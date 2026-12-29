@@ -8,13 +8,14 @@ By default everything a gonn site needs is in one directory, given to every comm
 ├── groups.yaml                      0600  carried groups
 ├── control-keys.gpg                 0600  keys that sign control messages
 ├── control-keys.yaml                0600  the groups of each key, and whether it is on
-├── storage.yaml                     0600  buffers, metabufs, and rules, once storage has changed
+├── storage.yaml                     0600  buffers, metabufs, and rules
 ├── storage-proposed.yaml            0600  staged storage changes
 ├── tls/                             0700
 │   ├── cert.pem                     0644  certificate chain
 │   └── key.pem                      0600  private key
 ├── storage/                         0700  paths.storage
 │   ├── default.cycbuff              0600  article storage, one file per buffer
+│   ├── junk.cycbuff                 0600  the buffer for articles for unknown groups
 │   ├── articles.pebble/             0700  article store: history, numbering, ownership, storage references
 │   │   ├── *.log                    0600  write-ahead log
 │   │   ├── *.sst                    0600  tables
@@ -65,10 +66,10 @@ By default everything a gonn site needs is in one directory, given to every comm
 | `nnrp/readers.yaml` | First `reader add` | `reader` commands; the daemon when an account has no `account-id` | Possible, but use the commands. Each entry under `users:` has `username`, `account-id`, `verifier` and the optional keys `groups`, `moderates`, `disabled`, `login-mark`, `posts-per-hour` and `moderated-posts-per-hour`. `account-id` ties an account to its posts and its [database](#the-readers-databases), so leave it as it is; gonn adds a missing one. `login-mark` changes with each `reader disable` and so ends the sessions from before; if you set `disabled` by hand, change it too. Verifiers must be Argon2id. `moderates` holds the patterns of the moderated groups an account may approve posts for, in the syntax of `groups`; absent means none. `posts-per-hour` and `moderated-posts-per-hour` are an account's own [post limits](site-yaml.md#post-limits), absent when the site's apply. |
 | `nnrp/motd.txt` | `motd set` | `motd set`; `motd clear` removes it | Yes, then `reload`. See [the message of the day](#the-message-of-the-day). |
 | `nnrp/moderators` | `moderators set` | `moderators set`; `moderators clear` removes it | Yes, then `reload`. See [the moderators list](#the-moderators-list). |
-| `storage.yaml` | First `storage sync`, `retire`, or `remove` | Storage commands | Rules only, then `reload`. See [`storage.yaml` reference](storage-yaml.md). Until it exists, gonn uses one `default` buffer and a `*` rule. |
+| `storage.yaml` | `init`; on an older site the first change of the storage | Storage commands, `group junk enable` | Rules only, then `reload`. See [`storage.yaml` reference](storage-yaml.md). Without it, gonn uses one `default` buffer and a `*` rule. |
 | `storage-proposed.yaml` | First staged storage change | Storage commands | No. |
 | `tls/cert.pem`, `tls/key.pem` | `init`, unless `--tls-cert` and `--tls-key` point elsewhere | You or your ACME hook | Replace, then `reload`. |
-| `storage/*.cycbuff` | `init` (`default`; `--storage` puts the directory elsewhere), `storage sync` | The daemon | Never. |
+| `storage/*.cycbuff` | `init` (`default` and `junk`; `--storage` puts the directory elsewhere), `storage sync`, `group junk enable` | The daemon | Never. |
 | `storage/articles.pebble/` | First `serve` | The daemon | Never, and delete no file in it. Copy the whole directory, and only while gonn is stopped or from a snapshot ([chapter 13](../handbook/13-backup-and-recovery.md#the-article-store-after-a-brief-stop)). Without it, every stored article is lost to readers. |
 | `storage/headers/` | The first `serve` with [`search.enabled`](site-yaml.md#search) on | The daemon, from the stored articles; deleted when `search.enabled` is off | Never. gonn makes it again if it is missing or damaged, so it needs no backup. A new file is made in `headers.new/` and then renamed; for a moment the old one is `headers.old/`, and what gonn is deleting is `headers.removing/`. The next start cleans up after a crash. It shows who wrote what and when, as the buffers do. |
 | `storage/metadata.sqlite*` | First `serve` | The daemon | Never. Back up with `sqlite3 .backup` (chapter 13). One from an older gonn [stops the start](#a-metadata-database-from-an-older-gonn). |
@@ -81,7 +82,7 @@ By default everything a gonn site needs is in one directory, given to every comm
 
 `init` creates `nnrp/` with the [moderators list](#the-moderators-list) of INN's sample. If the directory is missing, the site has no reader accounts, no message of the day and no moderators list, as with a missing `peers/` it has no peers. The first command that saves one of these files creates the directory again. If you move it with `paths.nnrp`, check that the new path is right: gonn does not report a missing directory.
 
-gonn writes every YAML file with two-space indentation and keeps the comments and key order of the files an operator edits (every file here, and the peer files except `effective.yaml`); see the handbook chapter on [configuration](../handbook/05-configuration.md). It saves a file by writing and syncing a temporary `.<name>.tmp-*` file in the same directory, renaming it, and syncing the directory, so readers never see half a file and a power loss does not bring the old file back. New buffers are created as `.<name>.cycbuff.pending` and linked into place by `storage sync`. A buffer being removed is first renamed to `.<name>.cycbuff.removing`; after a crash, the next start finishes the removal, or undoes it if `storage.yaml` still lists the buffer. A leftover temporary file after a crash is harmless; delete it while gonn is stopped.
+gonn writes every YAML file with two-space indentation and keeps the comments and key order of the files an operator edits (every file here, and the peer files except `effective.yaml`); see the handbook chapter on [configuration](../handbook/05-configuration.md). It saves a file by writing and syncing a temporary `.<name>.tmp-*` file in the same directory, renaming it, and syncing the directory, so readers never see half a file and a power loss does not bring the old file back. New buffers are created as `.<name>.cycbuff.pending` and linked into place by `storage sync` or `group junk enable`. A buffer being removed is first renamed to `.<name>.cycbuff.removing`; after a crash, the next start finishes the removal, or undoes it if `storage.yaml` still lists the buffer. A leftover temporary file after a crash is harmless; delete it while gonn is stopped.
 
 ## A metadata database from an older gonn
 

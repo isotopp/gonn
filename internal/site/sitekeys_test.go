@@ -237,8 +237,16 @@ func TestAnInvalidOlderKeyIsRefusedNamingItsSource(t *testing.T) {
 	}
 }
 
+// The exception is junk, which needs a buffer that init makes and an older site
+// does not have.
 func TestTheDefaultOfAnOlderKeyIsWhatInitWrites(t *testing.T) {
+	if !defaultConfig().Articles.Junk || DefaultArticleSettings().Junk {
+		t.Error("junk must be on for a new site, and off for a site.yaml without the key")
+	}
 	for key, env := range siteYAMLKeys {
+		if key == "articles.junk" {
+			continue
+		}
 		setting, _ := lookupSetting(key)
 		effective, err := Effective(defaultConfig(), nil, lookupFrom(map[string]string{env: setting.Default}))
 		if err != nil {

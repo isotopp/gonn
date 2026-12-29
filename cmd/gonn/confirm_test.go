@@ -27,6 +27,7 @@ var askingPaths = []string{
 	"gonn group apply",
 	"gonn group control key import",
 	"gonn group control key remove",
+	"gonn group junk enable",
 	"gonn group remove",
 	"gonn peer inbound remove",
 	"gonn peer outbound remove",
@@ -118,6 +119,16 @@ func recordingControl(t *testing.T, site string) func() []string {
 					resp.Output = ""
 					resp.Data = json.RawMessage(`{"keys":[{"fingerprint":"5BB05288BF55194F667DC2AE16262825","key_id":"7536EAB5D3033C99",` +
 						`"type":"RSA 1024","created":"1996-05-18T00:00:00Z","user_ids":["de.admin"],"pattern":"de.*","enabled":true}]}`)
+				case "group.junk.plan":
+					resp.Output = ""
+					bytes := "268435456"
+					switch strings.Join(req.Args, " ") {
+					case "1GiB":
+						bytes = "1073741824"
+					case "64KiB": // Its buffer is there.
+						bytes = "0"
+					}
+					resp.Data = json.RawMessage(`{"buffer_bytes":` + bytes + `}`)
 				case "search.status":
 					resp.Output = ""
 					resp.Data = json.RawMessage(`{"enabled":true,"state":"following","rows":5000}`)
@@ -207,6 +218,19 @@ func TestConfirmation(t *testing.T) {
 			"remove 2 groups: local.old, local.older", true, 1, nil},
 		{"group apply without removals", []string{"group", "apply"}, "add local.new\n", "n\n",
 			"", false, 0, []string{"group.apply add local.new\n"}},
+		{"junk enable, yes", []string{"group", "junk", "enable"}, "", "y\n",
+			"Make a buffer of 256 MiB on the disk", false, 0,
+			[]string{"group.junk.plan", "group.junk.enable"}},
+		{"junk enable, no", []string{"group", "junk", "enable", "--size", "1GiB"}, "", "n\n",
+			"Make a buffer of 1 GiB on the disk", false, 1, []string{"group.junk.plan 1GiB"}},
+		{"junk enable with a buffer there", []string{"group", "junk", "enable", "--size", "64KiB"}, "", "n\n",
+			"", false, 0, []string{"group.junk.plan 64KiB", "group.junk.enable 64KiB"}},
+		{"junk enable --yes", []string{"group", "junk", "enable", "--yes"}, "", "n\n",
+			"", false, 0, []string{"group.junk.enable"}},
+		{"junk enable, no terminal", []string{"group", "junk", "enable"}, "", "-",
+			"", false, 0, []string{"group.junk.enable"}},
+		{"junk disable", []string{"group", "junk", "disable"}, "", "n\n",
+			"", false, 0, []string{"group.junk.disable"}},
 		{"search disable, yes", []string{"search", "disable"}, "", "y\n",
 			"Switch search off and delete the header file with its 5000 rows", false, 0,
 			[]string{"search.status", "config.set search.enabled false"}},

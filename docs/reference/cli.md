@@ -32,7 +32,7 @@ The error goes to standard error after `gonn: `. A script can retry on 3, and tr
 
 ### Confirmations
 
-Commands that delete or discard something ask first when standard input is a terminal: `peer purge`, `peer remove`, `peer inbound remove`, `peer outbound remove`, `storage buffer drain`, `storage buffer remove`, `search disable`, `reader remove`, `group remove`, `group control key remove`, and `group apply` when its lines remove a group. `group control key import` asks too, after it has shown the key. The question says what goes, and ends in `[y/N]`:
+Commands that delete or discard something ask first when standard input is a terminal: `peer purge`, `peer remove`, `peer inbound remove`, `peer outbound remove`, `storage buffer drain`, `storage buffer remove`, `search disable`, `reader remove`, `group remove`, `group control key remove`, and `group apply` when its lines remove a group. `group control key import` asks too, after it has shown the key, and `group junk enable` when it has to make a buffer. The question says what goes, and ends in `[y/N]`:
 
 ```console
 $ gonn peer remove downstream.example.com
@@ -212,7 +212,7 @@ Group patterns use the syntax in [chapter 7](../handbook/07-groups.md#group-patt
 
 | Command | Does |
 |---|---|
-| `gonn init [--storage <path>] [--tls-cert <file> --tls-key <file>]` | Create a site: `site.yaml`, a self-signed certificate for `localhost` (unless both `--tls` flags are given), the storage directory with a 1 GiB `default` buffer, the `peers` and `nnrp` directories, and the [keys](site-directory.md#the-keys-of-control-messages) of the Big 8 and of `de.*`. `--storage` gives the storage directory, and `paths.storage` gets its absolute path; a relative one counts from the current directory. It must be missing or empty, an empty one keeps its mode, and the directory above it must exist. Without the flag it is `storage` in the site directory. Refuses an existing site. If `init` fails, it removes what it made. |
+| `gonn init [--storage <path>] [--tls-cert <file> --tls-key <file>]` | Create a site: `site.yaml`, a self-signed certificate for `localhost` (unless both `--tls` flags are given), the storage directory with a 1 GiB `default` buffer and a 256 MiB buffer for [`junk`](#the-group-junk), `storage.yaml`, the `peers` and `nnrp` directories, and the [keys](site-directory.md#the-keys-of-control-messages) of the Big 8 and of `de.*`. `--storage` gives the storage directory, and `paths.storage` gets its absolute path; a relative one counts from the current directory. It must be missing or empty, an empty one keeps its mode, and the directory above it must exist. Without the flag it is `storage` in the site directory. Refuses an existing site. If `init` fails, it removes what it made. |
 | `gonn serve [--<key> <value>]...` | Run the daemon in the foreground. Prints `gonn ready` when listening; logs to standard error. Stops cleanly on SIGTERM or SIGINT. Every [`site.yaml`](site-yaml.md) key outside `paths` has a flag named like the key, such as `--sync.interval 500ms` or `--articles.max-bytes 1048576`, which beats its variable and `site.yaml`, also after `reload` ([environment variables](environment.md)). A boolean flag alone means `true`. On start it [migrates](site-yaml.md#version) an older `site.yaml` and keeps the original as `site.yaml.v1`, and it refuses to start while a variable of a removed key, such as `GONN_READER_IMPLICIT_TLS`, is set. |
 | `gonn stats [--output json]` | Listener addresses and counters ([metrics reference](metrics.md)). |
 | `gonn version` | Print the [version](../handbook/16-upgrading.md#version-numbers) (from the git tags when built with `make build`, else `devel`), the commit, and the Go version. Needs no site or running daemon. |
@@ -250,6 +250,42 @@ Carried groups and pending group control messages. See [chapter 7](../handbook/0
 | `group control key disable <key>` | Switch a key off, but keep it. |
 | `group control key remove <key> [--yes]` | Remove a key. Asks first on a terminal. |
 | `group control key defaults` | Install the keys of the Big 8 and of `de.*` that are not there, switched on, as `init` does. A key that is there keeps its patterns and state. |
+| `group junk enable [--size <size>] [--yes]` | Set `articles.junk` to `true`, and first make a buffer if [`junk`](#the-group-junk) has none. Says how much space that takes and asks first on a terminal. |
+| `group junk disable` | Set `articles.junk` to `false`. Keeps the buffer, and prints the commands that delete it. |
+
+### The group `junk`
+
+With `junk` on, gonn keeps [articles for unknown groups](nntp-responses.md#articles-for-unknown-groups) instead of rejecting them. A new site has it on. A site from before has it off until you run `gonn group junk enable`:
+
+```console
+$ gonn group junk enable
+Make a buffer of 256 MiB on the disk for articles of unknown groups? [y/N] y
+made buffer junk of 256 MiB
+updated articles.junk
+```
+
+`--size` gives the size of a new buffer; the default is 256 MiB. The buffer is made at once, without `storage sync`, in the metabuf `junk`. It is called `junk` too, or `junk-2` and so on while a retired buffer still has that name. If the metabuf has an active buffer already, `enable` uses it, asks nothing, and new articles overwrite what is in it. A `--size` other than the size that is there is then an error.
+
+`enable` changes nothing, and says why, if
+
+- the site carries a group called `junk`,
+- a storage rule uses the metabuf `junk`,
+- it has to make a buffer, and other storage changes are staged,
+- it has to make a buffer, and the disk has too little room for it above [`disk.min-free`](site-yaml.md#runtime-settings),
+- the setting cannot be saved. The new buffer is removed again.
+
+`disable` takes effect at once, too:
+
+```console
+$ gonn group junk disable
+updated articles.junk
+kept buffer junk of 256 MiB; to delete it and its articles:
+  gonn storage buffer retire junk
+  gonn storage buffer drain junk
+  gonn storage buffer remove junk
+```
+
+If a serve flag or variable sets `articles.junk`, both commands change only `site.yaml`, and the output names the flag or variable, as with `config set`. `enable` still makes the buffer.
 
 ### Submission form
 

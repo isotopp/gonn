@@ -67,7 +67,7 @@ image: ## Build the container image with Podman (IMAGE; PLATFORM=linux/amd64 or 
 		$(if $(IMAGE_COMMIT),--build-arg COMMIT="$(IMAGE_COMMIT)") \
 		--tag $(IMAGE) .
 
-image-test: ## Run a site from the container image in Podman (IMAGE; TMPDIR needs a little over 1 GiB)
+image-test: ## Run a site from the container image in Podman (IMAGE; TMPDIR needs a little over 1.25 GiB)
 	GONN_TEST_IMAGE=$(IMAGE) $(GO) test $(GOFLAGS) -count=1 -run 'TestImage$$' -v $(TESTS)
 
 web: ## Rebuild the embedded web apps in web/dist

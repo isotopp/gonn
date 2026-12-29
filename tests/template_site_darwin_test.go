@@ -15,8 +15,8 @@ import (
 )
 
 // templateSite is a site made by gonn init once per test process, in a
-// directory TestMain removes. gonn init preallocates a 1 GiB default
-// cycbuff, which APFS writes out in full; with a hundred and more daemon
+// directory TestMain removes. gonn init preallocates 1.25 GiB of
+// cycbuffs, which APFS writes out in full; with a hundred and more daemon
 // tests, many of them at once, that is over 150 GiB of disk writes for
 // buffers the tests barely touch. Cloning the template's files instead
 // shares their blocks until a daemon writes to them.

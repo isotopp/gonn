@@ -1,6 +1,8 @@
 package tests
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -52,4 +54,115 @@ func TestJunkIsSwitchedOnAndNotRelayed(t *testing.T) {
 	}
 	controlTestCommand(t, binary, site, true, "config", "set", "articles.junk", "false")
 	offer("<off-again@example.net>", "sci.unknown", 437)
+}
+
+// An existing site gets junk with one command and loses it with another, without
+// a restart. A command that is refused, or fails halfway, changes nothing.
+func TestGroupJunkEnableAndDisable(t *testing.T) {
+	t.Parallel()
+	binary := buildControlTestBinary(t)
+	siteDir := shortControlTestDir(t)
+	initControlTestSite(t, binary, siteDir)
+	t.Cleanup(sync.OnceFunc(startControlTestDaemon(t, binary, siteDir)))
+	configureIHAVEPeer(t, binary, siteDir)
+	in, reader := dialIHAVEPeer(t, binary, siteDir)
+	defer in.Close()
+	offer := func(id string, code int) {
+		t.Helper()
+		offerArticle(t, in, reader, id, ihaveArticle(id, "alt.unknown", time.Now(), "", "fixture\r\n"), code)
+	}
+	gonn := func(args ...string) string {
+		t.Helper()
+		return controlTestCommand(t, binary, siteDir, true, args...)
+	}
+	refused := func(want string, args ...string) {
+		t.Helper()
+		if out := controlTestCommand(t, binary, siteDir, false, append([]string{"group", "junk", "enable"}, args...)...); !strings.Contains(out, want) {
+			t.Errorf("group junk enable %q: %s; want %q", args, out, want)
+		}
+		if _, err := os.Stat(filepath.Join(siteDir, "storage", "junk.cycbuff")); !os.IsNotExist(err) {
+			t.Errorf("a refused command left the buffer: %v", err)
+		}
+		if out := gonn("storage", "buffer", "list"); strings.Contains(out, "junk") {
+			t.Errorf("a refused command left storage changed:\n%s", out)
+		}
+		if out := gonn("config", "show"); !strings.Contains(out, "\n  junk: false\n") {
+			t.Errorf("a refused command switched junk on:\n%s", out)
+		}
+	}
+
+	offer("<before@example.net>", 437)
+	refused("above disk.min-free (GONN_MIN_FREE)", "--size", "1000000000GiB")
+	gonn("storage", "metabuf", "add", "other")
+	refused("staged", "--size", "1MiB")
+	gonn("storage", "metabuf", "remove", "other")
+	// The key that others can read stops the change of site.yaml, after the
+	// buffer is made.
+	key := filepath.Join(siteDir, "tls", "key.pem")
+	if err := os.Chmod(key, 0644); err != nil {
+		t.Fatal(err)
+	}
+	refused("key.pem", "--size", "1MiB")
+	if err := os.Chmod(key, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	if out := gonn("group", "junk", "enable", "--size", "1MiB"); out != "made buffer junk of 1 MiB\nupdated articles.junk\n" {
+		t.Errorf("group junk enable printed %q", out)
+	}
+	offer("<on@example.net>", 235)
+	out := gonn("group", "junk", "disable")
+	if !strings.HasPrefix(out, "updated articles.junk\nkept buffer junk of 1 MiB; ") {
+		t.Errorf("group junk disable printed %q", out)
+	}
+	offer("<off@example.net>", 437)
+	if out := gonn("group", "junk", "enable"); out != "use buffer junk of 1 MiB\nupdated articles.junk\n" {
+		t.Errorf("group junk enable with a buffer printed %q", out)
+	}
+	offer("<on-again@example.net>", 235)
+
+	// The commands that disable names give the space back.
+	out = gonn("group", "junk", "disable")
+	commands := 0
+	for line := range strings.SplitSeq(out, "\n") {
+		if command, ok := strings.CutPrefix(line, "  gonn "); ok {
+			gonn(strings.Fields(command)...)
+			commands++
+		}
+	}
+	if _, err := os.Stat(filepath.Join(siteDir, "storage", "junk.cycbuff")); commands != 3 || !os.IsNotExist(err) {
+		t.Errorf("after the %d commands of\n%sthe buffer is still there: %v", commands, out, err)
+	}
+	if out := gonn("group", "junk", "disable"); out != "updated articles.junk\n" {
+		t.Errorf("group junk disable without a buffer printed %q", out)
+	}
+}
+
+// A variable beats site.yaml, and both commands say so. A site that carries a
+// group junk cannot switch the other on.
+func TestGroupJunkNamesWhatOverridesIt(t *testing.T) {
+	t.Parallel()
+	binary := buildControlTestBinary(t)
+	siteDir := shortControlTestDir(t)
+	initControlTestSite(t, binary, siteDir)
+	setDaemonEnv(t, "GONN_ARTICLES_JUNK", "true")
+	stop := sync.OnceFunc(startControlTestDaemon(t, binary, siteDir))
+	t.Cleanup(stop)
+	const override = "updated articles.junk in site.yaml; GONN_ARTICLES_JUNK still sets the value in use\n"
+	if out := controlTestCommand(t, binary, siteDir, true, "group", "junk", "enable", "--size", "1MiB"); out != "made buffer junk of 1 MiB\n"+override {
+		t.Errorf("group junk enable printed %q", out)
+	}
+	// Junk is still on, so its buffer is no spare one.
+	if out := controlTestCommand(t, binary, siteDir, true, "group", "junk", "disable"); out != override {
+		t.Errorf("group junk disable printed %q", out)
+	}
+	stop()
+
+	if err := os.WriteFile(filepath.Join(siteDir, "groups.yaml"), []byte("groups:\n  - name: junk\n    moderated: false\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(startControlTestDaemon(t, binary, siteDir))
+	if out := controlTestCommand(t, binary, siteDir, false, "group", "junk", "enable"); !strings.Contains(out, "the site carries a group called junk; remove it first") {
+		t.Errorf("group junk enable on a site with a group junk: %s", out)
+	}
 }

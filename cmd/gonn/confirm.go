@@ -61,7 +61,8 @@ func openTerminal(cmd *cobra.Command, controlling bool) (io.ReadWriter, func(), 
 // confirm asks the question question returns on a terminal, and returns
 // errNotConfirmed unless the answer is y or yes. Without a terminal it
 // returns nil at once, without calling question, so scripts neither block
-// nor send the read-only queries a question may need.
+// nor send the read-only queries a question may need. An empty question needs
+// no answer.
 func confirm(cmd *cobra.Command, controlling bool, question func() (string, error)) error {
 	tty, closeTTY, ok := openTerminal(cmd, controlling)
 	if !ok {
@@ -69,7 +70,7 @@ func confirm(cmd *cobra.Command, controlling bool, question func() (string, erro
 	}
 	defer closeTTY()
 	text, err := question()
-	if err != nil {
+	if err != nil || text == "" {
 		return err
 	}
 	if _, err := fmt.Fprintf(tty, "%s? [y/N] ", text); err != nil {
