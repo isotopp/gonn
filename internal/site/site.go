@@ -187,6 +187,9 @@ type WebSettings struct {
 	// without the key is read with it on.
 	Peers   bool `yaml:"peers"`
 	Readers bool `yaml:"readers"`
+	// ShowVersion puts the version of gonn on the welcome page, which needs no
+	// login. It is on by default, as Peers is.
+	ShowVersion bool `yaml:"show-version"`
 	// LoginWait is how long a login waits for a hashing slot
 	// before it gets 503. Zero selects DefaultLoginWait; LoginWaitTime
 	// returns the value in use.
@@ -234,7 +237,7 @@ func defaultConfig() Config {
 		PathIdentity: "gonn",
 		NNTP:         NNTPSettings{Enabled: true, Implicit: "127.0.0.1:1563", StartTLS: "127.0.0.1:1119"},
 		Reader:       ReaderSettings{PostsPerHour: DefaultPostsPerHour, ModeratedPostsPerHour: DefaultModeratedPostsPerHour},
-		Web:          WebSettings{Address: "127.0.0.1:8443", Peers: true},
+		Web:          WebSettings{Address: "127.0.0.1:8443", Peers: true, ShowVersion: true},
 		Metrics:      MetricsSettings{Address: "127.0.0.1:9564"},
 		Articles:     DefaultArticleSettings(),
 		TLS:          TLSSettings{Certificate: "tls/cert.pem", Key: "tls/key.pem"},
@@ -490,7 +493,7 @@ func loadSiteFile(site string) (siteFile, *yaml.Node, error) {
 	file := siteFile{name: sitefile.Path(site, File), cfg: Config{
 		PathIdentity: "gonn", Articles: DefaultArticleSettings(),
 		Reader: ReaderSettings{PostsPerHour: DefaultPostsPerHour, ModeratedPostsPerHour: DefaultModeratedPostsPerHour},
-		Web:    WebSettings{Peers: true},
+		Web:    WebSettings{Peers: true, ShowVersion: true},
 	}}
 	filename := file.name
 	data, err := os.ReadFile(filename)

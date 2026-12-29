@@ -2,6 +2,12 @@
 
 What changed in each release of gonn, newest first, for the people who run a site and the people who use one.
 
+## 2026-12-29: The version on the welcome page
+
+### Features
+
+- **The welcome page of the web listener shows the version of gonn.** The page needs no login, so everybody who reaches it can read the version. To hide it, set `web.show-version` to `false`, or use `GONN_WEB_SHOW_VERSION` or `--web.show-version`. See [the web service](docs/reference/site-yaml.md#web-service).
+
 ## 2026-12-29: Names in legacy character sets
 
 ### Features

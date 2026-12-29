@@ -37,6 +37,7 @@ web:
   address: 127.0.0.1:8443
   peers: true
   readers: false
+  show-version: true
   # How long a web login waits for a password check slot before it gets 503.
   # login-wait: 20s
   # Reverse proxies whose X-Forwarded-For gives the client's address, as addresses and networks separated by commas; empty for none.
@@ -191,6 +192,7 @@ WARN post limit reached account=5f0c3f0e8d1b4a7c9e2d6b8a1c3e5f70 limit=posts per
 | `web.address` | address | `127.0.0.1:8443` | live | HTTPS listener. Required when enabled. |
 | `web.peers` | boolean | `true` | live | Offer the peers' subscription app and its API at `/peers/`. |
 | `web.readers` | boolean | `false` | live | Offer the [web interface for readers](reader-api.md) at `/readers/`. There is no newsreader page yet, only a placeholder. |
+| `web.show-version` | boolean | `true` | live | Show the version of gonn, as `gonn version` prints it, at the end of the welcome page. The page needs no login, so everybody who reaches the listener can read it. |
 | `web.login-wait` | duration | `20s` | live | How long a login waits for one of the four password check slots before it gets `503`. |
 | `web.trusted-proxies` | addresses and networks | none | live | Reverse proxies whose `X-Forwarded-For` header gives the client's address. See [below](#behind-a-reverse-proxy). |
 
