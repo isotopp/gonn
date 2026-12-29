@@ -17,6 +17,8 @@ type ArticleStore interface {
 	VisitBufferReferences(ctx context.Context, bufferID [16]byte, visit func(articles.BufferReference) error) error
 	BufferReferencesAfter(ctx context.Context, bufferID [16]byte, after, last int64, limit int) ([]articles.BufferReference, error)
 	LastBufferReference(ctx context.Context, bufferID [16]byte) (int64, error)
+	// LastID returns the newest history ID, or 0 if there is none.
+	LastID(ctx context.Context) (int64, error)
 	CountBufferReferences(ctx context.Context, bufferID [16]byte) (int64, error)
 	// ClearBodyReferences removes references and returns how many it
 	// removed. ClearOverwrittenReferences also raises the metabuf's ring
