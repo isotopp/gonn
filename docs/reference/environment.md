@@ -62,6 +62,7 @@ Commands other than `gonn serve` ignore these variables, except `GONN_SITE`.
 | `GONN_MAIL_FROM` | `mail.from` | live | This site's own mail address, also the envelope sender of every mail. |
 | `GONN_MAIL_TIMEOUT` | `mail.timeout` | live | Time limit for submitting one mail. |
 | `GONN_MAIL_CA_FILE` | `mail.ca-file` | live | PEM certificates to trust for the mail server in place of the system's. |
+| `GONN_CONTROLS_GPG` | `controls.gpg` | live | GnuPG 1.4, which checks the signatures of control messages, as a name in `PATH` or a path; `off` to check none. |
 
 The [`site.yaml` reference](site-yaml.md#keys) gives each key's type, default and rules; a variable or flag takes the same values. A boolean flag alone means `true`: `gonn serve --reader.enabled`. The combined result is checked as `site.yaml` is, so `GONN_WEB_ENABLED=true` with no management address anywhere stops the daemon with `web.address is required when web is enabled`.
 
