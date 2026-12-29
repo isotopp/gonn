@@ -127,7 +127,7 @@ func TestOutcomes(t *testing.T) {
 			program, _ := newStandIn(t, map[string]string{"stdout": test.stdout, "stderr": test.stderr,
 				"exit": strings.Repeat("x", test.exitCode)})
 			got := program.Check(t.Context(), keyring, article(t, "de-newgroup"))
-			if got.Outcome != test.want || !strings.Contains(got.Reason, test.reason) || (got.Reason == "") != (test.want == Good) {
+			if got.Outcome != test.want || !strings.Contains(got.Reason, test.reason) || (got.Reason == "") != (test.want == Good) || got.Temporary {
 				t.Errorf("result %+v, want %s with %q", got, test.want, test.reason)
 			}
 			var fingerprint string
@@ -170,7 +170,7 @@ func TestProgramIsStopped(t *testing.T) {
 	program, dir := newStandIn(t, map[string]string{"hang": "x"})
 	limited := program
 	limited.TimeLimit = 50 * time.Millisecond
-	if got := limited.Check(t.Context(), keyring, article(t, "de-newgroup")); got.Outcome != Unchecked || !strings.Contains(got.Reason, "longer than 50ms") {
+	if got := limited.Check(t.Context(), keyring, article(t, "de-newgroup")); got.Outcome != Unchecked || !strings.Contains(got.Reason, "longer than 50ms") || !got.Temporary {
 		t.Errorf("after the time limit: %+v", got)
 	}
 
@@ -209,16 +209,17 @@ func TestProgramCannotRun(t *testing.T) {
 		program Program
 		keyring string
 		want    string
+		lasting bool
 	}{
-		{"too much output", flood, keyring, "wrote too much"},
-		{"missing program", Program{Path: filepath.Join(t.TempDir(), "gpg1")}, keyring, "no such file"},
-		{"program not in PATH", Program{Path: "gonn-has-no-such-gpg"}, keyring, "not found in $PATH"},
-		{"not executable", Program{Path: keyring}, keyring, "permission denied"},
-		{"no program set", Program{}, keyring, "no program is set"},
-		{"missing keyring", good, filepath.Join(t.TempDir(), "keys.gpg"), "no such file"},
+		{"too much output", flood, keyring, "wrote too much", true},
+		{"missing program", Program{Path: filepath.Join(t.TempDir(), "gpg1")}, keyring, "no such file", false},
+		{"program not in PATH", Program{Path: "gonn-has-no-such-gpg"}, keyring, "not found in $PATH", false},
+		{"not executable", Program{Path: keyring}, keyring, "permission denied", false},
+		{"no program set", Program{}, keyring, "no program is set", true},
+		{"missing keyring", good, filepath.Join(t.TempDir(), "keys.gpg"), "no such file", false},
 	} {
-		if got := test.program.Check(t.Context(), test.keyring, signed); got.Outcome != Unchecked || !strings.Contains(got.Reason, test.want) {
-			t.Errorf("%s: %+v, want %q", test.name, got, test.want)
+		if got := test.program.Check(t.Context(), test.keyring, signed); got.Outcome != Unchecked || !strings.Contains(got.Reason, test.want) || got.Temporary == test.lasting {
+			t.Errorf("%s: %+v, want %q, lasting %v", test.name, got, test.want, test.lasting)
 		}
 	}
 	// What the article alone shows needs no program.
