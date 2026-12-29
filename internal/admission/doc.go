@@ -43,12 +43,13 @@
 // over with PublishArticles whenever its configuration changes; a change
 // of the expiry time reschedules the daily run. The Service owns the
 // carried catalogue, with the group file it is saved in, and the pending
-// control messages, which the metadata store keeps: accepting a control
-// message makes it pending without the daemon, with one write to the
-// store and none to the group file, and the daemon changes the catalogue
-// through SetGroup, DescribeGroup, RemoveGroup, ApplyGroups, ReviewControl
-// and a groups reload. Each checks and saves under the groups lock in one step. So admission never
-// takes the daemon's mutex.
+// control messages, which the metadata store keeps. Accepting a control
+// message takes no part of the daemon: a genuine one changes the catalogue and
+// writes the group file, and any other becomes pending with one write to the
+// store. The daemon changes the catalogue through SetGroup, DescribeGroup,
+// RemoveGroup, ApplyGroups, ReviewControl and a groups reload. Each change
+// checks and saves under the groups lock in one step. So admission never takes
+// the daemon's mutex.
 //
 // # Creation times
 //
@@ -86,7 +87,14 @@
 //
 // The group file is written first, and then the memory. If the first fails,
 // nothing has changed, and the message becomes pending. If the second fails,
-// that is logged, and history alone holds back a replay.
+// that is logged, history alone holds back a replay, and the older pending
+// messages stay.
+//
+// Where in doubt, a genuine message becomes pending, with the reason: if the
+// serial of the last checkgroups cannot be read, or if the body says something
+// else without the MIME headers that the signature leaves out
+// (readCoveredControl). The real messages do not sign those, so anyone on the
+// way could have written them.
 //
 // # Messages for groups that nobody carries
 //
@@ -98,10 +106,12 @@
 //
 // # Checking signatures
 //
-// The signature of a message is checked in the
-// filing path before the reply, so that the message has taken effect, is on the
+// The signature of a message is checked in the filing path before the reply, so that the message has taken effect, is on the
 // list, or has been logged as forged, once the peer has its answer. A check
-// takes a few milliseconds, and at most the time limit of the program. Two run
+// takes a few milliseconds, and at most the time limit of the program. What
+// needs no program is found first, with no place in the queue
+// (ControlChecker.Look): no signature, a malformed one, or a key that the site
+// does not have. Two checks run
 // at a time for the whole site and eight wait (checkQueue), as strangers can
 // send as many messages as they like. Whoever checks or waits holds no lock of
 // the Service, but keeps the reservation of the Message-ID. A streaming session
@@ -111,7 +121,13 @@
 //
 // A message that finds the queue full is deferred if it names no carried group,
 // and is still wanted. One that names a carried group is filed already: it
-// becomes pending as one that cannot be checked.
+// becomes pending as one that cannot be checked. The same happens when the daemon
+// stops (Options.Stop), to those that wait then or come later, so that a program
+// that hangs does not hold up the stop.
+//
+// If the program cannot run, a message for no carried group is deferred for five
+// minutes. If it does not get to its end, the message may be the reason, and is
+// deferred once (checkUncarried).
 //
 // # Pending control messages
 //
@@ -145,10 +161,11 @@
 // while the settings lock is held. The reservation lock guards the
 // Message-IDs being transferred, and is never held with another lock.
 //
-// Lock order: the daemon's mutex (when a caller holds it: PublishArticles
-// and the groups reload), the groups lock, then storage's lock (a reload
+// Lock order: the daemon's mutex (when a caller holds it: PublishArticles,
+// PublishControlChecks and the groups reload), the groups lock, then storage's lock (a reload
 // prepares the groups before storage, and publishes the article settings
-// while it holds both). The settings lock comes after all of these.
+// while it holds both). The settings lock comes after all of these;
+// PublishControlChecks takes it under the groups lock.
 // Storage, the article store and the metadata store are otherwise called with
 // no lock of the Service held, apart from the pending control messages and the
 // groups' creation times, which are written and read in the metadata store
