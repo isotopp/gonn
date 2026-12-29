@@ -49,6 +49,7 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_posts_forward_failed_total` | counter | `step` | Reader posts that could not be mailed to the moderator, by the step that failed: `prepare` (mail is off, or no address for the group), `wait`, `connect`, `tls`, `login`, `sender`, `recipient` or `message`, as [`gonn mail check`](cli.md#gonn-mail) names them |
 | `gonn_control_check_ready` | gauge | | 1 if gonn can check the signatures of group control messages, else 0; see [Control messages](#control-messages) |
 | `gonn_control_messages_checked_total` | counter | `state` | Group control messages checked, by the [state](#control-messages) found |
+| `gonn_control_messages_genuine_total` | counter | `result` | Those with a good signature that took effect (`applied`), and those that did not because a newer message had (`older`); see [genuine messages](cli.md#genuine-messages) |
 | `gonn_web_reader_requests_total` | counter | `call`, `result` | Requests of the [web newsreader](reader-api.md), by call and [result](#web-reader-results) |
 | `gonn_web_reader_request_duration_seconds` | histogram | `call` | Time to answer those with the result `ok`; see [Latency histograms](#latency-histograms). A call has no series before its first answer. |
 | `gonn_web_reader_requests_running` | gauge | | Requests that gonn works on now, at most 64. Logins, and requests whose body is still arriving or whose reply is being sent, are not in it. |
@@ -88,11 +89,11 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 
 ### Control messages
 
-gonn checks the signature of each `newgroup`, `rmgroup` and `checkgroups` that would go on the [review list](cli.md#signatures), and no others. The list has the same words, with spaces.
+gonn checks the signature of each `newgroup`, `rmgroup` and `checkgroups` that would change something, and of those that would not if they have one. Unsigned messages without an effect, and a `checkgroups` with an [old serial](cli.md#applied-serials), are not checked or counted. The [review list](cli.md#signatures) has the same words, with spaces.
 
 | `state` | Meaning |
 |---|---|
-| `good_signature` | Signed with a key of the site that is on and is for all the groups the message is about |
+| `good_signature` | Signed with a key of the site that is on and is for all the groups the message is about. It [takes effect](cli.md#genuine-messages) unless a newer one did, or something is wrong: then it is on the review list |
 | `key_switched_off` | A good signature, but its key is off |
 | `wrong_hierarchy` | A good signature, but its key is not for all these groups |
 | `unknown_key` | Signed with a key that the site does not have |

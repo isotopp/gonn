@@ -39,7 +39,7 @@ func latencyFixture() counters.Snapshot {
 	c.Forwarded = 5
 	c.ForwardFailed[slices.Index(submission.Steps[:], submission.StepPrepare)] = 2
 	c.ForwardFailed[slices.Index(submission.Steps[:], submission.StepConnect)] = 1
-	c.ControlChecks = counters.ControlChecks{Reason: "no key is switched on"}
+	c.ControlChecks = counters.ControlChecks{Reason: "no key is switched on", Applied: 3, Older: 1}
 	c.ControlChecks.States[slices.Index(controlkeys.States[:], controlkeys.Unsigned)] = 6
 	c.ControlChecks.States[slices.Index(controlkeys.States[:], controlkeys.CannotBeChecked)] = 2
 	c.WebReader = counters.WebReaderSnapshot{
@@ -149,6 +149,9 @@ func TestPrometheusTextHasHistograms(t *testing.T) {
 		`gonn_control_messages_checked_total{state="unsigned"} 6` + "\n",
 		`gonn_control_messages_checked_total{state="cannot_be_checked"} 2` + "\n",
 		`gonn_control_messages_checked_total{state="bad_signature"} 0` + "\n",
+		"# TYPE gonn_control_messages_genuine_total counter\n",
+		`gonn_control_messages_genuine_total{result="applied"} 3` + "\n",
+		`gonn_control_messages_genuine_total{result="older"} 1` + "\n",
 		"# TYPE gonn_web_reader_requests_total counter\n",
 		`gonn_web_reader_requests_total{call="GET /groups/{group}/menu",result="aborted"} 7` + "\n",
 		`gonn_web_reader_requests_total{call="POST /marks",result="refused"} 6` + "\n",

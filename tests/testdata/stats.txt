@@ -37,6 +37,8 @@ control messages unknown key: 0
 control messages cannot be checked: 0
 control messages unsigned: 0
 control messages bad signature: 0
+genuine control messages applied: 0
+genuine control messages older than the last one applied: 0
 web reader requests ok: 0
 web reader requests refused: 0
 web reader requests failed: 0
