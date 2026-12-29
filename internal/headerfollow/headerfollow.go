@@ -83,6 +83,11 @@ const (
 	// written before gonn takes no more articles. Between two looks at the free
 	// space a page is written, and others write too.
 	margin = 128 << 20
+	// rowSize is what a row takes at most on average, to say how much room a file
+	// needs. Those of a feed take about 130 bytes.
+	rowSize = 200
+	// leastMargin is the margin for a file that lacks little: some blocks.
+	leastMargin = 1 << 20
 
 	// repairedFile and renewedFile have the time when the file was last made again
 	// because it was damaged, and to be smaller. They are in the directory of the
@@ -106,6 +111,8 @@ var ErrOff = errors.New("there is no header file")
 // ErrNoRoom means that the disk has no room for a second file beside the one in use.
 var ErrNoRoom = errors.New("there is no room for a second header file")
 
+var errNoRoomAtAll = errors.New("there is no room for the header file")
+
 // State is what a Follower does.
 type State int32
 
@@ -119,7 +126,8 @@ const (
 	Rebuilding
 	// Following means that the file has all articles but the latest.
 	Following
-	// Paused means that the disk is too full. The file can be searched.
+	// Paused means that the disk is too full. A file that was complete can still be
+	// searched. One that is not complete goes on when there is room for the rest.
 	Paused
 	// Failed means that the last try failed, and that there will be another.
 	Failed
@@ -203,7 +211,10 @@ type Follower struct {
 	reason  string
 	// complete is whether all articles have been in the file since it was opened.
 	complete bool
-	next     *newFile // or nil
+	// stalled is whether the last try to follow failed because of the file. Until it
+	// has all articles again it is not Complete.
+	stalled bool
+	next    *newFile // or nil
 
 	// The rest belongs to the goroutine. It alone changes file and next.
 
@@ -219,7 +230,7 @@ type Follower struct {
 	refused  bool // to repair the file again so soon, which is logged once
 	unread   bool // an article could not be read, which is logged once
 	unusable bool // the file cannot be followed, and is not made again by itself yet
-	// notBefore is when a new file may be begun again after one was given up.
+	// notBefore is when a file may be begun again after one was given up.
 	notBefore time.Time
 	// seen is the newest history ID at the last page, and seenAt its time.
 	seen   int64
@@ -315,18 +326,35 @@ func (f *Follower) room(size int64) error {
 	if why := f.options.Paused(); why != "" {
 		return fmt.Errorf("%w: %s", ErrNoRoom, why)
 	}
+	return f.lacks(size+margin, ErrNoRoom)
+}
+
+// lacks returns an error with the numbers if this many bytes cannot be written before
+// gonn takes no more articles.
+func (f *Follower) lacks(size int64, noRoom error) error {
 	if f.options.Room == nil {
 		return nil
 	}
 	room, err := f.options.Room()
 	if err != nil {
-		return fmt.Errorf("free space for a second header file: %w", err)
+		return fmt.Errorf("free space for the header file: %w", err)
 	}
-	if room < size+margin {
+	if room < size {
 		return fmt.Errorf("%w: it needs %d MiB, and gonn can write %d MiB before it takes no more articles",
-			ErrNoRoom, (size+margin)>>20, max(room, 0)>>20)
+			noRoom, (size+1<<20-1)>>20, max(room, 0)>>20)
 	}
 	return nil
+}
+
+// needs returns the room that a file must have to get this many more rows, without
+// an old one beside it. What it leaves free is in proportion, so that a start on a
+// disk near its limit can still add the last rows.
+func needs(rows int64) int64 {
+	if rows == 0 {
+		return 0
+	}
+	size := rows * rowSize
+	return size + min(max(size, leastMargin), margin)
 }
 
 func (f *Follower) hurry() {
@@ -408,10 +436,13 @@ func (f *Follower) State() (state State, reason string) {
 // It stays true while the file is made again, and also if parts of the file are
 // damaged. Those are some thousand rows of millions, and without the file a search
 // would find less.
+//
+// It is false while the file cannot be followed, unless the article store is the
+// reason or the disk is too full: gonn takes no articles then either.
 func (f *Follower) Complete() bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.file != nil && f.complete
+	return f.file != nil && f.complete && !f.stalled
 }
 
 // Stats says what the file has and how far it is behind.
@@ -459,7 +490,7 @@ type Questions struct {
 // file is behind, so a scrape may call it.
 func (f *Follower) Stats(ctx context.Context) (Stats, error) {
 	f.mu.Lock()
-	stats, file := Stats{Enabled: f.enabled, State: f.state, Reason: f.reason, Complete: f.file != nil && f.complete}, f.file
+	stats, file := Stats{Enabled: f.enabled, State: f.state, Reason: f.reason, Complete: f.file != nil && f.complete && !f.stalled}, f.file
 	next, after := f.next, f.position.Load()
 	f.mu.Unlock()
 	stats.Searches, stats.Threads = f.searches.snapshot(), f.threads.snapshot()
@@ -544,15 +575,27 @@ func (f *Follower) step(ctx context.Context) (time.Duration, error) {
 			return 0, err
 		}
 	}
-	if why := f.options.Paused(); why != "" {
-		f.abandon(errors.New(why))
-		f.enter(Paused, why)
-		return lookEvery, nil
-	}
 	if f.file == nil {
 		if err := f.open(); err != nil {
 			return 0, err
 		}
+	}
+	var why error
+	if full := f.options.Paused(); full != "" {
+		why = errors.New(full)
+		f.abandon(why)
+	}
+	// A complete file only grows with the feed, by a small part of what the article
+	// store takes for the same articles. So it goes on until gonn takes no more.
+	if !f.complete {
+		var err error
+		if why, err = f.finish(ctx, why); err != nil {
+			return 0, err
+		}
+	}
+	if why != nil {
+		f.enter(Paused, why.Error())
+		return lookEvery, nil
 	}
 	if stats := f.file.Stats(); stats.DamagedBlocks+stats.MissingSegments > 0 && f.mayBegin() {
 		why := fmt.Sprintf("%d damaged blocks and %d missing segments", stats.DamagedBlocks, stats.MissingSegments)
@@ -579,11 +622,67 @@ func (f *Follower) step(ctx context.Context) (time.Duration, error) {
 	return lookEvery, nil
 }
 
+// finish returns why the file, which is not complete, cannot get its next page: full,
+// or that there is no room for all that is missing.
+//
+// It is asked again before each page. What is missing gets less by at least as much
+// as the file takes, so only others can use up the room. Then the file is deleted,
+// since it is of no use yet and the articles need the space, unless it lacks little.
+// The next one would need the room for all rows. That is more than there is now, but
+// others may give some back and take it again, so it also waits for retryEvery.
+func (f *Follower) finish(ctx context.Context, full error) (why, err error) {
+	missing, err := f.missing(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if why = full; why == nil {
+		why = f.lacks(needs(missing), errNoRoomAtAll)
+	}
+	if file := f.file.Stats(); why != nil && file.Bytes > 0 && missing > int64(file.Rows)/10 {
+		f.log.Warn(givenUpFirst, "why", why, "rows", file.Rows, "missing", missing)
+		renewed := f.renewed
+		if err := f.discard(); err != nil {
+			return nil, err
+		}
+		f.renewed, f.notBefore = renewed, time.Now().Add(retryEvery)
+		return why, f.reopen()
+	}
+	if why == nil && time.Now().Before(f.notBefore) {
+		why = fmt.Errorf("there was no room for the header file, and gonn tries again at %s", f.notBefore.UTC().Format(time.RFC3339))
+	}
+	return why, nil
+}
+
+// givenUpFirst is logged when a file goes that searches never used.
+const givenUpFirst = "an unfinished header file is deleted for lack of room"
+
+// missing returns about how many rows the file lacks, and rather too many: rejected
+// articles have a history ID too, and count until the articles have been counted.
+func (f *Follower) missing(ctx context.Context) (int64, error) {
+	last, err := f.options.Articles.LastID(ctx)
+	if err != nil {
+		return 0, storeError{err}
+	}
+	ahead := max(last-f.position.Load(), 0)
+	count, counted, ok := f.options.Count()
+	if !ok {
+		return ahead, nil
+	}
+	present := count + max(last-counted, 0)
+	if f.had == 0 {
+		// Its rows are for articles that were there a moment ago. An older file can
+		// have many that are gone.
+		present -= int64(f.file.Stats().Rows)
+	}
+	return min(ahead, max(present, pageSize)), nil
+}
+
 // asked does what Rebuild asked for.
 func (f *Follower) asked() error {
 	state, _ := f.State()
 	switch {
-	case f.next != nil, f.file != nil && !f.unusable && !f.Complete() && f.had == 0:
+	case f.next != nil, f.file != nil && !f.unusable && !f.complete && f.had == 0:
+		f.notBefore = time.Time{}
 		f.log.Info("the header file is being made again already")
 	case f.unusable, f.file == nil && state == Failed:
 		// Nothing is lost with it.
@@ -592,7 +691,7 @@ func (f *Follower) asked() error {
 		}
 		f.repaired = time.Time{}
 		f.log.Info("the header file is made again, as asked")
-	case !f.Complete():
+	case !f.complete:
 		return nil // Later. It is not for long, as the file was there at the start.
 	case f.begin(sizeOf(f.file.Stats()), time.Time{}, time.Time{}):
 		f.log.Info("the header file is made again, as asked")
@@ -606,7 +705,7 @@ func (f *Follower) asked() error {
 // mayBegin reports whether the Follower may make a new file beside this one by
 // itself.
 func (f *Follower) mayBegin() bool {
-	return f.next == nil && f.Complete() && !time.Now().Before(f.notBefore)
+	return f.next == nil && f.complete && !f.stalled && !time.Now().Before(f.notBefore)
 }
 
 // begin begins a new file beside the one in use, and reports whether it could. The
@@ -623,7 +722,7 @@ func (f *Follower) begin(size int64, repaired, renewed time.Time) bool {
 	}
 	if err != nil {
 		f.notBefore = time.Now().Add(retryEvery)
-		f.log.Warn("the header file cannot be made again now, the old one stays in use", "error", err)
+		f.log.Warn(notMadeAgain, "error", err)
 		return false
 	}
 	remember(dir, repairedFile, repaired)
@@ -635,6 +734,8 @@ func (f *Follower) begin(size int64, repaired, renewed time.Time) bool {
 	f.mu.Unlock()
 	return true
 }
+
+const notMadeAgain = "the header file cannot be made again now, the old one stays in use"
 
 // build adds the next page of articles to the new file, and puts it in the place of
 // the old one once it has them all. What goes wrong with the new file is no error:
@@ -821,7 +922,7 @@ func (f *Follower) follow(ctx context.Context) (last int64, behind bool, err err
 		return 0, false, err
 	}
 	if page.Through < page.Last {
-		if f.Complete() {
+		if f.complete {
 			f.enter(Following, "")
 		} else {
 			f.enter(Rebuilding, "")
@@ -830,7 +931,7 @@ func (f *Follower) follow(ctx context.Context) (last int64, behind bool, err err
 	}
 	f.mu.Lock()
 	first := !f.complete
-	f.complete = true
+	f.complete, f.stalled = true, false
 	f.mu.Unlock()
 	if first {
 		rows := f.file.Stats().Rows
@@ -918,7 +1019,13 @@ func (f *Follower) shrink(ctx context.Context) error {
 		}
 		return nil
 	}
-	// What the old file takes is needed more than searches with it are.
+	// What the old file takes is needed more than searches with it are for a while.
+	// But without room for the next one there would be no search for long.
+	if err := f.lacks(needs(present)-stats.Bytes, errNoRoomAtAll); err != nil {
+		f.notBefore = now.Add(retryEvery)
+		f.log.Warn(notMadeAgain, "error", err)
+		return nil
+	}
 	f.log.Info(why+", and deleted first for lack of room", "rows", rows, "articles", present)
 	if err := f.discard(); err != nil {
 		return err
@@ -937,7 +1044,13 @@ func (e storeError) Unwrap() error { return e.err }
 // failed decides what to do after an error, and returns how long to wait.
 func (f *Follower) failed(err error) time.Duration {
 	var store storeError
-	lost := !errors.As(err, &store) &&
+	ofStore := errors.As(err, &store)
+	if !ofStore {
+		f.mu.Lock()
+		f.stalled = true
+		f.mu.Unlock()
+	}
+	lost := !ofStore &&
 		(errors.Is(err, headerfile.ErrFormat) || errors.Is(err, headerfile.ErrOrder) || errors.Is(err, fs.ErrNotExist))
 	switch {
 	case lost && f.mayRepair(err.Error()):
@@ -1007,12 +1120,12 @@ func (f *Follower) recall(name string, at *time.Time) {
 	}
 }
 
-// discard closes the file and deletes it, and a new one beside it. The next one has only rows for articles
-// that are there, so it may be made smaller at any time.
+// discard closes the file and deletes it, and a new one beside it. The next one has
+// only rows for articles that are there, so it may be made smaller at any time.
 func (f *Follower) discard() error {
 	f.mu.Lock()
 	file := f.file
-	f.file, f.complete = nil, false
+	f.file, f.complete, f.stalled = nil, false, false
 	f.mu.Unlock()
 	if file != nil {
 		_ = file.Close() // It goes anyway.

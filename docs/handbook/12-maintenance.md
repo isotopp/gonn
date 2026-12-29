@@ -181,7 +181,7 @@ Searches use the old file until the new one is complete. So for a while both are
 gonn search disable --site /var/lib/gonn
 ```
 
-The web newsreader can then search only one group at a time, and reads its articles, which is slower. `XPAT` does not change. `gonn search enable` makes the file again, beside other work. Look at the free space first: gonn does not, and if the file takes the disk below [`GONN_MIN_FREE`](06-storage.md#full-and-failing-disks), gonn stops taking articles.
+The web newsreader can then search only one group at a time, and reads its articles, which is slower. `XPAT` does not change. `gonn search enable` makes the file again, beside other work. It needs [room above `GONN_MIN_FREE`](../reference/cli.md#room-for-the-first-file). Without that, gonn does not begin, and `gonn search status` says how much it needs.
 
 ## Accounts and logins
 

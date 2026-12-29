@@ -416,6 +416,9 @@ func TestItKeepsTheFileWhenTheArticleStoreFails(t *testing.T) {
 		if state, reason := f.State(); state != Failed || !strings.Contains(reason, "article store") {
 			t.Fatalf("the state is %v (%s)", state, reason)
 		}
+		if !f.Complete() {
+			t.Fatal("the file does not count as complete, though nothing is filed")
+		}
 		has(t, f, from(1, 100)...)
 		s.change(func() { s.fails = nil })
 		pass(failureRetry)

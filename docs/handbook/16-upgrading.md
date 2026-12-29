@@ -86,7 +86,7 @@ Read the commit log for anything else.
 
 At the first start, gonn makes the new [header file](12-maintenance.md#the-header-file-for-searches) from all stored articles, beside its other work. Look at two things before you upgrade:
 
-- **Space:** about 130 MB for each million articles in the buffers. gonn does not check beforehand that this much is free. If less than [`GONN_MIN_FREE`](06-storage.md#full-and-failing-disks) is left, it stops making the file, but it also stops taking articles until you free space. `gonn search disable` deletes what there is of the file.
+- **Space:** about 130 MB for each million articles in the buffers. To be careful, gonn asks for 200 MB, and up to 128 MiB more, above [`GONN_MIN_FREE`](06-storage.md#full-and-failing-disks). Without that it does not begin, and goes on taking articles. `gonn search status` then shows `state: paused` and how much it needs. gonn begins by itself when you have freed the space.
 - **Time:** one to two minutes for 5 million articles if the disk is fast, longer if not ([measurements](14-performance.md#the-header-file-for-searches)). gonn takes articles and serves readers meanwhile. `gonn search status` shows how far it is.
 
 If you do not want the file, set `GONN_SEARCH_ENABLED=false` in the unit or the container's environment before you start the new version. Or run `gonn search disable` afterwards.
