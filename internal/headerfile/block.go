@@ -1,0 +1,361 @@
+package headerfile
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/binary"
+	"errors"
+	"hash/crc32"
+	"math"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+)
+
+// BlockSize is the size of each block of a file. A block is written once,
+// whole, and never changed, so block n begins at n times this size, and a file
+// can be read from its end.
+//
+// A block has these parts, one after the other, with zeros behind the last:
+//
+//	header    magic, checksum of all that follows, number of rows, and the ends
+//	          of names, groups, subjects and authors
+//	columns   for each row its history ID, the hashes of its Message-ID and of
+//	          its parent's, its time of arrival and its date, and where its
+//	          part of groups, subjects and authors begins
+//	names     the groups that the rows name, each once
+//	groups    for each row the place of each group in names, and the number there
+//	subjects  the folded subjects
+//	authors   the folded names and addresses
+//
+// All subjects lie together, so a word is searched in all of them at once.
+// Numbers are little-endian, those in groups are varints.
+const BlockSize = 256 << 10
+
+const (
+	blockMagic  = 0x31486e67 // "gnH1"
+	blockHeader = 7 * 4
+
+	// endOfText and endOfName are never in a folded text.
+	endOfText = 0
+	endOfName = 1
+
+	// What a row holds at most, so that one always fits in a block. A name or
+	// an address is rarely longer than this, and a group with a longer name
+	// cannot be selected over NNTP.
+	maxSubject   = 1000
+	maxName      = 200
+	maxAddress   = 254
+	maxGroups    = 100
+	maxGroupName = 497
+)
+
+// The columns, by where they begin in a block of one row. The value for row n
+// is n times its width behind the beginning, which is times the number of rows.
+const (
+	columnID      = 0
+	columnMessage = columnID + 8
+	columnParent  = columnMessage + 8
+	columnArrived = columnParent + 8
+	columnPosted  = columnArrived + 4
+	columnGroups  = columnPosted + 4
+	columnSubject = columnGroups + 4
+	columnAuthor  = columnSubject + 4
+	columnsWidth  = columnAuthor + 4
+)
+
+var errDamaged = errors.New("damaged block of the header file")
+
+var castagnoli = crc32.MakeTable(crc32.Castagnoli)
+
+// Row is what the file keeps of an article. The texts are decoded, and folded
+// by the file.
+type Row struct {
+	// ID is the article's history ID. It rises from row to row.
+	ID              int64
+	Arrived, Posted time.Time
+	Groups          []Group
+	// Parent is the Message-ID of the article that this one answers, or empty.
+	MessageID, Parent      string
+	Subject, Name, Address string
+}
+
+// Group is a group of an article, and the article's number in it.
+type Group struct {
+	Name   string
+	Number int64
+}
+
+// Query says what a search finds: the articles that have all the words, which
+// must be folded. A word of Author is in the name or the address.
+type Query struct {
+	Subject, Author []string
+	// Group reports whether a search covers a group. Nil covers all. It is
+	// asked for each group of each block, so it should remember its answers.
+	Group func(name []byte) bool
+}
+
+// hashOf stands for a Message-ID in a row. It is never 0, which stands for
+// none. Two IDs could have the same one, so what is found by it must be
+// compared with the article.
+func hashOf(messageID string) uint64 {
+	sum := sha256.Sum256([]byte(messageID))
+	return max(binary.LittleEndian.Uint64(sum[:]), 1)
+}
+
+// seconds is a time in a row, from 1970 to 2106.
+func seconds(t time.Time) uint32 { return uint32(min(max(t.Unix(), 0), math.MaxUint32)) }
+
+// blockWriter collects the rows of a block.
+type blockWriter struct {
+	size int
+	// columns has the rows one after the other, not yet by column.
+	columns                          []byte
+	names, groups, subjects, authors []byte
+	// places has the place of each group in names.
+	places map[string]int
+	block  []byte
+}
+
+func newBlockWriter(size int) *blockWriter {
+	return &blockWriter{size: size, places: map[string]int{}, block: make([]byte, size)}
+}
+
+// add adds a row, unless there is no room for it. A new block always has.
+func (w *blockWriter) add(row Row) bool {
+	subject := Fold(row.Subject, maxSubject)
+	name, address := Fold(row.Name, maxName), Fold(row.Address, maxAddress)
+	var groups []byte
+	var newNames []string
+	newBytes, kept := 0, 0
+	for _, group := range row.Groups {
+		if len(group.Name) > maxGroupName || kept == maxGroups {
+			continue
+		}
+		kept++
+		place, found := w.places[group.Name]
+		if !found {
+			place = len(w.places)
+			w.places[group.Name] = place
+			newNames, newBytes = append(newNames, group.Name), newBytes+len(group.Name)+1
+		}
+		groups = binary.AppendUvarint(binary.AppendUvarint(groups, uint64(place)), uint64(group.Number))
+	}
+	used := blockHeader + len(w.columns) + len(w.names) + len(w.groups) + len(w.subjects) + len(w.authors)
+	if used+columnsWidth+newBytes+len(groups)+len(subject)+1+len(name)+1+len(address)+1 > w.size {
+		for _, name := range newNames {
+			delete(w.places, name)
+		}
+		return false
+	}
+	parent := uint64(0)
+	if row.Parent != "" {
+		parent = hashOf(row.Parent)
+	}
+	le := binary.LittleEndian
+	w.columns = le.AppendUint64(w.columns, uint64(row.ID))
+	w.columns = le.AppendUint64(w.columns, hashOf(row.MessageID))
+	w.columns = le.AppendUint64(w.columns, parent)
+	for _, n := range []uint32{seconds(row.Arrived), seconds(row.Posted), uint32(len(w.groups)), uint32(len(w.subjects)), uint32(len(w.authors))} {
+		w.columns = le.AppendUint32(w.columns, n)
+	}
+	for _, name := range newNames {
+		w.names = append(append(w.names, name...), endOfText)
+	}
+	w.groups = append(w.groups, groups...)
+	w.subjects = append(append(w.subjects, subject...), endOfText)
+	w.authors = append(append(w.authors, name...), endOfName)
+	w.authors = append(append(w.authors, address...), endOfText)
+	return true
+}
+
+// finish returns the block, which is valid until the next call, and starts a
+// new one.
+func (w *blockWriter) finish() []byte {
+	clear(w.block)
+	le, rows := binary.LittleEndian, len(w.columns)/columnsWidth
+	for i := range rows {
+		row := w.columns[i*columnsWidth:][:columnsWidth]
+		for from := 0; from < columnsWidth; {
+			width := 4
+			if from < columnArrived {
+				width = 8
+			}
+			copy(w.block[blockHeader+from*rows+i*width:], row[from:from+width])
+			from += width
+		}
+	}
+	end := blockHeader + len(w.columns)
+	for i, part := range [][]byte{w.names, w.groups, w.subjects, w.authors} {
+		copy(w.block[end:], part)
+		end += len(part)
+		le.PutUint32(w.block[12+4*i:], uint32(end))
+	}
+	le.PutUint32(w.block, blockMagic)
+	le.PutUint32(w.block[8:], uint32(rows))
+	le.PutUint32(w.block[4:], crc32.Checksum(w.block[8:], castagnoli))
+	w.columns, w.names, w.groups = w.columns[:0], w.names[:0], w.groups[:0]
+	w.subjects, w.authors = w.subjects[:0], w.authors[:0]
+	clear(w.places)
+	return w.block
+}
+
+// block reads a block. Its methods return parts of it.
+type block struct {
+	rows    int
+	columns []byte
+	// The parts, each with those behind it.
+	names, numbers, subjects, authors []byte
+}
+
+// openBlock checks a block, which must be whole. What it returns uses raw.
+func openBlock(raw []byte) (block, error) {
+	le := binary.LittleEndian
+	if len(raw) < blockHeader || le.Uint32(raw) != blockMagic || le.Uint32(raw[4:]) != crc32.Checksum(raw[8:], castagnoli) {
+		return block{}, errDamaged
+	}
+	b := block{rows: int(le.Uint32(raw[8:]))}
+	ends := []int{blockHeader, blockHeader + b.rows*columnsWidth}
+	for i := range 4 {
+		ends = append(ends, int(le.Uint32(raw[12+4*i:])))
+	}
+	if !slices.IsSorted(ends) || ends[5] > len(raw) {
+		return block{}, errDamaged
+	}
+	b.columns, b.names, b.numbers = raw[ends[0]:ends[1]], raw[ends[1]:ends[2]], raw[ends[2]:ends[3]]
+	b.subjects, b.authors = raw[ends[3]:ends[4]], raw[ends[4]:ends[5]]
+	return b, nil
+}
+
+func (b *block) long(column, i int) uint64 {
+	return binary.LittleEndian.Uint64(b.columns[column*b.rows+8*i:])
+}
+
+func (b *block) short(column, i int) uint32 {
+	return binary.LittleEndian.Uint32(b.columns[column*b.rows+4*i:])
+}
+
+func (b *block) id(i int) int64       { return int64(b.long(columnID, i)) }
+func (b *block) message(i int) uint64 { return b.long(columnMessage, i) }
+func (b *block) parent(i int) uint64  { return b.long(columnParent, i) }
+func (b *block) arrived(i int) uint32 { return b.short(columnArrived, i) }
+func (b *block) posted(i int) uint32  { return b.short(columnPosted, i) }
+
+// part returns what belongs to row i of a part of the block.
+func (b *block) part(part []byte, column, i int) []byte {
+	end := len(part)
+	if i+1 < b.rows {
+		end = int(b.short(column, i+1))
+	}
+	return part[b.short(column, i):end]
+}
+
+func (b *block) subject(i int) []byte {
+	return bytes.TrimSuffix(b.part(b.subjects, columnSubject, i), []byte{endOfText})
+}
+
+// author returns the name and the address, with endOfName between them.
+func (b *block) author(i int) []byte {
+	return bytes.TrimSuffix(b.part(b.authors, columnAuthor, i), []byte{endOfText})
+}
+
+func (b *block) groups(i int) []Group {
+	var groups []Group
+	names := strings.Split(string(b.names), string(rune(endOfText)))
+	for place, number := range b.memberships(i) {
+		groups = append(groups, Group{names[place], number})
+	}
+	return groups
+}
+
+// memberships gives the places in names of a row's groups, and the numbers.
+func (b *block) memberships(i int) func(yield func(place int, number int64) bool) {
+	return func(yield func(int, int64) bool) {
+		for rest := b.part(b.numbers, columnGroups, i); len(rest) > 0; {
+			place, n := binary.Uvarint(rest)
+			number, m := binary.Uvarint(rest[n:])
+			if !yield(int(place), int64(number)) {
+				return
+			}
+			rest = rest[n+m:]
+		}
+	}
+}
+
+// search appends the newest rows that match to found, the newest first, and at
+// most limit of them.
+func (b *block) search(q *Query, limit int, found []int) []int {
+	var covered []bool // by place in names
+	if q.Group != nil {
+		any := false
+		for name := range bytes.SplitSeq(bytes.TrimSuffix(b.names, []byte{endOfText}), []byte{endOfText}) {
+			covered = append(covered, q.Group(name))
+			any = any || covered[len(covered)-1]
+		}
+		if !any {
+			return found
+		}
+	}
+	matches := func(i int) bool {
+		for _, word := range q.Subject {
+			if !bytes.Contains(b.part(b.subjects, columnSubject, i), []byte(word)) {
+				return false
+			}
+		}
+		for _, word := range q.Author {
+			if !bytes.Contains(b.part(b.authors, columnAuthor, i), []byte(word)) {
+				return false
+			}
+		}
+		if covered == nil {
+			return true
+		}
+		for place := range b.memberships(i) {
+			if covered[place] {
+				return true
+			}
+		}
+		return false
+	}
+
+	// The longest word is likely the rarest. It is searched in all rows at
+	// once, and only the rows that have it are looked at.
+	part, column, longest := b.subjects, columnSubject, ""
+	for _, word := range q.Subject {
+		if len(word) > len(longest) {
+			longest = word
+		}
+	}
+	for _, word := range q.Author {
+		if len(word) > len(longest) {
+			part, column, longest = b.authors, columnAuthor, word
+		}
+	}
+	before := len(found)
+	if longest == "" {
+		for i := b.rows - 1; i >= 0 && len(found) < before+limit; i-- {
+			if matches(i) {
+				found = append(found, i)
+			}
+		}
+		return found
+	}
+	for at, i := 0, 0; at < len(part); {
+		next := bytes.Index(part[at:], []byte(longest))
+		if next < 0 {
+			break
+		}
+		at += next
+		i += sort.Search(b.rows-i, func(n int) bool { return int(b.short(column, i+n)) > at }) - 1
+		if matches(i) {
+			found = append(found, i)
+		}
+		if i++; i == b.rows {
+			break
+		}
+		at = int(b.short(column, i))
+	}
+	slices.Reverse(found[before:])
+	return found[:min(len(found), before+limit)]
+}
