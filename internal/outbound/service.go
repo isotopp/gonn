@@ -108,13 +108,13 @@ func (s *Service) registered(name string) bool {
 // attach registers the named peer's delivery worker while transit is
 // enabled. It reads the settings and attaches under the Service's lock, as
 // one step, so a worker cannot attach after transit was disabled.
-func (s *Service) attach(ctx context.Context, name string) *peerflow.OutboundLink {
+func (s *Service) attach(ctx context.Context, name string, kind peerflow.Kind) *peerflow.OutboundLink {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.settings.TransitEnabled {
 		return nil
 	}
-	return s.flow.AttachOutbound(ctx, name)
+	return s.flow.AttachOutbound(ctx, name, kind)
 }
 
 // OpenQueue is one peer's open queue.
