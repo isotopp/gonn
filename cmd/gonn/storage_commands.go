@@ -122,7 +122,14 @@ func storageCommand(site *string) *cobra.Command {
 			},
 		},
 	)
-	storage.AddCommand(buffer, metabuf, rule, expiryCommand(site), &cobra.Command{
+	storage.AddCommand(buffer, metabuf, rule, &cobra.Command{
+		Use:   "expire",
+		Short: "Clear expired articles, history, and delivery work",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runControlCommand(cmd, *site, control.Request{Action: "operator.expire"})
+		},
+	}, &cobra.Command{
 		Use:   "check",
 		Short: "Check the article store and the metadata database for damage",
 		Long: "Check the two stores for damage while the daemon runs:\n\n" +
@@ -152,17 +159,6 @@ func storageCommand(site *string) *cobra.Command {
 		},
 	})
 	return storage
-}
-
-func expiryCommand(site *string) *cobra.Command {
-	return &cobra.Command{
-		Use:   "expire",
-		Short: "Clear expired articles, history, and delivery work",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runControlCommand(cmd, *site, control.Request{Action: "operator.expire"})
-		},
-	}
 }
 
 // bufferListCommand lists the buffers, or with a name the articles that

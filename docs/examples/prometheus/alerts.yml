@@ -40,9 +40,10 @@ groups:
           severity: ticket
         annotations:
           summary: "gonn on {{ $labels.instance }} rejects many transferred articles"
-          description: "Upstreams send groups that are not carried, or old articles."
+          description: "Upstreams send groups that are not carried, or articles that are old or too large."
 
-      # Offers put off in this state are not counted as deferred.
+      # Offers put off in this state count in gonn_offers_deferred_total, not as
+      # deferred articles.
       - alert: GonnAdmissionStopped
         expr: gonn_admission_state{state="running"} == 0
         for: 5m

@@ -94,6 +94,44 @@ func TestPathIdentitiesRoundTripThroughThePeerFile(t *testing.T) {
 	}
 }
 
+// TestAPauseWithoutAnAgreementIsNotKept checks a peer file with pauses that
+// outlived their agreements, as gonn wrote it before 2026-12-29: they do not
+// count when it is loaded, and the next change of the peer drops them from it.
+func TestAPauseWithoutAnAgreementIsNotKept(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "feed")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "identity.yaml")
+	if err := os.WriteFile(file, []byte("inbound-paused: true\noutbound-paused: true\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	registry, err := management.LoadPeerRegistry(root, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	peer, err := management.OutboundPeer(registry, []string{"feed", "news.example.net:119", "feed-out", "fixture-secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if peer.OutboundPaused {
+		t.Error("a new agreement starts paused")
+	}
+	// A caller can pause a direction that has no agreement.
+	peer.InboundPaused, peer.OutboundPaused = true, true
+	if _, err := management.SavePeer(root, registry, peer); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := management.ReadPeer(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.InboundPaused || !saved.OutboundPaused {
+		t.Errorf("saved inbound paused %v, outbound paused %v; want only outbound", saved.InboundPaused, saved.OutboundPaused)
+	}
+}
+
 // TestPeerListAndStatusShowTheIdentities checks that peer list's JSON and
 // peer status show the identities the loop check uses, the peer's name
 // when it has no list.

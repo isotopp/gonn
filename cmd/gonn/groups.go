@@ -137,6 +137,7 @@ on that terminal; --yes skips that. Lines from a pipe or a file never ask.`,
 				return runControlCommand(cmd, *site, control.Request{Action: "group.remove", Args: args})
 			},
 		}, says("Stop carrying group %s")),
+		groupControlCommand(site),
 	)
 	return group
 }

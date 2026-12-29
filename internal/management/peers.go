@@ -316,7 +316,8 @@ func PeerWithoutDirection(registry peers.Registry, args []string, inbound bool) 
 
 // SavePeer writes peer's identity file, creating its private peer
 // directory and subscription files when they are missing, and returns the
-// registry with peer in it. The caller publishes the registry.
+// registry with peer in it. The file gets the peer as the registry has it,
+// without a pause that lost its agreement. The caller publishes the registry.
 func SavePeer(root string, registry peers.Registry, peer peers.Peer) (peers.Registry, error) {
 	next, err := registry.WithPeer(peer)
 	if err != nil {
@@ -339,7 +340,8 @@ func SavePeer(root string, registry peers.Registry, peer peers.Peer) (peers.Regi
 	if err := ensureSubscriptionFiles(dir); err != nil {
 		return peers.Registry{}, err
 	}
-	if err := sitefile.UpdateYAML(filepath.Join(dir, peerIdentityFile), peer); err != nil {
+	saved, _ := next.Lookup(peer.Name)
+	if err := sitefile.UpdateYAML(filepath.Join(dir, peerIdentityFile), saved); err != nil {
 		return peers.Registry{}, err
 	}
 	return next, nil

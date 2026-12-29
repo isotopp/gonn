@@ -18,13 +18,11 @@ import (
 )
 
 // askingPaths are the commands that ask before they delete or discard
-// something (US-08), old paths included. A new destructive command must
-// be added here, so it shows up in review.
+// something (US-08). A new destructive command must be added here, so it
+// shows up in review.
 var askingPaths = []string{
 	"gonn group apply",
 	"gonn group remove",
-	"gonn operator group apply",
-	"gonn operator group remove",
 	"gonn peer inbound remove",
 	"gonn peer outbound remove",
 	"gonn peer purge",
@@ -33,7 +31,6 @@ var askingPaths = []string{
 	"gonn search disable",
 	"gonn storage buffer drain",
 	"gonn storage buffer remove",
-	"gonn user remove",
 }
 
 // Exactly the destructive commands take --yes, which is how a command that
@@ -179,8 +176,6 @@ func TestConfirmation(t *testing.T) {
 		{"reader remove, yes", []string{"reader", "remove", "alice"}, "", "yes\n",
 			"Remove reader alice and its post ownership", false, 0, []string{"user.remove alice"}},
 		{"reader remove, no", []string{"reader", "remove", "alice"}, "", "",
-			"Remove reader alice", false, 1, nil},
-		{"old path asks too", []string{"user", "remove", "alice"}, "", "n\n",
 			"Remove reader alice", false, 1, nil},
 		{"group remove, yes", []string{"group", "remove", "local.old"}, "", "y\n",
 			"Stop carrying group local.old", false, 0, []string{"group.remove local.old"}},

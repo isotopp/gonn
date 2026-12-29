@@ -80,7 +80,7 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **Offer.** A proposal to send an article, by Message-ID, with `IHAVE` or `CHECK`. The receiver accepts, refuses, or defers it.
 
-**Refused, rejected, deferred.** In the counters, *refused* articles were declined at the offer, nearly always because the site knows them. *Rejected* articles were transferred, and the site does not want them. *Deferred* articles were transferred and could not be filed; the sender should try again. The [metrics reference](metrics.md#decisions) has the exceptions.
+**Refused, rejected, deferred.** In the counters, *refused* articles were declined at the offer, nearly always because the site knows them. *Rejected* articles were transferred, and the site does not want them. *Deferred* articles were transferred and could not be filed; the sender should try again. Offers that the site put off are counted [on their own](metrics.md#deferred-offers). The [metrics reference](metrics.md#decisions) has the exceptions.
 
 **Filing.** Storing an accepted article: its body in a buffer, and its history entry, article numbers and storage reference in the article store.
 

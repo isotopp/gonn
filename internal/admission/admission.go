@@ -239,8 +239,9 @@ func (a *Service) unapprovedLevel(peer string, at time.Time) slog.Level {
 	return slog.LevelInfo
 }
 
-// Offer checks history and prevents simultaneous transfers from filing the
-// same ID. The caller owns the reservation until it has finished the transfer.
+// Offer is a peer's offer of an article. It checks history and prevents
+// simultaneous transfers from filing the same ID, and counts a refusal or a
+// deferral. The caller owns the reservation until it has finished the transfer.
 func (a *Service) Offer(ctx context.Context, id string, reserve bool) (counters.TransferDisposition, func()) {
 	disposition, release, _ := a.OfferTransfer(ctx, id, reserve)
 	return disposition, release
@@ -251,12 +252,25 @@ func (a *Service) Offer(ctx context.Context, id string, reserve bool) (counters.
 // An ID that no article may have (RFC 5536 section 3.1.3) is refused. While
 // the admission state stops admission, every other offer is deferred.
 func (a *Service) OfferTransfer(ctx context.Context, id string, reserve bool) (counters.TransferDisposition, func(), bool) {
-	if !article.ValidMessageID(id) {
+	disposition, release, reason := a.offer(ctx, id, reserve)
+	switch disposition {
+	case counters.TransferRefused:
 		a.inbound.Record(counters.TransferRefused, 0)
-		return counters.TransferRefused, nil, false
+	case counters.TransferDeferred:
+		a.inbound.OfferDeferred(reason)
+		return disposition, release, reason == counters.OfferInTransfer
+	}
+	return disposition, release, false
+}
+
+// offer is OfferTransfer without the counting, for the callers that count
+// otherwise. The reason is that of a deferral, and has no meaning without one.
+func (a *Service) offer(ctx context.Context, id string, reserve bool) (counters.TransferDisposition, func(), counters.OfferDeferral) {
+	if !article.ValidMessageID(id) {
+		return counters.TransferRefused, nil, 0
 	}
 	if !a.state.Admits() {
-		return counters.TransferDeferred, nil, false
+		return counters.TransferDeferred, nil, counters.OfferAdmissionStopped
 	}
 	a.mu.Lock()
 	_, pending := a.pending[id]
@@ -265,7 +279,7 @@ func (a *Service) OfferTransfer(ctx context.Context, id string, reserve bool) (c
 	}
 	a.mu.Unlock()
 	if pending {
-		return counters.TransferDeferred, nil, true
+		return counters.TransferDeferred, nil, counters.OfferInTransfer
 	}
 
 	var release func()
@@ -282,12 +296,11 @@ func (a *Service) OfferTransfer(ctx context.Context, id string, reserve bool) (c
 			release()
 		}
 		if err != nil {
-			return counters.TransferDeferred, nil, false
+			return counters.TransferDeferred, nil, counters.OfferStoreError
 		}
-		a.inbound.Record(counters.TransferRefused, 0)
-		return counters.TransferRefused, nil, false
+		return counters.TransferRefused, nil, 0
 	}
-	return counters.TransferWanted, release, false
+	return counters.TransferWanted, release, 0
 }
 
 // State is what an article is filed under: the article settings, the
@@ -353,13 +366,29 @@ func (a *Service) File(ctx context.Context, transfer Transfer, id string, raw []
 
 // RejectTransfer is File for an article that nntpwire.ReadArticle refused
 // with err, so that there is nothing to file. The caller holds the
-// Message-ID's reservation, and answers with a rejection. It is not counted.
+// Message-ID's reservation, and answers with a rejection, which is counted.
 func (a *Service) RejectTransfer(ctx context.Context, id string, err error) {
 	decided := rejectedCopy(err)
 	if errors.Is(err, nntpwire.ErrArticleTooLarge) {
 		decided = rejected(err)
 	}
 	a.remember(ctx, decided, id, a.now())
+	a.inbound.Record(decided.disposition, 0)
+}
+
+// RejectUnoffered is RejectTransfer for an article that came together with
+// its offer, as with TAKETHIS, so that the caller holds no reservation. The
+// article is rejected and counted as that alone, whatever the offer would
+// have got. But only the holder of the Message-ID may decide on it, so
+// history learns of the rejection only if the article was wanted.
+func (a *Service) RejectUnoffered(ctx context.Context, id string, err error) {
+	disposition, release, _ := a.offer(ctx, id, true)
+	if disposition != counters.TransferWanted {
+		a.inbound.Record(counters.TransferRejected, 0)
+		return
+	}
+	defer release()
+	a.RejectTransfer(ctx, id, err)
 }
 
 // decision is what admission decided about a transferred article. The

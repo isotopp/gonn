@@ -194,6 +194,47 @@ func TestPeerPauseInboundLetsActiveArticleFinish(t *testing.T) {
 	offerArticle(t, resumed, resumedReader, next, ihaveArticle(next, "local.carried", time.Now(), "", "resumed\r\n"), 235)
 }
 
+// A pause ends with its agreement: a direction that was paused, removed and
+// set up again transfers articles without gonn peer resume, and the pause of
+// the other direction stays.
+func TestAPausedDirectionStartsAfreshWhenSetUpAgain(t *testing.T) {
+	t.Parallel()
+	binary := buildControlTestBinary(t)
+	site := shortControlTestDir(t)
+	initControlTestSite(t, binary, site)
+	fixture := newDownstreamFixture(t, false, nil)
+	stop := sync.OnceFunc(startControlTestDaemon(t, binary, site))
+	t.Cleanup(stop)
+	configureIHAVEPeer(t, binary, site)
+	configureBidirectionalInbound(t, binary, site)
+	controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
+	setDownstream(t, binary, site, fixture.address, "--tls-ca", fixture.ca)
+	subscribeDownstream(t, binary, site)
+	controlTestCommand(t, binary, site, true, "peer", "pause", "down")
+
+	controlTestCommand(t, binary, site, true, "peer", "outbound", "remove", "down")
+	expectPeerFlowStatus(t, binary, site, "inbound: paused", "outbound: disabled")
+	controlTestCommand(t, binary, site, true, "reload")
+	setDownstream(t, binary, site, fixture.address, "--tls-ca", fixture.ca)
+	expectPeerFlowStatus(t, binary, site, "inbound: paused", "outbound: active")
+	up, upReader := dialIHAVEPeer(t, binary, site)
+	defer up.Close()
+	const outward = "<sent-after-a-new-start@example.net>"
+	offerArticle(t, up, upReader, outward, ihaveArticle(outward, "local.carried", time.Now(), "", "fixture\r\n"), 235)
+	if event := fixture.receive(t); event.kind != "article" || event.id != outward {
+		t.Fatalf("downstream observation = %+v; want %s", event, outward)
+	}
+
+	controlTestCommand(t, binary, site, true, "peer", "pause", "down", "outbound")
+	controlTestCommand(t, binary, site, true, "peer", "inbound", "remove", "down")
+	configureBidirectionalInbound(t, binary, site)
+	expectPeerFlowStatus(t, binary, site, "inbound: active", "outbound: paused")
+	down, downReader := dialPeerFlowInbound(t, binary, site, 281)
+	defer down.Close()
+	const inward = "<received-after-a-new-start@example.net>"
+	offerArticle(t, down, downReader, inward, ihaveArticle(inward, "local.carried", time.Now(), "", "fixture\r\n"), 235)
+}
+
 func configureBidirectionalInbound(t *testing.T, binary, site string) {
 	t.Helper()
 	secret := filepath.Join(t.TempDir(), "password")
