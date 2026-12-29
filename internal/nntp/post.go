@@ -45,18 +45,13 @@ func (s *nntpSession) readerPost(args string) error {
 	}
 	switch {
 	case err != nil:
-		return s.reply(441, postRefusal(err))
+		if refused, ok := errors.AsType[*reader.PostError](err); ok && refused.Temporary {
+			return s.reply(441, "Posting temporarily unavailable")
+		}
+		return s.reply(441, "Posting failed: "+err.Error())
 	case posted.ToModerator:
 		return s.reply(240, "Article sent to the moderator for approval "+posted.MessageID)
 	default:
 		return s.reply(240, "Article received "+posted.MessageID)
 	}
-}
-
-// postRefusal is the text of the 441 for an error of reader.Service.Post.
-func postRefusal(err error) string {
-	if refused, ok := errors.AsType[*reader.PostError](err); ok && refused.Temporary {
-		return "Posting temporarily unavailable"
-	}
-	return "Posting failed: " + err.Error()
 }

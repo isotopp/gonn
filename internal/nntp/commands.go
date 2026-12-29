@@ -1,7 +1,6 @@
 package nntp
 
 import (
-	"bufio"
 	"context"
 	"fmt"
 	"slices"
@@ -134,9 +133,7 @@ func (s *nntpSession) command(command, args string) (bool, error) {
 	i, found := slices.BinarySearchFunc(entries, command, func(e commandEntry, name string) int { return strings.Compare(e.name, name) })
 	// A refused TAKETHIS ends the session: its article follows, and could
 	// not be told from commands.
-	refuse := func(code int, text string) (bool, error) {
-		return command == "TAKETHIS", s.reply(code, text)
-	}
+	ends := command == "TAKETHIS"
 	if command == modeReaderCommand.name && strings.EqualFold(strings.Trim(args, " \t"), "READER") {
 		return s.switchToReader(args)
 	}
@@ -147,13 +144,13 @@ func (s *nntpSession) command(command, args string) (bool, error) {
 			return true, s.reply(400, feedUnavailable)
 		}
 	case !s.encrypted && (!found || entries[i].need > needNothing):
-		return refuse(483, "Encryption required")
+		return ends, s.reply(483, "Encryption required")
 	case !found && !s.authenticated() && slices.Contains(loginFirst[s.mode], command):
-		return refuse(480, "Authentication required")
+		return ends, s.reply(480, "Authentication required")
 	case !found:
-		return refuse(500, "Command unavailable")
+		return ends, s.reply(500, "Command unavailable")
 	case entries[i].need >= needLogin && !s.authenticated():
-		return refuse(480, "Authentication required")
+		return ends, s.reply(480, "Authentication required")
 	}
 	return entries[i].run(s, command, args)
 }
@@ -184,7 +181,7 @@ func (s *nntpSession) help(_, args string) (bool, error) {
 	if err := s.reply(100, "Help text follows"); err != nil {
 		return true, err
 	}
-	output := bufio.NewWriter(s.conn)
+	output := s.block()
 	reached := s.reached()
 	for _, entry := range commandTable(s.mode) {
 		if entry.name == modeReaderCommand.name && s.offersModeReader() {
@@ -236,8 +233,8 @@ func (s *nntpSession) startTLS(_, args string) (bool, error) {
 	if s.reader.Buffered() != 0 {
 		return true, s.reply(580, "Cannot initiate TLS")
 	}
-	if refusal := s.leaveLegacy(); refusal != "" {
-		return true, s.reply(400, refusal)
+	if refusal := s.leaveLegacy(); refusal != nil {
+		return true, s.send(*refusal)
 	}
 	if err := s.reply(382, "Continue with TLS negotiation"); err != nil {
 		return true, err

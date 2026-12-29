@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"strconv"
 	"strings"
 
@@ -36,12 +35,8 @@ func (s *nntpSession) readerHeaders(ctx context.Context, view *reader.View, comm
 	if unknownMetadata(field) {
 		return s.reply(503, command+" not permitted on "+field)
 	}
-	code := 225
-	if xhdr {
-		code = 221
-	}
 	if nntpwire.ValidMessageID(rest) {
-		return s.headerByMessageID(ctx, view, code, field, rest, xhdr)
+		return s.headerByMessageID(ctx, view, field, rest, xhdr)
 	}
 
 	var numbers readerRange
@@ -70,7 +65,7 @@ func (s *nntpSession) readerHeaders(ctx context.Context, view *reader.View, comm
 	}
 
 	started := false
-	output := bufio.NewWriter(s.conn)
+	output := s.block()
 	err := group.Walk(ctx, numbers.first, numbers.last, func(entry articles.GroupArticle) error {
 		found, err := group.Read(ctx, entry)
 		if errors.Is(err, reader.ErrNoArticle) {
@@ -81,7 +76,7 @@ func (s *nntpSession) readerHeaders(ctx context.Context, view *reader.View, comm
 		}
 		if !started {
 			started = true
-			if err := s.reply(code, "Headers follow"); err != nil {
+			if err := s.headersFollow(xhdr); err != nil {
 				return err
 			}
 		}
@@ -103,9 +98,16 @@ func (s *nntpSession) readerHeaders(ctx context.Context, view *reader.View, comm
 	}
 }
 
+func (s *nntpSession) headersFollow(xhdr bool) error {
+	if xhdr {
+		return s.reply(221, "Headers follow")
+	}
+	return s.reply(225, "Headers follow")
+}
+
 // headerByMessageID answers the Message-ID form, over the groups of the
 // view. HDR numbers the line 0; XHDR starts it with the Message-ID.
-func (s *nntpSession) headerByMessageID(ctx context.Context, view *reader.View, code int, field, id string, xhdr bool) error {
+func (s *nntpSession) headerByMessageID(ctx context.Context, view *reader.View, field, id string, xhdr bool) error {
 	found, err := view.Article(ctx, id)
 	if errors.Is(err, reader.ErrNoArticle) {
 		return s.reply(430, "No article with that Message-ID")
@@ -113,14 +115,14 @@ func (s *nntpSession) headerByMessageID(ctx context.Context, view *reader.View, 
 	if err != nil {
 		return s.reply(403, "Article temporarily unavailable")
 	}
-	if err := s.reply(code, "Headers follow"); err != nil {
+	if err := s.headersFollow(xhdr); err != nil {
 		return err
 	}
 	start := "0"
 	if xhdr {
 		start = id
 	}
-	output := bufio.NewWriter(s.conn)
+	output := s.block()
 	if err := writeHeaderLine(output, start, field, found, xhdr); err != nil {
 		return err
 	}
@@ -184,6 +186,9 @@ func (s *nntpSession) listHeaders(_ context.Context, _ *reader.View, args string
 	if err := s.reply(215, "Fields follow"); err != nil {
 		return err
 	}
-	_, err := io.WriteString(s.conn, headerItems+".\r\n")
-	return err
+	output := s.block()
+	if _, err := output.WriteString(headerItems); err != nil {
+		return err
+	}
+	return finishReaderBlock(output)
 }

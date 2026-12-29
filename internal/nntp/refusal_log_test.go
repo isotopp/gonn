@@ -30,14 +30,14 @@ func TestRefusalLogIsLimitedToOneLinePerAddressPerMinute(t *testing.T) {
 	aOtherPort := &net.TCPAddr{IP: net.ParseIP("::ffff:192.0.2.7"), Port: 2}
 	b := &net.TCPAddr{IP: net.ParseIP("2001:db8::1"), Port: 3}
 
-	log.refused(a, refusedSessions)
-	log.refused(aOtherPort, refusedWaiting) // Same address, another port.
-	log.refused(b, refusedSessions)
+	log.refused(a, &refusedSessions)
+	log.refused(aOtherPort, &refusedWaiting) // Same address, another port.
+	log.refused(b, &refusedSessions)
 	now = now.Add(time.Minute - time.Nanosecond)
-	log.refused(a, refusedSessions)
+	log.refused(a, &refusedSessions)
 	now = now.Add(time.Nanosecond)
-	log.refused(a, refusedWaitingFromAddr)
-	log.refused(b, refusedSessions)
+	log.refused(a, &refusedWaitingFromAddr)
+	log.refused(b, &refusedSessions)
 
 	want := strings.Join([]string{
 		`level=INFO msg="connection refused" service=nntp addr=192.0.2.7 reason="Too many connections"`,
@@ -65,7 +65,7 @@ func TestRefusalLogRemembersABoundedNumberOfAddresses(t *testing.T) {
 		return &net.TCPAddr{IP: net.IPv4(10, byte(i>>16), byte(i>>8), byte(i)), Port: 1}
 	}
 	for i := range maxRefusalLogAddresses + 10 {
-		log.refused(addr(i), refusedSessions)
+		log.refused(addr(i), &refusedSessions)
 	}
 	if got := strings.Count(buf.String(), "\n"); got != maxRefusalLogAddresses {
 		t.Fatalf("%d lines for %d addresses; want %d", got, maxRefusalLogAddresses+10, maxRefusalLogAddresses)
@@ -77,7 +77,7 @@ func TestRefusalLogRemembersABoundedNumberOfAddresses(t *testing.T) {
 	// A minute later the old entries go and new addresses are logged.
 	now = now.Add(time.Minute)
 	buf.Reset()
-	log.refused(addr(maxRefusalLogAddresses+20), refusedSessions)
+	log.refused(addr(maxRefusalLogAddresses+20), &refusedSessions)
 	if got := strings.Count(buf.String(), "\n"); got != 1 {
 		t.Fatalf("%d lines after the minute; want 1", got)
 	}

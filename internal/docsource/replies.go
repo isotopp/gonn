@@ -16,174 +16,165 @@ type Reply struct {
 	Places     []string
 }
 
-// replyFormat is how a reply is written: its code, a blank and its text.
-var replyFormat = regexp.MustCompile(`^(%03d|[1-5][0-9][0-9]) (.*?)(\r\n|$)`)
+var (
+	verb       = regexp.MustCompile(`%[^a-zA-Z%]*[a-zA-Z]`)
+	writes     = regexp.MustCompile(`^(Write|Print|Fprint)`)
+	replyStart = regexp.MustCompile(`^(%[0-9]*d |[1-5][0-9][0-9][ \r])`)
+)
 
-// Replies returns the replies that the packages of s write with fmt.Fprintf,
-// sorted by code and text. The code and the text are the arguments of the
-// function that writes, or two fields of a struct.
-func (s *Source) Replies() ([]Reply, error) {
-	var problems []error
-	found := map[[2]string][]string{} // The places by code and text.
+const howToReply = "send a reply with a function that has the parameters code and text"
+
+// Replies returns the replies of the packages of s, sorted by code and text. The
+// rule is:
+//
+//   - A function with the parameters code and text, side by side, makes or sends a
+//     reply. It is called, and never a value.
+//   - Its callers give it a constant code, and a text of constants, + and
+//     fmt.Sprintf, whose other parts read as Unknown. Only such a function passes on
+//     its own code and text.
+//   - Only the functions trusted use the fields code and text of a struct, or a
+//     connection for more than its methods other than Write. Their names are written
+//     as "send" or "(*session).send".
+//   - No constant that is written begins as a reply does, except in them.
+func (s *Source) Replies(trusted ...string) ([]Reply, error) {
+	s.problems = nil
+	std, err := s.imports.Import("net")
+	if err != nil {
+		return nil, err
+	}
+	r := replyReader{Source: s, trusted: map[string]bool{}, found: map[[2]string][]string{}}
+	r.conn = std.Scope().Lookup("Conn").Type().Underlying().(*types.Interface)
+	for _, name := range trusted {
+		r.trusted[name] = false
+	}
 	for _, f := range s.files {
-		ast.Inspect(f.syntax, func(node ast.Node) bool {
-			made, ok := node.(*ast.CallExpr)
-			if !ok {
-				return true
+		r.Info = f.info
+		for _, decl := range f.syntax.Decls {
+			r.in = nil
+			if function, ok := decl.(*ast.FuncDecl); ok {
+				r.in = f.info.Defs[function.Name].(*types.Func)
 			}
-			if pkg, name := calledPackage(f.info, made); pkg != "fmt" || name != "Fprintf" {
-				return true
-			}
-			formats := s.finder().texts(f.info, made.Args[1], nil)
-			format := replyFormat.FindStringSubmatch(formats[0])
-			if len(formats) != 1 || format == nil {
-				return true
-			}
-			place := s.position(made)
-			add := func(place, code, text string) {
-				// A function that may refuse returns no text if it does not.
-				if key := [2]string{code, text}; text != "" {
-					found[key] = append(found[key], place)
-				}
-			}
-			switch code, text := format[1], format[2]; {
-			case code == "%03d" && text == "%s":
-				s.finder().pairs(f.info, made.Args[2], made.Args[3], add)
-			case code != "%03d" && text == "%s":
-				find := s.finder()
-				for _, at := range find.contexts(f.info, made.Args[2:3], nil) {
-					for _, text := range find.texts(f.info, made.Args[2], at) {
-						add(place, code, text)
-					}
-				}
-			case code != "%03d":
-				add(place, code, verb.ReplaceAllString(text, Unknown))
-			default:
-				problems = append(problems, fmt.Errorf("%s: docsource cannot follow this reply", place))
-			}
-			return true
-		})
+			ast.PreorderStack(decl, nil, r.look)
+		}
+	}
+	for name, is := range r.trusted {
+		if !is {
+			s.problems = append(s.problems, fmt.Errorf("the test trusts %s, and there is no such function", name))
+		}
 	}
 	var replies []Reply
-	for key, places := range found {
-		if key[0] == Unknown {
-			problems = append(problems, fmt.Errorf("%s: the code of the reply %q is not known", places[0], key[1]))
-			continue
-		}
-		replies = append(replies, Reply{key[0], key[1], unique(places)})
+	for key, places := range r.found {
+		replies = append(replies, Reply{key[0], key[1], union(places)})
 	}
 	slices.SortFunc(replies, func(a, b Reply) int { return strings.Compare(a.Code+a.Text, b.Code+b.Text) })
-	return replies, errors.Join(problems...)
+	return replies, errors.Join(s.problems...)
 }
 
-// pairs calls add with each code and text that belong together, and with the
-// place where they are given.
-func (f *finder) pairs(info *types.Info, code, text ast.Expr, add func(place, code, text string)) {
-	if value, ok := structOf(info, code, text); ok {
-		f.fieldPairs(value, code.(*ast.SelectorExpr).Sel.Name, text.(*ast.SelectorExpr).Sel.Name, add)
+type replyReader struct {
+	*Source
+	*types.Info
+	trusted map[string]bool // Whether there is one of the name.
+	conn    *types.Interface
+	in      *types.Func // Nil outside of functions.
+	found   map[[2]string][]string
+}
+
+func (r *replyReader) look(node ast.Node, stack []ast.Node) bool {
+	if name, ok := node.(*ast.Ident); ok {
+		if use, ok := r.Uses[name].(*types.Func); ok && codeAt(use) >= 0 {
+			r.reply(name, codeAt(use), stack)
+		}
+	}
+	if r.in != nil {
+		name := strings.ReplaceAll(r.in.FullName(), r.in.Pkg().Path()+".", "")
+		if _, ok := r.trusted[name]; ok {
+			r.trusted[name] = true
+			return true
+		}
+	}
+	switch node := node.(type) {
+	case *ast.Ident:
+		if use, ok := r.Uses[node].(*types.Var); ok && use.IsField() && (use.Name() == "code" || use.Name() == "text") {
+			r.fail(node, "the %s of a reply by itself: "+howToReply, use.Name())
+		}
+	case *ast.CompositeLit:
+		if made, ok := r.TypeOf(node).Underlying().(*types.Struct); ok && len(node.Elts) > 0 && made.Field(0).Name() == "code" {
+			r.fail(node, "a reply written out: "+howToReply)
+		}
+	case *ast.CallExpr:
+		if made := called(r.Info, node); made == nil || !writes.MatchString(made.Name()) {
+			break
+		}
+		for _, arg := range node.Args {
+			if made, ok := arg.(*ast.CallExpr); ok && len(made.Args) == 1 {
+				arg = made.Args[0] // []byte("...")
+			}
+			if line, _ := text(r.Info, arg); replyStart.MatchString(line) {
+				r.fail(node, "%q begins as a reply does: "+howToReply, line)
+			}
+		}
+	}
+	if expr, ok := node.(ast.Expr); ok && r.Types[expr].IsValue() && types.Implements(r.TypeOf(expr), r.conn) {
+		if method, ok := stack[len(stack)-1].(*ast.SelectorExpr); !ok || method.Sel.Name == "Write" || method.Sel.Name == "ReadFrom" {
+			r.fail(expr, "a connection used here: "+howToReply+", and write the lines after it with one that the test trusts")
+		}
+	}
+	return true
+}
+
+// reply looks at one use of a function whose parameter number at is the code.
+func (r *replyReader) reply(name *ast.Ident, at int, stack []ast.Node) {
+	call, _ := callOf(name, stack)
+	if call == nil {
+		r.fail(name, "%s as a value: call it where the reply is known", name.Name)
 		return
 	}
-	for _, at := range f.contexts(info, []ast.Expr{code, text}, nil) {
-		code, text := given(info, code, at), given(info, text, at)
-		together := false
-		for _, one := range f.assigned[objectOf(code.info, code.expr)] {
-			for _, other := range f.assigned[objectOf(text.info, text.expr)] {
-				if one.stmt == other.stmt { // code, text = 423, "..."
-					together = true
-					f.product(one, other, nil, add)
-				}
+	code, words := call.Args[at], call.Args[at+1]
+	if own := codeAt(r.in); own >= 0 && r.isParam(code, own) && r.isParam(words, own+1) {
+		return
+	}
+	if r.Types[code].Value == nil {
+		r.fail(call, "the code of the reply is no constant: write a call for each code")
+		return
+	}
+	key := [2]string{r.Types[code].Value.String(), r.text(words)}
+	r.found[key] = append(r.found[key], r.place(call))
+}
+
+// codeAt returns the place of the parameter code of a function that makes or sends
+// a reply, or -1.
+func codeAt(function *types.Func) int {
+	if function == nil {
+		return -1
+	}
+	params := function.Signature().Params()
+	for i := range params.Len() - 1 {
+		if params.At(i).Name() == "code" && params.At(i+1).Name() == "text" {
+			return i
+		}
+	}
+	return -1
+}
+
+// isParam reports whether expr is parameter number i of this function.
+func (r *replyReader) isParam(expr ast.Expr, i int) bool {
+	name, ok := expr.(*ast.Ident)
+	return ok && r.Uses[name] == r.in.Signature().Params().At(i)
+}
+
+func (r *replyReader) text(expr ast.Expr) string {
+	if known, ok := text(r.Info, expr); ok {
+		return known
+	}
+	switch expr := expr.(type) {
+	case *ast.BinaryExpr:
+		return r.text(expr.X) + r.text(expr.Y)
+	case *ast.CallExpr:
+		if function := called(r.Info, expr); function != nil && function.FullName() == "fmt.Sprintf" {
+			if format, ok := text(r.Info, expr.Args[0]); ok {
+				return verb.ReplaceAllString(format, Unknown)
 			}
 		}
-		if !together {
-			f.product(code.assignment, text.assignment, func(value assignment) bound {
-				if value == code.assignment {
-					return code.at
-				}
-				return text.at
-			}, add)
-		}
 	}
-}
-
-// product calls add with each code together with each text.
-func (f *finder) product(code, text assignment, at func(assignment) bound, add func(place, code, text string)) {
-	if at == nil {
-		at = func(assignment) bound { return nil }
-	}
-	for _, codeText := range f.value(code, at(code)) {
-		for _, textText := range f.value(text, at(text)) {
-			add(f.position(text.expr), codeText, textText)
-		}
-	}
-}
-
-// givenValue is a value with what the parameters in it stand for.
-type givenValue struct {
-	assignment
-	at bound
-}
-
-// given returns what the callers pass for a parameter, or the expression itself.
-func given(info *types.Info, expr ast.Expr, at bound) givenValue {
-	passed, ok := at[objectOf(info, expr)]
-	if !ok || len(passed.exprs) != 1 {
-		return givenValue{assignment{info: info, expr: expr}, at}
-	}
-	return given(passed.info, passed.exprs[0], passed.at)
-}
-
-// structOf returns the type of the struct that code and text are fields of.
-func structOf(info *types.Info, code, text ast.Expr) (types.Type, bool) {
-	one, isField := code.(*ast.SelectorExpr)
-	other, isToo := text.(*ast.SelectorExpr)
-	if !isField || !isToo || info.TypeOf(one.X) != info.TypeOf(other.X) {
-		return nil, false
-	}
-	return info.TypeOf(one.X), true
-}
-
-// fieldPairs does the same as pairs for two fields of a struct type, wherever a
-// value of it is written out or gets another code.
-func (f *finder) fieldPairs(kind types.Type, code, text string, add func(place, code, text string)) {
-	for _, file := range f.files {
-		// field returns what a field has in a value that is written out.
-		field := func(expr ast.Expr, name string) (assignment, bool) {
-			item, ok := expr.(*ast.CompositeLit)
-			if !ok || file.info.TypeOf(item) != kind {
-				return assignment{}, false
-			}
-			value := fieldOf(item, name, -1)
-			return assignment{info: file.info, expr: value}, value != nil
-		}
-		ast.Inspect(file.syntax, func(node ast.Node) bool {
-			switch node := node.(type) {
-			case *ast.CompositeLit:
-				one, isCode := field(node, code)
-				other, isText := field(node, text)
-				if isCode && isText {
-					f.product(one, other, nil, add)
-				} else if file.info.TypeOf(node) == kind {
-					add(f.position(node), Unknown, Unknown)
-				}
-			case *ast.AssignStmt:
-				for i, left := range node.Lhs {
-					changed, ok := left.(*ast.SelectorExpr)
-					if !ok || file.info.TypeOf(changed.X) != kind || changed.Sel.Name != code && changed.Sel.Name != text {
-						continue
-					}
-					made := f.assigned[objectOf(file.info, changed.X)]
-					if changed.Sel.Name == text || len(made) != 1 || len(node.Rhs) != len(node.Lhs) {
-						add(f.position(node), Unknown, Unknown)
-						continue
-					}
-					if other, ok := field(made[0].expr, text); ok {
-						f.product(assignment{info: file.info, expr: node.Rhs[i]}, other, nil, add)
-					} else {
-						add(f.position(node), Unknown, Unknown)
-					}
-				}
-			}
-			return true
-		})
-	}
+	return Unknown
 }

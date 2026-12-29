@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"context"
 	"fmt"
-	"io"
 	"math"
 	"path"
 	"strconv"
@@ -84,7 +83,7 @@ func (s *nntpSession) selectReaderGroup(ctx context.Context, view *reader.View, 
 	if err := s.reply(211, fmt.Sprintf("%d %d %d %s", stats.Count, stats.Low(), stats.High, name)); err != nil || !list {
 		return err
 	}
-	output := bufio.NewWriter(s.conn)
+	output := s.block()
 	if err := group.Walk(ctx, numbers.first, min(numbers.last, stats.High), func(entry articles.GroupArticle) error {
 		_, err := fmt.Fprintf(output, "%d\r\n", entry.Number)
 		return err
@@ -157,8 +156,11 @@ func (s *nntpSession) listOverviewFormat(_ context.Context, _ *reader.View, args
 	if err := s.reply(215, "Overview format follows"); err != nil {
 		return err
 	}
-	_, err := io.WriteString(s.conn, overviewFormat+".\r\n")
-	return err
+	output := s.block()
+	if _, err := output.WriteString(overviewFormat); err != nil {
+		return err
+	}
+	return finishReaderBlock(output)
 }
 
 // listNewsgroups answers LIST NEWSGROUPS (RFC 3977 §7.6.6): the name, a
@@ -173,7 +175,7 @@ func (s *nntpSession) listNewsgroups(_ context.Context, view *reader.View, args 
 	if err := s.reply(215, "Group descriptions follow"); err != nil {
 		return err
 	}
-	output := bufio.NewWriter(s.conn)
+	output := s.block()
 	for group := range view.Groups() {
 		description := group.NewsgroupsDescription()
 		if description == "" || !wildmat.match(group.Name) {
@@ -200,7 +202,7 @@ func (s *nntpSession) listActive(ctx context.Context, view *reader.View, args st
 // writeActive writes the LIST ACTIVE lines (RFC 3977 §7.6.3) of the
 // visible groups that include selects, and ends the block.
 func (s *nntpSession) writeActive(ctx context.Context, view *reader.View, include func(string) bool) error {
-	output := bufio.NewWriter(s.conn)
+	output := s.block()
 	for group := range view.Groups() {
 		if !include(group.Name) {
 			continue
@@ -227,7 +229,7 @@ func (s *nntpSession) listCounts(ctx context.Context, view *reader.View, args st
 	if err := s.reply(215, "List of newsgroups follows"); err != nil {
 		return err
 	}
-	output := bufio.NewWriter(s.conn)
+	output := s.block()
 	for group := range view.Groups() {
 		if !wildmat.match(group.Name) {
 			continue
