@@ -408,8 +408,8 @@ thread lookup p99: none
 | Line | Meaning |
 |---|---|
 | `search` | `on` or `off`, the setting in use |
-| `state` | `off`; `rebuilding`: there is no complete file yet, and older articles are still being added, the oldest first; `following`: the file has all but the latest articles; `paused`: the disk is too full; `failed`: the last try failed, and gonn tries again. After `paused` and `failed` follows `; reason: <reason>`. |
-| `complete` | Whether the file has all articles but the latest. A file that is not complete is not used for searches. |
+| `state` | `off`; `rebuilding`: there is no complete file yet, and older articles are still being added, the oldest first; `following`: the file has all but the latest articles; `paused`: the disk is too full, or has [no room for the file](#room-for-the-first-file); `failed`: the last try failed, and gonn tries again. After `paused` and `failed` follows `; reason: <reason>`. |
+| `complete` | Whether the file has all articles but the latest. `no` also while new articles cannot be added to it. A file that is not complete is not used for searches. |
 | `rows`, `size bytes`, `segments` | The size of the file. Articles that are cancelled or overwritten keep their rows for a while. The newest rows, about 2,000, are only in memory and not in the bytes. |
 | `oldest arrived`, `newest arrived` | When the first and the last article in the file arrived |
 | `behind articles` | Articles filed since the last one the file has. Rejected ones count too. |
@@ -423,11 +423,17 @@ thread lookup p99: none
 
 `behind articles` and `lag` are `none` while search is off, and `unknown` with the error if the article store cannot be asked.
 
+### Room for the first file
+
+While there is no complete file, gonn asks before each step whether all that is missing fits above [`GONN_MIN_FREE`](environment.md#free-space). It reckons with 200 bytes for each missing article, more than most take, and the same again to stay free, at least 1 MiB and at most 128 MiB. Without that it does not go on, and `state` is `paused` with the numbers. It looks again every second.
+
+If others fill the disk meanwhile, gonn deletes the unfinished file and waits an hour before it begins again; `search rebuild` begins at once. A file that lacks less than a tenth of its rows stays and waits.
+
 ### A second header file
 
 While gonn makes the file again, the old and the new one are both on the disk. gonn begins only if the new one fits: as many bytes as the old one has and 128 MiB more must be free above [`GONN_MIN_FREE`](environment.md#free-space). If the space runs short later, gonn gives up the new file and keeps the old one, before it would have to stop taking articles. A restart ends a rebuild too.
 
-Without room for both, `search disable` deletes the old file, and `search enable` then makes a new one. Until that is complete, searches do without it.
+Without room for both, `search disable` deletes the old file, and `search enable` then makes a new one. Until that is complete, searches do without it. When gonn makes the file again only to be smaller, it does this by itself, if the new file then fits.
 
 ## `gonn peer`
 
