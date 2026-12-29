@@ -1,17 +1,25 @@
 // The menu of a row: what applies to a thread, an article or a group. A
 // button on the row opens it, a right click, and a key.
 
+import type { Hit } from "./api";
 import type { App } from "./app";
 import { moveBy } from "./groups";
 import { keyOf, openLater, releaseLater } from "./later";
+import { keepRow, markRow, openRow, openThread, rowOf } from "./search";
 import { texts } from "./texts";
 import { rowsOf, type Row } from "./visit";
 
 /** What a menu is opened for: a row of the page or of the list, or a group. */
-export type PopupAt = { readonly kind: "row"; readonly at: number } | { readonly kind: "group"; readonly name: string } | { readonly kind: "later"; readonly at: number };
+export type PopupAt = { readonly kind: "row"; readonly at: number } | { readonly kind: "group"; readonly name: string } | { readonly kind: "later"; readonly at: number } | HitPopup;
+
+/** For a row of a search or of a whole thread. */
+interface HitPopup {
+  readonly kind: "hit";
+  readonly key: string;
+}
 
 /** What it is about. The rows can change while it is open, so it does not go by their place. */
-export type Popup = { readonly kind: "group"; readonly name: string } | { readonly kind: "later"; readonly key: string }
+export type Popup = { readonly kind: "group"; readonly name: string } | { readonly kind: "later"; readonly key: string } | HitPopup
   | { readonly kind: "row"; readonly root: string; /** For a row of a single article in an open thread. */ readonly article?: number };
 
 export interface PopupItem {
@@ -20,7 +28,7 @@ export interface PopupItem {
 }
 
 export function placed(app: App, popup: PopupAt): Popup | undefined {
-  if (popup.kind === "group") {
+  if (popup.kind === "group" || popup.kind === "hit") {
     return popup;
   }
   if (popup.kind === "later") {
@@ -32,7 +40,7 @@ export function placed(app: App, popup: PopupAt): Popup | undefined {
 }
 
 /** Where it is now, or -1. */
-function atOf(app: App, popup: Exclude<Popup, { kind: "group" }>): number {
+function atOf(app: App, popup: Exclude<Popup, { kind: "group" | "hit" }>): number {
   if (popup.kind === "later") {
     return app.state.later?.articles.findIndex((article) => keyOf(article) === popup.key) ?? -1;
   }
@@ -48,6 +56,10 @@ export function titleOf(app: App, popup: Popup): string {
   if (popup.kind === "later") {
     return app.state.later?.articles[atOf(app, popup)]?.subject ?? "";
   }
+  if (popup.kind === "hit") {
+    const row = rowOf(app, popup.key);
+    return !row ? "" : "subject" in row ? (row as Hit).subject || row.from : row.from;
+  }
   const row = rowsIn(app)[atOf(app, popup)];
   return !row ? "" : row.article === undefined ? row.source.subject : `${row.first.from}, ${row.source.subject}`;
 }
@@ -59,6 +71,18 @@ export function itemsOf(app: App, popup: Popup): readonly PopupItem[] {
     return [
       ...([-1, 1] as const).filter((by) => moveBy(names, name, by)).map((by) => ({ label: by < 0 ? texts.up : texts.down, run: () => app.moveGroup(name, by) })),
       { label: texts.unsubscribe, run: () => app.unsubscribe(name) },
+    ];
+  }
+  if (popup.kind === "hit") {
+    const { key } = popup;
+    const row = rowOf(app, key);
+    const { place } = app.state;
+    return !row ? [] : [
+      { label: texts.readHere, run: () => openRow(app, key) },
+      ...(place.screen === "search" && !place.thread ? [{ label: texts.wholeThread, run: () => openThread(app, key) }] : []),
+      { label: row.state === "read" ? texts.markUnread : texts.markRead, run: () => markRow(app, key, row.state === "read" ? "unread" : "read") },
+      { label: row.state === "later" ? texts.keepNoLonger : texts.keep, run: () => keepRow(app, key) },
+      { label: texts.goToGroup(row.group), run: () => app.go({ screen: "group", group: row.group }) },
     ];
   }
   const at = atOf(app, popup);
