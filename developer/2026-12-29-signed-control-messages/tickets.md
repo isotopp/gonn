@@ -134,3 +134,4 @@ Evidence: the docs tests; every command shown was run.
 - **Shared code:** T-04 and T-05 both change `internal/admission`, so they run one after the other.
 - **Existing sites:** after the upgrade nothing is checked until the operator runs `key defaults`. The changelog says so under "Action required", with the new control groups.
 - A new site with an empty catalogue gets all of `de.*` with the first genuine `checkgroups`, and likewise the Big 8. That follows from the keys being on.
+- **`/readers/api/v1/` keeps its version** (operator, 2026-12-29). With T-04 a cancel is no longer in the menu of the group it was posted to, only in `control.cancel`, and `closed` now also covers the control groups, where nobody can post. Both are wanted. T-08 corrects the two sentences in `reader-api.md`.
