@@ -12,6 +12,7 @@ import (
 	"testing/fstest"
 
 	"gonn/internal/management"
+	"gonn/internal/site"
 	"gonn/web"
 )
 
@@ -128,6 +129,23 @@ func TestEachAppIsServedWhileItIsSwitchedOn(t *testing.T) {
 
 // An old version of an app works beside the new one. The path without a
 // version leads to the current one, which need not be the newest.
+// The welcome page shows the version only while web.show-version is on, and
+// follows it on the open listener.
+func TestTheWelcomePageShowsTheVersionIfAsked(t *testing.T) {
+	h := newHarness(t, func(o *management.Options) { o.Version = "v1.2.3<dev>" })
+	const shown = "<p>gonn v1.2.3&lt;dev&gt;</p>"
+	for _, show := range []bool{false, true, false} {
+		change, err := h.service.PrepareHTTPS(site.WebSettings{Enabled: true, Address: "127.0.0.1:0", ShowVersion: show})
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.daemon.set(func(*fakeDaemon) { change.Commit() })
+		if page := h.do(request{path: "/"}); strings.Contains(string(page.body), shown) != show || !show && strings.Contains(string(page.body), "1.2.3") {
+			t.Errorf("web.show-version %v:\n%s", show, page.body)
+		}
+	}
+}
+
 func TestAllVersionsOfAnAppAreServed(t *testing.T) {
 	version := func(name string) fstest.MapFS {
 		return fstest.MapFS{

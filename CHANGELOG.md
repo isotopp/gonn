@@ -21,6 +21,18 @@ Epic: [header search](developer/2026-12-29-header-search/) ([demo](developer/202
 - New metrics `gonn_search_…` and `gonn_searches_total`. See [Searches](docs/reference/metrics.md#searches).
 - The [reader API](docs/reference/reader-api.md) stays at `v1`. It gains `GET /search`, `GET /groups/{group}/articles/{number}/thread` and the error `group_needed`.
 
+## 2026-12-29: The version on the welcome page
+
+### Features
+
+- **The welcome page of the web listener shows the version of gonn.** The page needs no login, so everybody who reaches it can read the version. To hide it, set `web.show-version` to `false`, or use `GONN_WEB_SHOW_VERSION` or `--web.show-version`. See [the web service](docs/reference/site-yaml.md#web-service).
+
+## 2026-12-29: Names in legacy character sets
+
+### Features
+
+- **gonn no longer rejects articles for the character set of a name.** Until now it refused every article and post with a name in `From` that was encoded in another character set than UTF-8, ISO-8859-1 and US-ASCII, such as ISO-8859-15 or Windows-1252. The same held for `Approved` in moderated groups. Peers' articles with such names in raw bytes are now taken too. What was rejected is remembered and does not come again. See [Malformed headers](docs/reference/nntp-responses.md#malformed-headers).
+
 ## 2026-12-29: Loose ends, part one
 
 Epic: [loose ends](developer/2026-12-29-loose-ends/).
