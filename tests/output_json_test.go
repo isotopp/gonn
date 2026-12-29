@@ -194,6 +194,9 @@ func TestJSONOutput(t *testing.T) {
 	if !reflect.DeepEqual(outbound, []string{"both", "down"}) {
 		t.Errorf("stats JSON outbound peers %v, want both and down", outbound)
 	}
+	if string(stats.LegacyPeers) != "[]" {
+		t.Errorf("stats JSON legacy peers %s, want an empty list", stats.LegacyPeers)
+	}
 	info, err := os.Stat(filepath.Join(site, "storage", "default.cycbuff"))
 	if err != nil {
 		t.Fatal(err)
@@ -332,6 +335,7 @@ type statsJSON struct {
 	SyncRound     json.RawMessage `json:"sync_round"`
 	Databases     json.RawMessage `json:"databases"`
 	ArticleStore  json.RawMessage `json:"article_store"`
+	LegacyPeers   json.RawMessage `json:"legacy_peers"`
 	Outbound      []struct {
 		Name       string          `json:"name"`
 		Accepted   int64           `json:"accepted"`

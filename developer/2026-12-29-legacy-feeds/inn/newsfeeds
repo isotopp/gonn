@@ -1,0 +1,7 @@
+# etc/newsfeeds on the INN side: what INN sends to whom.
+#
+# The name before the first colon is the path-identity of the gonn site. INN
+# sends no article whose Path has it already.
+ME:::
+gonn.example.net:example.*:Tm:innfeed!
+innfeed!:!*:Tc,Wnm*:/usr/lib/news/bin/innfeed
