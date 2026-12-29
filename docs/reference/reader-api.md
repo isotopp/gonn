@@ -311,7 +311,7 @@ Hidden articles count for `newest`, and those left out by the options are not in
 
 ## Search
 
-gonn keeps a [file with the subjects and authors](site-yaml.md) of all articles, the header file, and searches it. An article can be found about a second after it was filed. A user has one search at a time, on all his devices and over NNTP together, and so has a call for a thread. Further ones wait. When the client closes the connection, its search ends, so an app should cancel a search that the user no longer wants.
+gonn keeps a [file with the subjects and authors](site-yaml.md) of all articles, the header file, and searches it. An article can be found about a second after it was filed. A user has one search at a time, on all his devices and over NNTP together. A call for a thread counts as one. Further ones wait. When the client closes the connection, its search ends, so an app should cancel a search that the user no longer wants.
 
 ### `GET /search`
 

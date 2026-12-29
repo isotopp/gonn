@@ -730,6 +730,25 @@ func TestThreadsWithGaps(t *testing.T) {
 	})
 }
 
+// Each article arrives before the one it answers. References that are cut short
+// lead to the top step by step.
+func TestThreadThatArrivedBackwards(t *testing.T) {
+	testSearch(t, func(t *testing.T, s *searcher) {
+		s.at(4, "<d@x>", "local.talk", "<c@x>")
+		s.at(3, "<c@x>", "local.talk", "<b@x>")
+		s.at(2, "<b@x>", "local.talk", "<a@x>")
+		s.at(1, "<a@x>", "local.talk", "")
+		s.settle()
+		s.withAndWithoutFile(func(name string) {
+			for number := range int64(4) {
+				if got := s.thread(number + 1).outline(); got != "a .b ..c ...d" {
+					t.Errorf("%s: %d: %s", name, number+1, got)
+				}
+			}
+		})
+	})
+}
+
 // A hidden article is as one that is not here: also its answers do not tell.
 func TestThreadHidesArticles(t *testing.T) {
 	testSearch(t, func(t *testing.T, s *searcher) {
