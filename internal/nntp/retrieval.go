@@ -1,7 +1,6 @@
 package nntp
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -21,7 +20,7 @@ func (s *nntpSession) retrieveArticle(ctx context.Context, view *reader.View, co
 	args = strings.Trim(args, " \t")
 	byID := nntpwire.ValidMessageID(args)
 	var number int64
-	unavailableCode, unavailableText := 430, "No article with that Message-ID"
+	unavailable := func() error { return s.reply(430, "No article with that Message-ID") }
 	var found reader.Article
 	var err error
 	if byID {
@@ -35,18 +34,18 @@ func (s *nntpSession) retrieveArticle(ctx context.Context, view *reader.View, co
 		if !selected {
 			return s.reply(412, "No newsgroup selected")
 		}
-		unavailableCode, unavailableText = 423, "No article with that number"
+		unavailable = func() error { return s.reply(423, "No article with that number") }
 		if args == "" {
 			number = s.readerArticle
-			unavailableCode, unavailableText = 420, "Current article number is invalid"
+			unavailable = func() error { return s.reply(420, "Current article number is invalid") }
 			if number == 0 {
-				return s.reply(unavailableCode, unavailableText)
+				return unavailable()
 			}
 		}
 		found, err = group.Article(ctx, number)
 	}
 	if errors.Is(err, reader.ErrNoArticle) {
-		return s.reply(unavailableCode, unavailableText)
+		return unavailable()
 	}
 	if err != nil {
 		return s.reply(403, "Article temporarily unavailable")
@@ -71,11 +70,11 @@ func (s *nntpSession) retrieveArticle(ctx context.Context, view *reader.View, co
 	}
 }
 
-func (s *nntpSession) replyReaderArticleBlock(code int, result string, first []byte, rest ...[]byte) error {
-	if err := s.reply(code, result); err != nil {
+func (s *nntpSession) replyReaderArticleBlock(code int, text string, first []byte, rest ...[]byte) error {
+	if err := s.reply(code, text); err != nil {
 		return err
 	}
-	output := bufio.NewWriter(s.conn)
+	output := s.block()
 	if len(first) == 0 && len(rest) == 0 {
 		return finishReaderBlock(output)
 	}

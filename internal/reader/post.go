@@ -151,7 +151,7 @@ func (s *Service) checkAndFile(ctx context.Context, identity Identity, post Post
 	}
 	if committed.Result != counters.TransferAccepted {
 		if committed.Result == counters.TransferDeferred {
-			slog.Warn("local post deferred", "error", err)
+			slog.Warn("local post deferred", "account", identity.accountID, "error", err)
 			return Posted{}, nil, unavailable(err)
 		}
 		return Posted{}, nil, refused(err)

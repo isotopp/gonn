@@ -13,7 +13,7 @@ One gonn runs in a scratch directory on loopback. A small client plays the peer 
 | 5. The junk list | US-04 |
 | 6. Switch `junk` off and on | US-01 |
 
-The documentation, US-05, is [chapter 7](../../docs/handbook/07-groups.md#unknown-groups) of the handbook.
+The documentation, US-05, is [chapter 7](../../../docs/handbook/07-groups.md#unknown-groups) of the handbook.
 
 ## Prerequisites
 

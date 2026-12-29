@@ -1,6 +1,6 @@
 # ADR 0001: Make logins uniform and throttled, and keep feed-driven controls out of operator files
 
-Status: accepted (2026-12-14). Decision 5 is amended by [ADR 0001 of the legacy feeds](../../../2026-12-29-legacy-feeds/adr/0001-legacy-feeds-without-tls.md) (2026-12-29): a legacy peer has no login and is known by its address.
+Status: accepted (2026-12-14). Decision 5 is amended by [ADR 0001 of the legacy feeds](../../2026-12-29-legacy-feeds/adr/0001-legacy-feeds-without-tls.md) (2026-12-29): a legacy peer has no login and is known by its address.
 
 ## Context
 

@@ -8,7 +8,7 @@ gonn is a Usenet news server. These pages are for the people who run a gonn site
 | [Handbook for peers](peer/README.md) | The administrators of the sites you feed | How to choose the groups they get, in the app or with a program |
 | [Handbook for readers](reader/README.md) | The people with a reader account | What news is, how to read and write it with a program or in the browser, and what a post shows |
 | [Handouts](#handouts) | Peers, readers and moderators | Short documents the operator fills in and sends |
-| [Reference](#reference) | Anyone who looks up a detail | Every command, setting, file, metric and reply |
+| [Reference](#reference) | Anyone who looks up a detail | Every command, setting, file, metric, log message and reply |
 | [Examples](#examples) | The operator | Files to copy: systemd, Podman, TLS renewal, a reverse proxy, INN, Prometheus |
 
 ## Where to start
@@ -43,13 +43,16 @@ Each starts with a note to the operator. Fill in the values in angle brackets be
 
 | Page | Lists |
 |---|---|
-| [Commands](reference/cli.md) | Every `gonn` command and flag, exit codes, JSON output |
+| [Commands](reference/cli.md) | Every `gonn` command and flag, exit codes |
+| [JSON output](reference/json-output.md) | The fields that commands print with `--output json` |
+| [`checkgroups` messages](reference/checkgroups.md) | How gonn reads and lists them, and which of two is the newer one |
 | [`site.yaml`](reference/site-yaml.md) | Every site setting, its default, and how a change takes effect |
 | [Environment variables](reference/environment.md) | The variable for each setting, and the runtime settings in detail |
 | [`storage.yaml`](reference/storage-yaml.md) | Buffers, metabufs and storage rules |
 | [Peer files](reference/peer-files.md) | The files of each peer |
 | [Site directory](reference/site-directory.md) | What lives where, with owners and modes; the formats of `nnrp/motd.txt` and `nnrp/moderators` |
 | [Metrics](reference/metrics.md) | The lines of `gonn stats`, the Prometheus series, the admission state |
+| [Log messages](reference/log-messages.md) | Every message in the log, what it means and what to do |
 | [NNTP responses](reference/nntp-responses.md) | The replies gonn sends and why, and the differences from INN |
 | [Management API](reference/management-api.md) | All paths of the HTTPS listener, and the interface for peers |
 | [Reader API](reference/reader-api.md) | The HTTPS calls for readers, which the web newsreader uses |
@@ -93,7 +96,7 @@ Not planned, because other means do the job:
 
 **Everything in `docs/` is public.** Every gonn site serves it to anybody, without a login. Put no passwords, keys, real names, or addresses of your own here, and fill in the handouts in a copy somewhere else. `make check` fails for private keys, password verifiers, and for mail addresses, host names and IP addresses that could be somebody's. It cannot find everything, so read your change with this in mind. In examples, use names such as `news.example.net` and addresses such as `192.0.2.7`.
 
-Change the handbook and the reference in the same commit as the feature. State a fact in one place and link to it. Tests compare `cli.md`, `site-yaml.md`, `environment.md` and the capabilities in `nntp-responses.md` with the code, as part of `make check`, and the [keys of the newsreader](reader/browser/11-keys.md) with the app, as part of `make web-test`; the other pages are checked by hand.
+Change the handbook and the reference in the same commit as the feature. State a fact in one place and link to it. Tests compare `cli.md`, the commands in `json-output.md`, `site-yaml.md`, `environment.md`, `log-messages.md`, the series and lines in `metrics.md`, and the replies and capabilities in `nntp-responses.md` with the code, as part of `make check`, and the [keys of the newsreader](reader/browser/11-keys.md) with the app, as part of `make web-test`; the other pages are checked by hand.
 
 The pages are read on GitHub and on the web, and `make check` fails for what does not work there:
 

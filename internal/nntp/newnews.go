@@ -1,7 +1,6 @@
 package nntp
 
 import (
-	"bufio"
 	"context"
 	"slices"
 	"strings"
@@ -45,7 +44,7 @@ func (s *nntpSession) newnews(ctx context.Context, view *reader.View, _, args st
 	if err := s.reply(230, "List of new articles follows"); err != nil {
 		return err
 	}
-	output := bufio.NewWriter(s.conn)
+	output := s.block()
 	for {
 		active := s.service.storage.Active()
 		for _, arrival := range page {

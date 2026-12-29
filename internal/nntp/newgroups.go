@@ -1,7 +1,6 @@
 package nntp
 
 import (
-	"bufio"
 	"context"
 	"fmt"
 	"strconv"
@@ -108,7 +107,7 @@ func (s *nntpSession) listActiveTimes(ctx context.Context, view *reader.View, ar
 	if err := s.reply(215, "Group creation times follow"); err != nil {
 		return err
 	}
-	output := bufio.NewWriter(s.conn)
+	output := s.block()
 	for _, creation := range creations {
 		if !wildmat.match(creation.Name) {
 			continue

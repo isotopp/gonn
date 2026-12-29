@@ -292,7 +292,7 @@ demo.family:1 |     Cem |
 
 ## 3. The same in the web newsreader
 
-**Awaiting operator verification.** It needs a browser in which you accept the site's own certificate. The browser that Claude could use refused it, and to accept it is up to you. The steps and texts are from the app's source and [the readers' handbook](../../docs/reader/browser/06-finding.md). [T-06](reports/T-06.md) tried the same views on another site.
+**Awaiting operator verification.** It needs a browser in which you accept the site's own certificate. The browser that Claude could use refused it, and to accept it is up to you. The steps and texts are from the app's source and [the readers' handbook](../../../docs/reader/browser/06-finding.md). [T-06](reports/T-06.md) tried the same views on another site.
 
 ```sh
 echo https://localhost:$WEB/readers/

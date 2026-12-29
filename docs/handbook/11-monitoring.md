@@ -63,7 +63,7 @@ The dots stand for lines left out here: the reader posts ([below](#posts-to-mode
 Read it from the top:
 
 - **Listeners.** An empty address means that listener is off. Peers and readers share the two NNTP listeners.
-- **Admission.** `running` is normal. Anything else means that gonn defers articles and posts; [chapter 17](17-troubleshooting.md#admission-paused-or-stopped) explains each state.
+- **Admission.** `running` is normal. Anything else means that gonn defers articles and posts; the [metrics reference](../reference/metrics.md#admission-state) explains each state, and [chapter 17](17-troubleshooting.md#admission-paused-or-stopped) says what to do.
 - **Articles.** `accepted` should rise steadily. `refused` (already known) is often larger than `accepted` with several upstreams; that is normal. `rejected` should be small. `junk` counts articles that name only [unknown groups](07-groups.md#unknown-groups); they are not in `accepted`. `deferred` should be zero. It counts articles that were sent and could not be filed.
 - **Deferred offers.** `in transfer` counts offers of an article that another peer was sending just then; that is normal with several upstreams. `admission stopped` rises while `admission:` is not `running`. `store error` should be zero: the article store could not be read.
 - **Filing.** `filing busy` against `uptime` shows how hard the writer works. Here 31 minutes in 26 hours is about 2 %. Near 100 % the writer is the bottleneck (chapter 14).
@@ -318,7 +318,7 @@ At startup gonn logs its runtime settings, where each setting comes from ([chapt
 gonn ready
 ```
 
-After that, most lines are warnings or errors about something that went wrong. The `INFO` lines report changes of state, the daily expiry run, refused connections, unapproved articles, control messages that took effect or were not listed, and each post mailed to a moderator. Messages worth an alert or a look:
+After that, most lines are warnings or errors about something that went wrong. The `INFO` lines report changes of state, the daily expiry run, refused connections, unapproved articles, control messages that took effect or were not listed, and each post mailed to a moderator. The [log messages reference](../reference/log-messages.md) has every message, with its fields and what to do. These are worth an alert or a look:
 
 | Message | Meaning |
 |---|---|
@@ -360,7 +360,7 @@ After that, most lines are warnings or errors about something that went wrong. T
 | `metrics token unavailable` | The token file is missing or empty, or group or others can read it. |
 | `login failed` | A failed login, with the service, the name and the client's address; also a login refused by a lockout. Feed these to fail2ban (chapter 15). |
 | `login lockout started`, `login lockout ended` | An address was locked out after repeated failed logins, and when that ended (chapter 15). |
-| `connection refused` | A connection got a `400` greeting because the service was full (`Too many connections`) too many sessions had not logged in, or a legacy peer had too many, with the service, the address and the reason. At most one line per address per minute and service. |
+| `connection refused` | A connection got a `400` greeting because the service was full (`Too many connections`), too many sessions had not logged in, or a legacy peer had too many, with the service, the address and the reason. At most one line per address per minute and service. |
 | `plain metrics listener is not on loopback` | `metrics.address` exposes the unauthenticated metrics listener; logged at start, on `reload` and on `config set`. |
 | `signatures of control messages are not checked` | gonn cannot find any control message genuine, for the reason given. Logged at the start and when it changes ([reference](../reference/metrics.md#control-messages)). |
 | `genuine group control message applied` | A signed message changed your catalogue; the line lists the groups. As a warning, with `it removed many groups`: look whether that is right ([chapter 7](07-groups.md#signed-messages-take-effect-at-once)). |

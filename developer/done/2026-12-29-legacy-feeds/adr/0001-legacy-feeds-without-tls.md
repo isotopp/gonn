@@ -1,6 +1,6 @@
 # ADR 0001: Legacy feeds without TLS and login
 
-Status: accepted (2026-12-29). Amends decision 5, "No address allowlist", of [ADR 0001 of the security review](../../done/2026-12-13-security-review/adr/0001-login-throttling-and-control-review.md).
+Status: accepted (2026-12-29). Amends decision 5, "No address allowlist", of [ADR 0001 of the security review](../../2026-12-13-security-review/adr/0001-login-throttling-and-control-review.md).
 
 ## Context
 

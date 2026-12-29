@@ -50,20 +50,20 @@ func (s *nntpSession) feedsByAddress() bool {
 // too many sessions wait already, it returns the reason, and the session must
 // end. The session of a paused peer has waited for a login from the start, and
 // keeps its deadline.
-func (s *nntpSession) leaveLegacy() (refusal string) {
+func (s *nntpSession) leaveLegacy() (refusal *nntpReply) {
 	if s.legacy == "" {
-		return ""
+		return nil
 	}
 	s.drainPipeline()
 	s.legacy = ""
 	s.leavePeer()
 	if s.inbound == nil {
-		return ""
+		return nil
 	}
 	s.service.flow.DetachInbound(s.inbound)
 	s.inbound = nil
 	loggedIn, refusal := s.service.logins.admit(s.conn.RemoteAddr())
-	if refusal != "" {
+	if refusal != nil {
 		s.service.refusalLog.refused(s.conn.RemoteAddr(), refusal)
 		return refusal
 	}
@@ -71,5 +71,5 @@ func (s *nntpSession) leaveLegacy() (refusal string) {
 	s.loginBy = time.Now().Add(s.service.access.loginDeadline())
 	// If this fails, so does the reply that follows.
 	_ = s.conn.SetDeadline(s.loginBy)
-	return ""
+	return nil
 }

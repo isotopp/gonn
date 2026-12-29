@@ -1,7 +1,6 @@
 package nntp
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -86,7 +85,7 @@ func (s *nntpSession) readerOverview(ctx context.Context, view *reader.View, com
 	}
 
 	started := false
-	output := bufio.NewWriter(s.conn)
+	output := s.block()
 	err := group.Walk(ctx, numbers.first, numbers.last, func(entry articles.GroupArticle) error {
 		found, err := group.Read(ctx, entry)
 		if errors.Is(err, reader.ErrNoArticle) {

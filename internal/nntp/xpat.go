@@ -104,7 +104,7 @@ func (s *nntpSession) searchByMessageID(ctx context.Context, view *reader.View, 
 	if err := s.reply(221, "Headers follow"); err != nil {
 		return err
 	}
-	output := bufio.NewWriter(s.conn)
+	output := s.block()
 	if _, err := output.WriteString(line); err != nil {
 		return err
 	}
@@ -130,8 +130,11 @@ func (s *nntpSession) searchRange(ctx context.Context, running *searchlimit.Sear
 				return err
 			}
 		}
-		_, err := output.WriteTo(s.conn)
-		return err
+		lines := s.block()
+		if _, err := output.WriteTo(lines); err != nil {
+			return err
+		}
+		return lines.Flush()
 	}
 	batch := make([]articles.GroupArticle, 0, searchBatch)
 	readBatch := func() error {

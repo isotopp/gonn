@@ -51,7 +51,7 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_posts_forward_failed_total` | counter | `step` | Reader posts that could not be mailed to the moderator, by the step that failed: `prepare` (mail is off, or no address for the group), `wait`, `connect`, `tls`, `login`, `sender`, `recipient` or `message`, as [`gonn mail check`](cli.md#gonn-mail) names them |
 | `gonn_control_check_ready` | gauge | | 1 if gonn can check the signatures of group control messages, else 0; see [Control messages](#control-messages) |
 | `gonn_control_messages_checked_total` | counter | `state` | Group control messages checked, by the [state](#control-messages) found |
-| `gonn_control_messages_genuine_total` | counter | `result` | Those with a good signature that took effect (`applied`), and those that did not because a newer message had (`older`), without a `checkgroups` with an [older serial](cli.md#applied-serials), which is not checked; see [genuine messages](cli.md#genuine-messages) |
+| `gonn_control_messages_genuine_total` | counter | `result` | Those with a good signature that took effect (`applied`), and those that did not because a newer message had (`older`), without a `checkgroups` with an [older serial](checkgroups.md#applied-serials), which is not checked; see [genuine messages](cli.md#genuine-messages) |
 | `gonn_control_messages_queue_full_total` | counter | | Group control messages not checked, because [too many others waited](#control-messages) for that |
 | `gonn_group_proposals` | gauge | | [Unknown groups](cli.md#unknown-groups) that gonn proposes. Absent from a scrape if they cannot be counted |
 | `gonn_web_reader_requests_total` | counter | `call`, `result` | Requests of the [web newsreader](reader-api.md), by call and [result](#web-reader-results) |
@@ -120,11 +120,11 @@ A transferred article counts at most once.
 | `admission_stopped` | `431`, `436`, `400` | gonn takes no articles: the [admission state](#admission-state) is not `running` |
 | `store_error` | `431`, `436`, `400` | The article store could not say whether gonn has the article. Should be zero. |
 
-`TAKETHIS` sends the article together with the offer. If gonn puts the offer off, it does not look at the article, and counts the offer here and nothing in `gonn_articles_total`. An article that is too large or badly framed is `rejected` instead.
+`TAKETHIS` sends the article together with the offer. If gonn puts the offer off, it does not look at the article, and counts the offer here and nothing in `gonn_articles_total`. An article that is too large or badly framed is `rejected` instead. A `TAKETHIS` without a valid Message-ID gets `501` and is counted nowhere.
 
 ### Control messages
 
-gonn checks the signature of each `newgroup`, `rmgroup` and `checkgroups` that would change something, and of those that would not if they have one. Unsigned messages without an effect, and a `checkgroups` with an [old serial](cli.md#applied-serials), are not checked or counted. Of the messages that name no carried group, only signed ones are, and only if a key that is on is good for their groups; the genuine ones are accepted, and the others [treated as articles for unknown groups](nntp-responses.md#control-messages-for-groups-not-carried). A `newgroup` can be on the review list without being counted here. The [review list](cli.md#signatures) has the same words, with spaces.
+gonn checks the signature of each `newgroup`, `rmgroup` and `checkgroups` that would change something, and of those that would not if they have one. Unsigned messages without an effect, and a `checkgroups` with an [old serial](checkgroups.md#applied-serials), are not checked or counted. Of the messages that name no carried group, only signed ones are, and only if a key that is on is good for their groups; the genuine ones are accepted, and the others [treated as articles for unknown groups](nntp-responses.md#control-messages-for-groups-not-carried). A `newgroup` can be on the review list without being counted here. The [review list](cli.md#signatures) has the same words, with spaces.
 
 | `state` | Meaning |
 |---|---|
@@ -192,7 +192,7 @@ Spool series appear for every configured buffer, retired ones included, until it
 
 ### Sync rounds
 
-One sync round writes the stores out together: every changed buffer, then the article store, then `metadata.sqlite`, then every changed peer queue. Rounds run every `GONN_SYNC_INTERVAL`, early when a buffer passes `GONN_SYNC_BYTES` ([environment variables](environment.md#syncing-the-stores)), and at once for a reader post, which is answered only after its round; posts that arrive during a round share the next one. A round that finds nothing changed still counts in `gonn_sync_rounds_total` and is timed, but syncs no file, so on an idle site the round counter rises while the sync series stay still.
+[Chapter 6](../handbook/06-storage.md#the-sync-round) of the handbook explains what a sync round does, and when one runs. A round that finds nothing changed still counts in `gonn_sync_rounds_total` and is timed, but syncs no file, so on an idle site the round counter rises while the sync series stay still.
 
 `gonn_sync_round_waiting` (`sync round waiting` in `gonn stats`) counts the reader posts that are filed and wait for a round that has not started yet, usually because a round is still running. These are the articles gonn has taken from a reader but not yet confirmed, and no peer can send them again. A nonzero value for a moment is normal while posts arrive during a round. A value that stays above zero means rounds are slow or stalled, so posts wait for a sync: look at `sync round p99` and the per-store sync times, and at the disk. The buffers' syncs in a round are the spool syncs above; a buffer also syncs on its own when it writes a cursor reservation, and those syncs are not counted.
 
@@ -257,7 +257,16 @@ The admission state says whether gonn takes new articles. Filing, posting and ex
 | `low_space` | a sync round that finds less than `GONN_MIN_FREE` free on a filesystem holding the article store, `metadata.sqlite` or a peer queue ([free space](environment.md#free-space)); the reason names each such filesystem and its free space | deferred: `436`, `431`, and `400` to `TAKETHIS`, which closes the connection | `441 Posting temporarily unavailable` | runs, so it can free space | the first round that finds enough space on all of them |
 | `failed` | a permanent failure of the article store or of `metadata.sqlite` | deferred, as for `low_space` | `441 Posting temporarily unavailable` | skips every write to the article store; expires the peer queues only, and `gonn storage expire` reports the skip | a restart |
 
-Readers, posts mailed to moderators, and `gonn stats` keep working in every state. So does the delivery of queued articles; see the peer queue below for a queue that cannot be written. If more than one applies, the state is the most severe: `failed` before `disk_full` before `low_space`. Each change of state is logged once, as `admission state changed state=<state> reason=… from=<state>`: at error level for `failed`, with the store and the error, at warning level for `disk_full` and `low_space`, and at info level for the return to `running`. A change that nobody asks about is logged after the next sync round.
+Readers, posts mailed to moderators, and `gonn stats` keep working in every state. So does the delivery of queued articles; see the peer queue below for a queue that cannot be written. If more than one applies, the state is the most severe: `failed` before `disk_full` before `low_space`. Each change of state is logged once, as `admission state changed state=<state> reason=… from=<state>`: at error level for `failed`, with the store and the error, at warning level for `disk_full` and `low_space`, and at info level for the return to `running`. A change that nobody asks about is logged after the next sync round. For `low_space`, the reason names each filesystem by the directory of a store on it:
+
+```text
+WARN admission state changed state=low_space reason="low free space: /srv/news/storage has 812 MiB free, below 1 GiB" from=running
+INFO admission state changed state=running reason="enough free space: /srv/news/storage has 1.4 GiB free, minimum 1 GiB" from=low_space
+WARN admission state changed state=disk_full reason="out of space: article store: no space left on device" from=low_space error="article store: no space left on device"
+WARN admission state changed state=low_space reason="low free space: /srv/news/storage has 600 MiB free, below 1 GiB" from=disk_full
+```
+
+gonn keeps the last 10 MB for expiry and for the work of the article store itself, so `disk_full` begins before the disk is quite full.
 
 **Stopping.** gonn stops in its usual time in every state. Articles that wait for space then get no reply, or a deferral. As after `kill -9`, the next start shows whether they were stored, and everything gonn had acknowledged is there. The log has `close article store` with `no space left on device`. A start needs a little space too: without any, it logs `start waits for space to open the article store` and waits. It can be stopped meanwhile. With not even a block free, `metadata.sqlite` cannot be opened either, and the start fails with `open metadata database` and an error of SQLite: free some space and start gonn again.
 
@@ -280,7 +289,7 @@ A failed sync is also logged once per store as `sync failed store=<store>`. A bu
 
 ## `gonn stats`
 
-`gonn stats --output json` prints the same values as one JSON document; its shape is in the [command reference](cli.md#json-output).
+`gonn stats --output json` prints the same values as one JSON document; its fields are in [JSON output](json-output.md#gonn-stats).
 
 ```text
 gonn is running
@@ -318,6 +327,18 @@ reader posts forward failed login: 0
 reader posts forward failed sender: 0
 reader posts forward failed recipient: 0
 reader posts forward failed message: 0
+control message check: ready; GnuPG 1.4.23
+control messages good signature: 0
+control messages key switched off: 0
+control messages wrong hierarchy: 0
+control messages unknown key: 0
+control messages cannot be checked: 0
+control messages unsigned: 0
+control messages bad signature: 0
+genuine control messages applied: 0
+genuine control messages older than the last one applied: 0
+control messages not checked, queue full: 0
+group proposals: 0
 web reader requests ok: 214
 web reader requests refused: 3
 web reader requests failed: 0
@@ -382,7 +403,7 @@ storage default capacity bytes: 1073741824
 | listener lines | Bound addresses; empty when off |
 | `uptime` | now − `gonn_start_time_seconds` |
 | `admission` | `gonn_admission_state`, `gonn_store_failed`. The state, then `; reason: <reason>` unless running, then `; failed: <store> (<error>), …` for each failed store. For example `admission: failed; reason: article store failed; failed: articles (write …: input/output error)`. The reason is `metadata database failed` for `metadata.sqlite`. |
-| `articles accepted`, `refused`, `rejected`, `deferred` | `gonn_articles_total` |
+| `articles accepted`, `refused`, `rejected`, `deferred`, `junk` | `gonn_articles_total` |
 | `offers deferred in transfer`, `admission stopped`, `store error` | `gonn_offers_deferred_total` |
 | `articles accepted bytes` | `gonn_accepted_bytes_total` |
 | `transit <command> reply p50`, `p99` | `gonn_transit_reply_duration_seconds` |
@@ -390,6 +411,11 @@ storage default capacity bytes: 1073741824
 | `reader posts over limit`, `reader moderated posts over limit` | `gonn_posts_over_limit_total` |
 | `reader posts forwarded` | `gonn_posts_forwarded_total` |
 | `reader posts forward failed <step>` | `gonn_posts_forward_failed_total` |
+| `control message check` | `gonn_control_check_ready`. `ready` and the version of GnuPG, or `not ready` and the reason. |
+| `control messages good signature`, `key switched off`, `wrong hierarchy`, `unknown key`, `cannot be checked`, `unsigned`, `bad signature` | `gonn_control_messages_checked_total` |
+| `genuine control messages applied`, `older than the last one applied` | `gonn_control_messages_genuine_total` |
+| `control messages not checked, queue full` | `gonn_control_messages_queue_full_total` |
+| `group proposals` | `gonn_group_proposals`; `unknown` and the reason if they cannot be counted |
 | `web reader requests ok`, `refused`, `failed`, `aborted` | `gonn_web_reader_requests_total`, over all calls |
 | `web reader requests running` | `gonn_web_reader_requests_running` |
 | `web reader requests over user limit`, `over site limit` | `gonn_web_reader_over_limit_total` |

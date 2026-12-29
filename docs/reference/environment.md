@@ -104,13 +104,7 @@ All are positive integers.
 
 Sizes take a number and a unit: `KiB`, `MiB`, or `GiB` (`K`, `KB`, `M`, `MB`, `G`, and `GB` mean the same binary units).
 
-The daemon writes its stores out together in one sync round. Each round syncs, in this order, every buffer written to since the last round (active and retired ones), then the article store (`articles.pebble`), then `metadata.sqlite`, then every peer queue (`queues/<peer>/`) with new articles since the last round. A store without writes is skipped, so an idle site syncs no file. A round runs every `GONN_SYNC_INTERVAL`, and early when one buffer has taken `GONN_SYNC_BYTES` since its last sync; an early round syncs every store, not only that buffer. Replies to peers do not wait for a round. A reader post does: once it is filed and queued for delivery, it starts a round at once, and gonn answers `240` only after that round has finished, so a confirmed post survives a power loss. Posts that arrive while a round runs share the next one. If the round fails to sync a buffer, the article store or `metadata.sqlite`, the post gets `441 Posting temporarily unavailable` and is not confirmed, although it stays filed and a later round may still write it out. A failed peer queue does not refuse the post: the post is durable without its delivery entries, and that peer gets it from another feed. This holds for cancels and supersedes sent with `POST` too. A clean shutdown ends with a final round. `gonn stats` counts the rounds and times them and the sync of each store; see the [metrics reference](metrics.md).
-
-A sync of `metadata.sqlite` in a round also copies the database's write-ahead log into the database file (a checkpoint), so commits never wait for one. If rounds stall, a commit checkpoints itself once the log reaches about 64 MiB. A round also saves which queued articles are done, without syncing that to the disk. The article store writes its tables in the background, apart from the rounds. While a round syncs its log, new articles wait to be filed, for as long as the disk takes for that one sync.
-
-Apart from the rounds, each buffer syncs itself whenever it writes a new cursor reservation, before it writes beneath it.
-
-A process crash (`kill -9`, the OOM killer, a panic) loses nothing gonn acknowledged, because the kernel still writes out what gonn wrote. Peers may be offered again what they answered since the last round. An OS crash or a power loss can lose what was written since the last round, in each store, apart from reader posts already answered with `240`. After an unclean stop, writing resumes at the reserved position, and the oldest articles in the reserved stretch become unavailable. See [Setting up storage](../handbook/06-storage.md#durability).
+The stores are written out together, in a sync round. [Chapter 6](../handbook/06-storage.md#the-sync-round) of the handbook explains what a round does and who waits for it, [what a crash or a power loss costs](../handbook/06-storage.md#what-a-crash-or-power-loss-costs), and [when to change these settings](../handbook/06-storage.md#the-settings).
 
 ## Free space
 
@@ -118,21 +112,9 @@ A process crash (`kill -9`, the OOM killer, a panic) loses nothing gonn acknowle
 |---|---|---|---|---|
 | `GONN_MIN_FREE` | `disk.min-free` | restart | `1GiB` | Free space below which admission pauses. A size as above, or `0` to turn the check off. |
 
-After every sync round, also one that synced nothing, gonn reads the free space of each filesystem that holds the article store, `metadata.sqlite` or an open peer queue: the space an unprivileged user may still write (`statfs` available blocks), once for each store, keeping the lowest reading for each filesystem. All of them are in the storage directory, so that is one filesystem, unless you mount another one below it. If any of them has less than `GONN_MIN_FREE`, the [admission state](metrics.md#admission-state) becomes `low_space`, unless it is `failed` or `disk_full`: offers are deferred (`436` for `IHAVE`, `431` for `CHECK`, and `400` for `TAKETHIS`, which closes the connection), and reader posts get `441 Posting temporarily unavailable`. Readers, delivery and expiry go on, so expiry can free space. The first round that finds enough space on all of them returns the state to `running`.
+After every sync round, also one that synced nothing, gonn reads the free space of each filesystem that holds the article store, `metadata.sqlite` or an open peer queue: the space an unprivileged user may still write (`statfs` available blocks), once for each store, keeping the lowest reading for each filesystem. All of them are in the storage directory, so that is one filesystem, unless you mount another one below it. If any of them has less than `GONN_MIN_FREE`, the [admission state](metrics.md#admission-state) becomes `low_space`, unless it is `failed` or `disk_full`. The first round that finds enough space on all of them ends it.
 
-Entering and leaving the pause are each logged once, naming each filesystem by the directory of a store on it, with its free space:
-
-```text
-WARN admission state changed state=low_space reason="low free space: /srv/news/storage has 812 MiB free, below 1 GiB" from=running
-INFO admission state changed state=running reason="enough free space: /srv/news/storage has 1.4 GiB free, minimum 1 GiB" from=low_space
-```
-
-The article store also looks at its own free space, twice a second and also when `GONN_MIN_FREE` is `0`. Below 10 MB the state becomes `disk_full`, and gonn takes no more articles, so that expiry has room to work. It ends by itself when at least 20 MB are free. See [Admission state](metrics.md#admission-state).
-
-```text
-WARN admission state changed state=disk_full reason="out of space: article store: no space left on device" from=low_space error="article store: no space left on device"
-WARN admission state changed state=low_space reason="low free space: /srv/news/storage has 600 MiB free, below 1 GiB" from=disk_full
-```
+The article store also looks at its own free space, also when `GONN_MIN_FREE` is `0`: with less than 10 MB the state is [`disk_full`](metrics.md#admission-state).
 
 The buffers are not checked on their own: they are preallocated, so on most filesystems they need no more space once created. On copy-on-write filesystems such as ZFS and Btrfs they do, and since they share the storage directory with the article store, the check of that filesystem sees the space they take ([Copy-on-write filesystems](../handbook/06-storage.md#copy-on-write-filesystems-zfs-and-btrfs)). The reading is what `df` reports as available.
 
@@ -186,26 +168,7 @@ The check of 10 million articles in history took less than a second on a Mac wit
 | `GONN_LOGIN_LOCKOUT_AFTER` | `login.lockout-after` | restart | `20` | Failures of an address that lock it out. A positive integer, or `0` to turn the lockout off. |
 | `GONN_LOGIN_LOCKOUT` | `login.lockout` | restart | `15m` | How long an address stays locked out. A Go duration. |
 
-gonn counts failed logins in memory, per source address and per login name. An IPv4 address is counted on its own; an IPv6 address is counted with the rest of its /64. After `GONN_LOGIN_DELAY_AFTER` failures, each further attempt from that address or for that name waits 1 s, then twice as long for each further failure, up to `GONN_LOGIN_MAX_DELAY`; when both the address and the name have a wait, the longer one applies. After `GONN_LOGIN_LOCKOUT_AFTER` failures, the address is locked out for `GONN_LOGIN_LOCKOUT`, and counting starts again from nothing when the lockout ends. A name is never locked out, so nobody can keep a reader or a peer from logging in by guessing at its name. A successful login clears the counts of its address and its name. A count ends `GONN_LOGIN_WINDOW` after its latest failure. The counts are lost on restart, and at most 100,000 addresses and 100,000 names are counted; when a table is full, the entry whose latest failure is oldest is dropped.
-
-Transit, reader, and the peers' and the readers' logins on the web share the counts. Behind a reverse proxy, the web needs [`web.trusted-proxies`](site-yaml.md#behind-a-reverse-proxy) to tell the clients apart. An attempt that must wait does so before its password is checked and without taking one of the service's password check slots; on NNTP the wait runs in full even past the session's login deadline (`login.deadline`). A locked-out address gets `481` on NNTP and `429` on the web, without a password check ([NNTP responses](nntp-responses.md), [management API](management-api.md#authentication-for-subscription-endpoints), [reader API](reader-api.md#errors)).
-
-Each failed login, a locked-out one included, logs one line, for tools such as fail2ban. The name is cut to 64 bytes, and quoted when it holds a blank, a quote, an equals sign or a control character, so a name cannot forge a log line:
-
-```
-WARN login failed service=reader user=alice addr=192.0.2.7
-WARN login failed service=management user="a b" addr=2001:db8::7
-WARN login failed service=web-reader user=alice addr=192.0.2.7
-```
-
-`service` is `transit`, `reader`, `management` for the peers' API, or `web-reader` for the web newsreader.
-
-`addr` is the client's address, not its /64. Each lockout logs its start and its end once, with the address as counted. The daemon checks for lockouts that have ended once a minute, so an end is logged within a minute even if the address does not come back:
-
-```
-WARN login lockout started addr=2001:db8:1:2::/64 until=2026-12-14T12:15:00.000+01:00
-INFO login lockout ended addr=2001:db8:1:2::/64
-```
+[Chapter 15](../handbook/15-security.md#failed-logins-and-the-lockout) of the handbook explains how gonn counts failures, what waits and what is locked out, and [the log lines](../handbook/15-security.md#the-log-lines) for tools such as fail2ban. Behind a reverse proxy, the web needs [`web.trusted-proxies`](site-yaml.md#behind-a-reverse-proxy) to tell the clients apart.
 
 ## Control messages
 
@@ -216,7 +179,7 @@ INFO login lockout ended addr=2001:db8:1:2::/64
 | `GONN_CHECKGROUPS_MAX_LINES` | `controls.checkgroups-max-lines` | restart | `20000` | Most lines in a `checkgroups` body that is listed. A positive integer. |
 | `GONN_MAX_PENDING_CHECKGROUPS_BYTES` | `controls.max-pending-checkgroups-bytes` | restart | `64MiB` | Most bytes of group lists, with their scopes and serials, stored for all pending `checkgroups` together. A size. |
 
-A feed's `newgroup` or `rmgroup` that would change the catalogue, and is not [genuine](cli.md#genuine-messages), becomes pending in `metadata.sqlite`, one entry per command and group: a newer one replaces the older. A `checkgroups` becomes pending once per scope, replacing an older one by its serial or `Date`, unless a newer one was applied ([CLI reference](cli.md#pending-checkgroups)). Once `GONN_MAX_PENDING_CONTROLS` entries are pending, a control message for a new command and group is not listed; one that replaces a pending entry still is, and so is one that is worth more than a pending [`newgroup` for a new group](cli.md#newgroups-for-new-groups), which goes for it. The article is filed and relayed either way. While the list is full, gonn logs at most one warning a minute:
+A feed's `newgroup` or `rmgroup` that would change the catalogue, and is not [genuine](cli.md#genuine-messages), becomes pending in `metadata.sqlite`, one entry per command and group: a newer one replaces the older. A `checkgroups` becomes pending once per scope, replacing an older one by its serial or `Date`, unless a newer one was applied ([the rules](checkgroups.md#pending-checkgroups)). Once `GONN_MAX_PENDING_CONTROLS` entries are pending, a control message for a new command and group is not listed; one that replaces a pending entry still is, and so is one that is worth more than a pending [`newgroup` for a new group](cli.md#newgroups-for-new-groups), which goes for it. The article is filed and relayed either way. While the list is full, gonn logs at most one warning a minute:
 
 ```text
 WARN pending control list full, control messages are not listed limit=10000 message-id=<flood@example.net> command=newgroup group=alt.flood

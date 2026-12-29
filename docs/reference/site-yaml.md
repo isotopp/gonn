@@ -216,7 +216,7 @@ The value is a list of addresses and networks, separated by commas. Host names a
 
 Name only addresses where nothing but the proxy runs. With a proxy on gonn's own host, that is everybody who can log in to the host. Whoever can connect from a trusted address can give any address as his own, and so avoid lockouts or lock out others.
 
-The client's address counts for [failed logins](environment.md#login-failures) of readers and peers, is in their log lines, and is in the `Injection-Info` of posts.
+The client's address counts for [failed logins](../handbook/15-security.md#failed-logins-and-the-lockout) of readers and peers, is in their log lines, and is in the `Injection-Info` of posts.
 
 ### Search
 

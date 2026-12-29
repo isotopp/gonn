@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
-	"fmt"
 	"net"
 	"strings"
 	"time"
@@ -144,8 +143,8 @@ func (s *nntpSession) switchToReader(args string) (bool, error) {
 	case s.authenticated():
 		return true, s.reply(502, "Already logged in as a peer")
 	}
-	if refusal := s.leaveLegacy(); refusal != "" {
-		return true, s.reply(400, refusal)
+	if refusal := s.leaveLegacy(); refusal != nil {
+		return true, s.send(*refusal)
 	}
 	// Each ends the session at once if it has already ended.
 	s.stops = append(s.stops, context.AfterFunc(readers, s.cancel), context.AfterFunc(s.listener, s.cancel))
@@ -378,16 +377,27 @@ func (s *nntpSession) capabilities() error {
 			extra += "POST\r\n"
 		}
 	}
-	s.drainPipeline()
-	_, err := fmt.Fprintf(s.conn, "101 Capability list follows\r\nVERSION 2\r\n%s.\r\n", extra)
-	return err
+	if err := s.reply(101, "Capability list follows"); err != nil {
+		return err
+	}
+	output := s.block()
+	if _, err := output.WriteString("VERSION 2\r\n" + extra); err != nil {
+		return err
+	}
+	return finishReaderBlock(output)
 }
 
 func (s *nntpSession) reply(code int, text string) error {
-	s.drainPipeline()
-	_, err := fmt.Fprintf(s.conn, "%03d %s\r\n", code, text)
-	return err
+	return s.send(newReply(code, text))
 }
+
+func (s *nntpSession) send(reply nntpReply) error {
+	s.drainPipeline()
+	return reply.write(s.conn)
+}
+
+// block is for the lines after a reply, which finishReaderBlock ends.
+func (s *nntpSession) block() *bufio.Writer { return bufio.NewWriter(s.conn) }
 
 // RFC 3977 §9.8 defines a capability keyword as a letter followed by
 // at least two letters, digits, dots, or hyphens.

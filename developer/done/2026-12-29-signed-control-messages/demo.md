@@ -4,7 +4,7 @@ Run on 2026-12-29 on macOS from `ticket/scm-demo` at `d21b9cb3`, with GnuPG 1.4.
 
 The guide ran twice from the start: once to record the output, and once pasted block by block from this file into an interactive Bash 3.2. The output was the same but for that fingerprint. **Awaiting operator verification:** scenario 8, and a run on Linux, which needs a machine with GnuPG 1.4.
 
-One gonn runs in a scratch directory on loopback. A small client plays the peer that brings the control messages, and two readers. The messages are real ones of the Big 8 and `de.*`, from the archive of the ISC; [their list](../../internal/pgpcontrol/testdata/README.md) says where each comes from. The stories are in [`user-stories.md`](user-stories.md).
+One gonn runs in a scratch directory on loopback. A small client plays the peer that brings the control messages, and two readers. The messages are real ones of the Big 8 and `de.*`, from the archive of the ISC; [their list](../../../internal/pgpcontrol/testdata/README.md) says where each comes from. The stories are in [`user-stories.md`](user-stories.md).
 
 | Scenario | Stories |
 |---|---|
@@ -17,12 +17,12 @@ One gonn runs in a scratch directory on loopback. A small client plays the peer 
 | 7. Without GnuPG | US-01, US-05 |
 | 8. The container image (awaiting operator verification) | US-05 |
 
-The documentation, US-06, is [chapter 7](../../docs/handbook/07-groups.md#control-messages) of the handbook.
+The documentation, US-06, is [chapter 7](../../../docs/handbook/07-groups.md#control-messages) of the handbook.
 
 ## Prerequisites
 
 - A checkout at the revision above, with Go to build it, and `python3`.
-- **GnuPG 1.4.** No later version will do, since they cannot check `de.*`. [Chapter 5](../../docs/handbook/05-configuration.md#gnupg-for-signed-control-messages) says where to get it: `apt install gnupg1` on Debian, `dnf install gnupg1` from EPEL on Enterprise Linux 8 and 9, and otherwise out of gonn's container image. The image has a program for Linux only. For macOS, build it from the [source of 1.4.23](https://gnupg.org/ftp/gcrypt/gnupg/gnupg-1.4.23.tar.bz2). It can stay beside the `gpg` you have.
+- **GnuPG 1.4.** No later version will do, since they cannot check `de.*`. [Chapter 5](../../../docs/handbook/05-configuration.md#gnupg-for-signed-control-messages) says where to get it: `apt install gnupg1` on Debian, `dnf install gnupg1` from EPEL on Enterprise Linux 8 and 9, and otherwise out of gonn's container image. The image has a program for Linux only. For macOS, build it from the [source of 1.4.23](https://gnupg.org/ftp/gcrypt/gnupg/gnupg-1.4.23.tar.bz2). It can stay beside the `gpg` you have.
 - Two free TCP ports on loopback, 24563 and 24119 unless you change them, and 3 GiB free below `/tmp`: the buffer takes one, and gonn takes no articles while less than one is free.
 - Bash. Paste each block into the same shell, in order.
 

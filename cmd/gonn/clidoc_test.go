@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"regexp"
 	"slices"
 	"sort"
@@ -17,6 +18,9 @@ import (
 // cliDoc is the command reference that TestCLIDocMatchesTheCommandTree
 // checks against the command tree.
 const cliDoc = "../../docs/reference/cli.md"
+
+// jsonDoc has the fields of each command's JSON output.
+const jsonDoc = "../../docs/reference/json-output.md"
 
 // What TestCLIDocMatchesTheCommandTree reads of cli.md: only the tables
 // with these first header cells, and in them only the first code span of
@@ -175,5 +179,31 @@ func TestCLIDocMatchesTheCommandTree(t *testing.T) {
 	}
 	if t.Failed() {
 		t.Log("the comment above commandColumn in clidoc_test.go says what this test reads of cli.md")
+	}
+}
+
+// json-output.md has a section for each command that prints JSON, headed by the
+// command in a code span, and for no other.
+func TestTheJSONDocHasEveryCommandThatPrintsJSON(t *testing.T) {
+	t.Parallel()
+	page, err := os.ReadFile(jsonDoc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var documented []string
+	for _, heading := range regexp.MustCompile("(?m)^## `(gonn [^`]*)`$").FindAllStringSubmatch(string(page), -1) {
+		documented = append(documented, heading[1])
+	}
+	slices.Sort(documented)
+
+	var printing []string
+	for _, cmd := range runnablePaths(command()) {
+		if cmd.Annotations[jsonOutputAnnotation] != "" {
+			printing = append(printing, cmd.CommandPath())
+		}
+	}
+	slices.Sort(printing)
+	if !slices.Equal(documented, printing) {
+		t.Errorf("%s has sections for %q; the commands that print JSON are %q", jsonDoc, documented, printing)
 	}
 }

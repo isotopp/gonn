@@ -88,6 +88,9 @@ func (a *Service) checkUncarried(ctx context.Context, transfer Transfer, parsed 
 		return unchecked(errNoControlChecker.Error())
 	}
 	if verdict, final := checks.Checker.Look(raw); final {
+		if signed(parsed) && checks.Checker.CanCover(checked.names) {
+			a.inbound.ControlChecked(verdict.State()) // As checkControl does.
+		}
 		return notGenuine(verdict)
 	}
 	if checks.Err != nil {

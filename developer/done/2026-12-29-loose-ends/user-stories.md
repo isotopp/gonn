@@ -72,4 +72,4 @@ Evidence: the docs tests; a table in the report that says where each removed par
 ## Notes
 
 - **Order.** US-01 to US-03 are independent and can start any time. US-04 and US-05 come last, after signed control messages, header search and legacy feeds are in `main`: all three add commands, metrics and log messages.
-- No decision here needs an ADR. The reasons are in the [review of the docs](../done/2026-12-16-closeout/docs-review.md#proposals-for-the-operator), proposals 1 to 9.
+- No decision here needs an ADR. The reasons are in the [review of the docs](../2026-12-16-closeout/docs-review.md#proposals-for-the-operator), proposals 1 to 9.

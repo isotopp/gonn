@@ -1162,7 +1162,7 @@ func (f *Follower) shrink(ctx context.Context) error {
 		return nil
 	}
 	now := time.Now()
-	why := "most of the header file is about articles that are gone, so it is made again to give the space back"
+	const why = "most of the header file is about articles that are gone, so it is made again to give the space back"
 	if size := stats.Bytes / rows * present; f.room(size) == nil {
 		if f.begin(size, f.repaired, now) {
 			f.log.Info(why, "rows", rows, "articles", present)
