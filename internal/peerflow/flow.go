@@ -239,7 +239,8 @@ func (f *Flow) Remove(name string) <-chan struct{} {
 
 // Pause returns the peer named by args with its pause state set for the
 // direction args name ("all" when omitted). The caller saves and publishes
-// it.
+// it. A pause belongs to an agreement, so Pause refuses to pause a direction
+// that has none; with "all", one of the two is enough.
 func (f *Flow) Pause(args []string, pause bool) (peers.Peer, error) {
 	if len(args) < 1 || len(args) > 2 {
 		return peers.Peer{}, errors.New("expected a peer name and optional direction")
@@ -254,15 +255,25 @@ func (f *Flow) Pause(args []string, pause bool) (peers.Peer, error) {
 	if !found {
 		return peers.Peer{}, fmt.Errorf("unknown peer %q", args[0])
 	}
+	agreed := false
 	switch direction {
 	case "all":
 		peer.InboundPaused, peer.OutboundPaused = pause, pause
+		agreed = peer.Inbound != nil || peer.Outbound != nil
 	case "inbound":
 		peer.InboundPaused = pause
+		agreed = peer.Inbound != nil
 	case "outbound":
 		peer.OutboundPaused = pause
+		agreed = peer.Outbound != nil
 	default:
 		return peers.Peer{}, fmt.Errorf("unknown peer direction %q", direction)
+	}
+	if pause && !agreed {
+		if direction == "all" {
+			return peers.Peer{}, fmt.Errorf("peer %q has no agreement to pause", args[0])
+		}
+		return peers.Peer{}, fmt.Errorf("peer %q has no %s agreement to pause", args[0], direction)
 	}
 	return peer, nil
 }

@@ -17,8 +17,8 @@ import (
 // jsonCommands are the commands with --output json, written out here as
 // the source the command tree is checked against (US-09).
 var jsonCommands = []string{
-	"gonn group control list", "gonn group list", "gonn operator controlmsg list", "gonn operator group list", "gonn peer list", "gonn peer status",
-	"gonn reader list", "gonn stats", "gonn storage buffer list", "gonn user list",
+	"gonn group control list", "gonn group list", "gonn peer list", "gonn peer status",
+	"gonn reader list", "gonn stats", "gonn storage buffer list",
 }
 
 // replyingSocket answers every control request for site with resp and
@@ -124,13 +124,12 @@ func TestOutputFromAnOlderDaemonIsAnError(t *testing.T) {
 }
 
 // --output json is refused before the daemon is asked by every command
-// without JSON output, old paths included; --output takes only text and
-// json.
+// without JSON output; --output takes only text and json.
 func TestOutputJSONIsRefusedWithoutContactingTheDaemon(t *testing.T) {
 	site := shortControlTestDir(t)
 	requests := replyingSocket(t, site, control.Response{Output: "ok\n"})
 	var supported []string
-	for _, c := range append(runnablePaths(command(), false), runnablePaths(command(), true)...) {
+	for _, c := range runnablePaths(command()) {
 		path := c.CommandPath()
 		args := append(strings.Fields(strings.TrimPrefix(path, "gonn ")), sampleArgs(c)...)
 		if slices.Contains(jsonCommands, path) {

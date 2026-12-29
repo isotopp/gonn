@@ -114,6 +114,10 @@ func prometheusText(c counters.Snapshot) string {
 	}{{"accepted", c.Accepted}, {"refused", c.Refused}, {"rejected", c.Rejected}, {"deferred", c.Deferred}} {
 		fmt.Fprintf(&out, "gonn_articles_total{decision=%q} %d\n", d.name, d.value)
 	}
+	metric("gonn_offers_deferred_total", "counter", "Offers of peers put off, by reason. They are not in gonn_articles_total.")
+	for _, reason := range counters.OfferDeferrals {
+		fmt.Fprintf(&out, "gonn_offers_deferred_total{reason=%q} %d\n", reason.String(), c.OffersDeferred[reason])
+	}
 	metric("gonn_accepted_bytes_total", "counter", "Bytes of articles accepted from peers.")
 	fmt.Fprintf(&out, "gonn_accepted_bytes_total %d\n", c.AcceptedBytes)
 	metric("gonn_transit_reply_duration_seconds", "histogram", "Time from the end of a transit command, its article included, to its reply.")

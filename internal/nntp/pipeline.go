@@ -196,16 +196,11 @@ func (s *nntpSession) pipelineTake(args string) (bool, error) {
 		}
 		workers <- struct{}{}
 		reply := takeReply(id, func() (counters.TransferDisposition, bool, error) {
-			disposition, release, pending := admission.OfferTransfer(ctx, id, true)
 			if unread != nil {
-				// Rejected whatever the offer says, but only the holder of
-				// the Message-ID may decide on it.
-				if disposition == counters.TransferWanted {
-					defer release()
-					admission.RejectTransfer(ctx, id, unread)
-				}
+				admission.RejectUnoffered(ctx, id, unread)
 				return counters.TransferRejected, false, unread
 			}
+			disposition, release, pending := admission.OfferTransfer(ctx, id, true)
 			if disposition != counters.TransferWanted {
 				return disposition, pending, nil
 			}
