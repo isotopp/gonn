@@ -95,6 +95,17 @@ func within(name string, hierarchies []string) bool {
 	return false
 }
 
+// SelectedBy reports whether policy selects every group that there can be
+// inside the scope, so that a checkgroups cannot touch any other. Groups named
+// like an included hierarchy itself are not looked at. The zero Scope has no
+// groups, and no policy selects it.
+func (s Scope) SelectedBy(policy groups.Policy) bool {
+	excepted := func(name string) bool { return within(name, s.exclude) }
+	return len(s.include) > 0 && !slices.ContainsFunc(s.include, func(hierarchy string) bool {
+		return !policy.SelectsBelow(hierarchy, excepted)
+	})
+}
+
 // Hierarchies returns the included hierarchies, sorted.
 func (s Scope) Hierarchies() []string {
 	return slices.Clone(s.include)

@@ -157,3 +157,25 @@ func SelectControlDestination(rules []StorageRule, controlGroup string, names []
 	}
 	return SelectStorageDestination(rules, names)
 }
+
+// SelectsBelow reports whether the policy selects every group that there can
+// be below hierarchy, apart from those that excepted reports. The group named
+// like the hierarchy itself is not below it.
+func (p Policy) SelectsBelow(hierarchy string, excepted func(name string) bool) bool {
+	// Groups that the same patterns match are alike, so one name for each
+	// exclusion, and one that no pattern below the hierarchy matches, stand
+	// for all. No pattern has a component "*".
+	const other = "*"
+	prefix := hierarchy + "."
+	names := []string{prefix + other}
+	for _, candidate := range p.patterns {
+		if candidate.deny && strings.HasPrefix(candidate.name, prefix) {
+			name := candidate.name
+			if candidate.descendants {
+				name += other
+			}
+			names = append(names, name)
+		}
+	}
+	return !slices.ContainsFunc(names, func(name string) bool { return !excepted(name) && !p.Match(name) })
+}
