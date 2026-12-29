@@ -32,8 +32,13 @@ ALTER TABLE pending_controls ADD COLUMN signed INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE applied_checkgroups ADD COLUMN signed INTEGER NOT NULL DEFAULT 0;
 ` + appliedGroupControls
 
-// addUnknownGroups brings a file from version 16 to 17.
+// addUnknownGroups brings a file from version 16 to 17. The entries that wait
+// already keep their places in a full list.
 const addUnknownGroups = `
+ALTER TABLE pending_controls ADD COLUMN yields INTEGER NOT NULL DEFAULT 0;
+DROP INDEX pending_controls_by_received;
+CREATE INDEX pending_controls_by_yields ON pending_controls (yields, id);
+
 CREATE TABLE unknown_groups (
 	name       TEXT PRIMARY KEY COLLATE BINARY,
 	articles   INTEGER NOT NULL,
@@ -72,6 +77,9 @@ CREATE TABLE unknown_groups_key (
 // replaces one with a higher rank. signature_key is the fingerprint of the
 // key, if the signature is good, and signature_reason what else the operator
 // should know. signed is when such a message was signed, as GnuPG found it.
+//
+// yields says how readily an entry goes when the list is full, 0 for never
+// (PendingControl.Yields).
 //
 // posted is the article's Date. All times are in Unix nanoseconds, and 0 if
 // they are not known.
