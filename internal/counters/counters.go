@@ -59,6 +59,30 @@ func (c Command) String() string {
 	return [commands]string{"ihave", "check", "takethis"}[c]
 }
 
+// OfferDeferral is why an offer of a peer was put off.
+type OfferDeferral uint8
+
+const (
+	// OfferInTransfer defers an offer while another transfer of the same
+	// Message-ID is in progress. It is normal with several upstreams.
+	OfferInTransfer OfferDeferral = iota
+	// OfferAdmissionStopped defers every offer while the admission state
+	// is not running.
+	OfferAdmissionStopped
+	// OfferStoreError defers an offer whose history lookup failed.
+	OfferStoreError
+	offerDeferrals
+)
+
+// OfferDeferrals lists the reasons in the order they are reported.
+var OfferDeferrals = [offerDeferrals]OfferDeferral{OfferInTransfer, OfferAdmissionStopped, OfferStoreError}
+
+// String is the reason's label: in_transfer, admission_stopped or
+// store_error.
+func (d OfferDeferral) String() string {
+	return [offerDeferrals]string{"in_transfer", "admission_stopped", "store_error"}[d]
+}
+
 // Inbound counts articles by the decision made for them since the daemon
 // started, whether they came from a feed or a reader post, and times the
 // replies to transit commands and to reader posts.
@@ -68,8 +92,11 @@ type Inbound struct {
 	// refused counts offers declined because the article is already known
 	// or no article may have the Message-ID, and transfers refused because their Path already names the site.
 	refused atomic.Int64
-	replies [commands]latency.Histogram
-	posts   latency.Histogram
+	// offersDeferred counts the offers of peers that were put off. They are
+	// no decisions about an article, so deferred does not include them.
+	offersDeferred [offerDeferrals]atomic.Int64
+	replies        [commands]latency.Histogram
+	posts          latency.Histogram
 	// postsOverLimit counts reader posts refused by a post limit.
 	postsOverLimit [postlimit.Kinds]atomic.Int64
 	// forwarded counts reader posts mailed to a moderator, forwardFailed
@@ -110,6 +137,11 @@ func (c *Inbound) ControlChecked(state controlkeys.State) {
 	if i := slices.Index(controlkeys.States[:], state); i >= 0 {
 		c.controlChecks[i].Add(1)
 	}
+}
+
+// OfferDeferred counts an offer of a peer that was put off for reason.
+func (c *Inbound) OfferDeferred(reason OfferDeferral) {
+	c.offersDeferred[reason].Add(1)
 }
 
 // PostOverLimit counts a reader post refused because its account reached
@@ -169,6 +201,9 @@ func (c *Inbound) Snapshot() Snapshot {
 	}
 	for _, command := range Commands {
 		s.Replies[command] = c.replies[command].Snapshot()
+	}
+	for _, reason := range OfferDeferrals {
+		s.OffersDeferred[reason] = c.offersDeferred[reason].Load()
 	}
 	for i := range s.ForwardFailed {
 		s.ForwardFailed[i] = c.forwardFailed[i].Load()
@@ -267,6 +302,9 @@ type Snapshot struct {
 	Started                               time.Time
 	Accepted, Refused, Rejected, Deferred int64
 	AcceptedBytes                         int64
+	// OffersDeferred counts the offers of peers that were put off, indexed
+	// by OfferDeferral.
+	OffersDeferred [offerDeferrals]int64
 	// Replies holds the inbound reply times, indexed by Command.
 	Replies [commands]latency.Snapshot
 	// ReaderPosts times the replies to reader posts, from the end of the

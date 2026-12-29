@@ -40,31 +40,16 @@ Larger, each an epic or more:
 - **Bulk reader creation.** The handbook shows a shell loop.
 - **Operator cancel:** a command to withdraw a reader's post without acting as the account.
 - **Grafana dashboard.** The handbook suggests a layout.
-- **Changelog** and release notes.
 
-## To go through
+## When the need arises
 
-Not sorted yet. The operator goes through these later.
+The operator went through the unsorted list on 2026-12-29. These wait for somebody who needs them:
 
-From the first epic's list of 2026-11-29:
+- **Web review of group control messages:** a site-operator view of the pending `newgroup`, `rmgroup` and `checkgroups`. Signed ones will apply by themselves, so see first how many are left.
+- **Subscription coverage explorer.** The peers' app shows the groups that a subscription gives. It does not say why a group is not among them.
+- **A tool for moderators.**
 
-- **Subscription coverage explorer.** Show which groups match the requested and effective patterns, and let a peer look up whether a group qualifies.
-- **Web review of group control messages:** a site-operator view of the pending `newgroup`, `rmgroup` and `checkgroups`.
-- **Age-based expiry for active cycbuffs.** Whether to honor `Expires`, and whether active buffers should have age limits beside wraparound.
-- **External identity providers.** When a deployment needs federation; peer management, transit and NNRP keep separate permissions.
-- **Replicated article storage.** Only if one site needs its storage on several machines. NATS JetStream was examined and not adopted; the [ADR](done/2026-12-13-nats-jetstream-storage/adr/0001-no-jetstream-article-storage.md) records why, and when to try it.
-- **Exact lookup of long indexed headers.** A full-value digest, if exact subject or author lookups justify it; first settle whether comparisons are byte-exact or on decoded values.
-
-From the list of what gonn does not have in [`docs/README.md`](../docs/README.md#what-gonn-does-not-have):
-
-- gonn has no tool for moderators.
-- The load test always creates its site under `/tmp`, so it cannot measure another disk.
-
-From the closeout epic:
-
-- **Proposals from the review of `docs/`**, with reasons in [`docs-review.md`](done/2026-12-16-closeout/docs-review.md#proposals-for-the-operator): a page with the log messages, removing the notes on old releases and the deprecated command paths, one home for each repeated explanation, splitting `cli.md`, shortening chapter 14, and tests for the metrics table and the reply texts.
-- **Counters.** Count articles that are refused while they are read (too large, badly framed) as `rejected`, and count deferred offers. Today neither shows in the metrics.
-- **A pause outlives its agreement.** A peer that is paused, removed and set up again starts paused and gets nothing. Removing the agreement could clear the pause.
+The [loose-ends epic](2026-12-29-loose-ends/user-stories.md) has the counters, the pause that outlives its agreement, the old command paths and the proposals for `docs/`. The signed-control-messages epic files control messages in `control.*`.
 
 ## Decisions
 
@@ -89,3 +74,9 @@ Not open any more; listed so they are not raised again.
 - No backup command, no `active` file import (a `checkgroups` script does it), no placing of buffers on different filesystems, no command to recreate an empty buffer, no log level or format setting (2026-12-16).
 - No moderator addresses from control messages (2026-12-29). `de.*` has them in the descriptions of its `checkgroups` and `newgroup` messages (`<address> (Moderated)`), but `de.*:%s@moderators.dana.de`, which its administration [recommends](https://www.dana.de/tech-info.html), covers the whole hierarchy. The line is in the list that `gonn init` writes.
 - No admission of peers by address: rejected in the security review (2026-12-14).
+- Dropped on 2026-12-29:
+  - Expiry of active buffers by age, and `Expires`: the buffers limit the disk space, and old articles do no harm.
+  - External identity providers: a site of this size does not need them.
+  - Replicated article storage: a second gonn as a peer has a second copy.
+  - Exact lookup of long headers: the header search finds articles by subject and author.
+  - A load test on another disk than that of `/tmp`.

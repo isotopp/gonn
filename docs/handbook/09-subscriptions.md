@@ -168,7 +168,7 @@ If the upstream runs gonn and has given you a management login, change it yourse
 
 Compare the inbound counters in `gonn stats`:
 
-- `articles rejected` close to or above `articles accepted` means most transferred articles are for groups you do not carry, or too old. Articles over `articles.max-bytes` do not count here.
+- `articles rejected` close to or above `articles accepted` means most transferred articles are for groups you do not carry, too old, or over `articles.max-bytes`.
 - `articles refused` high is normal with several upstreams: they offer the same articles, and only the first transfer is accepted. Second offers of articles you rejected count here too.
 
 In Prometheus, `rate(gonn_articles_total{decision="rejected"}[1h])` shows the same (chapter 11).

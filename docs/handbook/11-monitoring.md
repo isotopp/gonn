@@ -20,6 +20,9 @@ articles accepted bytes: 4410983317
 articles refused: 2290118
 articles rejected: 1203
 articles deferred: 0
+offers deferred in transfer: 5210
+offers deferred admission stopped: 0
+offers deferred store error: 0
 transit ihave reply p50: 1.62ms
 transit ihave reply p99: 9.1ms
 transit check reply p50: 61.2µs
@@ -60,7 +63,8 @@ Read it from the top:
 
 - **Listeners.** An empty address means that listener is off. Peers and readers share the two NNTP listeners.
 - **Admission.** `running` is normal. Anything else means that gonn defers articles and posts; [chapter 17](17-troubleshooting.md#admission-paused-or-stopped) explains each state.
-- **Articles.** `accepted` should rise steadily. `refused` (already known) is often larger than `accepted` with several upstreams; that is normal. `rejected` should be small. `deferred` should be zero. It counts articles that were sent and could not be filed, not offers that gonn put off while admission was stopped, so watch `admission:` as well.
+- **Articles.** `accepted` should rise steadily. `refused` (already known) is often larger than `accepted` with several upstreams; that is normal. `rejected` should be small. `deferred` should be zero. It counts articles that were sent and could not be filed.
+- **Deferred offers.** `in transfer` counts offers of an article that another peer was sending just then; that is normal with several upstreams. `admission stopped` rises while `admission:` is not `running`. `store error` should be zero: the article store could not be read.
 - **Filing.** `filing busy` against `uptime` shows how hard the writer works. Here 31 minutes in 26 hours is about 2 %. Near 100 % the writer is the bottleneck (chapter 14).
 - **Latency.** The `p50` and `p99` lines are the median and the slowest percent since start, estimated from histogram buckets. `transit ... reply` is how long upstream peers wait for an answer once they have sent an article (or a `CHECK`); it grows when the writer or the disk falls behind. A `takethis` p99 far above its p50 points at slow syncs or a busy writer: compare `filing batch` and `spool ... sync`.
 - **Spool.** Sync time divided by syncs is the cost of one flush. Here about 4 ms; the p99 shows how slow the slow ones are.
@@ -185,7 +189,8 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | Duplicates offered | `rate(gonn_articles_total{decision="refused"}[5m])` | Any level; grows with the number of upstreams |
 | Unwanted transfers | `rate(gonn_articles_total{decision="rejected"}[1h])` | Small next to accepted |
 | Admission stopped | `gonn_admission_state{state="running"}` | 1 |
-| Problems filing | `rate(gonn_articles_total{decision="deferred"}[5m])` | Zero; offers put off while admission is stopped show only in `gonn_admission_state` |
+| Problems filing | `rate(gonn_articles_total{decision="deferred"}[5m])` | Zero |
+| Offers put off | `rate(gonn_offers_deferred_total{reason!="in_transfer"}[5m])` | Zero; `admission_stopped` goes with `gonn_admission_state`, `store_error` means the article store cannot be read |
 | Volume | `rate(gonn_accepted_bytes_total[1d]) * 86400` | Bytes per day, for buffer sizing (chapter 6) |
 | Writer load | `rate(gonn_filing_busy_seconds_total[5m])` | Well below 1 |
 | Batching | `rate(gonn_filing_items_total[5m]) / rate(gonn_filing_batches_total[5m])` | Rises with load; 1 when idle |

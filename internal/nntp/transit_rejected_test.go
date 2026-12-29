@@ -143,7 +143,8 @@ func TestTransitOversizedTAKETHISInThePipeline(t *testing.T) {
 	}
 	holder.write(wire(feedArticle(held, carriedGroup, "held\r\n")))
 	holder.expect(235)
-	if got := s.admission.Counters(); got.Accepted != 2 || got.Rejected != 0 {
-		t.Fatalf("counters %+v, want two accepted", got)
+	// The three oversized ones are rejected, and the small one is known.
+	if got, want := s.decisions(), (decisions{accepted: 2, rejected: 3, refused: 1}); got != want {
+		t.Fatalf("counted %+v, want %+v", got, want)
 	}
 }

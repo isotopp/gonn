@@ -92,6 +92,7 @@ func TestCountersJSON(t *testing.T) {
 			} `json:"failed"`
 		} `json:"admission"`
 		Articles map[string]int64 `json:"articles"`
+		Offers   map[string]int64 `json:"offers_deferred"`
 		Transit  map[string]struct {
 			Count int64    `json:"count"`
 			P50   *float64 `json:"p50_seconds"`
@@ -174,6 +175,8 @@ func TestCountersJSON(t *testing.T) {
 		t.Errorf("web reader %+v", got.WebReader)
 	case got.Articles["accepted"] != 12 || got.Articles["accepted_bytes"] != 34567 || got.Articles["deferred"] != 1:
 		t.Errorf("articles %v", got.Articles)
+	case !maps.Equal(got.Offers, map[string]int64{"in_transfer": 9, "admission_stopped": 8, "store_error": 6}):
+		t.Errorf("deferred offers %v", got.Offers)
 	case takethis.Count != 3 || takethis.P50 == nil || *takethis.P50 != 0.000175 || got.Transit["ihave"].P50 != nil:
 		t.Errorf("transit replies %+v", got.Transit)
 	case got.Filing.Batches != 2 || got.Filing.Items != 3 || got.Filing.BusySeconds != 0.003456:

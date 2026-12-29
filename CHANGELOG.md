@@ -2,6 +2,24 @@
 
 What changed in each release of gonn, newest first, for the people who run a site and the people who use one.
 
+## 2026-12-29: Loose ends, part one
+
+Epic: [loose ends](developer/2026-12-29-loose-ends/).
+
+### ⚠️ Action required
+
+- **Replace old command paths in scripts, cron jobs and units.** `gonn operator …` and `gonn user …`, deprecated since v0.1.0, are gone and end with exit code 2. Use `gonn group` for `operator group`, `gonn group control` for `operator controlmsg`, `gonn storage expire` for `operator expire`, `gonn config` for `operator config`, and `gonn reader` for `user`. `gonn peer user` stays. If you kept a `checkgroups` script that uses the old paths, print it again with `gonn group control checkgroups`.
+
+### Features
+
+- **A pause ends with its agreement.** A peer that you pause, remove and set up again gets and sends articles at once, without `gonn peer resume`. Purge its queue before you remove the agreement, or what still waits goes out then. Changing an agreement keeps the pause, and pausing a direction that has no agreement is an error. See [Removing a peer](docs/handbook/08-peers.md#removing-a-peer).
+- **Articles that are too large or badly framed count as `rejected`,** so a peer that sends only those shows up in `gonn stats` and in `gonn_articles_total`.
+- **Offers that gonn puts off are counted,** in `gonn stats` and as `gonn_offers_deferred_total`, by reason: another peer is sending the article, admission is stopped, or the article store gave an error. The last should be zero. See [Deferred offers](docs/reference/metrics.md#deferred-offers).
+
+### Infrastructure and cleanup
+
+- Chapter 16 no longer explains upgrades from releases before v0.6.0, except the change to one NNTP listener pair.
+
 ## 2026-12-29: Moderators of `de.*`
 
 ### Features

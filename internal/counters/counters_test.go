@@ -20,6 +20,7 @@ func TestInboundCountsConcurrentRecords(t *testing.T) {
 				in.Record(counters.TransferDeferred, 0)
 				// An article that is still wanted has no decision yet.
 				in.Record(counters.TransferWanted, 99)
+				in.OfferDeferred(counters.OfferStoreError)
 			}
 		})
 	}
@@ -29,6 +30,9 @@ func TestInboundCountsConcurrentRecords(t *testing.T) {
 	const n = workers * each
 	if got.Accepted != n || got.Refused != n || got.Rejected != n || got.Deferred != n || got.AcceptedBytes != 10*n {
 		t.Fatalf("snapshot = %+v, want %d of each decision and %d accepted bytes", got, n, 10*n)
+	}
+	if want := [...]int64{counters.OfferInTransfer: 0, counters.OfferAdmissionStopped: 0, counters.OfferStoreError: n}; got.OffersDeferred != want {
+		t.Fatalf("deferred offers = %v, want %v", got.OffersDeferred, want)
 	}
 	if !got.Started.IsZero() || got.Spools != nil || got.Peers != nil {
 		t.Fatalf("snapshot filled fields the inbound counters do not own: %+v", got)
@@ -74,6 +78,7 @@ func TestRecordDoesNotAllocate(t *testing.T) {
 	var delivery counters.Delivery
 	if allocs := testing.AllocsPerRun(100, func() {
 		in.Record(counters.TransferAccepted, 512)
+		in.OfferDeferred(counters.OfferInTransfer)
 		delivery.Record(counters.DeliveryAccepted)
 	}); allocs != 0 {
 		t.Fatalf("recording allocated %v times per run", allocs)

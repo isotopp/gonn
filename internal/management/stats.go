@@ -24,6 +24,7 @@ type Counters struct {
 	UptimeSeconds int64              `json:"uptime_seconds"`
 	Admission     Admission          `json:"admission"`
 	Articles      ArticleCounts      `json:"articles"`
+	Offers        OffersDeferred     `json:"offers_deferred"`
 	Transit       CommandLatencies   `json:"transit_replies"`
 	ReaderPosts   Latency            `json:"reader_posts"`
 	OverLimit     PostsOverLimit     `json:"posts_over_limit"`
@@ -62,6 +63,14 @@ type ArticleCounts struct {
 	Refused       int64 `json:"refused"`
 	Rejected      int64 `json:"rejected"`
 	Deferred      int64 `json:"deferred"`
+}
+
+// OffersDeferred counts the offers of peers that were put off, by reason.
+// They are not in ArticleCounts.
+type OffersDeferred struct {
+	InTransfer       int64 `json:"in_transfer"`
+	AdmissionStopped int64 `json:"admission_stopped"`
+	StoreError       int64 `json:"store_error"`
 }
 
 // Latency is a latency histogram's count and percentiles in seconds; a
@@ -189,6 +198,11 @@ func countersOf(c counters.Snapshot, now time.Time) Counters {
 		Articles: ArticleCounts{
 			Accepted: c.Accepted, AcceptedBytes: c.AcceptedBytes,
 			Refused: c.Refused, Rejected: c.Rejected, Deferred: c.Deferred,
+		},
+		Offers: OffersDeferred{
+			InTransfer:       c.OffersDeferred[counters.OfferInTransfer],
+			AdmissionStopped: c.OffersDeferred[counters.OfferAdmissionStopped],
+			StoreError:       c.OffersDeferred[counters.OfferStoreError],
 		},
 		Transit:     commandLatencies(c.Replies),
 		ReaderPosts: latencyOf(c.ReaderPosts),
@@ -321,6 +335,8 @@ func (c Counters) Text() string {
 	fmt.Fprintf(&out, "admission: %s\n", c.Admission.text())
 	fmt.Fprintf(&out, "articles accepted: %d\narticles accepted bytes: %d\narticles refused: %d\narticles rejected: %d\narticles deferred: %d\n",
 		c.Articles.Accepted, c.Articles.AcceptedBytes, c.Articles.Refused, c.Articles.Rejected, c.Articles.Deferred)
+	fmt.Fprintf(&out, "offers deferred in transfer: %d\noffers deferred admission stopped: %d\noffers deferred store error: %d\n",
+		c.Offers.InTransfer, c.Offers.AdmissionStopped, c.Offers.StoreError)
 	for _, command := range c.Transit.each() {
 		percentiles("transit "+command.command+" reply", command.latency)
 	}

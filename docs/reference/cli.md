@@ -85,6 +85,7 @@ With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`
 | `started`, `uptime_seconds` | When the daemon started, and for how many whole seconds it has run. |
 | `admission` | `state` (`running`, `disk_full`, `low_space`, `failed`), `reason` (`""` while running), and `failed`: a list of `{"store", "error"}`. |
 | `articles` | `accepted`, `accepted_bytes`, `refused`, `rejected`, `deferred`. |
+| `offers_deferred` | `in_transfer`, `admission_stopped`, `store_error`: [offers of peers put off](metrics.md#deferred-offers), by reason. |
 | `transit_replies` | By command: the transit reply times. |
 | `reader_posts` | Latency of reader posts. |
 | `posts_over_limit` | `posts`, `moderated`: reader posts refused by each [post limit](site-yaml.md#post-limits). |
@@ -433,10 +434,10 @@ See [chapter 8](../handbook/08-peers.md) and [chapter 9](../handbook/09-subscrip
 | `peer list [--output json]` | List peers: name, then `inbound`, `outbound`, `inbound,outbound`, or `inactive`. The JSON form also has each peer's Path identities. |
 | `peer status <peer> [--output json]` | The peer's Path identities, each direction's state and login, the open outbound connections and the largest number of them, queue size, transfers in progress. |
 | `peer inbound set <peer> <username> [--password-file <file>] [--path-identity <name>]…` | Create the inbound agreement, or replace its login. `--path-identity` as for `peer outbound set`. |
-| `peer inbound remove <peer> [--yes]` | Remove the inbound agreement. Asks first on a terminal. |
+| `peer inbound remove <peer> [--yes]` | Remove the inbound agreement, and its pause. Asks first on a terminal. |
 | `peer outbound set <peer> <host:port> <username> [--password-file <file>] [--tls-mode implicit\|starttls] [--tls-ca <file>] [--tls-name <name>] [--connections <n>] [--path-identity <name>]…` | Create the outbound agreement, or change it. With only the peer and at least one option, as in `peer outbound set <peer> --connections 8`, the address, username and password stay as they are. TLS options left out keep their values; an empty value clears one. `--connections` is the largest number of connections to open to the peer, 1 to 16; a new agreement has 4, and leaving it out keeps the number. `--tls-ca` is relative to the site directory unless absolute. `--path-identity`, repeatable, replaces the peer's Path identities, lowercased; an empty value clears them, and leaving it out keeps them. |
-| `peer outbound remove <peer> [--yes]` | Remove the outbound agreement. Asks first on a terminal. |
-| `peer pause <peer> [inbound\|outbound\|all]` | Pause one direction, or both (the default). |
+| `peer outbound remove <peer> [--yes]` | Remove the outbound agreement, and its pause. Asks first on a terminal. |
+| `peer pause <peer> [inbound\|outbound\|all]` | Pause one direction, or both (the default), until `peer resume` or until the agreement is removed. Changing the agreement keeps the pause. An error for a direction without an agreement. |
 | `peer resume <peer> [inbound\|outbound\|all]` | Resume. |
 | `peer purge <peer> [--yes]` | Discard every article waiting for the peer, and keep the peer. Asks first on a terminal, with the count. |
 | `peer remove <peer> [--yes]` | Remove the peer: drop it from the registry, end its sessions and transfers at once, delete its queue, and move `peers/<peer>/` to `peers/.removed/<peer>-<UTC time>/` as a backup. Asks first on a terminal, with the counts `peer status` shows; prints how many waiting articles it discarded. If the queue cannot be deleted, the peer is removed all the same, and the error names the file. The name can be used again, with an empty queue. |
@@ -517,24 +518,6 @@ A failure exits 1 and starts with the step that failed:
 | `hand the message to the mail server:` | The server refused the message, or the connection ended. If it ended after the whole message was sent, the error adds `the server may have taken the message`. |
 
 `out of time` after the step means that `mail.timeout` ran out there. A server that expects TLS from the first byte, as on port 465, gives `connect to the mail server: out of time`.
-
-## Deprecated paths
-
-These paths still work and do what their new path does, but print one line to standard error naming the new path. They are hidden from `--help` and go in the next release. Update scripts that use them.
-
-| Old path | New path |
-|---|---|
-| `operator group …` (including `apply`) | `group …` |
-| `operator controlmsg …` (including `checkgroups`) | `group control …` |
-| `operator expire` | `storage expire` |
-| `operator config …` | `config …` |
-| `user …` | `reader …` |
-
-The notice reads, for example:
-
-```text
-gonn: gonn operator group add is deprecated and goes in the next release; use gonn group add
-```
 
 ## Not provided
 

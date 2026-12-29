@@ -137,6 +137,7 @@ on that terminal; --yes skips that. Lines from a pipe or a file never ask.`,
 				return runControlCommand(cmd, *site, control.Request{Action: "group.remove", Args: args})
 			},
 		}, says("Stop carrying group %s")),
+		groupControlCommand(site),
 	)
 	return group
 }
@@ -157,7 +158,7 @@ func groupControlCommand(site *string) *cobra.Command {
 		},
 	})
 	list.Flags().IntVar(&limit, "limit", 0, "list at most this many, the oldest")
-	command.AddCommand(list)
+	command.AddCommand(list, controlKeyCommand(site))
 	var applied bool
 	approve := &cobra.Command{
 		Use:   "approve <message-id>",

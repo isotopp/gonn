@@ -36,6 +36,7 @@ func latencyFixture() counters.Snapshot {
 	c.Peers = []counters.Peer{peer, {Name: "idle.example"}}
 	c.ReaderPosts = observed(3*time.Millisecond, 3*time.Millisecond, 300*time.Millisecond)
 	c.PostsOverLimit[postlimit.Posts], c.PostsOverLimit[postlimit.Moderated] = 4, 1
+	c.OffersDeferred[counters.OfferInTransfer], c.OffersDeferred[counters.OfferAdmissionStopped], c.OffersDeferred[counters.OfferStoreError] = 9, 8, 6
 	c.Forwarded = 5
 	c.ForwardFailed[slices.Index(submission.Steps[:], submission.StepPrepare)] = 2
 	c.ForwardFailed[slices.Index(submission.Steps[:], submission.StepConnect)] = 1
@@ -135,6 +136,10 @@ func TestPrometheusTextHasHistograms(t *testing.T) {
 		`gonn_reader_post_duration_seconds_bucket{le="+Inf"} 3` + "\n",
 		"gonn_reader_post_duration_seconds_sum 0.306\n",
 		"gonn_reader_post_duration_seconds_count 3\n",
+		"# TYPE gonn_offers_deferred_total counter\n",
+		`gonn_offers_deferred_total{reason="in_transfer"} 9` + "\n",
+		`gonn_offers_deferred_total{reason="admission_stopped"} 8` + "\n",
+		`gonn_offers_deferred_total{reason="store_error"} 6` + "\n",
 		"# TYPE gonn_posts_over_limit_total counter\n",
 		`gonn_posts_over_limit_total{limit="posts"} 4` + "\n",
 		`gonn_posts_over_limit_total{limit="moderated"} 1` + "\n",

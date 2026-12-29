@@ -55,7 +55,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: ticket, job: gonn, instance: junk}
             exp_annotations:
-              description: "Upstreams send groups that are not carried, or old articles."
+              description: "Upstreams send groups that are not carried, or articles that are old or too large."
               summary: "gonn on junk rejects many transferred articles"
       - eval_time: 60m
         alertname: GonnDeferring
