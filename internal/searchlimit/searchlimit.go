@@ -1,36 +1,34 @@
-package nntp
+// Package searchlimit keeps the searches of readers from slowing down the feeds
+// and other readers. XPAT and the web newsreader share one Limit, so an account
+// that uses both has no more than one that uses one of them.
+package searchlimit
 
 import (
 	"context"
 	"errors"
-	"runtime"
 	"sync"
 	"time"
 )
 
 const (
-	// maxSearches is how many XPAT commands run at a time over the site. A
+	// MaxSearches is how many searches run at a time over the site. An NNTP
 	// client that reads its result slowly keeps one busy, so there are more
 	// than the processors need.
-	maxSearches = 4
-	// searchWait is how long a command waits for others. A search of
-	// 100,000 articles takes less than a second, so nearly all get their
-	// turn. It leaves most of readerBrowseTimeout, which counts from the
-	// command, to the search.
-	searchWait = 10 * time.Second
+	MaxSearches = 4
+	// Wait is how long a search waits for others. One of 100,000 articles takes
+	// less than a second, so nearly all get their turn. It leaves most of the
+	// time that a command of a reader may take to the search.
+	Wait = 10 * time.Second
 )
 
-var errTooManySearches = errors.New("too many searches at once")
+// ErrTooMany means that a search waited too long for others.
+var ErrTooMany = errors.New("too many searches at once")
 
-// searchLimit keeps searches from slowing down the feeds and other readers.
-// Each account has one at a time, however many sessions it has, and all
-// have maxSearches. Use newSearchLimit to create one.
-type searchLimit struct {
+// Limit gives each account one search at a time, however many sessions and
+// interfaces it uses, and all accounts together MaxSearches. Use New to create
+// one.
+type Limit struct {
 	running chan struct{}
-	// reading has a place for each goroutine that reads articles at this
-	// moment for any search. The places leave half of the processors to
-	// everything else.
-	reading chan struct{}
 
 	mu       sync.Mutex
 	wait     time.Duration
@@ -42,20 +40,35 @@ type accountSearches struct {
 	running  chan struct{}
 }
 
-func newSearchLimit() *searchLimit {
-	return &searchLimit{
-		running:  make(chan struct{}, maxSearches),
-		reading:  make(chan struct{}, max(1, runtime.GOMAXPROCS(0)/2)),
-		wait:     searchWait,
-		accounts: make(map[string]*accountSearches),
-	}
+// New returns a Limit without searches.
+func New() *Limit {
+	return &Limit{running: make(chan struct{}, MaxSearches), wait: Wait, accounts: make(map[string]*accountSearches)}
 }
 
-// begin waits until the account may search. It returns the function that
-// ends the search, errTooManySearches when that takes too long, or the error
-// of ctx when it ends first. The searches of one account wait for each other
-// first, so they take one place among those of the others.
-func (l *searchLimit) begin(ctx context.Context, account string) (end func(), err error) {
+// SetWait sets how long a search that begins to wait after the call waits for
+// others. It is for tests.
+func (l *Limit) SetWait(wait time.Duration) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.wait = wait
+}
+
+// Searches returns how many searches run or wait.
+func (l *Limit) Searches() int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	count := 0
+	for _, account := range l.accounts {
+		count += account.searches
+	}
+	return count
+}
+
+// Begin waits until the account may search. It returns the function that ends
+// the search, ErrTooMany when that takes too long, or the error of ctx when it
+// ends first. The searches of one account wait for each other first, so they
+// take one place among those of the others.
+func (l *Limit) Begin(ctx context.Context, account string) (end func(), err error) {
 	l.mu.Lock()
 	wait, own := l.wait, l.accounts[account]
 	if own == nil {
@@ -72,13 +85,13 @@ func (l *searchLimit) begin(ctx context.Context, account string) (end func(), er
 		}
 	}
 
-	waiting, cancel := context.WithTimeoutCause(ctx, wait, errTooManySearches)
+	waiting, cancel := context.WithTimeoutCause(ctx, wait, ErrTooMany)
 	defer cancel()
-	if err := takePlace(waiting, own.running); err != nil {
+	if err := TakePlace(waiting, own.running); err != nil {
 		leave()
 		return nil, err
 	}
-	if err := takePlace(waiting, l.running); err != nil {
+	if err := TakePlace(waiting, l.running); err != nil {
 		<-own.running
 		leave()
 		return nil, err
@@ -90,9 +103,9 @@ func (l *searchLimit) begin(ctx context.Context, account string) (end func(), er
 	}, nil
 }
 
-// takePlace takes one of the places, which reading from the channel gives
+// TakePlace takes one of the places, which reading from the channel gives
 // back, or returns why ctx ended first.
-func takePlace(ctx context.Context, places chan struct{}) error {
+func TakePlace(ctx context.Context, places chan struct{}) error {
 	if ctx.Err() != nil {
 		return context.Cause(ctx)
 	}

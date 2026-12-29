@@ -58,6 +58,7 @@ import (
 	"gonn/internal/articles"
 	"gonn/internal/gate"
 	"gonn/internal/postlimit"
+	"gonn/internal/searchlimit"
 	"gonn/internal/storage"
 	"gonn/internal/submission"
 )
@@ -80,6 +81,7 @@ type Service struct {
 	articles  ArticleStore
 	storage   *storage.Manager
 	syncNow   func(context.Context) error
+	searches  *searchlimit.Limit
 
 	// A post is inside posts while it is checked and filed, but not while it
 	// is mailed to a moderator. HoldPosts shuts it.
@@ -131,8 +133,13 @@ func New(options Options, settings Settings) *Service {
 		articles:  options.Articles,
 		storage:   options.Storage,
 		syncNow:   options.SyncNow,
+		searches:  searchlimit.New(),
 		settings:  settings,
 		counter:   counter,
 		submitter: submitter,
 	}
 }
+
+// Searches is the limit of the searches at a time. It holds over all interfaces
+// for readers. They begin each search with it, and it takes no other lock.
+func (s *Service) Searches() *searchlimit.Limit { return s.searches }

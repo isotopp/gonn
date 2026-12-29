@@ -69,6 +69,7 @@ var layers = []layer{
 		"internal/peerqueue",
 		"internal/peers",
 		"internal/postlimit",
+		"internal/searchlimit",
 		"internal/sitefile",
 		"internal/spool",
 		"internal/submission",

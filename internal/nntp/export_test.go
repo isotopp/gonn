@@ -27,19 +27,7 @@ func CommandWords(reader bool) []string {
 }
 
 // SetSearchWait sets how long an XPAT command waits for others.
-func (s *Service) SetSearchWait(wait time.Duration) {
-	s.searches.mu.Lock()
-	defer s.searches.mu.Unlock()
-	s.searches.wait = wait
-}
+func (s *Service) SetSearchWait(wait time.Duration) { s.searches.SetWait(wait) }
 
 // Searches returns how many XPAT commands run or wait.
-func (s *Service) Searches() int {
-	s.searches.mu.Lock()
-	defer s.searches.mu.Unlock()
-	count := 0
-	for _, account := range s.searches.accounts {
-		count += account.searches
-	}
-	return count
-}
+func (s *Service) Searches() int { return s.searches.Searches() }
