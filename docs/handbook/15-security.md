@@ -45,6 +45,8 @@ gonn creates everything in the site directory private to the daemon user (direct
 | Mail password file (`mail.password-file`) | Password for the mail server, **in plain text** | Refuses to start, reload or change a setting while `mail.server` is set, unless it is a regular file closed to group and others |
 | Metrics token file | Bearer token | Refuses to start or reload if it is not a regular file closed to group and others; answers `503` while it is missing or if it becomes readable |
 
+**The header file** in `storage/headers/` has the author, subject, date and groups of every stored article. It shows who wrote what and when, as the buffers do, and nothing that is not in the articles. Only the daemon user and root can read it. Readers get at it only through searches, and see only what is in their own groups ([below](#searches)).
+
 Keep the site directory `0700` and owned by the daemon user. If the TLS key lives outside the site directory, as with the hooks in chapter 4, it must still be owned by the daemon user with mode `0600`.
 
 Passwords for peers' inbound logins, management logins, and readers are stored as Argon2id verifiers. Outbound peer passwords and the mail password must be usable, so they are stored as given. Treat backups as secret (chapter 13).
@@ -53,7 +55,7 @@ Passwords for peers' inbound logins, management logins, and readers are stored a
 
 - **NNTP**: peers and readers share the two ports. Without readers, open them to your peers' addresses only, if you can: firewall rules by peer address add a layer the login alone does not. With readers, open them to your readers too, and if those are on known networks, restrict the ports to those networks and your peers.
 - **Management HTTPS**: open to peers who manage their subscriptions, to readers if `web.readers` is on, and to Prometheus if it uses the token endpoint. Nothing else is served there except `/metrics`, the two web apps with their interfaces, the welcome page, and the handbooks. The pages are served with a strict content security policy (`default-src 'self'`, no framing, no form posts), and they load nothing from other sites: their scripts and stylesheets come from the listener itself, and their API calls go to the same listener.
-- **The handbooks** at `/handbooks/` are there for everybody who reaches the management listener, and cannot be switched off. They are part of the program: the same text as in gonn's public source, without a name, setting or version of your site. They do show that the site runs gonn, as the welcome page does. If you do not want that, refuse the path in a [reverse proxy](05-configuration.md#behind-a-reverse-proxy); the [example for Apache](../examples/proxy/apache.conf) has the lines, commented out. **If you feed peers who choose their groups themselves, leave `/handbooks/peer/` open:** the help in their app and the [handout](../handouts/peers/feed-subscription.md) lead there. **If you have readers, leave `/handbooks/reader/` open** for the same reason: the help of the newsreader and the [handout for readers](../handouts/readers/getting-started.md) lead there. The example does both. Links from there to these pages, such as the reference, are then refused to them.
+- **The handbooks** at `/handbooks/` are there for everybody who reaches the management listener, and cannot be switched off. They are part of the program: the same text as in gonn's public source, without a name, setting or version of your site. They do show that the site runs gonn, as the welcome page does. That one also shows the version, from which others can tell which known faults your site has; `web.show-version` switches it off. If you do not want that, refuse the path in a [reverse proxy](05-configuration.md#behind-a-reverse-proxy); the [example for Apache](../examples/proxy/apache.conf) has the lines, commented out. **If you feed peers who choose their groups themselves, leave `/handbooks/peer/` open:** the help in their app and the [handout](../handouts/peers/feed-subscription.md) lead there. **If you have readers, leave `/handbooks/reader/` open** for the same reason: the help of the newsreader and the [handout for readers](../handouts/readers/getting-started.md) lead there. The example does both. Links from there to these pages, such as the reference, are then refused to them.
 - **Metrics HTTP**: loopback or a private network only. It has no authentication. It reveals every peer's name, queue depth, reply counts and round trips, sync times, article counts, the admission state and the buffer names ([metrics reference](../reference/metrics.md#what-the-plain-listener-reveals)). When it is bound to anything but loopback, gonn warns at start, on `reload` and on `config set`:
 
   ```text
@@ -222,14 +224,22 @@ You run the server, so you can see more of your readers than they may think. The
 | The address a post came from | The article, for the whole world | Everybody who posts | As long as the article exists anywhere |
 | Failed logins with name and address; refused connections with the address; posts to moderators and posts over a limit with the account | The log | Everybody | As long as you keep the log |
 
-**gonn does not record** successful logins, the address of somebody who only reads, or what is read with a newsreader: there the program on the reader's computer keeps the list. It does not log requests of the web interface either. But:
+**gonn does not record** what a reader searches for, successful logins, the address of somebody who only reads, or what is read with a newsreader: there the program on the reader's computer keeps the list. It does not log requests of the web interface either. But:
 
-- **A reverse proxy does.** The access log of Apache or nginx has a line for each request, with the client's address, the group and the number of the article. That is a record of who read what and when, in more detail than gonn's own. The [example for Apache](../examples/proxy/apache.conf) leaves `/readers/` out of its log. If you log it, keep the log for a few days only and tell your readers.
+- **A reverse proxy does.** The access log of Apache or nginx has a line for each request, with the client's address, the group and the number of the article, and for a search the words. That is a record of who read and looked for what and when, in more detail than gonn's own. The [example for Apache](../examples/proxy/apache.conf) leaves `/readers/` out of its log. If you log it, keep the log for a few days only and tell your readers.
 - **Backups** keep all of this for as long as you keep them, also after an account is removed.
 - **You can act as any reader**, by setting a new password. The reader notices only that the old one does not work.
 - gonn cannot hide any of this from you. None of it is encrypted on the disk, so whoever can read the storage directory or a backup of it sees it too.
 
 Look into a reader's database only when you must, for example to repair it. No `gonn` command and no metric shows its contents.
+
+## Searches
+
+A [search](10-readers.md#searching) finds articles in the groups that the account may see, and no others. The same holds for a whole thread. If an article is also in a group that is hidden from the account, the answer does not name that group. An answer does not say that something hidden was left out.
+
+One small trace remains, in the time that an answer takes. The header file is one file for all groups, so a search takes a little longer if more was filed in hidden groups. Somebody who measures many searches could learn how much is filed there. The words of a search are compared only with articles in groups that the account may see, so the time does not tell whether hidden articles have a word, nor in which group they are or from whom. A whole thread could take a little longer if hidden articles answer one of it.
+
+gonn logs no search terms and shows none in its metrics. They are in the address of the request, so a [reverse proxy](#what-you-can-see-of-a-reader) that logs `/readers/` does log them.
 
 ## Cancels and withdrawals
 
@@ -259,9 +269,17 @@ gonn does not check that the `From` of a post is the reader's own address. Mail 
 
 ## Control messages
 
-`newgroup`, `rmgroup` and `checkgroups` never change the catalogue by themselves; they wait for your review (chapter 7). gonn does not check PGP signatures on them. Anyone can send one, with any sender. Verify it by other means before you approve it or run its script.
+Anyone can send a control message, with any sender. What proves one is its signature, and **whoever holds a key that is on can add and remove the groups its pattern selects, without asking you** ([chapter 7](07-groups.md#control-messages)). They can do no more: other groups, and articles, are out of their reach, and an `rmgroup` does not delete articles at once ([chapter 7](07-groups.md#what-removing-a-group-does)). Verify any other message by other means before you approve it or run its script.
 
-A feed cannot use control messages to fill your disk or slow the site. The review list lives in `metadata.sqlite`, each message costs one indexed write, a newer message for the same group or scope replaces the older, and the list is capped (`GONN_MAX_PENDING_CONTROLS`, and `GONN_MAX_PENDING_CHECKGROUPS_BYTES` for the group lists of `checkgroups`). Past the cap, messages are still filed and relayed but not listed, and gonn logs a warning at most once a minute. Feeds never write `groups.yaml`.
+**The signature of `de.*` is weak.** Its key is an RSA key of 1024 bits from 1996, and it signs with MD5. Both have been too weak for new signatures for many years. It stops the ordinary forger, who only writes a false sender, but not an attacker with much money or computing power. If that is not enough for you, [switch the key off](07-groups.md#carry-only-a-part-of-a-hierarchy) and decide on `de.*` yourself. The key of the Big 8 has 4096 bits.
+
+**Only import a key whose fingerprint you have compared** ([chapter 7](07-groups.md#the-keys)), and give it the narrowest pattern that does. Whoever can write to `control-keys.yaml` and `control-keys.gpg` in the site directory decides which keys count.
+
+**GnuPG 1.4 is old software** that its authors no longer update. gonn runs it only to check signatures and to ask which of your keys are revoked: with public keys alone, on data that gonn has taken apart and put together again, and with a time limit. Of what a stranger sends as a signature, only a single, complete signature by a key of your site gets that far. Use it for nothing else. With `controls.gpg` set to `off`, gonn never runs it.
+
+A feed cannot use control messages to fill your disk or slow the site. The review list lives in `metadata.sqlite`, each message costs one indexed write, a newer message for the same group or scope replaces the older, and the list is capped (`GONN_MAX_PENDING_CONTROLS`, and `GONN_MAX_PENDING_CHECKGROUPS_BYTES` for the group lists of `checkgroups`). Past the cap, messages are still filed and relayed but not listed, and gonn logs a warning at most once a minute. Only genuine messages write `groups.yaml`. gonn runs at most two checks of signatures at a time, so a flood of signed messages does not stop the feed. A message by a key that you do not have needs no check.
+
+**The signatures do not cover the whole article.** The signer chooses the headers, and `Content-Type` is often not among them. If an unsigned `Content-Type` or `Content-Transfer-Encoding` changes what a genuine message says, the message [waits for you](07-groups.md#the-review-list). gonn cannot see that a header was removed on the way: then a description may be missing or hard to read.
 
 ## Crossposts on transit
 
@@ -283,6 +301,7 @@ gonn refuses articles whose header block could be read in two ways (the [malform
 - [ ] Readers told [what you can see](#what-you-can-see-of-a-reader), and `/readers/` left out of the proxy's access log
 - [ ] Firewall: NNTP limited to peers, and readers' networks, where possible
 - [ ] Every peer and person has an own login; only moderators have `moderates` patterns in `gonn reader list`
+- [ ] Keys that sign control messages: only those you want in `gonn group control key list`, with patterns that leave out your own groups
 - [ ] Backups encrypted
 - [ ] systemd hardening kept
 

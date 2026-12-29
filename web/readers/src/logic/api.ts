@@ -1,6 +1,8 @@
 // The client of gonn's interface for readers, docs/reference/reader-api.md.
 // Types name only what the app uses; unknown fields are ignored.
 
+import type { SearchOptions } from "./query";
+
 export type Posting = "open" | "moderated" | "closed";
 
 /** The name and the address that others see. */
@@ -177,9 +179,51 @@ export interface MarksAnswer {
   readonly groups: readonly { readonly name: string; readonly unread: number }[];
 }
 
+/** What a search and a whole thread tell of an article. It is opened and marked in `group`. */
+export interface FoundArticle extends GroupNumber {
+  readonly messageId: string;
+  readonly from: string;
+  readonly date: string;
+  readonly lines: number;
+  readonly state: ArticleState;
+}
+
+export interface Hit extends FoundArticle {
+  readonly subject: string;
+  /** All its groups. */
+  readonly groups: readonly GroupNumber[];
+}
+
+export interface SearchAnswer {
+  /** The newest first. */
+  readonly hits: readonly Hit[];
+  /** The option `page` for the next page, or null after the last one. A page before it can be empty. */
+  readonly next: string | null;
+  /** The only group that was searched, since gonn has no list of all articles now. */
+  readonly onlyGroup?: string;
+}
+
+export interface ThreadArticle extends FoundArticle {
+  readonly depth: number;
+}
+
+export interface Thread {
+  readonly root: string;
+  readonly subject: string;
+  readonly startMissing?: boolean;
+  readonly articles: readonly ThreadArticle[];
+}
+
+export interface ThreadAnswer {
+  readonly thread: Thread;
+  /** Whether the thread has more articles than the answer. */
+  readonly more: boolean;
+  readonly onlyGroup?: string;
+}
+
 export type Settings = Readonly<Record<string, unknown>>;
 
-/** An error of gonn, or status 0 with the code `offline` without an answer. */
+/** An error of gonn, status 0 with the code `offline` without an answer, or 499 with `replaced` for a request that the app gave up. */
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -213,6 +257,9 @@ export interface Api {
   menu(group: string, options?: MenuOptions): Promise<Menu>;
   article(group: string, number: number, charset?: string): Promise<Article>;
   articleById(messageId: string, charset?: string): Promise<Article>;
+  search(options: SearchOptions, signal?: AbortSignal): Promise<SearchAnswer>;
+  /** The whole thread of an article, read parts included, over all groups. */
+  thread(group: string, number: number, signal?: AbortSignal): Promise<ThreadAnswer>;
   /** `closing` sends it in a way that outlives the page. */
   marks(marks: MarksRequest, closing?: boolean): Promise<MarksAnswer>;
   /** What is kept for later in all groups. */
@@ -250,7 +297,7 @@ export function partPath(group: string, number: number, part: number, inline = f
 export function createApi(options: ApiOptions = {}): Api {
   const request = options.fetch ?? ((input, init) => fetch(input, init));
 
-  async function call(method: string, path: string, body?: unknown, closing = false): Promise<unknown> {
+  async function call(method: string, path: string, body?: unknown, closing = false, given?: AbortSignal): Promise<unknown> {
     let response: Response;
     let text: string;
     try {
@@ -260,10 +307,13 @@ export function createApi(options: ApiOptions = {}): Api {
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         credentials: "same-origin",
         redirect: "error",
-        ...(closing ? { keepalive: true } : { signal: AbortSignal.timeout(timeout) }),
+        ...(closing ? { keepalive: true } : { signal: AbortSignal.any([AbortSignal.timeout(timeout), ...(given ? [given] : [])]) }),
       });
       text = await response.text();
     } catch {
+      if (given?.aborted) {
+        throw new ApiError(499, "replaced", "The request was replaced by another one.");
+      }
       throw new ApiError(0, "offline", "No connection to the server.");
     }
     if (response.ok) {
@@ -288,6 +338,11 @@ export function createApi(options: ApiOptions = {}): Api {
       (await call("GET", articlePath(group, number).slice(base.length) + query(charset))) as Article,
     articleById: async (id, charset) =>
       (await call("GET", `/articles/${encodeURIComponent(id)}${query(charset)}`)) as Article,
+    // Each value is escaped, so the plus sign of a time zone is %2B.
+    search: async (options, signal) =>
+      (await call("GET", `/search?${Object.entries(options).map(([name, value]) => `${name}=${encodeURIComponent(value)}`).join("&")}`, undefined, false, signal)) as SearchAnswer,
+    thread: async (group, number, signal) =>
+      (await call("GET", `${articlePath(group, number).slice(base.length)}/thread`, undefined, false, signal)) as ThreadAnswer,
     marks: async (marks, closing) => (await call("POST", "/marks", marks, closing)) as MarksAnswer,
     later: async () => (await call("GET", "/later")) as LaterList,
     rules: async () => ((await call("GET", "/rules")) as { rules: Rule[] }).rules,

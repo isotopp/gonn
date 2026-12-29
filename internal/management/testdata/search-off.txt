@@ -1,0 +1,24 @@
+search: off
+state: off
+complete: no
+rows: 0
+size bytes: 0
+segments: 0
+oldest arrived: none
+newest arrived: none
+behind articles: none
+lag: none
+damaged blocks: 0
+missing segments: 0
+unreadable articles: 0
+rebuild: none
+searches ok: 0
+searches failed: 0
+searches aborted: 0
+search p50: none
+search p99: none
+thread lookups ok: 0
+thread lookups failed: 0
+thread lookups aborted: 0
+thread lookup p50: none
+thread lookup p99: none

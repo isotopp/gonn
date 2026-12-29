@@ -242,6 +242,24 @@ func TestChanges(t *testing.T) {
 	}
 }
 
+// A checkgroups changes no control group, whether or not the catalogue or the
+// message names one. Other groups in that hierarchy are like any.
+func TestChangesLeaveControlGroupsAlone(t *testing.T) {
+	carried, err := groups.NewCatalogue([]groups.Group{group("control.cancel", false), group("control.newgroup", false), group("control.old", false)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope, err := checkgroups.ParseScope("control")
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := []groups.Group{described("control.newgroup", true, "x"), group("control.rmgroup", false)}
+	want := []checkgroups.Change{{Command: "remove", Name: "control.old"}}
+	if got := checkgroups.Changes(carried, scope, listed); !reflect.DeepEqual(got, want) {
+		t.Errorf("changes %+v; want %+v", got, want)
+	}
+}
+
 // A scope hierarchy is new to the site when no carried group is in it.
 func TestNewHierarchies(t *testing.T) {
 	carried, err := groups.NewCatalogue([]groups.Group{group("comp.lang.go", false), group("de", false)})
@@ -482,5 +500,49 @@ func TestOlderSerial(t *testing.T) {
 		if got := checkgroups.OlderSerial(tc.serial, tc.than); got != tc.want {
 			t.Errorf("OlderSerial(%q, %q) = %v, want %v", tc.serial, tc.than, got, tc.want)
 		}
+	}
+}
+
+func TestScopeSelectedBy(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		patterns, scope string
+		want            bool
+	}{
+		{"de.*", "de", true},
+		{"de.*", "de.comp", true},
+		{"de.*", "de comp", false},
+		{"de.*", "det", false},
+		{"comp.*,misc.*", "comp misc", true},
+		{"de.comp.*", "de", false},
+		{"de", "de", false},
+		{"*", "de", true},
+		{"de.*,!de.alt.*", "de", false},
+		{"de.*,!de.alt.*", "de !de.alt", true},
+		{"de.*,!de.alt.*", "de !de.alt.fan", false},
+		{"de.*,!de.alt.fan", "de", false},
+		{"de.*,!de.alt.fan", "de !de.alt", true},
+		{"de.*,!de.alt.*", "de.comp", true},
+		{"*,!de.*", "de", false},
+		{"*,!de.*,de.comp.*", "de.comp", true},
+		// Below the exclusion, something is selected again, but not all.
+		{"de.*,!de.alt.*,de.alt.fan.*", "de", false},
+		{"", "de", false},
+	} {
+		policy, err := groups.Compile(test.patterns)
+		if err != nil {
+			t.Fatal(err)
+		}
+		scope, err := checkgroups.ParseScope(test.scope)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := scope.SelectedBy(policy); got != test.want {
+			t.Errorf("scope %q by %q: %v", test.scope, test.patterns, got)
+		}
+	}
+	all, _ := groups.Compile("*")
+	if (checkgroups.Scope{}).SelectedBy(all) {
+		t.Error("the zero scope is selected")
 	}
 }

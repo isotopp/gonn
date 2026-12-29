@@ -128,13 +128,18 @@ func TestPostAnswerAndCancel(t *testing.T) {
 			n.expect(http.StatusNoContent, "", "POST", cancelPath, example(t, "cancel-request.json"), n.cookie)
 		}
 		n.get(http.StatusNotFound, "not_found", byID(answer.MessageID))
-		// Number 3 is the cancel. The second request made no other.
-		control := n.article(byNumber(openGroup, 3))
+		// The cancel is in its control group only. The second request made
+		// no other.
+		n.get(http.StatusNotFound, "not_found", byNumber(openGroup, 3))
+		n.get(http.StatusNotFound, "not_found", byNumber("control.cancel", 1))
+		n.see("local.*,control.*")
+		control := n.article(byNumber("control.cancel", 1))
 		if control.header("Control") != "cancel "+answer.MessageID || control.header("From") != posted.header("From") ||
 			control.header("Newsgroups") != posted.header("Newsgroups") || control.header("Cancel-Key") == "" {
 			t.Errorf("the cancel: %+v", control.Headers)
 		}
-		n.get(http.StatusNotFound, "not_found", byNumber(openGroup, 4))
+		n.get(http.StatusNotFound, "not_found", byNumber("control.cancel", 2))
+		n.refused(http.StatusForbidden, "group_refused", postPath, request(1, fields{"groups": []string{"control.cancel"}}))
 	})
 }
 

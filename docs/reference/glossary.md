@@ -8,7 +8,7 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **Site directory.** The directory that holds a site's settings, and by default also its data, in the storage directory. Every command takes it as `--site`, else from `GONN_SITE`, else the current directory.
 
-**Storage directory.** The directory that holds all data of a site: buffers, article store, databases, and the queues of the peers. It is `storage` in the site directory, or where `gonn init --storage` put it (`paths.storage`).
+**Storage directory.** The directory that holds all data of a site: buffers, article store, header file, databases, and the queues of the peers. It is `storage` in the site directory, or where `gonn init --storage` put it (`paths.storage`).
 
 **Daemon user.** The unprivileged operating-system user that runs `gonn serve` and owns the site directory. Administrative commands run as this user.
 
@@ -48,7 +48,7 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **Newsgroup.** A named forum. A **carried group** is one in this site's catalogue.
 
-**Catalogue.** The list of carried groups, in `groups.yaml`. Articles for no carried group are rejected.
+**Catalogue.** The list of carried groups, in `groups.yaml`. Articles for no carried group are rejected, except [genuine control messages](nntp-responses.md#control-messages-for-groups-not-carried).
 
 **Moderated group.** A group whose posts must be approved by a moderator. gonn mails a reader's post to the moderator, and files an approved one from an account that moderates the group.
 
@@ -66,7 +66,13 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **Control article.** An article that asks sites to act, such as `newgroup`, `rmgroup`, or `cancel`.
 
-**Pending control.** A `newgroup`, `rmgroup` or `checkgroups` control article from a feed, waiting in `metadata.sqlite` for the operator's review. At most one is pending per command and group, or per scope for `checkgroups`; a newer one replaces it.
+**Control group.** One of `control.cancel`, `control.checkgroups`, `control.newgroup` and `control.rmgroup`, in which gonn files the control articles of that name instead of in the groups they name. Every site has them.
+
+**Control key.** A public PGP key in the site directory whose signature makes group control messages genuine, for the groups its pattern selects.
+
+**Pending control.** A `newgroup`, `rmgroup` or `checkgroups` control article from a feed, waiting in `metadata.sqlite` for the operator's review: it has no good signature, or could not be applied. At most one is pending per command and group, or per scope for `checkgroups`; a newer one replaces it.
+
+**Genuine message.** A `newgroup`, `rmgroup` or `checkgroups` with a good signature by a key of the site that is on and good for its groups. It takes effect without a review.
 
 **Checkgroups script.** The shell script that `gonn group control checkgroups` prints for a pending `checkgroups`. Run as edited, it brings the carried groups inside the message's scope in line with the message.
 
@@ -94,7 +100,7 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **Outbound queue.** The list of Message-IDs waiting to be sent to one downstream peer, kept for that peer's queue window (seven days by default).
 
-**Segment.** One file of an outbound queue, with a line for each article queued in up to an hour. gonn sends the newest segment first, and deletes a segment when every article in it is done.
+**Segment.** One of the files that a longer list is split into, so that its oldest part can be deleted. There are two kinds. A segment of an *outbound queue* has a line for each article queued in up to an hour; gonn sends the newest segment first, and deletes a segment when every article in it is done. A segment of the *header file*, which searches read, has a row for each of about 500,000 articles in up to 64 MiB; gonn deletes it when all of its articles are gone.
 
 **Group pattern.** A comma-separated list of exact names (`comp.lang.go`), hierarchies (`comp.*`), and the catch-all `*`. A leading `!` excludes. The most specific match wins; on a tie, exclusion wins.
 
@@ -120,7 +126,9 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **Article store.** The directory `storage/articles.pebble`: history, article numbers, post ownership, where each article is stored, and the current member of each metabuf.
 
-**Metadata database.** `storage/metadata.sqlite`: pending controls, applied checkgroups, and the creation times of groups.
+**Header file.** The directory `storage/headers/`: subject, author, date and groups of each stored article, which the searches of the web newsreader read. gonn makes it from the articles, and can make it again at any time.
+
+**Metadata database.** `storage/metadata.sqlite`: pending controls, the last applied control messages, and the creation times of groups.
 
 **History.** The record of Message-IDs the site does not want again: of the articles it accepted, and of those it [rejected](nntp-responses.md#rejected-articles). An entry can outlive the article's body; that of a rejected article never has one.
 

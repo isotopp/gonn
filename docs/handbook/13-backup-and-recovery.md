@@ -12,6 +12,7 @@ The site directory has the settings, and the storage directory (`paths.storage`)
 |---|---|---|
 | `site.yaml` | Site settings | Yes |
 | `groups.yaml` | Carried-group catalogue | Yes |
+| `control-keys.yaml`, `control-keys.gpg` | Keys that sign control messages, and their groups | Yes |
 | `nnrp/readers.yaml` | Reader accounts and password verifiers | Yes; contains secrets |
 | `nnrp/moderators`, `nnrp/motd.txt` | Addresses for posts to moderated groups, message of the day, if set | Yes |
 | Your mail password file | Password for the mail server in plain text | Yes; a secret. While `mail.server` is set, gonn does not start without it |
@@ -27,9 +28,10 @@ The site directory has the settings, and the storage directory (`paths.storage`)
 | Path | What | Back up? |
 |---|---|---|
 | `storage/articles.pebble` | The article store: history, article numbers, where each article is, post ownership, each metabuf's current member and ring horizon | Worth it, also without the buffers: it saves their articles when only the store is damaged ([below](#a-damaged-article-store)). Needs a [snapshot or a stop](#the-article-store-after-a-brief-stop) |
-| `storage/metadata.sqlite` | Group creation times, pending control messages, applied `checkgroups` serials | Yes; it is small |
+| `storage/metadata.sqlite` | Group creation times, pending control messages, which control messages were applied last | Yes; it is small |
 | `storage/users/*.sqlite` | One database for each web reader: groups, read articles, rules, the Message-IDs of their posts, settings, sessions, notes of posts | Yes, with [its own command](#the-readers-databases-while-running); shows what each person reads |
 | `storage/queues/` | Queued deliveries, one directory for each peer | Optional; without them, peers miss what was waiting for them ([below](#the-peers-queues-while-running)) |
+| `storage/headers/`, `storage/headers.new/` | The [header file](12-maintenance.md#the-header-file-for-searches) that searches read | No; gonn makes it again from the articles ([below](#the-header-file-after-a-restore)) |
 | `storage/*.cycbuff` | Article bodies | Your decision (below) |
 
 Also keep copies of files outside the site directory: the systemd unit and drop-ins, firewall rules, TLS hook scripts, and Prometheus configuration.
@@ -74,6 +76,7 @@ cd /var/lib/gonn
 tar --create --gzip --file /backup/gonn-config-$(date +%F).tar.gz \
     site.yaml peers nnrp tls \
     $(ls groups.yaml storage.yaml storage-proposed.yaml \
+        control-keys.yaml control-keys.gpg \
         mail.password metrics.token 2>/dev/null)
 ```
 
@@ -302,7 +305,7 @@ Up to ten lines with the damaged places follow. A running daemon finds damage wh
 2. Copy your latest backup of the database to `storage/metadata.sqlite`, owned by `gonn`, mode `0600`. Without a backup, leave the file out: gonn creates an empty one.
 3. Start gonn.
 
-No article is lost, whether you have a backup or not. With an empty database, the control messages waiting for review are gone, and so are the serials of applied `checkgroups`. All groups count as created at this start, by `gonn`, so `NEWGROUPS` reports them all as new to newsreaders.
+No article is lost, whether you have a backup or not. With an empty database, the control messages waiting for review are gone, and gonn no longer knows which were applied last, so an old genuine message within `articles.history-window` could take effect again. All groups count as created at this start, by `gonn`, so `NEWGROUPS` reports them all as new to newsreaders.
 
 ### If one of the two is missing
 
@@ -371,6 +374,14 @@ Everything else is back: groups, accounts, peers, subscriptions. History is empt
 ### Everything, from a snapshot or a stopped copy
 
 Stop gonn, put the whole site directory and the storage directory back as they were, fix ownership, and start. gonn recovers as after a power loss. Articles accepted after the backup are gone; peers may offer them again.
+
+### The header file after a restore
+
+Leave `storage/headers/` out when you restore. gonn makes it at the next start from the articles that are there, beside its other work, and until it is complete searches in the web newsreader cover [one group at a time](10-readers.md#searching). [Chapter 14](14-performance.md#the-header-file-for-searches) says how long that takes.
+
+If you restore only the article store, you need not delete the file. gonn compares the two at the start, and makes the file again if it is newer than the store.
+
+A copy of everything from one moment, as from a snapshot, may contain the file. It then fits, and gonn goes on with it.
 
 ### Moving a site to a new host
 

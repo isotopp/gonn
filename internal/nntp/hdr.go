@@ -33,7 +33,7 @@ func (s *nntpSession) readerHeaders(ctx context.Context, view *reader.View, comm
 	if !validHeaderField(field) {
 		return s.reply(501, "Expected a field name")
 	}
-	if strings.HasPrefix(field, ":") && !strings.EqualFold(field, ":bytes") && !strings.EqualFold(field, ":lines") {
+	if unknownMetadata(field) {
 		return s.reply(503, command+" not permitted on "+field)
 	}
 	code := 225
@@ -167,6 +167,12 @@ func validHeaderField(field string) bool {
 		}
 	}
 	return true
+}
+
+// unknownMetadata reports whether field is a metadata item that gonn does
+// not have.
+func unknownMetadata(field string) bool {
+	return strings.HasPrefix(field, ":") && !strings.EqualFold(field, ":bytes") && !strings.EqualFold(field, ":lines")
 }
 
 // listHeaders answers LIST HEADERS of RFC 3977 §8.6. Every form of HDR

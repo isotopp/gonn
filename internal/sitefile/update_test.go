@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 )
 
 type updateListener struct {
@@ -303,4 +305,22 @@ func TestUpdateYAMLMatchesListItemsByUsername(t *testing.T) {
   - username: bob
     verifier: new-hash # rotated yearly
 `)
+}
+
+func TestUpdateYAMLAddsKeysToAnEmptyMappingWithTheirComments(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "file.yaml")
+	if err := os.WriteFile(path, []byte("# mine\nkeys: {}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	const next = "keys:\n  # first\n  a:\n    b: 1\n"
+	var value yaml.Node
+	if err := yaml.Unmarshal([]byte(next), &value); err != nil {
+		t.Fatal(err)
+	}
+	if err := UpdateYAML(path, value.Content[0]); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != "# mine\n"+next {
+		t.Errorf("updated file, %v:\n%s", err, got)
+	}
 }

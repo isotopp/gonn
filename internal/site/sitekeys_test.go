@@ -26,6 +26,7 @@ var newerSiteKeys = map[string]string{
 	"mail.from":           "GONN_MAIL_FROM",
 	"mail.timeout":        "GONN_MAIL_TIMEOUT",
 	"mail.ca-file":        "GONN_MAIL_CA_FILE",
+	"controls.gpg":        "GONN_CONTROLS_GPG",
 }
 
 var siteYAMLKeys = map[string]string{
@@ -40,7 +41,9 @@ var siteYAMLKeys = map[string]string{
 	"web.enabled":                      "GONN_WEB_ENABLED",
 	"web.address":                      "GONN_WEB_ADDRESS",
 	"web.peers":                        "GONN_WEB_PEERS",
+	"web.show-version":                 "GONN_WEB_SHOW_VERSION",
 	"web.readers":                      "GONN_WEB_READERS",
+	"search.enabled":                   "GONN_SEARCH_ENABLED",
 	"metrics.token-file":               "GONN_METRICS_TOKEN_FILE",
 	"metrics.enabled":                  "GONN_METRICS_ENABLED",
 	"metrics.address":                  "GONN_METRICS_ADDRESS",
@@ -129,9 +132,11 @@ var siteKeyValues = map[string][3]string{
 	"web.enabled":                      {"true", "false", "true"},
 	"web.address":                      {"127.0.0.1:1001", "127.0.0.1:1002", "127.0.0.1:1003"},
 	"web.peers":                        {"false", "true", "false"},
+	"web.show-version":                 {"false", "true", "false"},
 	"web.readers":                      {"true", "false", "true"},
 	"web.login-wait":                   {"5s", "10s", "15s"},
 	"web.trusted-proxies":              {"10.0.0.1", "10.0.0.0/8, ::1", "2001:db8::/32"},
+	"search.enabled":                   {"false", "true", "false"},
 	"metrics.token-file":               {"one", "two", "three"},
 	"metrics.enabled":                  {"true", "false", "true"},
 	"metrics.address":                  {"127.0.0.1:1001", "127.0.0.1:1002", "127.0.0.1:1003"},
@@ -149,6 +154,7 @@ var siteKeyValues = map[string][3]string{
 	"mail.from":                        {"a@example.net", "b@example.net", "c@example.net"},
 	"mail.timeout":                     {"5s", "10s", "15s"},
 	"mail.ca-file":                     {"one.pem", "two.pem", "three.pem"},
+	"controls.gpg":                     {"gpg", "off", "/opt/gpg"},
 }
 
 // shownValue is key's value in cfg as config show prints it.

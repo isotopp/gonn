@@ -3,6 +3,7 @@ package admission
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"gonn/internal/groups"
@@ -37,41 +38,74 @@ func (a *Service) ApplyGroups(args []string) (string, error) {
 	}
 	a.groupsMu.Lock()
 	defer a.groupsMu.Unlock()
-	changes, problems := parseGroupChanges(args[0], a.groups)
+	change, problems, err := changeGroups(a.groups, args[0])
 	if len(problems) > 0 {
 		return "", fmt.Errorf("%d invalid lines, nothing applied:\n%s", len(problems), strings.Join(problems, "\n"))
 	}
-	if len(changes) == 0 {
+	if err != nil {
+		return "", err
+	}
+	if change.lines == 0 {
 		return "no changes\n", nil
 	}
+	if err := a.saveGroups(change.next); err != nil {
+		return "", err
+	}
+	a.recordGroupChanges(change.added, change.removed, metadata.CreatorOperator)
+	return fmt.Sprintf("applied %d changes: %d added, %d removed, %d moderation set, %d descriptions set\n",
+		change.lines, len(change.added), len(change.removed), len(change.moderated), len(change.described)), nil
+}
 
+// catalogueChange is a catalogue with changes made to it, and the names of the
+// groups they are about.
+type catalogueChange struct {
+	next groups.Catalogue
+	// lines is the number of lines of a group apply batch.
+	lines                                int
+	added, removed, moderated, described []string
+}
+
+// changed returns the groups that stay with another moderation state or
+// description, sorted.
+func (c catalogueChange) changed() []string {
+	names := slices.Concat(c.moderated, c.described)
+	slices.Sort(names)
+	return slices.Compact(names)
+}
+
+// changeGroups makes the changes of a group apply batch to a catalogue. It
+// saves nothing. With problems, one for each failing line, there is no change.
+func changeGroups(catalogue groups.Catalogue, text string) (change catalogueChange, problems []string, err error) {
+	changes, problems := parseGroupChanges(text, catalogue)
+	if len(problems) > 0 || len(changes) == 0 {
+		return catalogueChange{next: catalogue}, problems, nil
+	}
+	change.lines = len(changes)
 	carried := make(map[string]groups.Group, len(changes))
-	for _, group := range a.groups.Entries() {
+	for _, group := range catalogue.Entries() {
 		carried[group.Name] = group
 	}
-	var added, removed []string
-	var moderated, described int
-	for _, change := range changes {
-		switch change.command {
+	for _, line := range changes {
+		switch line.command {
 		case "add":
-			added = append(added, change.name)
-			carried[change.name] = groups.Group{Name: change.name, Moderated: change.moderated,
-				Submission: change.submission, Description: change.description}
+			change.added = append(change.added, line.name)
+			carried[line.name] = groups.Group{Name: line.name, Moderated: line.moderated,
+				Submission: line.submission, Description: line.description}
 		case "moderate":
-			moderated++
-			group := carried[change.name].WithModeration(change.moderated)
-			if change.submission != "" {
-				group.Submission = change.submission
+			change.moderated = append(change.moderated, line.name)
+			group := carried[line.name].WithModeration(line.moderated)
+			if line.submission != "" {
+				group.Submission = line.submission
 			}
-			carried[change.name] = group
+			carried[line.name] = group
 		case "describe":
-			described++
-			group := carried[change.name]
-			group.Description = change.description
-			carried[change.name] = group
+			change.described = append(change.described, line.name)
+			group := carried[line.name]
+			group.Description = line.description
+			carried[line.name] = group
 		case "remove":
-			removed = append(removed, change.name)
-			delete(carried, change.name)
+			change.removed = append(change.removed, line.name)
+			delete(carried, line.name)
 		}
 	}
 	entries := make([]groups.Group, 0, len(carried))
@@ -80,16 +114,8 @@ func (a *Service) ApplyGroups(args []string) (string, error) {
 	}
 	// One catalogue from the whole list: applying each change through
 	// WithGroup would copy the catalogue once per line.
-	next, err := groups.NewCatalogue(entries)
-	if err != nil {
-		return "", err
-	}
-	if err := a.saveGroups(next); err != nil {
-		return "", err
-	}
-	a.recordGroupChanges(added, removed, metadata.CreatorOperator)
-	return fmt.Sprintf("applied %d changes: %d added, %d removed, %d moderation set, %d descriptions set\n",
-		len(changes), len(added), len(removed), moderated, described), nil
+	change.next, err = groups.NewCatalogue(entries)
+	return change, nil, err
 }
 
 // GroupsRemovedBy returns the groups the remove lines of a group apply
@@ -165,6 +191,10 @@ func parseGroupChanges(text string, catalogue groups.Catalogue) ([]groupChange, 
 		change.name = fields[1]
 		if !groups.ValidName(change.name) {
 			fail(number, "invalid newsgroup name %q", change.name)
+			continue
+		}
+		if err := checkChangeable(change.name); err != nil {
+			fail(number, "%v", err)
 			continue
 		}
 		if err := groups.CheckDescription(change.description); err != nil {

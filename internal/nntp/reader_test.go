@@ -16,6 +16,23 @@ func (s *testSite) reader() *client {
 	return c
 }
 
+// The control groups are in the lists of an account whose pattern selects
+// them, with the status of a group that takes no posts.
+func TestControlGroupsInTheLists(t *testing.T) {
+	s := newTestSite(t, siteOptions{})
+	c := s.reader()
+	expectLines(t, c.doBlock("LIST ACTIVE control.*", "215 List of newsgroups follows"))
+	var err error
+	if s.settings.Accounts, err = s.settings.Accounts.Change(t.TempDir(), "user.groups", []string{readerUser, "control.*,!control.newgroup"}); err != nil {
+		t.Fatal(err)
+	}
+	s.access.Publish(s.settings)
+	expectLines(t, c.doBlock("LIST ACTIVE", "215 List of newsgroups follows"),
+		"control.cancel 0 1 n", "control.checkgroups 0 1 n", "control.rmgroup 0 1 n")
+	expectLines(t, c.doBlock("LIST NEWSGROUPS control.c*", "215 Group descriptions follow"),
+		"control.cancel\tCancel messages.", "control.checkgroups\tCheckgroups control messages.")
+}
+
 func TestReaderCommandsBeforeLogin(t *testing.T) {
 	c := newTestSite(t, siteOptions{}).switched(true)
 	c.do("MODE READER", 201)

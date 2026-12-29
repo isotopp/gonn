@@ -10,6 +10,7 @@ import (
 
 	"gonn/internal/admissionstate"
 	"gonn/internal/articles"
+	"gonn/internal/controlkeys"
 	"gonn/internal/counters"
 	"gonn/internal/latency"
 	"gonn/internal/postlimit"
@@ -39,6 +40,9 @@ func latencyFixture() counters.Snapshot {
 	c.Forwarded = 5
 	c.ForwardFailed[slices.Index(submission.Steps[:], submission.StepPrepare)] = 2
 	c.ForwardFailed[slices.Index(submission.Steps[:], submission.StepConnect)] = 1
+	c.ControlChecks = counters.ControlChecks{Reason: "no key is switched on", Applied: 3, Older: 1, QueueFull: 4}
+	c.ControlChecks.States[slices.Index(controlkeys.States[:], controlkeys.Unsigned)] = 6
+	c.ControlChecks.States[slices.Index(controlkeys.States[:], controlkeys.CannotBeChecked)] = 2
 	c.WebReader = counters.WebReaderSnapshot{
 		Running: 2, OverUser: 3, OverSite: 1, Sessions: 4, Databases: 5,
 		Calls: []counters.WebCallSnapshot{
@@ -72,6 +76,10 @@ func TestCountersReportPercentiles(t *testing.T) {
 		"reader posts forwarded: 5\n",
 		"reader posts forward failed prepare: 2\n",
 		"reader posts forward failed message: 0\n",
+		"control message check: not ready; reason: no key is switched on\n",
+		"control messages unsigned: 6\n",
+		"control messages cannot be checked: 2\n",
+		"control messages good signature: 0\n",
 		"web reader requests ok: 2\n",
 		"web reader requests refused: 7\n",
 		"web reader requests failed: 1\n",
@@ -140,6 +148,17 @@ func TestPrometheusTextHasHistograms(t *testing.T) {
 		"# TYPE gonn_posts_forward_failed_total counter\n",
 		`gonn_posts_forward_failed_total{step="prepare"} 2` + "\n",
 		`gonn_posts_forward_failed_total{step="message"} 0` + "\n",
+		"# TYPE gonn_control_check_ready gauge\n",
+		"gonn_control_check_ready 0\n",
+		"# TYPE gonn_control_messages_checked_total counter\n",
+		`gonn_control_messages_checked_total{state="unsigned"} 6` + "\n",
+		`gonn_control_messages_checked_total{state="cannot_be_checked"} 2` + "\n",
+		`gonn_control_messages_checked_total{state="bad_signature"} 0` + "\n",
+		"# TYPE gonn_control_messages_genuine_total counter\n",
+		`gonn_control_messages_genuine_total{result="applied"} 3` + "\n",
+		`gonn_control_messages_genuine_total{result="older"} 1` + "\n",
+		"# TYPE gonn_control_messages_queue_full_total counter\n",
+		"gonn_control_messages_queue_full_total 4\n",
 		"# TYPE gonn_web_reader_requests_total counter\n",
 		`gonn_web_reader_requests_total{call="GET /groups/{group}/menu",result="aborted"} 7` + "\n",
 		`gonn_web_reader_requests_total{call="POST /marks",result="refused"} 6` + "\n",
@@ -193,6 +212,18 @@ func TestPrometheusTextHasHistograms(t *testing.T) {
 	}
 	if t.Failed() {
 		t.Log(text)
+	}
+}
+
+// With a working program, stats name its version and the gauge is 1.
+func TestCountersReportThatControlMessagesAreChecked(t *testing.T) {
+	c := latencyFixture()
+	c.ControlChecks = counters.ControlChecks{Ready: true, GnuPG: "1.4.23"}
+	if text := textOf(c); !strings.Contains(text, "\ncontrol message check: ready; GnuPG 1.4.23\n") {
+		t.Errorf("stats do not say that messages are checked:\n%s", text)
+	}
+	if text := prometheusText(c); !strings.Contains(text, "\ngonn_control_check_ready 1\n") {
+		t.Errorf("the gauge is not 1:\n%s", text)
 	}
 }
 

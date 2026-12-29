@@ -37,10 +37,13 @@ web:
   address: 127.0.0.1:8443
   peers: true
   readers: false
+  show-version: true
   # How long a web login waits for a password check slot before it gets 503.
   # login-wait: 20s
   # Reverse proxies whose X-Forwarded-For gives the client's address, as addresses and networks separated by commas; empty for none.
   # trusted-proxies: ""
+search:
+  enabled: true
 metrics:
   # File holding the bearer token for /metrics on the management listener; empty for none.
   # token-file: ""
@@ -87,6 +90,8 @@ paths:
 #   # Memory for the tables of the article store; defaults to 16 MiB per thread, at least 256 MiB and at most 1 GiB.
 #   article-cache:
 # controls:
+#   # GnuPG 1.4, which checks the signatures of control messages, as a name in PATH or a path; off to check none.
+#   gpg: gpg1
 #   # Most newgroup, rmgroup and checkgroups control messages pending review.
 #   max-pending: 10000
 #   # Largest checkgroups body that is listed.
@@ -191,6 +196,7 @@ WARN post limit reached account=5f0c3f0e8d1b4a7c9e2d6b8a1c3e5f70 limit=posts per
 | `web.address` | address | `127.0.0.1:8443` | live | HTTPS listener. Required when enabled. |
 | `web.peers` | boolean | `true` | live | Offer the peers' subscription app and its API at `/peers/`. |
 | `web.readers` | boolean | `false` | live | Offer the [web interface for readers](reader-api.md) at `/readers/`. There is no newsreader page yet, only a placeholder. |
+| `web.show-version` | boolean | `true` | live | Show the version of gonn, as `gonn version` prints it, at the end of the welcome page. The page needs no login, so everybody who reaches the listener can read it. |
 | `web.login-wait` | duration | `20s` | live | How long a login waits for one of the four password check slots before it gets `503`. |
 | `web.trusted-proxies` | addresses and networks | none | live | Reverse proxies whose `X-Forwarded-For` header gives the client's address. See [below](#behind-a-reverse-proxy). |
 
@@ -210,6 +216,12 @@ The value is a list of addresses and networks, separated by commas. Host names a
 Name only addresses where nothing but the proxy runs. With a proxy on gonn's own host, that is everybody who can log in to the host. Whoever can connect from a trusted address can give any address as his own, and so avoid lockouts or lock out others.
 
 The client's address counts for [failed logins](environment.md#login-failures) of readers and peers, is in their log lines, and is in the `Injection-Info` of posts.
+
+### Search
+
+| Key | Type | Default | Change | Meaning |
+|---|---|---|---|---|
+| `search.enabled` | boolean | `true` | live | Keep a file of all subjects and authors in [`storage/headers/`](site-directory.md#files), for searches. gonn writes it beside its other work, a second or so after each article is filed. `false` deletes it; when it is turned on again, gonn makes it from the stored articles. [`gonn search enable` and `disable`](cli.md#gonn-search) set it too, and `gonn search status` shows the file. See [chapter 12](../handbook/12-maintenance.md#the-header-file-for-searches). |
 
 ### Metrics
 
@@ -295,6 +307,7 @@ These keys tune the daemon. `gonn init` writes them commented out, with their de
 | `metadata.check-at-start` | boolean | `true` | restart | Check both stores for damage at start: every page of `metadata.sqlite` (`PRAGMA quick_check`) and every block of `articles.pebble`. A damaged store stops the start. The check reads all the files, so it takes longer as they grow ([details](environment.md#checking-the-stores-at-start)). |
 | `metadata.article-cache` | size | 16 MiB × threads, 256 MiB to 1 GiB | restart | Memory for the tables of the article store ([details](environment.md#memory-of-the-article-store)). |
 | `metrics.storage-interval` | duration | `1m` | restart | How often the article count of each buffer in `gonn stats` is refreshed. |
+| `controls.gpg` | program | `gpg1` | live | GnuPG 1.4, which checks the signatures of control messages with the [keys](site-directory.md#the-keys-of-control-messages). A name is looked up in `PATH`; a relative path counts from the site directory. `off` checks none; an empty value is refused. gonn also starts without the program. |
 | `controls.max-pending` | integer | `10000` | restart | Most control messages pending review. |
 | `controls.checkgroups-max-bytes` | size | `1MiB` | restart | Largest `checkgroups` body that is listed. |
 | `controls.checkgroups-max-lines` | integer | `20000` | restart | Most lines in a `checkgroups` body that is listed. |
@@ -330,7 +343,7 @@ A missing token file is not refused; the endpoint answers `503` until it exists.
 
 | Key | Type | Default | Change | Meaning |
 |---|---|---|---|---|
-| `paths.storage` | path | `storage`, or the path from `gonn init --storage` | restart | Directory for all data: the buffers, the article store (`articles.pebble`), `metadata.sqlite`, the peers' queues (`queues/`) and the web readers' databases (`users/`). |
+| `paths.storage` | path | `storage`, or the path from `gonn init --storage` | restart | Directory for all data: the buffers, the article store (`articles.pebble`), `metadata.sqlite`, the peers' queues (`queues/`), the header file for searches (`headers/`) and the web readers' databases (`users/`). |
 | `paths.peers` | path | `peers` | restart | Directory with one subdirectory per peer, for its settings. |
 | `paths.nnrp` | path | `nnrp` | restart | Directory for readers: accounts, message of the day, moderators list. |
 | `paths.control-socket` | path | `run/control.sock` | restart | Control socket. Its directory must be owned by the daemon user and private to it. |

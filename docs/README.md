@@ -52,7 +52,7 @@ Each starts with a note to the operator. Fill in the values in angle brackets be
 | [Metrics](reference/metrics.md) | The lines of `gonn stats`, the Prometheus series, the admission state |
 | [NNTP responses](reference/nntp-responses.md) | The replies gonn sends and why, and the differences from INN |
 | [Management API](reference/management-api.md) | All paths of the HTTPS listener, and the interface for peers |
-| [Reader API](reference/reader-api.md) | The HTTPS calls for readers, which a web newsreader will use |
+| [Reader API](reference/reader-api.md) | The HTTPS calls for readers, which the web newsreader uses |
 | [Glossary](reference/glossary.md) | The terms these pages use |
 
 ## Examples
@@ -70,7 +70,6 @@ Each starts with a note to the operator. Fill in the values in angle brackets be
 The handbook says what to do instead. What is planned is in [`developer/future-work.md`](../developer/future-work.md).
 
 - Commands to list or end single web sessions ([chapter 10](handbook/10-readers.md#web-sessions)).
-- PGP checks of `newgroup`, `rmgroup` and `checkgroups` control messages ([chapter 7](handbook/07-groups.md#the-review-list)).
 - A check that an `Approved` header is genuine ([chapter 15](handbook/15-security.md#moderated-groups)).
 - Client certificates for peers ([chapter 15](handbook/15-security.md#network-exposure)).
 - A command to create many reader accounts ([chapter 10](handbook/10-readers.md#many-accounts-at-once) has a shell loop).
@@ -78,10 +77,11 @@ The handbook says what to do instead. What is planned is in [`developer/future-w
 - A tool for moderators. They read mail, and post with their own software or the small program in the [handout](handouts/moderators/approving.md#posting-the-approved-article).
 - A load test on a disk of your choice: it always creates its site under `/tmp` ([chapter 14](handbook/14-performance.md#measuring-your-hardware)).
 - A Grafana dashboard ([chapter 11](handbook/11-monitoring.md#dashboards) suggests a layout).
-- A changelog ([chapter 16](handbook/16-upgrading.md#before-you-upgrade)).
 
 Not planned, because other means do the job:
 
+- a search in the text of articles: searches cover [subject and author](handbook/10-readers.md#searching);
+- an index for these searches: gonn reads a compact file from end to end, which is [fast enough](handbook/14-performance.md#the-header-file-for-searches);
 - a backup command, or one to recreate an empty buffer ([chapter 13](handbook/13-backup-and-recovery.md));
 - an import of `active` files ([chapter 7](handbook/07-groups.md#building-the-catalogue));
 - buffers on different filesystems ([chapter 6](handbook/06-storage.md#disk-space));

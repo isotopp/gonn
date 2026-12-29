@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"strings"
 
+	"gonn/internal/controlkeys"
 	"gonn/internal/management"
 	"gonn/internal/moderators"
 	"gonn/internal/nntp"
@@ -148,7 +149,8 @@ func (c *siteChange) Discard() {
 // active: the certificate, the configuration with the mail settings, and
 // admission's article settings (which reschedule expiry when its time
 // changed), then the listeners, warning about an exposed metrics listener,
-// and reader mode, whose end ends the sessions in it.
+// reader mode, whose end ends the sessions in it, and the header file, which is
+// deleted or made beside other work.
 // The caller then publishes the settings outbound delivery and the NNTP
 // sessions read, with publishPeerRegistry or publishSettings.
 func (s *daemon) activate(change *siteChange) {
@@ -162,6 +164,7 @@ func (s *daemon) activate(change *siteChange) {
 	s.management.SetLoginWait(change.cfg.Web.LoginWait)
 	change.listeners.commit()
 	s.nntp.SetReaderMode(change.cfg.Reader.Enabled)
+	s.headers.SetEnabled(change.cfg.Search.Enabled)
 	s.warnExposedMetrics()
 }
 
@@ -212,7 +215,11 @@ func (s *daemon) setConfig(args []string) (string, error) {
 	if err := sitefile.UpdateYAML(sitefile.Path(s.site, site.File), file); err != nil {
 		return "", err
 	}
+	before := s.cfg.Controls
 	s.activate(change)
+	if s.cfg.Controls != before {
+		s.renewControlChecks()
+	}
 	s.publishSettings()
 	if override := site.Override(args[0], s.flags, s.env); override != "" {
 		return "updated " + args[0] + " in site.yaml; " + override + " still sets the value in use\n", nil
@@ -222,7 +229,7 @@ func (s *daemon) setConfig(args []string) (string, error) {
 
 // reload requires the daemon's mutex. It reads the site's configuration,
 // group file, reader accounts, message of the day, moderators list,
-// storage rules and peers again, and activates them all or, on any error,
+// control message keys, storage rules and peers again, and activates them all or, on any error,
 // none. A restart-only setting that site.yaml changes keeps its running
 // value; the output and one log line name each.
 func (s *daemon) reload() (string, error) {
@@ -252,6 +259,10 @@ func (s *daemon) reload() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	controlKeys, err := controlkeys.Load(s.site)
+	if err != nil {
+		return "", err
+	}
 	// The prepared reload holds the storage lock until it is committed or
 	// discarded, as the daemon's mutex held storage before.
 	storageReload, err := s.storage.PrepareReload()
@@ -277,10 +288,12 @@ func (s *daemon) reload() (string, error) {
 	s.readers = readers
 	s.motd = motd
 	s.moderators = moderatorsList
+	s.controlKeys = controlKeys
 	// Storage first: a filing reads the groups and then the storage
 	// (admission.State), so with the new groups it also gets the new rules.
 	storageReload.Commit()
 	groupsReload.Commit()
+	s.renewControlChecks() // After the groups lock is free, which it takes.
 	s.publishPeerRegistry(registry)
 	s.removeDroppedUserDatabases(before)
 	logSources(site.SiteSources(s.cfg, s.keys, s.flags, s.env), s.runtimeSources)

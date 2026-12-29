@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"gonn/internal/metadata"
 	"gonn/internal/peerflow"
 	"gonn/internal/reader"
+	"gonn/internal/searchlimit"
 	"gonn/internal/site"
 	"gonn/internal/storage"
 )
@@ -95,7 +97,12 @@ type Service struct {
 	refusalLog *refusalLog
 	auth       chan struct{}
 	ingest     chan struct{} // Limits concurrent article filings.
-	workers    sync.WaitGroup
+	searches   *searchlimit.Limit
+	// searchReading has a place for each goroutine that reads articles at this
+	// moment for any XPAT command. The places leave half of the processors to
+	// everything else.
+	searchReading chan struct{}
+	workers       sync.WaitGroup
 
 	failures *loginguard.Counter // Failed logins, shared with the other services.
 
@@ -170,6 +177,9 @@ func New(ctx context.Context, options Options) *Service {
 		refusalLog: newRefusalLog(time.Now),
 		auth:       make(chan struct{}, maxNNTPAuth),
 		ingest:     make(chan struct{}, options.IngestLimit),
+		searches:   options.Readers.Searches(),
+
+		searchReading: make(chan struct{}, max(1, runtime.GOMAXPROCS(0)/2)),
 
 		readersOn:      options.ReaderMode,
 		readerSessions: readerSessions,

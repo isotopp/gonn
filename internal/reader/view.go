@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"iter"
 	"math"
+	"os"
 	"slices"
 	"strconv"
 
@@ -19,6 +21,10 @@ import (
 // ErrNoArticle is the error for an article that is not there, or that the
 // view does not show.
 var ErrNoArticle = errors.New("no such article")
+
+// ErrUnreadable is the error for an article that should be there, but that the
+// disk does not give. Others may be readable.
+var ErrUnreadable = errors.New("article cannot be read")
 
 // View is what one account may see, under the settings of one moment. Get a
 // new one for each request. All groups and articles are reached through it,
@@ -44,7 +50,7 @@ func (s *Service) View(identity Identity) (*View, bool) {
 
 var everyGroup, _ = groups.Compile("*")
 
-// FullView returns the view of every carried group, for the feeds. It
+// FullView returns the view of every carried group and control group, for the feeds. It
 // belongs to no account.
 func (s *Service) FullView() *View {
 	return &View{service: s, settings: s.current(), policy: everyGroup}
@@ -59,7 +65,7 @@ func (v *View) Moderators() moderators.List { return v.settings.Moderators }
 // Groups yields the visible groups, sorted by name.
 func (v *View) Groups() iter.Seq[Group] {
 	return func(yield func(Group) bool) {
-		for _, group := range v.settings.Catalogue.Entries() {
+		for _, group := range v.settings.Catalogue.ReadableEntries() {
 			if v.policy.Match(group.Name) && !yield(Group{Group: group, view: v}) {
 				return
 			}
@@ -70,7 +76,7 @@ func (v *View) Groups() iter.Seq[Group] {
 // Group returns a group, or false if it is not carried or not visible,
 // which are not told apart.
 func (v *View) Group(name string) (Group, bool) {
-	group, carried := v.settings.Catalogue.Lookup(name)
+	group, carried := v.settings.Catalogue.Readable(name)
 	if !carried || !v.policy.Match(name) {
 		return Group{}, false
 	}
@@ -93,12 +99,16 @@ const (
 	// their moderators.
 	PostingModerated
 	// PostingClosed groups are moderated, and the site cannot forward
-	// posts to their moderators. Only the moderators can post there.
+	// posts to their moderators, so that only the moderators can post
+	// there. The control groups are closed too, to everybody.
 	PostingClosed
 )
 
 // Posting returns the group's posting status.
 func (g Group) Posting() Posting {
+	if groups.IsControlGroup(g.Name) {
+		return PostingClosed
+	}
 	if !g.Moderated {
 		return PostingOpen
 	}
@@ -233,6 +243,9 @@ func (v *View) read(ctx context.Context, messageID string, shown func(visible []
 		return Article{}, ErrNoArticle
 	}
 	raw, err := v.service.storage.ReadArticle(token)
+	if err != nil && !errors.Is(err, os.ErrClosed) { // Closed is the whole buffer.
+		err = fmt.Errorf("%w: %s: %w", ErrUnreadable, messageID, err)
+	}
 	if err != nil {
 		return Article{}, err
 	}

@@ -50,6 +50,12 @@ func newTransferSiteOn(t *testing.T, options articles.Options) *transferSite {
 // storage.yaml. Its storage directory gets the default cycbuff.
 func newTransferSiteIn(t *testing.T, dir string, options articles.Options) *transferSite {
 	t.Helper()
+	return newTransferSiteWith(t, dir, options, discardDelivery{})
+}
+
+// newTransferSiteWith is newTransferSiteIn with a delivery.
+func newTransferSiteWith(t *testing.T, dir string, options articles.Options, delivery admission.Delivery, change ...func(*admission.Options)) *transferSite {
+	t.Helper()
 	storageDir := filepath.Join(dir, "storage")
 	if err := os.MkdirAll(storageDir, 0700); err != nil {
 		t.Fatal(err)
@@ -73,10 +79,14 @@ func newTransferSiteIn(t *testing.T, dir string, options articles.Options) *tran
 		t.Fatal(err)
 	}
 	s := &transferSite{t: t, history: history, now: time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)}
-	s.service = admission.New(admission.Options{
-		Site: dir, History: history, Controls: controls, Storage: manager, Delivery: discardDelivery{}, Articles: site.DefaultArticleSettings(),
+	service := admission.Options{
+		Site: dir, History: history, Controls: controls, Storage: manager, Delivery: delivery, Articles: site.DefaultArticleSettings(),
 		Groups: catalogue, Now: func() time.Time { return s.now },
-	})
+	}
+	for _, change := range change {
+		change(&service)
+	}
+	s.service = admission.New(service)
 	return s
 }
 

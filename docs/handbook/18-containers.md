@@ -389,6 +389,12 @@ tar --create --gzip --file /backup/gonn-etc-$(date +%F).tar.gz --exclude=control
 
 [Chapter 13](13-backup-and-recovery.md#settings-and-data-from-different-times) says what happens if the two copies do not fit together. Keep a copy of the Quadlet file too.
 
+## GnuPG in the image
+
+The image also has GnuPG 1.4.23, as `/usr/local/bin/gpg1`, which is where gonn looks for it, so signed control messages take effect without further steps ([chapter 7](07-groups.md#signed-messages-take-effect-at-once)). `gonn stats` [shows that it works](05-configuration.md#gnupg-for-signed-control-messages), and that section says why it is this old version.
+
+It is a program of its own, not a part of gonn, under the GNU General Public License, version 3 or later. The image has the text of the licence in `/usr/share/licenses/gnupg/COPYING`. The program is built from the [source of GnuPG 1.4.23](https://gnupg.org/ftp/gcrypt/gnupg/gnupg-1.4.23.tar.bz2) with one correction, for the flaw CVE-2025-68973; the `Containerfile` in gonn's source has the commands.
+
 ## Other programs on the same server
 
 The container has a network of its own, so the rest of the server is not where gonn would look for it.

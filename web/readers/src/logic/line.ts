@@ -22,8 +22,8 @@ export interface LineEvents {
 const attempts = 4;
 /** Seconds. A longer wait is for the reader to know, and the caller tells him. */
 const longestRest = 5;
-/** The reader waits for these in front of a form that is locked. */
-const hasty: readonly string[] = ["post", "cancel"];
+/** The reader waits for these in front of a form that is locked, or a page without rows. */
+const hasty: readonly string[] = ["post", "cancel", "search", "thread"];
 const writes: readonly string[] = ["marks", "subscribe", "saveSettings", "logout", "addRule", "changeRule", "deleteRule", "post", "cancel"];
 const never = new Promise<never>(() => undefined);
 
@@ -92,6 +92,9 @@ export class Line {
         }
         if (!(error instanceof ApiError)) {
           throw error;
+        }
+        if (error.code === "replaced") {
+          throw error; // It tells nothing about gonn.
         }
         (error.offline ? this.events.missed : this.events.reached)();
         if (error.passing) {

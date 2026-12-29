@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"gonn/internal/controlkeys"
 	"gonn/internal/counters"
 	"gonn/internal/latency"
 	"gonn/internal/postlimit"
@@ -29,6 +30,7 @@ type Counters struct {
 	OverLimit     PostsOverLimit     `json:"posts_over_limit"`
 	Forwarded     int64              `json:"posts_forwarded"`
 	ForwardFailed map[string]int64   `json:"posts_forward_failed"`
+	ControlChecks ControlChecks      `json:"control_checks"`
 	WebReader     WebReader          `json:"web_reader"`
 	Filing        Filing             `json:"filing"`
 	Spools        []SpoolSyncs       `json:"spools"`
@@ -79,11 +81,44 @@ type Latency struct {
 	P99   *float64 `json:"p99_seconds"`
 }
 
+// text is the p50 and p99 lines of name.
+func (l Latency) text(name string) string {
+	var out strings.Builder
+	for _, q := range []struct {
+		label string
+		value *float64
+	}{{"p50", l.P50}, {"p99", l.P99}} {
+		if q.value == nil {
+			fmt.Fprintf(&out, "%s %s: none\n", name, q.label)
+			continue
+		}
+		fmt.Fprintf(&out, "%s %s: %s\n", name, q.label, significant(duration(*q.value)))
+	}
+	return out.String()
+}
+
 // PostsOverLimit counts the reader posts refused by each hourly limit of
 // their account.
 type PostsOverLimit struct {
 	Posts     int64 `json:"posts"`
 	Moderated int64 `json:"moderated"`
+}
+
+// ControlChecks says whether the signatures of group control messages can be
+// checked, by which GnuPG or why not, and counts the messages checked by what
+// was found, under the labels of controlkeys.States.
+type ControlChecks struct {
+	Ready    bool             `json:"ready"`
+	GnuPG    string           `json:"gnupg_version"`
+	Reason   string           `json:"reason"`
+	Messages map[string]int64 `json:"messages"`
+	// Applied counts the genuine messages that took effect, and Older those
+	// that came after a newer one.
+	Applied int64 `json:"applied"`
+	Older   int64 `json:"older"`
+	// QueueFull counts the messages that were not checked, because too many
+	// others waited for that.
+	QueueFull int64 `json:"queue_full"`
 }
 
 // CommandLatencies holds one latency per transit command, in the order
@@ -189,6 +224,9 @@ func countersOf(c counters.Snapshot, now time.Time) Counters {
 		ReaderPosts: latencyOf(c.ReaderPosts),
 		OverLimit:   PostsOverLimit{Posts: c.PostsOverLimit[postlimit.Posts], Moderated: c.PostsOverLimit[postlimit.Moderated]},
 		Forwarded:   c.Forwarded, ForwardFailed: map[string]int64{},
+		ControlChecks: ControlChecks{Ready: c.ControlChecks.Ready, GnuPG: c.ControlChecks.GnuPG,
+			Reason: c.ControlChecks.Reason, Messages: map[string]int64{},
+			Applied: c.ControlChecks.Applied, Older: c.ControlChecks.Older, QueueFull: c.ControlChecks.QueueFull},
 		WebReader: webReaderOf(c.WebReader),
 		Filing: Filing{
 			Batches: c.Filings.Batches, Items: c.Filings.Items,
@@ -204,6 +242,9 @@ func countersOf(c counters.Snapshot, now time.Time) Counters {
 	}
 	for i, step := range submission.Steps {
 		out.ForwardFailed[string(step)] = c.ForwardFailed[i]
+	}
+	for i, state := range controlkeys.States {
+		out.ControlChecks.Messages[state.Label()] = c.ControlChecks.States[i]
 	}
 	for _, failed := range c.Admission.Failed {
 		out.Admission.Failed = append(out.Admission.Failed, FailedStore{Store: failed.Store, Error: failed.Err.Error()})
@@ -294,18 +335,7 @@ func (l CommandLatencies) each() []struct {
 // Text reports the counters as stable "name: value" lines.
 func (c Counters) Text() string {
 	var out strings.Builder
-	percentiles := func(name string, l Latency) {
-		for _, q := range []struct {
-			label string
-			value *float64
-		}{{"p50", l.P50}, {"p99", l.P99}} {
-			if q.value == nil {
-				fmt.Fprintf(&out, "%s %s: none\n", name, q.label)
-				continue
-			}
-			fmt.Fprintf(&out, "%s %s: %s\n", name, q.label, significant(duration(*q.value)))
-		}
-	}
+	percentiles := func(name string, l Latency) { out.WriteString(l.text(name)) }
 	fmt.Fprintf(&out, "uptime: %s\n", time.Duration(c.UptimeSeconds)*time.Second)
 	fmt.Fprintf(&out, "admission: %s\n", c.Admission.text())
 	fmt.Fprintf(&out, "articles accepted: %d\narticles accepted bytes: %d\narticles refused: %d\narticles rejected: %d\narticles deferred: %d\n",
@@ -321,6 +351,17 @@ func (c Counters) Text() string {
 	for _, step := range submission.Steps {
 		fmt.Fprintf(&out, "reader posts forward failed %s: %d\n", step, c.ForwardFailed[string(step)])
 	}
+	if c.ControlChecks.Ready {
+		fmt.Fprintf(&out, "control message check: ready; GnuPG %s\n", c.ControlChecks.GnuPG)
+	} else {
+		fmt.Fprintf(&out, "control message check: not ready; reason: %s\n", oneLine(c.ControlChecks.Reason))
+	}
+	for _, state := range controlkeys.States {
+		fmt.Fprintf(&out, "control messages %s: %d\n", state, c.ControlChecks.Messages[state.Label()])
+	}
+	fmt.Fprintf(&out, "genuine control messages applied: %d\ngenuine control messages older than the last one applied: %d\n"+
+		"control messages not checked, queue full: %d\n",
+		c.ControlChecks.Applied, c.ControlChecks.Older, c.ControlChecks.QueueFull)
 	web := c.WebReader
 	fmt.Fprintf(&out, "web reader requests ok: %d\nweb reader requests refused: %d\nweb reader requests failed: %d\nweb reader requests aborted: %d\n",
 		web.Requests.OK, web.Requests.Refused, web.Requests.Failed, web.Requests.Aborted)

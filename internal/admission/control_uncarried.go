@@ -1,0 +1,107 @@
+package admission
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
+	"time"
+
+	"gonn/internal/article"
+	"gonn/internal/groups"
+	"gonn/internal/storage"
+)
+
+// ErrCheckLater is in the error of a transfer that is deferred because the
+// signature of a control message cannot be checked at the moment. Admission
+// logs that itself, now and then.
+var ErrCheckLater = errors.New("the signature cannot be checked now")
+
+const (
+	// checkRetries is for how long a peer is asked to send a message again
+	// whose check fails for a reason that is not the message's. A deferral ends
+	// a streaming connection, so a stranger can use such a time to cut off every
+	// peer that has the message. It is long enough to replace the program, and
+	// for more than one peer to come back.
+	checkRetries = 5 * time.Minute
+	// maxCheckFailed bounds the messages remembered for that.
+	maxCheckFailed = 1000
+)
+
+// checkUncarried decides on an article that names no carried group. All are
+// rejected but a group control message that is genuine, which is returned: most
+// hierarchies announce a new group in that group alone. The article has passed
+// every check that does not depend on its groups, and its Message-ID is
+// reserved, so a message is checked once however many peers offer it.
+//
+// Anyone can send such messages, so the program runs only for one that would
+// be filed if it is genuine: it has a signature, a key that is on is good for
+// all its names, and there is a buffer that can hold it. One that is not genuine
+// leaves no trace but what every rejected article does, a count, and a line at
+// DEBUG.
+//
+// A rejection is final, and would lose a genuine message for good. So the
+// article is deferred if too many others wait for their check, for checkRetries
+// if the program cannot run, and once if it did not get to its end: that may be
+// the fault of a busy machine, but also of the message. If gonn knows that it
+// can check nothing, the article is rejected.
+func (a *Service) checkUncarried(ctx context.Context, transfer Transfer, parsed article.Parsed, raw []byte, active storage.Snapshot) (*checkedControl, decision) {
+	reject := rejected(errors.New("article has no carried newsgroup"))
+	group, isControl := groups.ControlGroup(controlCommand(parsed))
+	if !isControl || !signed(parsed) {
+		return nil, reject
+	}
+	checks := a.currentControlChecks()
+	if checks.Checker == nil || checks.Err != nil {
+		return nil, reject
+	}
+	// A stranger's mistakes are not worth a line in the log.
+	checked, ok := a.readCoveredControl(slog.New(slog.DiscardHandler), parsed, raw)
+	if !ok || !checks.Checker.CanCover(checked.names) {
+		return nil, reject
+	}
+	destination, found := groups.SelectControlDestination(active.Rules, group, parsed.Newsgroups)
+	if found && destination != "trash" && !active.Fits(destination, len(raw)) {
+		return nil, reject
+	}
+
+	verdict, err := a.checkControl(ctx, transfer.Apart, parsed, raw, checked.names)
+	switch {
+	case errors.Is(err, errNoControlChecker):
+		return nil, reject
+	case err != nil:
+		return nil, deferred(fmt.Errorf("%w: %w", ErrCheckLater, err))
+	case verdict.Temporary && a.retryCheck(parsed.MessageID, checkRetries), verdict.Unfinished && a.retryCheck(parsed.MessageID, 0):
+		a.warnUnchecked(parsed.MessageID, verdict.Reason)
+		return nil, deferred(fmt.Errorf("%w: %s", ErrCheckLater, verdict.Reason))
+	case !verdict.Genuine():
+		slog.Debug("group control message rejected, it is not genuine and names no carried group", "message-id", parsed.MessageID,
+			"peer", transfer.Peer, "signature", verdict.State(), "reason", verdict.Reason)
+		return nil, reject
+	}
+	// Once more, for the log: a genuine message may have mistakes too.
+	checked, _ = a.readCoveredControl(slog.Default(), parsed, raw)
+	checked.verdict, checked.checked = verdict, true
+	return &checked, decision{}
+}
+
+// retryCheck reports whether a message whose check failed is to be sent again:
+// after the first failure, and until the time within has passed since. Without
+// an end, peers would send the message forever if the program always fails.
+func (a *Service) retryCheck(id string, within time.Duration) bool {
+	now := a.now()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if first, seen := a.checkFailed[id]; seen {
+		return now.Sub(first) < within
+	}
+	if len(a.checkFailed) >= maxCheckFailed {
+		maps.DeleteFunc(a.checkFailed, func(_ string, first time.Time) bool { return now.Sub(first) >= checkRetries })
+	}
+	if len(a.checkFailed) >= maxCheckFailed {
+		return false
+	}
+	a.checkFailed[id] = now
+	return true
+}

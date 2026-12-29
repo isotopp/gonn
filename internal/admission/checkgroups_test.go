@@ -45,20 +45,20 @@ func TestCheckgroupsIsListedPerScope(t *testing.T) {
 	s.acceptCheckgroups("<news@example.net>", "checkgroups", day, "news.admin\tAdmin\r\nnews.groups\tGroups (Moderated)\r\n")
 	s.acceptCheckgroups("<cg0@example.net>", "checkgroups comp #4", day.Add(time.Hour), "comp.lang.go\tGo\r\n")
 	want := "pending: 2 of at most 100\n" +
-		"<cg1@example.net>\tcheckgroups comp #5\n" +
-		"<news@example.net>\tcheckgroups news (new to this site: news)\n"
+		"<cg1@example.net>\tcheckgroups comp #5\tnot checked\n" +
+		"<news@example.net>\tcheckgroups news (new to this site: news)\tnot checked\n"
 	if got := s.list(); got != want {
 		t.Fatalf("list = %q, want %q", got, want)
 	}
 	s.acceptCheckgroups("<cg2@example.net>", "checkgroups comp #6", day, "comp.lang.go\tGo\r\n")
 	want = "pending: 2 of at most 100\n" +
-		"<news@example.net>\tcheckgroups news (new to this site: news)\n" +
-		"<cg2@example.net>\tcheckgroups comp #6\n"
+		"<news@example.net>\tcheckgroups news (new to this site: news)\tnot checked\n" +
+		"<cg2@example.net>\tcheckgroups comp #6\tnot checked\n"
 	if got := s.list(); got != want {
 		t.Fatalf("list after a newer serial = %q, want %q", got, want)
 	}
 	s.carry("news.admin")
-	if got := s.list(); !strings.Contains(got, "<news@example.net>\tcheckgroups news\n") {
+	if got := s.list(); !strings.Contains(got, "<news@example.net>\tcheckgroups news\tnot checked\n") {
 		t.Fatalf("news is still marked new: %q", got)
 	}
 }
@@ -94,8 +94,8 @@ func TestCheckgroupsLimitsFromOptions(t *testing.T) {
 	s.acceptCheckgroups("<b@example.net>", "checkgroups b", day, "b.one\tx\r\nb.three\tx\r\n") // 18 bytes, 34 in all
 	s.acceptCheckgroups("<c@example.net>", "checkgroups c", day, "c.one\tx\r\n")               // 8 bytes, 42 in all
 	if got := s.list(); got != "pending: 2 of at most 100\n"+
-		"<a@example.net>\tcheckgroups a (new to this site: a)\n"+
-		"<b@example.net>\tcheckgroups b (new to this site: b)\n" {
+		"<a@example.net>\tcheckgroups a (new to this site: a)\tnot checked\n"+
+		"<b@example.net>\tcheckgroups b (new to this site: b)\tnot checked\n" {
 		t.Fatalf("list = %q", got)
 	}
 	if logged.count("pending checkgroups exceed their size cap") != 1 || logged.count(" cap-bytes=38 ") != 1 {
@@ -212,7 +212,7 @@ func TestCheckgroupsSizeCapWarnsOncePerMinute(t *testing.T) {
 	}
 	// A smaller replacement for a listed scope fits.
 	s.acceptCheckgroups("<h00-again@example.net>", "checkgroups h00", time.Unix(1740000001, 0), bodyFor("h00", 500))
-	if !strings.Contains(s.list(), "<h00-again@example.net>\tcheckgroups h00 (new to this site: h00)\n") {
+	if !strings.Contains(s.list(), "<h00-again@example.net>\tcheckgroups h00 (new to this site: h00)\tnot checked\n") {
 		t.Fatal("a replacement that fits was not listed")
 	}
 }

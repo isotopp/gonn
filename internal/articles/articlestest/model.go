@@ -92,11 +92,9 @@ func (m *model) Record(ctx context.Context, article Article, apply func(Filing) 
 			return errors.New("invalid groups")
 		}
 		filed.body = &body{token: article.Body.Token}
-		for _, group := range article.Body.Newsgroups {
-			if slices.Contains(article.Body.FiledGroups, group) {
-				marks[group]++
-				filed.body.groups = append(filed.body.groups, articles.GroupMembership{Group: group, Number: marks[group]})
-			}
+		for _, group := range article.Body.FiledGroups {
+			marks[group]++
+			filed.body.groups = append(filed.body.groups, articles.GroupMembership{Group: group, Number: marks[group]})
 		}
 	}
 	m.entries = append(m.entries, filed)
@@ -112,14 +110,13 @@ func (m *model) Record(ctx context.Context, article Article, apply func(Filing) 
 	return nil
 }
 
-// validGroups reports whether the groups of a body are all different, and
-// those it is filed in are some of them.
+// validGroups reports whether the groups that a body names are all different,
+// and so are those it is filed in, of which there is at least one.
 func validGroups(body *BodyMetadata) bool {
 	different := func(groups []string) bool {
 		return len(slices.Compact(slices.Sorted(slices.Values(groups)))) == len(groups)
 	}
-	return len(body.FiledGroups) > 0 && different(body.Newsgroups) && different(body.FiledGroups) &&
-		!slices.ContainsFunc(body.FiledGroups, func(group string) bool { return !slices.Contains(body.Newsgroups, group) })
+	return len(body.FiledGroups) > 0 && different(body.Newsgroups) && different(body.FiledGroups)
 }
 
 // modelFiling changes the model at once and notes how to undo it.

@@ -282,6 +282,68 @@ func TestViewShowsOnlyVisibleGroups(t *testing.T) {
 	}
 }
 
+// An account sees the control groups that its pattern selects, and nobody can
+// post there, also if groups.yaml names one. A reader's cancel is filed there.
+func TestControlGroups(t *testing.T) {
+	t.Parallel()
+	c := newCore(t)
+	ctx := t.Context()
+	var err error
+	if c.settings.Catalogue, err = c.settings.Catalogue.WithGroup(groups.Group{Name: "control.cancel", Moderated: true, Description: "Ours"}); err != nil {
+		t.Fatal(err)
+	}
+	controlGroups := func(view *reader.View) []string {
+		var names []string
+		for group := range view.Groups() {
+			if !strings.HasPrefix(group.Name, "control.") {
+				continue
+			}
+			names = append(names, group.Name)
+			if group.Posting() != reader.PostingClosed || group.Moderated || group.Description == "" {
+				t.Errorf("%+v, posting %v", group.Group, group.Posting())
+			}
+		}
+		return names
+	}
+	for pattern, want := range map[string][]string{
+		"*":                      {"control.cancel", "control.checkgroups", "control.newgroup", "control.rmgroup"},
+		"local.*":                nil,
+		"local.*,control.cancel": {"control.cancel"},
+	} {
+		c.change("user.groups", username, pattern)
+		if got := controlGroups(c.view(c.login())); !slices.Equal(got, want) {
+			t.Errorf("%q sees %q; want %q", pattern, got, want)
+		}
+	}
+	if got := controlGroups(c.FullView()); len(got) != 4 {
+		t.Errorf("the feeds see %q", got)
+	}
+
+	c.change("user.groups", username, "local.*,control.cancel")
+	identity := c.login()
+	const target, cancel = "<target@example.net>", "<cancel@example.net>"
+	if _, err := c.Post(ctx, identity, postTo("local.open", target)); err != nil {
+		t.Fatal(err)
+	}
+	control := postTo("local.open", cancel)
+	control.Raw = append([]byte("Control: cancel "+target+"\r\n"), control.Raw...)
+	if _, err := c.Post(ctx, identity, control); err != nil {
+		t.Fatal(err)
+	}
+	view := c.view(identity)
+	if _, err := view.Article(ctx, target); !errors.Is(err, reader.ErrNoArticle) {
+		t.Errorf("the cancelled article: %v", err)
+	}
+	if got, err := view.Numbers(ctx, cancel); err != nil || !slices.Equal(got, []articles.GroupMembership{{Group: "control.cancel", Number: 1}}) {
+		t.Errorf("the cancel is in %v, %v", got, err)
+	}
+	for _, newsgroups := range []string{"control.cancel", "local.open,control.cancel"} {
+		if _, err := c.Post(ctx, identity, postTo(newsgroups, "<refused@example.net>")); !errors.Is(err, admission.ErrPostProhibited) {
+			t.Errorf("post to %s: %v", newsgroups, err)
+		}
+	}
+}
+
 // A post needs only the client's address, and is filed under the account.
 func TestPostNamesTheClient(t *testing.T) {
 	t.Parallel()

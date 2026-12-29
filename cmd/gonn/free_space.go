@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"log/slog"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -124,6 +125,14 @@ func (c *freeSpaceCheck) reading(store, path string) (device, free uint64, err e
 	}
 	free, err = c.hooks.FreeSpace(store, path)
 	return uint64(st.Dev), free, err // Dev is an int32 on Darwin.
+}
+
+// roomFor returns how many bytes can be written to the storage directory before
+// gonn takes no more articles. The article store stops at 10 MB whatever the minimum
+// is.
+func roomFor(hooks *faults.Set, storageDir string, minimum int64) (int64, error) {
+	free, err := hooks.FreeSpace(admissionstate.ArticlesStore, storageDir)
+	return int64(min(free, math.MaxInt64)) - max(minimum, 10<<20), err
 }
 
 // describe lists the filesystems with their free space and the minimum,
