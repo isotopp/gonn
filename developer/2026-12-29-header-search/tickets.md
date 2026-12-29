@@ -20,9 +20,9 @@ flowchart TB
   classDef done fill:#2da44e,stroke:#116329,color:#ffffff,stroke-width:1px
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
-  class T01,T07 done
-  class T02 inflight
-  class T03,T04,T05,T06,T08 todo
+  class T01,T02,T07 done
+  class T03 inflight
+  class T04,T05,T06,T08 todo
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
@@ -30,8 +30,8 @@ flowchart TB
 | Ticket | Stories | Prerequisites | Merge commit |
 |---|---|---|---|
 | 🟢 [T-01: Measure the header file](#t-01) | US-05 | none | `1059d94f` |
-| 🔶 [T-02: The header file](#t-02) | US-01, US-05 | [T-01](#t-01) | |
-| 🟥 [T-03: The file follows the article store](#t-03) | US-05 | [T-02](#t-02) | |
+| 🟢 [T-02: The header file](#t-02) | US-01, US-05 | [T-01](#t-01) | `b131044b` |
+| 🔶 [T-03: The file follows the article store](#t-03) | US-05 | [T-02](#t-02) | |
 | 🟥 [T-04: Commands and metrics](#t-04) | US-04 | [T-03](#t-03) | |
 | 🟥 [T-05: Search in the reader API](#t-05) | US-01, US-02 | [T-03](#t-03) | |
 | 🟥 [T-06: Search in the newsreader](#t-06) | US-01, US-02 | [T-05](#t-05) | |
