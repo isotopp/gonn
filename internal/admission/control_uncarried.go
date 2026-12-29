@@ -20,8 +20,11 @@ var ErrCheckLater = errors.New("the signature cannot be checked now")
 
 const (
 	// checkRetries is for how long a peer is asked to send a message again
-	// whose check fails for a reason that may pass.
-	checkRetries = time.Hour
+	// whose check fails for a reason that is not the message's. A deferral ends
+	// a streaming connection, so a stranger can use such a time to cut off every
+	// peer that has the message. It is long enough to replace the program, and
+	// for more than one peer to come back.
+	checkRetries = 5 * time.Minute
 	// maxCheckFailed bounds the messages remembered for that.
 	maxCheckFailed = 1000
 )
@@ -39,9 +42,10 @@ const (
 // DEBUG.
 //
 // A rejection is final, and would lose a genuine message for good. So the
-// article is deferred if too many others wait for their check, and for
-// checkRetries if the program fails. If gonn knows that it can check nothing,
-// the article is rejected.
+// article is deferred if too many others wait for their check, for checkRetries
+// if the program cannot run, and once if it did not get to its end: that may be
+// the fault of a busy machine, but also of the message. If gonn knows that it
+// can check nothing, the article is rejected.
 func (a *Service) checkUncarried(ctx context.Context, transfer Transfer, parsed article.Parsed, raw []byte, active storage.Snapshot) (*checkedControl, decision) {
 	reject := rejected(errors.New("article has no carried newsgroup"))
 	group, isControl := groups.ControlGroup(controlCommand(parsed))
@@ -68,7 +72,7 @@ func (a *Service) checkUncarried(ctx context.Context, transfer Transfer, parsed 
 		return nil, reject
 	case err != nil:
 		return nil, deferred(fmt.Errorf("%w: %w", ErrCheckLater, err))
-	case verdict.Temporary && a.retryCheck(parsed.MessageID):
+	case verdict.Temporary && a.retryCheck(parsed.MessageID, checkRetries), verdict.Unfinished && a.retryCheck(parsed.MessageID, 0):
 		a.warnUnchecked(parsed.MessageID, verdict.Reason)
 		return nil, deferred(fmt.Errorf("%w: %s", ErrCheckLater, verdict.Reason))
 	case !verdict.Genuine():
@@ -82,14 +86,14 @@ func (a *Service) checkUncarried(ctx context.Context, transfer Transfer, parsed 
 }
 
 // retryCheck reports whether a message whose check failed is to be sent again:
-// for checkRetries after the first failure. Without an end, peers would send
-// the message forever if the program always fails for it.
-func (a *Service) retryCheck(id string) bool {
+// after the first failure, and until the time within has passed since. Without
+// an end, peers would send the message forever if the program always fails.
+func (a *Service) retryCheck(id string, within time.Duration) bool {
 	now := a.now()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if first, seen := a.checkFailed[id]; seen {
-		return now.Sub(first) < checkRetries
+		return now.Sub(first) < within
 	}
 	if len(a.checkFailed) >= maxCheckFailed {
 		maps.DeleteFunc(a.checkFailed, func(_ string, first time.Time) bool { return now.Sub(first) >= checkRetries })

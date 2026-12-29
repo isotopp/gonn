@@ -2,6 +2,7 @@ package controlkeys
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"os"
@@ -550,6 +551,81 @@ func TestCanCover(t *testing.T) {
 	}
 }
 
+// A signature by a key that the site does not have, and what is wrong with an
+// article itself, show without the program. The others need it, also if the key
+// is off, for the list says so only of a good signature.
+func TestLook(t *testing.T) {
+	t.Parallel()
+	site, set := newSite(t)
+	off, _, err := set.SetEnabled(site, deKey, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	subkey, _, err := set.Import(t.TempDir(), madeKey(t, "subkey-expired.gpg"), "example.*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	damaged := bytes.Replace(message(t, "de-newgroup"), []byte("n6Gfi"), []byte("n6Gfj"), 1)
+	for _, test := range []struct {
+		name    string
+		keys    Set
+		article []byte
+		final   bool
+		want    State
+	}{
+		{"known key", set, message(t, "de-newgroup"), false, ""},
+		{"key that is off", off, message(t, "de-newgroup"), false, ""},
+		{"subkey", subkey, message(t, "made/subkey"), false, ""},
+		{"unknown subkey", set, message(t, "made/subkey"), true, UnknownKey},
+		{"unknown key", set, message(t, "big8-newgroup-old-key"), true, UnknownKey},
+		{"no keys", Set{}, message(t, "de-newgroup"), true, UnknownKey},
+		{"damaged", set, damaged, true, BadSignature},
+		{"unsigned", set, []byte("Subject: x\r\n\r\nx\r\n"), true, Unsigned},
+	} {
+		got, final := (Checker{Keys: test.keys}).Look(test.article)
+		if final != test.final || final && got.State() != test.want || got.Genuine() {
+			t.Errorf("%s: %+v, final %v", test.name, got.Result, final)
+		}
+	}
+}
+
+// madeKey is one of the keys that were made for the tests of pgpcontrol.
+func madeKey(t *testing.T, file string) pgpcontrol.Key {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "pgpcontrol", "testdata", "made", file))
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := pgpcontrol.ParseKeyFile(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key
+}
+
+// The list says of a key that it is revoked or expired after the fields that it
+// always has.
+func TestListSaysWhichKeysAreRevoked(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	_, set := newSite(t)
+	plain := set.List()
+	if text := plain.At(now, KeyStates{deKey: {Expires: now.Add(time.Hour)}}).Text(); text != plain.Text() {
+		t.Errorf("with a key that has not ended yet:\n%s", text)
+	}
+	list := plain.At(now, KeyStates{deKey: {Expires: now.Add(-time.Hour)}, big8Key: {Revoked: true, Expires: now.Add(-time.Hour)}})
+	lines, before := strings.Split(list.Text(), "\n"), strings.Split(plain.Text(), "\n")
+	if lines[0] != before[0]+"\texpired" || lines[1] != before[1]+"\trevoked" {
+		t.Errorf("list:\n%s", list.Text())
+	}
+	if data, err := json.Marshal(list.Keys[1]); err != nil || !strings.HasSuffix(string(data), `,"validity":"revoked"}`) {
+		t.Errorf("JSON %s, %v", data, err)
+	}
+	if data, _ := json.Marshal(plain.Keys[1]); strings.Contains(string(data), "validity") {
+		t.Errorf("JSON %s", data)
+	}
+}
+
 func TestReady(t *testing.T) {
 	t.Parallel()
 	site, set := newSite(t)
@@ -610,6 +686,9 @@ func TestRealProgram(t *testing.T) {
 		if got.Fingerprint != test.key || got.Genuine() != test.genuine {
 			t.Errorf("%s: %+v", test.name, got.Result)
 		}
+	}
+	if states, err := checker.KeyStates(t.Context()); err != nil || len(states) < 2 || states[big8Key].Revoked {
+		t.Errorf("states %+v, %v", states, err)
 	}
 	entries, err := os.ReadDir(site)
 	if err != nil {

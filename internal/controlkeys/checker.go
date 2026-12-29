@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 
 	"gonn/internal/checkgroups"
 	"gonn/internal/pgpcontrol"
@@ -56,17 +57,51 @@ func (v Verdict) Genuine() bool {
 // message can be found genuine: checking is off, no key is on, or the program
 // is missing or no GnuPG 1.4.
 func (c Checker) Ready(ctx context.Context) (version string, err error) {
-	if c.Program.Path == "" {
-		return "", errSwitchedOff
-	}
-	on := false
-	for _, key := range c.Keys.keys {
-		on = on || key.Enabled
-	}
-	if !on {
-		return "", errors.New("no key is switched on")
+	if err := c.Usable(); err != nil {
+		return "", err
 	}
 	return c.Program.Version(ctx)
+}
+
+// Usable is the part of Ready that takes no time: checking is on, and so is a
+// key.
+func (c Checker) Usable() error {
+	if c.Program.Path == "" {
+		return errSwitchedOff
+	}
+	for _, key := range c.Keys.keys {
+		if key.Enabled {
+			return nil
+		}
+	}
+	return errors.New("no key is switched on")
+}
+
+// Look checks an article as far as that goes without the program. final is
+// false if the program must say more, and the verdict is then empty. It takes no
+// time. A signature by a key that the site does not have ends here, as most of
+// what strangers make up does.
+func (c Checker) Look(article []byte) (verdict Verdict, final bool) {
+	keyID, result, final := pgpcontrol.Look(article)
+	if !final && !c.Keys.has(keyID) {
+		result, final = pgpcontrol.Result{Outcome: pgpcontrol.UnknownKey, Reason: "no key " + keyID}, true
+	}
+	return Verdict{Result: result}, final
+}
+
+// has reports whether a key or subkey has the long ID.
+func (s Set) has(keyID string) bool {
+	for _, key := range s.keys {
+		if key.ID == keyID || slices.Contains(key.SubkeyIDs, keyID) {
+			return true
+		}
+	}
+	return false
+}
+
+// KeyStates asks the program which keys are revoked and when they end.
+func (c Checker) KeyStates(ctx context.Context) (KeyStates, error) {
+	return c.Program.KeyStates(ctx, filepath.Join(c.Site, KeyringFile))
 }
 
 // Check checks the signature of an article, as pgpcontrol.Program.Check does,
