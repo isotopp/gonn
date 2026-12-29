@@ -81,6 +81,68 @@ Read the commit log for anything else.
 
 ## Notes for particular upgrades
 
+### Unknown groups (2026-12-29)
+
+gonn counts articles for groups that you do not carry, and [proposes these groups to you](07-groups.md#unknown-groups). It can also keep the articles, in the group `junk`.
+
+**What you find on an existing site after the upgrade:**
+
+- **`junk` is off, and no space is taken.** gonn rejects articles for unknown groups as before.
+- **gonn counts from the first start on,** in `metadata.sqlite`. `gonn group unknown list` shows the first proposals after some time, and `gonn stats` their number.
+- **A `newgroup` for a group you do not carry now waits for review,** also if its article names none of your groups. Before, gonn rejected it. So the review list grows faster ([chapter 7](07-groups.md#the-review-list)).
+
+**To switch `junk` on,** run this once. It makes `storage/junk.cycbuff` with 256 MiB (`--size` takes another size) and sets `articles.junk` to `true`. No restart is needed:
+
+```sh
+gonn group junk enable --site /var/lib/gonn
+```
+
+A site with a storage rule to a metabuf `junk`, or with a group of that name, is told so and has to change that first. `gonn group junk disable` switches it off again.
+
+**With `junk` on, peers see a difference:** they get `235` or `239` for an article for unknown groups, where they got `437` or `439`. In `gonn stats` such articles move from `articles rejected` to `articles junk`.
+
+**Going back needs your backup,** since `metadata.sqlite` gets schema version 17 ([Going back](#going-back)). An older gonn also refuses `junk` below `articles` in `site.yaml`, which appears there when gonn saves the file.
+
+**Back up `junk-groups.txt` too,** if you name the files one by one ([chapter 13](13-backup-and-recovery.md#configuration-only-while-running)). It has your decisions against groups.
+
+### Signed control messages (2026-12-29)
+
+gonn now checks the signatures of `newgroup`, `rmgroup` and `checkgroups`, and genuine ones take effect without a review ([chapter 7](07-groups.md#control-messages)). **On an existing site this is off until you install the keys.** Until then all messages wait for review as before.
+
+To switch it on:
+
+1. Decide what you want from the Big 8 and `de.*`. **The first genuine `checkgroups` adds every group of its hierarchy, and removes yours that are not on its list.** If you carry only a part, or have groups of your own there, you need [another pattern](07-groups.md#carry-only-a-part-of-a-hierarchy).
+2. [Install GnuPG 1.4](05-configuration.md#gnupg-for-signed-control-messages). The container image has it.
+3. Install the keys, and change them at once if you decided so in step 1:
+
+   ```sh
+   gonn group control key defaults --site /var/lib/gonn
+   gonn group control key pattern --site /var/lib/gonn D3033C99 'de.comp.*'
+   ```
+
+4. Check that `gonn stats` says `control message check: ready`.
+
+If you leave it off, the log has the warning `signatures of control messages are not checked` at each start. With `gonn config set controls.gpg off` it is only an `INFO` line.
+
+**These things change for every site:**
+
+- **Going back needs your backup.** `metadata.sqlite` gets schema version 17 at the first start, and an older gonn refuses it (see [Going back](#going-back)). Nothing in it is lost on the way up, from version 0.2.0 on.
+- **Cancels and group control messages are filed in [control groups](07-groups.md#the-control-groups)**, no longer in the groups they name. Those already filed stay where they are. Accounts that may see every group (`*`) see the four new groups; add `!control.*` to hide them.
+- **Programs that fetch articles with `NEWNEWS`** need `control.*` to get cancels ([chapter 10](10-readers.md#fetching-new-articles-with-a-program)). Peers need no change.
+- **Scripts that read `gonn group control list`:** the third field is now the state, and the description is the fourth. Lines of applied `checkgroups` can end in `signed <time>`. Messages that waited before the upgrade are `not checked`.
+- **Alerts.** `examples/prometheus/alerts.yml` has a new rule, `GonnControlChecksOff`. Leave it out if you do not want the check.
+
+### The header file for searches (2026-12-29)
+
+At the first start, gonn makes the new [header file](12-maintenance.md#the-header-file-for-searches) from all stored articles, beside its other work. Look at two things before you upgrade:
+
+- **Space:** about 130 MB for each million articles in the buffers. To be careful, gonn asks for 200 MB, and up to 128 MiB more, above [`GONN_MIN_FREE`](06-storage.md#full-and-failing-disks). Without that it does not begin, and goes on taking articles. `gonn search status` then shows `state: paused` and how much it needs. gonn begins by itself when you have freed the space.
+- **Time:** one to two minutes for 5 million articles if the disk is fast, longer if not ([measurements](14-performance.md#the-header-file-for-searches)). gonn takes articles and serves readers meanwhile. `gonn search status` shows how far it is.
+
+If you do not want the file, set `GONN_SEARCH_ENABLED=false` in the unit or the container's environment before you start the new version. Or run `gonn search disable` afterwards.
+
+`examples/prometheus/alerts.yml` has a new rule, `GonnSearchBehind`.
+
 ### One NNTP listener pair (2026-12-20)
 
 Peers and readers now share one listener for implicit TLS and one for STARTTLS: a session starts in transit mode, and `MODE READER` switches it to reader mode ([chapter 5](05-configuration.md)). `site.yaml` becomes version 2, and gonn migrates it on the first start:
@@ -112,7 +174,7 @@ A commented-out `max-sessions` in a `site.yaml` that `gonn init` wrote shows the
 An older binary refuses a database that a newer one has made or upgraded:
 
 ```text
-gonn: open metadata database "/var/lib/gonn/storage/metadata.sqlite": unsupported metadata schema version 15
+gonn: open metadata database "/var/lib/gonn/storage/metadata.sqlite": unsupported metadata schema version 17
 ```
 
 To go back after a schema upgrade:
@@ -124,7 +186,7 @@ To go back after a schema upgrade:
 
 Articles accepted while the new version ran are still in the buffers, but the restored stores do not know them. Readers cannot see them, and peers may offer them again; they are accepted as new. Reader posts made since the backup lose their ownership.
 
-**`site.yaml` goes back too.** An older binary refuses a key it doesn't know, `version` included, so a site whose file was migrated needs the original: after step 1, `mv /var/lib/gonn/site.yaml.v1 /var/lib/gonn/site.yaml`. Changes made since the upgrade, such as with `gonn config set`, are lost with it; make them again in the restored file. Remove the old variables from the environment again, if you replaced them. Without the copy, remove `version` and write the old keys back by hand, with the table of the upgrade's note read from right to left.
+**`site.yaml` goes back too.** An older binary refuses a key it doesn't know, `version` included (and `gpg` below `controls`, `junk` below `articles`, `search`, and `show-version` below `web`, before 2026-12-29), so a site whose file was migrated needs the original: after step 1, `mv /var/lib/gonn/site.yaml.v1 /var/lib/gonn/site.yaml`. Changes made since the upgrade, such as with `gonn config set`, are lost with it; make them again in the restored file. Remove the old variables from the environment again, if you replaced them. Without the copy, remove `version` and write the old keys back by hand, with the table of the upgrade's note read from right to left.
 
 If the upgrade did not change the schema, the old binary starts on the same stores, and step 2 is not needed. Try starting the old binary first; it refuses cleanly if it cannot use one of them.
 

@@ -35,6 +35,10 @@ const (
 	needTLS
 	// needLogin commands answer 483 before TLS and 480 before login.
 	needLogin
+	// needFeed commands are as needLogin, but a legacy peer may run them
+	// before TLS. No command that reads articles or groups, or takes a
+	// password, may have it.
+	needFeed
 )
 
 // commandEntry is one command of a mode. The handler reports whether the
@@ -55,12 +59,12 @@ var sharedCommands = []commandEntry{
 }
 
 var transitCommands = []commandEntry{
-	{"CHECK", "CHECK message-id", needLogin, (*nntpSession).check},
+	{"CHECK", "CHECK message-id", needFeed, (*nntpSession).check},
 	{"HEAD", "HEAD message-id", needLogin, (*nntpSession).transitArticle},
-	{"IHAVE", "IHAVE message-id", needLogin, (*nntpSession).ihaveCommand},
-	{"MODE", "MODE STREAM", needLogin, (*nntpSession).modeStream},
+	{"IHAVE", "IHAVE message-id", needFeed, (*nntpSession).ihaveCommand},
+	{"MODE", "MODE STREAM", needFeed, (*nntpSession).modeStream},
 	{"STAT", "STAT message-id", needLogin, (*nntpSession).transitArticle},
-	{"TAKETHIS", "TAKETHIS message-id", needLogin, (*nntpSession).takeThis},
+	{"TAKETHIS", "TAKETHIS message-id", needFeed, (*nntpSession).takeThis},
 }
 
 var readerCommands = []commandEntry{
@@ -84,6 +88,7 @@ var readerCommands = []commandEntry{
 	{"STAT", "STAT [message-id|number]", needLogin, readerBrowse((*nntpSession).retrieveArticle)},
 	{"XHDR", "XHDR field [message-id|range]", needLogin, readerBrowse((*nntpSession).readerHeaders)},
 	{"XOVER", "XOVER [range]", needLogin, readerBrowse((*nntpSession).readerOverview)},
+	{"XPAT", "XPAT field message-id|range pattern [pattern ...]", needLogin, readerBrowse((*nntpSession).readerSearch)},
 }
 
 // modeReaderCommand is MODE READER, which command runs before the tables
@@ -136,13 +141,18 @@ func (s *nntpSession) command(command, args string) (bool, error) {
 		return s.switchToReader(args)
 	}
 	switch {
+	case found && entries[i].need == needFeed && s.legacy != "":
+		if s.inbound == nil {
+			// As a peer whose feed is paused gets it after its login.
+			return true, s.reply(400, feedUnavailable)
+		}
 	case !s.encrypted && (!found || entries[i].need > needNothing):
 		return refuse(483, "Encryption required")
 	case !found && !s.authenticated() && slices.Contains(loginFirst[s.mode], command):
 		return refuse(480, "Authentication required")
 	case !found:
 		return refuse(500, "Command unavailable")
-	case entries[i].need == needLogin && !s.authenticated():
+	case entries[i].need >= needLogin && !s.authenticated():
 		return refuse(480, "Authentication required")
 	}
 	return entries[i].run(s, command, args)
@@ -156,8 +166,13 @@ func (s *nntpSession) reached() need {
 	case !s.authenticated():
 		return needTLS
 	default:
-		return needLogin
+		return needFeed
 	}
+}
+
+// runs reports whether the session has what a command needs.
+func (s *nntpSession) runs(need need) bool {
+	return need <= s.reached() || need == needFeed && s.feedsByAddress()
 }
 
 // help answers HELP of RFC 3977 §7.2 with the usage of every command the
@@ -177,7 +192,7 @@ func (s *nntpSession) help(_, args string) (bool, error) {
 				return true, err
 			}
 		}
-		if entry.usage == "" || entry.need > reached || entry.need < reached && slices.Contains(stateSteps, entry.name) {
+		if entry.usage == "" || !s.runs(entry.need) || entry.need < reached && slices.Contains(stateSteps, entry.name) {
 			continue
 		}
 		for line := range strings.SplitSeq(entry.usage, "\n") {
@@ -221,6 +236,9 @@ func (s *nntpSession) startTLS(_, args string) (bool, error) {
 	if s.reader.Buffered() != 0 {
 		return true, s.reply(580, "Cannot initiate TLS")
 	}
+	if refusal := s.leaveLegacy(); refusal != "" {
+		return true, s.reply(400, refusal)
+	}
 	if err := s.reply(382, "Continue with TLS negotiation"); err != nil {
 		return true, err
 	}
@@ -248,7 +266,7 @@ func (s *nntpSession) modeStream(_, args string) (bool, error) {
 
 func (s *nntpSession) ihaveCommand(_, args string) (bool, error) {
 	if !s.service.flow.BeginInbound(s.inbound, true) {
-		return true, s.reply(400, "Inbound feed temporarily unavailable")
+		return true, s.reply(400, feedUnavailable)
 	}
 	defer s.service.flow.FinishInbound(s.inbound)
 	return false, s.ihave(args)

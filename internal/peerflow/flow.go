@@ -14,8 +14,8 @@
 // which guarded peer flow before the package split.
 //
 // Lock order: the daemon's mutex (when a caller holds it), then the Flow's
-// lock. A link's close function and its context's cancel run under the
-// Flow's lock and must not take either. Nothing in this package takes the
+// lock. A link's close function, the covered function of a legacy link and a
+// context's cancel run under the Flow's lock and must not take either. Nothing in this package takes the
 // daemon's mutex.
 package peerflow
 
@@ -23,6 +23,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 
 	"gonn/internal/peers"
@@ -37,16 +38,43 @@ type Flow struct {
 	purging  map[string]bool
 }
 
-// InboundLink is one authenticated inbound session of a peer.
+// Kind is how the peer of a link is known. A link ends when its peer changes
+// from one kind to the other, as a reload can do in one step.
+type Kind int
+
+const (
+	Login  Kind = iota // By a login, over TLS.
+	Legacy             // By its address, without TLS.
+)
+
+func hasInbound(peer peers.Peer, kind Kind) bool {
+	if kind == Legacy {
+		return peer.HasLegacyInbound()
+	}
+	return peer.Inbound != nil
+}
+
+func hasOutbound(peer peers.Peer, kind Kind) bool {
+	if kind == Legacy {
+		return peer.HasLegacyOutbound()
+	}
+	return peer.Outbound != nil
+}
+
+// InboundLink is one inbound session of a peer, which has logged in or was
+// known by its address.
 type InboundLink struct {
 	peer     string
+	kind     Kind
 	close    func()
-	inFlight int // Article transfers in progress, which can be pipelined.
+	covered  func() bool // Of a Legacy link; see AttachLegacyInbound.
+	inFlight int         // Article transfers in progress, which can be pipelined.
 	retiring bool
 }
 
 // OutboundLink is the delivery worker of one peer.
 type OutboundLink struct {
+	kind     Kind
 	ctx      context.Context
 	cancel   context.CancelFunc
 	done     chan struct{} // Closed by DetachOutbound.
@@ -59,17 +87,32 @@ func New(registry peers.Registry) *Flow {
 	return &Flow{peers: registry}
 }
 
-// AttachInbound registers an inbound session of the named peer, which close
-// interrupts. It returns nil when the peer has no inbound agreement or its
-// inbound traffic is paused.
+// AttachInbound registers an inbound session of the named peer, which has
+// logged in and which close interrupts. It returns nil when the peer has no
+// login for an inbound feed, or its inbound traffic is paused.
 func (f *Flow) AttachInbound(name string, close func()) *InboundLink {
+	return f.attachInbound(&InboundLink{peer: name, kind: Login, close: close})
+}
+
+// AttachLegacyInbound registers an inbound session of the named peer that is
+// known by its address. covered reports whether the address is the peer's now.
+// It runs under the Flow's lock and must neither wait nor take a lock. By the
+// time a registry is published here, it must answer by that registry.
+//
+// The result is nil also when the address is not the peer's any more. Later
+// covered is asked again only when the peer's sources change: a change in the
+// DNS alone ends no session.
+func (f *Flow) AttachLegacyInbound(name string, covered func() bool, close func()) *InboundLink {
+	return f.attachInbound(&InboundLink{peer: name, kind: Legacy, covered: covered, close: close})
+}
+
+func (f *Flow) attachInbound(link *InboundLink) *InboundLink {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	peer, found := f.peers.Lookup(name)
-	if !found || peer.Inbound == nil || peer.InboundPaused {
+	peer, found := f.peers.Lookup(link.peer)
+	if !found || !hasInbound(peer, link.kind) || peer.InboundPaused || link.kind == Legacy && !link.covered() {
 		return nil
 	}
-	link := &InboundLink{peer: name, close: close}
 	if f.inbound == nil {
 		f.inbound = make(map[*InboundLink]struct{})
 	}
@@ -112,18 +155,19 @@ func (f *Flow) FinishInbound(link *InboundLink) {
 
 // AttachOutbound registers the delivery worker of the named peer, with a
 // context derived from ctx that ends when the link retires or detaches. It
-// returns nil when the peer has no outbound agreement, its outbound traffic
-// is paused, a purge is in progress, or the peer already has a worker.
-func (f *Flow) AttachOutbound(ctx context.Context, name string) *OutboundLink {
+// returns nil when the peer has no outbound agreement of that kind, its
+// outbound traffic is paused, a purge is in progress, or the peer already has
+// a worker.
+func (f *Flow) AttachOutbound(ctx context.Context, name string, kind Kind) *OutboundLink {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	peer, found := f.peers.Lookup(name)
-	if !found || peer.Outbound == nil || peer.OutboundPaused ||
+	if !found || !hasOutbound(peer, kind) || peer.OutboundPaused ||
 		f.purging[name] || f.outbound[name] != nil {
 		return nil
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	link := &OutboundLink{ctx: ctx, cancel: cancel, done: make(chan struct{}), inFlight: make(map[int64]bool)}
+	link := &OutboundLink{kind: kind, ctx: ctx, cancel: cancel, done: make(chan struct{}), inFlight: make(map[int64]bool)}
 	if f.outbound == nil {
 		f.outbound = make(map[string]*OutboundLink)
 	}
@@ -189,15 +233,19 @@ func (f *Flow) inFlight(name string) []int64 {
 }
 
 // Publish replaces the registry and retires the links of peers that are
-// gone, lost the direction, or are paused in it. Retiring sessions stay
-// fenced, even if an operator resumes the peer before their transfer ends.
+// gone, lost the direction, are paused in it, or changed their kind, and the
+// sessions of legacy peers whose new sources do not cover their address.
+// Retiring sessions stay fenced, even if an operator resumes the peer before
+// their transfer ends.
 func (f *Flow) Publish(next peers.Registry) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	previous := f.peers
 	f.peers = next
 	for link := range f.inbound {
 		peer, found := next.Lookup(link.peer)
-		if !found || peer.Inbound == nil || peer.InboundPaused {
+		if !found || !hasInbound(peer, link.kind) || peer.InboundPaused ||
+			link.kind == Legacy && movedSources(previous, peer) && !link.covered() {
 			link.retiring = true
 			if link.inFlight == 0 {
 				link.close()
@@ -206,10 +254,17 @@ func (f *Flow) Publish(next peers.Registry) {
 	}
 	for name, link := range f.outbound {
 		peer, found := next.Lookup(name)
-		if !found || peer.Outbound == nil || peer.OutboundPaused {
+		if !found || !hasOutbound(peer, link.kind) || peer.OutboundPaused {
 			link.retire()
 		}
 	}
+}
+
+// movedSources reports whether the peer connects from other sources than in
+// the previous registry.
+func movedSources(previous peers.Registry, peer peers.Peer) bool {
+	before, found := previous.Lookup(peer.Name)
+	return !found || before.Legacy == nil || !slices.Equal(before.Legacy.From, peer.Legacy.From)
 }
 
 // Remove ends the named peer's links at once, transfers in progress
@@ -259,13 +314,13 @@ func (f *Flow) Pause(args []string, pause bool) (peers.Peer, error) {
 	switch direction {
 	case "all":
 		peer.InboundPaused, peer.OutboundPaused = pause, pause
-		agreed = peer.Inbound != nil || peer.Outbound != nil
+		agreed = peer.HasInbound() || peer.HasOutbound()
 	case "inbound":
 		peer.InboundPaused = pause
-		agreed = peer.Inbound != nil
+		agreed = peer.HasInbound()
 	case "outbound":
 		peer.OutboundPaused = pause
-		agreed = peer.Outbound != nil
+		agreed = peer.HasOutbound()
 	default:
 		return peers.Peer{}, fmt.Errorf("unknown peer direction %q", direction)
 	}

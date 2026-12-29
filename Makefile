@@ -24,9 +24,13 @@ ARTICLES  ?= 20000
 CONNS     ?= 4
 # Optional: RANDOM_IDS=1 for random Message-IDs, GROUPS=n for n groups with
 # uneven traffic, PREFILL=dir for a copy of a site made by `make prefill`.
+# UNKNOWN=1 makes them groups that the site does not carry (load only).
+# JUNK=1 switches the group junk on, as UNKNOWN=1 does.
 LOADENV    = GONN_LOAD_ARTICLES=$(ARTICLES) GONN_LOAD_CONNS=$(CONNS) \
 	$(if $(RANDOM_IDS),GONN_LOAD_RANDOM_IDS=$(RANDOM_IDS)) \
 	$(if $(GROUPS),GONN_LOAD_GROUPS=$(GROUPS)) \
+	$(if $(UNKNOWN),GONN_LOAD_UNKNOWN=$(UNKNOWN)) \
+	$(if $(JUNK),GONN_LOAD_JUNK=$(JUNK)) \
 	$(if $(PREFILL),GONN_LOAD_PREFILL="$(abspath $(PREFILL))")
 # READERS=n for n people who read the web newsreader meanwhile, GREEDY=n for n
 # users who ask for AT_ONCE large menus at once without a pause.
@@ -67,7 +71,7 @@ image: ## Build the container image with Podman (IMAGE; PLATFORM=linux/amd64 or 
 		$(if $(IMAGE_COMMIT),--build-arg COMMIT="$(IMAGE_COMMIT)") \
 		--tag $(IMAGE) .
 
-image-test: ## Run a site from the container image in Podman (IMAGE; TMPDIR needs a little over 1 GiB)
+image-test: ## Run a site from the container image in Podman (IMAGE; TMPDIR needs a little over 1.25 GiB)
 	GONN_TEST_IMAGE=$(IMAGE) $(GO) test $(GOFLAGS) -count=1 -run 'TestImage$$' -v $(TESTS)
 
 web: ## Rebuild the embedded web apps in web/dist
@@ -117,10 +121,10 @@ test-race: ## Run all tests with the race detector, daemons race-built too (abou
 	CGO_ENABLED=$(RACE_CGO) GONN_TEST_DAEMON_RACE=1 $(GO) test $(GOFLAGS) -race -parallel $(PARALLEL) -timeout 60m ./...
 	CGO_ENABLED=$(RACE_CGO) $(GO) test $(GOFLAGS) -race $(FAULTS) ./internal/faults
 
-load: ## Measure transit ingest in articles/s (ARTICLES, CONNS, RANDOM_IDS, GROUPS, PREFILL, READERS, GREEDY, AT_ONCE)
+load: ## Measure transit ingest in articles/s (ARTICLES, CONNS, RANDOM_IDS, GROUPS, UNKNOWN, JUNK, PREFILL, READERS, GREEDY, AT_ONCE)
 	$(LOADENV) $(LOADWEB) $(GO) test $(GOFLAGS) -count=1 -run 'TestTransitLoad$$' -v $(TESTS)
 
-relay-load: ## Measure relaying between two daemons in articles/s (ARTICLES, CONNS, RANDOM_IDS, GROUPS, PREFILL, READERS, GREEDY, AT_ONCE)
+relay-load: ## Measure relaying between two daemons in articles/s (ARTICLES, CONNS, RANDOM_IDS, GROUPS, JUNK, PREFILL, READERS, GREEDY, AT_ONCE)
 	$(LOADENV) $(LOADWEB) $(GO) test $(GOFLAGS) -count=1 -run 'TestRelayLoad$$' -v $(TESTS)
 
 reader-load: ARTICLES = 400000

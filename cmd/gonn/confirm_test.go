@@ -3,9 +3,11 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -15,6 +17,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"gonn/internal/control"
+	"gonn/internal/pgpcontrol"
 )
 
 // askingPaths are the commands that ask before they delete or discard
@@ -22,12 +25,19 @@ import (
 // shows up in review.
 var askingPaths = []string{
 	"gonn group apply",
+	"gonn group control key import",
+	"gonn group control key remove",
+	"gonn group junk enable",
 	"gonn group remove",
+	"gonn group unknown create",
 	"gonn peer inbound remove",
+	"gonn peer legacy inbound remove",
+	"gonn peer legacy outbound remove",
 	"gonn peer outbound remove",
 	"gonn peer purge",
 	"gonn peer remove",
 	"gonn reader remove",
+	"gonn search disable",
 	"gonn storage buffer drain",
 	"gonn storage buffer remove",
 }
@@ -52,6 +62,8 @@ func TestCommandsThatAsk(t *testing.T) {
 	}
 }
 
+const big8KeyFile = "../../internal/controlkeys/keys/big8.asc"
+
 // fakeTerminal answers a prompt with answer and records what it was asked
 // and whether the controlling terminal was asked for.
 type fakeTerminal struct {
@@ -73,8 +85,8 @@ func (f *fakeTerminal) open(_ *cobra.Command, controlling bool) (io.ReadWriter, 
 // terminal either.
 func noTerminal(*cobra.Command, bool) (io.ReadWriter, func(), bool) { return nil, nil, false }
 
-// recordingControl answers peer.status and storage.buffer.list with data
-// only, as the daemon does, and anything else with ok, and records each
+// recordingControl answers peer.status, search.status and storage.buffer.list with
+// data only, as the daemon does, and anything else with ok, and records each
 // action with its arguments.
 func recordingControl(t *testing.T, site string) func() []string {
 	t.Helper()
@@ -106,6 +118,23 @@ func recordingControl(t *testing.T, site string) func() []string {
 					resp.Data = json.RawMessage(`{"name":"down","inbound":null,` +
 						`"outbound":{"address":"127.0.0.1:1","username":"d","paused":false,"connections":4},` +
 						`"outbound_queue_waiting":12,"outbound_in_flight":1}`)
+				case "controlkey.list":
+					resp.Output = ""
+					resp.Data = json.RawMessage(`{"keys":[{"fingerprint":"5BB05288BF55194F667DC2AE16262825","key_id":"7536EAB5D3033C99",` +
+						`"type":"RSA 1024","created":"1996-05-18T00:00:00Z","user_ids":["de.admin"],"pattern":"de.*","enabled":true}]}`)
+				case "group.junk.plan":
+					resp.Output = ""
+					bytes := "268435456"
+					switch strings.Join(req.Args, " ") {
+					case "1GiB":
+						bytes = "1073741824"
+					case "64KiB": // Its buffer is there.
+						bytes = "0"
+					}
+					resp.Data = json.RawMessage(`{"buffer_bytes":` + bytes + `}`)
+				case "search.status":
+					resp.Output = ""
+					resp.Data = json.RawMessage(`{"enabled":true,"state":"following","rows":5000}`)
 				case "storage.buffer.list":
 					// As the daemon answers since T-15: data only, no text.
 					resp.Output = ""
@@ -133,6 +162,15 @@ func recordingControl(t *testing.T, site string) func() []string {
 // asking.
 func TestConfirmation(t *testing.T) {
 	const applyBatch = "add local.new\nremove local.old # gone\nmoderate local.mod true\n  remove   local.older\n"
+	big8, err := os.ReadFile(big8KeyFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := pgpcontrol.ParseKeyFile(big8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	importBig8 := "controlkey.import " + base64.StdEncoding.EncodeToString(key.Data) + " comp.*"
 	for _, tc := range []struct {
 		name     string
 		args     []string
@@ -158,6 +196,10 @@ func TestConfirmation(t *testing.T) {
 			"Remove the outbound agreement of peer down", false, 1, nil},
 		{"peer inbound remove, yes", []string{"peer", "inbound", "remove", "down"}, "", "Y\n",
 			"Remove the inbound agreement of peer down", false, 0, []string{"peer.inbound.remove down"}},
+		{"peer legacy inbound remove, no", []string{"peer", "legacy", "inbound", "remove", "inn"}, "", "no\n",
+			"Remove the legacy inbound feed of peer inn", false, 1, nil},
+		{"peer legacy outbound remove, yes", []string{"peer", "legacy", "outbound", "remove", "inn"}, "", "y\n",
+			"Remove the legacy outbound feed of peer inn", false, 0, []string{"peer.legacy.outbound.remove inn"}},
 		{"buffer drain, yes", []string{"storage", "buffer", "drain", "main1"}, "", "y\n",
 			"Expire the 48211 articles in active buffer main1", false, 0,
 			[]string{"storage.buffer.list", "storage.buffer.drain main1"}},
@@ -183,6 +225,32 @@ func TestConfirmation(t *testing.T) {
 			"remove 2 groups: local.old, local.older", true, 1, nil},
 		{"group apply without removals", []string{"group", "apply"}, "add local.new\n", "n\n",
 			"", false, 0, []string{"group.apply add local.new\n"}},
+		{"junk enable, yes", []string{"group", "junk", "enable"}, "", "y\n",
+			"Make a buffer of 256 MiB on the disk", false, 0,
+			[]string{"group.junk.plan", "group.junk.enable"}},
+		{"junk enable, no", []string{"group", "junk", "enable", "--size", "1GiB"}, "", "n\n",
+			"Make a buffer of 1 GiB on the disk", false, 1, []string{"group.junk.plan 1GiB"}},
+		{"junk enable with a buffer there", []string{"group", "junk", "enable", "--size", "64KiB"}, "", "n\n",
+			"", false, 0, []string{"group.junk.plan 64KiB", "group.junk.enable 64KiB"}},
+		{"junk enable --yes", []string{"group", "junk", "enable", "--yes"}, "", "n\n",
+			"", false, 0, []string{"group.junk.enable"}},
+		{"junk enable, no terminal", []string{"group", "junk", "enable"}, "", "-",
+			"", false, 0, []string{"group.junk.enable"}},
+		{"junk disable", []string{"group", "junk", "disable"}, "", "n\n",
+			"", false, 0, []string{"group.junk.disable"}},
+		{"search disable, yes", []string{"search", "disable"}, "", "y\n",
+			"Switch search off and delete the header file with its 5000 rows", false, 0,
+			[]string{"search.status", "config.set search.enabled false"}},
+		{"an answer without its end is none", []string{"search", "disable"}, "", "y",
+			"Switch search off", false, 1, []string{"search.status"}},
+		{"search disable, no", []string{"search", "disable"}, "", "n\n",
+			"Switch search off", false, 1, []string{"search.status"}},
+		{"search disable --yes", []string{"search", "disable", "--yes"}, "", "n\n",
+			"", false, 0, []string{"config.set search.enabled false"}},
+		{"search enable", []string{"search", "enable"}, "", "n\n",
+			"", false, 0, []string{"config.set search.enabled true"}},
+		{"search rebuild", []string{"search", "rebuild"}, "", "n\n",
+			"", false, 0, []string{"search.rebuild"}},
 		{"--yes on a terminal", []string{"peer", "remove", "down", "--yes"}, "", "n\n",
 			"", false, 0, []string{"peer.remove down"}},
 		{"group apply --yes", []string{"group", "apply", "--yes"}, applyBatch, "n\n",
@@ -191,6 +259,20 @@ func TestConfirmation(t *testing.T) {
 			"", false, 0, []string{"peer.remove down"}},
 		{"group apply, no terminal", []string{"group", "apply"}, applyBatch, "-",
 			"", false, 0, []string{"group.apply " + applyBatch}},
+		{"key remove, yes", []string{"group", "control", "key", "remove", "16262825"}, "", "y\n",
+			"Remove key 5BB05288BF55194F667DC2AE16262825 (de.admin) for de.*, on", false, 0,
+			[]string{"controlkey.list", "controlkey.remove 16262825"}},
+		{"key remove, no", []string{"group", "control", "key", "remove", "16262825"}, "", "n\n",
+			"Remove key 5BB05288BF55194F667DC2AE16262825", false, 1, []string{"controlkey.list"}},
+		{"key import, no", []string{"group", "control", "key", "import", big8KeyFile, "--pattern", "comp.*"}, "", "n\n",
+			"Fingerprint: 8E181BEF0BE638962C1A5C98FAFE7B550C18C8B7\nType:        RSA 4096, created 2021-03-14\n" +
+				"User IDs:    news.announce.newgroups\nLet this key sign control messages for comp.*", false, 1, []string{"controlkey.list"}},
+		{"key import from standard input, yes", []string{"group", "control", "key", "import", "-", "--pattern", "comp.*"}, string(big8), "y\n",
+			"Let this key sign control messages for comp.*", true, 0, []string{"controlkey.list", importBig8}},
+		{"key import --yes", []string{"group", "control", "key", "import", big8KeyFile, "--pattern", "comp.*", "--yes"}, "", "n\n",
+			"", false, 0, []string{importBig8}},
+		{"key import, no terminal", []string{"group", "control", "key", "import", "-", "--pattern", "comp.*"}, string(big8), "-",
+			"", false, 0, []string{importBig8}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			site := shortControlTestDir(t)
@@ -211,7 +293,8 @@ func TestConfirmation(t *testing.T) {
 			if tc.want == 1 && !strings.HasSuffix(stderr.String(), "gonn: not confirmed; nothing changed\n") {
 				t.Errorf("stderr = %q", stderr.String())
 			}
-			asked := terminal.asked.String()
+			// The end of the input ends the line of the question.
+			asked := strings.TrimSuffix(terminal.asked.String(), "\n")
 			switch {
 			case tc.prompt == "" && asked != "":
 				t.Errorf("asked %q, want no question", asked)
@@ -224,5 +307,34 @@ func TestConfirmation(t *testing.T) {
 				t.Errorf("sent %q, want %q", a, tc.actions)
 			}
 		})
+	}
+}
+
+// What is wrong with a key is said before anything is asked.
+func TestKeyImportIsRefusedBeforeTheQuestion(t *testing.T) {
+	const deKeyFile = "../../internal/controlkeys/keys/de.asc"
+	for _, tc := range []struct {
+		args []string
+		code int
+		want string
+		sent []string
+	}{
+		{[]string{big8KeyFile}, 2, "--pattern is required", nil},
+		{[]string{big8KeyFile, "--pattern", ""}, 1, "selects no group", nil},
+		{[]string{big8KeyFile, "--pattern", "*"}, 1, "all groups", nil},
+		{[]string{"confirm_test.go", "--pattern", "de.*"}, 1, "confirm_test.go: ", nil},
+		{[]string{"-", "--pattern", "de.*"}, 1, "standard input: ", nil},
+		{[]string{deKeyFile, "--pattern", "de.comp.*"}, 1, "there already: 5BB05288BF55194F667DC2AE16262825 (de.admin) for de.*, on", []string{"controlkey.list"}},
+	} {
+		site := shortControlTestDir(t)
+		actions := recordingControl(t, site)
+		terminal := &fakeTerminal{answer: "y\n"}
+		root := command()
+		root.SetIn(strings.NewReader(""))
+		var stderr bytes.Buffer
+		code := run(withTerminal(context.Background(), terminal.open), root, append([]string{"--site", site, "group", "control", "key", "import"}, tc.args...), &stderr)
+		if code != tc.code || !strings.Contains(stderr.String(), tc.want) || terminal.asked.Len() != 0 || !slices.Equal(actions(), tc.sent) {
+			t.Errorf("import %q: exit %d, %q, asked %q, sent %q", tc.args, code, stderr.String(), terminal.asked.String(), actions())
+		}
 	}
 }

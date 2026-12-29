@@ -76,7 +76,7 @@ You can **cancel** an article, which asks all servers to delete it, or **superse
 | The browser | **Take it back**, while you read your article: [Writing](browser/08-writing.md#take-it-back) | Not possible |
 | Any program | A post with the header `Control: cancel <message-id of the old article>` | A new post with the header `Supersedes: <message-id of the old article>` |
 
-On this site, the old article disappears at once. The cancel itself is an article too, with the subject `cmsg cancel` and the Message-ID; some programs show it in the group. The request goes on to other servers. Most of them check that it comes from the author, by the `Cancel-Lock` of the article, and delete it too. Some ignore cancels, and archives keep what they have. **So a cancel limits how far an article spreads, but cannot promise that it is gone.** Whoever has read it has read it.
+On this site, the old article disappears at once. The cancel itself is an article too, with the subject `cmsg cancel` and the Message-ID. It is not in the group but in `control.cancel`, if you may see that. The request goes on to other servers. Most of them check that it comes from the author, by the `Cancel-Lock` of the article, and delete it too. Some ignore cancels, and archives keep what they have. **So a cancel limits how far an article spreads, but cannot promise that it is gone.** Whoever has read it has read it.
 
 In a moderated group, a cancel or replacement from a program goes to the moderator by mail, like a post. The old article stays until the moderator acts. The browser [cannot](browser/08-writing.md#take-it-back) take back an article in a moderated group.
 
@@ -136,6 +136,7 @@ The operator runs the site, so he can see more of you than other readers can. Wh
 | Failed logins, with the username and the internet address, in the log | Yes | Yes |
 | Successful logins | No | When you logged in on each device, and when it was last used, without its address or kind |
 | Which groups you read, and which articles you read | No: your program keeps that on your computer | **Yes.** The site keeps your groups, and which articles you read, selected or kept for later. |
+| What you search for | No: the site does not write it down | Only if the site's web server writes it down. The operator says so. |
 | Your rules, the name and address you post with, your settings | No | Yes |
 | The address of somebody who only reads, and which address asked for which article | No | Only if the site's web server writes it down. The operator says so. |
 | Your password | No: the site keeps only a check of it | The same |

@@ -2,6 +2,7 @@ package outbound_test
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -125,9 +126,36 @@ type downstream struct {
 	sessions atomic.Int32
 	ended    atomic.Int32
 	handlers sync.WaitGroup
+	// legacy is a peer without TLS and login. It records what it receives.
+	legacy bool
+	// silent is a legacy peer whose scripts send the greeting themselves.
+	silent   bool
+	mu       sync.Mutex
+	received bytes.Buffer
 }
 
-func newDownstream(t testing.TB, siteDir string) *downstream {
+// recorder is a connection of a legacy peer.
+type recorder struct {
+	net.Conn
+	peer *downstream
+}
+
+func (r recorder) Read(p []byte) (int, error) {
+	n, err := r.Conn.Read(p)
+	r.peer.mu.Lock()
+	defer r.peer.mu.Unlock()
+	r.peer.received.Write(p[:n])
+	return n, err
+}
+
+// transcript returns every byte the client sent, over all sessions.
+func (d *downstream) transcript() string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.received.String()
+}
+
+func newDownstream(t testing.TB, siteDir string, legacy bool) *downstream {
 	t.Helper()
 	files := site.TLSSettings{Certificate: "cert.pem", Key: "key.pem"}
 	if err := site.GenerateCertificate(siteDir, files); err != nil {
@@ -141,7 +169,7 @@ func newDownstream(t testing.TB, siteDir string) *downstream {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := &downstream{t: t, listener: listener, scripts: make(chan script, 256), results: make(chan error, 256)}
+	d := &downstream{t: t, listener: listener, scripts: make(chan script, 256), results: make(chan error, 256), legacy: legacy}
 	config := &tls.Config{Certificates: []tls.Certificate{certificate}, MinVersion: tls.VersionTLS12}
 	d.handlers.Go(func() {
 		for {
@@ -149,7 +177,13 @@ func newDownstream(t testing.TB, siteDir string) *downstream {
 			if err != nil {
 				return
 			}
-			d.handlers.Go(func() { d.serve(tls.Server(conn, config)) })
+			d.handlers.Go(func() {
+				if legacy {
+					d.serve(recorder{conn, d})
+				} else {
+					d.serve(tls.Server(conn, config))
+				}
+			})
 		}
 	})
 	return d
@@ -174,18 +208,12 @@ func (d *downstream) serve(conn net.Conn) {
 	}
 	_ = conn.SetDeadline(time.Now().Add(fakeWait))
 	w := &wire{conn: conn, reader: bufio.NewReader(conn)}
-	err := w.send("200 Fake downstream")
-	if err == nil {
-		err = w.expect("AUTHINFO USER " + fakeUser)
+	var err error
+	if !d.silent {
+		err = w.send("200 Fake downstream")
 	}
-	if err == nil {
-		err = w.send("381 Password required")
-	}
-	if err == nil {
-		err = w.expect("AUTHINFO PASS " + fakePassword)
-	}
-	if err == nil {
-		err = w.send("281 Authenticated")
+	if err == nil && !d.legacy {
+		err = d.login(w)
 	}
 	if err == nil {
 		err = next(w)
@@ -200,6 +228,19 @@ func (d *downstream) serve(conn net.Conn) {
 	if line, err := w.reader.ReadString('\n'); err == nil {
 		d.t.Errorf("unexpected command after the script: %q", line)
 	}
+}
+
+func (d *downstream) login(w *wire) error {
+	if err := w.expect("AUTHINFO USER " + fakeUser); err != nil {
+		return err
+	}
+	if err := w.send("381 Password required"); err != nil {
+		return err
+	}
+	if err := w.expect("AUTHINFO PASS " + fakePassword); err != nil {
+		return err
+	}
+	return w.send("281 Authenticated")
 }
 
 // wait waits for the next session's script to end, and fails the test if
@@ -255,13 +296,14 @@ type harnessOptions struct {
 	queue       peerqueue.Options
 	// unreadable adds a second buffer, whose bodies cannot be read.
 	unreadable bool
+	legacy     bool // The peer has a legacy agreement.
 }
 
 func newHarness(t testing.TB, o harnessOptions) *harness {
 	t.Helper()
 	dir := t.TempDir()
 	h := &harness{t: t, site: dir, queued: time.Now().Add(-time.Minute), ticks: make(chan time.Time)}
-	h.peer = newDownstream(t, dir)
+	h.peer = newDownstream(t, dir, o.legacy)
 
 	buffer := newBuffer(t, filepath.Join(dir, "test.cycbuff"))
 	h.buffer = buffer
@@ -276,6 +318,9 @@ func newHarness(t testing.TB, o harnessOptions) *harness {
 		Address: h.peer.listener.Addr().String(), Username: fakeUser, Password: fakePassword, TLSCA: "cert.pem",
 		Connections: o.connections,
 	}}
+	if o.legacy {
+		h.entry = legacyEntry(t, h.entry)
+	}
 	registry, err := peers.NewRegistry([]peers.Peer{h.entry})
 	if err != nil {
 		t.Fatal(err)
@@ -319,8 +364,10 @@ func (h *harness) publish(change func(*peers.Peer)) {
 	h.t.Helper()
 	var entries []peers.Peer
 	if change != nil {
-		agreement := *h.entry.Outbound
-		h.entry.Outbound = &agreement
+		if h.entry.Outbound != nil {
+			agreement := *h.entry.Outbound
+			h.entry.Outbound = &agreement
+		}
 		change(&h.entry)
 		entries = []peers.Peer{h.entry}
 	}

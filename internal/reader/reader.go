@@ -57,7 +57,9 @@ import (
 	"gonn/internal/admission"
 	"gonn/internal/articles"
 	"gonn/internal/gate"
+	"gonn/internal/headerfile"
 	"gonn/internal/postlimit"
+	"gonn/internal/searchlimit"
 	"gonn/internal/storage"
 	"gonn/internal/submission"
 )
@@ -72,6 +74,15 @@ type ArticleStore interface {
 	IndexedArticle(ctx context.Context, messageID string) (articles.IndexedArticle, error)
 }
 
+// HeaderFile is the header file of the site, with which a View searches. The
+// daemon's is a headerfollow.Follower.
+type HeaderFile interface {
+	// Complete reports whether there is a file with all articles but the latest.
+	Complete() bool
+	Search(ctx context.Context, query headerfile.Query) ([]headerfile.Hit, error)
+	Thread(ctx context.Context, messageIDs []string, limit int) ([]headerfile.Hit, error)
+}
+
 // Service is the reader core. The daemon has one, which its interfaces for
 // readers share, so the post limits hold over all of them. Use New to
 // create one. It is safe for concurrent use.
@@ -80,6 +91,8 @@ type Service struct {
 	articles  ArticleStore
 	storage   *storage.Manager
 	syncNow   func(context.Context) error
+	headers   HeaderFile // or nil
+	searches  *searchlimit.Limit
 
 	// A post is inside posts while it is checked and filed, but not while it
 	// is mailed to a moderator. HoldPosts shuts it.
@@ -107,6 +120,9 @@ type Options struct {
 	// peer queues.
 	SyncNow func(context.Context) error
 
+	// Headers is the header file. Without one, no View can search.
+	Headers HeaderFile
+
 	// PostCounter counts the posts of each account for its limits. Nil
 	// selects a counter of the service's own.
 	PostCounter *postlimit.Counter
@@ -131,8 +147,15 @@ func New(options Options, settings Settings) *Service {
 		articles:  options.Articles,
 		storage:   options.Storage,
 		syncNow:   options.SyncNow,
+		headers:   options.Headers,
+		searches:  searchlimit.New(),
 		settings:  settings,
 		counter:   counter,
 		submitter: submitter,
 	}
 }
+
+// Searches is the limit of the searches at a time. It holds over all interfaces
+// for readers, each of which has places of its own. They begin each search with
+// it, and it takes no other lock.
+func (s *Service) Searches() *searchlimit.Limit { return s.searches }

@@ -23,7 +23,7 @@ import (
 // controlTestBase is where test sites go: $TMPDIR when the control socket
 // path under it stays short enough for a Unix socket (about 104 bytes),
 // otherwise /tmp. On Linux, /tmp is often tmpfs, where each site's
-// preallocated 1 GiB buffer takes memory; set TMPDIR to a directory on
+// preallocated 1.25 GiB of buffers take memory; set TMPDIR to a directory on
 // disk there.
 func controlTestBase() string {
 	const socketPath = "/gonn-control-0123456789/run/control.sock"

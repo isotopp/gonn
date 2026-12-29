@@ -26,6 +26,10 @@ const (
 type referenceCounts struct {
 	mu     sync.Mutex
 	counts map[[16]byte]int64
+	// total is the sum of the last pass that counted every buffer, and last the
+	// newest history ID before it. Without such a pass complete is false.
+	total, last int64
+	complete    bool
 }
 
 func (c *referenceCounts) get(id [16]byte) (int64, bool) {
@@ -63,10 +67,21 @@ func (m *Manager) WatchReferences(ctx context.Context, interval time.Duration) f
 	}
 }
 
+// CountedArticles returns how many articles the buffers had when WatchReferences
+// last counted them all, and the newest history ID of that time. So there are now
+// at most as many as that and the IDs given out since. It is false before the
+// first count.
+func (m *Manager) CountedArticles() (count, last int64, counted bool) {
+	m.counts.mu.Lock()
+	defer m.counts.mu.Unlock()
+	return m.counts.total, m.counts.last, m.counts.complete
+}
+
 func (m *Manager) countReferences(ctx context.Context) error {
+	last, failed := m.history.LastID(ctx)
 	active := m.Active()
 	counts := make(map[[16]byte]int64, len(active.Buffers))
-	var failed error
+	var total int64
 	for _, buffer := range active.Buffers {
 		count, err := m.history.CountBufferReferences(ctx, buffer.ID())
 		if err != nil {
@@ -74,6 +89,7 @@ func (m *Manager) countReferences(ctx context.Context) error {
 			continue
 		}
 		counts[buffer.ID()] = count
+		total += count
 	}
 	cache := &m.counts
 	cache.mu.Lock()
@@ -85,6 +101,8 @@ func (m *Manager) countReferences(ctx context.Context) error {
 				counts[id] = count
 			}
 		}
+	} else {
+		cache.total, cache.last, cache.complete = total, last, true
 	}
 	cache.counts = counts
 	return failed

@@ -1,18 +1,18 @@
 # 7. Newsgroups and control messages
 
-A gonn site carries only the newsgroups in its **catalogue**. This chapter explains how the catalogue controls what the site accepts and shows, how to build and maintain it, how gonn handles `newgroup` and `rmgroup` control messages, and the group pattern syntax that the rest of gonn uses.
+A gonn site carries only the newsgroups in its **catalogue**. This chapter explains how the catalogue controls what the site accepts and shows, how to build and maintain it, what gonn does with the control messages that create and remove groups, how you decide on groups that it does not know, and the group pattern syntax that the rest of gonn uses.
 
 ## What the catalogue decides
 
 The catalogue is the list of carried groups, each marked moderated or unmoderated and with an optional description. It is kept in `groups.yaml` in the site directory.
 
-- **Transit.** An article offered by a peer is accepted only if at least one of its newsgroups is carried. A crosspost to one carried group and several uncarried ones is accepted; it gets article numbers, and appears to readers, only in the carried group. An article gonn has rejected is not accepted later, when you have added its group ([chapter 9](09-subscriptions.md#your-catalogue-is-the-filter)).
+- **Transit.** An article offered by a peer is filed in your groups only if at least one of them is carried. One that names only unknown groups goes to [`junk`](#unknown-groups), or is rejected if that is off. A crosspost to one carried group and several uncarried ones is accepted; it gets article numbers, and appears to readers, only in the carried group. An article that was rejected or went to `junk` does not come into its group later, when you have added that ([chapter 9](09-subscriptions.md#your-catalogue-is-the-filter)).
 - **Readers.** Readers see only carried groups, and only those their account allows.
 - **Posting.** Readers can post only to carried groups their account allows. Posts to moderated groups [go to the moderator](#moderated-groups) first.
 
-**A new site carries no groups and refuses every article.** Building the catalogue is one of the first things to do.
+**A new site carries no groups, so readers see no article.** What peers send goes to [`junk`](#unknown-groups), except [signed control messages](#control-messages) of the Big 8 and `de.*`, which create groups. Building the catalogue is one of the first things to do.
 
-The catalogue does not decide what you send to downstream peers; their subscriptions do (chapter 9). But since gonn only relays what it accepts, a group you do not carry is never relayed.
+The catalogue does not decide what you send to downstream peers; their subscriptions do (chapter 9). But gonn relays only what it files in a carried group, so an article for unknown groups alone is never relayed.
 
 ## Managing groups
 
@@ -56,7 +56,7 @@ Each command takes effect at once. On a terminal, `remove` asks first (`Stop car
 
 ### What removing a group does
 
-- New articles in the group are rejected, unless they are also posted to another carried group.
+- New articles in the group go to [`junk`](#unknown-groups) or are rejected, unless they are also posted to another carried group. After a few of them, gonn proposes the group. To keep it away, put it on the [junk list](#the-junk-list).
 - Readers no longer see the group or its articles.
 - Articles already stored stay in their buffers until they are overwritten or expire. If you carry the group again before then, readers see them again.
 
@@ -71,7 +71,7 @@ comp.lang.c.moderated 0000000987 0000000001 m
 
 The fourth field is the posting status: `y` for unmoderated, `m` for moderated. Other values (`n`, `x`, `j`, `=...`) mark groups that are closed, removed, junk, or aliases.
 
-For a hierarchy that publishes a `checkgroups` message, the script gonn makes from it adds the whole list ([`checkgroups`](#checkgroups)). From an `active` file, generate `groups.yaml`. This keeps the `y` and `m` groups and drops the rest:
+For a hierarchy that publishes a `checkgroups` message, a signed one adds the whole list [by itself](#signed-messages-take-effect-at-once), and for any other gonn makes a script that does ([`checkgroups`](#checkgroups)). From an `active` file, generate `groups.yaml`. This keeps the `y` and `m` groups and drops the rest:
 
 ```sh
 awk 'BEGIN { print "groups:" }
@@ -161,30 +161,186 @@ Groups that exist only at your site, such as `local.*` or `example.*`, work like
 
 ## Control messages
 
-A `newgroup` or `rmgroup` control message asks every site to create or remove a group; a `checkgroups` lists every group of a hierarchy. gonn does not act on any of them by itself. It accepts and relays the control article under the ordinary rules, so it must be posted to a carried group, and puts it on a review list if it could change your catalogue. A `newgroup` for a group you already carry with the same moderation and description, or an `rmgroup` for a group you do not carry, is not listed.
+A `newgroup` or `rmgroup` control message asks every site to create or remove a group; a `checkgroups` lists every group of a hierarchy. Anyone can post one, with any sender. The administrations of many hierarchies therefore sign theirs with PGP, and gonn checks the signature:
+
+- **A message with a good signature takes effect at once**, if you have the key, it is on, and it is good for the groups. gonn calls such a message **genuine**.
+- **Any other waits for you** on the [review list](#the-review-list), if it could change your catalogue. An `rmgroup` or `checkgroups` whose article names no group you carry does not get there: it is treated like [any article for unknown groups](#unknown-groups).
+- **A message with a bad signature** is forged or damaged. gonn logs it and does not list it.
+
+gonn needs GnuPG 1.4 for this ([chapter 5](05-configuration.md#gnupg-for-signed-control-messages)). Without it, nothing is genuine.
+
+### Signed messages take effect at once
+
+**A new site has the keys of the Big 8 and of `de.*`, switched on.** The Big 8 are `comp.*`, `humanities.*`, `misc.*`, `news.*`, `rec.*`, `sci.*`, `soc.*` and `talk.*`. If you change nothing, this follows:
+
+- A genuine `newgroup` creates the group, or changes its moderation and description. The article may name no group that you carry, since most hierarchies announce a group in that group alone.
+- A genuine `rmgroup` removes the group.
+- A genuine `checkgroups` brings your catalogue in line with its list: it adds the groups you lack, corrects moderation and descriptions, and **removes every group of the hierarchy that it does not list.**
+
+**A small or empty site grows by the whole hierarchy.** The `checkgroups` of `de.*` of December 2026 gave an empty site 233 groups. Accounts whose pattern selects them see them, peers whose subscription selects them get them, and their articles need room in your buffers.
+
+**Groups of your own inside such a hierarchy are removed.** On a site that carried `local.test`, `comp.lang.c`, `de.comp.lang.c` and its own `de.example.talk`, the same message did this:
+
+```text
+INFO genuine group control message applied command=checkgroups scope=de added=232 changed=de.comp.lang.c removed=de.example.talk message-id=<…> key=5BB05288BF55194F667DC2AE16262825
+```
+
+Add such a group again soon, and its articles [are back](#what-removing-a-group-does). To keep such groups for good, give them a hierarchy of their own, such as `example.*`, or [take them out of the key's pattern](#carry-only-a-part-of-a-hierarchy).
+
+**Some things are never touched:** groups that the key's pattern does not select, in the example `local.test` and `comp.lang.c`; the [control groups](#the-control-groups); and the [form of the mail](#wrapped-or-plain-mail) of a group that stays moderated.
+
+gonn logs one line for each message, as above. It is a warning if a `checkgroups` removes 10 groups or more, or more than half of those you carry in its scope.
+
+#### Old messages and your own commands
+
+**An old message that comes again changes nothing.** gonn remembers for each group and each scope when the last message applied was signed, and applies only newer ones, in whatever order they arrive ([the exact rules](../reference/cli.md#genuine-messages)).
+
+**Your own commands count until the next, newer message.** If you remove `de.comp.lang.perl` with `gonn group remove`, an old message does not bring it back, but the next `checkgroups` for `de.*` does. The same holds for a group you add, or whose description or moderation you change. For a lasting exception, change the pattern of the key.
+
+### Carry only a part of a hierarchy
+
+Do this before you connect the first peer. Changing a key does not undo what a message has done already.
+
+**To carry some groups of a hierarchy, narrow the pattern of its key.** `<key>` in these commands is the fingerprint, or at least eight digits from its start or end; `D3033C99` is the key of `de.*`:
+
+```console
+$ gonn group control key pattern --site /var/lib/gonn D3033C99 'de.comp.*' | cut -d' ' -f1,2
+changed 5BB05288BF55194F667DC2AE16262825
+```
+
+A `newgroup` or `rmgroup` for `de.comp.*` still takes effect by itself. **A `checkgroups` for all of `de.*` now waits for review**, as `wrong hierarchy`, since it also speaks of groups the key is no longer good for. When one comes, print its [script](#checkgroups), and take out the `add` lines you do not want:
+
+```sh
+gonn group control checkgroups --site /var/lib/gonn '<cg-de@example.org>' > de.sh
+sed -e '/^add de\.comp\./b' -e '/^add /d' de.sh > part.sh
+```
+
+Read `part.sh`, above all its `remove` lines, and run it with `sh part.sh`.
+
+**To protect groups of your own,** exclude them, for example with the pattern `'de.*,!de.example.*'`. The `checkgroups` messages for the whole hierarchy then wait too, and their script has a `remove` line for each of your groups. Delete those lines.
+
+**To decide on everything yourself, switch the key off:**
+
+```sh
+gonn group control key disable --site /var/lib/gonn 0C18C8B7
+```
+
+`0C18C8B7` is the key of the Big 8. A `newgroup` for a new group then waits on the review list, and `gonn group unknown list` [proposes the group](#from-the-list-to-the-decision). **An `rmgroup` or `checkgroups` reaches the list only if its article names a group you carry.** Those of `de.*` name `de.admin.news.announce`; carry that group if you want to see them.
+
+### The keys
+
+The keys come with gonn, or from you. gonn never collects a key from an article or from the network. List them:
+
+```console
+$ gonn group control key list --site /var/lib/gonn | cut -f1-5
+5BB05288BF55194F667DC2AE16262825	on	de.*	RSA 1024	1996-05-18
+8E181BEF0BE638962C1A5C98FAFE7B550C18C8B7	on	comp.*,humanities.*,misc.*,news.*,rec.*,sci.*,soc.*,talk.*	RSA 4096	2021-03-14
+```
+
+The fields are the fingerprint, the state, the groups the key is good for, its type and its date. The sixth field, cut off here, has the user IDs. They prove nothing: whoever makes a key writes them. A seventh field says `revoked` or `expired`, and is there only for such a key.
+
+**Compare the fingerprint** with the one the hierarchy publishes, and the type and size too: for a key as old as that of `de.*`, somebody can make another one with the same fingerprint, but of another size. INN's sample [`control.ctl`](https://github.com/InterNetNews/inn/blob/main/samples/control.ctl) has the fingerprints of many hierarchies, among them these two.
+
+**Import a key** for another hierarchy from a file you got from its administration. On a terminal, gonn shows the key and asks before it installs it. Here the key of the Big 8 is imported again after it was removed, for two hierarchies only:
+
+```console
+$ gonn group control key import --site /var/lib/gonn big8.asc --pattern 'comp.*,news.*'
+Fingerprint: 8E181BEF0BE638962C1A5C98FAFE7B550C18C8B7
+Type:        RSA 4096, created 2021-03-14
+User IDs:    news.announce.newgroups
+Let this key sign control messages for comp.*,news.*? [y/N] y
+imported 8E181BEF0BE638962C1A5C98FAFE7B550C18C8B7 (news.announce.newgroups) for comp.*,news.*, on
+```
+
+The key is on from then on. The pattern `*`, for all groups, is refused: the owner of the key could change your local groups with it.
+
+| To | Command |
+|---|---|
+| Change the groups a key is good for | `gonn group control key pattern <key> <patterns>` |
+| Switch a key off, but keep it | `gonn group control key disable <key>` |
+| Switch it on again | `gonn group control key enable <key>` |
+| Remove a key | `gonn group control key remove <key>` |
+| Install the keys of the Big 8 and of `de.*` where they are missing | `gonn group control key defaults` |
+
+Each takes effect with the next message. `defaults` brings back a key you removed, so switch one off to do without it for good. It does not change a key that is there.
+
+- **An unknown key** signed a message that waits as `unknown key`, with the ID of the key. It may be a forger's, or a hierarchy may have a new key. Ask its administration, not the message.
+- **A key past its expiry date** still counts: what is in the set and on is used. gonn logs the warning `group control message signed with a key past its expiry date`. Look whether the hierarchy has published a new one.
+- **A revoked key** does not count: its owner has withdrawn it, and gonn treats its messages like forged ones. That holds also if it is past its expiry date. gonn knows only of a revocation that is in the key you imported, and does not look for others: when you hear of one, switch the key off.
+
+**When a hierarchy changes its key,** import the new one with the pattern of the old, check that a message signed with it takes effect, and switch the old one off. To replace a key by a newer copy with the same fingerprint, remove it first. Messages that came before you had the key do not come again, except those that wait on the review list; add their groups by hand, or wait for the next `checkgroups`.
+
+The [site directory reference](../reference/site-directory.md#the-keys-of-control-messages) describes the files.
+
+### The control groups
+
+gonn files these messages in groups of their own, and not in the groups they name:
+
+| Group | Has |
+|---|---|
+| `control.newgroup`, `control.rmgroup`, `control.checkgroups` | The group control messages |
+| `control.cancel` | Cancels, from peers and from your readers |
+
+- **Every site has the four groups.** They need no entry in the catalogue, `gonn group list` does not show them, and the `group` commands and control messages cannot add, change or remove them.
+- **Readers see them if the account's pattern selects them**, as `*` does ([chapter 10](10-readers.md#group-access)). Nobody can post to them.
+- **Peers get what they got before.** gonn chooses by the groups an article names, so a peer that takes `comp.*` gets the cancels and `newgroup` messages for `comp.*` ([chapter 9](09-subscriptions.md#control-messages)).
+- **You can store them apart** with a [storage rule](06-storage.md#control-messages).
+
+To give a control group a description of your own, enter it with a `description` in `groups.yaml` and run `gonn reload`. Such an entry also makes it a carried group: `gonn group list` shows it, and articles from peers that name it are accepted.
 
 ### The review list
 
-The list is kept in `metadata.sqlite`, not in `groups.yaml`; feeds never write your catalogue file. It holds at most one entry per command and group (`newgroup comp.lang.zig`), and one per scope for `checkgroups`. A newer message for the same key replaces the older entry, so a feed that repeats itself does not grow the list.
+Here are the messages that did not take effect and could change your catalogue. A `newgroup` for a group you already carry with the same moderation and description, or an `rmgroup` for a group you do not carry, is not listed. The list is kept in `metadata.sqlite`, not in `groups.yaml`. It holds at most one entry per command and group (`newgroup comp.lang.zig`), and one per scope for `checkgroups`. A newer message for the same group or scope replaces the older entry, so a feed that repeats itself does not grow the list. One with a worse signature does not, so a stranger cannot push out a signed message.
 
-The list holds at most `GONN_MAX_PENDING_CONTROLS` entries, 10,000 by default. Once it is full, a message for a new key is not listed, although the article is still filed and relayed, and gonn logs at most one warning a minute:
+The list holds at most `GONN_MAX_PENDING_CONTROLS` entries, 10,000 by default. Anybody can send a `newgroup` for an invented group, so when the list is full, gonn makes room at the cost of those:
+
+- **A message about a group you carry is listed,** and a `newgroup` without a good signature for a group you do not carry goes. Those for hierarchies you do not carry go first, and of these the last that came.
+- **A `newgroup` for a new group is listed only** if its hierarchy is one you carry, and another for a hierarchy you do not carry can go. Otherwise what waits stays. So a flood does not push out what came before it.
+- If there is nothing that can go, no message for a new group or scope is listed.
+
+A `newgroup` or `rmgroup` for a name of more than 497 bytes is never listed.
+
+An article is treated the same, whether its message is listed or not. gonn logs at most one warning a minute:
 
 ```text
 WARN pending control list full, control messages are not listed limit=10000 message-id=<flood@example.net> command=newgroup group=alt.flood
 ```
 
-If you see it, look at the list for a flood from one sender, and ignore what you do not want. The [environment reference](../reference/environment.md#control-messages) has the setting.
+If you see it, look at the list for a flood from one sender. `gonn group junk add` with a pattern [dismisses all the `newgroup` messages](#the-junk-list) of a hierarchy at once; `ignore` dismisses a single one. The [environment reference](../reference/environment.md#control-messages) has the setting.
 
 List what is waiting:
 
 ```console
 $ gonn group control list --site /var/lib/gonn
 pending: 2 of at most 10000
-<newgroup-comp.lang.zig@example.org>	newgroup comp.lang.zig	The Zig programming language.
-<rmgroup-alt.old@example.org>	rmgroup alt.old
+<newgroup-comp.lang.zig@example.org>	newgroup comp.lang.zig	unsigned	The Zig programming language.
+<rmgroup-alt.old@example.org>	rmgroup alt.old	unsigned
 ```
 
-The first line counts the entries; `--limit <n>` lists only the oldest `n`. Apply a `newgroup` or `rmgroup` to your catalogue, by its exact Message-ID:
+The first line counts the entries; `--limit <n>` lists only the first `n`. The oldest are first, but `newgroup` messages without a good signature for groups you do not carry come after all others. The third field says why the message waits:
+
+| State | Why it waits | What to do |
+|---|---|---|
+| `unsigned` | It has no signature. `newgroup` messages for `de.alt.*` often have none, since anyone may create groups there. | Check it by other means, as below |
+| `unknown key` | You do not have the key | See [the keys](#the-keys) |
+| `key switched off` | The signature is good, but you switched the key off | Approve or ignore it |
+| `wrong hierarchy` | The signature is good, but the key's pattern does not select all the groups. For a `checkgroups` it must select the whole scope. | Usually the result of a [narrowed pattern](#carry-only-a-part-of-a-hierarchy) |
+| `cannot be checked` | GnuPG is missing or failed, too many messages came at once, gonn stopped before the check, or the signature leaves out `Message-ID` or `Date`. The reason follows. | See [chapter 17](17-troubleshooting.md#control-messages-do-not-do-what-you-expect) |
+| `good signature: … but not applied` | The message is genuine, but gonn leaves it to you, for one of the reasons below | Approve or ignore it; for a `checkgroups`, run its script |
+| `not checked` | It was listed by a gonn that did not check signatures | Check it by other means |
+
+A genuine message waits
+
+- if it was signed longer ago than `articles.history-window`, though its article has a newer date. The Big 8 do not sign the date by which gonn judges an article's age, so anybody could send their old messages again;
+- if it was signed more than 24 hours ahead. It would hold back every other message until then;
+- if `groups.yaml` has changes that you have not loaded with `gonn reload`, or cannot be read or written. So load your edits soon;
+- if it is a `checkgroups` without a single valid group, which would remove the whole hierarchy;
+- if the signature leaves out `Content-Type` or `Content-Transfer-Encoding`, and the message says something else without that header. Somebody may have added or changed it on the way. Read the article before you approve it;
+- if gonn cannot read in `metadata.sqlite` which `checkgroups` it applied last.
+
+gonn does not try such a message again: it stays until you approve or ignore it, or a newer one takes effect.
+
+Apply a `newgroup` or `rmgroup` to your catalogue, by its exact Message-ID:
 
 ```sh
 gonn group control approve --site /var/lib/gonn '<newgroup-comp.lang.zig@example.org>'
@@ -200,17 +356,17 @@ Quote the Message-ID: the angle brackets mean something to the shell.
 
 A `newgroup` usually brings the group's description, which `LIST NEWSGROUPS` shows readers. gonn reads it as RFC 5537 asks: from the `application/news-groupinfo` part of the message, or else from the line after `For your newsgroups file:`. The list shows it after the group, and approving the `newgroup` sets it, also for a group you already carry. gonn uses it only when that line names the same group, agrees on ` (Moderated)`, and follows the [description rules](../reference/cli.md#group-descriptions). Otherwise it logs `newgroup description not used` with the reason, and approving the message creates the group without a description, or keeps the one it has.
 
-Before approving, check that the message is genuine. Anyone can post a control message. For the Big-8 hierarchies, compare with the announcements in `news.announce.newgroups` and the hierarchy's official lists; for other hierarchies, with their maintainers' lists. gonn does not verify PGP signatures on control messages.
+Before approving a message without a good signature, check that it is genuine. For the Big-8 hierarchies, compare with the announcements in `news.announce.newgroups` and the hierarchy's official lists; for other hierarchies, with their maintainers' lists.
 
 Review the list weekly (chapter 12).
 
 ### `checkgroups`
 
-A `checkgroups` message (`Control: checkgroups de.comp #2026121401`) lists every group in its scope, here `de.comp` and the groups below it, with a serial number. gonn does not apply it by itself when you approve it. It writes a shell script that brings your catalogue in line with the message inside the scope, which you read, edit and run, as with INN's `docheckgroups`.
+A `checkgroups` message (`Control: checkgroups de.comp #2026121401`) lists every group in its scope, here `de.comp` and the groups below it, with a serial number. If it waits for review, you do not approve it like a `newgroup`. gonn writes a shell script that brings your catalogue in line with the message inside the scope, which you read, edit and run, as with INN's `docheckgroups`. A genuine one makes the same changes without the script.
 
 - The scope is the hierarchies the Control header names, or, without them, the top-level hierarchies of the listed groups. Groups outside the scope are never touched.
 - A higher serial for the same scope replaces the pending entry; a lower or equal one is ignored. Serials of any length compare as numbers. A message without a serial never replaces one with a serial. Between messages without serials, the later `Date` wins.
-- Once you have applied one by running its script, gonn remembers its serial for that scope. A later message for the same scope with a smaller serial, or with none, is not listed, so a replay cannot undo your change; gonn logs `checkgroups older than the applied one, not listed`. Ignoring a message records nothing. If the serial was wrong, or the maintainer starts again at a smaller number, forget it with `gonn group control forget de.comp` ([applied serials](../reference/cli.md#applied-serials)).
+- Once one has taken effect, by itself or by its script, gonn remembers its serial for that scope. A later message for the same scope with a smaller serial, or with none, is not listed, so a replay cannot undo your change; gonn logs `checkgroups older than the applied one, not listed`. Ignoring a message records nothing. If the serial was wrong, or the maintainer starts again at a smaller number, forget it with `gonn group control forget de.comp` ([applied serials](../reference/cli.md#applied-serials)).
 - A line ending in ` (Moderated)` lists a moderated group. The rest of the line after the name is the group's description; one that breaks the description rules is dropped and logged, and the group stays listed. Lines with an invalid group name, a repeated group or a group outside the scope are skipped and counted in the script.
 - A MIME body is read as RFC 5537 says: the `application/news-checkgroups` part of a `multipart/mixed` body, or the whole body.
 - A body over `GONN_CHECKGROUPS_MAX_BYTES` (1 MiB) or `GONN_CHECKGROUPS_MAX_LINES` (20,000) is not listed, and nothing is logged. **An alt-wide `checkgroups`, about 20,500 lines and 1.07 MB, exceeds both on purpose.** Raise both settings if you want to review one. All pending group lists together are capped at `GONN_MAX_PENDING_CHECKGROUPS_BYTES` (64 MiB); past it, a `checkgroups` is not listed and gonn warns once a minute.
@@ -234,7 +390,7 @@ It is listed with its scope and serial:
 ```console
 $ gonn group control list --site /var/lib/gonn
 pending: 1 of at most 10000
-<cg-de.comp-2026121401@example.org>	checkgroups de.comp #2026121401
+<cg-de.comp-2026121401@example.org>	checkgroups de.comp #2026121401	unsigned
 ```
 
 `approve` refuses a `checkgroups` and names this command. The script changes the groups and then records the message as applied, with `approve --applied`.
@@ -259,6 +415,7 @@ GONN=${GONN:-'/usr/local/bin/gonn'}
 # Serial: 2026121401
 # Date: Mon, 14 Dec 2026 06:00:00 +0000
 # Sender: de.admin <moderator@example.org>
+# Signature: unsigned
 # Message-ID: <cg-de.comp-2026121401@example.org>
 # Skipped lines: 2 (invalid group names, repeats, or groups outside the scope)
 # Changes: 2 to add, 1 to remove, 1 to re-moderate, 2 to describe
@@ -296,7 +453,7 @@ pending: 0 of at most 10000
 applied checkgroups de.comp #2026121401
 ```
 
-The last line is the serial gonn remembers for the scope.
+The last line is what gonn remembers for the scope: the serial, and when the message was signed if it had a good signature.
 
 The changes are applied together, with one write to `groups.yaml`. If any line is invalid, for example because the catalogue changed since the script was printed, nothing is applied, every failing line is named, and `set -e` stops the script before it dismisses the entry. Print the script again and start over. Every value in the script is quoted, so a hostile group name or Message-ID cannot run commands. To drop a `checkgroups` without running its script, `ignore` it.
 
@@ -333,6 +490,119 @@ gonn: 2 invalid lines, nothing applied:
 line 1: group "de.comp.misc" is already carried
 line 2: want moderate <name> true|false, or moderate <name> true plain|wrapped
 ```
+
+## Unknown groups
+
+Peers send articles for groups that you do not carry, and new groups appear all the time. gonn keeps such articles for a while, counts them for each group, and proposes what to do. **You decide. gonn never creates a group because of articles.**
+
+### The group `junk`
+
+An article whose groups are all unknown goes into the group `junk`, if nothing else is wrong with it. The peer gets the same answer as for any article that was stored.
+
+- **Readers do not see `junk`,** also not with the pattern `*`. An account sees it only if its pattern has the name itself, such as `'*,junk'`. That is meant for you, to look into it. Nobody can post there.
+- **Nothing in `junk` is passed on** to other peers.
+- **It has a buffer of its own,** of 256 MiB on a new site. When that is full, the oldest articles are overwritten. So strangers cannot push out the articles of your groups ([chapter 6](06-storage.md#the-buffer-for-junk)).
+
+**On a new site `junk` is on. On a site that an older gonn made it is off** until you switch it on, which makes the buffer. No restart is needed:
+
+```console
+$ gonn group junk enable --site /var/lib/gonn
+Make a buffer of 256 MiB on the disk for articles of unknown groups? [y/N] y
+made buffer junk of 256 MiB
+updated articles.junk
+```
+
+`gonn group junk disable` switches it off, and prints the commands that delete the buffer. gonn then rejects articles for unknown groups, as it did before there was `junk`. It counts them and proposes groups all the same.
+
+**Do not add a group called `junk` yourself.** The commands and `gonn reload` refuse it. But if you write it into `groups.yaml` and *restart* gonn, it is an ordinary group that you carry. Then `*` covers it, so readers see what is left in it, and articles for unknown groups are rejected. The log says at the start that the site carries a group `junk`. `gonn group remove junk` takes it out again, and `junk` works from then on.
+
+### From the list to the decision
+
+gonn proposes a group if a [`newgroup` for it waits](#the-review-list), or once 3 articles of 2 different authors have named it:
+
+```console
+$ gonn group unknown list --site /var/lib/gonn
+proposals: 3
+alt.fan.tea
+  default: create, since the site carries groups in alt
+  articles: 4, approved: 0, authors: 2
+  first: 2026-12-29T21:50:46Z, last: 2026-12-29T21:50:46Z
+  peers: up.example.com
+  last article: <alt.fan.tea.625123@example.net> About alt.fan.tea
+alt.recipes
+  default: create, since a newgroup waits for review
+  newgroup: <alt.recipes.54924@example.net> moderated, unsigned
+  description: Recipes for all
+odd.group
+  default: junk all of odd, since the site carries no group in odd
+  articles: 4, approved: 0, authors: 2
+  first: 2026-12-29T21:50:46Z, last: 2026-12-29T21:50:46Z
+  peers: up.example.com
+  last article: <odd.group.742645@example.net> About odd.group
+```
+
+`--all` also shows the groups with fewer articles. The [reference](../reference/cli.md#unknown-groups) explains each line, and how gonn finds the default.
+
+**Go through the list** on a terminal. gonn shows one group after the other and asks:
+
+```console
+$ gonn group unknown review --site /var/lib/gonn
+
+1 of 3: alt.fan.tea
+  default: create, since the site carries groups in alt
+  articles: 4, approved: 0, authors: 2
+  first: 2026-12-29T21:50:46Z, last: 2026-12-29T21:50:46Z
+  peers: up.example.com
+  last article: <alt.fan.tea.625123@example.net> About alt.fan.tea
+c create, a create all like it, j junk, h junk all of alt, l later, q quit [c]:
+created alt.fan.tea
+```
+
+Return takes the default, which is in brackets. Each answer takes effect at once.
+
+| Answer | What happens | In a script |
+|---|---|---|
+| `c` | The group is created. If a `newgroup` waits for it, its moderation and description count, and it leaves the review list | `gonn group unknown create alt.fan.tea` |
+| `a` | The same for all proposals in the hierarchy. gonn shows the names and asks once | `gonn group unknown create --like alt.fan.tea` |
+| `j` | The group goes on the [junk list](#the-junk-list). A `newgroup` that waits for it is dismissed | `gonn group unknown junk odd.group` |
+| `h` | The same for the whole hierarchy. If that is not the default, gonn first says how many proposals it covers, and asks | `gonn group unknown junk --hierarchy odd.group` |
+| `l` | Nothing. The group comes up the next time | |
+
+**Read a default before you take it.** Anybody can send articles and `newgroup` messages for an invented group, and two addresses are enough for a proposal. Look at the authors, the peers and the last article.
+
+- **In a hierarchy with a key that is on**, such as `de.*` and the Big 8, the default is `j`. The signed list of the hierarchy says which groups exist, so another name is most likely an error or a forgery. `a` and `h` are not offered there.
+- **If the name differs from a carried group only in case or in one letter**, the default is `j` too, and gonn names the other group.
+- **If all articles of a group are approved** and no `newgroup` waits, the group may be moderated. gonn asks you. A script has to say it, with `--moderated` or `--moderated=false`.
+
+**The articles from before stay where they are:**
+
+- gonn never moves an article from `junk` into a new group.
+- An article from the time before the group was created does not come again. gonn remembers its Message-ID and refuses it, from every peer.
+- Readers see the new group at once. It is empty until the next article arrives.
+
+So look at the list about once a week ([chapter 12](12-maintenance.md#unknown-groups)): the sooner you create a group, the fewer articles are missing from it. `gonn stats` has the number of proposals as `group proposals`.
+
+### The junk list
+
+The junk list has the groups that you decided against. gonn rejects articles for these groups alone, does not count them, and does not propose the groups again. A `newgroup` for them is not listed. The list never affects a group that you carry, and a [signed message](#signed-messages-take-effect-at-once) or `gonn group add` creates a group in spite of it.
+
+The answers `j` and `h` above fill it. You can also give it [patterns](#group-patterns), and take them off again:
+
+```console
+$ gonn group junk add --site /var/lib/gonn 'alt.binaries.*'
+added alt.binaries.*
+$ gonn group junk list --site /var/lib/gonn
+odd.*
+odd
+alt.binaries.*
+$ gonn group junk remove --site /var/lib/gonn odd 'odd.*'
+removed odd
+removed odd.*
+```
+
+`odd.*` does not match a group that is called just `odd`, so `h` puts both on the list. A group that you take off can become a proposal again, with articles that arrive from then on. The list is in the file [`junk-groups.txt`](../reference/site-directory.md#the-junk-list). You can also edit it by hand and run `gonn reload`; that dismisses the `newgroup` messages that wait too.
+
+**The junk list does not save the transfer.** Peers still send the articles. Only a change of the subscription at the peer does: [chapter 9](09-subscriptions.md#tell-the-upstream-what-you-do-not-want) says how.
 
 ## Group patterns
 

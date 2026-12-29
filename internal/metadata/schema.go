@@ -11,10 +11,51 @@ import (
 	"os"
 )
 
-// schemaVersion is the version of schema. Up to version 14 the file also held
-// the articles, which package articles keeps now. There is no migration from
-// those versions, so Open refuses them.
-const schemaVersion = 15
+// schemaVersion is the version of schema. Open migrates a file with an older
+// one down to oldestSchema. Up to version 14 the file also held the articles,
+// which package articles keeps now. There is no migration from those versions,
+// so Open refuses them.
+const (
+	schemaVersion = 17
+	oldestSchema  = 15
+)
+
+// addSignatures brings a file from version 15 to 16. The entries that it has
+// were never checked, and nobody knows when an applied message was signed,
+// which the defaults say.
+const addSignatures = `
+ALTER TABLE pending_controls ADD COLUMN signature TEXT NOT NULL DEFAULT '';
+ALTER TABLE pending_controls ADD COLUMN signature_rank INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE pending_controls ADD COLUMN signature_key TEXT NOT NULL DEFAULT '';
+ALTER TABLE pending_controls ADD COLUMN signature_reason TEXT NOT NULL DEFAULT '';
+ALTER TABLE pending_controls ADD COLUMN signed INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE applied_checkgroups ADD COLUMN signed INTEGER NOT NULL DEFAULT 0;
+` + appliedGroupControls
+
+// addUnknownGroups brings a file from version 16 to 17. The entries that wait
+// already keep their places in a full list.
+const addUnknownGroups = `
+ALTER TABLE pending_controls ADD COLUMN yields INTEGER NOT NULL DEFAULT 0;
+DROP INDEX pending_controls_by_received;
+CREATE INDEX pending_controls_by_yields ON pending_controls (yields, id);
+
+CREATE TABLE unknown_groups (
+	name       TEXT PRIMARY KEY COLLATE BINARY,
+	articles   INTEGER NOT NULL,
+	approved   INTEGER NOT NULL,
+	first      INTEGER NOT NULL,
+	last       INTEGER NOT NULL,
+	authors    BLOB NOT NULL,
+	peers      TEXT NOT NULL,
+	subject    TEXT NOT NULL,
+	message_id TEXT NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE unknown_groups_key (
+	id  INTEGER PRIMARY KEY CHECK (id = 1),
+	key BLOB NOT NULL
+);
+`
 
 // schema is the whole database.
 //
@@ -25,20 +66,41 @@ const schemaVersion = 15
 // description is the one a newgroup brings, empty without one. The other
 // columns are what a checkgroups proposes: serial is its serial number in
 // decimal digits, as many as it has (RFC 5537 section 5.2.3), or NULL without
-// one. posted is the article's Date in Unix nanoseconds. groups is NULL for
+// one. groups is NULL for
 // other kinds; for a checkgroups it lists one group per line, its name
 // followed by " moderated" for a moderated group, and by a TAB and the
-// description if it has one. groups_size is the length of groups in bytes, so
-// the size cap sums a small column rather than the lists.
+// description if it has one. groups_size is the length of groups,
+// scope and serial in bytes, so the size cap sums a small column rather than the
+// lists.
+//
+// signature is the state that the check of the signature gave, empty for an
+// entry that was not checked. signature_rank is its worth: a control never
+// replaces one with a higher rank. signature_key is the fingerprint of the
+// key, if the signature is good, and signature_reason what else the operator
+// should know. signed is when such a message was signed, as GnuPG found it.
+//
+// yields says how readily an entry goes when the list is full, 0 for never
+// (PendingControl.Yields).
+//
+// posted is the article's Date. All times are in Unix nanoseconds, and 0 if
+// they are not known.
 //
 // group_creations has the creation time and creator of each carried group,
 // for NEWGROUPS and LIST ACTIVE.TIMES (RFC 3977 sections 7.3 and 7.6.4).
 // created is in Unix nanoseconds. The group file remains the catalogue; the
 // daemon reconciles this table with it at start.
 //
-// applied_checkgroups has the serial of the last checkgroups the operator
-// applied for each scope (RFC 5537 section 5.2.3). Both columns are written
-// as in pending_controls.
+// applied_checkgroups has the serial of the last checkgroups applied for each
+// scope (RFC 5537 section 5.2.3), and when the newest one was signed. serial
+// is empty and signed 0 if there was none. applied_group_controls has when the
+// newest newgroup or rmgroup applied for a group was signed. So a message that
+// is sent again changes nothing.
+//
+// unknown_groups has the groups that articles named and the site does not carry
+// (package unknowngroups). authors holds hashes of 4 bytes each, made with the
+// key in unknown_groups_key, and never a name or an address. The key is here so
+// that a backup has it with the hashes: with another key, every author would
+// count again. peers is a JSON array of names.
 const schema = `
 CREATE TABLE pending_controls (
 	id          INTEGER PRIMARY KEY,
@@ -54,6 +116,11 @@ CREATE TABLE pending_controls (
 	skipped     INTEGER NOT NULL DEFAULT 0,
 	groups      TEXT,
 	groups_size INTEGER NOT NULL DEFAULT 0,
+	signature        TEXT NOT NULL DEFAULT '',
+	signature_rank   INTEGER NOT NULL DEFAULT 0,
+	signature_key    TEXT NOT NULL DEFAULT '',
+	signature_reason TEXT NOT NULL DEFAULT '',
+	signed           INTEGER NOT NULL DEFAULT 0,
 	UNIQUE (kind, scope)
 );
 CREATE INDEX pending_controls_by_received ON pending_controls (received, id);
@@ -66,7 +133,15 @@ CREATE TABLE group_creations (
 
 CREATE TABLE applied_checkgroups (
 	scope  TEXT PRIMARY KEY COLLATE BINARY,
-	serial TEXT NOT NULL
+	serial TEXT NOT NULL,
+	signed INTEGER NOT NULL DEFAULT 0
+) WITHOUT ROWID;
+` + appliedGroupControls + addUnknownGroups
+
+const appliedGroupControls = `
+CREATE TABLE applied_group_controls (
+	name   TEXT PRIMARY KEY COLLATE BINARY,
+	signed INTEGER NOT NULL
 ) WITHOUT ROWID;
 `
 
@@ -78,8 +153,8 @@ type OldSchemaError struct {
 }
 
 func (e *OldSchemaError) Error() string {
-	return fmt.Sprintf("metadata database %q is from an older gonn: it has schema version %d, and this gonn needs %d",
-		e.Path, e.Version, schemaVersion)
+	return fmt.Sprintf("metadata database %q is from an older gonn: it has schema version %d, and this gonn needs at least %d",
+		e.Path, e.Version, oldestSchema)
 }
 
 // storedVersion returns the schema version in the header of the database file
@@ -126,15 +201,20 @@ func openSchema(ctx context.Context, db *sql.DB, path string) error {
 	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
+	statements := schema
 	switch {
 	case version == schemaVersion:
 		return nil
-	case version > 0 && version < schemaVersion:
+	case version == 15:
+		statements = addSignatures + addUnknownGroups
+	case version == 16:
+		statements = addUnknownGroups
+	case version > 0 && version < oldestSchema:
 		return &OldSchemaError{Path: path, Version: version}
 	case version != 0:
 		return fmt.Errorf("unsupported metadata schema version %d", version)
 	}
-	if _, err := tx.ExecContext(ctx, schema+fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {
+	if _, err := tx.ExecContext(ctx, statements+fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {
 		return err
 	}
 	return tx.Commit()

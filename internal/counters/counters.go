@@ -12,6 +12,7 @@ import (
 
 	"gonn/internal/admissionstate"
 	"gonn/internal/articles"
+	"gonn/internal/controlkeys"
 	"gonn/internal/latency"
 	"gonn/internal/postlimit"
 	"gonn/internal/spool"
@@ -27,6 +28,9 @@ const (
 	TransferDeferred
 	TransferRejected
 	TransferAccepted
+	// TransferJunked is an article for unknown groups, which is kept in the group
+	// junk and nowhere else. The peer gets the reply to an accepted one.
+	TransferJunked
 )
 
 // DeliveryResult is a downstream's reply to an offered article.
@@ -88,6 +92,9 @@ func (d OfferDeferral) String() string {
 type Inbound struct {
 	accepted, rejected, deferred atomic.Int64
 	acceptedBytes                atomic.Int64
+	// junked counts the articles filed in the group junk. accepted does not
+	// include them.
+	junked atomic.Int64
 	// refused counts offers declined because the article is already known
 	// or no article may have the Message-ID, and transfers refused because their Path already names the site.
 	refused atomic.Int64
@@ -102,6 +109,40 @@ type Inbound struct {
 	// those that could not be, by submission.Steps.
 	forwarded     atomic.Int64
 	forwardFailed [len(submission.Steps)]atomic.Int64
+	// controlChecks counts the checked group control messages, by
+	// controlkeys.States.
+	controlChecks [len(controlkeys.States)]atomic.Int64
+	// controlsApplied counts the genuine ones that took effect, and
+	// controlsOlder those that came after a newer one.
+	controlsApplied, controlsOlder atomic.Int64
+	// controlsQueueFull counts the group control messages that were not
+	// checked, because too many others waited for that.
+	controlsQueueFull atomic.Int64
+}
+
+// ControlQueueFull counts a group control message that was not checked, because
+// too many others waited for that.
+func (c *Inbound) ControlQueueFull() {
+	c.controlsQueueFull.Add(1)
+}
+
+// ControlApplied counts a genuine group control message that took effect.
+func (c *Inbound) ControlApplied() {
+	c.controlsApplied.Add(1)
+}
+
+// ControlOlder counts a genuine group control message that was not applied,
+// because it is not newer than the last one.
+func (c *Inbound) ControlOlder() {
+	c.controlsOlder.Add(1)
+}
+
+// ControlChecked counts a group control message whose signature was checked,
+// by the state found.
+func (c *Inbound) ControlChecked(state controlkeys.State) {
+	if i := slices.Index(controlkeys.States[:], state); i >= 0 {
+		c.controlChecks[i].Add(1)
+	}
 }
 
 // OfferDeferred counts an offer of a peer that was put off for reason.
@@ -147,6 +188,8 @@ func (c *Inbound) Record(disposition TransferDisposition, size int) {
 	case TransferAccepted:
 		c.accepted.Add(1)
 		c.acceptedBytes.Add(int64(size))
+	case TransferJunked:
+		c.junked.Add(1)
 	case TransferRefused:
 		c.refused.Add(1)
 	case TransferRejected:
@@ -161,7 +204,7 @@ func (c *Inbound) Record(disposition TransferDisposition, size int) {
 func (c *Inbound) Snapshot() Snapshot {
 	s := Snapshot{
 		Accepted: c.accepted.Load(), Refused: c.refused.Load(), Rejected: c.rejected.Load(),
-		Deferred: c.deferred.Load(), AcceptedBytes: c.acceptedBytes.Load(),
+		Deferred: c.deferred.Load(), AcceptedBytes: c.acceptedBytes.Load(), Junked: c.junked.Load(),
 		ReaderPosts: c.posts.Snapshot(), Forwarded: c.forwarded.Load(),
 	}
 	for _, command := range Commands {
@@ -172,6 +215,11 @@ func (c *Inbound) Snapshot() Snapshot {
 	}
 	for i := range s.ForwardFailed {
 		s.ForwardFailed[i] = c.forwardFailed[i].Load()
+	}
+	s.ControlChecks.Applied, s.ControlChecks.Older = c.controlsApplied.Load(), c.controlsOlder.Load()
+	s.ControlChecks.QueueFull = c.controlsQueueFull.Load()
+	for i := range s.ControlChecks.States {
+		s.ControlChecks.States[i] = c.controlChecks[i].Load()
 	}
 	for kind := range postlimit.Kinds {
 		s.PostsOverLimit[kind] = c.postsOverLimit[kind].Load()
@@ -262,6 +310,8 @@ type Snapshot struct {
 	Started                               time.Time
 	Accepted, Refused, Rejected, Deferred int64
 	AcceptedBytes                         int64
+	// Junked counts the articles for unknown groups that are in the group junk.
+	Junked int64
 	// OffersDeferred counts the offers of peers that were put off, indexed
 	// by OfferDeferral.
 	OffersDeferred [offerDeferrals]int64
@@ -278,9 +328,18 @@ type Snapshot struct {
 	// ForwardFailed those that could not be, indexed as submission.Steps.
 	Forwarded     int64
 	ForwardFailed [len(submission.Steps)]int64
-	Filings       articles.FilingStats
-	Spools        []Spool
-	Peers         []Peer
+	// ControlChecks says whether the signatures of group control messages can
+	// be checked, and counts the messages checked.
+	ControlChecks ControlChecks
+	// Proposals is the number of unknown groups that gonn proposes, unless
+	// ProposalsErr is set.
+	Proposals    int
+	ProposalsErr error
+	Filings      articles.FilingStats
+	Spools       []Spool
+	Peers        []Peer
+	// LegacyPeers are the peers whose feeds run without TLS and login.
+	LegacyPeers []LegacyPeer
 	// SyncRounds counts the finished sync rounds, and SyncRoundDurations
 	// times each whole round. SyncRoundWaiting is the number of reader
 	// posts waiting for a round that has not started yet.
@@ -298,6 +357,24 @@ type Snapshot struct {
 	Admission admissionstate.Snapshot
 }
 
+// ControlChecks is the state of the check of group control messages.
+type ControlChecks struct {
+	// Ready reports whether a message can be found genuine. Then GnuPG is the
+	// version of the program, and otherwise Reason says why not.
+	Ready  bool
+	GnuPG  string
+	Reason string
+	// States counts the checked messages by what was found, indexed as
+	// controlkeys.States.
+	States [len(controlkeys.States)]int64
+	// Applied counts the genuine messages that took effect, and Older those
+	// that did not, because they are not newer than the last one applied.
+	Applied, Older int64
+	// QueueFull counts the messages that were not checked, because too many
+	// others waited for that.
+	QueueFull int64
+}
+
 // Database is one database's sync statistics: Database is "articles",
 // "metadata" or "queue", and Peer names a queue's peer.
 type Database struct {
@@ -311,6 +388,15 @@ type Database struct {
 type Spool struct {
 	Name  string
 	Syncs spool.SyncStats
+}
+
+// LegacyPeer is a peer known by its address. From is where it connects from,
+// empty if it may not feed this site, and Outbound the address it is fed at,
+// empty if it is not.
+type LegacyPeer struct {
+	Name     string
+	From     []string
+	Outbound string
 }
 
 // Peer is one downstream's reply counts, waiting deliveries and open

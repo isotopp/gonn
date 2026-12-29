@@ -58,6 +58,15 @@ gonn peer resume --site /var/lib/gonn downstream.example.com outbound
 
 The purge removes everything waiting, including articles that still match. That is usually acceptable for a peer that is keeping up, because its queue is short.
 
+### Control messages
+
+A peer gets cancels and the messages that create and remove groups by the groups they name, like any article. gonn files them in [control groups](07-groups.md#the-control-groups), but these do not count here:
+
+- A peer that takes `comp.*` gets the `newgroup` for `comp.lang.go`, also if you carried no group in `comp.*` before, provided the message is genuine. A peer that takes only `comp.lang.c` does not.
+- A pattern such as `control.*` or `control.cancel` selects nothing.
+
+That is different for a program that **fetches** articles with a reader account and `NEWNEWS`: it needs the control groups ([chapter 10](10-readers.md#fetching-new-articles-with-a-program)).
+
 ### Unsubscribing a peer
 
 | To stop sending | Do this |
@@ -126,15 +135,33 @@ gonn: peer subscriptions in /var/lib/gonn/peers/downstream.example.com: allowed 
 
 ### Your catalogue is the filter
 
-gonn accepts an article only if at least one of its newsgroups is in your catalogue ([chapter 7](07-groups.md)). Removing a group from the catalogue stops accepting it at once; adding a group starts accepting it with the next new article.
+gonn files an article in your groups only if at least one of them is in your catalogue ([chapter 7](07-groups.md)). Others go to [`junk`](07-groups.md#unknown-groups), where readers do not see them, or are rejected if `junk` is off. The one exception is a [signed control message](07-groups.md#signed-messages-take-effect-at-once). Removing a group from the catalogue stops accepting it at once; adding a group starts accepting it with the next new article.
 
-But the check happens after the article has been transferred. gonn cannot tell from a Message-ID which groups an article is in, so an upstream that sends groups you do not carry costs you bandwidth for every article, and gets `437 Article rejected: article has no carried newsgroup` for each.
+But the check happens after the article has been transferred. gonn cannot tell from a Message-ID which groups an article is in, so an upstream that sends groups you do not carry costs you bandwidth for every article. With `junk` off, it gets `437 Article rejected: article has no carried newsgroup` for each.
 
-You pay for each article once. gonn enters the Message-ID of a rejected article in history and refuses the next offer before the transfer, also from another peer ([which rejections it remembers](../reference/nntp-responses.md#rejected-articles)). The first transfer cannot be avoided, since an offer has only the Message-ID.
+You pay for each article once. gonn enters the Message-ID of an article in history, also if it was rejected or went to `junk`, and refuses the next offer before the transfer, also from another peer ([which rejections it remembers](../reference/nntp-responses.md#rejected-articles)). The first transfer cannot be avoided, since an offer has only the Message-ID.
 
-This also means that **a group you add later does not get the articles rejected before**, for as long as history remembers them. Add a group before you ask for it, not after its articles have started to arrive.
+This also means that **a group you add later does not get the articles from before**, for as long as history remembers them. Add a group before you ask for it, not after its articles have started to arrive.
 
 So ask your upstream to send only what you carry.
+
+**But ask for whole hierarchies where you follow one.** Most hierarchies announce a new group in that group alone. If your upstream sends you `comp.*`, the `newgroup` for a new group in `comp.*` comes too, and creates the group here. If it sends a list of single groups, that message never reaches you, and neither does the new group. The same holds for a gonn and an INN upstream.
+
+### Tell the upstream what you do not want
+
+The [junk list](07-groups.md#the-junk-list) keeps unwanted groups out of your list of proposals. It does not save the transfer: the peer still sends the articles. To save that, give the peer the list as exclusions:
+
+```console
+$ gonn group junk list --as-subscription --site /var/lib/gonn
+!odd,!odd.*,!alt.binaries.*,alt.binaries.misc
+```
+
+This goes **at the end** of what you get from the peer. Here `alt.binaries.misc` is a group that you carry. gonn names it so that the peer goes on sending it.
+
+- **A peer that runs gonn** has it in your request. You put the whole pattern there yourself, such as `*,!odd,!odd.*,!alt.binaries.*,alt.binaries.misc`, if you have a login for it ([below](#asking-an-upstream-to-change-your-feed)). Or the peer runs `gonn peer subscription request`.
+- **A peer that runs INN** appends it to the patterns of your entry in `newsfeeds`, and runs `ctlinnd reload newsfeeds 'new exclusions'`. There the last pattern that matches counts, so the order matters. gonn prints it in an order that is right for both.
+
+**Send it again when your junk list has changed,** or when you have created a group that the peer's list excludes. The peer has a copy, and does not learn of changes.
 
 ### Asking an upstream to change your feed
 
@@ -157,17 +184,17 @@ If the upstream runs gonn and has given you a management login, change it yourse
 
 Compare the inbound counters in `gonn stats`:
 
-- `articles rejected` close to or above `articles accepted` means most transferred articles are for groups you do not carry, too old, or over `articles.max-bytes`.
+- `articles junk` and `articles rejected` together close to or above `articles accepted` mean that most transferred articles are for groups you do not carry, too old, or over `articles.max-bytes`. `articles junk` has those for unknown groups that are not on your junk list.
 - `articles refused` high is normal with several upstreams: they offer the same articles, and only the first transfer is accepted. Second offers of articles you rejected count here too.
 
-In Prometheus, `rate(gonn_articles_total{decision="rejected"}[1h])` shows the same (chapter 11).
+In Prometheus, `rate(gonn_articles_total{decision=~"rejected|junk"}[1h])` shows the same (chapter 11).
 
 ## Checklist
 
 - [ ] Every outbound peer has a limit you chose and a request it asked for
 - [ ] `peer subscription show` lists what you expect
 - [ ] Self-service peers have a management login and the handout
-- [ ] Upstreams send only groups in your catalogue; `articles rejected` is low
+- [ ] Upstreams send only groups in your catalogue; `articles rejected` and `articles junk` are low
 
 ## See also
 

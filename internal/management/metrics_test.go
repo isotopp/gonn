@@ -10,6 +10,7 @@ import (
 
 	"gonn/internal/admissionstate"
 	"gonn/internal/articles"
+	"gonn/internal/controlkeys"
 	"gonn/internal/counters"
 	"gonn/internal/latency"
 	"gonn/internal/postlimit"
@@ -39,12 +40,21 @@ func latencyFixture() counters.Snapshot {
 	c.Forwarded = 5
 	c.ForwardFailed[slices.Index(submission.Steps[:], submission.StepPrepare)] = 2
 	c.ForwardFailed[slices.Index(submission.Steps[:], submission.StepConnect)] = 1
+	c.ControlChecks = counters.ControlChecks{Reason: "no key is switched on", Applied: 3, Older: 1, QueueFull: 4}
+	c.ControlChecks.States[slices.Index(controlkeys.States[:], controlkeys.Unsigned)] = 6
+	c.ControlChecks.States[slices.Index(controlkeys.States[:], controlkeys.CannotBeChecked)] = 2
+	c.Proposals = 7
 	c.WebReader = counters.WebReaderSnapshot{
 		Running: 2, OverUser: 3, OverSite: 1, Sessions: 4, Databases: 5,
 		Calls: []counters.WebCallSnapshot{
 			{Name: "POST /marks", Requests: [4]int64{0, 6, 1, 0}},
 			{Name: "GET /groups/{group}/menu", Requests: [4]int64{2, 1, 0, 7}, Duration: observed(30*time.Millisecond, 30*time.Millisecond)},
 		},
+	}
+	c.LegacyPeers = []counters.LegacyPeer{
+		{Name: "both.example", From: []string{"news.example.org", "192.0.2.0/28"}, Outbound: "news.example.org:119"},
+		{Name: "sender.example", From: []string{"192.0.2.17"}},
+		{Name: "taker.example", Outbound: "[2001:db8::1]:8119"},
 	}
 	c.SyncRounds = 3
 	c.SyncRoundWaiting = 2
@@ -72,6 +82,10 @@ func TestCountersReportPercentiles(t *testing.T) {
 		"reader posts forwarded: 5\n",
 		"reader posts forward failed prepare: 2\n",
 		"reader posts forward failed message: 0\n",
+		"control message check: not ready; reason: no key is switched on\n",
+		"control messages unsigned: 6\n",
+		"control messages cannot be checked: 2\n",
+		"control messages good signature: 0\n",
 		"web reader requests ok: 2\n",
 		"web reader requests refused: 7\n",
 		"web reader requests failed: 1\n",
@@ -140,6 +154,19 @@ func TestPrometheusTextHasHistograms(t *testing.T) {
 		"# TYPE gonn_posts_forward_failed_total counter\n",
 		`gonn_posts_forward_failed_total{step="prepare"} 2` + "\n",
 		`gonn_posts_forward_failed_total{step="message"} 0` + "\n",
+		"# TYPE gonn_control_check_ready gauge\n",
+		"gonn_control_check_ready 0\n",
+		"# TYPE gonn_control_messages_checked_total counter\n",
+		`gonn_control_messages_checked_total{state="unsigned"} 6` + "\n",
+		`gonn_control_messages_checked_total{state="cannot_be_checked"} 2` + "\n",
+		`gonn_control_messages_checked_total{state="bad_signature"} 0` + "\n",
+		"# TYPE gonn_control_messages_genuine_total counter\n",
+		`gonn_control_messages_genuine_total{result="applied"} 3` + "\n",
+		`gonn_control_messages_genuine_total{result="older"} 1` + "\n",
+		"# TYPE gonn_control_messages_queue_full_total counter\n",
+		"gonn_control_messages_queue_full_total 4\n",
+		"# TYPE gonn_group_proposals gauge\n",
+		"gonn_group_proposals 7\n",
 		"# TYPE gonn_web_reader_requests_total counter\n",
 		`gonn_web_reader_requests_total{call="GET /groups/{group}/menu",result="aborted"} 7` + "\n",
 		`gonn_web_reader_requests_total{call="POST /marks",result="refused"} 6` + "\n",
@@ -157,6 +184,11 @@ func TestPrometheusTextHasHistograms(t *testing.T) {
 		`gonn_spool_sync_duration_seconds_bucket{buffer="default",le="0.005"} 1` + "\n",
 		`gonn_outbound_round_trip_seconds_bucket{peer="down.example",command="check",le="0.001"} 1` + "\n",
 		`gonn_outbound_round_trip_seconds_count{peer="down.example",command="takethis"} 0` + "\n",
+		"# TYPE gonn_legacy_peer gauge\n" +
+			`gonn_legacy_peer{peer="both.example",direction="inbound"} 1` + "\n" +
+			`gonn_legacy_peer{peer="both.example",direction="outbound"} 1` + "\n" +
+			`gonn_legacy_peer{peer="sender.example",direction="inbound"} 1` + "\n" +
+			`gonn_legacy_peer{peer="taker.example",direction="outbound"} 1` + "\n# ",
 		"# TYPE gonn_outbound_connections gauge\n",
 		`gonn_outbound_connections{peer="down.example"} 3` + "\n",
 		`gonn_outbound_connections{peer="idle.example"} 0` + "\n",
@@ -193,6 +225,18 @@ func TestPrometheusTextHasHistograms(t *testing.T) {
 	}
 	if t.Failed() {
 		t.Log(text)
+	}
+}
+
+// With a working program, stats name its version and the gauge is 1.
+func TestCountersReportThatControlMessagesAreChecked(t *testing.T) {
+	c := latencyFixture()
+	c.ControlChecks = counters.ControlChecks{Ready: true, GnuPG: "1.4.23"}
+	if text := textOf(c); !strings.Contains(text, "\ncontrol message check: ready; GnuPG 1.4.23\n") {
+		t.Errorf("stats do not say that messages are checked:\n%s", text)
+	}
+	if text := prometheusText(c); !strings.Contains(text, "\ngonn_control_check_ready 1\n") {
+		t.Errorf("the gauge is not 1:\n%s", text)
 	}
 }
 
@@ -274,4 +318,17 @@ func TestPrometheusTextHasTheAdmissionGauge(t *testing.T) {
 // textOf is the text of gonn stats for the counters c.
 func textOf(c counters.Snapshot) string {
 	return countersOf(c, time.Now()).Text()
+}
+
+// Without the database, the number of proposals is not known, and not 0.
+func TestProposalsThatCannotBeCounted(t *testing.T) {
+	c := latencyFixture()
+	c.ProposalsErr = errors.New("disk\ngone")
+	stats := countersOf(c, time.Now())
+	if stats.Proposals != nil || !strings.Contains(stats.Text(), "group proposals: unknown (disk gone)\n") {
+		t.Errorf("stats have %v in\n%s", stats.Proposals, stats.Text())
+	}
+	if text := prometheusText(c); strings.Contains(text, "\ngonn_group_proposals") {
+		t.Error("the metrics have a number")
+	}
 }

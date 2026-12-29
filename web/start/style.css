@@ -172,6 +172,8 @@ hr { border: 0; border-top: 1px solid var(--line); margin-block: 2rem; }
 
 .choices p { margin-bottom: .5rem; color: var(--muted); }
 
+footer { border-top: 1px solid var(--line); padding-top: 1rem; color: var(--muted); font-size: .875rem; }
+
 /* Navigation of the handbooks: below the text, or beside it if there is room. */
 
 nav { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: 1rem; }

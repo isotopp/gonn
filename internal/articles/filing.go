@@ -480,14 +480,12 @@ func (f *filing) setGroups() error {
 		if group == "" || slices.Contains(body.Newsgroups[:i], group) {
 			return fmt.Errorf("invalid or duplicate newsgroup %q", group)
 		}
-		if slices.Contains(body.FiledGroups, group) {
-			f.groups = append(f.groups, GroupMembership{Group: group})
-		}
 	}
-	// FiledGroups is a subset without repetitions if each of its names was
-	// found once in Newsgroups.
-	if len(f.groups) != len(body.FiledGroups) {
-		return fmt.Errorf("filed groups %q are not a subset of the newsgroups %q", body.FiledGroups, body.Newsgroups)
+	for i, group := range body.FiledGroups {
+		if group == "" || slices.Contains(body.FiledGroups[:i], group) {
+			return fmt.Errorf("invalid or duplicate filed group %q", group)
+		}
+		f.groups = append(f.groups, GroupMembership{Group: group})
 	}
 	return nil
 }

@@ -20,7 +20,7 @@ When a member wraps, gonn notices within about 10 seconds and removes the overwr
 
 The current member is recorded in the article store, so writing resumes in the same member after a restart.
 
-A new site has one metabuf, `default`, with one member, the buffer `default` of 1 GiB in `storage/default.cycbuff`. That is enough to try gonn out but will wrap within hours on a real feed.
+A new site has the metabuf `default` with one member, the buffer `default` of 1 GiB in `storage/default.cycbuff`. That is enough to try gonn out but will wrap within hours on a real feed. It also has the metabuf `junk` with a [buffer of 256 MiB](#the-buffer-for-junk).
 
 ## The article store
 
@@ -32,7 +32,7 @@ The directory `storage/articles.pebble` holds:
 - **ownership records** for reader posts, which allow cancel and supersede;
 - each metabuf's current member and **ring horizon** (see [Retiring a member](#retiring-a-member)).
 
-It does not hold subjects or authors. gonn makes the overview lines that readers browse from the headers in the buffers.
+It does not hold subjects or authors. gonn makes the overview lines that readers browse from the headers in the buffers. For searches it keeps subjects and authors in the [header file](12-maintenance.md#the-header-file-for-searches), beside the store.
 
 The store is a database of the library Pebble, which is part of the gonn executable, so there is nothing to install. It has three kinds of files that you may meet in a message:
 
@@ -52,7 +52,7 @@ What it needs:
 | Open files | Up to about 1,000. The systemd unit in `docs/examples` allows gonn 65,536 |
 | Speed | SSD or NVMe. gonn files no articles while it syncs the log, about once a second |
 
-Beside it is `storage/metadata.sqlite`, the **metadata database**. It is small and changes rarely. It holds the creation time and creator of each carried group, which `NEWGROUPS` and `LIST ACTIVE.TIMES` give readers, the control messages waiting for review, and the serials of applied `checkgroups` (chapter 7).
+Beside it is `storage/metadata.sqlite`, the **metadata database**. It is small and changes rarely. It holds the creation time and creator of each carried group, which `NEWGROUPS` and `LIST ACTIVE.TIMES` give readers, the control messages waiting for review, which control messages were applied last, and the counts of [unknown groups](07-groups.md#unknown-groups) (chapter 7).
 
 ## Sizing storage
 
@@ -93,11 +93,12 @@ Split that into members of a convenient size, for example four of 54 GiB or one 
 Buffers are allocated in full when created: a 216 GiB buffer takes 216 GiB at once. On Linux, gonn reserves the space with `fallocate`, so creation is fast, and on ext4 and XFS a buffer never needs more space later. ZFS and Btrfs are different; see [Copy-on-write filesystems](#copy-on-write-filesystems-zfs-and-btrfs). Leave room for:
 
 - the article store (see [above](#the-article-store)) and the small metadata database,
+- the header file for searches, about 130 MB for each million articles, and a second one while gonn makes it again ([measurements](14-performance.md#the-header-file-for-searches)),
 - the [peers' queues](../reference/peer-files.md#the-queue), about 14 MB for each 100,000 waiting articles,
 - the next member you add, and the members you retire until they have emptied (see [Retiring a member](#retiring-a-member)),
 - the free-space margin `GONN_MIN_FREE` (1 GiB by default), below which gonn stops taking articles (see [Durability](#durability)).
 
-**Choose the filesystem so that all of this takes less than 80 % of it.** Compaction needs the rest: it writes new tables before it deletes the old ones, and how much room that takes at its worst has not been measured. Since the buffers never grow, only the article store and the queues move the number. An [alert](11-monitoring.md#alerts) should tell you when it passes 80 %. Then delete a retired buffer, or enlarge the filesystem.
+**Choose the filesystem so that all of this takes less than 80 % of it.** Compaction needs the rest: it writes new tables before it deletes the old ones, and how much room that takes at its worst has not been measured. Since the buffers never grow, only the article store, the header file and the queues move the number. An [alert](11-monitoring.md#alerts) should tell you when it passes 80 %. Then delete a retired buffer, or enlarge the filesystem.
 
 All buffers live in the storage directory (`paths.storage`, default `storage` in the site directory), next to the article store and all other data. To spread storage across disks, mount a volume, RAID set, or LVM volume at that directory. Individual buffers cannot be placed on different filesystems.
 
@@ -140,6 +141,37 @@ Use trash for articles a peer sends you that you have no use for, when you would
 
 If you do not want a hierarchy at all, do not carry it (chapter 7), and ask the upstream not to send it: that alone saves the transfer. If you relay a hierarchy to downstream peers, you must store it, at least in a small metabuf.
 
+### Control messages
+
+Cancels and the messages that create and remove groups are filed in the [control groups](07-groups.md#the-control-groups), but your rules store them as before: by the groups they name. Only a rule whose pattern names a control group, such as `control.cancel` or `control.*`, goes by the control group. The pattern `*` does not name one.
+
+To keep cancels in a small buffer of their own, put such a rule before the others. The first of yours may be `default`:
+
+```sh
+gonn storage buffer add --site /var/lib/gonn cancels --size 1GiB
+gonn storage rule set --site /var/lib/gonn cancels --groups control.cancel --to cancels --before default
+gonn storage sync --site /var/lib/gonn
+```
+
+**Do not send `control.cancel` to `trash` if you have readers or feed peers.** gonn would still act on the cancels of peers, but no longer relay them, and it would refuse those of your readers.
+
+### The buffer for `junk`
+
+Articles that name only [unknown groups](07-groups.md#unknown-groups) go to the metabuf `junk`. **No storage rule applies to them,** and no rule may use this metabuf: with such a rule, `junk` is off, since strangers could otherwise push out the articles of your groups.
+
+A new site has the buffer, with 256 MiB. An older one gets it from `gonn group junk enable`, which takes another size with `--size`. It is allocated in full, like every buffer. How long an article stays depends on how much your peers send that you do not carry. gonn needs none of these articles for its proposals, since it counts them when they arrive. So the buffer only has to be large enough for you to look at a few.
+
+It is a metabuf like the others: [grow it](#growing-a-metabuf) with another member, or replace a member. To give the space back, run `gonn group junk disable` and then the three commands that it prints:
+
+```console
+$ gonn group junk disable --site /var/lib/gonn
+updated articles.junk
+kept buffer junk of 256 MiB; to delete it and its articles:
+  gonn storage buffer retire junk
+  gonn storage buffer drain junk
+  gonn storage buffer remove junk
+```
+
 ### An example layout
 
 A site that keeps its own groups for a long time, relays binaries with short retention, and keeps everything else as long as space allows:
@@ -164,6 +196,7 @@ Retiring and removing buffers, and draining them, are not staged: they act at on
 $ gonn storage buffer list --site /var/lib/gonn
 Metabuf	Member	Capacity	Write state	Retained articles
 default	default	1 GiB	active	48211
+junk	junk	256 MiB	active	310
 
 $ gonn storage rule list --site /var/lib/gonn
 active

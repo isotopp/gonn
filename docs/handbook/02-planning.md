@@ -51,7 +51,7 @@ Plan which listeners face the network:
 
 **Peers and readers use the same two ports.** A session starts in transit mode, for peers, and a newsreader switches it to reader mode with `MODE READER`, as with INN. So one host name and the standard ports serve both. Readers are off until you turn on `reader.enabled` (chapter 10).
 
-NNTP requires TLS. Offer implicit TLS (563) to everyone, and STARTTLS (119) for peers and newsreaders that need it.
+NNTP requires TLS. Offer implicit TLS (563) to everyone, and STARTTLS (119) for peers and newsreaders that need it. The one exception are the feeds of [legacy peers](08-peers.md#legacy-peers), whom you allow one by one; they use port 119.
 
 ## Hardware
 
@@ -61,6 +61,7 @@ Disk is the main cost. Plan for:
 
 - **Buffers.** Retention × daily volume, plus 20 % (chapter 6). Text-only feeds are modest; feeds with binaries are orders of magnitude larger. Ask your upstream what it sends per day. If you do not know your volume, start a site with a modest buffer, measure `gonn_accepted_bytes_total` for a week, then size properly.
 - **Metadata.** The article store, `articles.pebble`, grows with the number of articles in history (90 days by default), including those gonn rejected. Plan 100 MB for each million articles, and 1 GB more for its logs and the tables it is rewriting ([measurements](14-performance.md#size-of-the-article-store)).
+- **The file for searches.** About 130 MB for each million articles in the buffers, and twice that while gonn makes it again. Plan 300 MB for each million. It can be [switched off](12-maintenance.md#the-header-file-for-searches).
 - **Headroom** for one more buffer while you replace another (chapter 6).
 - **Spare room.** Keep the filesystem **below 80 % full, buffers included**. The article store rewrites its files in the background, and writes the new ones before it deletes the old. So choose the filesystem at least a quarter larger than everything on it.
 

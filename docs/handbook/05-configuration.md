@@ -10,14 +10,16 @@ This chapter explains where gonn keeps its configuration, how to change it on a 
 | `storage.yaml` | Buffers, metabufs, and storage rules | `gonn storage ...` (chapter 6) |
 | `storage-proposed.yaml` | Staged storage changes, waiting for `gonn storage sync` | `gonn storage ...` |
 | `groups.yaml` | Carried groups. Control messages waiting for review are in `metadata.sqlite`. | `gonn group ...` (chapter 7) |
+| `junk-groups.txt` | The unknown groups that you decided against | `gonn group unknown ...`, `gonn group junk ...` ([chapter 7](07-groups.md#the-junk-list)) |
+| `control-keys.yaml`, `control-keys.gpg` | The keys that sign control messages, and their groups | `gonn group control key ...` ([chapter 7](07-groups.md#the-keys)) |
 | `nnrp/readers.yaml` | Reader accounts, their group patterns and limits, password verifiers | `gonn reader ...` (chapter 10) |
 | `nnrp/moderators` | The mail addresses for posts to moderated groups | `gonn moderators ...` (chapter 10) |
 | `nnrp/motd.txt` | The message of the day | `gonn motd ...` (chapter 10) |
-| `peers/<peer>/identity.yaml` | A peer's credentials, outbound address and TLS settings, queue window, number of outbound connections | `gonn peer inbound set`, `gonn peer outbound set` (chapter 8) |
+| `peers/<peer>/identity.yaml` | A peer's credentials, or the addresses of a [legacy peer](08-peers.md#legacy-peers), outbound address and TLS settings, queue window, number of outbound connections | `gonn peer inbound set`, `gonn peer outbound set`, `gonn peer legacy ...` (chapter 8) |
 | `peers/<peer>/allowed.yaml`, `requested.yaml`, `effective.yaml` | A peer's subscription | `gonn peer subscription ...` (chapter 9) |
 | Environment variables `GONN_*` and `serve` flags | Any `site.yaml` setting outside `paths`, for one run; they beat `site.yaml` | The service manager; read at start |
 
-`init` writes only `site.yaml`. The other files appear the first time you make a change that needs them. Until then gonn uses built-in defaults: no carried groups, no readers, no peers, and one storage rule that sends everything to the `default` buffer.
+`init` writes `site.yaml`, `storage.yaml`, the keys and `nnrp/moderators`. The other files appear the first time you make a change that needs them. Until then gonn uses built-in defaults: no carried groups, no readers and no peers.
 
 ## Changing settings on a running site
 
@@ -87,7 +89,7 @@ gonn reload --site /var/lib/gonn
 
 With systemd, `systemctl reload gonn` does the same.
 
-`reload` reads `site.yaml`, `groups.yaml`, `nnrp/readers.yaml`, `nnrp/moderators`, `nnrp/motd.txt`, `storage.yaml`, every peer's files, the TLS certificate, and the mail password. It checks all of them before applying any. If anything is wrong, it reports the error and the daemon carries on with the settings it had:
+`reload` reads `site.yaml`, `groups.yaml`, `junk-groups.txt`, `nnrp/readers.yaml`, `nnrp/moderators`, `nnrp/motd.txt`, `storage.yaml`, every peer's files, the TLS certificate, and the mail password. It checks all of them before applying any. If anything is wrong, it reports the error and the daemon carries on with the settings it had:
 
 ```console
 $ gonn reload --site /var/lib/gonn
@@ -155,7 +157,7 @@ Each service has an `enabled` switch and one or more addresses:
 |---|---|---|
 | NNTP, for peers and readers | `nntp.enabled`, `nntp.implicit-tls`, `nntp.starttls` | on, `127.0.0.1:1563`, `127.0.0.1:1119` |
 | Reader mode | `reader.enabled` | off |
-| Management | `web.enabled`, `web.address`, `web.peers`, `web.readers`, `web.trusted-proxies` | off, `127.0.0.1:8443`, on, off, none |
+| Management | `web.enabled`, `web.address`, `web.peers`, `web.readers`, `web.show-version`, `web.trusted-proxies` | off, `127.0.0.1:8443`, on, off, on, none |
 | Metrics | `metrics.enabled`, `metrics.address`, `metrics.token-file` | off, `127.0.0.1:9564`, none |
 
 The NNTP service can listen in both TLS modes at once. Set one address to the empty string to offer only the other. An enabled service needs at least one address.
@@ -164,9 +166,9 @@ The NNTP service can listen in both TLS modes at once. Set one address to the em
 
 The management listener has a switch for each of its web apps. `web.peers` offers the peers' subscription app at `/peers/` ([chapter 9](09-subscriptions.md#letting-the-peer-manage-its-own-request)), and `web.readers` the [web interface for readers](10-readers.md#the-web-interface-for-readers) at `/readers/`, a newsreader in the browser. An app that is off answers `404`. Each app has its version in its path, such as `/peers/v1/`. `/peers/` and `/readers/` lead to the current one, so give people those addresses.
 
-`/` is a welcome page that offers the apps that are on, and the handbooks. **The handbooks need no login and have no switch:** whoever reaches the listener can read this documentation at `/handbooks/operator/`, the [handbook for peers](../peer/README.md) at `/handbooks/peer/`, and the [handbook for readers](../reader/README.md) at `/handbooks/reader/`. They are the same on every site and show nothing of yours. [Chapter 15](15-security.md#network-exposure) says how to keep them from the public all the same.
+`/` is a welcome page that offers the apps that are on, and the handbooks. At its end it shows the version of gonn; `gonn config set web.show-version false` takes that away. **The handbooks need no login and have no switch:** whoever reaches the listener can read this documentation at `/handbooks/operator/`, the [handbook for peers](../peer/README.md) at `/handbooks/peer/`, and the [handbook for readers](../reader/README.md) at `/handbooks/reader/`. They are the same on every site and show nothing of yours. [Chapter 15](15-security.md#network-exposure) says how to keep them from the public all the same.
 
-The conventional NNTP ports are 563 for implicit TLS and 119 for STARTTLS. On Linux, ports below 1024 need `CAP_NET_BIND_SERVICE` (chapter 3). Peers and readers use the same ports, so a site needs only these two.
+The conventional NNTP ports are 563 for implicit TLS and 119 for STARTTLS. On Linux, ports below 1024 need `CAP_NET_BIND_SERVICE` (chapter 3). Peers and readers use the same ports, so a site needs only these two. A [legacy peer](08-peers.md#legacy-peers), which feeds without TLS, needs `nntp.starttls`: gonn looks at addresses only there.
 
 ### Behind a reverse proxy
 
@@ -228,6 +230,44 @@ Expiry runs daily at `expire-at`. Pick a quiet time that does not collide with b
 
 `tls.certificate` and `tls.key` are the paths to the site's certificate chain and key, relative to the site directory or absolute. Change them together by editing `site.yaml` and reloading; setting one at a time with `config set` fails because the pair would not match. Chapter 4 covers certificates.
 
+### GnuPG for signed control messages
+
+gonn has GnuPG 1.4 check the signatures of the messages that create and remove groups ([chapter 7](07-groups.md#control-messages)). `controls.gpg` names the program: a name to look up in `PATH`, or a path. The default is `gpg1`; `off` checks nothing.
+
+**It must be GnuPG 1.4.** `de.*` signs with a key of 1996 in the format of PGP 2, and with MD5. GnuPG 2.1 and later cannot check that, so gonn refuses them. 1.4 can be installed beside the `gpg` your system has; it does not replace it.
+
+| System | How to get it |
+|---|---|
+| Debian 11 to 13 | `apt install gnupg1` |
+| Enterprise Linux 8 and 9 | `dnf install gnupg1`, from the EPEL repository, which you have to enable first |
+| Enterprise Linux 10 | We know of no package. Take the program from gonn's container image, as below. |
+| gonn's container image | It [has the program](18-containers.md#gnupg-in-the-image). Nothing to do. |
+
+The Debian package calls the program `gpg1`, so the default finds it. On Enterprise Linux, `rpm -ql gnupg1` shows its path. The one in the image (of versions after 0.6.0) is linked statically and needs nothing else from the image. With Podman, copy it out as root, on a machine of the same architecture:
+
+```sh
+podman create --name gonn-gpg1 ghcr.io/isotopp/gonn:<version>
+podman cp gonn-gpg1:/usr/local/bin/gpg1 /usr/local/bin/gpg1
+podman rm gonn-gpg1
+```
+
+For a program with another name or place, set the path. It takes effect at once:
+
+```sh
+gonn config set --site /var/lib/gonn controls.gpg /opt/gnupg1/bin/gpg
+```
+
+**See that it works:**
+
+```console
+$ gonn stats --site /var/lib/gonn | grep 'control message check'
+control message check: ready; GnuPG 1.4.23
+```
+
+Otherwise the line gives the reason, for example `not ready; reason: exec: "gpg1": executable file not found in $PATH`. The log has the same as `signatures of control messages are checked`, or `are not checked`, and Prometheus has [`gonn_control_check_ready`](../reference/metrics.md#control-messages). While the program does not work, gonn looks again every minute, so you need no reload after you have installed it.
+
+**Until it works, signed messages have no effect.** Those that name a group you carry wait for review. The others are rejected, and do not come again. So install GnuPG before you connect the first peer.
+
 ### Data paths
 
 | Key | Default | Holds |
@@ -287,7 +327,7 @@ Tracking the configuration in git makes changes reviewable and reversible. Not e
 
 | Safe to commit | Do not commit |
 |---|---|
-| `site.yaml`, `storage.yaml`, `groups.yaml`, `nnrp/moderators`, `nnrp/motd.txt` | `nnrp/readers.yaml` (password verifiers) |
+| `site.yaml`, `storage.yaml`, `groups.yaml`, `junk-groups.txt`, `nnrp/moderators`, `nnrp/motd.txt` | `nnrp/readers.yaml` (password verifiers) |
 | `peers/*/allowed.yaml`, `requested.yaml` | `peers/*/identity.yaml` (outbound passwords in clear, inbound verifiers) |
 | | `tls/key.pem`, the metrics token file, the mail password file |
 | | `storage/` (data, not configuration; it also shows what people read) |

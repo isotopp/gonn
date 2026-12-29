@@ -89,7 +89,7 @@ func TestNewgroupDescriptionFromBody(t *testing.T) {
 			s := newReviewSite(t, 10)
 			s.acceptControl("<ng@example.net>", test.control, test.headers, test.body)
 			moderated := strings.HasSuffix(test.control, " moderated")
-			want := "pending: 1 of at most 10\n<ng@example.net>\t" + test.control
+			want := "pending: 1 of at most 10\n<ng@example.net>\t" + test.control + "\tnot checked"
 			if test.want != "" {
 				want += "\t" + test.want
 			}
@@ -128,7 +128,7 @@ func TestNewgroupDescriptionForCarriedGroup(t *testing.T) {
 		t.Fatalf("list = %q, want nothing pending", got)
 	}
 	s.acceptControl("<new@example.net>", "newgroup local.test", nil, legacy("The new text"))
-	if got, want := s.list(), "pending: 1 of at most 10\n<new@example.net>\tnewgroup local.test\tThe new text\n"; got != want {
+	if got, want := s.list(), "pending: 1 of at most 10\n<new@example.net>\tnewgroup local.test\tnot checked\tThe new text\n"; got != want {
 		t.Fatalf("list = %q, want %q", got, want)
 	}
 	if _, err := s.service.ReviewControl(t.Context(), []string{"<new@example.net>"}, true); err != nil {
@@ -285,7 +285,7 @@ func TestCheckgroupsHugeSerial(t *testing.T) {
 	s.acceptControl("<huge@example.net>", "checkgroups comp #"+huge, nil, lines("comp.a\tA"))
 	s.acceptControl("<smaller@example.net>", "checkgroups comp #99999999999999999999", nil, lines("comp.a\tA"))
 	s.acceptControl("<unnumbered@example.net>", "checkgroups comp", nil, lines("comp.a\tA"))
-	if got, want := s.list(), "pending: 1 of at most 10\n<huge@example.net>\tcheckgroups comp #"+huge+" (new to this site: comp)\n"; got != want {
+	if got, want := s.list(), "pending: 1 of at most 10\n<huge@example.net>\tcheckgroups comp #"+huge+" (new to this site: comp)\tnot checked\n"; got != want {
 		t.Fatalf("list = %q, want %q", got, want)
 	}
 	if script := s.script("<huge@example.net>"); !strings.Contains(script, "# Serial: "+huge+"\n") {

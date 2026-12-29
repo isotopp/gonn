@@ -1,0 +1,52 @@
+X-Signed-Headers: Subject,Control,Message-ID,Date,Injection-Date,From,Sender,Newsgroups,Followup-To,Approved
+Subject: cmsg newgroup de.comp.hardware.massenspeicher
+Control: newgroup de.comp.hardware.massenspeicher
+Message-ID: <newgroup-de.comp.hardware.massenspeicher-20260618@dana.de>
+Date: Thu, 18 Jun 2026 07:31:23 +0200
+Injection-Date: Thu, 18 Jun 2026 07:31:23 +0200
+From: moderator@dana.de
+Sender: moderator@dana.de
+Newsgroups: de.admin.news.announce,de.comp.hardware.massenspeicher
+Followup-To: de.admin.news.groups
+Approved: moderator@dana.de
+
+de.comp.hardware.massenspeicher is an unmoderated newsgroup.
+It has passed its CfV on 2026-06-09 with 27:10 votes.
+
+For your newsgroups file:
+de.comp.hardware.massenspeicher	Massenspeicher.
+
+
+Status
+======
+unmoderiert
+
+
+Charta
+======
+Diese Gruppe befasst sich mit allen Themen, die Massenspeicher
+einschließlich hardwarenaher Software unterhalb des
+Betriebssystems (Bios, Firmware, etc.) betreffen, bspw.
+Festplatten (HDD), Solid-State-Disks (SSD), CD-, DVD- und
+Bandlaufwerke u.a.
+
+Zur besseren Übersichtlichkeit können Tags wie [SSD] oder
+[Brenner] verwendet werden.
+
+
+       Ergebnisse de.comp.hardware.laufwerke.* (Reorganisation)
+       ========================================================
+
+Es wurden 40 gueltige Stimmen abgegeben.
+
+ Ja  Nein : 2/3? >=15? : ang.? : Abstimmungsgegenstand
+---- ---- : ---- ----- : ----- : ---------------------------------------
+  37    1 :  Ja   Ja   :  Ja   : Loeschung von d.c.h.laufwerke.brenner
+  37    1 :  Ja   Ja   :  Ja   : Loeschung von d.c.h.laufwerke.cd+dvd
+  31    5 :  Ja   Ja   :  Ja   : Loeschung von
+          :            :       : d.c.h.laufwerke.festplatten
+  27   10 :  Ja   Ja   :  Ja   : Umbenennung von d.c.h.laufwerke.misc in
+          :            :       : d.c.h.massenspeicher
+
+   0 ungueltige Stimmen
+

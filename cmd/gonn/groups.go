@@ -138,6 +138,8 @@ on that terminal; --yes skips that. Lines from a pipe or a file never ask.`,
 			},
 		}, says("Stop carrying group %s")),
 		groupControlCommand(site),
+		groupJunkCommand(site),
+		groupUnknownCommand(site),
 	)
 	return group
 }
@@ -147,7 +149,7 @@ func groupControlCommand(site *string) *cobra.Command {
 	var limit int
 	list := withJSONOutput(&cobra.Command{
 		Use:   "list",
-		Short: "Count and list pending group control messages, oldest first, and applied checkgroups serials",
+		Short: "Count and list pending group control messages, those for new groups last, and applied checkgroups serials",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			req := control.Request{Action: "controlmsg.list"}
@@ -157,8 +159,8 @@ func groupControlCommand(site *string) *cobra.Command {
 			return runStructuredCommand[admission.ControlList](cmd, *site, req)
 		},
 	})
-	list.Flags().IntVar(&limit, "limit", 0, "list at most this many, the oldest")
-	command.AddCommand(list)
+	list.Flags().IntVar(&limit, "limit", 0, "list at most this many, the first")
+	command.AddCommand(list, controlKeyCommand(site))
 	var applied bool
 	approve := &cobra.Command{
 		Use:   "approve <message-id>",
@@ -200,12 +202,13 @@ replace the site directory and the gonn binary the script uses.`,
 	command.AddCommand(&cobra.Command{
 		Use:   "forget <scope>...",
 		Short: "Forget the applied checkgroups serial of a scope",
-		Long: `Forget the serial of the last checkgroups applied for a scope, so that
-one with a smaller serial, or none, is listed again. Use it after applying
+		Long: `Forget the serial of the last checkgroups applied for a scope, and when it
+was signed, so that one with a smaller serial, or none, is listed again, and
+a genuine one takes effect whenever it was signed. Use it after applying
 a checkgroups with a wrong, too large serial, or when a hierarchy's
 maintainer starts again at a smaller number. It changes no group.
 Give the scope as "group control list" shows it on its "applied
-checkgroups" line, without the serial. Quote an excluded hierarchy, such
+checkgroups" line, without the serial and the time. Quote an excluded hierarchy, such
 as '!de.alt', in the shell.`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

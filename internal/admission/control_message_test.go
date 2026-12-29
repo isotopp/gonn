@@ -20,6 +20,7 @@ import (
 	"gonn/internal/checkgroups"
 	"gonn/internal/counters"
 	"gonn/internal/metadata"
+	"gonn/internal/site"
 )
 
 // reviewSite is an admission service over a site directory and its stores,
@@ -75,6 +76,7 @@ func (s *reviewSite) start(limit int) {
 	}
 	s.service = admission.New(admission.Options{
 		Site: s.dir, History: s.history, Controls: s.controls, Groups: catalogue, MaxPendingControls: limit, Now: s.clock,
+		Articles:    site.ArticleSettings{HistoryWindow: 240 * time.Hour},
 		Checkgroups: s.checkgroups, MaxPendingCheckgroupsBytes: s.checkgroupsCap,
 	})
 }
@@ -94,9 +96,13 @@ func (s *reviewSite) advance(d time.Duration) {
 // accept finishes an accepted control message, as a feed's transfer does
 // once it is filed.
 func (s *reviewSite) accept(id, control string) {
-	parsed := article.Parsed{MessageID: id, Headers: textproto.MIMEHeader{"Control": {control}}}
+	parsed := parsedControl(id, control)
 	s.service.Finish(s.t.Context(), admission.Article{Parsed: parsed}, admission.Committed{Result: counters.TransferAccepted})
 	s.advance(time.Second)
+}
+
+func parsedControl(id, control string) article.Parsed {
+	return article.Parsed{MessageID: id, Headers: textproto.MIMEHeader{"Control": {control}}}
 }
 
 func (s *reviewSite) list(args ...string) string {
@@ -162,11 +168,12 @@ func TestControlsAreListedWithoutWritingTheGroupFile(t *testing.T) {
 	for i := range 20 {
 		id := fmt.Sprintf("<new%d@example.net>", i)
 		s.accept(id, fmt.Sprintf("newgroup local.g%d", i))
-		fmt.Fprintf(&want, "%s\tnewgroup local.g%d\n", id, i)
+		fmt.Fprintf(&want, "%s\tnewgroup local.g%d\tnot checked\n", id, i)
 	}
+	// One for a carried group comes before those for others.
 	s.accept("<remove@example.net>", "rmgroup local.carried")
-	want.WriteString("<remove@example.net>\trmgroup local.carried\n")
-	if listed := s.list(); listed != "pending: 21 of at most 100\n"+want.String() {
+	const remove = "<remove@example.net>\trmgroup local.carried\tnot checked\n"
+	if listed := s.list(); listed != "pending: 21 of at most 100\n"+remove+want.String() {
 		t.Fatalf("listed:\n%s", listed)
 	}
 	if after := s.groupFile(); after != before {
@@ -177,12 +184,12 @@ func TestControlsAreListedWithoutWritingTheGroupFile(t *testing.T) {
 	// end of the list.
 	s.accept("<again@example.net>", "newgroup local.g0 moderated")
 	listed := s.list()
-	if strings.Contains(listed, "<new0@example.net>") || !strings.HasSuffix(listed, "<again@example.net>\tnewgroup local.g0 moderated\n") ||
+	if strings.Contains(listed, "<new0@example.net>") || !strings.HasSuffix(listed, "<again@example.net>\tnewgroup local.g0 moderated\tnot checked\n") ||
 		!strings.HasPrefix(listed, "pending: 21 of at most 100\n") {
 		t.Fatalf("listed after a replacement:\n%s", listed)
 	}
-	if listed := s.list("2"); listed != "pending: 21 of at most 100, listing the oldest 2\n"+
-		"<new1@example.net>\tnewgroup local.g1\n<new2@example.net>\tnewgroup local.g2\n" {
+	if listed := s.list("2"); listed != "pending: 21 of at most 100, listing the first 2\n"+
+		remove+"<new1@example.net>\tnewgroup local.g1\tnot checked\n" {
 		t.Fatalf("listed with a limit:\n%s", listed)
 	}
 	for _, bad := range [][]string{{"0"}, {"-1"}, {"many"}, {"1", "2"}} {
@@ -216,7 +223,7 @@ func TestFullControlListWarnsOncePerMinute(t *testing.T) {
 		t.Fatalf("%d warnings within a minute, want 1", n)
 	}
 	s.accept("<b-again@example.net>", "newgroup local.b moderated")
-	if listed := s.list(); listed != "pending: 2 of at most 2\n<a@example.net>\tnewgroup local.a\n<b-again@example.net>\tnewgroup local.b moderated\n" {
+	if listed := s.list(); listed != "pending: 2 of at most 2\n<a@example.net>\tnewgroup local.a\tnot checked\n<b-again@example.net>\tnewgroup local.b moderated\tnot checked\n" {
 		t.Fatalf("listed:\n%s", listed)
 	}
 	s.advance(time.Minute)
@@ -263,9 +270,9 @@ func TestPendingControlsMoveOutOfTheGroupFile(t *testing.T) {
 	s.start(1)
 
 	const want = "pending: 3 of at most 1\n" +
-		"<create@example.net>\tnewgroup local.review moderated\n" +
-		"<ignore@example.net>\tnewgroup local.ignored\n" +
-		"<remove@example.net>\trmgroup local.old\n"
+		"<create@example.net>\tnewgroup local.review moderated\tnot checked\n" +
+		"<ignore@example.net>\tnewgroup local.ignored\tnot checked\n" +
+		"<remove@example.net>\trmgroup local.old\tnot checked\n"
 	if listed := s.list(); listed != want {
 		t.Fatalf("listed after the move:\n%s", listed)
 	}
@@ -347,7 +354,7 @@ func TestGroupsReloadKeepsControlMessageAcceptedMeanwhile(t *testing.T) {
 	reload.Commit()
 	<-remembered
 
-	if listed := s.list(); listed != "pending: 1 of at most 10\n"+id+"\tnewgroup local.review\n" {
+	if listed := s.list(); listed != "pending: 1 of at most 10\n"+id+"\tnewgroup local.review\tnot checked\n" {
 		t.Fatalf("pending after reload = %q", listed)
 	}
 	if file := s.groupFile(); strings.Contains(file, "pending") {

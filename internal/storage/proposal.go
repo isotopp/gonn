@@ -231,8 +231,18 @@ func (m *Manager) ListRules() (string, error) {
 // proposal. Filing continues in the running configuration while the
 // buffers are allocated. Storage changes are refused meanwhile.
 func (m *Manager) Sync(ctx context.Context) error {
+	return m.change(ctx, func() (next, draft Configuration, err error) {
+		draft, err = m.editDraft()
+		return draft, draft, err
+	})
+}
+
+// change allocates the buffers that next adds and activates next. plan gives
+// next and the proposal as it is, which must still be the same after the
+// allocation. It is called with mu held, and refuses a change during another.
+func (m *Manager) change(ctx context.Context, plan func() (next, draft Configuration, err error)) error {
 	m.mu.Lock()
-	cfg, err := m.editDraft()
+	cfg, draft, err := plan()
 	if err != nil {
 		m.mu.Unlock()
 		return err
@@ -251,7 +261,7 @@ func (m *Manager) Sync(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := m.publish(ctx, prepared); err != nil {
+	if err := m.publish(ctx, prepared, draft); err != nil {
 		return errors.Join(err, prepared.discard())
 	}
 	for _, allocation := range prepared.additions {
@@ -260,21 +270,22 @@ func (m *Manager) Sync(ctx context.Context) error {
 	return nil
 }
 
-// publish activates the prepared configuration. A member added to a
+// publish activates the prepared configuration, unless the proposal is no
+// longer the planned one. A member added to a
 // metabuf goes in directly after the metabuf's current member and becomes
 // current at once, so filing continues in the new capacity. The metabuf's
 // turn lock is held from choosing that place until the switch is recorded.
 // The recorded state of each metabuf the sync removes is dropped before the
 // configuration is published: such a metabuf has no members, so losing its
 // state to a failed publish costs nothing.
-func (m *Manager) publish(ctx context.Context, prepared *preparedStorage) error {
+func (m *Manager) publish(ctx context.Context, prepared *preparedStorage, planned Configuration) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	draft, err := m.draft()
 	if err != nil {
 		return err
 	}
-	if !equalConfigurations(draft, prepared.next.Config) {
+	if !equalConfigurations(draft, planned) {
 		return errors.New("storage proposal changed during sync")
 	}
 	activation, err := m.rotation.placeAdded(ctx, m.Active(), &prepared.next)

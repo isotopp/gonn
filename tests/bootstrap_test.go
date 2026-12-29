@@ -36,17 +36,18 @@ func TestBootstrapExecutable(t *testing.T) {
 		return string(output)
 	}
 	run("init", "--site", site)
-	t.Run("allocates the default cycbuff", func(t *testing.T) {
-		const size = 1 << 30
-		info, err := os.Stat(filepath.Join(site, "storage", "default.cycbuff"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if info.Size() != size {
-			t.Fatalf("cycbuff size = %d, want %d", info.Size(), size)
-		}
-		if allocated := info.Sys().(*syscall.Stat_t).Blocks * 512; allocated < size {
-			t.Fatalf("cycbuff allocated %d bytes, want at least %d", allocated, size)
+	t.Run("allocates the cycbuffs", func(t *testing.T) {
+		for name, size := range map[string]int64{"default": 1 << 30, "junk": 256 << 20} {
+			info, err := os.Stat(filepath.Join(site, "storage", name+".cycbuff"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if info.Size() != size {
+				t.Errorf("size of cycbuff %s = %d, want %d", name, info.Size(), size)
+			}
+			if allocated := info.Sys().(*syscall.Stat_t).Blocks * 512; allocated < size {
+				t.Errorf("cycbuff %s allocated %d bytes, want at least %d", name, allocated, size)
+			}
 		}
 	})
 	cert := filepath.Join(site, "tls", "cert.pem")
@@ -146,6 +147,15 @@ func checkKeepsArticle(t *testing.T, binary, site string) {
 	in, reader := dialIHAVEPeer(t, binary, site)
 	defer in.Close()
 	offerArticle(t, in, reader, id, ihaveArticle(id, "local.carried", time.Now(), "", "kept body\r\n"), 235)
+	// A new site keeps articles for unknown groups in junk.
+	const unknown = "<unknown@example.net>"
+	offerArticle(t, in, reader, unknown, ihaveArticle(unknown, "alt.unknown", time.Now(), "", "junk\r\n"), 235)
+	if stats := control("stats"); !strings.Contains(stats, "\narticles junk: 1\n") {
+		t.Errorf("stats of a new site:\n%s", stats)
+	}
+	if list, want := control("storage", "buffer", "list"), "default\tdefault\t1 GiB\tactive\t1\njunk\tjunk\t256 MiB\tactive\t1\n"; !strings.HasSuffix(list, want) {
+		t.Errorf("buffers of a new site:\n%s\nwant\n%s", list, want)
+	}
 	stop()
 	stop = func() {}
 	stop = startControlTestDaemon(t, binary, site)

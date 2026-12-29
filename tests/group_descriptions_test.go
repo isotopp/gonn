@@ -113,8 +113,9 @@ func TestApprovedNewgroupDescriptionsInListNewsgroups(t *testing.T) {
 			"--nxtprt\r\nContent-Type: text/plain; charset=us-ascii\r\n\r\nAnnouncements.\r\n--nxtprt--\r\n")
 	s.feedControl("<ng-go@example.net>", "newgroup local.go", "",
 		"Please update local.go.\r\n\r\nFor your newsgroups file:\r\nlocal.go\tThe Go language\r\n")
-	want := "pending: 2 of at most 10000\n<ng-info@example.net>\tnewgroup local.info moderated\tAbout the local.* groups\n" +
-		"<ng-go@example.net>\tnewgroup local.go\tThe Go language\n"
+	// The one for the carried group comes first.
+	want := "pending: 2 of at most 10000\n<ng-go@example.net>\tnewgroup local.go\tunsigned\tThe Go language\n" +
+		"<ng-info@example.net>\tnewgroup local.info moderated\tunsigned\tAbout the local.* groups\n"
 	if got := s.pending(); got != want {
 		t.Fatalf("pending = %q, want %q", got, want)
 	}

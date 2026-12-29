@@ -23,7 +23,6 @@ import (
 
 	"gonn/internal/disksync"
 	"gonn/internal/site"
-	"gonn/internal/sitefile"
 )
 
 // TestTransitLoad streams articles into a real daemon over TLS and reports
@@ -44,6 +43,13 @@ import (
 //   - GONN_LOAD_GROUPS spreads the articles over that many groups, unevenly.
 //   - GONN_LOAD_PREFILL names a site made by tests/prefill, a copy of which
 //     is used. The original does not change.
+//
+// GONN_LOAD_UNKNOWN=1 names groups that the site does not carry, so that all
+// articles go to the group junk. GONN_LOAD_GROUPS is then the number of names.
+// Only TestTransitLoad has it, since nothing in junk is relayed.
+//
+// GONN_LOAD_JUNK=1 switches junk on for articles of carried groups, as it is on
+// a new site. The sites here come without it.
 //
 // GONN_LOAD_SECONDS ends the feed after that time, also if not all articles
 // were sent.
@@ -132,9 +138,7 @@ func relayLoad(t *testing.T, articles int, beside webLoad) loadResult {
 		t.Fatal(err)
 	}
 	cfg.PathIdentity = "relay"
-	if err := sitefile.ReplaceYAML(sitefile.Path(relay, site.File), cfg); err != nil {
-		t.Fatal(err)
-	}
+	saveSite(t, relay, cfg)
 	stopRelay := sync.OnceFunc(startControlTestDaemon(t, binary, relay))
 	defer stopRelay()
 	configureIHAVEPeer(t, binary, relay)
@@ -307,7 +311,7 @@ func initLoadSite(t *testing.T, binary, site, prefilled string) {
 func addLoadGroups(t *testing.T, binary, site string) {
 	t.Helper()
 	groups := loadSetting(t, "GONN_LOAD_GROUPS", 0)
-	if groups == 0 {
+	if groups == 0 || loadSetting(t, "GONN_LOAD_UNKNOWN", 0) != 0 {
 		controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
 		return
 	}
@@ -419,7 +423,14 @@ func prepareLoadStorage(t *testing.T, binary, site string) {
 	}
 	controlTestCommand(t, binary, site, true, "storage", "buffer", "add", "load", "--size", size)
 	controlTestCommand(t, binary, site, true, "storage", "rule", "set", "all", "--groups", "*", "--to", "load")
+	junk := loadSetting(t, "GONN_LOAD_UNKNOWN", 0) != 0 || loadSetting(t, "GONN_LOAD_JUNK", 0) != 0
+	if junk {
+		controlTestCommand(t, binary, site, true, "storage", "buffer", "add", "junk", "--size", size)
+	}
 	controlTestCommand(t, binary, site, true, "storage", "sync")
+	if junk {
+		controlTestCommand(t, binary, site, true, "config", "set", "articles.junk", "true")
+	}
 }
 
 // feedLoad streams the articles over GONN_LOAD_CONNS connections, calling
@@ -445,8 +456,12 @@ func feedLoad(t *testing.T, binary, site string, articles int, threads bool, beg
 		streams[i].wire.Grow((articles/conns + 1) * (len(body) + 500))
 	}
 	var thread loadThreads
+	unknown := loadSetting(t, "GONN_LOAD_UNKNOWN", 0) != 0
 	for i, a := range loadArticles(articles, loadSetting(t, "GONN_LOAD_GROUPS", 0), loadSetting(t, "GONN_LOAD_RANDOM_IDS", 0) != 0) {
 		ids[i] = a.id
+		if unknown {
+			a.group = "unknown." + a.group
+		}
 		s := &streams[i%conns]
 		s.starts = append(s.starts, s.wire.Len())
 		raw := ihaveArticle(a.id, a.group, now, "", body)

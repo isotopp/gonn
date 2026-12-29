@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -101,7 +102,17 @@ func TestCountersJSON(t *testing.T) {
 		OverLimit     map[string]int64 `json:"posts_over_limit"`
 		Forwarded     int64            `json:"posts_forwarded"`
 		ForwardFailed map[string]int64 `json:"posts_forward_failed"`
-		WebReader     struct {
+		ControlChecks struct {
+			Ready    *bool            `json:"ready"`
+			GnuPG    *string          `json:"gnupg_version"`
+			Reason   string           `json:"reason"`
+			Messages map[string]int64 `json:"messages"`
+			Applied  int64            `json:"applied"`
+			Older    int64            `json:"older"`
+			Queue    int64            `json:"queue_full"`
+		} `json:"control_checks"`
+		Proposals *int `json:"group_proposals"`
+		WebReader struct {
 			Requests  map[string]int64 `json:"requests"`
 			Running   int64            `json:"running"`
 			OverLimit map[string]int64 `json:"over_limit"`
@@ -131,6 +142,7 @@ func TestCountersJSON(t *testing.T) {
 			Syncs    int64  `json:"syncs"`
 		} `json:"databases"`
 		ArticleStore map[string]int64 `json:"article_store"`
+		LegacyPeers  []map[string]any `json:"legacy_peers"`
 		Outbound     []struct {
 			Name         string                           `json:"name"`
 			Accepted     int64                            `json:"accepted"`
@@ -154,6 +166,11 @@ func TestCountersJSON(t *testing.T) {
 		t.Errorf("posts over limit %v", got.OverLimit)
 	case got.Forwarded != 5 || len(got.ForwardFailed) != 8 || got.ForwardFailed["prepare"] != 2 || got.ForwardFailed["connect"] != 1:
 		t.Errorf("posts forwarded %d, failed %v", got.Forwarded, got.ForwardFailed)
+	case got.ControlChecks.Ready == nil || *got.ControlChecks.Ready || got.ControlChecks.GnuPG == nil || *got.ControlChecks.GnuPG != "",
+		got.ControlChecks.Reason != "no key is switched on", got.ControlChecks.Applied != 3, got.ControlChecks.Older != 1, got.ControlChecks.Queue != 4,
+		!maps.Equal(got.ControlChecks.Messages, map[string]int64{"good_signature": 0, "key_switched_off": 0, "wrong_hierarchy": 0,
+			"unknown_key": 0, "cannot_be_checked": 2, "unsigned": 6, "bad_signature": 0}):
+		t.Errorf("control checks %+v", got.ControlChecks)
 	case !maps.Equal(got.WebReader.Requests, map[string]int64{"ok": 2, "refused": 7, "failed": 1, "aborted": 7}),
 		!maps.Equal(got.WebReader.OverLimit, map[string]int64{"user": 3, "site": 1}),
 		got.WebReader.Running != 2, got.WebReader.Sessions != 4, got.WebReader.Databases != 5, got.WebReader.Menu.Count != 2,
@@ -161,6 +178,8 @@ func TestCountersJSON(t *testing.T) {
 		t.Errorf("web reader %+v", got.WebReader)
 	case got.Articles["accepted"] != 12 || got.Articles["accepted_bytes"] != 34567 || got.Articles["deferred"] != 1:
 		t.Errorf("articles %v", got.Articles)
+	case got.Proposals == nil || *got.Proposals != 7:
+		t.Errorf("group proposals %v", got.Proposals)
 	case !maps.Equal(got.Offers, map[string]int64{"in_transfer": 9, "admission_stopped": 8, "store_error": 6}):
 		t.Errorf("deferred offers %v", got.Offers)
 	case takethis.Count != 3 || takethis.P50 == nil || *takethis.P50 != 0.000175 || got.Transit["ihave"].P50 != nil:
@@ -174,6 +193,12 @@ func TestCountersJSON(t *testing.T) {
 	case !maps.Equal(got.ArticleStore, map[string]int64{"size_bytes": 5_000_000, "log_written_bytes": 300,
 		"flush_written_bytes": 200, "compaction_written_bytes": 1000, "compaction_debt_bytes": 70}):
 		t.Errorf("article store %v", got.ArticleStore)
+	case !reflect.DeepEqual(got.LegacyPeers, []map[string]any{
+		{"name": "both.example", "from": []any{"news.example.org", "192.0.2.0/28"}, "outbound": "news.example.org:119"},
+		{"name": "sender.example", "from": []any{"192.0.2.17"}, "outbound": ""},
+		{"name": "taker.example", "from": []any{}, "outbound": "[2001:db8::1]:8119"},
+	}):
+		t.Errorf("legacy peers %v", got.LegacyPeers)
 	case len(got.Outbound) != 2 || *got.Outbound[0].Waiting != 5 || got.Outbound[1].Waiting != nil ||
 		got.Outbound[1].WaitingError != "open queue:\nlocked" || got.Outbound[1].RoundTrips["ihave"].Count != 1 ||
 		got.Outbound[0].Open == nil || *got.Outbound[0].Open != 3 || got.Outbound[1].Open == nil || *got.Outbound[1].Open != 0:

@@ -18,6 +18,8 @@ const headings: Record<Exclude<ScreenName, "write">, string> = {
   later: "Kept for later",
   rules: "Rules",
   catchUp: "Catch up",
+  search: "Search",
+  thread: "Whole thread",
 };
 const everywhere = "Everywhere";
 

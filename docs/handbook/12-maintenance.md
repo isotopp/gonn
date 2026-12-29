@@ -10,6 +10,7 @@ A gonn site needs little routine work: storage is circular, expiry runs by itsel
 | Every 12 hours, automatic | Certificate check | gonn re-reads the certificate files |
 | Daily | Look at the alerts or the daily report | Chapter 11; the report timer below |
 | Weekly | Review control messages | `gonn group control list` |
+| Weekly | [Decide on new groups](#unknown-groups) | `gonn group unknown review` |
 | Weekly | Look for failed logins and lockouts | `journalctl -u gonn \| grep 'login '` |
 | Weekly | Check peer queues and refusals | `gonn peer status`, `gonn stats` |
 | Monthly | Check retention per metabuf; plan growth; clean up retired buffers | `gonn stats`, `gonn storage buffer list`, `gonn storage buffer cleanup` |
@@ -74,15 +75,34 @@ openssl s_client -connect news.example.net:563 -servername news.example.net </de
 
 A replacement that cannot be loaded logs `TLS certificate refresh failed`, and the old certificate stays in use until it expires. The `GonnCertificateExpiring` alert (chapter 11) catches a renewal that never arrives.
 
+## Unknown groups
+
+gonn proposes groups that your peers' articles or `newgroup` messages name and that you do not carry. Go through them once a week, on a terminal:
+
+```sh
+gonn group unknown review --site /var/lib/gonn
+```
+
+[Chapter 7](07-groups.md#from-the-list-to-the-decision) explains the answers. An article from before a group was created does not come into it, so do not wait too long with those that you want. If you have put groups on the junk list, [send your upstream the new exclusions](09-subscriptions.md#tell-the-upstream-what-you-do-not-want).
+
 ## Control messages
 
-`newgroup`, `rmgroup` and `checkgroups` messages that could change your catalogue wait for you in `metadata.sqlite`:
+Control messages with a good signature change your catalogue [by themselves](07-groups.md#signed-messages-take-effect-at-once). The others that could change it wait for you:
 
 ```sh
 gonn group control list --site /var/lib/gonn
 ```
 
-Review the list weekly (chapter 7). Approve or ignore each `newgroup` and `rmgroup`. For a `checkgroups`, print its script with `gonn group control checkgroups`, read and edit it, and run it, or ignore the entry. The first line of the list counts the entries against `GONN_MAX_PENDING_CONTROLS`; an empty list prints `pending: 0 of at most 10000`. Lines that start with `applied checkgroups` are serials gonn remembers, not work for you. If the journal shows `pending control list full` or `pending checkgroups exceed their size cap`, new messages are not being listed: clear the list. gonn does not verify PGP signatures, so check that a message comes from the hierarchy's usual administrator before you act on it.
+Review the list weekly ([chapter 7](07-groups.md#the-review-list) says why a message waits). Approve or ignore each `newgroup` and `rmgroup`. For a `checkgroups`, print its script with `gonn group control checkgroups`, read and edit it, and run it, or ignore the entry. The first line of the list counts the entries against `GONN_MAX_PENDING_CONTROLS`; an empty list prints `pending: 0 of at most 10000`. Lines that start with `applied checkgroups` are what gonn remembers, not work for you. If the journal shows `pending control list full` or `pending checkgroups exceed their size cap`, new messages are not being listed: clear the list. Before you act on a message without a good signature, check that it comes from the hierarchy's usual administrator.
+
+See what changed by itself since last week, and that the check works:
+
+```sh
+journalctl -u gonn --since '1 week ago' | grep 'genuine group control message'
+gonn stats --site /var/lib/gonn | grep 'control message check'
+```
+
+Look twice at a line that says `it removed many groups`. Also look at the warning `signed with a key past its expiry date`: the hierarchy may have [a new key](07-groups.md#the-keys).
 
 Also look for `login failed` and `login lockout started` lines in the journal (chapter 15). A steady stream from one address is someone guessing; fail2ban can block it.
 
@@ -141,6 +161,49 @@ article store ok, checked in 105ms
 
 If it finds damage, gonn stops taking articles; see [A damaged article store](13-backup-and-recovery.md#a-damaged-article-store) and [A damaged metadata database](13-backup-and-recovery.md#a-damaged-metadata-database).
 
+## The header file for searches
+
+gonn keeps the subject and author of each stored article in a file of its own, for the [searches](10-readers.md#searching) of the web newsreader. It is `storage/headers/`, and gonn makes it from the stored articles. You need not look after it, but you can look at it:
+
+```console
+$ gonn search status --site /var/lib/gonn | head -n 14
+search: on
+state: following
+complete: yes
+rows: 505000
+size bytes: 47448064
+segments: 1
+oldest arrived: 2026-12-29T19:19:41Z
+newest arrived: 2026-12-29T19:19:56Z
+behind articles: 0
+lag: 0s
+damaged blocks: 0
+missing segments: 0
+unreadable articles: 0
+rebuild: none
+```
+
+`following` and `complete: yes` are normal. The [CLI reference](../reference/cli.md#gonn-search) explains each line, and [chapter 17](17-troubleshooting.md#searches-fail-or-find-too-little) what to do about the other states.
+
+**What gonn repairs by itself.** After a crash it adds the rows that are missing. If the file is damaged, gone, or newer than the article store, gonn makes it again and logs a warning. For damage it does so at most once in 24 hours, so that a bad disk does not keep it busy. It also makes the file again when most of its rows are about articles that are gone.
+
+**Make it again yourself** if `damaged blocks` or `missing segments` stay above 0:
+
+```console
+$ gonn search rebuild --site /var/lib/gonn
+gonn makes the header file again; gonn search status shows how far it is
+```
+
+Searches use the old file until the new one is complete. So for a while both are on the disk, and [there must be room for both](../reference/cli.md#a-second-header-file). A restart of gonn ends the rebuild; the old file stays, and you have to ask again.
+
+**Do without it** if you need the space, or offer no web newsreader. This deletes the file at once:
+
+```sh
+gonn search disable --site /var/lib/gonn
+```
+
+The web newsreader can then search only one group at a time, and reads its articles, which is slower. `XPAT` does not change. `gonn search enable` makes the file again, beside other work. It needs [room above `GONN_MIN_FREE`](../reference/cli.md#room-for-the-first-file). Without that, gonn does not begin, and `gonn search status` says how much it needs.
+
 ## Accounts and logins
 
 Monthly:
@@ -151,7 +214,7 @@ gonn peer list --site /var/lib/gonn
 gonn peer user list --site /var/lib/gonn downstream.example.com
 ```
 
-Disable reader accounts nobody uses, and remove management logins for people who have left. Quarterly, rotate:
+Disable reader accounts nobody uses, and remove management logins for people who have left. Look at the peers marked `legacy`: do the addresses still belong to them, and can they still do no better ([chapter 8](08-peers.md#legacy-peers))? Quarterly, rotate:
 
 - inbound peer passwords, agreed with each peer (`gonn peer inbound set`);
 - management logins (`gonn peer user rotate`);

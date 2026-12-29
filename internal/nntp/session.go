@@ -23,6 +23,11 @@ const (
 	nntpTLSHandshakeTime = 10 * time.Second
 	maxFailedLogins      = 3
 
+	// feedCapabilities are what CAPABILITIES gives a peer that may feed.
+	feedCapabilities = "IHAVE\r\nSTREAMING\r\n"
+	// feedUnavailable answers a peer whose inbound feed is paused or gone.
+	feedUnavailable = "Inbound feed temporarily unavailable"
+
 	// nntpLoginReplyTime bounds the reply to AUTHINFO PASS, which may come
 	// after the login deadline (see loginReply).
 	nntpLoginReplyTime = 10 * time.Second
@@ -49,21 +54,29 @@ type nntpSession struct {
 	readerIdentity reader.Identity
 	readerGroup    string
 	readerArticle  int64
-	inbound        *peerflow.InboundLink
-	interrupt      func()
-	pipe           *replyPipeline
-	failed         int
-	loginBy        time.Time
+	// legacy is the legacy peer that the session is from, by its address
+	// and before TLS, else empty. It is no login: authenticated does not
+	// know it, and it opens only the commands that needFeed marks. inbound
+	// is nil if the peer is paused. leaveLegacy ends both for good.
+	legacy    string
+	inbound   *peerflow.InboundLink
+	interrupt func()
+	pipe      *replyPipeline
+	failed    int
+	loginBy   time.Time
 	// loggedIn stops the session from counting as one that has not
-	// logged in.
+	// logged in, if it does. It may be called more than once.
 	loggedIn func()
+	// leavePeer stops the session from counting as one of its legacy peer,
+	// if it does. It may be called more than once.
+	leavePeer func()
 }
 
 // serveSession serves a session on conn, accepted by the listener whose
 // context is listener. The session starts in transit mode and runs until
 // the service closes; MODE READER also ties it to its listener and to
-// reader mode (switchToReader).
-func (s *Service) serveSession(listener context.Context, conn net.Conn, implicit bool, loggedIn func()) {
+// reader mode (switchToReader). A session of a legacy peer names it in legacy.
+func (s *Service) serveSession(listener context.Context, conn net.Conn, implicit bool, legacy legacyFeed, loggedIn func()) {
 	defer conn.Close()
 	ctx, cancel := context.WithCancel(s.ctx)
 	defer cancel()
@@ -79,8 +92,18 @@ func (s *Service) serveSession(listener context.Context, conn net.Conn, implicit
 		reader:    bufio.NewReaderSize(conn, transitBufferSize),
 		loginBy:   time.Now().Add(s.access.loginDeadline()),
 		interrupt: func() { _ = conn.Close() },
+		legacy:    legacy.peer,
+		inbound:   legacy.link,
 		loggedIn:  loggedIn,
+		leavePeer: legacy.leave,
 	}
+	defer func() {
+		if session.inbound != nil {
+			s.flow.DetachInbound(session.inbound)
+		}
+		session.loggedIn()
+		session.leavePeer()
+	}()
 	if err := conn.SetDeadline(session.loginBy); err != nil {
 		return
 	}
@@ -99,16 +122,14 @@ func (s *Service) serveSession(listener context.Context, conn net.Conn, implicit
 		}
 	}()
 	session.run()
-	if session.inbound != nil {
-		s.flow.DetachInbound(session.inbound)
-	}
 }
 
 // switchToReader answers MODE READER, in either mode and before TLS too.
 // In transit mode before login it switches the session to reader mode
 // while reader mode is on, and forgets a pending AUTHINFO USER; otherwise
 // it answers 502 and the session ends (RFC 3977 §5.3.2, RFC 4643 §2.2). In
-// reader mode it answers 200 or 201 and changes nothing.
+// reader mode it answers 200 or 201 and changes nothing. A session of a
+// legacy peer has not logged in, and is one of anybody after the switch.
 //
 // The session keeps the read buffer it started with, transit's larger one:
 // bytes may already be buffered when it switches.
@@ -122,6 +143,9 @@ func (s *nntpSession) switchToReader(args string) (bool, error) {
 		return true, s.reply(502, "Transit service only")
 	case s.authenticated():
 		return true, s.reply(502, "Already logged in as a peer")
+	}
+	if refusal := s.leaveLegacy(); refusal != "" {
+		return true, s.reply(400, refusal)
 	}
 	// Each ends the session at once if it has already ended.
 	s.stops = append(s.stops, context.AfterFunc(readers, s.cancel), context.AfterFunc(s.listener, s.cancel))
@@ -148,7 +172,7 @@ func (s *nntpSession) run() {
 	defer s.drainPipeline()
 	for {
 		deadline := s.loginBy
-		if s.authenticated() {
+		if s.authenticated() || s.feedsByAddress() {
 			deadline = time.Now().Add(nntpIdleTime)
 		}
 		if err := s.conn.SetDeadline(deadline); err != nil {
@@ -258,7 +282,7 @@ func (s *nntpSession) authenticate(login, secret string) (bool, error) {
 		failures.Succeed(addr, login)
 		s.inbound = s.service.flow.AttachInbound(identity.Peer, s.interrupt)
 		if s.inbound == nil {
-			return true, s.loginReply(400, "Inbound feed temporarily unavailable")
+			return true, s.loginReply(400, feedUnavailable)
 		}
 		s.identity = identity
 	}
@@ -304,6 +328,8 @@ func (s *nntpSession) waitForHashSlot() (func(), bool) {
 	}
 }
 
+// authenticated reports whether the session has logged in. A legacy peer
+// never has.
 func (s *nntpSession) authenticated() bool {
 	return s.identity.Peer != "" || s.readerIdentity.Username() != ""
 }
@@ -326,15 +352,19 @@ func (s *nntpSession) loginReply(code int, text string) error {
 // capabilities answers CAPABILITIES. It advertises MODE-READER in transit
 // mode while MODE READER would switch, but not after a successful STARTTLS
 // (RFC 4642 §2.2.2), and READER in reader mode also before TLS (RFC 3977
-// §3.4.2).
+// §3.4.2). A legacy peer that may feed has the capabilities of a feed besides
+// those of a session before TLS.
 func (s *nntpSession) capabilities() error {
 	extra := ""
 	if !s.encrypted {
 		extra = "STARTTLS\r\n"
+		if s.feedsByAddress() {
+			extra += feedCapabilities
+		}
 	} else if !s.authenticated() {
 		extra = "AUTHINFO USER\r\n"
 	} else if s.mode == transitMode {
-		extra = "IHAVE\r\nSTREAMING\r\n"
+		extra = feedCapabilities
 	}
 	switch {
 	case s.mode == transitMode && !s.authenticated() && !s.startedTLS && s.service.readerEnabled():

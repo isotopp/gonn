@@ -5,6 +5,7 @@ articles accepted bytes: 34567
 articles refused: 3
 articles rejected: 2
 articles deferred: 1
+articles junk: 0
 offers deferred in transfer: 9
 offers deferred admission stopped: 8
 offers deferred store error: 6
@@ -27,6 +28,18 @@ reader posts forward failed login: 0
 reader posts forward failed sender: 0
 reader posts forward failed recipient: 0
 reader posts forward failed message: 0
+control message check: not ready; reason: no key is switched on
+control messages good signature: 0
+control messages key switched off: 0
+control messages wrong hierarchy: 0
+control messages unknown key: 0
+control messages cannot be checked: 2
+control messages unsigned: 6
+control messages bad signature: 0
+genuine control messages applied: 3
+genuine control messages older than the last one applied: 1
+control messages not checked, queue full: 4
+group proposals: 7
 web reader requests ok: 2
 web reader requests refused: 7
 web reader requests failed: 1
@@ -65,6 +78,10 @@ article store log written bytes: 300
 article store flush written bytes: 200
 article store compaction written bytes: 1000
 article store compaction debt bytes: 70
+legacy peer both.example inbound: from news.example.org, 192.0.2.0/28
+legacy peer both.example outbound: news.example.org:119
+legacy peer sender.example inbound: from 192.0.2.17
+legacy peer taker.example outbound: [2001:db8::1]:8119
 outbound down.example accepted: 7
 outbound down.example refused: 1
 outbound down.example deferred: 2

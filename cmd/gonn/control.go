@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -156,11 +157,36 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		return s.readers.List(), true, nil
+	case "controlkey.list":
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.controlKeys.List().At(time.Now(), s.checks.keys), true, nil
 	case "group.list":
 		return s.admission.ListGroups(), true, nil
+	case "group.junk.plan":
+		plan, err := s.planJunk(req.Args)
+		return plan, true, err
+	case "group.junk.list":
+		list, err := s.listJunk(req.Args)
+		return list, true, err
+	case "group.unknown.list":
+		list, err := s.listUnknown(ctx, req.Args)
+		return list, true, err
+	case "group.unknown.show", "group.unknown.like":
+		if len(req.Args) != 1 {
+			return nil, true, errors.New("expected one group")
+		}
+		if req.Action == "group.unknown.like" {
+			list, err := s.admission.GroupsLike(ctx, req.Args[0])
+			return list, true, err
+		}
+		answer, err := s.admission.LookUpUnknownGroup(ctx, req.Args[0])
+		return answer, true, err
 	case "controlmsg.list":
 		list, err := s.admission.ListControls(ctx, req.Args)
 		return list, true, err
+	case "search.status":
+		return s.searchStatus(ctx), true, nil
 	default:
 		return nil, false, nil
 	}
@@ -189,7 +215,7 @@ func (s *daemon) listBuffers(ctx context.Context, args []string) (textReply, err
 func changesReaderPostPolicy(action string) bool {
 	switch action {
 	case "reload", "config.set", "group.add", "group.moderate", "group.remove", "group.apply", "group.describe",
-		"controlmsg.approve", "user.add", "user.rotate", "user.groups", "user.moderates",
+		"group.unknown.create", "group.unknown.create-like", "controlmsg.approve", "user.add", "user.rotate", "user.groups", "user.moderates",
 		"user.limit", "user.enable", "user.disable", "user.remove",
 		"moderators.set", "moderators.clear":
 		return true
@@ -198,9 +224,21 @@ func changesReaderPostPolicy(action string) bool {
 	}
 }
 
+// renewsControlChecks identifies the control operations that can change the keys
+// of control messages or the program that checks their signatures. The others
+// must not wait for the daemon's mutex, which askGnuPG takes.
+func renewsControlChecks(action string) bool {
+	return action == "reload" || action == "config.set" || strings.HasPrefix(action, "controlkey.")
+}
+
 // handle runs a control action. Actions on state a subsystem owns run
 // without the daemon's mutex; handleLocked runs the rest under it.
 func (s *daemon) handle(ctx context.Context, req control.Request) (string, error) {
+	if renewsControlChecks(req.Action) {
+		// Runs last, without the mutex and the post lock, but before the reply:
+		// what the operator asks next has the answer.
+		defer s.askGnuPG(ctx)
+	}
 	if changesReaderPostPolicy(req.Action) {
 		release, err := s.readerCore.HoldPosts(ctx, func() error {
 			_, err := s.articles.State()
@@ -213,6 +251,10 @@ func (s *daemon) handle(ctx context.Context, req control.Request) (string, error
 		// Runs before the post lock is released, so posts see the change
 		// whole.
 		defer s.publishSessionSettings()
+	}
+	switch req.Action {
+	case "storage.sync", "storage.buffer.retire":
+		defer s.warnJunkOff() // They can take its buffer away.
 	}
 	switch req.Action {
 	case "operator.expire":
@@ -263,6 +305,14 @@ func (s *daemon) handle(ctx context.Context, req control.Request) (string, error
 		return s.admission.RemoveGroup(req.Args)
 	case "group.apply":
 		return s.admission.ApplyGroups(req.Args)
+	case "group.unknown.create":
+		return s.admission.CreateUnknownGroups(ctx, req.Args)
+	case "group.unknown.create-like":
+		return s.admission.CreateGroupsLike(ctx, req.Args)
+	case "group.junk.enable":
+		return s.enableJunk(ctx, req.Args)
+	case "group.junk.disable":
+		return s.disableJunk(ctx, req.Args)
 	case "controlmsg.approve":
 		return s.admission.ReviewControl(ctx, req.Args, true)
 	case "controlmsg.applied":
@@ -281,6 +331,8 @@ func (s *daemon) handle(ctx context.Context, req control.Request) (string, error
 		return s.admission.CheckgroupsScript(ctx, req.Args, binary)
 	case "mail.check":
 		return s.checkMail(ctx, req.Args)
+	case "search.rebuild":
+		return s.rebuildHeaders()
 	case "peer.purge":
 		return s.purgePeer(req.Args)
 	case "peer.remove":
@@ -307,6 +359,14 @@ func (s *daemon) handleLocked(req control.Request) (string, error) {
 		return s.setConfig(req.Args)
 	case "moderators.show", "moderators.address", "moderators.set", "moderators.clear":
 		return s.moderatorsAction(req.Action, req.Args)
+	case "controlkey.import", "controlkey.pattern", "controlkey.enable", "controlkey.disable", "controlkey.remove", "controlkey.defaults":
+		return s.controlKeyAction(req.Action, req.Args)
+	case "group.junk.add":
+		return s.addJunk(req.Args)
+	case "group.junk.remove":
+		return s.removeJunk(req.Args)
+	case "group.unknown.junk":
+		return s.junkUnknown(req.Args)
 	case "motd.show", "motd.set", "motd.clear":
 		return s.motdAction(req.Action, req.Args)
 	case "user.add", "user.rotate", "user.groups", "user.moderates", "user.limit", "user.enable", "user.disable", "user.remove":
@@ -323,6 +383,14 @@ func (s *daemon) handleLocked(req control.Request) (string, error) {
 		return s.savePeer(management.PeerWithoutDirection(s.peers, req.Args, true))
 	case "peer.outbound.remove":
 		return s.savePeer(management.PeerWithoutDirection(s.peers, req.Args, false))
+	case "peer.legacy.inbound.set":
+		return s.savePeer(management.LegacyInboundPeer(s.peers, req.Args))
+	case "peer.legacy.outbound.set":
+		return s.savePeer(management.LegacyOutboundPeer(s.peers, req.Args))
+	case "peer.legacy.inbound.remove":
+		return s.savePeer(management.PeerWithoutLegacyDirection(s.peers, req.Args, true))
+	case "peer.legacy.outbound.remove":
+		return s.savePeer(management.PeerWithoutLegacyDirection(s.peers, req.Args, false))
 	case "peer.user.add":
 		return s.savePeer(management.PeerWithUser(s.peers, req.Args, true))
 	case "peer.user.rotate":

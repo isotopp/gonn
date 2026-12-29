@@ -83,6 +83,30 @@ An article whose body is still in a buffer takes more than one that only history
 
 gonn writes about 900 bytes to the article store for each article, with ten million articles in history: first to the log, then to a table, and again each time tables are merged (measured with the store alone, `developer/done/2026-12-16-article-store/reports/T-04.md`). In the run of a million articles on Linux, gonn wrote 3,001 bytes for each article in all, the 2 KiB body included. With SQLite it was 21,381.
 
+### The header file for searches
+
+Measured on the same Mac, 2026-12-29, while it also did other work. All articles were made up, since no real ones were at hand. Longer subjects and names make the file larger and searches slower.
+
+**Disk.** A row takes 92 to 133 bytes, depending on the length of the subject and the name. That is up to 0.66 GB for 5 million articles. Rows of articles that are gone stay for a while. During a rebuild there are two files.
+
+**Time and memory of a search** in 5 million rows, which is 663 MB, without the network and without looking up the hits in the article store. Load average 15:
+
+| Search | File in the file cache | Not in the cache |
+|---|---|---|
+| A frequent word, the newest 50 hits | 0.2 ms | |
+| Nothing found, so all is read | 34 ms | 136 ms |
+| A whole thread | 65 ms | 171 ms |
+
+The time grows with the number of rows. An account that may not see all groups, or a search in some groups only, can take up to half as long again when little is found, about 2 ms more for each million rows, because gonn then looks at the groups of each row before the words. gonn has no index of words, because reading the whole file is fast enough. A search holds up to 1.3 MB of buffers, and at most [four run at a time](10-readers.md#searching).
+
+**Making the file.** gonn added 61,000 to 94,000 rows a second in a rebuild of a million articles, at load averages of 14 to 24, with the articles in the file cache. At that rate 5 million articles take one to one and a half minutes. Otherwise the disk decides, because gonn reads each article.
+
+**Cost for the feed.** Filing does not wait for the file. A million articles from four connections were filed at 70,100 a second (59,100–73,600) with the file and at 68,000 (55,100–73,900) without, medians and ranges of eight runs. The ranges are too wide to show a loss of a few percent. At this speed the file fell behind, by 12 seconds in 13, and caught up afterwards.
+
+**`XPAT`** reads the articles. In a group of 100,000 articles of 3 kB it took 0.33 to 0.40 s with the articles in the file cache, and 0.8 to 0.9 s without, at load averages of 17 to 22.
+
+**Not measured:** a slow disk, Linux, many searches at once, and searches beside a feed.
+
 ### Several connections to a peer
 
 Measured on the Mac from above on 2026-12-16, three runs each, in articles per second. The peer is the limit here, not gonn. The details are in `developer/done/2026-12-16-closeout/reports/T-02.md`:
@@ -146,6 +170,8 @@ Options, as environment variables:
 | `GONN_LOAD_BUFFER` | Buffer size; small values make it wrap during the run | `1GiB` |
 | `GONN_LOAD_RANDOM_IDS` | 1 for random Message-IDs instead of numbered ones | 0 |
 | `GONN_LOAD_GROUPS` | Number of groups, with uneven traffic; 0 puts all articles into one | 0 |
+| `GONN_LOAD_UNKNOWN` | For `TestTransitLoad`: 1 for groups that the site does not carry, so that all articles go to [`junk`](07-groups.md#the-group-junk) | 0 |
+| `GONN_LOAD_JUNK` | 1 switches `junk` on for articles of carried groups | 0 |
 | `GONN_LOAD_PREFILL` | A site with a large history, made by `make prefill`; the test uses a copy | |
 | `GONN_LOAD_SECONDS` | Ends the feed after so many seconds, also if articles are left | |
 | `GONN_LOAD_READERS` | People who [read in the web newsreader](#readers-of-the-web-newsreader-beside-a-load) meanwhile | 0 |
@@ -208,6 +234,7 @@ make menu-load ROUNDS=3 PREFILL=/var/tmp/history
 | `article store compaction debt bytes` grows for hours | The disk cannot keep up with rewriting tables, or there is little free space, so that compactions give up and start again | Faster disk, or more free space ([chapter 6](06-storage.md#disk-space)). A limit on the feed helps until then. |
 | `outbound <peer> check round trip` far above the network round trip | The downstream is slow to answer | Look at the downstream. If it handles each connection on one thread and `gonn peer status` shows the agreed number open, agree on more connections. |
 | Connections get `400 Too many connections` | `GONN_MAX_SESSIONS` reached | Raise it, or find the client opening many connections. |
+| Connections get `400 Too many connections of this peer` | A [legacy peer](08-peers.md#legacy-peers) has a quarter of `GONN_MAX_SESSIONS` open. Readers at its address count too, until they send `STARTTLS` or `MODE READER` | Let the peer open fewer (`max-connections` in `innfeed.conf`), or raise `GONN_MAX_SESSIONS`. |
 | Connections get `400 Too many sessions waiting for login` (`... from your address`) | Half of `GONN_MAX_SESSIONS` (or `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS` from one address) have connected but not logged in | Find the client that connects without logging in. Raise `GONN_MAX_SESSIONS`, or the per-address limit for many clients behind one address. |
 | Logins answered late, or `400 Authentication temporarily unavailable` | All four password checks of the NNTP service, shared by peers and readers, were busy; a login waits for one until its login deadline, 20 s after connecting by default (`login.deadline`) | Many logins at once, or someone guessing: look for `login failed` lines (chapter 15). |
 | `gonn_outbound_waiting` grows for a distant peer whose link is not full | Too few offers outstanding for the round trip | Agree on more connections (`--connections`), which concerns this peer alone, or raise `GONN_OUTBOUND_WINDOW`, which holds for each connection to every peer. |

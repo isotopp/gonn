@@ -206,6 +206,25 @@ GET /readers/api/v1/groups/{group}/articles/{number}/parts/{part}
 GET /readers/api/v1/groups/{group}/articles/{number}/source
   answer: 200, a file and no JSON
 
+GET /readers/api/v1/groups/{group}/articles/{number}/thread
+  answer: 200, object
+  answer.thread: object
+  answer.thread.root: string
+  answer.thread.subject: string
+  answer.thread.startMissing: true or false, may be missing
+  answer.thread.articles: array
+  answer.thread.articles[]: object
+  answer.thread.articles[].group: string
+  answer.thread.articles[].number: integer
+  answer.thread.articles[].messageId: string
+  answer.thread.articles[].from: string
+  answer.thread.articles[].date: time
+  answer.thread.articles[].lines: integer
+  answer.thread.articles[].depth: integer
+  answer.thread.articles[].state: string
+  answer.more: true or false
+  answer.onlyGroup: string, may be missing
+
 GET /readers/api/v1/groups/{group}/menu
   answer: 200, object
   answer.group: string
@@ -236,6 +255,25 @@ GET /readers/api/v1/groups/{group}/menu
   answer.threads[].articles[].why: object, may be missing
   answer.threads[].articles[].why.rule: integer, may be missing
   answer.threads[].articles[].why.answersOwn: true or false, may be missing
+
+GET /readers/api/v1/search
+  answer: 200, object
+  answer.hits: array
+  answer.hits[]: object
+  answer.hits[].group: string
+  answer.hits[].number: integer
+  answer.hits[].groups: array
+  answer.hits[].groups[]: object
+  answer.hits[].groups[].group: string
+  answer.hits[].groups[].number: integer
+  answer.hits[].messageId: string
+  answer.hits[].subject: string
+  answer.hits[].from: string
+  answer.hits[].date: time
+  answer.hits[].lines: integer
+  answer.hits[].state: string
+  answer.next: string or null
+  answer.onlyGroup: string, may be missing
 
 GET /readers/api/v1/rules
   answer: 200, object
@@ -307,6 +345,7 @@ errors
   too_many_rules: 409
   key_used: 409
   unconfirmed: 409
+  group_needed: 409
   too_large: 413
   not_json: 415
   post_limit: 429

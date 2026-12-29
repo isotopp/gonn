@@ -140,7 +140,7 @@ func TestManyPendingControlsLeaveTheGroupFileAlone(t *testing.T) {
 		t.Fatalf("listed %d lines, starting %q", len(lines), lines[0])
 	}
 	for i, id := range order {
-		if want := id + "\tnewgroup local.new" + fmt.Sprint(i); lines[i+1] != want {
+		if want := id + "\tnewgroup local.new" + fmt.Sprint(i) + "\tunsigned"; lines[i+1] != want {
 			t.Fatalf("line %d = %q, want %q", i+1, lines[i+1], want)
 		}
 	}
@@ -153,11 +153,11 @@ func TestManyPendingControlsLeaveTheGroupFileAlone(t *testing.T) {
 	s.feed(map[string]string{"<again@example.net>": "newgroup local.new0 moderated"}, []string{"<again@example.net>"})
 	listed = s.pending()
 	if !strings.HasPrefix(listed, "pending: 200 of at most 10000\n") || strings.Contains(listed, "<new0@example.net>") ||
-		!strings.HasSuffix(listed, "<again@example.net>\tnewgroup local.new0 moderated\n") {
+		!strings.HasSuffix(listed, "<again@example.net>\tnewgroup local.new0 moderated\tunsigned\n") {
 		t.Fatalf("after a replacement:\n%s", listed)
 	}
-	if limited := s.pending("--limit", "2"); limited != "pending: 200 of at most 10000, listing the oldest 2\n"+
-		"<new1@example.net>\tnewgroup local.new1\n<new2@example.net>\tnewgroup local.new2\n" {
+	if limited := s.pending("--limit", "2"); limited != "pending: 200 of at most 10000, listing the first 2\n"+
+		"<new1@example.net>\tnewgroup local.new1\tunsigned\n<new2@example.net>\tnewgroup local.new2\tunsigned\n" {
 		t.Fatalf("list --limit 2:\n%s", limited)
 	}
 	controlTestCommand(t, s.binary, s.site, false, "group", "control", "list", "--limit", "0")
@@ -176,9 +176,9 @@ func TestFullPendingListFilesAndRelaysControls(t *testing.T) {
 	controls, order := numberedControls("flood", "newgroup", 8)
 	s.feed(controls, order)
 	want := "pending: 3 of at most 3\n" +
-		"<flood0@example.net>\tnewgroup local.flood0\n" +
-		"<flood1@example.net>\tnewgroup local.flood1\n" +
-		"<flood2@example.net>\tnewgroup local.flood2\n"
+		"<flood0@example.net>\tnewgroup local.flood0\tunsigned\n" +
+		"<flood1@example.net>\tnewgroup local.flood1\tunsigned\n" +
+		"<flood2@example.net>\tnewgroup local.flood2\tunsigned\n"
 	if listed := s.pending(); listed != want {
 		t.Fatalf("listed:\n%s", listed)
 	}
@@ -231,9 +231,9 @@ func TestOldGroupFileMovesItsPendingListOnStart(t *testing.T) {
 		}
 	})
 	const want = "pending: 3 of at most 10000\n" +
-		"<create@example.net>\tnewgroup local.review moderated\n" +
-		"<ignore@example.net>\tnewgroup local.ignored\n" +
-		"<remove@example.net>\trmgroup local.old\n"
+		"<create@example.net>\tnewgroup local.review moderated\tnot checked\n" +
+		"<ignore@example.net>\tnewgroup local.ignored\tnot checked\n" +
+		"<remove@example.net>\trmgroup local.old\tnot checked\n"
 	if listed := s.pending(); listed != want {
 		t.Fatalf("listed after the upgrade:\n%s", listed)
 	}

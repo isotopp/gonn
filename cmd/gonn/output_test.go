@@ -17,8 +17,8 @@ import (
 // jsonCommands are the commands with --output json, written out here as
 // the source the command tree is checked against (US-09).
 var jsonCommands = []string{
-	"gonn group control list", "gonn group list", "gonn peer list", "gonn peer status",
-	"gonn reader list", "gonn stats", "gonn storage buffer list",
+	"gonn group control key list", "gonn group control list", "gonn group junk list", "gonn group list", "gonn group unknown list", "gonn peer list", "gonn peer status",
+	"gonn reader list", "gonn search status", "gonn stats", "gonn storage buffer list",
 }
 
 // replyingSocket answers every control request for site with resp and
@@ -78,6 +78,7 @@ func TestOutputFormatsTheStructuredReply(t *testing.T) {
   "peers": [
     {
       "name": "down",
+      "legacy": false,
       "inbound": null,
       "outbound": {
         "address": "news.example.org:563",
@@ -91,6 +92,7 @@ func TestOutputFormatsTheStructuredReply(t *testing.T) {
     },
     {
       "name": "idle",
+      "legacy": false,
       "inbound": null,
       "outbound": null,
       "path_identities": [

@@ -1,6 +1,7 @@
 package management
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strconv"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"gonn/internal/admissionstate"
+	"gonn/internal/controlkeys"
 	"gonn/internal/counters"
 	"gonn/internal/latency"
 	"gonn/internal/peers"
@@ -15,8 +17,15 @@ import (
 	"gonn/internal/submission"
 )
 
+// proposalsWait is how long counters waits for the number of proposals.
+const proposalsWait = 2 * time.Second
+
 func (s *Service) counters() counters.Snapshot {
 	snapshot := s.admission.Counters()
+	// It reads the metadata database, which must not hold up the other figures.
+	ctx, cancel := context.WithTimeout(context.Background(), proposalsWait)
+	defer cancel()
+	snapshot.Proposals, snapshot.ProposalsErr = s.admission.CountProposals(ctx)
 	snapshot.Started = s.started
 	snapshot.Filings = s.history.FilingStats()
 	snapshot.ArticleStore = s.history.DiskStats()
@@ -27,8 +36,9 @@ func (s *Service) counters() counters.Snapshot {
 		snapshot.Spools = append(snapshot.Spools, counters.Spool{Name: name, Syncs: buffer.SyncStats()})
 	}
 	slices.SortFunc(snapshot.Spools, func(a, b counters.Spool) int { return strings.Compare(a.Name, b.Name) })
+	snapshot.LegacyPeers = LegacyPeers(registry)
 	for _, peer := range registry.Entries() {
-		if peer.Outbound == nil {
+		if !peer.HasOutbound() {
 			continue
 		}
 		snapshot.Peers = append(snapshot.Peers, s.outbound.PeerCounters(peer.Name))
@@ -67,9 +77,15 @@ func significant(d time.Duration) time.Duration {
 }
 
 // prometheusText renders the counters in the Prometheus text exposition
-// format, version 0.0.4.
-func (s *Service) prometheusText() string {
-	return prometheusText(s.counters())
+// format, version 0.0.4. Those of the header file come last, and are not in gonn
+// stats: gonn search status has them.
+func (s *Service) prometheusText(ctx context.Context) string {
+	text := prometheusText(s.counters())
+	if s.search != nil {
+		stats, err := s.search.Stats(ctx)
+		text += searchSeries(stats, err)
+	}
+	return text
 }
 
 func prometheusText(c counters.Snapshot) string {
@@ -77,22 +93,7 @@ func prometheusText(c counters.Snapshot) string {
 	metric := func(name, kind, help string) {
 		fmt.Fprintf(&out, "# HELP %s %s\n# TYPE %s %s\n", name, help, name, kind)
 	}
-	// histogram writes one histogram's series; labels is empty or a list
-	// of name="value" pairs without braces.
-	histogram := func(name, labels string, d latency.Snapshot) {
-		prefix := labels
-		if prefix != "" {
-			prefix += ","
-		}
-		for i, bound := range latency.Bounds {
-			fmt.Fprintf(&out, "%s_bucket{%sle=%q} %d\n", name, prefix, strconv.FormatFloat(bound.Seconds(), 'g', -1, 64), d.Buckets[i])
-		}
-		fmt.Fprintf(&out, "%s_bucket{%sle=\"+Inf\"} %d\n", name, prefix, d.Count)
-		if labels != "" {
-			labels = "{" + labels + "}"
-		}
-		fmt.Fprintf(&out, "%s_sum%s %g\n%s_count%s %d\n", name, labels, d.Sum.Seconds(), name, labels, d.Count)
-	}
+	histogram := func(name, labels string, d latency.Snapshot) { writeHistogram(&out, name, labels, d) }
 	metric("gonn_start_time_seconds", "gauge", "Start time of the daemon since the Unix epoch.")
 	fmt.Fprintf(&out, "gonn_start_time_seconds %d\n", c.Started.Unix())
 	metric("gonn_admission_state", "gauge", "Admission state: the series of the current state is 1, the others 0.")
@@ -111,7 +112,7 @@ func prometheusText(c counters.Snapshot) string {
 	for _, d := range []struct {
 		name  string
 		value int64
-	}{{"accepted", c.Accepted}, {"refused", c.Refused}, {"rejected", c.Rejected}, {"deferred", c.Deferred}} {
+	}{{"accepted", c.Accepted}, {"refused", c.Refused}, {"rejected", c.Rejected}, {"deferred", c.Deferred}, {"junk", c.Junked}} {
 		fmt.Fprintf(&out, "gonn_articles_total{decision=%q} %d\n", d.name, d.value)
 	}
 	metric("gonn_offers_deferred_total", "counter", "Offers of peers put off, by reason. They are not in gonn_articles_total.")
@@ -135,6 +136,25 @@ func prometheusText(c counters.Snapshot) string {
 	metric("gonn_posts_forward_failed_total", "counter", "Reader posts that could not be mailed to the moderator, by the step that failed.")
 	for i, step := range submission.Steps {
 		fmt.Fprintf(&out, "gonn_posts_forward_failed_total{step=%q} %d\n", string(step), c.ForwardFailed[i])
+	}
+	metric("gonn_control_check_ready", "gauge", "1 if the signatures of group control messages can be checked, else 0.")
+	ready := 0
+	if c.ControlChecks.Ready {
+		ready = 1
+	}
+	fmt.Fprintf(&out, "gonn_control_check_ready %d\n", ready)
+	metric("gonn_control_messages_checked_total", "counter", "Group control messages whose signature was checked, by the state found.")
+	for i, state := range controlkeys.States {
+		fmt.Fprintf(&out, "gonn_control_messages_checked_total{state=%q} %d\n", state.Label(), c.ControlChecks.States[i])
+	}
+	metric("gonn_control_messages_genuine_total", "counter", "Genuine group control messages that were applied, or not applied because a newer one was.")
+	fmt.Fprintf(&out, "gonn_control_messages_genuine_total{result=\"applied\"} %d\n", c.ControlChecks.Applied)
+	fmt.Fprintf(&out, "gonn_control_messages_genuine_total{result=\"older\"} %d\n", c.ControlChecks.Older)
+	metric("gonn_control_messages_queue_full_total", "counter", "Group control messages not checked, because too many others waited for that.")
+	fmt.Fprintf(&out, "gonn_control_messages_queue_full_total %d\n", c.ControlChecks.QueueFull)
+	metric("gonn_group_proposals", "gauge", "Groups that the site does not carry and gonn proposes. Absent if they cannot be counted.")
+	if c.ProposalsErr == nil {
+		fmt.Fprintf(&out, "gonn_group_proposals %d\n", c.Proposals)
 	}
 	web := c.WebReader
 	metric("gonn_web_reader_requests_total", "counter", "Requests of the web newsreader, by call and result.")
@@ -192,6 +212,15 @@ func prometheusText(c counters.Snapshot) string {
 		histogram("gonn_database_sync_duration_seconds", labels, database.Durations)
 	}
 	out.WriteString(articleStoreSeries(c.ArticleStore))
+	metric("gonn_legacy_peer", "gauge", "Feeds without TLS and login, each at 1, by peer and direction.")
+	for _, peer := range c.LegacyPeers {
+		if len(peer.From) > 0 {
+			fmt.Fprintf(&out, "gonn_legacy_peer{peer=%s,direction=\"inbound\"} 1\n", promLabel(peer.Name))
+		}
+		if peer.Outbound != "" {
+			fmt.Fprintf(&out, "gonn_legacy_peer{peer=%s,direction=\"outbound\"} 1\n", promLabel(peer.Name))
+		}
+	}
 	metric("gonn_outbound_replies_total", "counter", "Downstream replies to offered articles, by peer and result.")
 	for _, peer := range c.Peers {
 		for _, r := range []struct {
@@ -222,6 +251,23 @@ func prometheusText(c counters.Snapshot) string {
 		fmt.Fprintf(&out, "gonn_outbound_connections{peer=%s} %d\n", promLabel(peer.Name), peer.Connections)
 	}
 	return out.String()
+}
+
+// writeHistogram writes one histogram's series; labels is empty or a list of
+// name="value" pairs without braces.
+func writeHistogram(out *strings.Builder, name, labels string, d latency.Snapshot) {
+	prefix := labels
+	if prefix != "" {
+		prefix += ","
+	}
+	for i, bound := range latency.Bounds {
+		fmt.Fprintf(out, "%s_bucket{%sle=%q} %d\n", name, prefix, strconv.FormatFloat(bound.Seconds(), 'g', -1, 64), d.Buckets[i])
+	}
+	fmt.Fprintf(out, "%s_bucket{%sle=\"+Inf\"} %d\n", name, prefix, d.Count)
+	if labels != "" {
+		labels = "{" + labels + "}"
+	}
+	fmt.Fprintf(out, "%s_sum%s %g\n%s_count%s %d\n", name, labels, d.Sum.Seconds(), name, labels, d.Count)
 }
 
 // promLabel quotes a label value, escaping backslash, quote and newline.

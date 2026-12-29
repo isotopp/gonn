@@ -17,10 +17,14 @@ type Group struct {
 	Description string     `yaml:"description,omitempty"`
 }
 
-// Catalogue is an immutable snapshot of the site's carried groups. Its zero
-// value represents a site with no carried groups.
+// Catalogue is an immutable snapshot of the site's carried groups, as
+// groups.yaml names them. The control groups, which every site has, and Junk are
+// only in what Readable and ReadableEntries return. The zero Catalogue represents
+// a site with no carried groups.
 type Catalogue struct {
 	groups map[string]Group
+	// junk is set by WithJunk. A changed copy of the catalogue is without it.
+	junk bool
 }
 
 func NewCatalogue(entries []Group) (Catalogue, error) {
@@ -73,6 +77,11 @@ func (c Catalogue) WithoutGroup(name string) Catalogue {
 	delete(next, name)
 	return Catalogue{groups: next}
 }
+
+// MaxNameBytes is the longest name of a group that gonn takes from strangers.
+// No command of NNTP can have a longer argument (RFC 3977 section 3.1), so
+// nobody could select a group with a longer one.
+const MaxNameBytes = 497
 
 // ValidName reports whether a group name follows the RFC 5536 component
 // syntax. Names of existing groups may include digits and uppercase letters.

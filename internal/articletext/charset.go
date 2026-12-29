@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"io"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/text/encoding"
@@ -203,6 +204,26 @@ func oneLine(text string) string {
 		}
 		return r
 	}, text))
+}
+
+// SafeLine returns text that was decoded already, or never encoded, as one line
+// that is safe to show on a terminal, with at most size bytes. Unlike the texts of
+// this package it has no characters that change the direction of writing.
+func SafeLine(text string, size int) string {
+	var clean strings.Builder
+	for _, r := range text { // A broken character comes as U+FFFD.
+		switch {
+		case unicode.IsSpace(r), r == '\u2028', r == '\u2029':
+			r = ' '
+		case unicode.IsControl(r), unicode.Is(unicode.Bidi_Control, r):
+			continue
+		}
+		if clean.Len()+utf8.RuneLen(r) > size {
+			break
+		}
+		clean.WriteRune(r)
+	}
+	return strings.TrimSpace(clean.String())
 }
 
 // hasBidi reports whether a text has a character that changes the direction

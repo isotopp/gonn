@@ -1,7 +1,9 @@
 package tests
 
 import (
+	"archive/tar"
 	"bufio"
+	"bytes"
 	"fmt"
 	"io/fs"
 	"net"
@@ -26,10 +28,11 @@ const imageStopLimit = "60"
 // it makes the site on two empty mounts, posts an article, stops, and reads
 // the article from a second container on the same mounts. All data is on the
 // mount of the storage directory, and none among the settings in /etc/gonn.
+// It also has the image's GnuPG check a control message.
 // `make image-test` runs it.
 //
 // On Linux the mounts are directories below TMPDIR, which need a little over
-// 1 GiB. On macOS they are volumes inside Podman's machine: gonn cannot start
+// 1.25 GiB. On macOS they are volumes inside Podman's machine: gonn cannot start
 // on a directory of the Mac, since the file sharing refuses to change the
 // mode of the control socket.
 func TestImage(t *testing.T) {
@@ -40,6 +43,7 @@ func TestImage(t *testing.T) {
 	}
 	s := newImageSite(t, image)
 	s.checkImage()
+	s.checkGnuPG()
 	s.init()
 
 	s.start()
@@ -203,6 +207,59 @@ func (s *imageSite) checkImage() {
 	}
 }
 
+// checkGnuPG has the image's GnuPG 1.4 check a real message of de.*, signed
+// with a key of PGP 2 and with MD5, and the same message with a change. The
+// container has no network.
+func (s *imageSite) checkGnuPG() {
+	s.t.Helper()
+	const testdata = "../internal/pgpcontrol/testdata"
+	var files bytes.Buffer
+	archive := tar.NewWriter(&files)
+	add := func(name string, content []byte) {
+		if err := archive.WriteHeader(&tar.Header{Name: name, Mode: 0600, Size: int64(len(content))}); err != nil {
+			s.t.Fatal(err)
+		}
+		if _, err := archive.Write(content); err != nil {
+			s.t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"de.asc", "de-rmgroup.sig", "de-rmgroup.signed"} {
+		content, err := os.ReadFile(filepath.Join(testdata, name))
+		if err != nil {
+			s.t.Fatal(err)
+		}
+		add(name, content)
+		if name == "de-rmgroup.signed" {
+			altered := bytes.Replace(content, []byte("35:2 votes"), []byte("35:3 votes"), 1)
+			if bytes.Equal(altered, content) {
+				s.t.Fatal("the message lacks the text to alter")
+			}
+			add("altered.signed", altered)
+		}
+	}
+	if err := archive.Close(); err != nil {
+		s.t.Fatal(err)
+	}
+	// Only the status lines go to standard output, which the script keeps.
+	const script = `cd /tmp
+tar -x
+mkdir -m 700 home
+gpg="gpg1 --homedir home --no-options --batch --no-tty --trust-model always --allow-weak-digest-algos"
+$gpg --allow-non-selfsigned-uid --import de.asc 2>log || { cat log; exit 1; }
+for text in de-rmgroup.signed altered.signed; do
+	$gpg --status-fd 1 --verify de-rmgroup.sig $text >status 2>log && code=0 || code=$?
+	echo "$text: exit code $code"
+	grep -o -E '(VALIDSIG [0-9A-F]+|BADSIG|ERRSIG)' status || cat status log
+done`
+	got := s.podman(files.String(), "run", "--rm", "--interactive", "--network", "none", "--userns", s.userns,
+		"--read-only", "--read-only-tmpfs=false", "--tmpfs", "/tmp:rw,mode=1777", "--entrypoint", "sh", s.image, "-ec", script)
+	want := "de-rmgroup.signed: exit code 0\nVALIDSIG 5BB05288BF55194F667DC2AE16262825\n" +
+		"altered.signed: exit code 1\nBADSIG\n"
+	if got != want {
+		s.t.Errorf("GnuPG in the image says\n%swant\n%s", got, want)
+	}
+}
+
 // init makes the site, with its storage on the other mount. A first one, in
 // an /etc/gonn much smaller than a buffer, shows that init needs no room there.
 func (s *imageSite) init() {
@@ -235,17 +292,17 @@ func (s *imageSite) webLogin() {
 	}
 }
 
-// checkData checks that the buffer, the stores, the queue and the reader's
+// checkData checks that the buffers, the stores, the queue and the reader's
 // database are in the storage directory, and no data is in /etc/gonn.
 func (s *imageSite) checkData() {
 	s.t.Helper()
 	// podman exec, since a second container would take SELinux's label.
 	script := `find /etc/gonn -name '*.sqlite*' -o -name '*.cycbuff*' -o -name '*.pebble' -o -type f -size +1024k
 cd /var/spool/news/gonn
-ls -d default.cycbuff articles.pebble metadata.sqlite queues/down
+ls -d default.cycbuff junk.cycbuff articles.pebble metadata.sqlite queues/down
 ls users | grep -c '^[0-9a-f]*\.sqlite$'`
 	got := s.podman("", "exec", s.container, "sh", "-ec", script)
-	if want := "articles.pebble\ndefault.cycbuff\nmetadata.sqlite\nqueues/down\n1\n"; got != want {
+	if want := "articles.pebble\ndefault.cycbuff\njunk.cycbuff\nmetadata.sqlite\nqueues/down\n1\n"; got != want {
 		s.t.Errorf("data in /etc/gonn, and in the storage directory:\n%swant none, and\n%s", got, want)
 	}
 }

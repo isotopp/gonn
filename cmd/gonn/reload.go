@@ -8,6 +8,10 @@ import (
 	"net/netip"
 	"strings"
 
+	"gonn/internal/admission"
+	"gonn/internal/controlkeys"
+	"gonn/internal/groups"
+	"gonn/internal/junklist"
 	"gonn/internal/management"
 	"gonn/internal/moderators"
 	"gonn/internal/nntp"
@@ -148,7 +152,8 @@ func (c *siteChange) Discard() {
 // active: the certificate, the configuration with the mail settings, and
 // admission's article settings (which reschedule expiry when its time
 // changed), then the listeners, warning about an exposed metrics listener,
-// and reader mode, whose end ends the sessions in it.
+// reader mode, whose end ends the sessions in it, and the header file, which is
+// deleted or made beside other work.
 // The caller then publishes the settings outbound delivery and the NNTP
 // sessions read, with publishPeerRegistry or publishSettings.
 func (s *daemon) activate(change *siteChange) {
@@ -162,6 +167,7 @@ func (s *daemon) activate(change *siteChange) {
 	s.management.SetLoginWait(change.cfg.Web.LoginWait)
 	change.listeners.commit()
 	s.nntp.SetReaderMode(change.cfg.Reader.Enabled)
+	s.headers.SetEnabled(change.cfg.Search.Enabled)
 	s.warnExposedMetrics()
 }
 
@@ -180,6 +186,19 @@ func (s *daemon) warnExposedMetrics() {
 	slog.Warn("plain metrics listener is not on loopback; it serves peer names and traffic without authentication", "address", bound)
 }
 
+const junkSetting = "articles.junk"
+
+// warnJunkOff logs that the group junk is switched on without effect, and that a
+// site carries a group of that name.
+func (s *daemon) warnJunkOff() {
+	state := s.admission.State()
+	if err := state.JunkOff(); err != nil && state.Articles.Junk {
+		slog.Warn("articles for unknown groups are rejected although "+junkSetting+" is true", "reason", err)
+	} else if _, carried := state.Groups.Lookup(groups.Junk); carried {
+		slog.Info("the site carries a group called junk, so it cannot have the group junk for unknown groups; remove it to use " + junkSetting)
+	}
+}
+
 // setConfig changes one setting in the configuration as site.yaml holds
 // it: prepare, write site.yaml keeping the operator's comments, commit.
 // When a flag or variable gives the setting, the saved value waits behind
@@ -191,6 +210,12 @@ func (s *daemon) setConfig(args []string) (string, error) {
 	file := s.file
 	if err := file.Set(args[0], args[1]); err != nil {
 		return "", err
+	}
+	if args[0] == junkSetting && file.Articles.Junk {
+		state := s.admission.State()
+		if err := admission.NoRoomForJunk(state.Groups, state.Storage); err != nil {
+			return "", fmt.Errorf("the group junk cannot be switched on: %w", err)
+		}
 	}
 	// The save writes every key file holds, so they are the file's keys
 	// from then on.
@@ -212,7 +237,11 @@ func (s *daemon) setConfig(args []string) (string, error) {
 	if err := sitefile.UpdateYAML(sitefile.Path(s.site, site.File), file); err != nil {
 		return "", err
 	}
+	before := s.cfg.Controls
 	s.activate(change)
+	if s.cfg.Controls != before {
+		s.renewControlChecks()
+	}
 	s.publishSettings()
 	if override := site.Override(args[0], s.flags, s.env); override != "" {
 		return "updated " + args[0] + " in site.yaml; " + override + " still sets the value in use\n", nil
@@ -222,8 +251,8 @@ func (s *daemon) setConfig(args []string) (string, error) {
 
 // reload requires the daemon's mutex. It reads the site's configuration,
 // group file, reader accounts, message of the day, moderators list,
-// storage rules and peers again, and activates them all or, on any error,
-// none. A restart-only setting that site.yaml changes keeps its running
+// control message keys, junk list, storage rules and peers again, and activates
+// them all or, on any error, none. A restart-only setting that site.yaml changes keeps its running
 // value; the output and one log line name each.
 func (s *daemon) reload() (string, error) {
 	cfg, keys, err := site.ReadKeys(s.site)
@@ -252,6 +281,14 @@ func (s *daemon) reload() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	controlKeys, err := controlkeys.Load(s.site)
+	if err != nil {
+		return "", err
+	}
+	junkList, err := junklist.Load(s.site)
+	if err != nil {
+		return "", err
+	}
 	// The prepared reload holds the storage lock until it is committed or
 	// discarded, as the daemon's mutex held storage before.
 	storageReload, err := s.storage.PrepareReload()
@@ -277,11 +314,16 @@ func (s *daemon) reload() (string, error) {
 	s.readers = readers
 	s.motd = motd
 	s.moderators = moderatorsList
+	s.controlKeys = controlKeys
 	// Storage first: a filing reads the groups and then the storage
 	// (admission.State), so with the new groups it also gets the new rules.
 	storageReload.Commit()
 	groupsReload.Commit()
+	s.useJunkList(junkList) // After the groups lock is free, which it takes.
+	s.renewControlChecks()  // It takes the groups lock too.
 	s.publishPeerRegistry(registry)
+	s.warnJunkOff()
+	s.addresses.Refresh()
 	s.removeDroppedUserDatabases(before)
 	logSources(site.SiteSources(s.cfg, s.keys, s.flags, s.env), s.runtimeSources)
 	if len(change.kept) == 0 {
@@ -295,9 +337,12 @@ func (s *daemon) reload() (string, error) {
 // publishPeerRegistry requires the daemon's mutex. It makes next the
 // active registry: the peer flow fences the links of peers that next
 // pauses or removes, and outbound delivery and the NNTP sessions read the
-// registry, with the rest of their settings, from then on.
+// registry, with the rest of their settings, from then on. The addresses of
+// the legacy peers come first, so that who is attached after the flow has the
+// registry can ask again and gets the new answer.
 func (s *daemon) publishPeerRegistry(next peers.Registry) {
 	s.peers = next
+	s.addresses.Publish(next)
 	s.flow.Publish(next)
 	s.publishSettings()
 }
@@ -328,7 +373,7 @@ func (s *daemon) sessionSettings() nntp.Settings {
 // admission.
 func (s *daemon) readerSettings() reader.Settings {
 	return reader.Settings{
-		Accounts: s.readers, Catalogue: s.admission.Groups(),
+		Accounts: s.readers, Catalogue: s.admission.Groups(), Junk: s.cfg.Articles.Junk,
 		PathIdentity: s.cfg.PathIdentity, ComplaintsTo: s.cfg.MailComplaintsTo,
 		Motd: s.motd, Moderators: s.moderators, Mail: s.mail,
 		PostLimits: postlimit.Limits{Posts: s.cfg.Reader.PostsPerHour, Moderated: s.cfg.Reader.ModeratedPostsPerHour},

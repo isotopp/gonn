@@ -56,6 +56,12 @@ Commands that change accounts print nothing on success.
 
 **Without `--groups`, the account sees nothing.** The login succeeds, but every group is hidden and every post is refused. Use `'*'` for full access.
 
+`'*'` also shows the four [control groups](07-groups.md#the-control-groups), such as `control.cancel`, with status `n`: nobody can post there. It does not show [`junk`](07-groups.md#the-group-junk), which an account sees only if its pattern names it. To hide the control groups, add `!control.*`:
+
+```sh
+gonn reader groups --site /var/lib/gonn alice '*,!control.*'
+```
+
 Change the patterns at any time; open sessions use the new patterns from their next command:
 
 ```sh
@@ -112,12 +118,13 @@ Reader mode supports what common newsreaders need to browse and post:
 | `GROUP`, `LISTGROUP` | Counts and number ranges for visible groups |
 | `OVER`, `XOVER` | Overview in article-number order |
 | `HDR`, `XHDR` | One header, or `:bytes` or `:lines`, of an article or a range; any header works |
+| `XPAT` | The headers that match a pattern, in the current group or one article. Newsreaders such as Thunderbird search on the server with it ([below](#searching)) |
 | `ARTICLE`, `HEAD`, `BODY`, `STAT` | By number or Message-ID |
 | `NEXT`, `LAST` | Move to the next or previous article of the group, skipping numbers that are gone |
 | `DATE` | The server's time, in UTC |
 | `POST` | |
 
-Not supported: `XPAT`, `COMPRESS` and some `LIST` keywords. The [NNTP responses reference](../reference/nntp-responses.md#not-provided) lists them, with what to use instead.
+Not supported: `COMPRESS` and some `LIST` keywords. The [NNTP responses reference](../reference/nntp-responses.md#not-provided) lists them, with what to use instead.
 
 Every command that reads or posts requires TLS and a login. A session must log in within 20 seconds (`login.deadline`) and is closed after three minutes idle. At most `concurrency.max-sessions` (`GONN_MAX_SESSIONS`, default 256) NNTP sessions run at once, readers' and peers' together, and at most half of them, and 8 from one address (`login.max-sessions-per-address`), may be waiting to log in, in either mode. A further connection gets a `400` greeting with the reason and is closed. Repeated failed logins are delayed, and an address that keeps failing is locked out for a while (chapter 15); readers behind one shared address share that lockout.
 
@@ -135,6 +142,8 @@ NEWNEWS comp.*,!comp.lang.* 20261214 120000 GMT
 .
 ```
 
+**Cancels and group control messages are listed only for the control groups they are filed in,** not for the groups they name. A program that shall copy them too needs `control.*` in its account's pattern and in the command, as in `NEWNEWS comp.*,control.* …`.
+
 A crosspost is listed once. Only groups the account may see count, and only articles that can still be fetched are listed. The program should take the time from `DATE` before it asks, keep it for the next run, and ask from a little earlier than that: an article can be filed some moments after it arrived. It then meets a few Message-IDs twice and must skip those it has.
 
 `NEWNEWS` is always on; there is no setting for it. A day's articles take well under a second, a history of a million articles a few seconds, while filing and other readers go on. gonn ends a reply that takes longer than 30 seconds by closing the connection, so a program that is behind a slow line should ask often, for short periods.
@@ -145,7 +154,7 @@ gonn has a newsreader that runs in the browser, at `/readers/`. A reader logs in
 
 It works like the old newsreader `nn`: first the reader selects threads from a menu of everything new, then he reads them, and Space always leads on. **What he passes over with Space is marked read too**, and he can undo it. The [handbook for readers](../reader/browser/README.md) explains it, and the help of the app leads there.
 
-A reader can also post and cancel there, keep articles for later, search a menu, and make rules that select or hide threads and authors. It works with a keyboard, a mouse and a screen reader, and on a phone. The interface below the app is open too: JSON calls that [`curl`](../reference/reader-api.md#a-visit-with-curl) or a program of your own can make.
+A reader can also post and cancel there, keep articles for later, [search all groups](#searching) or one menu, and make rules that select or hide threads and authors. It works with a keyboard, a mouse and a screen reader, and on a phone. The interface below the app is open too: JSON calls that [`curl`](../reference/reader-api.md#a-visit-with-curl) or a program of your own can make.
 
 It is part of the management listener:
 
@@ -202,6 +211,30 @@ A reader logs in once for each device, and stays logged in, also when gonn resta
 | Access for everybody, for a while | `gonn config set web.readers false`. The sessions go on when you turn it on again. |
 
 **A device or password in wrong hands.** `disable` ends every session and stops new logins at once. When you enable the account again, all devices have to log in again. The old password still works then, so if somebody else may know it, use `rotate` before `enable`.
+
+## Searching
+
+Readers can search for articles by subject and author, in two ways:
+
+| | In the web newsreader | With a program |
+|---|---|---|
+| Covers | All groups that the account may see, or those the reader names | One group for each `XPAT` command |
+| Finds | Words in the subject, and in the author's name or address, also inside other words. Case and accents do not matter. | What a pattern matches in any header. Case matters, but a newsreader can send both cases of each letter ([details](../reference/nntp-responses.md#patterns-of-xpat)) |
+| Reads | The **header file**, a file with the subject and author of each stored article | The articles of the group themselves |
+| Without the header file | One group at a time | The same |
+
+**The text of articles cannot be searched.** A word that is only in the body is not found by the web newsreader, nor by `XPAT`. gonn has no such search, and none is planned.
+
+gonn makes the header file by itself. A new article can be found about a second after it was filed. `gonn search status` shows the file, and [chapter 12](12-maintenance.md#the-header-file-for-searches) says how to look after it, and how to do without it.
+
+**Limits.** Searches in the web newsreader and `XPAT` over a range have these, so that they do not slow the feeds:
+
+- One search at a time for each account, over all its devices and programs. A request for a whole thread in the web newsreader counts as one.
+- For the site four in the web newsreader, and four with `XPAT`. So programs cannot keep the web newsreader from searching, nor the other way round.
+- Others wait up to 10 seconds. Then the web newsreader gets `503` `busy`, and a program `403 Too many searches at once; try again later`. Its session goes on.
+- An `XPAT` that takes longer than 30 seconds, the wait included, ends with the connection.
+
+These numbers are fixed. A program that takes the results slowly keeps its own account from searching again, but none of the four places: gonn collects some results and gives the place to others while it sends them. `XPAT` for a single Message-ID does not wait for others.
 
 ## Message of the day
 
@@ -281,7 +314,7 @@ Accepted posts are numbered in their groups, stored, and relayed to peers whose 
 
 ### Cancel and supersede
 
-A reader can withdraw or replace their own post from a newsreader by posting a cancel (`Control: cancel <message-id>`) or a replacement (`Supersedes: <message-id>`). gonn accepts the request only from the account that wrote the original, within `articles.owner-withdrawal-window` (default 30 days) of the original post. It adds the key matching its lock, removes the original locally, and relays the request so other sites that honour Cancel-Lock do the same. Other accounts get `441 Posting failed: target has no active ownership for this account`.
+A reader can withdraw or replace their own post from a newsreader by posting a cancel (`Control: cancel <message-id>`) or a replacement (`Supersedes: <message-id>`). gonn accepts the request only from the account that wrote the original, within `articles.owner-withdrawal-window` (default 30 days) of the original post. It adds the key matching its lock, removes the original locally, and relays the request so other sites that honour Cancel-Lock do the same. The cancel itself is filed in `control.cancel`, so a reader sees it only if the account's pattern selects that group. Other accounts get `441 Posting failed: target has no active ownership for this account`.
 
 Change the window for new posts:
 

@@ -1,6 +1,7 @@
 // Package nntp serves NNTP to peers and readers on one pair of listeners.
-// Every session starts in transit mode, where peers log in and offer
-// articles with IHAVE or streaming (CHECK and TAKETHIS). MODE READER
+// Every session starts in transit mode, where peers log in, or are known by
+// their address (see below), and offer articles with IHAVE or streaming (CHECK
+// and TAKETHIS). MODE READER
 // switches it to reader mode, where local readers log in, browse and read
 // the carried groups, and post. The Service owns its listeners, which a
 // reload changes in two steps: Prepare binds the new endpoints, and the
@@ -10,6 +11,14 @@
 // (internal/reader), which has the accounts, finds the articles and posts.
 // This package turns commands into calls to it, and its answers and errors
 // into replies. Transit reads articles for HEAD and STAT through it too.
+//
+// # Legacy peers
+//
+// A connection to a STARTTLS listener from the address of a legacy peer may
+// feed without TLS and login (legacy.go). The address is asked about once, when
+// the connection comes, and never on an implicit TLS listener. STARTTLS and
+// MODE READER end it. Nothing else goes by an address: readers and peers with a
+// login never do.
 //
 // # Settings
 //

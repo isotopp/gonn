@@ -22,21 +22,28 @@ Small, kept on the list without a date:
 - **Mutation testing** with [Gremlins](https://github.com/go-gremlins/gremlins). Run it once on `internal/peerflow` (installed with `go install`, not vendored; `GOFLAGS=-mod=vendor`; package tests only, never `tests/`), record the score and the run time, then decide on a `make mutate PKG=...` target.
 - **A flaky daemon test.** `TestOverwritesInARetiredMemberRaiseRingHorizon/wrap_sweep` failed once in five runs on 2026-12-16: the daemon found `default.cycbuff` still locked just after the test had closed it. Probably another test running in parallel started a process at that moment, which inherits the lock until it runs its program; `ringFixture.sweep` opens the buffers inside the test process.
 - **Read the body only after the peer has asked for it.** On a relaying site, delivery is the next limit. With one peer on a Linux server, gonn accepted 48,684 articles/s and the peer had all of them at 35,781 articles/s ([T-07](done/2026-12-17-append-queue/reports/T-07.md)). Today gonn reads each article from its buffer before it offers it. A peer with another feed refuses many offers, so these reads are wasted. Measure first how much of the time they take.
+- **Legacy feeds, what was not tried.** They were tested with INN 2.8.0 (prerelease) over IPv4 ([T-05](2026-12-29-legacy-feeds/reports/T-05.md)). Not tried: IPv6 between two hosts, port 119 itself on both sides, and INN 2.6 and 2.7.
 - **Mutual TLS for peers:** a client certificate per peer, as a stronger identity than a login where addresses say nothing (cloud hosting). One possible way: export a public peer identity, import it under a configured peer name, and support rotation and revocation, with private keys staying local.
+
+- **Unknown groups, what is left** ([epic](2026-12-29-unknown-groups/user-stories.md), 2026-12-29). None of it is urgent:
+  - A `newgroup` keeps its place in a full review list if its hierarchy comes to be carried later ([T-05](2026-12-29-unknown-groups/reports/T-05.md#not-covered)).
+  - A test for a metadata write that fails after the group file or the junk list was saved ([T-06](2026-12-29-unknown-groups/reports/T-06.md#not-covered)).
+  - The exclusions for peers are tested against a model of the rules of INN, not against a real INN ([T-04](2026-12-29-unknown-groups/reports/T-04.md)).
+  - Writing `groups.yaml` holds the groups lock, and so the filing of articles: about 0.5 s with 50,000 groups. `group add` always did ([review](2026-12-29-unknown-groups/code-review.md)).
+  - `gonn stats` and `/metrics` wait for a `reload` that runs. They did before.
+  - Spam counts like any article. The spam filter decides whether that stays so.
 
 ## Backlog
 
 Larger, each an epic or more:
 
-- **PGP support.** Probably three epics, on one vendored OpenPGP library and a store for keys:
+- **PGP support.** Probably two epics, on one vendored OpenPGP library:
   - sign the articles readers post here;
-  - verify signed articles in general, optional; PGP Moose signatures on approved articles may belong here;
-  - verify signed control messages (`X-PGP-Sig`, as INN's `pgpverify` does); one that checks out skips the approval queue.
+  - verify signed articles in general, optional; PGP Moose signatures on approved articles may belong here.
 
-  Questions: where keys come from and who trusts them; which signature formats are still in use (some hierarchies signed with old MD5-based keys, which current GnuPG rejects); which library is pure Go and maintained.
+  The signatures of control messages are checked since 2026-12-29, with GnuPG 1.4 as a program and a store for public keys. Questions: where the keys of other signers come from and who trusts them; which signature formats are in use; which library is pure Go and maintained.
 - **Review: failure and operations.** Disk full, a corrupt SQLite file, and restore: does the code do what the handbook says?
 - **Review: privacy and retention.** What logs, reader accounts and posting identities keep, and for how long.
-- **Full-text search in articles**, for the web newsreader. Demand [G-07](done/2026-12-16-web-newsreader/gonn-demands.md#g-07--full-text-search) has what is known; the index's size and speed must be measured first.
 - **Registration of readers.** Nobody reads without an account (2026-12-16), but people could create one themselves in the web app. Questions: who may, how an operator approves or limits it, and how to keep out abuse.
 - **Bulk reader creation.** The handbook shows a shell loop.
 - **Operator cancel:** a command to withdraw a reader's post without acting as the account.
@@ -46,7 +53,7 @@ Larger, each an epic or more:
 
 The operator went through the unsorted list on 2026-12-29. These wait for somebody who needs them:
 
-- **Web review of group control messages:** a site-operator view of the pending `newgroup`, `rmgroup` and `checkgroups`. Signed ones will apply by themselves, so see first how many are left.
+- **Web review of group control messages and proposed groups:** a site-operator view of the pending `newgroup`, `rmgroup` and `checkgroups`, and of the list of `gonn group unknown`. Signed ones will apply by themselves, so see first how many are left.
 - **Subscription coverage explorer.** The peers' app shows the groups that a subscription gives. It does not say why a group is not among them.
 - **A tool for moderators.**
 
@@ -74,7 +81,10 @@ Not open any more; listed so they are not raised again.
 - The `gonn` command's control timeout stays at 5 s (`internal/control.Timeout`), although more than about 50 daemon tests at once run into it (2026-12-16).
 - No backup command, no `active` file import (a `checkgroups` script does it), no placing of buffers on different filesystems, no command to recreate an empty buffer, no log level or format setting (2026-12-16).
 - No moderator addresses from control messages (2026-12-29). `de.*` has them in the descriptions of its `checkgroups` and `newgroup` messages (`<address> (Moderated)`), but `de.*:%s@moderators.dana.de`, which its administration [recommends](https://www.dana.de/tech-info.html), covers the whole hierarchy. The line is in the list that `gonn init` writes.
-- No admission of peers by address: rejected in the security review (2026-12-14).
+- No list of addresses that restricts peers with a login: rejected in the security review (2026-12-14). The rejection of peers known by address alone was reversed for [legacy feeds](2026-12-29-legacy-feeds/adr/0001-legacy-feeds-without-tls.md) (2026-12-29).
+- **No full-text search** (the operator, 2026-12-29). A search covers subject and author, in the web newsreader over all groups and with `XPAT` over one, and not the text of articles. The [stories](2026-12-29-header-search/user-stories.md) of the header search have the decision and US-01 to US-03 what it covers. This closes demand [G-07](done/2026-12-16-web-newsreader/gonn-demands.md#g-07--full-text-search). The draft `SEARCH` command for NNTP is out too, since no current client was found to use it.
+- **No index for the header search** (2026-12-29). Brute force over a compact file of subjects and authors is fast enough: 5 million made-up rows in the file cache take 34 ms if nothing is found ([numbers](2026-12-29-header-search/reports/T-02.md#evidence)). Threads have no index either.
+- **A reply to an article that is missing here is not always found** in a whole thread. The header file has only the hash of the parent, so gonn finds such a reply only if the article asked for, or one above it, names the missing one (2026-12-29, [T-05](2026-12-29-header-search/reports/T-05.md#known-limits)).
 - Dropped on 2026-12-29:
   - Expiry of active buffers by age, and `Expires`: the buffers limit the disk space, and old articles do no harm.
   - External identity providers: a site of this size does not need them.

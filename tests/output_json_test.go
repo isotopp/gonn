@@ -39,8 +39,9 @@ func goldenOutput(t *testing.T, name, got string) {
 // volatileStats names the stats lines whose values change from run to run:
 // listener ports, the uptime, latencies, sync counts and times, and the
 // reference count, which the counting pass fills in later. The article store's
-// size and writes depend on how its log is laid out.
-var volatileStats = regexp.MustCompile(`(?m)^(NNTP (?:implicit TLS|STARTTLS)|management HTTPS|metrics HTTP|uptime|.* p50|.* p99|.* syncs|.* sync time|sync rounds|filing busy|filing batches|filing batch items|article store .*|storage .*articles): .*$`)
+// size and writes depend on how its log is laid out, and the check of control
+// messages on whether gpg1 is installed.
+var volatileStats = regexp.MustCompile(`(?m)^(NNTP (?:implicit TLS|STARTTLS)|management HTTPS|metrics HTTP|uptime|.* p50|.* p99|.* syncs|.* sync time|sync rounds|control message check|filing busy|filing batches|filing batch items|article store .*|storage .*articles): .*$`)
 
 // maskStats replaces the values of the volatile stats lines with "*".
 func maskStats(stats string) string {
@@ -117,6 +118,7 @@ func decodeOne(t *testing.T, output string, v any) {
 
 type peerDirectionsJSON struct {
 	Name    string `json:"name"`
+	Legacy  bool   `json:"legacy"`
 	Inbound *struct {
 		Username string `json:"username"`
 		Paused   bool   `json:"paused"`
@@ -141,10 +143,10 @@ func TestJSONOutput(t *testing.T) {
 	}
 	decodeOne(t, controlTestCommand(t, binary, site, true, "peer", "list", "--output", "json"), &list)
 	want := `{"peers":[` +
-		`{"name":"both","inbound":{"username":"both-in","paused":true},"outbound":{"address":"news.example.net:563","username":"both-out","paused":false,"connections":4},` +
+		`{"name":"both","legacy":false,"inbound":{"username":"both-in","paused":true},"outbound":{"address":"news.example.net:563","username":"both-out","paused":false,"connections":4},` +
 		`"path_identities":["news.example.net","old.example.net"]},` +
-		`{"name":"down","inbound":null,"outbound":{"address":"news.example.org:563","username":"down-login","paused":false,"connections":4},"path_identities":["down"]},` +
-		`{"name":"up","inbound":{"username":"up-login","paused":false},"outbound":null,"path_identities":["up"]}]}`
+		`{"name":"down","legacy":false,"inbound":null,"outbound":{"address":"news.example.org:563","username":"down-login","paused":false,"connections":4},"path_identities":["down"]},` +
+		`{"name":"up","legacy":false,"inbound":{"username":"up-login","paused":false},"outbound":null,"path_identities":["up"]}]}`
 	if got, _ := json.Marshal(list); string(got) != want {
 		t.Errorf("peer list JSON = %s\nwant %s", got, want)
 	}
@@ -191,6 +193,9 @@ func TestJSONOutput(t *testing.T) {
 	}
 	if !reflect.DeepEqual(outbound, []string{"both", "down"}) {
 		t.Errorf("stats JSON outbound peers %v, want both and down", outbound)
+	}
+	if string(stats.LegacyPeers) != "[]" {
+		t.Errorf("stats JSON legacy peers %s, want an empty list", stats.LegacyPeers)
 	}
 	info, err := os.Stat(filepath.Join(site, "storage", "default.cycbuff"))
 	if err != nil {
@@ -321,6 +326,8 @@ type statsJSON struct {
 	OverLimit     json.RawMessage `json:"posts_over_limit"`
 	Forwarded     json.RawMessage `json:"posts_forwarded"`
 	ForwardFailed json.RawMessage `json:"posts_forward_failed"`
+	ControlChecks json.RawMessage `json:"control_checks"`
+	Proposals     *int            `json:"group_proposals"`
 	WebReader     json.RawMessage `json:"web_reader"`
 	Filing        json.RawMessage `json:"filing"`
 	Spools        json.RawMessage `json:"spools"`
@@ -329,6 +336,7 @@ type statsJSON struct {
 	SyncRound     json.RawMessage `json:"sync_round"`
 	Databases     json.RawMessage `json:"databases"`
 	ArticleStore  json.RawMessage `json:"article_store"`
+	LegacyPeers   json.RawMessage `json:"legacy_peers"`
 	Outbound      []struct {
 		Name       string          `json:"name"`
 		Accepted   int64           `json:"accepted"`

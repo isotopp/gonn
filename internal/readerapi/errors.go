@@ -26,6 +26,7 @@ const (
 	codeTooManyRules
 	codeKeyUsed
 	codeUnconfirmed
+	codeGroupNeeded
 	codeTooLarge
 	codeNotJSON
 	codePostLimit
@@ -59,6 +60,7 @@ var errorCodes = [...]struct {
 	codeTooManyRules:    {http.StatusConflict, "too_many_rules"},
 	codeKeyUsed:         {http.StatusConflict, "key_used"},
 	codeUnconfirmed:     {http.StatusConflict, "unconfirmed"},
+	codeGroupNeeded:     {http.StatusConflict, "group_needed"},
 	codeTooLarge:        {http.StatusRequestEntityTooLarge, "too_large"},
 	codeNotJSON:         {http.StatusUnsupportedMediaType, "not_json"},
 	codePostLimit:       {http.StatusTooManyRequests, "post_limit"},

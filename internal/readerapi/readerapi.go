@@ -52,12 +52,14 @@
 // for something else, such as a mail server, gives it back first with
 // c.DB.Return(). What must not overlap waits for its turn: the marks of one
 // account (turns), and attempts to post the same article (attempts). Nobody
-// waits for one of these while he has the other. The counts of places have a
-// lock too, a leaf.
+// waits for one of these while he has the other. A search waits for a place in
+// the reader core's limit, and borrows a database only once it has one. The
+// counts of places have a lock too, a leaf.
 package readerapi
 
 import (
 	"net/http"
+	"sync/atomic"
 
 	"gonn/internal/counters"
 	"gonn/internal/reader"
@@ -105,6 +107,10 @@ type service struct {
 	// unrouted counts the requests that reach no call.
 	unrouted *counters.WebCall
 
+	// unreadableLogged is when an article that a search left out was last
+	// logged, in Unix nanoseconds.
+	unreadableLogged atomic.Int64
+
 	stopping <-chan struct{}
 	posting  attempts
 }
@@ -136,7 +142,9 @@ func New(options Options) http.Handler {
 	handle(s, "GET /groups/{group}/articles/{number}", (*service).getArticle)
 	handle(s, "GET /groups/{group}/articles/{number}/parts/{part}", (*service).getPart)
 	handle(s, "GET /groups/{group}/articles/{number}/source", (*service).getSource)
+	handle(s, "GET /groups/{group}/articles/{number}/thread", (*service).getThread)
 	handle(s, MenuCall, (*service).getMenu)
+	handle(s, "GET /search", (*service).getSearch)
 	handle(s, "GET /rules", (*service).getRules)
 	handle(s, "POST /rules", (*service).postRule)
 	handle(s, "PUT /rules/{id}", (*service).putRule)
