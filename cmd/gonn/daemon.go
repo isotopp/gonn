@@ -23,6 +23,7 @@ import (
 	"gonn/internal/faults"
 	"gonn/internal/handbooks"
 	"gonn/internal/headerfollow"
+	"gonn/internal/legacyaddr"
 	"gonn/internal/loginguard"
 	"gonn/internal/management"
 	"gonn/internal/metadata"
@@ -92,7 +93,8 @@ import (
 //     (loginguard.Counter), the post counter's lock (postlimit.Counter), the
 //     lock of the web readers' databases (userdb.Set), readerapi's counts
 //     of running requests, the lock of their sessions' counter
-//     (counters.WebReader), and the admission state's lock
+//     (counters.WebReader), the lock of the legacy peers' addresses
+//     (legacyaddr.Book), and the admission state's lock
 //     (admissionstate.Tracker), which is taken last of all.
 //
 // The article store may keep a filing waiting for as long as the disk is full.
@@ -182,6 +184,8 @@ type daemon struct {
 	management *management.Service
 	flow       *peerflow.Flow
 	rounds     *syncround.Runner
+	// addresses says which legacy peer an address belongs to.
+	addresses *legacyaddr.Book
 
 	// headers keeps the header file, which searches read.
 	headers *headerfollow.Follower
@@ -403,6 +407,8 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	server.logins = loginguard.New(settings.Login, time.Now, loginguard.LogEvent)
 	defer every(ctx, loginSweepInterval, server.logins.Sweep)()
 	defer every(ctx, controlCheckRetry, func() { server.retryControlChecks(ctx) })()
+	server.addresses = legacyaddr.Start(ctx, registry, net.DefaultResolver)
+	defer server.addresses.Stop()
 	server.nntp = server.newNNTPService(ctx)
 	defer server.nntp.Close()
 	server.management = management.New(management.Options{
