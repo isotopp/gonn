@@ -161,6 +161,18 @@ groups:
           summary: "gonn on {{ $labels.instance }} failed to answer web readers"
           description: "Look for 'user database failed', 'reader request failed', 'local post' and 'post not sent to the moderator' in the log."
 
+      # During a rebuild the lag is the age of the article that gonn has reached.
+      - alert: GonnSearchBehind
+        expr: |
+          gonn_search_lag_seconds > 600
+          unless on (job, instance) gonn_search_state{state="rebuilding"} == 1
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "searches on {{ $labels.instance }} miss the articles of the last {{ $value | humanizeDuration }}"
+          description: "The header file is behind the feed. gonn search status shows its state and the reason."
+
       - alert: GonnCertificateExpiring
         expr: probe_ssl_earliest_cert_expiry{job="gonn-nntp"} - time() < 14 * 86400
         for: 1h
