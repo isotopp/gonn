@@ -2,6 +2,7 @@ package management
 
 import (
 	"crypto/subtle"
+	"errors"
 	"log/slog"
 	"net"
 	"net/http"
@@ -39,7 +40,10 @@ func (s *Service) serveAuthenticatedMetrics(w http.ResponseWriter, r *http.Reque
 		raw, err = os.ReadFile(path)
 	}
 	token := strings.TrimSpace(string(raw))
-	if err != nil || token == "" {
+	if err == nil && token == "" {
+		err = errors.New("the file is empty")
+	}
+	if err != nil {
 		slog.Warn("metrics token unavailable", "file", tokenFile, "error", err)
 		http.Error(w, "Metrics unavailable", http.StatusServiceUnavailable)
 		return

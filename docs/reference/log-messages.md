@@ -58,7 +58,7 @@ These fields mean the same in every message:
 | `reload kept restart-only settings until the next start` | `WARN` | `settings` | `site.yaml` has new values for these settings, which only a start applies ([chapter 5](../handbook/05-configuration.md#what-needs-a-restart)). Restart gonn when it suits you. |
 | `TLS certificate refresh failed` | `WARN` | `error` | gonn reads the certificate files every 12 hours, and could not load them. The certificate in use stays, until it expires. Correct the files and run `gonn reload` ([chapter 17](../handbook/17-troubleshooting.md#the-certificate-is-not-renewed)). |
 | `plain metrics listener is not on loopback; it serves peer names and traffic without authentication` | `WARN` | `address` | Everybody who reaches this address can read the [metrics](metrics.md#what-the-plain-listener-reveals). Set `metrics.address` to loopback, or make sure that only your Prometheus reaches it. |
-| `metrics token unavailable` | `WARN` | `file`, `error` | Somebody asked for `/metrics` over HTTPS, and the token file is missing, or group or others can read it. Without a cause in `error` (`<nil>`), it is empty. Correct the [file](metrics.md#endpoints); it needs no reload. |
+| `metrics token unavailable` | `WARN` | `file`, `error` | Somebody asked for `/metrics` over HTTPS, and the token file is missing, is empty, or can be read by group or others. Correct the [file](metrics.md#endpoints); it needs no reload. |
 | `management listener stopped` | `WARN` | `address`, `error` | The HTTPS listener or the plain metrics listener failed and takes no more requests. Restart gonn: `reload` does not open it again. |
 | `manage peer subscription` | `WARN` | `peer`, `error` | A peer's change of its subscription, or its question for it, failed at this site, and the peer got an error. Correct what the error names, often the owner or mode of a [peer file](peer-files.md), or a full disk. |
 
@@ -108,7 +108,7 @@ These fields mean the same in every message:
 
 | Message | Level | Fields | Meaning, and what to do |
 |---|---|---|---|
-| `local post deferred` | `WARN` | `error` | A reader's post could not be filed, and the reader was told to try again. Often admission is stopped or a buffer has failed ([chapter 17](../handbook/17-troubleshooting.md#admission-paused-or-stopped)). |
+| `local post deferred` | `WARN` | `account`, `error` | A reader's post could not be filed, and the reader was told to try again. Often admission is stopped or a buffer has failed ([chapter 17](../handbook/17-troubleshooting.md#admission-paused-or-stopped)). |
 | `local post not synced` | `WARN` | `message-id`, `error` | The post is filed, but not safely on disk, so the reader was told to try again. A `sync failed` or `sync waits` line has the cause. |
 | `look up local post` | `WARN` | `message-id`, `error` | The web interface could not find out whether an earlier attempt to post had worked. The reader can try again. Look at the article store and the disk. |
 | `post limit reached` | `WARN` | `account`, `limit`, `per-hour`, `next` | The account has reached its [post limit](site-yaml.md#post-limits), `posts` or `moderated`, and can post again at `next`. At most one line for each account in a minute. Look whether somebody abuses it; else raise the limit or do nothing. |
