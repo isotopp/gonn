@@ -1,6 +1,6 @@
 # 17. Troubleshooting
 
-Each entry starts from what you see, says how to confirm the cause, and how to fix it. Start with `gonn stats`, `gonn peer status <peer>`, and the journal (`journalctl -u gonn`).
+Each entry starts from what you see, says how to confirm the cause, and how to fix it. Start with `gonn stats`, `gonn peer status <peer>`, and the journal (`journalctl -u gonn`). For a line in the journal that is not here, see the [log messages reference](../reference/log-messages.md).
 
 ## Administrative commands fail
 
