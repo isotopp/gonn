@@ -300,6 +300,8 @@ INFO genuine group control message applied command=newgroup group=de.comp.test a
 WARN genuine group control message applied, it removed many groups command=checkgroups scope=de added=3 changed=de.test removed=41 message-id=<cg@example.org> key=5BB05288BF55194F667DC2AE16262825
 ```
 
+If the key is past its expiry date, the message takes effect all the same, and gonn logs the warning `group control message signed with a key past its expiry date, which is used all the same`, with the key. Look then whether the hierarchy has published a new key.
+
 **Older messages have no effect.** gonn remembers when the last message applied was signed, for each group and for each scope. The time is the one in the signature, not the `Date`. A message that changed nothing counts too, and so does a signed one that you approved.
 
 | Message | Has no effect if |

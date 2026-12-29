@@ -447,6 +447,10 @@ func (a *Service) takeGroupControl(ctx context.Context, checked checkedControl) 
 			control.Signature.Reason = "" // It would say the same again.
 		}
 		if verdict.Genuine() {
+			if verdict.KeyExpired {
+				slog.Warn("group control message signed with a key past its expiry date, which is used all the same",
+					"message-id", control.MessageID, "command", control.Kind, scopeKey(control), control.Scope, "key", verdict.Fingerprint)
+			}
 			err := a.applyGenuine(ctx, control, func(group string) bool {
 				return a.checkAgain(verdict, controlkeys.Names{Groups: []string{group}}).Covers
 			})

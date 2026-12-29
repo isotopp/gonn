@@ -64,6 +64,9 @@ type Result struct {
 	// Only a good signature has them.
 	Fingerprint string
 	SignedAt    time.Time
+	// KeyExpired is whether the key of a good signature is past its date. The
+	// signature counts all the same.
+	KeyExpired bool
 	// Reason explains an outcome other than Good, for the log and the
 	// operator: one line of printable ASCII.
 	Reason string
@@ -137,7 +140,7 @@ func judge(a answer) Result {
 	}
 	if a.exitCode == 0 && len(found["GOODSIG"])+len(found["EXPKEYSIG"]) == 1 && len(found["VALIDSIG"]) == 1 && found["ERRSIG"] == nil {
 		if fingerprint, signedAt, ok := readValidSig(found["VALIDSIG"][0]); ok {
-			return Result{Outcome: Good, Fingerprint: fingerprint, SignedAt: signedAt}
+			return Result{Outcome: Good, Fingerprint: fingerprint, SignedAt: signedAt, KeyExpired: found["EXPKEYSIG"] != nil}
 		}
 	}
 	said, _, _ := strings.Cut(strings.TrimSpace(a.stderr), "\n")

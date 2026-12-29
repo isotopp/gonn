@@ -66,7 +66,7 @@ Evidence: a feed test with a real `newgroup`; `make load` and `make relay-load` 
 As an operator, I want to see, import, limit and remove keys.
 
 - Commands list the keys with fingerprint, user ID, pattern and state; import one from a file, showing the fingerprint first; set its pattern; switch it on or off; and remove it.
-- The age of a key and its expiry date do not matter: a key that is in the set and on is used (the operator, 2026-12-29).
+- The age of a key and its expiry date do not matter: a key that is in the set and on is used, with a warning in the log if it is past its expiry date (the operator, 2026-12-29).
 - The keyring is in the site directory, private to gonn, and part of the backup of the configuration.
 - `gonn init` installs the keys of the Big 8 and `de.*` with their patterns, switched on. One command installs them on a site that exists already.
 - The handbook says what follows: a genuine `checkgroups` for `de.*` adds the whole hierarchy. An operator who carries only a part narrows the pattern of the key or switches it off.

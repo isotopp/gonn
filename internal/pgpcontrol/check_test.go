@@ -137,6 +137,9 @@ func TestOutcomes(t *testing.T) {
 			if test.want == Good {
 				fingerprint, signedAt = deKey, time.Date(2026, 6, 18, 5, 33, 9, 0, time.UTC)
 			}
+			if want := test.name == "expired key"; got.KeyExpired != want {
+				t.Errorf("the key is past its date: %v, want %v", got.KeyExpired, want)
+			}
 			if got.Fingerprint != fingerprint || !got.SignedAt.Equal(signedAt) {
 				t.Errorf("signed by %q at %s", got.Fingerprint, got.SignedAt)
 			}

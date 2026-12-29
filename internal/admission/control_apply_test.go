@@ -487,6 +487,24 @@ func TestAppliedMessagesAreLogged(t *testing.T) {
 	s.wantNames("comp.b de.a local.a")
 }
 
+// A key past its date counts, but the operator should ask for a new one.
+func TestExpiredKeysAreLogged(t *testing.T) {
+	logged := captureLog(t)
+	s := newSignedSite(t, "local.a")
+	const warning = `level=WARN msg="group control message signed with a key past its expiry date, which is used all the same" message-id=`
+	s.send(1, "newgroup de.a", "")
+	if logged.count(warning) != 0 {
+		t.Errorf("a warning about a key that is in order:\n%s", logged.data.String())
+	}
+	expired := genuine
+	expired.KeyExpired = true
+	id := s.take(signedAt(expired, s.begin.Add(2*time.Second)), "newgroup de.b", "")
+	if logged.count(warning+id+" command=newgroup group=de.b key="+checkedKey+"\n") != 1 || logged.count(warning) != 1 {
+		t.Errorf("want one warning for %s in\n%s", id, logged.data.String())
+	}
+	s.wantNames("de.a de.b local.a")
+}
+
 // Nobody signs for the control groups, and a list has no effect outside its
 // scope.
 func TestGenuineListsStayInTheirScope(t *testing.T) {
