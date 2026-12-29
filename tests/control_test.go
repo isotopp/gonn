@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -25,7 +26,7 @@ import (
 // controlTestBase is where test sites go: $TMPDIR when the control socket
 // path under it stays short enough for a Unix socket (about 104 bytes),
 // otherwise /tmp. On Linux, /tmp is often tmpfs, where each site's
-// preallocated 1 GiB buffer takes memory; set TMPDIR to a directory on
+// preallocated 1.25 GiB of buffers take memory; set TMPDIR to a directory on
 // disk there.
 func controlTestBase() string {
 	const socketPath = "/gonn-control-0123456789/run/control.sock"
@@ -487,13 +488,36 @@ func daemonEnviron(t testing.TB) []string {
 }
 
 // initControlTestSite makes site a new site, as gonn init does, with both
-// NNTP listeners on port 0.
+// NNTP listeners on port 0. It has no group junk: the tests need none, and its
+// buffer would take 256 MiB for each site where files cannot be cloned.
 func initControlTestSite(t *testing.T, binary, site string) {
 	t.Helper()
 	if !cloneTemplateSite(t, binary, site) {
 		controlTestCommand(t, binary, site, true, "init")
 	}
+	removeJunk(t, site)
 	configureEphemeralTransit(t, site)
+}
+
+// removeJunk makes a new site one from before gonn had the group junk.
+func removeJunk(t *testing.T, siteDir string) {
+	t.Helper()
+	if _, err := os.Stat(filepath.Join(siteDir, "storage", "junk.cycbuff")); os.IsNotExist(err) {
+		return // The load tests also measure a gonn that has no junk.
+	}
+	for _, name := range []string{"storage/junk.cycbuff", "storage.yaml"} {
+		if err := os.Remove(filepath.Join(siteDir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg, err := site.Read(siteDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Articles.Junk = false
+	if err := sitefile.ReplaceYAML(sitefile.Path(siteDir, site.File), cfg); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func configureEphemeralTransit(t *testing.T, siteDir string) {
@@ -504,7 +528,30 @@ func configureEphemeralTransit(t *testing.T, siteDir string) {
 	}
 	cfg.NNTP.Implicit = "127.0.0.1:0"
 	cfg.NNTP.StartTLS = "127.0.0.1:0"
-	if err := sitefile.ReplaceYAML(sitefile.Path(siteDir, site.File), cfg); err != nil {
+	saveSite(t, siteDir, cfg)
+}
+
+// saveSite writes site.yaml. If the file has no articles.junk, it gets none: a
+// gonn from before that key, which the load tests can measure, would refuse it.
+func saveSite(t *testing.T, siteDir string, cfg site.Config) {
+	t.Helper()
+	path := sitefile.Path(siteDir, site.File)
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sitefile.ReplaceYAML(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	key := regexp.MustCompile(`(?m)^  junk: (true|false)\n`)
+	if key.Match(before) {
+		return
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, key.ReplaceAll(after, nil), 0600); err != nil {
 		t.Fatal(err)
 	}
 }

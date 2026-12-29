@@ -104,19 +104,22 @@ func (a *Service) applyGenuine(ctx context.Context, control metadata.PendingCont
 		return err
 	}
 	before := a.groups
-	if !change.next.Equal(before) {
+	changed := !change.next.Equal(before)
+	if changed {
 		if err := a.checkGroupFileLoaded(); err != nil {
 			return err
 		}
 		if err := a.saveGroups(change.next); err != nil {
 			return err
 		}
+	}
+	overtaken := a.overtakenControls(ctx, control, change.added)
+	if changed {
 		a.recordGroupChanges(change.added, change.removed, controlCreator(control))
 		if a.groupsChanged != nil {
 			a.groupsChanged()
 		}
 	}
-	overtaken := a.overtakenControls(ctx, control)
 	if err := a.recordAppliedControl(ctx, control, overtaken); err != nil {
 		slog.Warn("remember an applied group control message", "message-id", control.MessageID, "error", err)
 		overtaken = nil // They wait as before.
@@ -252,21 +255,27 @@ func (a *Service) checkGroupFileLoaded() error {
 // overtakenControls returns the Message-IDs of the pending controls that an
 // applied message leaves without a point: those for the same group, or the same
 // scope, that are older, and those for its groups that would change nothing
-// any more. An error is logged, and they stay. The caller holds groupsMu.
-func (a *Service) overtakenControls(ctx context.Context, applied metadata.PendingControl) []string {
+// any more. With them go the newgroups that dropCarried removes for the groups
+// added. An error is logged, and they stay. The caller holds groupsMu.
+func (a *Service) overtakenControls(ctx context.Context, applied metadata.PendingControl, added []string) []string {
 	pending, err := a.controls.PendingControls(ctx, 0)
 	if err != nil {
 		slog.Warn("look for overtaken pending control messages", "message-id", applied.MessageID, "error", err)
 		return nil
 	}
 	covers := controlCovers(applied)
+	created := make(map[string]bool, len(added))
+	for _, name := range added {
+		created[name] = true
+	}
 	var overtaken []string
 	for _, control := range pending {
 		cg := control.Checkgroups
 		same := (cg != nil) == (applied.Checkgroups != nil) && control.Scope == applied.Scope
 		older := writtenAt(control).Before(applied.Signed) ||
 			cg != nil && same && checkgroups.OlderSerial(cg.Serial, applied.Checkgroups.Serial)
-		if same && older || cg == nil && covers(control.Scope) && !a.matters(ctx, control) {
+		if same && older || cg == nil && covers(control.Scope) && !a.matters(ctx, control) ||
+			control.Yields > 0 && created[control.Scope] {
 			overtaken = append(overtaken, control.MessageID)
 		}
 	}

@@ -11,7 +11,7 @@ gonn [command] [--site <dir>] [--output text|json]
 | Flag | Default | Meaning |
 |---|---|---|
 | `--site <dir>` | `$GONN_SITE`, else `.` | The site directory. Every command takes it. |
-| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list`, `peer status`, `storage buffer list`, `search status`, `reader list`, `group list`, `group control list` and `group control key list`; see [JSON output](#json-output). Every other command refuses it with exit 2 before it does anything. |
+| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list`, `peer status`, `storage buffer list`, `search status`, `reader list`, `group list`, `group junk list`, `group unknown list`, `group control list` and `group control key list`; see [JSON output](#json-output). Every other command refuses it with exit 2 before it does anything. |
 
 The site directory comes from `--site`, else the `GONN_SITE` environment variable, else the current directory. An empty `GONN_SITE` counts as unset.
 
@@ -32,7 +32,7 @@ The error goes to standard error after `gonn: `. A script can retry on 3, and tr
 
 ### Confirmations
 
-Commands that delete or discard something ask first when standard input is a terminal: `peer purge`, `peer remove`, `peer inbound remove`, `peer outbound remove`, `peer legacy inbound remove`, `peer legacy outbound remove`, `storage buffer drain`, `storage buffer remove`, `search disable`, `reader remove`, `group remove`, `group control key remove`, and `group apply` when its lines remove a group. `group control key import` asks too, after it has shown the key. The question says what goes, and ends in `[y/N]`:
+Commands that delete or discard something ask first when standard input is a terminal: `peer purge`, `peer remove`, `peer inbound remove`, `peer outbound remove`, `peer legacy inbound remove`, `peer legacy outbound remove`, `storage buffer drain`, `storage buffer remove`, `search disable`, `reader remove`, `group remove`, `group control key remove`, and `group apply` when its lines remove a group. `group control key import` asks too, after it has shown the key, and `group junk enable` when it has to make a buffer. `group unknown create --like` shows the groups that it creates and asks. The question says what goes, and ends in `[y/N]`:
 
 ```console
 $ gonn peer remove downstream.example.com
@@ -48,7 +48,7 @@ gonn: not confirmed; nothing changed
 
 ### JSON output
 
-With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`, `search status`, `reader list`, `group list`, `group control list` and `group control key list` print one JSON document, indented, on standard output. The daemon sends the same data for both forms and `gonn` prints the text or the JSON from it, so the two cannot disagree. Field names are in snake case. Counts and sizes are numbers (sizes in bytes), durations are numbers of seconds, and points in time are RFC 3339 strings. A value that could not be read is `null`, with the error in a string field of the same name ending in `_error`; that field is left out when there is no error. A `gonn` facing a daemon started from an older binary fails with exit 1 and `the running site sent no data for <command>; it runs an older gonn than this one, so restart it with this binary`.
+With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`, `search status`, `reader list`, `group list`, `group junk list`, `group unknown list`, `group control list` and `group control key list` print one JSON document, indented, on standard output. The daemon sends the same data for both forms and `gonn` prints the text or the JSON from it, so the two cannot disagree. Field names are in snake case. Counts and sizes are numbers (sizes in bytes), durations are numbers of seconds, and points in time are RFC 3339 strings. A value that could not be read is `null`, with the error in a string field of the same name ending in `_error`; that field is left out when there is no error. A `gonn` facing a daemon started from an older binary fails with exit 1 and `the running site sent no data for <command>; it runs an older gonn than this one, so restart it with this binary`.
 
 `gonn peer list --output json`:
 
@@ -92,7 +92,7 @@ With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`
 | `listeners` | `nntp_implicit_tls`, `nntp_starttls`, `management_https`, `metrics_http`: each listener's address, `""` when it is not configured. |
 | `started`, `uptime_seconds` | When the daemon started, and for how many whole seconds it has run. |
 | `admission` | `state` (`running`, `disk_full`, `low_space`, `failed`), `reason` (`""` while running), and `failed`: a list of `{"store", "error"}`. |
-| `articles` | `accepted`, `accepted_bytes`, `refused`, `rejected`, `deferred`. |
+| `articles` | `accepted`, `accepted_bytes`, `refused`, `rejected`, `deferred`, and `junk`: the articles for [unknown groups](nntp-responses.md#articles-for-unknown-groups) that were kept. |
 | `offers_deferred` | `in_transfer`, `admission_stopped`, `store_error`: [offers of peers put off](metrics.md#deferred-offers), by reason. |
 | `transit_replies` | By command: the transit reply times. |
 | `reader_posts` | Latency of reader posts. |
@@ -100,6 +100,7 @@ With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`
 | `posts_forwarded` | Reader posts [mailed to a moderator](nntp-responses.md#posts-to-moderated-groups). |
 | `posts_forward_failed` | Those that could not be mailed, by the step that failed: `prepare`, `wait`, `connect`, `tls`, `login`, `sender`, `recipient`, `message`. |
 | `control_checks` | The [check of control messages](metrics.md#control-messages): `ready`, `gnupg_version` (`""` if not ready), `reason` why not (`""` if ready), `messages`, the number checked for each state, and `applied` and `older`, the [genuine messages](#genuine-messages) that took effect, and those that did not because a newer one had (a `checkgroups` with an [older serial](#applied-serials) is not checked, and counts nowhere), and `queue_full`, those that were not checked because too many others waited. |
+| `group_proposals` | The number of [unknown groups](#unknown-groups) that gonn proposes, or `null` with `group_proposals_error`. |
 | `web_reader` | The [web newsreader](metrics.md#web-reader-results): `requests` (`ok`, `refused`, `failed`, `aborted`), `running`, `over_limit` (`user`, `site`), `menu` (a latency), `sessions_active`, `databases_open`, and `calls`, a list of `{"call", "requests", "duration"}` with the same for each call; `duration` is a latency. |
 | `filing` | `batches`, `items`, `busy_seconds`, and `batch`, the latency of a batch. |
 | `spools` | A list of `{"name", "syncs", "sync_seconds", "sync"}` per buffer; `sync` is a latency. |
@@ -169,6 +170,32 @@ With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`
 
 `readers` is sorted by username; `groups` is the account's group patterns and `moderates` those of the moderated groups it may approve posts for, as `nnrp/readers.yaml` has them. `posts_per_hour` and `moderated_posts_per_hour` are the account's own [post limits](site-yaml.md#post-limits), 0 for none; each is left out when the site's applies. No verifier, account ID or password appears.
 
+`gonn group junk list --output json` is `{"patterns": [...]}` in the order of the file, and with `--as-subscription` it is `{"subscription": "..."}`.
+
+`gonn group unknown list --output json`:
+
+```json
+{
+  "proposal_count": 1,
+  "groups": [
+    {
+      "name": "alt.example.new", "proposal": true,
+      "articles": 4, "approved": 0, "authors": 3,
+      "first": "2026-12-20T09:14:02Z", "last": "2026-12-28T17:40:11Z",
+      "peers": ["upstream"], "message_id": "<a1@example.net>", "subject": "Hello",
+      "newgroup": {
+        "message_id": "<ng@example.org>", "received": "2026-12-21T10:00:00Z", "moderated": false,
+        "description": "An example", "signature": { "state": "unsigned" }
+      },
+      "default": "create", "reason": "a newgroup waits for review", "hierarchy": "alt",
+      "signed_hierarchy": false, "moderated": false, "maybe_moderated": false
+    }
+  ]
+}
+```
+
+`groups` is sorted by name. `proposal_count` is the number of proposals, which are all in `groups`; with `--all`, `groups` has others too, with `proposal` `false`. A group without articles has no `first`, `last`, `message_id` and `subject`. `or_more_authors` is `true` if there may be more than `authors`, and else left out. `newgroup` is the message that waits, if there is one; its `signature` is that of `group control list`. `default` is `create`, `junk` (this group only) or `junk_hierarchy`. `hierarchy` is the first part of the name, or the pattern of the key if `signed_hierarchy` is `true`. `similar` is a carried group with nearly the same name, if there is one. `moderated` is what the `newgroup` says. `maybe_moderated` is `true` if all articles are approved and no `newgroup` waits.
+
 `gonn group list --output json`:
 
 ```json
@@ -221,11 +248,11 @@ Group patterns use the syntax in [chapter 7](../handbook/07-groups.md#group-patt
 
 | Command | Does |
 |---|---|
-| `gonn init [--storage <path>] [--tls-cert <file> --tls-key <file>]` | Create a site: `site.yaml`, a self-signed certificate for `localhost` (unless both `--tls` flags are given), the storage directory with a 1 GiB `default` buffer, the `peers` and `nnrp` directories, and the [keys](site-directory.md#the-keys-of-control-messages) of the Big 8 and of `de.*`. `--storage` gives the storage directory, and `paths.storage` gets its absolute path; a relative one counts from the current directory. It must be missing or empty, an empty one keeps its mode, and the directory above it must exist. Without the flag it is `storage` in the site directory. Refuses an existing site. If `init` fails, it removes what it made. |
+| `gonn init [--storage <path>] [--tls-cert <file> --tls-key <file>]` | Create a site: `site.yaml`, a self-signed certificate for `localhost` (unless both `--tls` flags are given), the storage directory with a 1 GiB `default` buffer and a 256 MiB buffer for [`junk`](#the-group-junk), `storage.yaml`, the `peers` and `nnrp` directories, and the [keys](site-directory.md#the-keys-of-control-messages) of the Big 8 and of `de.*`. `--storage` gives the storage directory, and `paths.storage` gets its absolute path; a relative one counts from the current directory. It must be missing or empty, an empty one keeps its mode, and the directory above it must exist. Without the flag it is `storage` in the site directory. Refuses an existing site. If `init` fails, it removes what it made. |
 | `gonn serve [--<key> <value>]...` | Run the daemon in the foreground. Prints `gonn ready` when listening; logs to standard error. Stops cleanly on SIGTERM or SIGINT. Every [`site.yaml`](site-yaml.md) key outside `paths` has a flag named like the key, such as `--sync.interval 500ms` or `--articles.max-bytes 1048576`, which beats its variable and `site.yaml`, also after `reload` ([environment variables](environment.md)). A boolean flag alone means `true`. On start it [migrates](site-yaml.md#version) an older `site.yaml` and keeps the original as `site.yaml.v1`, and it refuses to start while a variable of a removed key, such as `GONN_READER_IMPLICIT_TLS`, is set. |
 | `gonn stats [--output json]` | Listener addresses and counters ([metrics reference](metrics.md)). |
 | `gonn version` | Print the [version](../handbook/16-upgrading.md#version-numbers) (from the git tags when built with `make build`, else `devel`), the commit, and the Go version. Needs no site or running daemon. |
-| `gonn reload` | Re-read `site.yaml`, `groups.yaml`, `nnrp/readers.yaml`, `nnrp/motd.txt`, `nnrp/moderators`, `control-keys.yaml`, `control-keys.gpg`, `storage.yaml` rules, peer files, the certificate, and the `mail.password-file` and `mail.ca-file`; apply all or nothing. A `pending:` list in `groups.yaml` moves to `metadata.sqlite`, as at start. A [runtime setting](site-yaml.md#runtime-settings) that `site.yaml` changes keeps its running value; the output and one `WARN reload kept restart-only settings until the next start` log line name each such key. A changed `paths` key fails the reload. A key a serve flag or variable gives is not named, since that value stays in use. An older `site.yaml` is read as if it had been [migrated](site-yaml.md#version), and not written. |
+| `gonn reload` | Re-read `site.yaml`, `groups.yaml`, `nnrp/readers.yaml`, `nnrp/motd.txt`, `nnrp/moderators`, `control-keys.yaml`, `control-keys.gpg`, `junk-groups.txt`, `storage.yaml` rules, peer files, the certificate, and the `mail.password-file` and `mail.ca-file`; apply all or nothing. A `pending:` list in `groups.yaml` moves to `metadata.sqlite`, as at start. A [runtime setting](site-yaml.md#runtime-settings) that `site.yaml` changes keeps its running value; the output and one `WARN reload kept restart-only settings until the next start` log line name each such key. A changed `paths` key fails the reload. A key a serve flag or variable gives is not named, since that value stays in use. An older `site.yaml` is read as if it had been [migrated](site-yaml.md#version), and not written. |
 
 ## `gonn config`
 
@@ -241,13 +268,13 @@ Carried groups and pending group control messages. See [chapter 7](../handbook/0
 
 | Command | Does |
 |---|---|
-| `group add <name> [--moderated] [--submission <wrapped\|plain>] [--description <text>]` | Carry a group, with the description `LIST NEWSGROUPS` shows. This and the other `group` commands refuse a [control group](../handbook/07-groups.md#the-control-groups): `control.cancel is a control group, which every site has; it cannot be added, changed or removed`. `--submission` sets the [submission form](#submission-form) of a moderated group; default `wrapped`. |
+| `group add <name> [--moderated] [--submission <wrapped\|plain>] [--description <text>]` | Carry a group, with the description `LIST NEWSGROUPS` shows. This and the other `group` commands refuse a [control group](../handbook/07-groups.md#the-control-groups): `control.cancel is a control group, which every site has; it cannot be added, changed or removed`. A group called [`junk`](nntp-responses.md#articles-for-unknown-groups) cannot be added either; a site that has one from before can change and remove it. `--submission` sets the [submission form](#submission-form) of a moderated group; default `wrapped`. |
 | `group describe <name> <text>` | Set a carried group's description; an empty text (`''`) clears it. |
 | `group list [--output json]` | List carried groups: name, then `moderated (wrapped)`, `moderated (plain)` or `unmoderated`, then the description if it has one, separated by TABs. The word in parentheses is the [submission form](#submission-form). |
 | `group moderate <name> <true\|false> [--submission <wrapped\|plain>]` | Change a group's moderation state, and with `--submission` the [submission form](#submission-form) of a moderated group. The description stays. |
 | `group remove <name> [--yes]` | Stop carrying a group. Asks first on a terminal ([confirmations](#confirmations)). |
 | `group apply [--yes]` | Apply many changes from stdin with one write to `groups.yaml`. One change per line: `add <name> [moderated\|moderated:plain\|moderated:wrapped\|unmoderated] [<description>]`, `remove <name>`, `moderate <name> true\|false`, `moderate <name> true plain\|wrapped` or `describe <name> [<description>]`; see [descriptions](#group-descriptions) and the [submission form](#submission-form). Blank lines and text from `#` to the end of a line are ignored, except inside a description and on a `describe` line, which takes no comment; each group may appear on one line only, or on one `moderate` and one `describe` line. Every line is checked against the catalogue first; if any fails, nothing changes and every failing line is named with its line number. Prints the number of changes by kind. A batch must fit one control request (8 MiB). A batch that removes a group asks first on the controlling terminal, naming the groups ([confirmations](#confirmations)). |
-| `group control list [--limit <n>] [--output json]` | Print a count line, `pending: <n> of at most <limit>` (with `, listing the oldest <n>` when `--limit` cuts the list), then the pending proposals, oldest first, one per line: Message-ID, a tab, the command, the group, and `moderated` for a moderated `newgroup`, a tab, the state of its [signature](#signatures), then a tab and the description a `newgroup` brings, if it brings one ([from control messages](#descriptions-from-control-messages)). A `checkgroups` line has its scope in place of the group, then `#<serial>` if it has one, and `(new to this site: <hierarchies>)` when the site carries no group in one of its scope hierarchies. Then one line `applied checkgroups <scope> #<serial> signed <time>` per scope with an [applied](#applied-serials) `checkgroups`, without the serial or the time that is not known, whatever the `--limit`. At most one is pending per command and group, or per scope for `checkgroups`; a newer one replaces the older, unless that has a [better signature](#signatures). The limit is `GONN_MAX_PENDING_CONTROLS` ([environment](environment.md#control-messages)). |
+| `group control list [--limit <n>] [--output json]` | Print a count line, `pending: <n> of at most <limit>` (with `, listing the first <n>` when `--limit` cuts the list), then the pending proposals, oldest first, but [newgroups for groups that are not carried](#newgroups-for-new-groups) last, one per line: Message-ID, a tab, the command, the group, and `moderated` for a moderated `newgroup`, a tab, the state of its [signature](#signatures), then a tab and the description a `newgroup` brings, if it brings one ([from control messages](#descriptions-from-control-messages)). A `checkgroups` line has its scope in place of the group, then `#<serial>` if it has one, and `(new to this site: <hierarchies>)` when the site carries no group in one of its scope hierarchies. Then one line `applied checkgroups <scope> #<serial> signed <time>` per scope with an [applied](#applied-serials) `checkgroups`, without the serial or the time that is not known, whatever the `--limit`. At most one is pending per command and group, or per scope for `checkgroups`; a newer one replaces the older, unless that has a [better signature](#signatures). The limit is `GONN_MAX_PENDING_CONTROLS` ([environment](environment.md#control-messages)). |
 | `group control approve [--applied] <message-id>` | Apply a `newgroup` or `rmgroup` proposal to the catalogue and dismiss it. An approved `newgroup` sets the group's moderation and, if it brings one, its description, also for a group already carried; without one, a carried group keeps its description. A group that stays moderated keeps its [submission form](#submission-form). A `checkgroups` is refused: its [script](#the-checkgroups-script) makes the changes. With `--applied`, which the script uses as its last command, record the serial of a `checkgroups` as [applied](#applied-serials) and dismiss it, **changing no group**. |
 | `group control ignore <message-id>` | Dismiss a proposal. Records no serial for a `checkgroups`. |
 | `group control checkgroups <message-id>` | Print the [checkgroups script](#the-checkgroups-script) for a pending `checkgroups` to stdout. Changes nothing. |
@@ -259,6 +286,161 @@ Carried groups and pending group control messages. See [chapter 7](../handbook/0
 | `group control key disable <key>` | Switch a key off, but keep it. |
 | `group control key remove <key> [--yes]` | Remove a key. Asks first on a terminal. |
 | `group control key defaults` | Install the keys of the Big 8 and of `de.*` that are not there, switched on, as `init` does. A key that is there keeps its patterns and state. |
+| `group junk add <pattern>...` | Put group patterns on [the junk list](#the-junk-list). |
+| `group junk remove <pattern>...` | Take patterns off the junk list. |
+| `group junk list [--as-subscription] [--output json]` | List the patterns, one per line, or print them as [exclusions for a subscription](#the-junk-list). |
+| `group unknown list [--all] [--output json]` | List the [unknown groups](#unknown-groups) that gonn proposes, with the default decision and its reason. With `--all`, list all that it knows of. |
+| `group unknown review` | Go through the proposals on a terminal and [decide on each](#deciding-on-unknown-groups). Refuses without a terminal. |
+| `group unknown create <group>... [--moderated] [--yes]` | Create unknown groups, all or none, with the moderation and description of the `newgroup` that waits. `--moderated` or `--moderated=false` says the moderation for all of them. Without it, and if no `newgroup` waits, asks on a terminal about a group with nothing but approved articles. |
+| `group unknown create --like <group> [--yes]` | Create the group and all other proposals in its hierarchy, all or none. Shows them and asks first on a terminal. |
+| `group unknown junk <group>... [--hierarchy]` | Put unknown groups, or with `--hierarchy` their whole hierarchies, on [the junk list](#the-junk-list), and dismiss the `newgroup` messages that wait for them. |
+| `group junk enable [--size <size>] [--yes]` | Set `articles.junk` to `true`, and first make a buffer if [`junk`](#the-group-junk) has none. Says how much space that takes and asks first on a terminal. |
+| `group junk disable` | Set `articles.junk` to `false`. Keeps the buffer, and prints the commands that delete it. |
+
+### The group `junk`
+
+With `junk` on, gonn keeps [articles for unknown groups](nntp-responses.md#articles-for-unknown-groups) instead of rejecting them. A new site has it on. A site from before has it off until you run `gonn group junk enable`:
+
+```console
+$ gonn group junk enable
+Make a buffer of 256 MiB on the disk for articles of unknown groups? [y/N] y
+made buffer junk of 256 MiB
+updated articles.junk
+```
+
+`--size` gives the size of a new buffer; the default is 256 MiB. The buffer is made at once, without `storage sync`, in the metabuf `junk`. It is called `junk` too, or `junk-2` and so on while a retired buffer still has that name. If the metabuf has an active buffer already, `enable` uses it, asks nothing, and new articles overwrite what is in it. A `--size` other than the size that is there is then an error.
+
+`enable` changes nothing, and says why, if
+
+- the site carries a group called `junk`,
+- a storage rule uses the metabuf `junk`,
+- it has to make a buffer, and other storage changes are staged,
+- it has to make a buffer, and the disk has too little room for it above [`disk.min-free`](site-yaml.md#runtime-settings),
+- the setting cannot be saved. The new buffer is removed again.
+
+`disable` takes effect at once, too:
+
+```console
+$ gonn group junk disable
+updated articles.junk
+kept buffer junk of 256 MiB; to delete it and its articles:
+  gonn storage buffer retire junk
+  gonn storage buffer drain junk
+  gonn storage buffer remove junk
+```
+
+If a serve flag or variable sets `articles.junk`, both commands change only `site.yaml`, and the output names the flag or variable, as with `config set`. `enable` still makes the buffer.
+
+### Unknown groups
+
+gonn counts the articles that name no carried group, for each group that they name. `group unknown list` shows the groups that it proposes. A group is a proposal if a [`newgroup` for it waits](#newgroups-for-new-groups), or once 3 articles of 2 different authors named it. Nothing happens to a group until you decide.
+
+```console
+$ gonn group unknown list
+proposals: 2
+alt.example.new
+  default: create, since a newgroup waits for review
+  newgroup: <ng@example.org> unmoderated, unsigned
+  description: An example
+  articles: 4, approved: 0, authors: 3
+  first: 2026-12-20T09:14:02Z, last: 2026-12-28T17:40:11Z
+  peers: upstream
+  last article: <a1@example.net> Hello
+odd.group
+  default: junk all of odd, since the site carries no group in odd
+  articles: 3, approved: 3, authors: 2
+  moderation: the group may be moderated, since all articles are approved
+  first: 2026-12-27T08:00:00Z, last: 2026-12-28T09:30:00Z
+  peers: upstream
+  last article: <o3@example.net> Odd
+```
+
+`approved` counts the articles with an `Approved` header. gonn tells at most 16 authors apart, and then says `16 or more`. The default is that of the first row that fits:
+
+| The group | Default |
+|---|---|
+| is in the pattern of a [key](site-directory.md#the-keys-of-control-messages) that is on | `junk`, this group only. The signed list of the hierarchy says which groups exist, so a `newgroup` without a good signature is likely forged |
+| has the name of a carried group but for case or one letter | `junk`, this group only, since that is likely an error. A different digit does not count |
+| has a `newgroup` that waits | `create` |
+| is in a hierarchy in which the site carries a group | `create` |
+| is in another hierarchy | `junk` for the whole hierarchy |
+
+The hierarchy is the first part of the name. `--all` also lists the groups that are no proposals yet. A group that the site carries, however it came, and one on [the junk list](#the-junk-list) are not listed.
+
+gonn counts at most 10,000 groups, of which at most 9,000 are proposals. When all places are taken, a new group takes the place of the one with the fewest articles, and of these the one that was quiet for longest: a group that is no proposal, or, for a new proposal, a proposal. So there is always room for a new group, and a name that is no proposal never pushes one out. A group without an article for 90 days goes too.
+
+### Deciding on unknown groups
+
+`group unknown review` shows each proposal as `group unknown list` does, and asks:
+
+```console
+$ gonn group unknown review
+
+1 of 2: alt.example.new
+  default: create, since a newgroup waits for review
+  newgroup: <ng@example.org> unmoderated, unsigned
+  description: An example
+c create, a create all like it, j junk, h junk all of alt, l later, q quit [c]:
+created alt.example.new
+```
+
+Return takes the default, in brackets. Each answer takes effect at once. `q`, Ctrl-D or Ctrl-C ends the review and keeps what was decided.
+
+| Answer | Command | What happens |
+|---|---|---|
+| `c` | `group unknown create` | gonn creates the group with the moderation and description of the `newgroup` that waits, and takes that off the review list. Otherwise the group is unmoderated and has no description |
+| `a` | `group unknown create --like` | The same for the group and all other proposals in its hierarchy. gonn shows the names and asks once. A group with nothing but approved articles is then moderated. Not in a hierarchy with a [key](site-directory.md#the-keys-of-control-messages) that is on |
+| `j` | `group unknown junk` | The group goes on [the junk list](#the-junk-list). A `newgroup` that waits for it is dismissed |
+| `h` | `group unknown junk --hierarchy` | The same for the whole hierarchy, such as `odd.*`, and for a group `odd` that the site does not carry. If that is not the default, the review says how many proposals it covers, and asks once more. It does not offer it in a hierarchy with a key that is on |
+| `l` | | Nothing. The group comes up the next time |
+
+If all articles of a group are approved and no `newgroup` waits, the group may be moderated. The review asks, and `create` does on a terminal. In a script, `create` then needs `--moderated` or `--moderated=false`.
+
+Each decision looks at what is true at that moment:
+
+- A group that the site carries meanwhile is named and left as it is.
+- `create` and `junk` also take a group that is no proposal. `create` refuses one that gonn has never seen, and one on the junk list: use `group add` for these.
+- If the groups or their `newgroup` messages have changed since the question, nothing is created. More articles are no change.
+
+`create` changes all the groups or none. Readers see the new groups at once. Articles that arrive from then on go to the new group. Those in `junk` stay there.
+
+### Newgroups for new groups
+
+A `newgroup` for a group that the site does not carry goes on the review list, also if its article names no carried group, unless its signature is bad. `group control approve` and `group unknown create` create the group. `group control ignore` and `group unknown junk` dismiss the message. If the group comes to be carried in another way, the message goes by itself, unless it has a good signature.
+
+Anybody can send such messages. So those without a good signature come after all others on the list. When the list is full, one of them goes for each new message about a carried group: first one for a hierarchy that the site does not carry, and of these the last that came. It also goes for a `newgroup` in a hierarchy that the site carries. Otherwise what waits stays, and the new message is not listed. So a flood of invented groups does not push out what came before it. A group that is not listed for that reason can still become a proposal by its articles.
+
+### The junk list
+
+The junk list has the unknown groups that you decided against, as [group patterns](../handbook/07-groups.md#group-patterns):
+
+- An article whose groups are all on the list is rejected, as with `junk` off. gonn does not count it for its groups, and does not propose them.
+- If an article also names an unknown group that is not on the list, it goes to `junk`, and counts for that group only.
+- A `newgroup` for a group on the list is rejected, or, if the article also names a carried group, filed but not listed for review. A [genuine](#genuine-messages) one creates the group.
+- The list never affects a group that the site carries. `group add` creates a group in spite of the list.
+
+```console
+$ gonn group junk add 'alt.example.*' sci.odd
+added alt.example.*
+added sci.odd
+unknown groups no longer counted: 12
+carried groups that match and stay as they are: 1, such as alt.example.good
+```
+
+`add` and `remove` take one or more patterns, also with commas between them, and do all or nothing. A pattern with `!` is an exception, such as `'!alt.example.fine'`. The pattern with the most components counts. `*` covers every group that the site does not carry. Articles that are in `junk` already stay there until the buffer wraps. `add` also dismisses each `newgroup` that waits for a group that the list now has.
+
+`remove` takes the patterns as `list` shows them. Articles that arrive from then on count again for the groups.
+
+The list does not save the transfer: the peer still sends the articles. Only its subscription does. `list --as-subscription` prints what to put at the end of that:
+
+```console
+$ gonn group junk list --as-subscription
+!alt.example.*,!sci.odd,alt.example.good
+```
+
+The line works in `gonn peer subscription` at a peer that runs gonn, and in the `newsfeeds` file of INN. Carried groups that an exclusion covers are named at the end, or the peer would stop sending them. So are exceptions. Leave out those that you do not want from this peer.
+
+The list is in [`junk-groups.txt`](site-directory.md#the-junk-list). If somebody changed the file since gonn read it, `add` and `remove` change nothing and ask for a `gonn reload`.
 
 ### Submission form
 
@@ -299,7 +481,7 @@ A `checkgroups` line's description is used under the same rules. One that breaks
 
 ### Signatures
 
-gonn checks the signature of a control message before it lists it. If the article names a carried group, it is accepted, filed and relayed whatever the check finds. If it names none, it is accepted only with a good signature, and otherwise [rejected](nntp-responses.md#control-messages-for-groups-not-carried) and not listed. A message with a good signature [takes effect at once](#genuine-messages). `group control list` shows one of these states for the others, with the reason or the key after a colon, and the [checkgroups script](#the-checkgroups-script) has it in its header:
+gonn checks the signature of a control message before it lists it. If the article names a carried group, it is accepted, filed and relayed whatever the check finds. If it names none, it is accepted only with a good signature, and otherwise [rejected or filed in `junk`](nntp-responses.md#control-messages-for-groups-not-carried); then only a `newgroup` for a group that is not carried is [listed](#newgroups-for-new-groups). A message with a good signature [takes effect at once](#genuine-messages). `group control list` shows one of these states for the others, with the reason or the key after a colon, and the [checkgroups script](#the-checkgroups-script) has it in its header:
 
 | State | Meaning |
 |---|---|
@@ -310,9 +492,9 @@ gonn checks the signature of a control message before it lists it. If the articl
 | `unsigned` | No signature |
 | `not checked` | Listed by a gonn that did not check signatures |
 
-A message with a bad signature is not listed. gonn logs `group control message with a bad signature, not listed`.
+A message with a bad signature is not listed. gonn logs `group control message with a bad signature, not listed`, or, if the article names no carried group, a line with the level `DEBUG`.
 
-At most one message waits for each command and group, or scope. A newer one takes the place only if its signature is as good or better, in the order of the table: `unknown key` and `cannot be checked` count the same, and so do `unsigned` and `not checked`. A better signature always takes the place, also from a `checkgroups` with a higher serial. So a stranger cannot push out a signed message. gonn logs `group control message not listed, one with a better signature waits`.
+At most one message waits for each command and group, or scope. A newer one takes the place only if its signature is as good or better, in the order of the table: `unknown key` and `cannot be checked` count the same, and so do `unsigned` and `not checked`. A better signature always takes the place, also from a `checkgroups` with a higher serial. So a stranger cannot push out a signed message. gonn logs `group control message not listed, one with a better signature waits`, with the level `DEBUG` if the article names no carried group.
 
 ### Genuine messages
 
@@ -348,7 +530,7 @@ A genuine message is left for review, with the reason, if
 - the serial of the last applied `checkgroups` cannot be read from `metadata.sqlite`;
 - `groups.yaml` cannot be written, or has changes that you have not loaded with `gonn reload` yet.
 
-Groups outside the pattern of the key, and the control groups, are never changed.
+Groups outside the pattern of the key, the control groups and a group called `junk` are never changed.
 
 ### Pending `checkgroups`
 

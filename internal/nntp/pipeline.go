@@ -236,7 +236,7 @@ func (s *nntpSession) pipelineTake(args string) (bool, error) {
 func takeReply(id string, transfer func() (counters.TransferDisposition, bool, error)) nntpReply {
 	disposition, pending, err := transfer()
 	switch disposition {
-	case counters.TransferAccepted:
+	case counters.TransferAccepted, counters.TransferJunked:
 		return nntpReply{code: 239, text: id}
 	case counters.TransferRefused, counters.TransferRejected:
 		return nntpReply{code: 439, text: id}

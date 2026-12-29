@@ -45,11 +45,11 @@ func TestTheLogNamesOnlyEntriesThatAreGone(t *testing.T) {
 	logged := captureLog(t)
 	s := newSignedSite(t, "de.a")
 	s.advance(-2 * 3600e9)
-	waits := s.take(unsigned, "newgroup de.new moderated", "")
+	waits := s.take(unsigned, "newgroup de.a moderated", "")
 	s.advance(2 * 3600e9)
 	s.inDatabase("CREATE TRIGGER refuse BEFORE INSERT ON applied_group_controls BEGIN SELECT RAISE(ABORT, 'refused'); END")
-	s.send(10, "newgroup de.new", "")
-	s.wantNames("de.a de.new")
+	s.send(10, "newgroup de.a moderated", "")
+	s.wantNames("de.a/m")
 	if got := s.list(); !strings.Contains(got, waits) {
 		t.Errorf("the older one is gone:\n%s", got)
 	}

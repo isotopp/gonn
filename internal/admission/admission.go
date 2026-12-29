@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"gonn/internal/admissionstate"
@@ -14,6 +15,7 @@ import (
 	"gonn/internal/checkgroups"
 	"gonn/internal/counters"
 	"gonn/internal/groups"
+	"gonn/internal/junklist"
 	"gonn/internal/metadata"
 	"gonn/internal/nntpwire"
 	"gonn/internal/postlimit"
@@ -21,6 +23,7 @@ import (
 	"gonn/internal/spool"
 	"gonn/internal/storage"
 	"gonn/internal/submission"
+	"gonn/internal/unknowngroups"
 )
 
 // Delivery is what admission needs from outbound delivery:
@@ -94,6 +97,9 @@ type Options struct {
 	// under the groups lock, so it must neither wait nor call the Service. The
 	// commands do not call it: their callers know of the change.
 	GroupsChanged func()
+	// Unknown counts the articles that name no carried group. Nil counts
+	// nothing.
+	Unknown *unknowngroups.Table
 }
 
 // Service files articles: it checks offers against history, stores
@@ -113,11 +119,19 @@ type Service struct {
 	// unapprovedLogged is when an unapproved article from each peer was
 	// last logged at INFO; mu guards it.
 	unapprovedLogged map[string]time.Time
-	// uncheckedWarned is when a control message that could not be checked was
-	// last logged. checkFailed is when a message without a carried group was
-	// first deferred for a failed check, by Message-ID. mu guards both.
-	uncheckedWarned time.Time
-	checkFailed     map[string]time.Time
+	// checkFailed is when a message without a carried group was first deferred
+	// for a failed check, by Message-ID; mu guards it.
+	checkFailed map[string]time.Time
+
+	// These bound the warnings that strangers can cause: a control message that
+	// could not be checked, an article that the junk buffer did not take, a full
+	// list of pending controls, and its full size cap for checkgroups.
+	uncheckedWarned, junkWarned, fullWarned, sizeWarned everyMinute
+
+	// unknown is Options.Unknown, which has a lock of its own. unknownFailed
+	// says that the last SaveUnknownGroups failed.
+	unknown       *unknowngroups.Table
+	unknownFailed atomic.Bool
 
 	// checks bounds the checks of signatures.
 	checks checkQueue
@@ -128,20 +142,23 @@ type Service struct {
 	// pending control message is written and through a groups reload.
 	groupsMu sync.Mutex
 	groups   groups.Catalogue
+	// carried is a copy of groups for CountProposals, which must not wait for
+	// groupsMu.
+	carried atomic.Pointer[groups.Catalogue]
+	// hierarchies are those of groups, or nil until yields needs them.
+	hierarchies map[string]struct{}
 	// maxPending limits the pending control messages, checkgroupsLimits
 	// the body of a checkgroups listed, and maxCheckgroupsBytes the group
-	// lists of all pending checkgroups. fullWarned is when a full list was
-	// last logged, and sizeWarned when the checkgroups size cap was;
-	// groupsMu guards both.
+	// lists of all pending checkgroups.
 	maxPending          int
 	checkgroupsLimits   checkgroups.Limits
 	maxCheckgroupsBytes int64
-	fullWarned          time.Time
-	sizeWarned          time.Time
 
 	// settingsMu guards the settings that the daemon publishes.
 	settingsMu sync.Mutex
 	articles   site.ArticleSettings
+	// junkList is what PublishJunkList got, also guarded by settingsMu.
+	junkList junklist.List
 	// controlChecks is how group control messages are checked, also guarded by
 	// settingsMu.
 	controlChecks ControlChecks
@@ -180,15 +197,22 @@ func New(options Options) *Service {
 	if maxCheckgroupsBytes <= 0 {
 		maxCheckgroupsBytes = metadata.DefaultMaxPendingCheckgroupsBytes
 	}
-	return &Service{
+	if options.Unknown != nil {
+		// The group file may have been changed while the daemon was stopped.
+		options.Unknown.Remove(groupNames(options.Groups)...)
+	}
+	service := &Service{
 		site: options.Site, history: options.History, controls: options.Controls, storage: options.Storage, delivery: options.Delivery, state: state,
 		pending: make(map[string]struct{}), checkFailed: make(map[string]time.Time), checks: newCheckQueue(options.Stop), groupsChanged: options.GroupsChanged,
-		articles: options.Articles, groups: options.Groups, maxPending: maxPending,
+		unknown:  options.Unknown,
+		articles: options.Articles, maxPending: maxPending,
 		checkgroupsLimits: options.Checkgroups, maxCheckgroupsBytes: maxCheckgroupsBytes,
 		controlChecks: ControlChecks{Err: errNoControlChecker},
 		expiryChanged: make(chan struct{}, 1),
 		now:           now,
 	}
+	service.useGroups(options.Groups)
+	return service
 }
 
 // PublishArticles replaces the article settings admission files under
@@ -329,10 +353,11 @@ func (a *Service) offer(ctx context.Context, id string, reserve bool) (counters.
 }
 
 // State is what an article is filed under: the article settings, the
-// carried catalogue and the active storage.
+// carried catalogue, the junk list and the active storage.
 type State struct {
 	Articles site.ArticleSettings
 	Groups   groups.Catalogue
+	JunkList junklist.List
 	Storage  storage.Snapshot
 }
 
@@ -343,7 +368,7 @@ type State struct {
 func (a *Service) State() State {
 	a.groupsMu.Lock()
 	a.settingsMu.Lock()
-	state := State{Articles: a.articles, Groups: a.groups}
+	state := State{Articles: a.articles, Groups: a.groups, JunkList: a.junkList}
 	a.settingsMu.Unlock()
 	a.groupsMu.Unlock()
 	state.Storage = a.storage.Active()
@@ -518,10 +543,14 @@ func (a *Service) fileArticle(ctx context.Context, transfer Transfer, id string,
 	}
 	var checked *checkedControl
 	if len(carried) == 0 {
-		var decided decision
-		if checked, decided = a.checkUncarried(ctx, transfer, parsed, raw, active.Storage); checked == nil {
-			return decided
+		found := a.checkUncarried(ctx, transfer, parsed, raw, active.Storage)
+		if found.later != nil {
+			return deferred(found.later)
 		}
+		if found.genuine == nil {
+			return a.fileUnknown(ctx, transfer, parsed, raw, active, found.newgroup)
+		}
+		checked = found.genuine
 		// The check may have taken a while. The article arrives now, so that
 		// it comes after those that were filed meanwhile.
 		active, arrived = a.State(), a.now()
@@ -577,6 +606,8 @@ type Article struct {
 	// the article was filed. checkApart is Transfer.Apart.
 	checked    *checkedControl
 	checkApart func(check func())
+	// junk is set for an article in groups.Junk (fileUnknown).
+	junk bool
 }
 
 // Committed is the outcome of Commit: the disposition, and the article's body,
@@ -584,6 +615,8 @@ type Article struct {
 type Committed struct {
 	Result counters.TransferDisposition
 	body   *articles.BodyMetadata
+	// unstored is set if the buffer did not take the article.
+	unstored bool
 }
 
 // Commit writes the spool body and metadata. The buffer gate is released
@@ -612,10 +645,10 @@ func (a *Service) Commit(ctx context.Context, active State, incoming Article) (C
 			token, release, err = a.storage.Store(ctx, active.Storage, incoming.Destination, incoming.Raw, protected)
 		}
 		if errors.Is(err, spool.ErrRecordDoesNotFit) {
-			return Committed{Result: counters.TransferRejected}, err
+			return Committed{Result: counters.TransferRejected, unstored: true}, err
 		}
 		if err != nil {
-			return Committed{Result: counters.TransferDeferred}, err
+			return Committed{Result: counters.TransferDeferred, unstored: true}, err
 		}
 		defer release()
 		entry.Body = &articles.BodyMetadata{Token: token, Newsgroups: parsed.Newsgroups, FiledGroups: incoming.Filed}
@@ -638,9 +671,12 @@ func (a *Service) Commit(ctx context.Context, active State, incoming Article) (C
 				return err
 			}
 		}
-		return applyWithdrawal(filing, active.Storage, parsed)
+		return applyWithdrawal(filing, active.Storage, parsed, incoming.junk)
 	})
 	result, err := filingResult(recorded)
+	if result == counters.TransferAccepted && incoming.junk {
+		result = counters.TransferJunked
+	}
 	return Committed{Result: result, body: entry.Body}, err
 }
 

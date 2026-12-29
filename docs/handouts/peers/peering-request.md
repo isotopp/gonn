@@ -42,7 +42,7 @@ Our replies follow RFC 3977 and RFC 4644:
 
 - `435` or `438`: we already have the article, or have rejected it before.
 - `436` or `431`: try again later.
-- `437` or `439`: we will not take the article. The `437` reply says why, for example `article has no carried newsgroup`.
+- `437` or `439`: we will not take the article. The `437` reply says why, for example `article is older than the posting cutoff`.
 - `400 Inbound feed temporarily unavailable` after login: we have paused your feed. Retry later.
 
 ## We feed you

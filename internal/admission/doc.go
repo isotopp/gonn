@@ -70,6 +70,24 @@
 // need not name the control groups, and no command or control message changes
 // them.
 //
+// # Articles for unknown groups
+//
+// If State.JunkOff has no objection, an article that names no carried group is
+// filed in groups.Junk (fileUnknown), in a metabuf of its own, after all other
+// checks. For the rest of the site it counts as rejected: it is not relayed, and
+// its Control or Supersedes has an effect only on articles in junk.
+//
+// With junk or without it, the groups of such an article are counted
+// (unknowngroups.Table), so that the operator can see which are missing. That
+// changes only a table in memory, with a lock of its own that is held for a
+// moment. SaveUnknownGroups writes it.
+//
+// The junk list (junklist.List) has the groups that the operator decided against.
+// An article that names only such groups is rejected and does not count. A
+// newgroup for a listed group is not listed for review unless it is genuine. The
+// daemon hands the list over with PublishJunkList, and then has DismissJunked take
+// the newgroups off the review list that wait already.
+//
 // # Genuine control messages
 //
 // A message that is genuine by the keys (controlkeys.Verdict.Genuine) takes
@@ -101,8 +119,22 @@
 // A newgroup usually names only the group that it creates. So an article that
 // names no carried group, but is a signed group control message, is checked
 // before it is decided on (checkUncarried). If it is genuine it is filed as any
-// other, and Finish applies it without a second check. If not, it is rejected as
-// every article without a carried group is.
+// other, and Finish applies it without a second check. If not, it is treated as
+// every article without a carried group is (fileUnknown), but a newgroup for a
+// group that is not carried also becomes pending, unless its signature is bad.
+//
+// # Proposals
+//
+// ListUnknownGroups lists the groups that gonn proposes to create or to junk:
+// those with a pending newgroup, and those that enough articles named. What to do
+// with each, and why, says proposals.Site.Propose. A group that comes to be
+// carried leaves the counts and the pending newgroups with the change of the
+// catalogue (dropCarried). The list and CountProposals look again whether a group
+// is carried or on the junk list, as an article on its way can bring one back.
+//
+// CreateUnknownGroups and CreateGroupsLike choose without the groups lock, since
+// they look at all groups and every article takes that lock. Under it they look
+// again at the chosen ones only (checkChosen).
 //
 // # Checking signatures
 //
@@ -139,7 +171,8 @@
 // listed. A newgroup keeps the description its body gives, if valid
 // (newgroupDescription), and approving it sets that description. Beyond
 // the limit (GONN_MAX_PENDING_CONTROLS) a control for a
-// new group is not listed, and a warning is logged at most once a minute;
+// new group is not listed, unless an entry is there that goes for it (yields), and
+// a warning is logged at most once a minute;
 // the article is filed and relayed all the same. A write error is logged
 // and leaves the article accepted. It changes the admission state only if it
 // is permanent: then the metadata database has failed. An older group file
@@ -155,9 +188,10 @@
 // PrepareGroupsReload to the reload's Commit or Discard, so that a control
 // message accepted during a reload is judged against the reloaded
 // catalogue, as the daemon's mutex ensured before the package split. The
-// settings lock guards the article settings and the checker of control
-// messages. State reads the catalogue
-// and the settings under both, as one snapshot. No other lock is taken
+// settings lock guards the article settings, the junk list and the checker of
+// control messages. State reads the catalogue
+// and the settings under both, as one snapshot. CountProposals takes the catalogue
+// from an atomic copy, as the statistics must not wait for the groups lock. No other lock is taken
 // while the settings lock is held. The reservation lock guards the
 // Message-IDs being transferred, and is never held with another lock.
 //

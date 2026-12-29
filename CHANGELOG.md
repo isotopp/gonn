@@ -2,6 +2,23 @@
 
 What changed in each release of gonn, newest first, for the people who run a site and the people who use one.
 
+## 2026-12-29: Unknown groups
+
+Epic: [unknown groups](developer/2026-12-29-unknown-groups/) ([demo](developer/2026-12-29-unknown-groups/demo.md)).
+
+### ⚠️ Action required
+
+1. **To keep articles for groups that you do not carry, run `gonn group junk enable`.** It makes a buffer of 256 MiB, and needs no restart. Without it, a site that you have already goes on rejecting them. New sites have `junk` on. See [what changes on an existing site](docs/handbook/16-upgrading.md#unknown-groups-2026-12-29).
+2. **Look at the [review list](docs/handbook/07-groups.md#the-review-list) and the proposals about once a week.** An unsigned `newgroup` for a group that you do not carry now waits there, also with `junk` off. Before, gonn rejected it.
+
+### Features
+
+- **gonn tells you which groups you are missing.** It counts the articles for groups that you do not carry, and proposes to create a group or to decide against it, with the reason. `gonn group unknown list` shows the proposals, and `gonn group unknown review` goes through them. gonn creates nothing by itself. See [Unknown groups](docs/handbook/07-groups.md#unknown-groups).
+- **Articles for unknown groups go to the group `junk`,** with a buffer of its own. Readers do not see it, and nothing in it is passed on. An article is never moved from there into a group that you create later.
+- **The junk list** has the groups that you decided against. gonn rejects articles for them alone and proposes them no more. `gonn group junk list --as-subscription` prints it for your peers, so that they do not send these articles.
+- `gonn stats` and the metrics have the articles in `junk` and the number of proposals.
+- At a question of gonn, `y` counts only with Return after it.
+
 ## 2026-12-29: Legacy feeds
 
 Epic: [legacy feeds](developer/2026-12-29-legacy-feeds/) ([demo](developer/2026-12-29-legacy-feeds/demo.md)).
@@ -28,7 +45,7 @@ Epic: [signed control messages](developer/2026-12-29-signed-control-messages/) (
 
 ### ⚠️ Action required
 
-1. **Take a backup before you upgrade.** `metadata.sqlite` goes to schema 16, which an older gonn refuses.
+1. **Take a backup before you upgrade.** `metadata.sqlite` goes to schema 17, which an older gonn refuses.
 2. **To check signatures on a site you have already,** install GnuPG 1.4 (the image has it) and run `gonn group control key defaults`. If you carry only a part of the Big 8 or of `de.*`, or have groups of your own there, narrow the patterns first: the first genuine `checkgroups` adds and removes groups. See [Carry only a part of a hierarchy](docs/handbook/07-groups.md#carry-only-a-part-of-a-hierarchy). New sites have the keys on.
 3. **Change programs that fetch cancels with `NEWNEWS`.** They must ask for `control.*` too.
 4. **Look at storage rules with `trash`.** One that sends `control.cancel` there also ends the relay of cancels.

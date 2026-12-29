@@ -31,20 +31,42 @@ func controlIndex(name string) int {
 	return slices.IndexFunc(controlGroups, func(group Group) bool { return group.Name == name })
 }
 
-// Readable is Lookup for readers, who find the control groups too. If the
-// catalogue names a control group, that gives it another description and
-// nothing else.
-func (c Catalogue) Readable(name string) (Group, bool) {
+// Readable is Lookup for a reader with the policy, who finds the groups that it
+// lets them see, the control groups and Junk among them. If the catalogue names
+// a control group, that gives it another description and nothing else.
+//
+// What an account may see is decided here and in ReadableEntries alone.
+func (c Catalogue) Readable(policy Policy, name string) (Group, bool) {
+	group, found := c.readable(name)
+	if !found || !c.shows(policy, name) {
+		return Group{}, false
+	}
+	return group, true
+}
+
+func (c Catalogue) readable(name string) (Group, bool) {
 	if i := controlIndex(name); i >= 0 {
 		return c.controlGroup(controlGroups[i]), true
+	}
+	if name == Junk && c.junk {
+		return Group{Name: Junk, Description: junkDescription}, true
 	}
 	return c.Lookup(name)
 }
 
-// ReadableEntries is Entries for readers, with the control groups.
-func (c Catalogue) ReadableEntries() []Group {
+// ReadableEntries is Entries for a reader with the policy, as Readable finds
+// them.
+func (c Catalogue) ReadableEntries(policy Policy) []Group {
+	return slices.DeleteFunc(c.readableEntries(), func(group Group) bool { return !c.shows(policy, group.Name) })
+}
+
+func (c Catalogue) readableEntries() []Group {
 	entries := c.Entries()
-	for _, group := range controlGroups {
+	own := controlGroups
+	if c.junk {
+		own = append(slices.Clone(own), Group{Name: Junk, Description: junkDescription})
+	}
+	for _, group := range own {
 		i, named := slices.BinarySearchFunc(entries, group.Name, func(entry Group, name string) int {
 			return strings.Compare(entry.Name, name)
 		})
@@ -56,7 +78,7 @@ func (c Catalogue) ReadableEntries() []Group {
 	return entries
 }
 
-// controlGroup returns a control group with the description that the
+// controlGroup returns a control group, or Junk, with the description that the
 // catalogue has for it, if any.
 func (c Catalogue) controlGroup(group Group) Group {
 	if own := c.groups[group.Name]; own.Description != "" {

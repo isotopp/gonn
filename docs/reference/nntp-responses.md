@@ -103,12 +103,12 @@ Turning `reader.enabled` off ends the sessions in reader mode; those in transit 
 | `435` | `Article not wanted` | `IHAVE` for a Message-ID in history: gonn has the article, had it, or [rejected it](#rejected-articles) |
 | `435` | `<message-id> Article not wanted` | `IHAVE` with a [Message-ID no article may have](#message-ids) |
 | `436` | `Article transfer deferred` | `IHAVE` while the same article is in transfer from another peer, while admission is stopped ([admission state](metrics.md#admission-state)), or after the transfer when it could not be filed or its [signature](#control-messages-for-groups-not-carried) could not be checked now |
-| `235` | `Article transferred` | Stored |
+| `235` | `Article transferred` | Stored, perhaps only in [`junk`](#articles-for-unknown-groups) |
 | `437` | `Article rejected: <reason>` | Not stored: `Path already names this site` (see [Path](#path)), `article has no carried newsgroup`, `article is older than the posting cutoff`, `article date is more than 24 hours in the future` (see [Dates](#dates)), `no Approved header for moderated group <name>` (see [Approval](#approval)), `article exceeds the size limit`, `article does not fit in buffer: length <n>`, `invalid article framing`, a missing, repeated or [malformed](#malformed-headers) header, or `article Message-ID differs from offer` |
 | `238` | `<message-id>` | `CHECK`: send it |
 | `438` | `<message-id>` | `CHECK`: already have it, have [rejected it](#rejected-articles) before, or a [Message-ID no article may have](#message-ids) |
 | `431` | `<message-id>` | `CHECK`: in transfer from another peer, admission is stopped ([admission state](metrics.md#admission-state)), or history lookup failed; try later |
-| `239` | `<message-id>` | `TAKETHIS`: stored |
+| `239` | `<message-id>` | `TAKETHIS`: stored, perhaps only in [`junk`](#articles-for-unknown-groups) |
 | `439` | `<message-id>` | `TAKETHIS`: not stored (already known, a [Message-ID no article may have](#message-ids), its `Path` already names this site, rejected for a `437` reason such as a [malformed header](#malformed-headers) or a [date](#dates) more than 24 hours ahead, not [approved](#approval) for a moderated group, or in transfer from another peer at that moment) |
 | `400` | `Article transfer temporarily unavailable` | `TAKETHIS` while admission is stopped ([admission state](metrics.md#admission-state)), or whose article could not be filed because of a local error, or whose [signature](#control-messages-for-groups-not-carried) could not be checked now; the connection closes and the peer retries |
 
@@ -131,7 +131,7 @@ An offer has only the Message-ID, so gonn can judge an article only after it has
 
 | Rejected because | In history |
 |---|---|
-| No carried group, and no [genuine control message](#control-messages-for-groups-not-carried) | yes |
+| No carried group, and no [genuine control message](#control-messages-for-groups-not-carried), while [`junk`](#articles-for-unknown-groups) is off or cannot take the article, or the [junk list](cli.md#the-junk-list) has its groups | yes |
 | Not [approved](#approval) for a moderated group | yes |
 | Too old, or [dated](#dates) more than 24 hours ahead | yes |
 | Larger than `articles.max-bytes`, or than every active buffer of the metabuf it would go to | yes |
@@ -146,9 +146,22 @@ If several of these apply, one "no" is enough to keep the Message-ID out. A tran
 
 Because of this, a group you add does not get the articles that were rejected before you carried it, and an approved copy of an article that came without approval is refused.
 
+### Articles for unknown groups
+
+With [`articles.junk`](site-yaml.md#articles) on, an article that names no carried group is accepted into the group `junk`, if nothing else is wrong with it. The peer gets `235` or `239`.
+
+- It is only in `junk`, which has a metabuf of its own. No storage rule applies to it.
+- It is not passed on, whatever the peers subscribe to. `HEAD` and `STAT` do not find it in transit mode.
+- A `newgroup`, `rmgroup` or `checkgroups` in `junk` changes nothing. A `newgroup` for a new group is [listed for review](cli.md#newgroups-for-new-groups), the others are not. A cancel or `Supersedes` there works only on articles in `junk`.
+- An account sees `junk` only if its pattern names it: `*,junk`, but not `*`. Nobody can post there.
+- If the buffer cannot take the article, it is rejected as with `junk` off.
+- If [the junk list](cli.md#the-junk-list) has all groups of the article, or the group of a `newgroup`, the article is rejected as with `junk` off.
+
+An article that also names a carried group is filed there, and not in `junk`.
+
 ### Control messages for groups not carried
 
-An article that names no carried group is accepted if it is a `newgroup`, `rmgroup` or `checkgroups` with a [good signature](cli.md#signatures). gonn files it in the control group of its command, [applies it](cli.md#genuine-messages) and passes it on. Any other is rejected as before, with `437 Article rejected: article has no carried newsgroup` or `439`, so a signature that is bad or of an unknown key makes no difference to the peer.
+An article that names no carried group is accepted if it is a `newgroup`, `rmgroup` or `checkgroups` with a [good signature](cli.md#signatures). gonn files it in the control group of its command, [applies it](cli.md#genuine-messages) and passes it on. Any other is treated as [every article for unknown groups](#articles-for-unknown-groups): it is rejected, with `437 Article rejected: article has no carried newsgroup` or `439`, or it goes to `junk`, where it changes nothing. In either case a `newgroup` for a group that is not carried is [listed for review](cli.md#newgroups-for-new-groups), unless its signature is bad. So a signature that is bad or of an unknown key makes no difference to the peer.
 
 | Signature | `IHAVE` | `TAKETHIS` | In history |
 |---|---|---|---|
@@ -276,7 +289,7 @@ The whole list must reach the client within 30 seconds, as for the other command
 
 `LIST COUNTS [wildmat]` (RFC 6048 §2.2) gives, for each group the account may see, its name, its high and low water marks and its article count as `GROUP` reports them, and its `LIST ACTIVE` status, separated by single spaces. An empty group has a low water mark one above its high water mark and a count of `0`.
 
-The four [control groups](../handbook/07-groups.md#the-control-groups) are in these lists for an account whose pattern selects them, with status `n`. `LIST ACTIVE.TIMES` and `NEWGROUPS` leave them out. `NEWNEWS` lists cancels and group control messages under them, and not under the groups they name.
+The four [control groups](../handbook/07-groups.md#the-control-groups) are in these lists for an account whose pattern selects them, with status `n`. So is [`junk`](#articles-for-unknown-groups), if it is on and the pattern names it. `LIST ACTIVE.TIMES` and `NEWGROUPS` leave them out. `NEWNEWS` lists cancels and group control messages under them, and not under the groups they name.
 
 ### Patterns of `XPAT`
 

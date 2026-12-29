@@ -10,6 +10,7 @@ articles accepted bytes: 0
 articles refused: 0
 articles rejected: 0
 articles deferred: 0
+articles junk: 0
 offers deferred in transfer: 0
 offers deferred admission stopped: 0
 offers deferred store error: 0
@@ -43,6 +44,7 @@ control messages bad signature: 0
 genuine control messages applied: 0
 genuine control messages older than the last one applied: 0
 control messages not checked, queue full: 0
+group proposals: 0
 web reader requests ok: 0
 web reader requests refused: 0
 web reader requests failed: 0

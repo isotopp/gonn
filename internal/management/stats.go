@@ -20,27 +20,30 @@ import (
 // seconds, times are RFC 3339, and a value that could not be read is null
 // with the error in the field named after it with an _error suffix.
 type Counters struct {
-	Started       time.Time          `json:"started"`
-	UptimeSeconds int64              `json:"uptime_seconds"`
-	Admission     Admission          `json:"admission"`
-	Articles      ArticleCounts      `json:"articles"`
-	Offers        OffersDeferred     `json:"offers_deferred"`
-	Transit       CommandLatencies   `json:"transit_replies"`
-	ReaderPosts   Latency            `json:"reader_posts"`
-	OverLimit     PostsOverLimit     `json:"posts_over_limit"`
-	Forwarded     int64              `json:"posts_forwarded"`
-	ForwardFailed map[string]int64   `json:"posts_forward_failed"`
-	ControlChecks ControlChecks      `json:"control_checks"`
-	WebReader     WebReader          `json:"web_reader"`
-	Filing        Filing             `json:"filing"`
-	Spools        []SpoolSyncs       `json:"spools"`
-	SyncRounds    int64              `json:"sync_rounds"`
-	SyncWaiting   int                `json:"sync_round_waiting"`
-	SyncRound     Latency            `json:"sync_round"`
-	Databases     []DatabaseSyncs    `json:"databases"`
-	ArticleStore  ArticleStoreStats  `json:"article_store"`
-	LegacyPeers   []LegacyPeer       `json:"legacy_peers"`
-	Outbound      []OutboundCounters `json:"outbound"`
+	Started       time.Time        `json:"started"`
+	UptimeSeconds int64            `json:"uptime_seconds"`
+	Admission     Admission        `json:"admission"`
+	Articles      ArticleCounts    `json:"articles"`
+	Offers        OffersDeferred   `json:"offers_deferred"`
+	Transit       CommandLatencies `json:"transit_replies"`
+	ReaderPosts   Latency          `json:"reader_posts"`
+	OverLimit     PostsOverLimit   `json:"posts_over_limit"`
+	Forwarded     int64            `json:"posts_forwarded"`
+	ForwardFailed map[string]int64 `json:"posts_forward_failed"`
+	ControlChecks ControlChecks    `json:"control_checks"`
+	// Proposals is the number of unknown groups that gonn proposes.
+	Proposals      *int               `json:"group_proposals"`
+	ProposalsError string             `json:"group_proposals_error,omitempty"`
+	WebReader      WebReader          `json:"web_reader"`
+	Filing         Filing             `json:"filing"`
+	Spools         []SpoolSyncs       `json:"spools"`
+	SyncRounds     int64              `json:"sync_rounds"`
+	SyncWaiting    int                `json:"sync_round_waiting"`
+	SyncRound      Latency            `json:"sync_round"`
+	Databases      []DatabaseSyncs    `json:"databases"`
+	ArticleStore   ArticleStoreStats  `json:"article_store"`
+	LegacyPeers    []LegacyPeer       `json:"legacy_peers"`
+	Outbound       []OutboundCounters `json:"outbound"`
 }
 
 // Admission is the admission state, why the site is in it, and the stores
@@ -64,6 +67,8 @@ type ArticleCounts struct {
 	Refused       int64 `json:"refused"`
 	Rejected      int64 `json:"rejected"`
 	Deferred      int64 `json:"deferred"`
+	// Junk counts the articles for unknown groups in the group junk.
+	Junk int64 `json:"junk"`
 }
 
 // OffersDeferred counts the offers of peers that were put off, by reason.
@@ -223,7 +228,7 @@ func countersOf(c counters.Snapshot, now time.Time) Counters {
 		Admission:     Admission{State: c.Admission.State.String(), Reason: c.Admission.Reason, Failed: []FailedStore{}},
 		Articles: ArticleCounts{
 			Accepted: c.Accepted, AcceptedBytes: c.AcceptedBytes,
-			Refused: c.Refused, Rejected: c.Rejected, Deferred: c.Deferred,
+			Refused: c.Refused, Rejected: c.Rejected, Deferred: c.Deferred, Junk: c.Junked,
 		},
 		Offers: OffersDeferred{
 			InTransfer:       c.OffersDeferred[counters.OfferInTransfer],
@@ -250,6 +255,11 @@ func countersOf(c counters.Snapshot, now time.Time) Counters {
 		ArticleStore: articleStoreStats(c.ArticleStore),
 		LegacyPeers:  []LegacyPeer{},
 		Outbound:     []OutboundCounters{},
+	}
+	if c.ProposalsErr != nil {
+		out.ProposalsError = c.ProposalsErr.Error()
+	} else {
+		out.Proposals = &c.Proposals
 	}
 	for i, step := range submission.Steps {
 		out.ForwardFailed[string(step)] = c.ForwardFailed[i]
@@ -352,8 +362,8 @@ func (c Counters) Text() string {
 	percentiles := func(name string, l Latency) { out.WriteString(l.text(name)) }
 	fmt.Fprintf(&out, "uptime: %s\n", time.Duration(c.UptimeSeconds)*time.Second)
 	fmt.Fprintf(&out, "admission: %s\n", c.Admission.text())
-	fmt.Fprintf(&out, "articles accepted: %d\narticles accepted bytes: %d\narticles refused: %d\narticles rejected: %d\narticles deferred: %d\n",
-		c.Articles.Accepted, c.Articles.AcceptedBytes, c.Articles.Refused, c.Articles.Rejected, c.Articles.Deferred)
+	fmt.Fprintf(&out, "articles accepted: %d\narticles accepted bytes: %d\narticles refused: %d\narticles rejected: %d\narticles deferred: %d\narticles junk: %d\n",
+		c.Articles.Accepted, c.Articles.AcceptedBytes, c.Articles.Refused, c.Articles.Rejected, c.Articles.Deferred, c.Articles.Junk)
 	fmt.Fprintf(&out, "offers deferred in transfer: %d\noffers deferred admission stopped: %d\noffers deferred store error: %d\n",
 		c.Offers.InTransfer, c.Offers.AdmissionStopped, c.Offers.StoreError)
 	for _, command := range c.Transit.each() {
@@ -376,6 +386,11 @@ func (c Counters) Text() string {
 	fmt.Fprintf(&out, "genuine control messages applied: %d\ngenuine control messages older than the last one applied: %d\n"+
 		"control messages not checked, queue full: %d\n",
 		c.ControlChecks.Applied, c.ControlChecks.Older, c.ControlChecks.QueueFull)
+	if c.Proposals != nil {
+		fmt.Fprintf(&out, "group proposals: %d\n", *c.Proposals)
+	} else {
+		fmt.Fprintf(&out, "group proposals: unknown (%s)\n", oneLine(c.ProposalsError))
+	}
 	web := c.WebReader
 	fmt.Fprintf(&out, "web reader requests ok: %d\nweb reader requests refused: %d\nweb reader requests failed: %d\nweb reader requests aborted: %d\n",
 		web.Requests.OK, web.Requests.Refused, web.Requests.Failed, web.Requests.Aborted)

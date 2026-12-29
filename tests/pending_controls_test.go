@@ -156,7 +156,7 @@ func TestManyPendingControlsLeaveTheGroupFileAlone(t *testing.T) {
 		!strings.HasSuffix(listed, "<again@example.net>\tnewgroup local.new0 moderated\tunsigned\n") {
 		t.Fatalf("after a replacement:\n%s", listed)
 	}
-	if limited := s.pending("--limit", "2"); limited != "pending: 200 of at most 10000, listing the oldest 2\n"+
+	if limited := s.pending("--limit", "2"); limited != "pending: 200 of at most 10000, listing the first 2\n"+
 		"<new1@example.net>\tnewgroup local.new1\tunsigned\n<new2@example.net>\tnewgroup local.new2\tunsigned\n" {
 		t.Fatalf("list --limit 2:\n%s", limited)
 	}

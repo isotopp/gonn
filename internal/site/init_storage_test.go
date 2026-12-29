@@ -25,6 +25,14 @@ func entryNames(t *testing.T, dir string) []string {
 	return names
 }
 
+// TestMain has Init make small buffers, as nothing here fills them.
+func TestMain(m *testing.M) {
+	for i := range newBuffers {
+		newBuffers[i].bytes = 1 << 20
+	}
+	os.Exit(m.Run())
+}
+
 func assertEntries(t *testing.T, dir string, want ...string) {
 	t.Helper()
 	if got := entryNames(t, dir); !slices.Equal(got, want) {
@@ -63,11 +71,11 @@ func TestInitPutsTheStorageElsewhere(t *testing.T) {
 			if err := Init(dir, path, "", ""); err != nil {
 				t.Fatal(err)
 			}
-			assertEntries(t, storage, defaultCycbuffName)
+			assertEntries(t, storage, "default.cycbuff", "junk.cycbuff")
 			if info, err := os.Stat(storage); err != nil || info.Mode() != os.ModeDir|tc.mode {
 				t.Errorf("%s: %v, %v; want a directory of mode %o", storage, info, err, tc.mode)
 			}
-			assertEntries(t, dir, controlkeys.KeyringFile, controlkeys.SettingsFile, "nnrp", "peers", File, "tls")
+			assertEntries(t, dir, controlkeys.KeyringFile, controlkeys.SettingsFile, "nnrp", "peers", File, storageFile, "tls")
 			cfg, err := Read(dir)
 			if err != nil {
 				t.Fatal(err)

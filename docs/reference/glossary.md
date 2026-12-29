@@ -50,7 +50,13 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **Newsgroup.** A named forum. A **carried group** is one in this site's catalogue.
 
-**Catalogue.** The list of carried groups, in `groups.yaml`. Articles for no carried group are rejected, except [genuine control messages](nntp-responses.md#control-messages-for-groups-not-carried).
+**Catalogue.** The list of carried groups, in `groups.yaml`. Articles for no carried group are rejected or go to [`junk`](nntp-responses.md#articles-for-unknown-groups), except [genuine control messages](nntp-responses.md#control-messages-for-groups-not-carried).
+
+**Unknown group.** A newsgroup that an article or a `newgroup` names and the site does not carry. gonn counts its articles and [proposes](cli.md#unknown-groups) what to do.
+
+**`junk`.** The group for articles that name only unknown groups, with a buffer of its own. Readers do not see it unless their pattern names it.
+
+**Junk list.** The unknown groups that the operator decided against, in `junk-groups.txt`.
 
 **Moderated group.** A group whose posts must be approved by a moderator. gonn mails a reader's post to the moderator, and files an approved one from an account that moderates the group.
 
@@ -130,7 +136,7 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **Header file.** The directory `storage/headers/`: subject, author, date and groups of each stored article, which the searches of the web newsreader read. gonn makes it from the articles, and can make it again at any time.
 
-**Metadata database.** `storage/metadata.sqlite`: pending controls, the last applied control messages, and the creation times of groups.
+**Metadata database.** `storage/metadata.sqlite`: pending controls, the last applied control messages, the creation times of groups, and the counts of unknown groups.
 
 **History.** The record of Message-IDs the site does not want again: of the articles it accepted, and of those it [rejected](nntp-responses.md#rejected-articles). An entry can outlive the article's body; that of a rejected article never has one.
 

@@ -41,7 +41,7 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_start_time_seconds` | gauge | | Daemon start time, Unix seconds |
 | `gonn_admission_state` | gauge | `state` | One series for each admission state, `running`, `disk_full`, `low_space` and `failed`; the current one is 1, the others 0. See [Admission state](#admission-state) |
 | `gonn_store_failed` | gauge | `store` | 1 for each store that failed permanently since the start (`articles`, `metadata`, `cycbuff:<name>`, `queue:<peer>`); absent for the others |
-| `gonn_articles_total` | counter | `decision` | Transit articles by decision: `accepted`, `refused`, `rejected`, `deferred` |
+| `gonn_articles_total` | counter | `decision` | Transit articles by decision: `accepted`, `refused`, `rejected`, `deferred`, `junk` |
 | `gonn_offers_deferred_total` | counter | `reason` | Offers of peers that gonn put off: `in_transfer`, `admission_stopped`, `store_error`. See [Deferred offers](#deferred-offers) |
 | `gonn_accepted_bytes_total` | counter | | Bytes of accepted transit articles |
 | `gonn_transit_reply_duration_seconds` | histogram | `command` | Time to answer `ihave`, `check` and `takethis` from transit peers; see [Latency histograms](#latency-histograms) |
@@ -53,6 +53,7 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_control_messages_checked_total` | counter | `state` | Group control messages checked, by the [state](#control-messages) found |
 | `gonn_control_messages_genuine_total` | counter | `result` | Those with a good signature that took effect (`applied`), and those that did not because a newer message had (`older`), without a `checkgroups` with an [older serial](cli.md#applied-serials), which is not checked; see [genuine messages](cli.md#genuine-messages) |
 | `gonn_control_messages_queue_full_total` | counter | | Group control messages not checked, because [too many others waited](#control-messages) for that |
+| `gonn_group_proposals` | gauge | | [Unknown groups](cli.md#unknown-groups) that gonn proposes. Absent from a scrape if they cannot be counted |
 | `gonn_web_reader_requests_total` | counter | `call`, `result` | Requests of the [web newsreader](reader-api.md), by call and [result](#web-reader-results) |
 | `gonn_web_reader_request_duration_seconds` | histogram | `call` | Time to answer those with the result `ok`; see [Latency histograms](#latency-histograms). A call has no series before its first answer. |
 | `gonn_web_reader_requests_running` | gauge | | Requests that gonn works on now, at most 64. Logins, and requests whose body is still arriving or whose reply is being sent, are not in it. |
@@ -101,7 +102,8 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 |---|---|---|
 | `accepted` | `235`, `239` | Stored |
 | `refused` | `435`, `438`, some `437` and `439` | Already known, [rejected before](nntp-responses.md#rejected-articles), or offered with a [Message-ID no article may have](nntp-responses.md#message-ids), counted when the offer is declined; or transferred with a `Path` that already names this site ([Path](nntp-responses.md#path)) |
-| `rejected` | `437`, `439` | Transferred but not taken: no carried group, too old, dated more than 24 hours ahead, not [approved](nntp-responses.md#approval) for a moderated group, a [malformed](nntp-responses.md#malformed-headers) header, a Message-ID mismatch, too large for the buffer, over `articles.max-bytes`, or badly framed. An article of the last two kinds counts here, and only here, also if its `TAKETHIS` names a Message-ID that gonn knows or would defer. Most rejected articles are offered [only once](nntp-responses.md#rejected-articles): later offers count as `refused`. |
+| `junk` | `235`, `239` | Stored in [the group `junk`](nntp-responses.md#articles-for-unknown-groups) only, and not passed on, because it names no carried group. `accepted` and `gonn_accepted_bytes_total` do not include it. |
+| `rejected` | `437`, `439` | Transferred but not taken: no carried group (unless it is `junk`), too old, dated more than 24 hours ahead, not [approved](nntp-responses.md#approval) for a moderated group, a [malformed](nntp-responses.md#malformed-headers) header, a Message-ID mismatch, too large for the buffer, over `articles.max-bytes`, or badly framed. An article of the last two kinds counts here, and only here, also if its `TAKETHIS` names a Message-ID that gonn knows or would defer. Most rejected articles are offered [only once](nntp-responses.md#rejected-articles): later offers count as `refused`. |
 | `deferred` | `436` after the transfer, `400` to `TAKETHIS` | Transferred but not taken now; the sender should retry. A storage error, a failed commit, or a control message whose [signature cannot be checked now](nntp-responses.md#control-messages-for-groups-not-carried). Offers that gonn puts off are counted [on their own](#deferred-offers). |
 
 A transferred article counts at most once.
@@ -122,7 +124,7 @@ A transferred article counts at most once.
 
 ### Control messages
 
-gonn checks the signature of each `newgroup`, `rmgroup` and `checkgroups` that would change something, and of those that would not if they have one. Unsigned messages without an effect, and a `checkgroups` with an [old serial](cli.md#applied-serials), are not checked or counted. Of the messages that name no carried group, only signed ones are, and only if a key that is on is good for their groups; the genuine ones are accepted, and the others rejected and [not listed](nntp-responses.md#control-messages-for-groups-not-carried). The [review list](cli.md#signatures) has the same words, with spaces.
+gonn checks the signature of each `newgroup`, `rmgroup` and `checkgroups` that would change something, and of those that would not if they have one. Unsigned messages without an effect, and a `checkgroups` with an [old serial](cli.md#applied-serials), are not checked or counted. Of the messages that name no carried group, only signed ones are, and only if a key that is on is good for their groups; the genuine ones are accepted, and the others [treated as articles for unknown groups](nntp-responses.md#control-messages-for-groups-not-carried). A `newgroup` can be on the review list without being counted here. The [review list](cli.md#signatures) has the same words, with spaces.
 
 | `state` | Meaning |
 |---|---|
@@ -293,6 +295,7 @@ articles accepted bytes: 578
 articles refused: 1
 articles rejected: 2
 articles deferred: 0
+articles junk: 0
 offers deferred in transfer: 0
 offers deferred admission stopped: 0
 offers deferred store error: 0

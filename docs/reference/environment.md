@@ -55,6 +55,7 @@ Commands other than `gonn serve` ignore these variables, except `GONN_SITE`.
 | `GONN_ARTICLES_EXPIRE_AT` | `articles.expire-at` | live | Daily expiry time, server-local, as `HH:MM`. |
 | `GONN_ARTICLES_CROSSPOST_LIMIT` | `articles.crosspost-limit` | live | Most distinct groups in a reader post. |
 | `GONN_ARTICLES_OWNER_WITHDRAWAL_WINDOW` | `articles.owner-withdrawal-window` | live | How long a reader can cancel or supersede their own post. |
+| `GONN_ARTICLES_JUNK` | `articles.junk` | live | Keep articles of peers that name no carried group in the group `junk`. |
 | `GONN_TLS_CERTIFICATE` | `tls.certificate` | reload | PEM certificate chain, leaf first. |
 | `GONN_TLS_KEY` | `tls.key` | reload | PEM private key matching the certificate. |
 | `GONN_LOGIN_DEADLINE` | `login.deadline` | live | How long an NNTP session may take from connecting to logging in. Applies to sessions accepted after a change. |
@@ -213,13 +214,15 @@ INFO login lockout ended addr=2001:db8:1:2::/64
 | `GONN_MAX_PENDING_CONTROLS` | `controls.max-pending` | restart | `10000` | Most `newgroup`, `rmgroup` and `checkgroups` control messages pending review. A positive integer. |
 | `GONN_CHECKGROUPS_MAX_BYTES` | `controls.checkgroups-max-bytes` | restart | `1MiB` | Largest `checkgroups` body that is listed. A size. |
 | `GONN_CHECKGROUPS_MAX_LINES` | `controls.checkgroups-max-lines` | restart | `20000` | Most lines in a `checkgroups` body that is listed. A positive integer. |
-| `GONN_MAX_PENDING_CHECKGROUPS_BYTES` | `controls.max-pending-checkgroups-bytes` | restart | `64MiB` | Most bytes of group lists stored for all pending `checkgroups` together. A size. |
+| `GONN_MAX_PENDING_CHECKGROUPS_BYTES` | `controls.max-pending-checkgroups-bytes` | restart | `64MiB` | Most bytes of group lists, with their scopes and serials, stored for all pending `checkgroups` together. A size. |
 
-A feed's `newgroup` or `rmgroup` that would change the catalogue, and is not [genuine](cli.md#genuine-messages), becomes pending in `metadata.sqlite`, one entry per command and group: a newer one replaces the older. A `checkgroups` becomes pending once per scope, replacing an older one by its serial or `Date`, unless a newer one was applied ([CLI reference](cli.md#pending-checkgroups)). Once `GONN_MAX_PENDING_CONTROLS` entries are pending, a control message for a new command and group is not listed; one that replaces a pending entry still is. The article is filed and relayed either way. While the list is full, gonn logs at most one warning a minute:
+A feed's `newgroup` or `rmgroup` that would change the catalogue, and is not [genuine](cli.md#genuine-messages), becomes pending in `metadata.sqlite`, one entry per command and group: a newer one replaces the older. A `checkgroups` becomes pending once per scope, replacing an older one by its serial or `Date`, unless a newer one was applied ([CLI reference](cli.md#pending-checkgroups)). Once `GONN_MAX_PENDING_CONTROLS` entries are pending, a control message for a new command and group is not listed; one that replaces a pending entry still is, and so is one that is worth more than a pending [`newgroup` for a new group](cli.md#newgroups-for-new-groups), which goes for it. The article is filed and relayed either way. While the list is full, gonn logs at most one warning a minute:
 
 ```text
 WARN pending control list full, control messages are not listed limit=10000 message-id=<flood@example.net> command=newgroup group=alt.flood
 ```
+
+If an entry goes for the message, the line has `a newgroup for a group that is not carried went for a control message` after the comma.
 
 A `checkgroups` whose body exceeds `GONN_CHECKGROUPS_MAX_BYTES` or `GONN_CHECKGROUPS_MAX_LINES` is not listed, and nothing is logged. The article is filed and relayed. An alt-wide `checkgroups` (about 20,500 lines and 1.07 MB in the ISC newsgroups list) exceeds the defaults, so it is not listed; this is intended. Raise both limits to review one.
 

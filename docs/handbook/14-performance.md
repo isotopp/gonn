@@ -170,6 +170,8 @@ Options, as environment variables:
 | `GONN_LOAD_BUFFER` | Buffer size; small values make it wrap during the run | `1GiB` |
 | `GONN_LOAD_RANDOM_IDS` | 1 for random Message-IDs instead of numbered ones | 0 |
 | `GONN_LOAD_GROUPS` | Number of groups, with uneven traffic; 0 puts all articles into one | 0 |
+| `GONN_LOAD_UNKNOWN` | For `TestTransitLoad`: 1 for groups that the site does not carry, so that all articles go to [`junk`](07-groups.md#the-group-junk) | 0 |
+| `GONN_LOAD_JUNK` | 1 switches `junk` on for articles of carried groups | 0 |
 | `GONN_LOAD_PREFILL` | A site with a large history, made by `make prefill`; the test uses a copy | |
 | `GONN_LOAD_SECONDS` | Ends the feed after so many seconds, also if articles are left | |
 | `GONN_LOAD_READERS` | People who [read in the web newsreader](#readers-of-the-web-newsreader-beside-a-load) meanwhile | 0 |

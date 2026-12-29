@@ -267,14 +267,14 @@ func (c Change) String() string {
 // descriptions, then the removals of carried groups in the scope that are
 // not listed, then the moderation changes, then the description changes,
 // each sorted by name. A listed group without a description changes no
-// description. Groups outside the scope are never named, nor are the control
-// groups, which are not the hierarchies' to change. listed must be inside
+// description. Groups outside the scope are never named, nor are those with
+// reserved names, which are not the hierarchies' to change. listed must be inside
 // the scope, as Parse returns it.
 func Changes(carried groups.Catalogue, scope Scope, listed []groups.Group) []Change {
 	var adds, removes, moderates, describes []Change
 	wanted := make(map[string]bool, len(listed))
 	for _, group := range listed {
-		if groups.IsControlGroup(group.Name) {
+		if groups.IsReserved(group.Name) {
 			continue
 		}
 		wanted[group.Name] = true
@@ -292,7 +292,7 @@ func Changes(carried groups.Catalogue, scope Scope, listed []groups.Group) []Cha
 		}
 	}
 	for _, group := range carried.Entries() {
-		if scope.Contains(group.Name) && !wanted[group.Name] && !groups.IsControlGroup(group.Name) {
+		if scope.Contains(group.Name) && !wanted[group.Name] && !groups.IsReserved(group.Name) {
 			removes = append(removes, Change{Command: "remove", Name: group.Name})
 		}
 	}

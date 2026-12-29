@@ -19,6 +19,9 @@ type Settings struct {
 	// Catalogue is the carried catalogue. A reader sees the groups in it,
 	// and the control groups, that the reader's policy allows.
 	Catalogue groups.Catalogue
+	// Junk is the article setting of that name. If it has effect, a reader whose
+	// policy names groups.Junk sees that too.
+	Junk bool
 	// PathIdentity names the site in Xref and in the Path of a post.
 	PathIdentity string
 	// ComplaintsTo is the address a post's Injection-Info names.

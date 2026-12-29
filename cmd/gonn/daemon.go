@@ -24,6 +24,7 @@ import (
 	"gonn/internal/faults"
 	"gonn/internal/handbooks"
 	"gonn/internal/headerfollow"
+	"gonn/internal/junklist"
 	"gonn/internal/legacyaddr"
 	"gonn/internal/loginguard"
 	"gonn/internal/management"
@@ -39,6 +40,7 @@ import (
 	"gonn/internal/storage"
 	"gonn/internal/submission"
 	"gonn/internal/syncround"
+	"gonn/internal/unknowngroups"
 	"gonn/internal/userdb"
 	"gonn/web"
 )
@@ -52,16 +54,18 @@ import (
 // # The daemon's mutex
 //
 // mu guards what the daemon owns: cfg, file, peers, readers, motd,
-// moderators, controlKeys, checks and mail, and the order of the steps that
-// change them. It is held by reload, config set, the motd, moderators, control key,
-// peer, peer user, subscription and reader account commands, the management
+// moderators, controlKeys, junkList, checks and mail, and the order of the steps
+// that change them. It is held by reload, config set, the motd, moderators,
+// control key, peer, peer user, subscription and reader account commands, by
+// group junk add and remove and group unknown junk, which change the junk list
+// (group junk enable and disable take it for config set), the management
 // callbacks (managementLocked) and the certificate refresh, by stats while it
 // reads the listener addresses, and by mail check while it reads mail. Every
 // listener call (Prepare, Commit, Discard and Address of the NNTP and
 // management services) runs under it once the daemon serves, since those must not run concurrently;
 // startup makes the same calls before any other goroutine runs, without it.
 // The subsystems own and lock the rest themselves, so the storage
-// commands, the group and control message commands, expiry, peer status
+// commands, the other group and control message commands, expiry, peer status
 // and purge, and the counters run without mu; a group change takes mu
 // only to publish the settings of the sessions and of the reader core
 // afterwards.
@@ -94,7 +98,8 @@ import (
 //     (loginguard.Counter), the post counter's lock (postlimit.Counter), the
 //     lock of the web readers' databases (userdb.Set), readerapi's counts
 //     of running requests, the lock of their sessions' counter
-//     (counters.WebReader), the lock of the legacy peers' addresses
+//     (counters.WebReader), the lock of the table of unknown groups
+//     (unknowngroups.Table), the lock of the legacy peers' addresses
 //     (legacyaddr.Book), and the admission state's lock
 //     (admissionstate.Tracker), which is taken last of all.
 //
@@ -157,6 +162,9 @@ type daemon struct {
 	// controlKeys are the keys that sign group control messages, with the
 	// groups each is good for.
 	controlKeys controlkeys.Set
+	// junkList has the groups that the operator decided against. Admission has
+	// a copy.
+	junkList junklist.List
 	// groupsChanged says that a genuine control message has changed the
 	// catalogue. Admission never takes the mutex, so the readers' settings are
 	// published in a goroutine, a moment after the peer has its answer.
@@ -172,6 +180,9 @@ type daemon struct {
 	articles *articles.Store
 	controls *metadata.Store
 	storage  *storage.Manager
+	// storageRoom is how many bytes fit on the disk of the storage directory
+	// before gonn takes no more articles.
+	storageRoom func() (int64, error)
 	// state is the admission state, which gonn storage check fails when
 	// it finds the metadata database or the article store damaged.
 	state     *admissionstate.Tracker
@@ -264,6 +275,10 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		return err
 	}
 	controlKeys, err := controlkeys.Load(siteDir)
+	if err != nil {
+		return err
+	}
+	junkList, err := junklist.Load(siteDir)
 	if err != nil {
 		return err
 	}
@@ -360,7 +375,8 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		_, err := history.State()
 		return err
 	})
-	server := &daemon{groupsChanged: newWakeup(), socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, motd: motd, moderators: moderatorsList, controlKeys: controlKeys, mail: mail, submitter: submission.New(), articles: history, controls: controls, storage: storageManager, state: state, runtime: settings, started: time.Now()}
+	server := &daemon{groupsChanged: newWakeup(), socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, motd: motd, moderators: moderatorsList, controlKeys: controlKeys, junkList: junkList, mail: mail, submitter: submission.New(), articles: history, controls: controls, storage: storageManager, state: state, runtime: settings, started: time.Now()}
+	server.storageRoom = func() (int64, error) { return roomFor(hooks, storageDir, settings.MinFree) }
 	server.outbound = outbound.New(outbound.Options{
 		Site: siteDir, QueueRoot: filepath.Join(storageDir, outbound.QueueDir), QueueOptions: queueWithFaults(hooks),
 		StreamWindow: settings.StreamWindow(), Flow: server.flow, History: history, Storage: storageManager,
@@ -380,12 +396,28 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	}
 	server.rounds = round.start(settings.Spool.SyncInterval, storageManager, history, controls, server.outbound, state, checkSpace)
 	defer round.stop()
+	unknown, err := unknowngroups.Open(ctx, controls, time.Now)
+	if err != nil {
+		if ctx.Err() != nil {
+			return unlessStopped(err)
+		}
+		// As with the creation times, that does not stop the start.
+		slog.Warn("read the counts of unknown groups, new ones are not saved until a restart", "error", err)
+	}
 	server.admission = admission.New(admission.Options{
 		Site: siteDir, History: history, Controls: controls, Storage: storageManager, Delivery: server.outbound,
 		Articles: cfg.Articles, Groups: catalogue, MaxPendingControls: settings.PendingControlLimit(), State: state,
 		Checkgroups: checkgroupsLimits, MaxPendingCheckgroupsBytes: settings.PendingCheckgroupsLimit(),
 		Stop: ctx.Done(), GroupsChanged: server.groupsChanged.signal,
+		Unknown: unknown,
 	})
+	server.useJunkList(junkList)
+	// The last time is after the sessions have ended, and before the final
+	// sync round.
+	saveUnknown := func() { server.admission.SaveUnknownGroups(context.WithoutCancel(ctx)) }
+	defer saveUnknown()
+	defer every(ctx, unknownSaveInterval, saveUnknown)()
+	server.warnJunkOff()
 	server.renewControlChecks()
 	server.askGnuPG(ctx)
 	server.certificate.Store(&certificate)
@@ -397,7 +429,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	server.headers = headerfollow.Start(ctx, headerfollow.Options{
 		Dir: filepath.Join(storageDir, headerfollow.Dirname), Enabled: cfg.Search.Enabled,
 		Articles: history, Read: storageManager.ReadArticle, Paused: func() string { return lacksSpace(state) },
-		Count: storageManager.CountedArticles, Room: func() (int64, error) { return roomFor(hooks, storageDir, settings.MinFree) },
+		Count: storageManager.CountedArticles, Room: server.storageRoom,
 	})
 	defer server.headers.Stop()
 	server.readerCore = reader.New(reader.Options{
@@ -497,8 +529,8 @@ func closeArticleStore(store *articles.Store) {
 }
 
 // openControlStore opens metadata.sqlite, which holds the pending control
-// messages, the group creations and the applied checkgroups. The daemon owns
-// it and passes it to the subsystems that use it.
+// messages, the group creations, the applied checkgroups and the unknown
+// groups. The daemon owns it and passes it to the subsystems that use it.
 func openControlStore(ctx context.Context, siteDir string, cfg site.Config, options metadata.Options) (*metadata.Store, error) {
 	return metadata.OpenWithOptions(ctx, filepath.Join(sitefile.Path(siteDir, cfg.Paths.Storage), metadata.Filename), options)
 }
@@ -529,6 +561,10 @@ func (s *daemon) newNNTPService(ctx context.Context) *nntp.Service {
 // counter, so the end of a lockout is logged even if its address does not come
 // back, and expired counts are freed.
 const loginSweepInterval = time.Minute
+
+// unknownSaveInterval is how often the counts of unknown groups are written. A
+// crash loses what was counted since.
+const unknownSaveInterval = time.Minute
 
 // every calls do at each interval until ctx ends or the returned function is
 // called, which waits for a call that runs.

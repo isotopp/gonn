@@ -12,10 +12,12 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"go.yaml.in/yaml/v3"
 
 	"gonn/internal/article"
+	"gonn/internal/articletext"
 	"gonn/internal/checkgroups"
 	"gonn/internal/controlkeys"
 	"gonn/internal/groups"
@@ -79,6 +81,9 @@ func ReadGroups(site string) (groups.Catalogue, []ControlMessage, error) {
 	return catalogue, contents.Pending, nil
 }
 
+// groupControlFromArticle reads a newgroup or rmgroup. The Control header can be
+// as long as the article, so one with a longer name than groups.MaxNameBytes is
+// not valid.
 func groupControlFromArticle(parsed article.Parsed) (ControlMessage, bool) {
 	message := ControlMessage{MessageID: parsed.MessageID}
 	values := parsed.Headers.Values("Control")
@@ -97,7 +102,7 @@ func groupControlFromArticle(parsed article.Parsed) (ControlMessage, bool) {
 		}
 		message.Moderated = true
 	}
-	return message, message.valid()
+	return message, message.valid() && len(message.Group) <= groups.MaxNameBytes
 }
 
 func (m ControlMessage) valid() bool {
@@ -143,6 +148,9 @@ func (a *Service) PrepareGroupsReload() (*GroupsReload, error) {
 	a.groupsMu.Lock()
 	catalogue, pending, err := ReadGroups(a.site)
 	if err == nil {
+		err = checkJunkNotAdded(a.groups, catalogue)
+	}
+	if err == nil {
 		err = movePendingControls(context.Background(), a.site, a.controls, catalogue, pending, a.now())
 	}
 	if err != nil {
@@ -152,6 +160,17 @@ func (a *Service) PrepareGroupsReload() (*GroupsReload, error) {
 	return &GroupsReload{service: a, groups: catalogue}, nil
 }
 
+// checkJunkNotAdded refuses a group file that adds a group called junk by hand.
+// What strangers sent for unknown groups would then be in an ordinary group, for
+// everybody to see.
+func checkJunkNotAdded(current, next groups.Catalogue) error {
+	_, had := current.Lookup(groups.Junk)
+	if _, has := next.Lookup(groups.Junk); has && !had {
+		return fmt.Errorf("groups.yaml: %w", checkAddable(groups.Junk))
+	}
+	return nil
+}
+
 // Commit publishes the reloaded catalogue, records the creation of the
 // groups it adds, and releases the lock.
 func (r *GroupsReload) Commit() {
@@ -159,7 +178,12 @@ func (r *GroupsReload) Commit() {
 		return
 	}
 	r.done = true
-	r.service.groups = r.groups
+	before := r.service.groups
+	r.service.useGroups(r.groups)
+	r.service.dropCarried(slices.DeleteFunc(groupNames(r.groups), func(name string) bool {
+		_, had := before.Lookup(name)
+		return had
+	}))
 	r.service.reconcileGroupCreations(r.groups)
 	r.service.groupsMu.Unlock()
 }
@@ -256,6 +280,16 @@ func (a *Service) ListGroups() GroupList {
 	return list
 }
 
+// checkAddable refuses a command that would add a group with a reserved name. A
+// site that carries a group called junk from before may still change and remove
+// it.
+func checkAddable(name string) error {
+	if name == groups.Junk {
+		return errors.New("junk is the group for articles that name no carried group; it cannot be added")
+	}
+	return checkChangeable(name)
+}
+
 // checkChangeable refuses a command that would change a control group.
 func checkChangeable(name string) error {
 	if groups.IsControlGroup(name) {
@@ -283,7 +317,11 @@ func (a *Service) SetGroup(args []string, create bool) (string, error) {
 		return "", errors.New("expected a group name, a moderation state and an optional submission form")
 	}
 	name := args[0]
-	if err := checkChangeable(name); err != nil {
+	check := checkChangeable
+	if create {
+		check = checkAddable
+	}
+	if err := check(name); err != nil {
 		return "", err
 	}
 	a.groupsMu.Lock()
@@ -401,6 +439,8 @@ type checkedControl struct {
 	verdict controlkeys.Verdict
 	// checked is false if there was nothing to check it with.
 	checked bool
+	// uncarried is set if the article names no carried group, genuine or not.
+	uncarried bool
 }
 
 // checkGroupControl reads the group control message of a filed article and
@@ -441,6 +481,7 @@ func (a *Service) takeGroupControl(ctx context.Context, checked checkedControl) 
 	control := checked.control
 	a.groupsMu.Lock()
 	defer a.groupsMu.Unlock()
+	genuine := false
 	if checked.checked {
 		verdict := checked.verdict
 		if verdict.Genuine() {
@@ -457,7 +498,7 @@ func (a *Service) takeGroupControl(ctx context.Context, checked checkedControl) 
 		if state == controlkeys.Unsigned {
 			control.Signature.Reason = "" // It would say the same again.
 		}
-		if verdict.Genuine() {
+		if genuine = verdict.Genuine(); genuine {
 			if verdict.KeyExpired {
 				slog.Warn("group control message signed with a key past its expiry date, which is used all the same",
 					"message-id", control.MessageID, describeControl(control), "key", verdict.Fingerprint)
@@ -473,8 +514,14 @@ func (a *Service) takeGroupControl(ctx context.Context, checked checkedControl) 
 			control.Signature.Reason = fmt.Sprintf("key %s, but not applied: %s", verdict.Fingerprint, oneLine(err))
 		}
 	}
+	// The article was filed because it names a carried group too. The operator
+	// decided against the group already, and only a genuine message counts more.
+	if !genuine && decidedAgainst(a.currentJunkList(), a.groups, control.Kind, control.Scope) {
+		slog.Debug("newgroup for a group on the junk list, not listed", "message-id", control.MessageID, describeControl(control))
+		return
+	}
 	if a.matters(ctx, control) {
-		a.putPendingControl(ctx, control)
+		a.putPendingControl(ctx, control, checked.uncarried)
 	}
 }
 
@@ -487,13 +534,13 @@ func oneLine(err error) string {
 // readGroupControl reads the group control message of an article as an entry
 // for the review list, with the names that a key must be good for. It takes no
 // lock. What it cannot use goes to log. A newgroup has the description that
-// newgroupDescription finds. A newgroup or rmgroup for a control group is none.
+// newgroupDescription finds. A newgroup or rmgroup for a reserved name is none.
 func (a *Service) readGroupControl(log *slog.Logger, parsed article.Parsed, raw []byte) (metadata.PendingControl, controlkeys.Names, bool) {
 	if isCheckgroups(parsed) {
 		return a.readCheckgroups(log, parsed, raw)
 	}
 	message, ok := groupControlFromArticle(parsed)
-	if !ok || groups.IsControlGroup(message.Group) {
+	if !ok || groups.IsReserved(message.Group) {
 		return metadata.PendingControl{}, controlkeys.Names{}, false
 	}
 	description := ""
@@ -583,16 +630,16 @@ func describeControl(control metadata.PendingControl) slog.Attr {
 
 // putPendingControl stores a pending control, received now, and logs a
 // failed write, one that gives way to a better signature and, at most once a
-// minute each, a full list and a full checkgroups size cap. The caller holds
-// groupsMu.
-func (a *Service) putPendingControl(ctx context.Context, control metadata.PendingControl) {
+// minute each, a full list and a full checkgroups size cap. uncarried is
+// checkedControl.uncarried. The caller holds groupsMu.
+func (a *Service) putPendingControl(ctx context.Context, control metadata.PendingControl, uncarried bool) {
 	if !a.state.WritesStores() {
 		slog.Warn("save pending group control after article acceptance", "message-id", control.MessageID,
 			"error", a.state.Snapshot().Reason)
 		return
 	}
 	now := a.now()
-	control.Received = now
+	control.Received, control.Yields = now, a.yields(control)
 	result, err := a.controls.PutPendingControl(ctx, control, a.maxPending, a.maxCheckgroupsBytes)
 	a.state.ControlWrite(err)
 	if err != nil {
@@ -601,14 +648,19 @@ func (a *Service) putPendingControl(ctx context.Context, control metadata.Pendin
 	}
 	switch {
 	case result == metadata.PendingOutranked:
-		slog.Info("group control message not listed, one with a better signature waits", "message-id", control.MessageID,
+		level := slog.LevelInfo
+		if uncarried {
+			level = slog.LevelDebug // Anybody can send any number of these.
+		}
+		slog.Log(ctx, level, "group control message not listed, one with a better signature waits", "message-id", control.MessageID,
 			describeControl(control), "signature", controlkeys.State(control.Signature.State))
-	case result == metadata.PendingFull && (a.fullWarned.IsZero() || now.Sub(a.fullWarned) >= time.Minute):
-		a.fullWarned = now
-		slog.Warn("pending control list full, control messages are not listed", "limit", a.maxPending,
-			"message-id", control.MessageID, describeControl(control))
-	case result == metadata.PendingSizeFull && (a.sizeWarned.IsZero() || now.Sub(a.sizeWarned) >= time.Minute):
-		a.sizeWarned = now
+	case (result == metadata.PendingFull || result == metadata.PendingMadeRoom) && a.fullWarned.due(now):
+		text := "pending control list full, control messages are not listed"
+		if result == metadata.PendingMadeRoom {
+			text = "pending control list full, a newgroup for a group that is not carried went for a control message"
+		}
+		slog.Warn(text, "limit", a.maxPending, "message-id", control.MessageID, describeControl(control))
+	case result == metadata.PendingSizeFull && a.sizeWarned.due(now):
 		slog.Warn("pending checkgroups exceed their size cap, checkgroups are not listed",
 			"cap-bytes", a.maxCheckgroupsBytes, "message-id", control.MessageID, "scope", control.Scope)
 	}
@@ -620,8 +672,15 @@ func (a *Service) saveGroups(catalogue groups.Catalogue) error {
 	if err := writeGroups(a.site, catalogue); err != nil {
 		return err
 	}
-	a.groups = catalogue
+	a.useGroups(catalogue)
 	return nil
+}
+
+// useGroups makes the catalogue the one in use. The caller holds groupsMu, but
+// New.
+func (a *Service) useGroups(catalogue groups.Catalogue) {
+	a.groups, a.hierarchies = catalogue, nil
+	a.carried.Store(&catalogue)
 }
 
 func writeGroups(site string, catalogue groups.Catalogue) error {
@@ -629,7 +688,8 @@ func writeGroups(site string, catalogue groups.Catalogue) error {
 }
 
 // ControlList is the reply of group control list: the pending controls,
-// oldest first, and what is remembered of the checkgroups applied.
+// as in metadata.Store.PendingControls, and what is remembered of the
+// checkgroups applied.
 type ControlList struct {
 	// Count is the number pending, of which a limit may leave some out of
 	// Pending, and Limit the most that may be pending.
@@ -721,7 +781,7 @@ func (l ControlList) Text() string {
 	var output strings.Builder
 	fmt.Fprintf(&output, "pending: %d of at most %d", l.Count, l.Limit)
 	if len(l.Pending) < l.Count {
-		fmt.Fprintf(&output, ", listing the oldest %d", len(l.Pending))
+		fmt.Fprintf(&output, ", listing the first %d", len(l.Pending))
 	}
 	output.WriteByte('\n')
 	for _, control := range l.Pending {
@@ -737,7 +797,11 @@ func (l ControlList) Text() string {
 		}
 		output.WriteString("\t" + control.Signature.String())
 		if control.Description != "" {
-			output.WriteString("\t" + control.Description)
+			description := control.Description
+			if utf8.ValidString(description) { // JSON replaces the bytes of any other.
+				description = articletext.SafeLine(description, groups.MaxDescriptionBytes)
+			}
+			output.WriteString("\t" + description)
 		}
 		output.WriteByte('\n')
 	}
@@ -747,8 +811,8 @@ func (l ControlList) Text() string {
 	return output.String()
 }
 
-// ListControls lists the pending group control messages, oldest first,
-// and the applied checkgroups serials. args may hold a positive number of
+// ListControls lists the pending group control messages, oldest first but
+// those for groups that are not carried last, and the applied checkgroups serials. args may hold a positive number of
 // messages to list.
 func (a *Service) ListControls(ctx context.Context, args []string) (ControlList, error) {
 	limit := 0
@@ -869,8 +933,12 @@ func (a *Service) ReviewControl(ctx context.Context, args []string, approve bool
 	}
 
 	if approve {
-		// An older gonn listed controls for the control groups too.
-		if err := checkChangeable(control.Scope); err != nil {
+		// An older gonn listed controls for reserved names too.
+		check := checkChangeable
+		if control.Kind == "newgroup" {
+			check = checkAddable
+		}
+		if err := check(control.Scope); err != nil {
 			return "", err
 		}
 		if control.Checkgroups != nil {

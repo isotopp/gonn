@@ -10,6 +10,7 @@ A gonn site needs little routine work: storage is circular, expiry runs by itsel
 | Every 12 hours, automatic | Certificate check | gonn re-reads the certificate files |
 | Daily | Look at the alerts or the daily report | Chapter 11; the report timer below |
 | Weekly | Review control messages | `gonn group control list` |
+| Weekly | [Decide on new groups](#unknown-groups) | `gonn group unknown review` |
 | Weekly | Look for failed logins and lockouts | `journalctl -u gonn \| grep 'login '` |
 | Weekly | Check peer queues and refusals | `gonn peer status`, `gonn stats` |
 | Monthly | Check retention per metabuf; plan growth; clean up retired buffers | `gonn stats`, `gonn storage buffer list`, `gonn storage buffer cleanup` |
@@ -73,6 +74,16 @@ openssl s_client -connect news.example.net:563 -servername news.example.net </de
 ```
 
 A replacement that cannot be loaded logs `TLS certificate refresh failed`, and the old certificate stays in use until it expires. The `GonnCertificateExpiring` alert (chapter 11) catches a renewal that never arrives.
+
+## Unknown groups
+
+gonn proposes groups that your peers' articles or `newgroup` messages name and that you do not carry. Go through them once a week, on a terminal:
+
+```sh
+gonn group unknown review --site /var/lib/gonn
+```
+
+[Chapter 7](07-groups.md#from-the-list-to-the-decision) explains the answers. An article from before a group was created does not come into it, so do not wait too long with those that you want. If you have put groups on the junk list, [send your upstream the new exclusions](09-subscriptions.md#tell-the-upstream-what-you-do-not-want).
 
 ## Control messages
 

@@ -63,7 +63,7 @@ func (s *daemon) renewControlChecks() {
 	}
 	s.checks.due = true
 	s.checks.round++
-	s.admission.PublishControlChecks(admission.ControlChecks{Checker: s.checks.checker, GnuPG: s.checks.version, Err: s.checks.checker.Usable()})
+	s.admission.PublishControlChecks(admission.ControlChecks{Checker: s.checks.checker, GnuPG: s.checks.version, Err: s.checks.checker.Usable(), Keys: s.checks.checker.Keys})
 }
 
 // askGnuPG asks the program whether it works and what it says of the keys, if
@@ -95,7 +95,7 @@ func (s *daemon) askGnuPG(ctx context.Context) {
 	if ctx.Err() != nil || round != s.checks.round {
 		return
 	}
-	s.admission.PublishControlChecks(admission.ControlChecks{Checker: checker, GnuPG: version, Err: err})
+	s.admission.PublishControlChecks(admission.ControlChecks{Checker: checker, GnuPG: version, Err: err, Keys: checker.Keys})
 	s.checks.version, s.checks.ready, s.checks.keys = version, err == nil, keys
 	answer := "GnuPG " + version
 	if err != nil {

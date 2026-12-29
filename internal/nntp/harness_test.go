@@ -182,6 +182,8 @@ type siteOptions struct {
 	// sessionLimit and loginsPerAddress are the service's SessionLimit
 	// and LoginSessionsPerAddress; zero selects 32.
 	sessionLimit, loginsPerAddress int
+	// junk gives the site the group junk, with a buffer of its own.
+	junk bool
 	// legacyPeer is the service's LegacyPeer; nil selects none.
 	legacyPeer func(netip.Addr) (string, bool)
 }
@@ -205,6 +207,15 @@ func newTestSite(t *testing.T, options siteOptions) *testSite {
 	if err := spool.Create(filepath.Join(storageDir, "default.cycbuff"), 1<<20); err != nil {
 		t.Fatal(err)
 	}
+	if options.junk {
+		if err := spool.Create(filepath.Join(storageDir, "junk.cycbuff"), 128<<10); err != nil {
+			t.Fatal(err)
+		}
+		const config = "buffers:\n  - {name: default, size: 1MiB}\n  - {name: junk, size: 128KiB}\nrules:\n  - {name: default, groups: '*', to: default}\n"
+		if err := os.WriteFile(filepath.Join(dir, "storage.yaml"), []byte(config), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	manager, err := storage.Open(dir, storageDir, spool.Options{}, history)
 	if err != nil {
 		t.Fatal(err)
@@ -219,6 +230,7 @@ func newTestSite(t *testing.T, options siteOptions) *testSite {
 	}
 	limits := site.DefaultArticleSettings()
 	limits.MaxBytes = maxArticleBytes
+	limits.Junk = options.junk
 	delivery := &recordedDelivery{}
 	var filing admission.ArticleStore = history
 	if options.lookupError != nil {
@@ -232,7 +244,7 @@ func newTestSite(t *testing.T, options siteOptions) *testSite {
 		}),
 		settings: reader.Settings{
 			Accounts: fixtures.readers, Catalogue: catalogue,
-			PathIdentity: pathIdentity, ComplaintsTo: "abuse@example.net",
+			PathIdentity: pathIdentity, ComplaintsTo: "abuse@example.net", Junk: options.junk,
 		},
 	}
 	s.access = reader.New(reader.Options{

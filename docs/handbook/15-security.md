@@ -291,9 +291,19 @@ Anyone can send a control message, with any sender. What proves one is its signa
 
 **GnuPG 1.4 is old software** that its authors no longer update. gonn runs it only to check signatures and to ask which of your keys are revoked: with public keys alone, on data that gonn has taken apart and put together again, and with a time limit. Of what a stranger sends as a signature, only a single, complete signature by a key of your site gets that far. Use it for nothing else. With `controls.gpg` set to `off`, gonn never runs it.
 
-A feed cannot use control messages to fill your disk or slow the site. The review list lives in `metadata.sqlite`, each message costs one indexed write, a newer message for the same group or scope replaces the older, and the list is capped (`GONN_MAX_PENDING_CONTROLS`, and `GONN_MAX_PENDING_CHECKGROUPS_BYTES` for the group lists of `checkgroups`). Past the cap, messages are still filed and relayed but not listed, and gonn logs a warning at most once a minute. Only genuine messages write `groups.yaml`. gonn runs at most two checks of signatures at a time, so a flood of signed messages does not stop the feed. A message by a key that you do not have needs no check.
+A feed cannot use control messages to fill your disk or slow the site. The review list lives in `metadata.sqlite`, each message that is listed costs one indexed write, long names are not listed and long senders are cut, a newer message for the same group or scope replaces the older, and the list is capped (`GONN_MAX_PENDING_CONTROLS`, and `GONN_MAX_PENDING_CHECKGROUPS_BYTES` for the group lists of `checkgroups`). When the list is full, a `newgroup` for an invented group gives way to a message about a group that you carry, and cannot push out what came before it ([chapter 7](07-groups.md#the-review-list)). What is not listed is still filed as before, and gonn logs a warning at most once a minute. Only genuine messages write `groups.yaml`. gonn runs at most two checks of signatures at a time, so a flood of signed messages does not stop the feed. A message by a key that you do not have needs no check.
 
 **The signatures do not cover the whole article.** The signer chooses the headers, and `Content-Type` is often not among them. If an unsigned `Content-Type` or `Content-Transfer-Encoding` changes what a genuine message says, the message [waits for you](07-groups.md#the-review-list). gonn cannot see that a header was removed on the way: then a description may be missing or hard to read.
+
+## Unknown groups
+
+**`junk` holds whatever strangers send** to groups that you do not carry, spam and worse included, until its buffer wraps. gonn does not look at the contents. No reader sees it unless you name `junk` in the pattern of an account, and it is not passed on. If you do not want such articles on your disk at all, run `gonn group junk disable`.
+
+**Names of groups cost little.** Anybody can invent them. gonn counts at most 10,000 unknown groups, in memory and in `metadata.sqlite`. At most 9,000 of them can be proposals, so that there is always room for a new group to be counted. When the places are full, the ones with the fewest articles go. A group without articles for 90 days goes too.
+
+**What gonn keeps about authors.** A group is proposed only if different people wrote there, so gonn has to tell authors apart. For each unknown group it keeps up to 16 short hashes, made from the address in `From` and the name of the group with a secret key. It keeps no name and no address. The key is in `metadata.sqlite` beside the hashes: whoever has that file or a backup of it can test whether an address that they guess is among them. Protect it like the rest. gonn also keeps the Message-ID and the subject of the last article of each group. All of it goes when you create the group or put it on the junk list.
+
+**A proposal is no recommendation.** Two addresses and three articles are enough for one, and anybody can have two addresses. gonn creates nothing by itself.
 
 ## Crossposts on transit
 

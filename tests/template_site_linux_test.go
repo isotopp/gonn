@@ -20,7 +20,7 @@ import (
 // with reflink=1, Btrfs), each test's site is a clone of it: the files
 // share their blocks until a daemon writes to them. On one without (ext4,
 // tmpfs), cloneTemplateSite reports false and each test runs gonn init;
-// fallocate then reserves the 1 GiB cycbuff without writing it, except
+// fallocate then reserves the 1.25 GiB of cycbuffs without writing them, except
 // on tmpfs, where it takes memory (see controlTestBase).
 var templateSite struct {
 	once sync.Once

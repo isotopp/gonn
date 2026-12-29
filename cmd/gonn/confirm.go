@@ -61,7 +61,8 @@ func openTerminal(cmd *cobra.Command, controlling bool) (io.ReadWriter, func(), 
 // confirm asks the question question returns on a terminal, and returns
 // errNotConfirmed unless the answer is y or yes. Without a terminal it
 // returns nil at once, without calling question, so scripts neither block
-// nor send the read-only queries a question may need.
+// nor send the read-only queries a question may need. An empty question needs
+// no answer.
 func confirm(cmd *cobra.Command, controlling bool, question func() (string, error)) error {
 	tty, closeTTY, ok := openTerminal(cmd, controlling)
 	if !ok {
@@ -69,38 +70,97 @@ func confirm(cmd *cobra.Command, controlling bool, question func() (string, erro
 	}
 	defer closeTTY()
 	text, err := question()
-	if err != nil {
+	if err != nil || text == "" {
 		return err
 	}
-	if _, err := fmt.Fprintf(tty, "%s? [y/N] ", text); err != nil {
-		return err
+	if yes, err := newDialog(cmd.Context(), tty).yes(text); err != nil || !yes {
+		return errNotConfirmed // Without an answer too.
 	}
-	switch strings.ToLower(strings.TrimSpace(readAnswer(tty))) {
-	case "y", "yes":
-		return nil
-	default:
-		return errNotConfirmed
-	}
+	return nil
 }
 
-// readAnswer reads one line a byte at a time, so it takes nothing from
-// standard input past the answer.
-func readAnswer(r io.Reader) string {
+// errEnded ends a dialog: q, the end of the input, or an interrupt.
+var errEnded = errors.New("ended")
+
+// dialog asks questions on a terminal. An error to write shows with the next
+// answer, which does not come either.
+type dialog struct {
+	ctx context.Context
+	tty io.ReadWriter
+}
+
+func newDialog(ctx context.Context, tty io.ReadWriter) dialog { return dialog{ctx, tty} }
+
+func (d dialog) say(format string, args ...any) { fmt.Fprintf(d.tty, format, args...) }
+
+// ask returns the answer to a question in lower case, or errEnded. The end of the
+// input is no answer, whatever was typed before it. The terminal does not
+// stop reading for an interrupt, so that is left behind: the command ends then.
+func (d dialog) ask(question string) (string, error) {
+	d.say("%s", question)
+	type read struct {
+		line string
+		err  error
+	}
+	done := make(chan read, 1)
+	go func() {
+		line, err := readLine(d.tty)
+		done <- read{line, err}
+	}()
+	select {
+	case <-d.ctx.Done():
+	case got := <-done:
+		if got.err == nil && d.ctx.Err() == nil {
+			return strings.ToLower(strings.TrimSpace(got.line)), nil
+		}
+	}
+	d.say("\n")
+	return "", errEnded
+}
+
+// readLine reads up to the end of a line, a byte at a time, so that nothing is
+// taken from the next answer. Of a line that is too long it returns the start.
+func readLine(r io.Reader) (string, error) {
 	var line []byte
 	b := make([]byte, 1)
-	for len(line) < 256 {
+	for {
 		n, err := r.Read(b)
 		if n == 1 {
 			if b[0] == '\n' {
-				break
+				return string(line), nil
 			}
-			line = append(line, b[0])
+			if len(line) < 256 {
+				line = append(line, b[0])
+			}
 		}
 		if err != nil {
-			break
+			return "", err
 		}
 	}
-	return string(line)
+}
+
+// yes asks a question that is no without an answer.
+func (d dialog) yes(question string) (bool, error) {
+	answer, err := d.ask(question + "? [y/N] ")
+	return answer == "y" || answer == "yes", err
+}
+
+// moderated asks whether a group is moderated. There is no default.
+func (d dialog) moderated(name string) (bool, error) {
+	for {
+		answer, err := d.ask(fmt.Sprintf("All articles of %s are approved. Is it moderated? [y/n] ", name))
+		if err != nil {
+			return false, err
+		}
+		switch answer {
+		case "y", "yes":
+			return true, nil
+		case "n", "no":
+			return false, nil
+		case "q", "quit":
+			return false, errEnded
+		}
+	}
 }
 
 // asks makes cmd ask before it runs, on a terminal, and gives it --yes to
