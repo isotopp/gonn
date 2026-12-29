@@ -2,6 +2,32 @@
 
 What changed in each release of gonn, newest first, for the people who run a site and the people who use one.
 
+## 2026-12-29: Signed control messages
+
+Epic: [signed control messages](developer/2026-12-29-signed-control-messages/).
+
+### Security
+
+- **The signatures of `newgroup`, `rmgroup` and `checkgroups` are checked.** gonn logs forged messages and does not list them.
+- **Whoever holds a key that is on can add and remove the groups of its pattern on your site.** gonn comes with the keys of the Big 8 and of `de.*`. The one of `de.*` is weak by today's standards (RSA 1024 with MD5), and there is no other. See [The keys](docs/handbook/07-groups.md#the-keys).
+- The check needs GnuPG 1.4, which its authors no longer maintain. The container image has 1.4.23 with a correction for CVE-2025-68973. gonn passes it only a single signature of the right form. With `controls.gpg` set to `off`, gonn never runs it.
+
+### ⚠️ Action required
+
+1. **Take a backup before you upgrade.** `metadata.sqlite` goes to schema 16, which an older gonn refuses.
+2. **To check signatures on a site you have already,** install GnuPG 1.4 (the image has it) and run `gonn group control key defaults`. If you carry only a part of the Big 8 or of `de.*`, or have groups of your own there, narrow the patterns first: the first genuine `checkgroups` adds and removes groups. See [Carry only a part of a hierarchy](docs/handbook/07-groups.md#carry-only-a-part-of-a-hierarchy). New sites have the keys on.
+3. **Change programs that fetch cancels with `NEWNEWS`.** They must ask for `control.*` too.
+4. **Look at storage rules with `trash`.** One that sends `control.cancel` there also ends the relay of cancels.
+5. **Correct scripts that read `gonn group control list`.** The state of the signature is the new third field, and the description the fourth.
+6. If you use the alert rules, take the new [`alerts.yml`](docs/examples/prometheus/alerts.yml) with `GonnControlChecksOff`. Leave that alert out if you do not check signatures.
+
+### Features
+
+- **Genuine messages take effect at once,** also for groups that you do not carry yet. An old one that comes again does nothing. All others wait on the [review list](docs/handbook/07-groups.md#the-review-list), which shows what is known of the signature.
+- **`gonn group control key`** lists, imports, limits, switches and removes keys.
+- **Cancels and group control messages have groups of their own:** `control.cancel`, `control.newgroup`, `control.rmgroup` and `control.checkgroups`. They no longer appear in the groups they name, and you can [store them apart](docs/handbook/06-storage.md#control-messages). Peers get what they got before. Accounts that may read `*` see the four groups.
+- `gonn stats` and the metrics count the checks and say whether GnuPG works. See [Metrics](docs/reference/metrics.md).
+
 ## 2026-12-29: Loose ends, part one
 
 Epic: [loose ends](developer/2026-12-29-loose-ends/).
