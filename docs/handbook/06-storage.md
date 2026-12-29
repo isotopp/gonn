@@ -20,7 +20,7 @@ When a member wraps, gonn notices within about 10 seconds and removes the overwr
 
 The current member is recorded in the article store, so writing resumes in the same member after a restart.
 
-A new site has one metabuf, `default`, with one member, the buffer `default` of 1 GiB in `storage/default.cycbuff`. That is enough to try gonn out but will wrap within hours on a real feed.
+A new site has the metabuf `default` with one member, the buffer `default` of 1 GiB in `storage/default.cycbuff`. That is enough to try gonn out but will wrap within hours on a real feed. It also has the metabuf `junk` with a [buffer of 256 MiB](#the-buffer-for-junk).
 
 ## The article store
 
@@ -52,7 +52,7 @@ What it needs:
 | Open files | Up to about 1,000. The systemd unit in `docs/examples` allows gonn 65,536 |
 | Speed | SSD or NVMe. gonn files no articles while it syncs the log, about once a second |
 
-Beside it is `storage/metadata.sqlite`, the **metadata database**. It is small and changes rarely. It holds the creation time and creator of each carried group, which `NEWGROUPS` and `LIST ACTIVE.TIMES` give readers, the control messages waiting for review, and which control messages were applied last (chapter 7).
+Beside it is `storage/metadata.sqlite`, the **metadata database**. It is small and changes rarely. It holds the creation time and creator of each carried group, which `NEWGROUPS` and `LIST ACTIVE.TIMES` give readers, the control messages waiting for review, which control messages were applied last, and the counts of [unknown groups](07-groups.md#unknown-groups) (chapter 7).
 
 ## Sizing storage
 
@@ -155,6 +155,23 @@ gonn storage sync --site /var/lib/gonn
 
 **Do not send `control.cancel` to `trash` if you have readers or feed peers.** gonn would still act on the cancels of peers, but no longer relay them, and it would refuse those of your readers.
 
+### The buffer for `junk`
+
+Articles that name only [unknown groups](07-groups.md#unknown-groups) go to the metabuf `junk`. **No storage rule applies to them,** and no rule may use this metabuf: with such a rule, `junk` is off, since strangers could otherwise push out the articles of your groups.
+
+A new site has the buffer, with 256 MiB. An older one gets it from `gonn group junk enable`, which takes another size with `--size`. It is allocated in full, like every buffer. How long an article stays depends on how much your peers send that you do not carry. gonn needs none of these articles for its proposals, since it counts them when they arrive. So the buffer only has to be large enough for you to look at a few.
+
+It is a metabuf like the others: [grow it](#growing-a-metabuf) with another member, or replace a member. To give the space back, run `gonn group junk disable` and then the three commands that it prints:
+
+```console
+$ gonn group junk disable --site /var/lib/gonn
+updated articles.junk
+kept buffer junk of 256 MiB; to delete it and its articles:
+  gonn storage buffer retire junk
+  gonn storage buffer drain junk
+  gonn storage buffer remove junk
+```
+
 ### An example layout
 
 A site that keeps its own groups for a long time, relays binaries with short retention, and keeps everything else as long as space allows:
@@ -179,6 +196,7 @@ Retiring and removing buffers, and draining them, are not staged: they act at on
 $ gonn storage buffer list --site /var/lib/gonn
 Metabuf	Member	Capacity	Write state	Retained articles
 default	default	1 GiB	active	48211
+junk	junk	256 MiB	active	310
 
 $ gonn storage rule list --site /var/lib/gonn
 active

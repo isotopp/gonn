@@ -24,6 +24,12 @@ Small, kept on the list without a date:
 - **Read the body only after the peer has asked for it.** On a relaying site, delivery is the next limit. With one peer on a Linux server, gonn accepted 48,684 articles/s and the peer had all of them at 35,781 articles/s ([T-07](done/2026-12-17-append-queue/reports/T-07.md)). Today gonn reads each article from its buffer before it offers it. A peer with another feed refuses many offers, so these reads are wasted. Measure first how much of the time they take.
 - **Mutual TLS for peers:** a client certificate per peer, as a stronger identity than a login where addresses say nothing (cloud hosting). One possible way: export a public peer identity, import it under a configured peer name, and support rotation and revocation, with private keys staying local.
 
+- **Unknown groups, what is left** ([epic](2026-12-29-unknown-groups/user-stories.md), 2026-12-29). None of it is urgent:
+  - A `newgroup` keeps its place in a full review list if its hierarchy comes to be carried later ([T-05](2026-12-29-unknown-groups/reports/T-05.md#not-covered)).
+  - A test for a metadata write that fails after the group file or the junk list was saved ([T-06](2026-12-29-unknown-groups/reports/T-06.md#not-covered)).
+  - The exclusions for peers are tested against a model of the rules of INN, not against a real INN ([T-04](2026-12-29-unknown-groups/reports/T-04.md)).
+  - Spam counts like any article. The spam filter decides whether that stays so.
+
 ## Backlog
 
 Larger, each an epic or more:
@@ -44,7 +50,7 @@ Larger, each an epic or more:
 
 The operator went through the unsorted list on 2026-12-29. These wait for somebody who needs them:
 
-- **Web review of group control messages:** a site-operator view of the pending `newgroup`, `rmgroup` and `checkgroups`. Signed ones will apply by themselves, so see first how many are left.
+- **Web review of group control messages and proposed groups:** a site-operator view of the pending `newgroup`, `rmgroup` and `checkgroups`, and of the list of `gonn group unknown`. Signed ones will apply by themselves, so see first how many are left.
 - **Subscription coverage explorer.** The peers' app shows the groups that a subscription gives. It does not say why a group is not among them.
 - **A tool for moderators.**
 

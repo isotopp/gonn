@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -501,6 +502,9 @@ func initControlTestSite(t *testing.T, binary, site string) {
 // removeJunk makes a new site one from before gonn had the group junk.
 func removeJunk(t *testing.T, siteDir string) {
 	t.Helper()
+	if _, err := os.Stat(filepath.Join(siteDir, "storage", "junk.cycbuff")); os.IsNotExist(err) {
+		return // The load tests also measure a gonn that has no junk.
+	}
 	for _, name := range []string{"storage/junk.cycbuff", "storage.yaml"} {
 		if err := os.Remove(filepath.Join(siteDir, name)); err != nil {
 			t.Fatal(err)
@@ -524,7 +528,30 @@ func configureEphemeralTransit(t *testing.T, siteDir string) {
 	}
 	cfg.NNTP.Implicit = "127.0.0.1:0"
 	cfg.NNTP.StartTLS = "127.0.0.1:0"
-	if err := sitefile.ReplaceYAML(sitefile.Path(siteDir, site.File), cfg); err != nil {
+	saveSite(t, siteDir, cfg)
+}
+
+// saveSite writes site.yaml. If the file has no articles.junk, it gets none: a
+// gonn from before that key, which the load tests can measure, would refuse it.
+func saveSite(t *testing.T, siteDir string, cfg site.Config) {
+	t.Helper()
+	path := sitefile.Path(siteDir, site.File)
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sitefile.ReplaceYAML(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	key := regexp.MustCompile(`(?m)^  junk: (true|false)\n`)
+	if key.Match(before) {
+		return
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, key.ReplaceAll(after, nil), 0600); err != nil {
 		t.Fatal(err)
 	}
 }

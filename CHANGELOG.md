@@ -14,7 +14,7 @@ Epic: [signed control messages](developer/2026-12-29-signed-control-messages/) (
 
 ### ⚠️ Action required
 
-1. **Take a backup before you upgrade.** `metadata.sqlite` goes to schema 16, which an older gonn refuses.
+1. **Take a backup before you upgrade.** `metadata.sqlite` goes to schema 17, which an older gonn refuses.
 2. **To check signatures on a site you have already,** install GnuPG 1.4 (the image has it) and run `gonn group control key defaults`. If you carry only a part of the Big 8 or of `de.*`, or have groups of your own there, narrow the patterns first: the first genuine `checkgroups` adds and removes groups. See [Carry only a part of a hierarchy](docs/handbook/07-groups.md#carry-only-a-part-of-a-hierarchy). New sites have the keys on.
 3. **Change programs that fetch cancels with `NEWNEWS`.** They must ask for `control.*` too.
 4. **Look at storage rules with `trash`.** One that sends `control.cancel` there also ends the relay of cancels.
