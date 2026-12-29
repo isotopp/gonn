@@ -95,6 +95,7 @@ type Service struct {
 	refusalLog *refusalLog
 	auth       chan struct{}
 	ingest     chan struct{} // Limits concurrent article filings.
+	searches   *searchLimit
 	workers    sync.WaitGroup
 
 	failures *loginguard.Counter // Failed logins, shared with the other services.
@@ -170,6 +171,7 @@ func New(ctx context.Context, options Options) *Service {
 		refusalLog: newRefusalLog(time.Now),
 		auth:       make(chan struct{}, maxNNTPAuth),
 		ingest:     make(chan struct{}, options.IngestLimit),
+		searches:   newSearchLimit(),
 
 		readersOn:      options.ReaderMode,
 		readerSessions: readerSessions,

@@ -112,12 +112,13 @@ Reader mode supports what common newsreaders need to browse and post:
 | `GROUP`, `LISTGROUP` | Counts and number ranges for visible groups |
 | `OVER`, `XOVER` | Overview in article-number order |
 | `HDR`, `XHDR` | One header, or `:bytes` or `:lines`, of an article or a range; any header works |
+| `XPAT` | The headers that match a pattern, in the current group or one article. Newsreaders such as Thunderbird search on the server with it ([details](../reference/nntp-responses.md#patterns-of-xpat)) |
 | `ARTICLE`, `HEAD`, `BODY`, `STAT` | By number or Message-ID |
 | `NEXT`, `LAST` | Move to the next or previous article of the group, skipping numbers that are gone |
 | `DATE` | The server's time, in UTC |
 | `POST` | |
 
-Not supported: `XPAT`, `COMPRESS` and some `LIST` keywords. The [NNTP responses reference](../reference/nntp-responses.md#not-provided) lists them, with what to use instead.
+Not supported: `COMPRESS` and some `LIST` keywords. The [NNTP responses reference](../reference/nntp-responses.md#not-provided) lists them, with what to use instead.
 
 Every command that reads or posts requires TLS and a login. A session must log in within 20 seconds (`login.deadline`) and is closed after three minutes idle. At most `concurrency.max-sessions` (`GONN_MAX_SESSIONS`, default 256) NNTP sessions run at once, readers' and peers' together, and at most half of them, and 8 from one address (`login.max-sessions-per-address`), may be waiting to log in, in either mode. A further connection gets a `400` greeting with the reason and is closed. Repeated failed logins are delayed, and an address that keeps failing is locked out for a while (chapter 15); readers behind one shared address share that lockout.
 
