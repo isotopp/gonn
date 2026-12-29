@@ -58,8 +58,6 @@ The operator went through the unsorted list on 2026-12-29. These wait for somebo
 - **Subscription coverage explorer.** The peers' app shows the groups that a subscription gives. It does not say why a group is not among them.
 - **A tool for moderators.**
 
-The [loose-ends epic](2026-12-29-loose-ends/user-stories.md) has the counters, the pause that outlives its agreement, the old command paths and the proposals for `docs/`. The signed-control-messages epic files control messages in `control.*`.
-
 ## Decisions
 
 These hold for all work on gonn.
