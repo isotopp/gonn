@@ -1,8 +1,10 @@
 # Spam filter: findings
 
-Status: research of 2026-12-29. There are no stories yet. What gonn's filter does is still to be decided.
+Status: research of 2026-12-29, set aside by the operator for later. There are no stories yet. What gonn's filter does is still to be decided.
 
 **Decided by the operator (2026-12-29):** gonn gets a filter of its own, written in Go and built in. It does not run Cleanfeed or another filter program.
+
+**Own readers have their limits already (operator, 2026-12-29):** `articles.crosspost-limit`, `reader.posts-per-hour` and `reader.moderated-posts-per-hour`. So the checks of crossposts and of posting frequency are for articles from peers.
 
 How far to trust this: the sources were read, and nothing was run. The defaults of Cleanfeed's counters and limits were checked in its source a second time. Rows and sections marked "judgement" are opinions.
 
@@ -106,7 +108,7 @@ Seen on one server from 28 November to 29 December 2026: pasdenom.info daily, ab
 - Which checks gonn gets, and with which limits.
 - Whether the filter rejects from the start, or only reports until the operator switches it on.
 - What happens to a rejected article: gone as today, or kept for a while to look at.
-- Whether posts of the site's own readers go through the same checks.
+- Whether posts of the site's own readers go through the checks of content, such as repeated bodies and binaries.
 - Whether NoCeM belongs to this epic, and whose lists gonn trusts by default, if any.
 - Whether spam counts for the proposals of the unknown-groups epic (branch `epic/unknown-groups`), or is filtered before.
 
