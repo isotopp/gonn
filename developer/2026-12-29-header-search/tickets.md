@@ -20,8 +20,7 @@ flowchart TB
   classDef done fill:#2da44e,stroke:#116329,color:#ffffff,stroke-width:1px
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
-  class T01,T02,T03,T04,T05,T06,T07 done
-  class T08 inflight
+  class T01,T02,T03,T04,T05,T06,T07,T08 done
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
@@ -35,7 +34,7 @@ flowchart TB
 | 🟢 [T-05: Search in the reader API](#t-05) | US-01, US-02 | [T-03](#t-03) | `de1a377e` |
 | 🟢 [T-06: Search in the newsreader](#t-06) | US-01, US-02 | [T-05](#t-05) | `3e30286f` |
 | 🟢 [T-07: XPAT](#t-07) | US-03 | none | `d293bdf3` |
-| 🔶 [T-08: Documentation](#t-08) | all | [T-04](#t-04), [T-06](#t-06), [T-07](#t-07) | |
+| 🟢 [T-08: Documentation](#t-08) | all | [T-04](#t-04), [T-06](#t-06), [T-07](#t-07) | `507f949b` |
 
 Status: approved by the operator on 2026-12-29. The stories are in [`user-stories.md`](user-stories.md).
 
