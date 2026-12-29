@@ -16,7 +16,7 @@ Readers cannot search for articles by subject or author. The web newsreader filt
 
 ## Brute force is fast enough, on a compact file
 
-Reading the articles themselves is fast enough for one group: a menu of 5,000 takes about 30 ms cached and 150 to 200 ms uncached ([numbers](../done/2026-12-16-reader-interface/menu-load.md)). It is not for all groups: millions of articles would be read from the buffers.
+Reading the articles themselves is fast enough for one group: a menu of 5,000 takes about 30 ms cached and 150 to 200 ms uncached ([numbers](../2026-12-16-reader-interface/menu-load.md)). It is not for all groups: millions of articles would be read from the buffers.
 
 A file with only what a search needs closes the gap. A trial on 2026-12-29 on the Mac (M5 Max) read 5 million made-up rows, 136 bytes each and 651 MB in all, from the file cache: 0.21 s with one reader, 0.06 s with four. So search needs no index of words. The file, called the **header file** here, has one row for each article in order of arrival, with subject and author in lower case and without accents.
 

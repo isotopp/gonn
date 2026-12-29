@@ -1,6 +1,6 @@
 # Code review
 
-The four code tickets, T-01 to T-04, reviewed on 2026-12-29 on two axes: the repository's standards, and the approved [stories](user-stories.md), on a branch that has all other epics of that day. The review compared the 156 rows of the [log messages page](../../docs/reference/log-messages.md) with the code, and read the code around those with `WARN` and `ERROR`. T-05 changes documents only; its [report](reports/T-05.md) lists what went where.
+The four code tickets, T-01 to T-04, reviewed on 2026-12-29 on two axes: the repository's standards, and the approved [stories](user-stories.md), on a branch that has all other epics of that day. The review compared the 156 rows of the [log messages page](../../../docs/reference/log-messages.md) with the code, and read the code around those with `WARN` and `ERROR`. T-05 changes documents only; its [report](reports/T-05.md) lists what went where.
 
 ## Fixed
 
@@ -18,9 +18,10 @@ The four code tickets, T-01 to T-04, reviewed on 2026-12-29 on two axes: the rep
 
 | # | Axis | Finding | Reason |
 |---|---|---|---|
-| K1 | Spec | A `TAKETHIS` without a valid Message-ID counts nowhere, also if its article is too large. | It is a syntax error, not a transfer. [Metrics](../../docs/reference/metrics.md#deferred-offers) says so. |
-| K2 | Spec | Commands overwrite edits of `groups.yaml` that are not loaded. | That was so before, for every such command. It is on the [list of future work](../future-work.md). |
+| K1 | Spec | A `TAKETHIS` without a valid Message-ID counts nowhere, also if its article is too large. | It is a syntax error, not a transfer. [Metrics](../../../docs/reference/metrics.md#deferred-offers) says so. |
+| K2 | Spec | Commands overwrite edits of `groups.yaml` that are not loaded. | That was so before, for every such command. It is on the [list of future work](../../future-work.md). |
 
 ## Known limits
 
+- The test that reads log calls has a list of six calls that it does not follow. A new field there must be added to the list by hand.
 - No test checks that the meanings on the log messages page are right.

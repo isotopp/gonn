@@ -319,7 +319,7 @@ grep 'legacy peer:' north.log | cut -d' ' -f2-
 
 ## 8. A real INN
 
-**Awaiting operator verification** in this form, as it needs a host with INN. The same was run on 2026-12-29 between this gonn and INN 2.8.0 on two machines, on port 1119 instead of 119: [T-05](reports/T-05.md) has the results of ten cases and a transcript, [T-06](reports/T-06.md) the run of the recipes. To repeat it, follow [recipe E and recipe F](../../docs/handbook/08-peers.md#recipe-e-inn-feeds-ourside-without-tls) of chapter 8.
+**Awaiting operator verification** in this form, as it needs a host with INN. The same was run on 2026-12-29 between this gonn and INN 2.8.0 on two machines, on port 1119 instead of 119: [T-05](reports/T-05.md) has the results of ten cases and a transcript, [T-06](reports/T-06.md) the run of the recipes. To repeat it, follow [recipe E and recipe F](../../../docs/handbook/08-peers.md#recipe-e-inn-feeds-ourside-without-tls) of chapter 8.
 
 ## Cleanup
 
