@@ -2,6 +2,7 @@ package tests
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -64,31 +65,37 @@ func TestStatsSayWhetherControlMessagesAreChecked(t *testing.T) {
 	says("not ready; reason: the check of signatures is switched off\n")
 }
 
-// Real control messages of de.* and the Big 8 pass through a daemon with the
-// real GnuPG and the keys of a new site. The review list has the state of each
-// but the forged one, which is accepted all the same.
-func TestReviewListWithRealSignatures(t *testing.T) {
-	t.Parallel()
-	program := os.Getenv("GONN_TEST_GPG1")
-	if program == "" {
-		var err error
-		if program, err = exec.LookPath("gpg1"); err != nil {
-			t.Skip("no gpg1 in PATH, and GONN_TEST_GPG1 is not set")
-		}
+// realGnuPG returns the GnuPG 1.4 for the tests, or skips the test.
+func realGnuPG(t *testing.T) string {
+	t.Helper()
+	if program := os.Getenv("GONN_TEST_GPG1"); program != "" {
+		return program
 	}
-	s := startControlSite(t, nil)
+	program, err := exec.LookPath("gpg1")
+	if err != nil {
+		t.Skip("no gpg1 in PATH, and GONN_TEST_GPG1 is not set")
+	}
+	return program
+}
+
+const deKey, big8Key = "5BB05288BF55194F667DC2AE16262825", "8E181BEF0BE638962C1A5C98FAFE7B550C18C8B7"
+
+// startSignedSite is a control site that checks signatures with the program
+// and carries the groups. send passes on one of the real messages over IHAVE,
+// with the replacements given, and returns its Message-ID.
+func startSignedSite(t *testing.T, program string, carried ...string) (s *controlSite, send func(name string, change ...string) string) {
+	t.Helper()
+	s = startControlSite(t, nil)
 	s.command("config", "set", "controls.gpg", program)
 	// The messages keep their dates, which are signed.
 	s.command("config", "set", "articles.history-window", "876000h")
-	for _, group := range []string{"de.admin.news.announce", "de.admin.net-abuse.announce"} {
+	for _, group := range carried {
 		s.command("group", "add", group)
 	}
-	s.command("group", "add", "comp.lang.go", "--moderated")
-
 	conn, reader := dialIHAVEPeer(t, s.binary, s.site)
-	defer conn.Close()
+	t.Cleanup(func() { _ = conn.Close() })
 	messageID := regexp.MustCompile(`(?m)^Message-ID: (<.*>)\r$`)
-	send := func(name string, change ...string) string {
+	return s, func(name string, change ...string) string {
 		t.Helper()
 		data, err := os.ReadFile(filepath.Join("..", "internal", "pgpcontrol", "testdata", name+".article"))
 		if err != nil {
@@ -105,7 +112,16 @@ func TestReviewListWithRealSignatures(t *testing.T) {
 		offerArticle(t, conn, reader, id[1], raw, 235)
 		return id[1]
 	}
-	const deKey, big8Key = "5BB05288BF55194F667DC2AE16262825", "8E181BEF0BE638962C1A5C98FAFE7B550C18C8B7"
+}
+
+// Real control messages of de.* and the Big 8 pass through a daemon with the
+// real GnuPG and the keys of a new site. The genuine ones have taken effect
+// once they are accepted. The review list has the state of the others but the
+// forged one, which is accepted all the same.
+func TestRealSignatures(t *testing.T) {
+	t.Parallel()
+	s, send := startSignedSite(t, realGnuPG(t), "de.admin.news.announce", "de.admin.net-abuse.announce")
+	s.command("group", "add", "comp.lang.go", "--moderated")
 	listed := func(id, want string) {
 		t.Helper()
 		for line := range strings.Lines(s.pending()) {
@@ -118,25 +134,42 @@ func TestReviewListWithRealSignatures(t *testing.T) {
 		}
 		t.Fatalf("%s is not listed:\n%s", id, s.pending())
 	}
+	nothingWaits := func() {
+		t.Helper()
+		if got := s.pending(); !strings.HasPrefix(got, "pending: 0 of ") {
+			t.Fatalf("a message is listed:\n%s", got)
+		}
+	}
+	carried := func(line string, want bool) {
+		t.Helper()
+		if got := s.command("group", "list"); strings.Contains("\n"+got, "\n"+line) != want {
+			t.Fatalf("%q carried is not %v:\n%s", line, want, got)
+		}
+	}
+	const storage = "de.comp.hardware.massenspeicher\tunmoderated"
 
 	forged := send("de-newgroup", "20260618@dana.de>", "20260619@dana.de>")
 	if lines := waitLogLines(t, s.log, "group control message with a bad signature, not listed"); len(lines) != 1 ||
 		!strings.Contains(lines[0], "WARN ") || !strings.Contains(lines[0], forged) {
 		t.Fatalf("logged %q", lines)
 	}
-	if got := s.pending(); !strings.HasPrefix(got, "pending: 0 of ") {
-		t.Fatalf("a forged message is listed:\n%s", got)
-	}
+	nothingWaits()
+	carried(storage, false)
 	genuine := send("de-newgroup")
-	listed(genuine, "good signature: key "+deKey)
-	// A stranger does not get its place.
-	const stranger = "<stranger@example.net>"
-	offerArticle(t, conn, reader, stranger, ihaveArticle(stranger, "local.admin", time.Now(),
-		"Approved: moderator@dana.de\r\nControl: newgroup de.comp.hardware.massenspeicher moderated\r\n", "control\r\n"), 235)
-	listed(genuine, "good signature: key "+deKey)
+	carried(storage, true)
+	nothingWaits()
+	if lines := waitLogLines(t, s.log, "INFO genuine group control message applied"); len(lines) != 1 ||
+		!strings.Contains(lines[0], "command=newgroup group=de.comp.hardware.massenspeicher added=de.comp.hardware.massenspeicher") ||
+		!strings.Contains(lines[0], genuine) || !strings.Contains(lines[0], deKey) {
+		t.Fatalf("logged %q", lines)
+	}
 
+	// The Big 8 sign with an old key too, which the site does not have.
 	listed(send("big8-newgroup-old-key"), "unknown key: no key C25D3AD3B88DA9C1")
-	listed(send("big8-newgroup"), "good signature: key "+big8Key)
+	send("big8-newgroup")
+	carried("comp.lang.go\tunmoderated\tThe Go programming language (Golang).\n", true)
+	nothingWaits()
+
 	// A key that is off or narrowed does not count from the next message on.
 	s.command("group", "control", "key", "disable", deKey)
 	listed(send("de-rmgroup"), fmt.Sprintf("key switched off: key %s is switched off", deKey))
@@ -147,19 +180,79 @@ func TestReviewListWithRealSignatures(t *testing.T) {
 	if script := s.command("group", "control", "checkgroups", checkgroups); !strings.Contains(script, "\n# Signature: wrong hierarchy: key "+deKey) {
 		t.Fatalf("the script does not name the signature:\n%.1000s", script)
 	}
-	s.command("group", "control", "approve", genuine)
-	if got := s.command("group", "list"); !strings.Contains(got, "de.comp.hardware.massenspeicher\t") {
-		t.Fatalf("approved, but not carried:\n%s", got)
-	}
+	carried("de.admin.net-abuse.announce\t", true)
 
 	stats := s.command("stats")
 	for _, want := range []string{
 		"control message check: ready; GnuPG 1.4.", "control messages good signature: 2\n", "control messages key switched off: 1\n",
 		"control messages wrong hierarchy: 1\n", "control messages unknown key: 1\n", "control messages cannot be checked: 0\n",
-		"control messages unsigned: 1\n", "control messages bad signature: 1\n", "articles accepted: 7\n",
+		"control messages unsigned: 0\n", "control messages bad signature: 1\n",
+		"genuine control messages applied: 2\n", "articles accepted: 6\n",
 	} {
 		if !strings.Contains(stats, "\n"+want) {
 			t.Errorf("stats lack %q:\n%s", want, stats)
 		}
+	}
+}
+
+// The real list of de.* brings a site with a part of the hierarchy in line,
+// with the same groups.yaml as its script, and leaves the local groups alone.
+// Older messages of de.* change nothing afterwards, and the list itself does
+// not undo what the operator does.
+func TestRealCheckgroupsTakesEffect(t *testing.T) {
+	t.Parallel()
+	program := realGnuPG(t)
+	carried := []string{"de.admin.news.announce", "de.admin.net-abuse.announce", "de.alt.admin", "de.gone", "local.talk", "dev.local"}
+	s, send := startSignedSite(t, program, carried...)
+	id := send("de-checkgroups")
+	if got := s.pending(); got != "pending: 0 of at most 10000\napplied checkgroups de signed 2026-12-04T19:53:52Z\n" {
+		t.Fatalf("list:\n%s", got)
+	}
+
+	data, err := os.ReadFile(filepath.Join("..", "internal", "pgpcontrol", "testdata", "de-checkgroups.article"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, body, _ := strings.Cut(string(data), "\n\n")
+	want := map[string]bool{"local.admin": true, "local.talk": true, "dev.local": true}
+	for line := range strings.Lines(body) {
+		name, _, _ := strings.Cut(line, "\t")
+		want[name] = true
+	}
+	names := map[string]bool{}
+	for line := range strings.Lines(s.command("group", "list")) {
+		name, _, _ := strings.Cut(line, "\t")
+		names[name] = true
+	}
+	if !maps.Equal(names, want) || len(want) < 200 {
+		t.Fatalf("carried %d groups, want %d:\n%v", len(names), len(want), names)
+	}
+	lines := waitLogLines(t, s.log, "genuine group control message applied")
+	if len(lines) != 1 || !strings.Contains(lines[0], "command=checkgroups scope=de added=") || !strings.Contains(lines[0], " message-id="+id+" key="+deKey) ||
+		!strings.Contains(lines[0], " removed=de.admin.net-abuse.announce,de.gone ") {
+		t.Fatalf("logged %q", lines)
+	}
+
+	// The newgroup and the rmgroup are half a year older.
+	before, _ := s.groupFile()
+	send("de-rmgroup")
+	s.command("group", "remove", "de.comp.hardware.massenspeicher")
+	send("de-newgroup")
+	s.command("group", "add", "de.comp.hardware.massenspeicher")
+	if after := s.command("group", "list"); strings.Contains(after, "de.admin.net-abuse.announce\t") {
+		t.Fatalf("an older message took effect:\n%s", after)
+	}
+	if stats := s.command("stats"); !strings.Contains(stats, "\ngenuine control messages applied: 1\ngenuine control messages older than the last one applied: 2\n") {
+		t.Fatalf("stats:\n%s", stats)
+	}
+
+	byHand, sendByHand := startSignedSite(t, program, carried...)
+	byHand.command("group", "control", "key", "disable", deKey)
+	byHand.runScript(byHand.command("group", "control", "checkgroups", sendByHand("de-checkgroups")))
+	if file, _ := byHand.groupFile(); file != before {
+		t.Fatalf("groups.yaml after the script\n%s\nand after the genuine message\n%s", file, before)
+	}
+	if got, want := byHand.pending(), s.pending(); got != want {
+		t.Fatalf("list after the script\n%s\nand after the genuine message\n%s", got, want)
 	}
 }
