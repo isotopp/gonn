@@ -36,7 +36,6 @@ Larger, each an epic or more:
   Questions: where keys come from and who trusts them; which signature formats are still in use (some hierarchies signed with old MD5-based keys, which current GnuPG rejects); which library is pure Go and maintained.
 - **Review: failure and operations.** Disk full, a corrupt SQLite file, and restore: does the code do what the handbook says?
 - **Review: privacy and retention.** What logs, reader accounts and posting identities keep, and for how long.
-- **Full-text search in articles**, for the web newsreader. Demand [G-07](done/2026-12-16-web-newsreader/gonn-demands.md#g-07--full-text-search) has what is known; the index's size and speed must be measured first.
 - **Registration of readers.** Nobody reads without an account (2026-12-16), but people could create one themselves in the web app. Questions: who may, how an operator approves or limits it, and how to keep out abuse.
 - **Bulk reader creation.** The handbook shows a shell loop.
 - **Operator cancel:** a command to withdraw a reader's post without acting as the account.
@@ -91,3 +90,6 @@ Not open any more; listed so they are not raised again.
 - No backup command, no `active` file import (a `checkgroups` script does it), no placing of buffers on different filesystems, no command to recreate an empty buffer, no log level or format setting (2026-12-16).
 - No moderator addresses from control messages (2026-12-29). `de.*` has them in the descriptions of its `checkgroups` and `newgroup` messages (`<address> (Moderated)`), but `de.*:%s@moderators.dana.de`, which its administration [recommends](https://www.dana.de/tech-info.html), covers the whole hierarchy. The line is in the list that `gonn init` writes.
 - No admission of peers by address: rejected in the security review (2026-12-14).
+- **No full-text search** (the operator, 2026-12-29). A search covers subject and author, in the web newsreader over all groups and with `XPAT` over one, and not the text of articles. The [stories](2026-12-29-header-search/user-stories.md) of the header search have the decision and US-01 to US-03 what it covers. This closes demand [G-07](done/2026-12-16-web-newsreader/gonn-demands.md#g-07--full-text-search). The draft `SEARCH` command for NNTP is out too, since no current client was found to use it.
+- **No index for the header search** (2026-12-29). Brute force over a compact file of subjects and authors is fast enough: 5 million made-up rows in the file cache take 34 ms if nothing is found ([numbers](2026-12-29-header-search/reports/T-02.md#evidence)). Threads have no index either.
+- **A reply to an article that is missing here is not always found** in a whole thread. The header file has only the hash of the parent, so gonn finds such a reply only if the article asked for, or one above it, names the missing one (2026-12-29, [T-05](2026-12-29-header-search/reports/T-05.md#known-limits)).
