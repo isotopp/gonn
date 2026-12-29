@@ -257,6 +257,8 @@ The whole list must reach the client within 30 seconds, as for the other command
 
 `LIST COUNTS [wildmat]` (RFC 6048 §2.2) gives, for each group the account may see, its name, its high and low water marks and its article count as `GROUP` reports them, and its `LIST ACTIVE` status, separated by single spaces. An empty group has a low water mark one above its high water mark and a count of `0`.
 
+The four [control groups](../handbook/07-groups.md#the-control-groups) are in these lists for an account whose pattern selects them, with status `n`. `LIST ACTIVE.TIMES` and `NEWGROUPS` leave them out. `NEWNEWS` lists cancels and group control messages under them, and not under the groups they name.
+
 ### Reasons for refusing a post
 
 Besides [malformed headers](#malformed-headers), [`Approved`](#approved-in-posts), the [post limits](site-yaml.md#post-limits) and [mail to the moderator](#posts-to-moderated-groups), `441 Posting failed:` gives one of these reasons. [Chapter 17](../handbook/17-troubleshooting.md#posts-are-rejected) says what to do about them.
@@ -390,6 +392,7 @@ Where gonn's replies differ from those of INN 2.8.0 (prerelease), from a compari
 | `TAKETHIS` whose article has another Message-ID | `439`, stores nothing | `239`, stores it under the article's own ID | The history must agree with what was offered |
 | Article whose [`Path`](#path) names the receiving site | `437`, `439` | Accepts it | It has been here before |
 | Article whose `Path` ends in an entry with a dot, such as `!host.example` | `437 Article rejected: invalid Path tail`, `439` | Accepts it | RFC 5536 section 3.1.5 allows no dot in the tail entry |
+| Cancels for a peer whose pattern is `control.cancel` | None: a pattern selects by the groups an article names | All cancels | A peer gets the cancels for the groups it takes, without a pattern for them. INN's side is from its manual (`innd`), not from the comparison. |
 
 INN also lists the commands and `LIST` keywords under [Not provided](#not-provided) in its `CAPABILITIES` or `HELP`, except `OVER` by Message-ID and `AUTHINFO SASL`, which were not compared.
 

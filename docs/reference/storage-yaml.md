@@ -68,7 +68,7 @@ A file without a `metabufs` section, as written by releases before metabufs, loa
 
 ## `rules`
 
-Checked in order. An article goes to the first rule whose `groups` pattern matches at least one of its newsgroups.
+Checked in order. An article goes to the first rule whose `groups` pattern matches at least one of its newsgroups. For a cancel, `newgroup`, `rmgroup` or `checkgroups`, a pattern that names its [control group](../handbook/07-groups.md#the-control-groups), such as `control.cancel` or `control.*` but not `*`, goes by that group instead. If no rule matches that way, the newsgroups alone decide.
 
 | Key | Type | Meaning |
 |---|---|---|

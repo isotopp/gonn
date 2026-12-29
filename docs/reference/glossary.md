@@ -48,7 +48,7 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **Newsgroup.** A named forum. A **carried group** is one in this site's catalogue.
 
-**Catalogue.** The list of carried groups, in `groups.yaml`. Articles for no carried group are rejected.
+**Catalogue.** The list of carried groups, in `groups.yaml`. Articles for no carried group are rejected, except [genuine control messages](nntp-responses.md#control-messages-for-groups-not-carried).
 
 **Moderated group.** A group whose posts must be approved by a moderator. gonn mails a reader's post to the moderator, and files an approved one from an account that moderates the group.
 
@@ -65,6 +65,10 @@ Terms used in the operators handbook and in gonn's commands and messages.
 **Injection.** Accepting a reader's post as a new article. The injecting site adds `Injection-Info` and, if needed, a Message-ID.
 
 **Control article.** An article that asks sites to act, such as `newgroup`, `rmgroup`, or `cancel`.
+
+**Control group.** One of `control.cancel`, `control.checkgroups`, `control.newgroup` and `control.rmgroup`, in which gonn files the control articles of that name instead of in the groups they name. Every site has them.
+
+**Control key.** A public PGP key in the site directory whose signature makes group control messages genuine, for the groups its pattern selects.
 
 **Pending control.** A `newgroup`, `rmgroup` or `checkgroups` control article from a feed, waiting in `metadata.sqlite` for the operator's review: it has no good signature, or could not be applied. At most one is pending per command and group, or per scope for `checkgroups`; a newer one replaces it.
 
