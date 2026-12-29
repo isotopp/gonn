@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"math"
 	"math/rand/v2"
 	"os"
@@ -416,6 +417,45 @@ func TestDeleteBefore(t *testing.T) {
 	// The newest one stays, so the file still knows where to go on.
 	f = openTest(t, dir)
 	if stats := f.Stats(); stats.Segments != 1 || stats.Last != before.Durable || stats.MissingSegments != 0 {
+		t.Errorf("%+v", stats)
+	}
+}
+
+// Under its new name the file goes on: with new segments, and without the oldest.
+func TestMove(t *testing.T) {
+	t.Parallel()
+	dir, before := filledTest(t)
+	f := openTest(t, dir)
+	moved := dir + ".moved"
+	if err := f.Move(moved); err != nil {
+		t.Fatal(err)
+	}
+	last := 2 * before.Durable
+	appendTest(t, f, last)
+	second := f.segments[1].first
+	if err := f.DeleteBefore(second); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Sync(); err != nil {
+		t.Fatal(err)
+	}
+	if got := all(t, f); !slices.Equal(got, from(last, second)) {
+		t.Errorf("found %v from %d on", got, second)
+	}
+	if err := f.Move(filepath.Join(dir, "missing", "headers")); err == nil {
+		t.Error("the file moved to a directory that is not there")
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Move(dir); !errors.Is(err, ErrClosed) {
+		t.Errorf("a closed file moves: %v", err)
+	}
+	if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the old directory: %v", err)
+	}
+	f = openTest(t, moved)
+	if stats := f.Stats(); stats.Last < before.Durable || stats.Segments < 3 || stats.MissingSegments != 0 {
 		t.Errorf("%+v", stats)
 	}
 }
