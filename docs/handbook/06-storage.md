@@ -32,7 +32,7 @@ The directory `storage/articles.pebble` holds:
 - **ownership records** for reader posts, which allow cancel and supersede;
 - each metabuf's current member and **ring horizon** (see [Retiring a member](#retiring-a-member)).
 
-It does not hold subjects or authors. gonn makes the overview lines that readers browse from the headers in the buffers.
+It does not hold subjects or authors. gonn makes the overview lines that readers browse from the headers in the buffers. For searches it keeps subjects and authors in the [header file](12-maintenance.md#the-header-file-for-searches), beside the store.
 
 The store is a database of the library Pebble, which is part of the gonn executable, so there is nothing to install. It has three kinds of files that you may meet in a message:
 
@@ -93,11 +93,12 @@ Split that into members of a convenient size, for example four of 54 GiB or one 
 Buffers are allocated in full when created: a 216 GiB buffer takes 216 GiB at once. On Linux, gonn reserves the space with `fallocate`, so creation is fast, and on ext4 and XFS a buffer never needs more space later. ZFS and Btrfs are different; see [Copy-on-write filesystems](#copy-on-write-filesystems-zfs-and-btrfs). Leave room for:
 
 - the article store (see [above](#the-article-store)) and the small metadata database,
+- the header file for searches, about 130 MB for each million articles, and a second one while gonn makes it again ([measurements](14-performance.md#the-header-file-for-searches)),
 - the [peers' queues](../reference/peer-files.md#the-queue), about 14 MB for each 100,000 waiting articles,
 - the next member you add, and the members you retire until they have emptied (see [Retiring a member](#retiring-a-member)),
 - the free-space margin `GONN_MIN_FREE` (1 GiB by default), below which gonn stops taking articles (see [Durability](#durability)).
 
-**Choose the filesystem so that all of this takes less than 80 % of it.** Compaction needs the rest: it writes new tables before it deletes the old ones, and how much room that takes at its worst has not been measured. Since the buffers never grow, only the article store and the queues move the number. An [alert](11-monitoring.md#alerts) should tell you when it passes 80 %. Then delete a retired buffer, or enlarge the filesystem.
+**Choose the filesystem so that all of this takes less than 80 % of it.** Compaction needs the rest: it writes new tables before it deletes the old ones, and how much room that takes at its worst has not been measured. Since the buffers never grow, only the article store, the header file and the queues move the number. An [alert](11-monitoring.md#alerts) should tell you when it passes 80 %. Then delete a retired buffer, or enlarge the filesystem.
 
 All buffers live in the storage directory (`paths.storage`, default `storage` in the site directory), next to the article store and all other data. To spread storage across disks, mount a volume, RAID set, or LVM volume at that directory. Individual buffers cannot be placed on different filesystems.
 

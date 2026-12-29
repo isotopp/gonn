@@ -84,6 +84,7 @@ var readerCommands = []commandEntry{
 	{"STAT", "STAT [message-id|number]", needLogin, readerBrowse((*nntpSession).retrieveArticle)},
 	{"XHDR", "XHDR field [message-id|range]", needLogin, readerBrowse((*nntpSession).readerHeaders)},
 	{"XOVER", "XOVER [range]", needLogin, readerBrowse((*nntpSession).readerOverview)},
+	{"XPAT", "XPAT field message-id|range pattern [pattern ...]", needLogin, readerBrowse((*nntpSession).readerSearch)},
 }
 
 // modeReaderCommand is MODE READER, which command runs before the tables

@@ -146,6 +146,27 @@ article store compaction debt bytes: 0
 
 The [metrics reference](../reference/metrics.md#article-store) has the details.
 
+### Searches
+
+`gonn stats` has nothing about searches. `gonn search status` shows the [header file](12-maintenance.md#the-header-file-for-searches) and what it was asked:
+
+```console
+$ gonn search status --site /var/lib/gonn | grep -E '^(state|lag|damaged|searches|search p)'
+state: following
+lag: 0s
+damaged blocks: 0
+searches ok: 2
+searches failed: 0
+searches aborted: 0
+search p50: 500µs
+search p99: 4.94ms
+```
+
+- **`lag`** is how far the file is behind the feed, normally about a second. Until it catches up, searches miss the articles that arrived since. When peers send at full speed, filing comes first, and the lag grows for a while.
+- **`failed`** should stay zero. Each is a search that could not read the file.
+- `aborted` is normal: the reader left, or typed another search.
+- The searches of `XPAT` are not counted. They do not use the file.
+
 ## Prometheus
 
 The same counters are available in Prometheus format, from two places. Use either or both.
@@ -213,6 +234,8 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | Web interface over a limit | `sum by (limit) (increase(gonn_web_reader_over_limit_total[1h]))` | Zero or a few |
 | Refused web logins | `increase(gonn_web_reader_requests_total{call="POST /session",result="refused"}[1h])` | A few; many mean that somebody guesses passwords, or a proxy that is not [trusted](05-configuration.md#behind-a-reverse-proxy) |
 | Time for a menu | `histogram_quantile(0.99, rate(gonn_web_reader_request_duration_seconds_bucket{call="GET /groups/{group}/menu"}[1h]))` | Well below a second |
+| Searches behind the feed | `gonn_search_lag_seconds` | About a second; more while a large backlog arrives. While the file is made for the first time, it is the age of the article that gonn has reached |
+| Damage in the header file | `gonn_search_damaged_blocks + gonn_search_missing_segments` | Zero |
 | Restarts | `changes(gonn_start_time_seconds[1d])` | Zero, or your planned restarts |
 
 ## Alerts
@@ -237,6 +260,7 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | `GonnPeerRefusesEverything` | A peer refuses every offer for two hours | Peer has another feed for everything you send |
 | `GonnModeratorMailFailing` | A post could not be mailed to a moderator in the last hour | Mail server down, password changed, no address for a group (chapter 17) |
 | `GonnWebReaderFailing` | The web interface answered a reader with an error of the server in the last hour | Damaged user database, disk full or failing (chapter 17) |
+| `GonnSearchBehind` | The header file has been more than 10 minutes behind the feed for 15 minutes, and is not being made for the first time | Disk too full or failing; a feed at full speed for long ([chapter 17](17-troubleshooting.md#searches-fail-or-find-too-little)) |
 | `GonnCertificateExpiring` | Certificate expires within 14 days | Renewal hook not running (chapter 4) |
 | `GonnListenerDown` | NNTP probe fails for 5 minutes | Listener off, firewall, certificate invalid |
 
@@ -313,6 +337,13 @@ After that, most lines are warnings or errors about something that went wrong. T
 | `outbound queue without a peer, it is kept` | There is a queue, but no peer of that name ([reference](../reference/peer-files.md#the-queue)). |
 | `cannot forward retained article` | A stored article could not be prepared for delivery and was skipped. |
 | `sweep overwritten articles` | Clearing wrapped articles from the index failed; it is retried. |
+| `the header file is damaged and is made again` | Searches had met damage, or gonn could not use the file. It repairs this by itself; if it happens again, check the disk. |
+| `the header file is damaged again, and is not made again before a day has passed, unless asked for` | gonn repaired the file less than 24 hours ago. Check the disk, then run `gonn search rebuild` (chapter 17). |
+| `the header file is from another version of gonn and is made again` | Normal after an upgrade or a downgrade. |
+| `the header file waits for an article that cannot be read`, `the header file leaves out articles that cannot be read` | The disk failed to read articles from a buffer. gonn tries for a minute, then goes on without them. Check the disk (chapter 17). |
+| `the header file is not tidied up, gonn tries again` | Old parts of the file could not be deleted or synced. Searches are not affected, but the space is not free. Logged once until it works again. |
+| `the header file waits for space`, `the header file cannot be written, gonn tries again` | New articles are not in searches until it goes on, with the reason. `the header file goes on` follows. |
+| `the new header file is given up, the old one stays in use`, `the header file cannot be made again now, the old one stays in use` | A rebuild stopped or did not begin, usually for lack of space, with the reason (chapter 17). |
 | `metrics token unavailable` | The token file is missing or empty, or group or others can read it. |
 | `login failed` | A failed login, with the service, the name and the client's address; also a login refused by a lockout. Feed these to fail2ban (chapter 15). |
 | `login lockout started`, `login lockout ended` | An address was locked out after repeated failed logins, and when that ended (chapter 15). |

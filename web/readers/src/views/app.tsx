@@ -1,5 +1,6 @@
 import { useEffect } from "preact/hooks";
 import type { App, State } from "../logic/app";
+import { placeText as placeInSearch } from "../logic/search";
 import { texts } from "../logic/texts";
 import { endOfThread, readingPlace } from "../logic/reading";
 import { chosenThreads, hiddenThreads, isLastPage, pageNumber } from "../logic/visit";
@@ -12,6 +13,7 @@ import { LaterView } from "./later";
 import { LoginView } from "./login";
 import { MenuView } from "./menu";
 import { RulesView } from "./rules";
+import { SearchView, ThreadView } from "./search";
 import { useApp } from "./use";
 import { DraftView, WriteView } from "./write";
 
@@ -39,6 +41,7 @@ export function AppView({ app }: { app: App }) {
         <h1 id="title" class="app-title">{title(app)}</h1>
         <span id="caps" class="caps" role="status">{state.caps && app.singleKeys && texts.capsLock}</span>
         <span id="place" class="app-place quiet">{placeText(app)}</span>
+        {!state.narrow && <CommandButton app={app} id="search" class="button">{texts.search}</CommandButton>}
         {/* A narrow window has no room for them, and shows them under "More". */}
         {!state.narrow && <CommandButton app={app} id="settings" class="button" popup="dialog">{texts.settings}</CommandButton>}
         <CommandButton app={app} id="help" class="button" popup="dialog">{state.narrow ? texts.more : texts.keys}</CommandButton>
@@ -69,6 +72,7 @@ export function AppView({ app }: { app: App }) {
         {app.screen === "write" && <CommandButton app={app} id="closeWriting" class="button" label={texts.keepForNow}>{state.narrow ? texts.keepForNowShort : texts.keepForNow}</CommandButton>}
         {app.screen === "write" && <CommandButton app={app} id="discard" class="button">{texts.discard}</CommandButton>}
         <span class="grow" />
+        {app.screen === "thread" && <CommandButton app={app} id="back" class="button" label={texts.backToHits}>{state.narrow ? texts.previousPageShort : texts.backToHits}</CommandButton>}
         {app.screen === "article" && <CommandButton app={app} id="back" class="button" label={app.backText}>{state.narrow ? (app.backText === texts.backToMenu ? texts.backToMenuShort : texts.previousPageShort) : app.backText}</CommandButton>}
         {app.screen === "article" && !state.narrow && <CommandButton app={app} id="later" class="button">{texts.keep}</CommandButton>}
         {app.screen === "article" && state.peeks.length === 0 && state.visit?.reading && endOfThread(state.visit) > state.visit.reading.at + 1 && (
@@ -105,6 +109,7 @@ function ScreenView({ app, state }: { app: App; state: State }) {
       {state.place.screen === "catchUp" && <CatchUpView app={app} state={state} />}
       {state.place.screen === "rules" && <RulesView app={app} state={state} />}
       {state.place.screen === "later" && (app.shown ? <ArticleView app={app} state={state} shown={app.shown} /> : <LaterView app={app} state={state} />)}
+      {state.place.screen === "search" && (app.shown ? <ArticleView app={app} state={state} shown={app.shown} /> : state.place.thread ? <ThreadView app={app} state={state} place={state.place} /> : <SearchView app={app} state={state} />)}
       {state.place.screen === "group" && <GroupView app={app} state={state} group={state.place.group} />}
     </>
   );
@@ -127,6 +132,9 @@ function title({ state: { place, writing } }: App): string {
       return texts.catchUpTitle;
     case "group":
       return place.group;
+    case "search":
+      // An article is called by its group, since each can be from another one. The words stay out of the browser's history.
+      return place.open ? place.open.group : place.thread ? texts.wholeThreadTitle : texts.searchTitle;
   }
 }
 
@@ -144,9 +152,15 @@ function placeText(app: App): string {
       return state.rules ? texts.rulesCount(state.rules.length) : "";
     case "later":
       return later ? texts.articles(later.articles.length) : "";
+    case "search":
+    case "thread":
+      return placeInSearch(app);
     case "article": {
       if (state.peeks.length === 0 && state.place.screen === "later") {
         return texts.laterPlace(later!.at! + 1, later!.articles.length);
+      }
+      if (state.peeks.length === 0 && state.place.screen === "search") {
+        return placeInSearch(app);
       }
       if (state.peeks.length > 0 || !visit?.reading) {
         return texts.preview;

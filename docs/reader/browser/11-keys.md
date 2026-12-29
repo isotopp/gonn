@@ -12,6 +12,7 @@ These work on every screen but the form for writing.
 |---|---|
 | `Ctrl/Cmd+Z` | Take back the last action, up to ten times |
 | `Shift+G` | Go to a group by its name |
+| `Shift+S` | Search all groups by subject and author |
 | `?` | Show the keys of this screen |
 
 ## My groups
@@ -95,10 +96,44 @@ One article.
 | `q` | Open or fold the quotations |
 | `a` | Show the article that this one answers |
 | `o` | List the older articles of this thread |
+| `t` | Show the whole thread of an article that a search found |
 | `s` | Show the source in a new tab |
 | `=`, `Esc` | Back to the menu |
 | `Shift+N` | Next group. What you passed over is marked read |
 | `Shift+P` | Previous group. What you passed over is marked read |
+
+## Search
+
+What a search over all groups found.
+
+| Key | Does |
+|---|---|
+| `Space` | Read the article of the cursor, or search on if nothing was found yet |
+| `↑` | Previous article |
+| `↓` | Next article |
+| `→` | Show the article |
+| `t` | Show the whole thread, also what I have read |
+| `m` | Show more of what was found |
+| `/` | Change the search |
+| `l` | Keep the article for later, or no longer |
+| `,` | Open the menu of the row: thread, group, read, unread and more |
+| `=`, `Esc` | Show my groups |
+
+In the fields, Enter searches, and Esc or the arrow down leads to what was found.
+
+## Whole thread
+
+All articles of the thread of a hit, also those that you have read.
+
+| Key | Does |
+|---|---|
+| `Space` | Read the article of the cursor |
+| `↑` | Previous article |
+| `↓` | Next article |
+| `→` | Show the article |
+| `l` | Keep the article for later, or no longer |
+| `,` | Open the menu of the row: group, read, unread and more |
+| `=`, `Esc` | Back to what the search found |
 
 ## Kept for later
 

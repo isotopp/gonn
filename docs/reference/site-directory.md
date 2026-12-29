@@ -17,6 +17,12 @@ By default everything a gonn site needs is in one directory, given to every comm
 │   │   ├── *.log                    0600  write-ahead log
 │   │   ├── *.sst                    0600  tables
 │   │   └── …                              its list of tables, options and lock
+│   ├── headers/                     0700  header file: the subject, author and date of each article, for searches
+│   │   ├── <number>.headers.v1      0600  a part of it, at most 64 MiB
+│   │   ├── unreadable               0600  how many articles it lacks because they could not be read
+│   │   ├── renewed                  0600  when gonn last made it again to give space back
+│   │   └── repaired                 0600  when gonn last made it again because it was damaged
+│   ├── headers.new/                 0700  the next header file, while gonn makes it again
 │   ├── metadata.sqlite              0600  pending controls, applied checkgroups, creation times of groups
 │   ├── metadata.sqlite-wal          0600  SQLite write-ahead log
 │   ├── metadata.sqlite-shm          0600  SQLite shared memory
@@ -60,6 +66,7 @@ By default everything a gonn site needs is in one directory, given to every comm
 | `tls/cert.pem`, `tls/key.pem` | `init`, unless `--tls-cert` and `--tls-key` point elsewhere | You or your ACME hook | Replace, then `reload`. |
 | `storage/*.cycbuff` | `init` (`default`; `--storage` puts the directory elsewhere), `storage sync` | The daemon | Never. |
 | `storage/articles.pebble/` | First `serve` | The daemon | Never, and delete no file in it. Copy the whole directory, and only while gonn is stopped or from a snapshot ([chapter 13](../handbook/13-backup-and-recovery.md#the-article-store-after-a-brief-stop)). Without it, every stored article is lost to readers. |
+| `storage/headers/` | The first `serve` with [`search.enabled`](site-yaml.md#search) on | The daemon, from the stored articles; deleted when `search.enabled` is off | Never. gonn makes it again if it is missing or damaged, so it needs no backup. A new file is made in `headers.new/` and then renamed; for a moment the old one is `headers.old/`, and what gonn is deleting is `headers.removing/`. The next start cleans up after a crash. It shows who wrote what and when, as the buffers do. |
 | `storage/metadata.sqlite*` | First `serve` | The daemon | Never. Back up with `sqlite3 .backup` (chapter 13). One from an older gonn [stops the start](#a-metadata-database-from-an-older-gonn). |
 | `storage/queues/<peer>/` | The first article queued for the peer | The daemon; deleted by `peer remove` | Never while gonn runs. You may read the files. See [the queue](peer-files.md#the-queue). |
 | `storage/users/<account-id>.sqlite*` | The reader's first web login | The daemon; deleted [with the account](#the-readers-databases) | Never. Back up with `sqlite3 .backup` (chapter 13). |
@@ -163,6 +170,7 @@ The certificate from `init` is world-readable (`0644`); it is public anyway. If 
 |---|---|
 | Each buffer | Its configured capacity, allocated up front |
 | `articles.pebble` | About 42 MB for each million articles of which only history is left, and up to 100 MB for each million whose bodies are in the buffers ([measurements](../handbook/14-performance.md#size-of-the-article-store)). Rejected articles count too. Its logs and the tables it is rewriting take some hundred MB more at times |
+| `storage/headers/` | About 130 MB for each million articles. Space comes back by the 64 MiB, as the oldest articles are overwritten. An old article in a buffer that never wraps keeps all that came after it. So if the file has more than twice as many rows as there are articles, and at least 500,000 too many, gonn makes it again, at most once in 24 hours. While the file is made again there are two; [gonn needs room for both](cli.md#a-second-header-file). If it lacks that and makes the file again only to be smaller, it deletes the old one first, provided that the new one then fits |
 | `metadata.sqlite` | Grows with the groups and the pending control messages; small |
 | `storage/queues/<peer>/` | Grows with the waiting articles; space comes back by the [segment](peer-files.md#the-queue), when all of it is done |
 | `storage/users/*.sqlite` | Usually well below a megabyte for each web reader |

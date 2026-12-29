@@ -50,6 +50,8 @@ const app = new App({
   address: {
     read: () => location.hash,
     write: (hash) => history.pushState(null, "", hash),
+    replace: (hash) => history.replaceState(null, "", hash),
+    back: () => history.back(),
     remember: (state) => {
       try {
         history.replaceState(state, "");
@@ -90,7 +92,7 @@ window.addEventListener("beforeunload", (event) => app.unsent && event.preventDe
 
 function focus(target: EventTarget | null): Focus {
   if (target instanceof Element) {
-    if (target.id === "filter" || target.id === "find") {
+    if (["filter", "find", "search-subject", "search-author"].includes(target.id)) {
       return "filter";
     }
     if (target.matches("input[type=radio]")) {

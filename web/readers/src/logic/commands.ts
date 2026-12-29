@@ -3,14 +3,15 @@
 
 import { isSingle } from "./keys";
 
-export type ScreenName = "groups" | "all" | "later" | "rules" | "catchUp" | "menu" | "article" | "write";
+export type ScreenName = "groups" | "all" | "later" | "rules" | "catchUp" | "menu" | "article" | "search" | "thread" | "write";
 
 export type CommandId =
   | "go" | "up" | "down" | "moveUp" | "moveDown" | "unsubscribe" | "findGroups" | "myGroups"
   | "toggle" | "open" | "close" | "openLabel" | "previousPage" | "nextPageUnseen" | "back"
   | "goUnseen" | "finishAll" | "readNow" | "nextGroup" | "previousGroup" | "goTo" | "help" | "settings" | "undo"
   | "rowMenu" | "logout" | "later" | "laterList" | "rule" | "rules" | "hiddenThreads" | "find" | "chooseFound" | "endFind" | "catchUp" | "followUp" | "mailAuthor" | "newThread" | "cancelArticle" | "closeWriting" | "discard" | "intro"
-  | "previousScreen" | "nextScreen" | "next" | "previous" | "skipThread" | "addThread" | "quotes" | "older" | "answered" | "source";
+  | "previousScreen" | "nextScreen" | "next" | "previous" | "skipThread" | "addThread" | "quotes" | "older" | "answered" | "source"
+  | "search" | "thread" | "moreHits" | "changeSearch";
 
 export interface Command {
   readonly id: CommandId;
@@ -21,6 +22,7 @@ export interface Command {
 const anywhere: readonly Command[] = [
   { id: "undo", keys: ["Undo"], label: "Take back the last action, up to ten times" },
   { id: "goTo", keys: ["G"], label: "Go to a group by its name" },
+  { id: "search", keys: ["S"], label: "Search all groups by subject and author" },
   { id: "help", keys: ["?"], label: "Show the keys of this screen" },
   { id: "rules", keys: [], label: "Show my rules, which select and hide threads" },
   { id: "intro", keys: [], label: "Show the three steps of the first visit again" },
@@ -80,6 +82,31 @@ export const commands: Readonly<Record<ScreenName, readonly Command[]>> = {
     laterList,
     ...anywhere,
   ],
+  search: [
+    { id: "go", keys: ["Space"], label: "Read the article of the cursor, or search on if nothing was found yet" },
+    { id: "up", keys: ["ArrowUp"], label: "Previous article" },
+    { id: "down", keys: ["ArrowDown"], label: "Next article" },
+    { id: "open", keys: ["ArrowRight"], label: "Show the article" },
+    { id: "thread", keys: ["t"], label: "Show the whole thread, also what I have read" },
+    { id: "moreHits", keys: ["m"], label: "Show more of what was found" },
+    { id: "changeSearch", keys: ["/"], label: "Change the search" },
+    { id: "later", keys: ["l"], label: "Keep the article for later, or no longer" },
+    { id: "rowMenu", keys: [","], label: "Open the menu of the row: thread, group, read, unread and more" },
+    { id: "myGroups", keys: ["=", "Escape"], label: "Show my groups" },
+    laterList,
+    ...anywhere,
+  ],
+  thread: [
+    { id: "go", keys: ["Space"], label: "Read the article of the cursor" },
+    { id: "up", keys: ["ArrowUp"], label: "Previous article" },
+    { id: "down", keys: ["ArrowDown"], label: "Next article" },
+    { id: "open", keys: ["ArrowRight"], label: "Show the article" },
+    { id: "later", keys: ["l"], label: "Keep the article for later, or no longer" },
+    { id: "rowMenu", keys: [","], label: "Open the menu of the row: group, read, unread and more" },
+    { id: "back", keys: ["=", "Escape"], label: "Back to what the search found" },
+    laterList,
+    ...anywhere,
+  ],
   menu: [
     { id: "go", keys: ["Space"], label: "Go on: the next page, then the selected articles, then the next group" },
     { id: "goUnseen", keys: ["Enter"], label: "Go on, but pass nothing over: what is not selected stays unread" },
@@ -125,6 +152,7 @@ export const commands: Readonly<Record<ScreenName, readonly Command[]>> = {
     { id: "quotes", keys: ["q"], label: "Open or fold the quotations" },
     { id: "answered", keys: ["a"], label: "Show the article that this one answers" },
     { id: "older", keys: ["o"], label: "List the older articles of this thread" },
+    { id: "thread", keys: ["t"], label: "Show the whole thread of an article that a search found" },
     { id: "source", keys: ["s"], label: "Show the source in a new tab" },
     { id: "back", keys: ["=", "Escape"], label: "Back to the menu" },
     ...betweenGroups,

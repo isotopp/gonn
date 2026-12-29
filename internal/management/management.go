@@ -18,6 +18,7 @@ import (
 	"gonn/internal/articles"
 	"gonn/internal/counters"
 	"gonn/internal/handbooks"
+	"gonn/internal/headerfollow"
 	"gonn/internal/loginguard"
 	"gonn/internal/metadata"
 	"gonn/internal/outbound"
@@ -66,6 +67,9 @@ type Options struct {
 	// SyncRounds, when set, is the daemon's sync round, whose counts
 	// gonn stats and the metrics report.
 	SyncRounds *syncround.Runner
+	// Search, when set, keeps the header file, whose state and searches the
+	// metrics report.
+	Search *headerfollow.Follower
 	// LoginFailures counts failed logins, shared with the NNTP services.
 	// Nil selects a counter of the service's own with the default
 	// thresholds.
@@ -114,6 +118,7 @@ type Service struct {
 	storage     *storage.Manager
 	outbound    *outbound.Service
 	syncRounds  *syncround.Runner
+	search      *headerfollow.Follower
 
 	management *managementEndpoint
 	// webMux has the routes of the HTTPS listener for the settings in use.
@@ -165,6 +170,7 @@ func New(options Options) *Service {
 		site: options.Site, certificate: options.Certificate, locked: options.Locked, started: options.Started,
 		admission: options.Admission, history: options.History, controls: options.Controls, storage: options.Storage, outbound: options.Outbound,
 		syncRounds: options.SyncRounds,
+		search:     options.Search,
 		stopping:   stopping,
 		logins:     weblogin.New(failures, stopping),
 		verify:     verify,
