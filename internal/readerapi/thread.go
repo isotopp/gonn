@@ -27,15 +27,13 @@ const (
 	maxThreadHits = 20_000
 	// maxAbove is how many Message-IDs are looked up to find the articles above.
 	maxAbove = 200
-	// maxThreadPasses is how often the header file is read, to find answers that
-	// arrived before the article they answer. Two is usual.
-	maxThreadPasses = 4
 )
 
 // articleThread is the answer to GET /groups/{group}/articles/{number}/thread.
 type articleThread struct {
 	Thread threadTree `json:"thread"`
-	// More says that the thread has more articles than an answer.
+	// More says that the thread has more articles than an answer, or may have
+	// because gonn stopped looking.
 	More bool `json:"more"`
 	// OnlyGroup is the group in which answers were looked for because there is
 	// no complete header file.
@@ -163,7 +161,7 @@ type wholeThread struct {
 	// in the order of reading.
 	read  map[string]*foundArticle
 	order []string
-	// cut says that some were not read because of the limit.
+	// cut says that a limit kept some from being read, or from being looked for.
 	cut bool
 }
 
@@ -240,7 +238,8 @@ func (s *service) readAbove(ctx context.Context, view *reader.View, article *fou
 
 // readAnswers reads what the header file finds below the articles of above. One
 // pass over the file misses an answer that arrived before the article it
-// answers. So each further pass names all articles found, until none is new.
+// answers. So each further pass names all articles found, until none is new. Two
+// passes are usual. After searchTime there is no further one.
 func (s *service) readAnswers(ctx context.Context, view *reader.View, t *wholeThread) error {
 	named := make(map[string]bool)
 	var names []string
@@ -255,7 +254,7 @@ func (s *service) readAnswers(ctx context.Context, view *reader.View, t *wholeTh
 		name(id)
 	}
 	seen := make(map[int64]bool) // By history ID.
-	for range maxThreadPasses {
+	for began := time.Now(); ; {
 		hits, err := view.Thread(ctx, names, maxThreadHits)
 		if err != nil {
 			return err
@@ -281,8 +280,11 @@ func (s *service) readAnswers(ctx context.Context, view *reader.View, t *wholeTh
 		if !more || t.cut {
 			return nil
 		}
+		if time.Since(began) > searchTime {
+			t.cut = true
+			return nil
+		}
 	}
-	return nil
 }
 
 // readNearby reads what the menu of the group would have of the thread: the

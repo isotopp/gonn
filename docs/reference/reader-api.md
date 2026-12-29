@@ -414,7 +414,7 @@ Such an answer has the field `onlyGroup` with the name of the group. The hits ar
 | `group`, `number` | Of each article, as a thread can go over several groups: the group of the path if the article is there too, or else another one, if possible one that the user subscribes to |
 | `messageId` | The article's Message-ID |
 | `state` | `unread`, `selected`, `later` or `read`, as the user marked it in `group`. Rules do not count here, and hide nothing. |
-| `more` | `true` if the thread has more than 1,000 articles. Then the answer has the article itself, those above it, and those nearest to them. |
+| `more` | `true` if the thread has more than 1,000 articles, or if gonn stopped looking for more after about 10 seconds, or at 5,000 articles. Then the answer has the article itself, those above it, and those nearest to them. Only a long thread whose articles nearly all arrived before the one that they answer takes so long. |
 | `onlyGroup` | Only [without the header file](#without-the-header-file). The answers below were then looked for only in this group, among the 5,000 numbers around the article. |
 
 The articles above are those that `References` names, or `In-Reply-To` without it, and what these name in turn. Below come all answers to any of them, and the answers to those. An answer to an article that is not here is found only if the article asked for, or one above it, names the missing one. Unlike in a menu, a common subject alone joins nothing. An article in no group that the account may see counts as one that is not here.

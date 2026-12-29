@@ -36,6 +36,8 @@ type headers struct {
 	asking func(ctx context.Context) error
 	forged func([]headerfile.Hit) []headerfile.Hit
 	asked  int
+	// slow is how long a question about a thread takes.
+	slow time.Duration
 }
 
 func (h *headers) Complete() bool { return !h.off.Load() && h.Follower.Complete() }
@@ -52,6 +54,7 @@ func (h *headers) Search(ctx context.Context, query headerfile.Query) ([]headerf
 
 func (h *headers) Thread(ctx context.Context, ids []string, limit int) ([]headerfile.Hit, error) {
 	h.asked++
+	time.Sleep(h.slow)
 	return h.forge(h.Follower.Thread(ctx, ids, limit))
 }
 
@@ -810,6 +813,33 @@ func TestThreadThatArrivedBackwards(t *testing.T) {
 				}
 			}
 		})
+	})
+}
+
+// However many articles in a row arrived before the one that they answer, all
+// are found. If that takes too long, the answer says that there may be more.
+func TestLongThreadThatArrivedBackwards(t *testing.T) {
+	testSearch(t, func(t *testing.T, s *searcher) {
+		const last = 7
+		var want []string
+		for i := last; i >= 0; i-- {
+			above := ""
+			if i > 0 {
+				above = fmt.Sprintf("<%d@x>", i-1)
+			}
+			s.at(i, fmt.Sprintf("<%d@x>", i), "local.talk", above)
+			want = append([]string{strings.Repeat(".", i) + fmt.Sprint(i)}, want...)
+		}
+		s.settle()
+		s.withAndWithoutFile(func(name string) {
+			if got := s.thread(last + 1); got.outline() != strings.Join(want, " ") || got.More {
+				t.Errorf("%s: %s, more %v", name, got.outline(), got.More)
+			}
+		})
+		s.headers.slow = 4 * time.Second
+		if got := s.thread(last + 1); got.outline() != strings.Join(want[:4], " ") || !got.More {
+			t.Errorf("a slow file: %s, more %v", got.outline(), got.More)
+		}
 	})
 }
 
