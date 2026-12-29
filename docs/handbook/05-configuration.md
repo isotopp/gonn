@@ -10,6 +10,7 @@ This chapter explains where gonn keeps its configuration, how to change it on a 
 | `storage.yaml` | Buffers, metabufs, and storage rules | `gonn storage ...` (chapter 6) |
 | `storage-proposed.yaml` | Staged storage changes, waiting for `gonn storage sync` | `gonn storage ...` |
 | `groups.yaml` | Carried groups. Control messages waiting for review are in `metadata.sqlite`. | `gonn group ...` (chapter 7) |
+| `control-keys.yaml`, `control-keys.gpg` | The keys that sign control messages, and their groups | `gonn group control key ...` |
 | `nnrp/readers.yaml` | Reader accounts, their group patterns and limits, password verifiers | `gonn reader ...` (chapter 10) |
 | `nnrp/moderators` | The mail addresses for posts to moderated groups | `gonn moderators ...` (chapter 10) |
 | `nnrp/motd.txt` | The message of the day | `gonn motd ...` (chapter 10) |

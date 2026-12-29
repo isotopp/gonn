@@ -156,6 +156,10 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		return s.readers.List(), true, nil
+	case "controlkey.list":
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.controlKeys.List(), true, nil
 	case "group.list":
 		return s.admission.ListGroups(), true, nil
 	case "controlmsg.list":
@@ -307,6 +311,8 @@ func (s *daemon) handleLocked(req control.Request) (string, error) {
 		return s.setConfig(req.Args)
 	case "moderators.show", "moderators.address", "moderators.set", "moderators.clear":
 		return s.moderatorsAction(req.Action, req.Args)
+	case "controlkey.import", "controlkey.pattern", "controlkey.enable", "controlkey.disable", "controlkey.remove", "controlkey.defaults":
+		return s.controlKeyAction(req.Action, req.Args)
 	case "motd.show", "motd.set", "motd.clear":
 		return s.motdAction(req.Action, req.Args)
 	case "user.add", "user.rotate", "user.groups", "user.moderates", "user.limit", "user.enable", "user.disable", "user.remove":

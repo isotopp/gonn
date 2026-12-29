@@ -31,9 +31,12 @@ func controlCommands(site *string) []*cobra.Command {
 		},
 	}
 	// group control is added here rather than in groupCommand, so the old
-	// "operator group" alias does not grow a path that never existed.
+	// "operator group" alias does not grow a path that never existed. The same
+	// goes for the keys and "operator controlmsg".
 	group := groupCommand(site)
-	group.AddCommand(groupControlCommand(site))
+	groupControl := groupControlCommand(site)
+	groupControl.AddCommand(controlKeyCommand(site))
+	group.AddCommand(groupControl)
 	return []*cobra.Command{
 		stats, reload, configCommand(site), group, peerCommand(site), readerCommand(site), storageCommand(site),
 		moderatorsCommand(site), motdCommand(site), mailCommand(site),

@@ -329,7 +329,7 @@ func (s Set) List() List {
 // type, date and user IDs, separated by tabs.
 func (l List) Text() string {
 	if len(l.Keys) == 0 {
-		return "no keys\n"
+		return "no keys; gonn group control key defaults installs those of the Big 8 and of de.*\n"
 	}
 	var out strings.Builder
 	for _, key := range l.Keys {

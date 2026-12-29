@@ -12,6 +12,7 @@ The site directory has the settings, and the storage directory (`paths.storage`)
 |---|---|---|
 | `site.yaml` | Site settings | Yes |
 | `groups.yaml` | Carried-group catalogue | Yes |
+| `control-keys.yaml`, `control-keys.gpg` | Keys that sign control messages, and their groups | Yes |
 | `nnrp/readers.yaml` | Reader accounts and password verifiers | Yes; contains secrets |
 | `nnrp/moderators`, `nnrp/motd.txt` | Addresses for posts to moderated groups, message of the day, if set | Yes |
 | Your mail password file | Password for the mail server in plain text | Yes; a secret. While `mail.server` is set, gonn does not start without it |
@@ -74,6 +75,7 @@ cd /var/lib/gonn
 tar --create --gzip --file /backup/gonn-config-$(date +%F).tar.gz \
     site.yaml peers nnrp tls \
     $(ls groups.yaml storage.yaml storage-proposed.yaml \
+        control-keys.yaml control-keys.gpg \
         mail.password metrics.token 2>/dev/null)
 ```
 

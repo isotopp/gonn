@@ -177,7 +177,7 @@ func TestChanges(t *testing.T) {
 		t.Error("the keyring still has the removed key")
 	}
 	step("remove the last", de+"de.comp.*,!de.comp.lang.*, on")(set.Remove(site, deKey))
-	if got := set.List().Text(); got != "no keys\n" {
+	if got := set.List().Text(); !strings.HasPrefix(got, "no keys; ") {
 		t.Errorf("list without keys: %q", got)
 	}
 	step("import", big8Key+" (news.announce.newgroups) for news.*, on")(set.Import(site, publicKey(t, "keys/big8.asc"), "news.*"))
