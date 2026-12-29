@@ -45,6 +45,10 @@ import (
 //   - GONN_LOAD_PREFILL names a site made by tests/prefill, a copy of which
 //     is used. The original does not change.
 //
+// GONN_LOAD_UNKNOWN=1 names groups that the site does not carry, so that all
+// articles go to the group junk. GONN_LOAD_GROUPS is then the number of names.
+// Only TestTransitLoad has it, since nothing in junk is relayed.
+//
 // GONN_LOAD_SECONDS ends the feed after that time, also if not all articles
 // were sent.
 //
@@ -307,7 +311,7 @@ func initLoadSite(t *testing.T, binary, site, prefilled string) {
 func addLoadGroups(t *testing.T, binary, site string) {
 	t.Helper()
 	groups := loadSetting(t, "GONN_LOAD_GROUPS", 0)
-	if groups == 0 {
+	if groups == 0 || loadSetting(t, "GONN_LOAD_UNKNOWN", 0) != 0 {
 		controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
 		return
 	}
@@ -419,7 +423,14 @@ func prepareLoadStorage(t *testing.T, binary, site string) {
 	}
 	controlTestCommand(t, binary, site, true, "storage", "buffer", "add", "load", "--size", size)
 	controlTestCommand(t, binary, site, true, "storage", "rule", "set", "all", "--groups", "*", "--to", "load")
+	unknown := loadSetting(t, "GONN_LOAD_UNKNOWN", 0) != 0
+	if unknown {
+		controlTestCommand(t, binary, site, true, "storage", "buffer", "add", "junk", "--size", size)
+	}
 	controlTestCommand(t, binary, site, true, "storage", "sync")
+	if unknown {
+		controlTestCommand(t, binary, site, true, "config", "set", "articles.junk", "true")
+	}
 }
 
 // feedLoad streams the articles over GONN_LOAD_CONNS connections, calling
@@ -445,8 +456,12 @@ func feedLoad(t *testing.T, binary, site string, articles int, threads bool, beg
 		streams[i].wire.Grow((articles/conns + 1) * (len(body) + 500))
 	}
 	var thread loadThreads
+	unknown := loadSetting(t, "GONN_LOAD_UNKNOWN", 0) != 0
 	for i, a := range loadArticles(articles, loadSetting(t, "GONN_LOAD_GROUPS", 0), loadSetting(t, "GONN_LOAD_RANDOM_IDS", 0) != 0) {
 		ids[i] = a.id
+		if unknown {
+			a.group = "unknown." + a.group
+		}
 		s := &streams[i%conns]
 		s.starts = append(s.starts, s.wire.Len())
 		raw := ihaveArticle(a.id, a.group, now, "", body)
