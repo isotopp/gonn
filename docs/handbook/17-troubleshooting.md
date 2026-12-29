@@ -248,12 +248,13 @@ gonn search status --site /var/lib/gonn
 |---|---|
 | `403 Too many searches at once; try again later` in a newsreader, `503` `busy` for a search on the web | The search waited 10 seconds for others. An account has one at a time, and the site four. Try again. If it stays, a program may be sending `XPAT` all the time, or taking its results very slowly. |
 | The web newsreader says "The server can search only one group at a time now", or a program gets `409` `group_needed` | There is no complete header file: `complete: no`. Search is off, or gonn is making the file. The reader can name one group meanwhile. |
-| `state: rebuilding` | gonn is making the file, and there was none before. Wait; `behind articles` goes down. |
+| `state: rebuilding` | gonn is making the file, and there is no other. A reason says why the last one was deleted, for instance that it was from another version of gonn, which is no damage. Wait; `behind articles` goes down. |
 | `state: paused; reason: low free space: ...` | The disk is too full. With `complete: yes`, searches still work, but miss the newest articles. [Free space](#admission-paused-or-stopped); gonn goes on by itself. |
 | `state: paused; reason: there is no room for the header file: ...` | gonn has no complete file, and what is missing would take space that it needs for articles. It goes on taking them. Free as much as the reason says, and gonn begins by itself. |
 | `state: paused; reason: there was no room for the header file, and gonn tries again at ...` | The disk filled up while gonn made the file, so gonn deleted what there was of it. When you have freed space, wait, or run `gonn search rebuild` to begin at once. |
-| `state: failed; reason: ...` | The file could not be read or written. gonn tries again every minute. Correct what the reason names, often an owner, a mode or a failing disk. If the reason is `unknown format of the header file`, or the file is damaged, run `gonn search rebuild`. |
+| `state: failed; reason: ...` | The file could not be read or written. gonn tries again every minute. Correct what the reason names, often an owner, a mode or a failing disk. If that does not help, run `gonn search rebuild`: it makes a new file, whatever is wrong with the old one. |
 | `damaged blocks` or `missing segments` above 0 | Searches skip these parts and find the rest. gonn makes the file again by itself, at most once in 24 hours, and tries again after an hour if there was no room. If it happens twice, check the disk. To repair it at once, run `gonn search rebuild`. |
+| `unreadable articles` above 0 | The disk failed to read these articles from the buffers for a minute, so searches do not find them. Check the disk. When it works again, run `gonn search rebuild`. |
 | `lag` of minutes in the state `following` | Peers send faster than gonn follows. It catches up by itself. |
 | An old article is missing, although the file is complete | Its body has been overwritten, or it was cancelled. |
 
@@ -265,7 +266,7 @@ gonn: there is no room for a second header file: it needs 173 MiB, and gonn can 
 
 The old file stays in use while the new one is made, so there must be room for both. Free some space, or do what the message says. Then searches on the web cover one group at a time until the new file is complete.
 
-**The log says `the new header file is given up, the old one stays in use`.** The space ran short during a rebuild, or the new file could not be written; the line has the reason. A rebuild that you asked for is not tried again. Free space and run the command once more.
+**The log says `the new header file is given up, the old one stays in use`.** The space ran short during a rebuild, the new file could not be written, or it lacks more articles that cannot be read than the old one; the line has the reason. A rebuild that you asked for is not tried again. Free space and run the command once more.
 
 ## Logins are refused or slow
 

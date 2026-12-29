@@ -10,6 +10,7 @@ behind articles: 12
 lag: 1m30s
 damaged blocks: 3
 missing segments: 1
+unreadable articles: 7
 rebuild: none
 searches ok: 2
 searches failed: 1

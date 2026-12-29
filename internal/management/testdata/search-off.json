@@ -12,6 +12,7 @@
   "lag_seconds": null,
   "damaged_blocks": 0,
   "missing_segments": 0,
+  "unreadable_articles": 0,
   "rebuild": null,
   "searches": {
     "ok": 0,

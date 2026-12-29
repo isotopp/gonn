@@ -18,7 +18,7 @@ func searchFixture() headerfollow.Stats {
 			Rows: 5000, Bytes: 524288, Segments: 2, DamagedBlocks: 3, MissingSegments: 1,
 			Oldest: time.Date(2026, 12, 1, 6, 0, 0, 0, time.UTC), Newest: time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC),
 		},
-		Behind: 12, Lag: 90*time.Second + 400*time.Millisecond,
+		Unreadable: 7, Behind: 12, Lag: 90*time.Second + 400*time.Millisecond,
 		Searches: headerfollow.Questions{Answered: observed(30*time.Millisecond, 30*time.Millisecond), Failed: 1, Aborted: 4},
 	}
 }
@@ -97,6 +97,7 @@ func TestSearchSeries(t *testing.T) {
 			"gonn_search_lag_seconds 90.4",
 			"gonn_search_damaged_blocks 3",
 			"gonn_search_missing_segments 1",
+			"gonn_search_unreadable_articles 7",
 			"gonn_search_rebuild_running 0",
 			"# TYPE gonn_searches_total counter",
 			`gonn_searches_total{kind="search",result="ok"} 2`,
