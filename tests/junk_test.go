@@ -331,3 +331,102 @@ func TestGroupUnknownList(t *testing.T) {
 	}
 	wantCount(0)
 }
+
+// From the first article of strangers to each decision, with a reader who is
+// connected all the time.
+func TestGroupUnknownDecisions(t *testing.T) {
+	t.Parallel()
+	binary := buildControlTestBinary(t)
+	site := shortControlTestDir(t)
+	initControlTestSite(t, binary, site)
+	t.Cleanup(sync.OnceFunc(startControlTestDaemon(t, binary, site)))
+	configureIHAVEPeer(t, binary, site)
+	gonn := func(args ...string) string {
+		t.Helper()
+		return controlTestCommand(t, binary, site, true, args...)
+	}
+	prints := func(want string, args ...string) {
+		t.Helper()
+		if got := gonn(args...); got != want {
+			t.Errorf("gonn %q printed\n%swant\n%s", args, got, want)
+		}
+	}
+	refused := func(want string, args ...string) {
+		t.Helper()
+		if got := controlTestCommand(t, binary, site, false, args...); !strings.Contains(got, want) {
+			t.Errorf("gonn %q printed %q; want %q", args, got, want)
+		}
+	}
+	proposed := func(want string) {
+		t.Helper()
+		var names []string
+		for line := range strings.Lines(gonn("group", "unknown", "list")) {
+			if !strings.HasPrefix(line, " ") && !strings.HasPrefix(line, "proposals: ") {
+				names = append(names, strings.TrimSpace(line))
+			}
+		}
+		if got := strings.Join(names, " "); got != want {
+			t.Errorf("proposed are %q; want %q", got, want)
+		}
+	}
+	secret := filepath.Join(t.TempDir(), "password")
+	writeFile(t, secret, "fixture-reader\n")
+	gonn("reader", "add", "reader-fixture", "--groups", "*", "--password-file", secret)
+	gonn("config", "set", "reader.enabled", "true")
+	gonn("group", "junk", "enable", "--size", "1MiB")
+	conn, read := connectReaderFixture(t, site, transitTestAddress(t, gonn("stats"), "NNTP implicit TLS"), false)
+	defer conn.Close()
+	readerFixtureAuth(t, conn, read, "reader-fixture", "fixture-reader", 281)
+
+	in, reader := dialIHAVEPeer(t, binary, site)
+	defer in.Close()
+	number := 0
+	offer := func(group, headers string, code int) {
+		t.Helper()
+		number++
+		id := fmt.Sprintf("<%d@example.net>", number)
+		raw := strings.Replace(ihaveArticle(id, group, time.Now(), headers, "fixture\r\n"), "poster@", fmt.Sprintf("poster%d@", number%2), 1)
+		offerArticle(t, in, reader, id, raw, code)
+	}
+	newgroup := func(group, state string) {
+		t.Helper()
+		offer(group, "Control: newgroup "+group+state+"\r\n", 235)
+	}
+	for _, group := range []string{"alt.new", "uk.a", "odd.a", "sci.once"} {
+		for range 3 {
+			offer(group, "", 235)
+		}
+	}
+	newgroup("alt.told", " moderated")
+	newgroup("uk.b", "")
+	newgroup("odd", "")
+	newgroup("odd.b", "")
+	newgroup("sci.junked", "")
+	proposed("alt.new alt.told odd odd.a odd.b sci.junked sci.once uk.a uk.b")
+
+	refused("the review needs a terminal", "group", "unknown", "review")
+	refused("gonn group add", "group", "unknown", "create", "alt.new", "alt.never")
+	browseResponse(t, conn, read, "GROUP alt.new", "411")
+	prints("created alt.new\ncreated alt.told, moderated\n", "group", "unknown", "create", "alt.new", "alt.told")
+	// Without an address for submissions, nobody can post in a moderated group.
+	gonn("group", "add", "alt.zadded", "--moderated")
+	checkBrowseLines(t, conn, read, "LIST ACTIVE alt.*", "215", "alt.new 0 1 y", "alt.told 0 1 n", "alt.zadded 0 1 n")
+	offer("alt.new", "", 235)
+	// The articles from before stay in junk.
+	browseResponse(t, conn, read, "GROUP alt.new", "211 1 1 1")
+
+	prints("created uk.a\ncreated uk.b\n", "group", "unknown", "create", "--like", "uk.a")
+	checkBrowseLines(t, conn, read, "LIST ACTIVE uk.*", "215", "uk.a 0 1 y", "uk.b 0 1 y")
+
+	refused("the key for ", "group", "unknown", "create", "--like", "sci.once")
+	prints("added sci.junked\nadded sci.once\nunknown groups no longer counted: 1\nnewgroups dismissed: 1\n", "group", "unknown", "junk", "sci.junked", "sci.once")
+	offer("sci.once", "", 437)
+	proposed("odd odd.a odd.b")
+	prints("added odd.*\nadded odd\nunknown groups no longer counted: 1\nnewgroups dismissed: 2\n", "group", "unknown", "junk", "--hierarchy", "odd.a")
+	offer("odd.other", "", 437)
+	proposed("")
+	if got := gonn("group", "control", "list"); strings.Contains(got, "newgroup") {
+		t.Errorf("newgroups still wait:\n%s", got)
+	}
+	prints("alt.new: the site carries the group already\n", "group", "unknown", "create", "alt.new")
+}
