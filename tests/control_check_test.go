@@ -323,3 +323,36 @@ func TestRealNewgroupForAGroupNobodyCarries(t *testing.T) {
 		t.Fatalf("filed as %+v", stored)
 	}
 }
+
+// A key past its date counts, with a warning, and a revoked one does not,
+// although it is past its date too. The list of keys says which is which.
+func TestRevokedAndExpiredKeys(t *testing.T) {
+	t.Parallel()
+	s, send := startSignedSite(t, realGnuPG(t), "local.talk")
+	const expired, revoked = "subkey-expired.gpg", "expired-revoked.gpg"
+	for _, file := range []string{expired, revoked} {
+		path := filepath.Join("..", "internal", "pgpcontrol", "testdata", "made", file)
+		s.command("group", "control", "key", "import", path, "--pattern", "example.*", "--yes")
+	}
+	ends := map[string]int{}
+	for line := range strings.Lines(s.command("group", "control", "key", "list")) {
+		fields := strings.Split(strings.TrimSpace(line), "\t")
+		ends[strings.Join(fields[5:], ", ")]++
+	}
+	if ends["Subkey expires, expired"] != 1 || ends["Expires, revoked"] != 1 || len(ends) != 4 {
+		t.Fatalf("keys %v", ends)
+	}
+	headers := []string{"From: ", "Path: a.example!b\r\nNewsgroups: local.talk\r\nFrom: "}
+	send("made/primary", headers...)
+	if lines := waitLogLines(t, s.log, "with a bad signature, not listed"); len(lines) != 1 || !strings.Contains(lines[0], `reason="the key is revoked"`) {
+		t.Fatalf("logged %q", lines)
+	}
+	if got := s.command("group", "list"); strings.Contains(got, "example.test") {
+		t.Fatalf("a revoked key took effect:\n%s", got)
+	}
+	send("made/subkey", headers...)
+	waitLogLines(t, s.log, "signed with a key past its expiry date, which is used all the same")
+	if got := s.command("group", "list"); !strings.Contains(got, "example.test\t") {
+		t.Fatalf("an expired key took no effect:\n%s", got)
+	}
+}

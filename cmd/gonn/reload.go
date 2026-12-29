@@ -213,8 +213,11 @@ func (s *daemon) setConfig(args []string) (string, error) {
 	if err := sitefile.UpdateYAML(sitefile.Path(s.site, site.File), file); err != nil {
 		return "", err
 	}
+	before := s.cfg.Controls
 	s.activate(change)
-	s.renewControlChecks()
+	if s.cfg.Controls != before {
+		s.renewControlChecks()
+	}
 	s.publishSettings()
 	if override := site.Override(args[0], s.flags, s.env); override != "" {
 		return "updated " + args[0] + " in site.yaml; " + override + " still sets the value in use\n", nil
@@ -288,7 +291,7 @@ func (s *daemon) reload() (string, error) {
 	// (admission.State), so with the new groups it also gets the new rules.
 	storageReload.Commit()
 	groupsReload.Commit()
-	s.renewControlChecks() // After the groups lock is free, as it runs a program.
+	s.renewControlChecks() // After the groups lock is free, which it takes.
 	s.publishPeerRegistry(registry)
 	s.removeDroppedUserDatabases(before)
 	logSources(site.SiteSources(s.cfg, s.keys, s.flags, s.env), s.runtimeSources)

@@ -159,7 +159,7 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 	case "controlkey.list":
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		return s.controlKeys.List(), true, nil
+		return s.controlKeys.List().At(time.Now(), s.checks.keys), true, nil
 	case "group.list":
 		return s.admission.ListGroups(), true, nil
 	case "controlmsg.list":
@@ -205,6 +205,9 @@ func changesReaderPostPolicy(action string) bool {
 // handle runs a control action. Actions on state a subsystem owns run
 // without the daemon's mutex; handleLocked runs the rest under it.
 func (s *daemon) handle(ctx context.Context, req control.Request) (string, error) {
+	// Runs last, without the mutex and the post lock, but before the reply: what
+	// the operator asks next has the answer.
+	defer s.askGnuPG(ctx)
 	if changesReaderPostPolicy(req.Action) {
 		release, err := s.readerCore.HoldPosts(ctx, func() error {
 			_, err := s.articles.State()
