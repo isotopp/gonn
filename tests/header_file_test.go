@@ -167,9 +167,10 @@ func TestTheHeaderFileFollowsTheArticleStore(t *testing.T) {
 	if line := waitLogLines(t, s.log, "the new header file is complete")[0]; !strings.Contains(line, fmt.Sprintf(" rows=%d ", headerFileArticles)) {
 		t.Fatalf("the new file lacks articles: %s", line)
 	}
-	if files, err := filepath.Glob(s.headerDir() + "*"); err != nil || len(files) != 1 {
-		t.Fatalf("after the rebuild there are %v, %v", files, err)
-	}
+	waitUntil(t, "the old file to be deleted", func() (bool, any) {
+		files, err := filepath.Glob(s.headerDir() + "*")
+		return err == nil && len(files) == 1, files
+	})
 	if status := s.waitSearch("following"); !status.Enabled || !status.Complete || status.Rows != headerFileArticles ||
 		status.SizeBytes == 0 || status.LagSeconds == nil || *status.LagSeconds != 0 || status.Rebuild != nil {
 		t.Fatalf("after the rebuild the status is %+v", status)
