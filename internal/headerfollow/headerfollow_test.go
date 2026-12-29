@@ -511,10 +511,11 @@ func TestItRestsWhileArticlesAreFiled(t *testing.T) {
 		want  time.Duration
 	}{
 		{took, 0, took, 0},
-		{took, 0, 0, 0},
-		{took, 50, time.Second, 0},
-		{took, 100, took, took},
-		{took, 5000, time.Second, took},
+		{took, 5, 0, 0}, // Only a test has two pages at the same moment.
+		{took, 100, time.Second, took / 10},
+		{took, 1000, time.Second, took},
+		{took, 5000, time.Second, 5 * took},
+		{took, 70000, time.Second, mostRest * took},
 		{time.Minute, 5000, time.Second, longestRest},
 	} {
 		if got := rest(test.took, test.filed, test.since); got != test.want {

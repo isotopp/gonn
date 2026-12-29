@@ -39,9 +39,13 @@ const (
 	// pageSize is how many articles are read at a time. It takes some
 	// milliseconds, so the Follower can give way in between.
 	pageSize = 500
-	// busyRate is how many articles a second are filed on a busy site. The
-	// Follower then rests as long as it works. On a quiet one it goes on.
-	busyRate = 100
+	// While restRate articles a second are filed, the Follower rests as long as it
+	// works. With more it rests longer in proportion, up to mostRest times as long.
+	// So it keeps up with thousands of articles a second, more than any feed has
+	// for long. When peers send as fast as gonn can take it, filing comes first,
+	// and the file catches up afterwards.
+	restRate = 1000
+	mostRest = 10
 	// longestRest is for a page that took long because of the disk.
 	longestRest = time.Second
 
@@ -478,10 +482,11 @@ func (f *Follower) follow(ctx context.Context) (time.Duration, error) {
 // rest returns how long to do nothing after a page that took this long, if
 // filed articles were filed since the page before.
 func rest(took time.Duration, filed int64, since time.Duration) time.Duration {
-	if float64(filed) <= busyRate*since.Seconds() {
+	if filed <= 0 || since <= 0 {
 		return 0
 	}
-	return min(took, longestRest)
+	times := min(float64(filed)/since.Seconds()/restRate, mostRest)
+	return min(time.Duration(times*float64(took)), longestRest)
 }
 
 // tend syncs the file and deletes the segments whose articles are all gone.
