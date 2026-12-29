@@ -44,6 +44,7 @@ As an operator, I want a genuine message carried out at once, so that my catalog
 - A good `newgroup` creates or changes the group, a good `rmgroup` removes it, and a good `checkgroups` brings its scope in line, removals included, with the same result as an approval by hand.
 - The journal has one line for each change, with the command, the groups, the Message-ID and the key.
 - A replay changes nothing: an older message than the last one applied for the same group or scope is not applied.
+- A genuine message signed longer ago than `articles.history-window` waits for review: the Big 8 do not sign the date by which gonn judges an article's age, so anyone could send an old one again (the operator, 2026-12-29).
 - Unsigned messages wait for review, as today.
 
 Evidence: tests that compare the catalogue with the one after an approval by hand; a test for the replay.
