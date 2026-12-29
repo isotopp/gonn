@@ -25,6 +25,22 @@ const (
 // time; the code spans of Level and Fields are all levels and fields that some
 // call gives the message.
 
+// listed has the calls that cannot keep the rule of Source.Messages. Nothing checks
+// what it says of them, so it has to change with them.
+var listed = map[string]Message{
+	"runtime settings": {Fields: []string{Unknown}}, // One for each setting.
+	"settings sources": {Fields: []string{Unknown}},
+	`"article store: " + fmt.Sprintf(format, args...)`: {Text: "article store: " + Unknown},
+	"admission state changed": {
+		Levels: []string{"INFO", "WARN", "ERROR"},
+		Fields: []string{"state", "reason", "from", "store", "error"},
+	},
+	"genuine group control message applied":                         {Fields: appliedFields},
+	"genuine group control message applied, it removed many groups": {Fields: appliedFields},
+}
+
+var appliedFields = []string{"command", "group", "scope", "changes", "added", "changed", "removed", "no-longer-pending", "message-id", "key"}
+
 // source is the source of the gonn command, which takes a second to read.
 var source = sync.OnceValues(func() ([]Message, error) {
 	s, leftOut, err := Load(true, "gonn/cmd/gonn")
@@ -32,7 +48,7 @@ var source = sync.OnceValues(func() ([]Message, error) {
 		return nil, err
 	}
 	omitted = leftOut
-	return s.Messages()
+	return s.Messages(listed)
 })
 
 // omitted has the files that source has not read.

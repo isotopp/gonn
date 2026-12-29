@@ -28,7 +28,9 @@ const responsesDoc = "../../docs/reference/nntp-responses.md"
 //   - the tables with the columns "Code", "Text" and "When". The code spans of
 //     Code are the codes, those of Text the texts, with <placeholders>. With
 //     several codes, each has the text at its place; with one, it has them all.
-//     Which mode sends a reply is not checked.
+//     Which mode sends a reply is not checked. The source has "501 … takes no
+//     arguments" and "503 … not permitted on …" with the command as it comes, so
+//     these match the name of any command.
 
 // docStates are the session states that a cell of the mode columns stands
 // for.
@@ -132,7 +134,13 @@ func TestTheReferenceDocHasEveryReply(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	replies, err := source.Replies()
+	replies, err := source.Replies(
+		// These read or write out the fields of a reply.
+		"newReply", "(nntpReply).write", "(*refusalLog).refused",
+		// These write to a connection.
+		"(*nntpSession).send", "(*nntpSession).block", "(*nntpSession).pipeline", "(*Service).refuse",
+		// These only hand it on.
+		"(*Service).accept", "(*Service).admit", "(*Service).serveSession", "(*nntpSession).secure")
 	if err != nil {
 		t.Fatal(err)
 	}

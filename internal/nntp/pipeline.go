@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"strings"
 	"sync"
@@ -31,6 +32,18 @@ type nntpReply struct {
 	close   bool
 	command counters.Command
 	since   time.Time
+}
+
+func newReply(code int, text string) nntpReply { return nntpReply{code: code, text: text} }
+
+func (r nntpReply) closing() nntpReply {
+	r.close = true
+	return r
+}
+
+func (r nntpReply) write(to io.Writer) error {
+	_, err := fmt.Fprintf(to, "%03d %s\r\n", r.code, r.text)
+	return err
 }
 
 // replyPipeline lets a streaming session read and file further articles while
@@ -96,7 +109,7 @@ func (s *nntpSession) pipeline() *replyPipeline {
 			if failed {
 				continue // Keep draining so every transfer can finish.
 			}
-			if _, err := fmt.Fprintf(out, "%03d %s\r\n", reply.code, reply.text); err != nil {
+			if err := reply.write(out); err != nil {
 				fail()
 				continue
 			}
@@ -143,21 +156,22 @@ func (s *nntpSession) pipelineCheck(args string) (bool, error) {
 	start := time.Now()
 	id := strings.Trim(args, " \t")
 	if !nntpwire.ValidMessageID(id) {
-		s.queueReply(nntpReply{code: 501, text: "Expected a Message-ID"})
+		s.queueReply(newReply(501, "Expected a Message-ID"))
 		return false, nil
 	}
 	if !s.service.flow.BeginInbound(s.inbound, false) {
-		s.queueReply(nntpReply{code: 400, text: feedUnavailable, close: true})
+		s.queueReply(newReply(400, feedUnavailable).closing())
 		return true, nil
 	}
 	disposition, _ := s.service.admission.Offer(s.service.ctx, id, false)
-	reply := nntpReply{code: 238, text: id, command: counters.CommandCHECK, since: start}
+	reply := newReply(238, id)
 	switch disposition {
 	case counters.TransferRefused:
-		reply.code = 438
+		reply = newReply(438, id)
 	case counters.TransferDeferred:
-		reply.code = 431
+		reply = newReply(431, id)
 	}
+	reply.command, reply.since = counters.CommandCHECK, start
 	s.queueReply(reply)
 	return false, nil
 }
@@ -170,12 +184,12 @@ func (s *nntpSession) pipelineTake(args string) (bool, error) {
 		if err := s.discardArticle(); err != nil {
 			return true, err
 		}
-		s.queueReply(nntpReply{code: 501, text: "Expected a Message-ID"})
+		s.queueReply(newReply(501, "Expected a Message-ID"))
 		return false, nil
 	}
 	flow := s.service.flow
 	if !flow.BeginInbound(s.inbound, true) {
-		s.queueReply(nntpReply{code: 400, text: feedUnavailable, close: true})
+		s.queueReply(newReply(400, feedUnavailable).closing())
 		return true, nil
 	}
 	admission := s.service.admission
@@ -237,20 +251,20 @@ func takeReply(id string, transfer func() (counters.TransferDisposition, bool, e
 	disposition, pending, err := transfer()
 	switch disposition {
 	case counters.TransferAccepted, counters.TransferJunked:
-		return nntpReply{code: 239, text: id}
+		return newReply(239, id)
 	case counters.TransferRefused, counters.TransferRejected:
-		return nntpReply{code: 439, text: id}
+		return newReply(439, id)
 	case counters.TransferDeferred:
 		if pending {
 			// Another feed is transferring this article now. Refusing this
 			// copy keeps the session open. If that transfer fails, its
 			// sender retries it.
-			return nntpReply{code: 439, text: id}
+			return newReply(439, id)
 		}
 		slog.Log(context.Background(), deferredLevel(err), "streaming article transfer deferred", "message-id", id, "error", err)
-		return nntpReply{code: 400, text: "Article transfer temporarily unavailable", close: true}
+		return newReply(400, "Article transfer temporarily unavailable").closing()
 	default:
 		slog.Warn("streaming article transfer failed", "message-id", id, "error", err)
-		return nntpReply{code: 400, text: "Article transfer temporarily unavailable", close: true}
+		return newReply(400, "Article transfer temporarily unavailable").closing()
 	}
 }

@@ -3,7 +3,6 @@ package nntp
 import (
 	"context"
 	"crypto/tls"
-	"fmt"
 	"log/slog"
 	"net"
 	"net/netip"
@@ -31,12 +30,12 @@ const (
 	maxRefusalLogAddresses = 1024
 )
 
-// The reasons in the 400 greeting of a refused connection.
-const (
-	refusedSessions        = "Too many connections"
-	refusedWaiting         = "Too many sessions waiting for login"
-	refusedWaitingFromAddr = "Too many sessions waiting for login from your address"
-	refusedLegacy          = "Too many connections of this peer"
+// The greetings of a refused connection.
+var (
+	refusedSessions        = newReply(400, "Too many connections")
+	refusedWaiting         = newReply(400, "Too many sessions waiting for login")
+	refusedWaitingFromAddr = newReply(400, "Too many sessions waiting for login from your address")
+	refusedLegacy          = newReply(400, "Too many connections of this peer")
 )
 
 // remoteAddr is the IP address of a connection's remote end, or the zero
@@ -71,15 +70,15 @@ func newWaitingLogins(sessionLimit, perAddress int) *waitingLogins {
 // admit counts a new session from remote. It returns the function that stops
 // counting it, which may be called more than once, or the reason the session
 // is refused.
-func (w *waitingLogins) admit(remote net.Addr) (loggedIn func(), refusal string) {
+func (w *waitingLogins) admit(remote net.Addr) (loggedIn func(), refusal *nntpReply) {
 	group := loginguard.AddressKey(remoteAddr(remote))
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.total >= w.limit {
-		return nil, refusedWaiting
+		return nil, &refusedWaiting
 	}
 	if w.byAddress[group] >= w.perAddress {
-		return nil, refusedWaitingFromAddr
+		return nil, &refusedWaitingFromAddr
 	}
 	w.total++
 	w.byAddress[group]++
@@ -90,7 +89,7 @@ func (w *waitingLogins) admit(remote net.Addr) (loggedIn func(), refusal string)
 		if w.byAddress[group]--; w.byAddress[group] == 0 {
 			delete(w.byAddress, group)
 		}
-	}), ""
+	}), nil
 }
 
 // legacySessions counts the open sessions of each legacy peer, which its
@@ -109,11 +108,11 @@ func newLegacySessions(sessionLimit int) *legacySessions {
 // admit counts a new session of the peer. It returns the function that stops
 // counting it, which may be called more than once, or the reason the session
 // is refused.
-func (l *legacySessions) admit(peer string) (leave func(), refusal string) {
+func (l *legacySessions) admit(peer string) (leave func(), refusal *nntpReply) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.byPeer[peer] >= l.limit {
-		return nil, refusedLegacy
+		return nil, &refusedLegacy
 	}
 	l.byPeer[peer]++
 	return sync.OnceFunc(func() {
@@ -122,7 +121,7 @@ func (l *legacySessions) admit(peer string) (leave func(), refusal string) {
 		if l.byPeer[peer]--; l.byPeer[peer] == 0 {
 			delete(l.byPeer, peer)
 		}
-	}), ""
+	}), nil
 }
 
 // refusalLog logs the service's refused connections at INFO, at most once
@@ -142,7 +141,7 @@ func newRefusalLog(now func() time.Time) *refusalLog {
 
 // refused logs the refusal of a connection from remote, unless one from
 // its address was logged within refusalLogInterval.
-func (l *refusalLog) refused(remote net.Addr, reason string) {
+func (l *refusalLog) refused(remote net.Addr, refusal *nntpReply) {
 	addr := remoteAddr(remote).Unmap()
 	now := l.now()
 	l.mu.Lock()
@@ -163,7 +162,7 @@ func (l *refusalLog) refused(remote net.Addr, reason string) {
 	}
 	l.last[addr] = now
 	l.mu.Unlock()
-	slog.Info("connection refused", "service", serviceName, "addr", addr.String(), "reason", reason)
+	slog.Info("connection refused", "service", serviceName, "addr", addr.String(), "reason", refusal.text)
 }
 
 // admit starts a session for conn, accepted by the listener whose context
@@ -176,20 +175,20 @@ func (s *Service) admit(listener context.Context, conn net.Conn, implicit bool) 
 	select {
 	case s.sessions <- struct{}{}:
 	default:
-		s.refuse(conn, implicit, refusedSessions)
+		s.refuse(conn, implicit, &refusedSessions)
 		return
 	}
 	legacy := s.attachLegacy(conn, implicit)
-	loggedIn, leavePeer, refusal := func() {}, func() {}, ""
+	loggedIn, leavePeer, refusal := func() {}, func() {}, (*nntpReply)(nil)
 	if legacy.link == nil {
 		loggedIn, refusal = s.logins.admit(conn.RemoteAddr())
 	}
-	if refusal == "" && legacy.peer != "" {
-		if leavePeer, refusal = s.legacySessions.admit(legacy.peer); refusal != "" {
+	if refusal == nil && legacy.peer != "" {
+		if leavePeer, refusal = s.legacySessions.admit(legacy.peer); refusal != nil {
 			loggedIn()
 		}
 	}
-	if refusal != "" {
+	if refusal != nil {
 		if legacy.link != nil {
 			s.flow.DetachInbound(legacy.link)
 		}
@@ -204,11 +203,11 @@ func (s *Service) admit(listener context.Context, conn net.Conn, implicit bool) 
 	})
 }
 
-// refuse greets conn with 400 and the reason, after the TLS handshake on an
+// refuse greets conn with the refusal, after the TLS handshake on an
 // implicit TLS listener, and closes it. The connection holds no session
 // slot meanwhile, only one of the maxRefusals greeting slots.
-func (s *Service) refuse(conn net.Conn, implicit bool, reason string) {
-	s.refusalLog.refused(conn.RemoteAddr(), reason)
+func (s *Service) refuse(conn net.Conn, implicit bool, refusal *nntpReply) {
+	s.refusalLog.refused(conn.RemoteAddr(), refusal)
 	select {
 	case s.refusals <- struct{}{}:
 	default:
@@ -234,7 +233,7 @@ func (s *Service) refuse(conn net.Conn, implicit bool, reason string) {
 		if err := conn.SetDeadline(time.Now().Add(nntpRefusalWriteTime)); err != nil {
 			return
 		}
-		if _, err := fmt.Fprintf(greeted, "400 %s\r\n", reason); err != nil {
+		if err := refusal.write(greeted); err != nil {
 			return
 		}
 		_ = greeted.Close()

@@ -93,11 +93,11 @@ func (r *siteRound) start(interval time.Duration, buffers *storage.Manager, hist
 				waited[name] = true
 				if !waiting[name] {
 					waiting[name] = true
-					waitsFor := "sync waits for space"
 					if admissionstate.LacksFiles(err) {
-						waitsFor = "sync waits, too many files are open"
+						slog.Warn("sync waits, too many files are open", "store", name, "error", err)
+					} else {
+						slog.Warn("sync waits for space", "store", name, "error", err)
 					}
-					slog.Warn(waitsFor, "store", name, "error", err)
 				}
 				return
 			}

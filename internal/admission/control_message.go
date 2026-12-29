@@ -621,11 +621,19 @@ func (a *Service) matters(ctx context.Context, control metadata.PendingControl) 
 // describeControl is the command of a control and what it applies to, for the
 // log: a group without a name is written as its two attributes.
 func describeControl(control metadata.PendingControl) slog.Attr {
-	key := "group"
 	if control.Checkgroups != nil {
-		key = "scope"
+		return slog.Group("", "command", control.Kind, "scope", control.Scope)
 	}
-	return slog.Group("", "command", control.Kind, key, control.Scope)
+	return slog.Group("", "command", control.Kind, "group", control.Scope)
+}
+
+// outrankedLevel is the level of a message that is not listed because a better one
+// waits. Anybody can send any number of uncarried ones.
+func outrankedLevel(uncarried bool) slog.Level {
+	if uncarried {
+		return slog.LevelDebug
+	}
+	return slog.LevelInfo
 }
 
 // putPendingControl stores a pending control, received now, and logs a
@@ -648,18 +656,16 @@ func (a *Service) putPendingControl(ctx context.Context, control metadata.Pendin
 	}
 	switch {
 	case result == metadata.PendingOutranked:
-		level := slog.LevelInfo
-		if uncarried {
-			level = slog.LevelDebug // Anybody can send any number of these.
-		}
-		slog.Log(ctx, level, "group control message not listed, one with a better signature waits", "message-id", control.MessageID,
+		slog.Log(ctx, outrankedLevel(uncarried), "group control message not listed, one with a better signature waits", "message-id", control.MessageID,
 			describeControl(control), "signature", controlkeys.State(control.Signature.State))
 	case (result == metadata.PendingFull || result == metadata.PendingMadeRoom) && a.fullWarned.due(now):
-		text := "pending control list full, control messages are not listed"
 		if result == metadata.PendingMadeRoom {
-			text = "pending control list full, a newgroup for a group that is not carried went for a control message"
+			slog.Warn("pending control list full, a newgroup for a group that is not carried went for a control message",
+				"limit", a.maxPending, "message-id", control.MessageID, describeControl(control))
+		} else {
+			slog.Warn("pending control list full, control messages are not listed",
+				"limit", a.maxPending, "message-id", control.MessageID, describeControl(control))
 		}
-		slog.Warn(text, "limit", a.maxPending, "message-id", control.MessageID, describeControl(control))
 	case result == metadata.PendingSizeFull && a.sizeWarned.due(now):
 		slog.Warn("pending checkgroups exceed their size cap, checkgroups are not listed",
 			"cap-bytes", a.maxCheckgroupsBytes, "message-id", control.MessageID, "scope", control.Scope)

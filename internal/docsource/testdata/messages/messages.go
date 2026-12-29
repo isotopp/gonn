@@ -1,4 +1,4 @@
-// Package messages logs in the ways that docsource has to follow.
+// Package messages keeps the rule for log calls.
 package messages
 
 import (
@@ -6,27 +6,28 @@ import (
 	"log/slog"
 )
 
-func Log(ctx context.Context, name string, many bool, err error) {
-	slog.Info("plain", "name", name)
-	slog.ErrorContext(ctx, "made of "+name, slog.Int("count", 1), slog.Group("of", "error", err))
+const setting = "a.setting"
 
-	level, text := slog.LevelInfo, "few"
-	if many {
-		level, text = slog.LevelWarn, "many"
-	}
-	slog.Log(ctx, level, text)
+func Log(ctx context.Context, name string, bad bool, err error, more []any) {
+	slog.Info("set "+setting, "name", name)
+	slog.ErrorContext(ctx, "in a group", "error", err, describe(bad))
+	slog.Log(ctx, level(bad), "at a level")
+	slog.Default().Warn("listed", more...)
 
-	warn("through a helper", "error", err)
-	warn("through a helper again")
-
-	logger := slog.With("peer", name)
-	fields := []any{"first", 1}
-	if many {
-		fields = append(fields, "second", 2)
-	}
-	logger.Warn("with a logger", fields...)
+	log := slog.With("peer", name)
+	log.Warn("with a logger", "first", 1)
 }
 
-func warn(text string, fields ...any) {
-	slog.Warn(text, append(fields, "helper", true)...)
+func level(bad bool) slog.Level {
+	if bad {
+		return slog.LevelWarn
+	}
+	return slog.LevelDebug
+}
+
+func describe(bad bool) slog.Attr {
+	if bad {
+		return slog.Group("", "scope", 1)
+	}
+	return slog.Group("", "group", 2)
 }

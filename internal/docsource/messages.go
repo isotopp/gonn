@@ -4,332 +4,245 @@ import (
 	"errors"
 	"fmt"
 	"go/ast"
+	"go/token"
 	"go/types"
+	"maps"
 	"slices"
 	"strings"
 )
 
 // Message is a log message, with every level and field that some call gives it.
-// A field in a group is written group.field, as in the log.
 type Message struct {
-	Text           string
-	Levels, Fields []string
-	Places         []string
+	Text                   string
+	Levels, Fields, Places []string
 }
 
-// logCalls has the functions of log/slog that log, which its Logger has as
-// methods too, and the place of the message among their arguments. The level is
-// the name of the function, or the argument before the message.
-var logCalls = map[string]int{
+// logs has the functions of log/slog that log, which its Logger has as methods
+// too, and the place of the message among their arguments.
+var logs = map[string]int{
 	"Debug": 0, "Info": 0, "Warn": 0, "Error": 0,
 	"DebugContext": 1, "InfoContext": 1, "WarnContext": 1, "ErrorContext": 1,
 	"Log": 2, "LogAttrs": 2,
 }
 
-// silent has the other functions of log/slog that the code may use: they log
-// nothing and add no field. Anything else is an error, so that no message is
-// overlooked.
-var silent = []string{"New", "Default", "With", "Group", "String", "Int", "Int64", "Uint64", "Bool", "Any", "Duration", "Time", "Float64"}
+const (
+	howToLog  = `write it where it logs, as slog.Warn("text", "field", value)`
+	howToHold = "a logger with fields goes into a new variable of the function that uses it, and only logs"
+)
 
-// Messages returns the log messages, sorted by their text.
-func (s *Source) Messages() ([]Message, error) {
-	var problems []error
-	byText := map[string]*Message{}
+type logReader struct {
+	*Source
+	*types.Info
+	listed map[string]Message
+	used   map[string]int
+	held   map[types.Object][]string // The fields of each logger from With.
+	found  map[string]*Message
+}
+
+// Messages returns the log messages, sorted by their text. The rule is:
+//
+//   - What logs in log/slog is called, and never a value or behind an interface.
+//     Package log is not used.
+//   - The text is a constant.
+//   - The level is the name of the function, a constant, or a call of a function of
+//     this module that returns only constants.
+//   - The fields are in the call: a constant name and a value, or a call of a
+//     function of this module that returns only slog.Group("", ...) of such fields.
+//   - A logger with fields comes from With into a new variable, and only logs. A new
+//     logger has slog.DiscardHandler.
+//
+// listed has the calls that cannot keep it, by their text, or by the expression for
+// it. An entry says what the rule cannot read, and no more.
+func (s *Source) Messages(listed map[string]Message) ([]Message, error) {
+	s.problems = nil
+	std, err := s.imports.Import("log/slog")
+	if err != nil {
+		return nil, err
+	}
+	logger := types.NewPointer(std.Scope().Lookup("Logger").Type())
+	r := logReader{Source: s, listed: listed, used: map[string]int{}, held: map[types.Object][]string{}, found: map[string]*Message{}}
 	for _, f := range s.files {
-		ast.Inspect(f.syntax, func(node ast.Node) bool {
-			made, ok := node.(*ast.CallExpr)
+		r.Info = f.info
+		ast.PreorderStack(f.syntax, nil, func(node ast.Node, stack []ast.Node) bool {
+			name, ok := node.(*ast.Ident)
 			if !ok {
 				return true
 			}
-			pkg, name := calledPackage(f.info, made)
-			fail := func(format string, args ...any) {
-				problems = append(problems, fmt.Errorf("%s: %s", s.position(made), fmt.Sprintf(format, args...)))
-			}
-			at, logs := logCalls[name]
-			switch {
-			case pkg == "log":
-				fail("log.%s instead of log/slog", name)
-				return true
-			case pkg != "log/slog" || slices.Contains(silent, name):
-				return true
-			case !logs:
-				fail("docsource does not know what slog.%s does", name)
-				return true
-			}
-			find := s.finder()
-			levels := []string{strings.ToUpper(strings.TrimSuffix(name, "Context"))}
-			if name == "Log" || name == "LogAttrs" {
-				levels = find.texts(f.info, made.Args[at-1], nil)
-			}
-			fields, err := find.fields(f.info, made.Args[at+1:], made.Ellipsis.IsValid(), nil)
-			if err != nil {
-				fail("%v", err)
-			}
-			more, err := find.ofLogger(f.info, made.Fun, nil)
-			if err != nil {
-				fail("%v", err)
-			}
-			fields = append(more, fields...)
-			if slices.Contains(levels, Unknown) || len(levels) == 0 {
-				fail("the level of the message is not known")
-			}
-			for _, text := range find.texts(f.info, made.Args[at], nil) {
-				if strings.Trim(text, Unknown+" ") == "" {
-					fail("the text of the message is not known")
-					continue
+			if _, ok := r.held[r.Uses[name]]; ok {
+				method, ok := stack[len(stack)-1].(*ast.SelectorExpr)
+				if !ok || !isLog(method.Sel.Name) {
+					s.fail(name, howToHold)
 				}
-				message := byText[text]
-				if message == nil {
-					message = &Message{Text: text}
-					byText[text] = message
+			}
+			function, ok := r.Uses[name].(*types.Func)
+			if !ok || function.Pkg() == nil {
+				return true
+			}
+			switch receiver := function.Signature().Recv(); {
+			case function.Pkg().Path() == "log/slog":
+				r.use(name, stack)
+			case function.Pkg().Path() == "log":
+				s.fail(name, "package log: "+howToLog)
+			case isLog(name.Name) && receiver != nil && types.IsInterface(receiver.Type()):
+				method, _, _ := types.LookupFieldOrMethod(logger, true, nil, name.Name)
+				if types.Identical(method.Type(), function.Type()) {
+					s.fail(name, "a logger behind an interface: "+howToLog)
 				}
-				message.Levels = unique(append(message.Levels, levels...))
-				message.Fields = unique(append(message.Fields, fields...))
-				message.Places = append(message.Places, s.position(made))
 			}
 			return true
 		})
+	}
+	for key := range listed {
+		if r.used[key] != 1 {
+			s.problems = append(s.problems, fmt.Errorf("the list has %q for one call, and there are %d", key, r.used[key]))
+		}
 	}
 	var messages []Message
-	for _, message := range byText {
-		messages = append(messages, *message)
+	for _, text := range slices.Sorted(maps.Keys(r.found)) {
+		messages = append(messages, *r.found[text])
 	}
-	slices.SortFunc(messages, func(a, b Message) int { return strings.Compare(a.Text, b.Text) })
-	return messages, errors.Join(problems...)
+	return messages, errors.Join(s.problems...)
 }
 
-// calledPackage returns the package and the name of the function or method that
-// a call names.
-func calledPackage(info *types.Info, call *ast.CallExpr) (pkg, name string) {
-	called := calledName(call)
-	if called == nil {
-		return "", ""
-	}
-	function, ok := info.Uses[called].(*types.Func)
-	if !ok || function.Pkg() == nil {
-		return "", ""
-	}
-	return function.Pkg().Path(), function.Name()
+func isLog(name string) bool {
+	_, is := logs[name]
+	return is
 }
 
-// fields returns the names of the fields that the arguments of a log call give:
-// pairs of a name and a value, and values of slog.Attr.
-func (f *finder) fields(info *types.Info, args []ast.Expr, spread bool, at bound) ([]string, error) {
-	var fields []string
-	for i := 0; i < len(args); i++ {
-		if spread && i == len(args)-1 {
-			more, err := f.listed(info, args[i], at)
-			return append(fields, more...), err
+// use looks at one use of a function or method of log/slog.
+func (r *logReader) use(name *ast.Ident, stack []ast.Node) {
+	call, around := callOf(name, stack)
+	if call == nil {
+		r.fail(name, "slog.%s as a value: "+howToLog, name.Name)
+		return
+	}
+	var with []string
+	if method, ok := call.Fun.(*ast.SelectorExpr); ok && r.Selections[method] != nil {
+		if r.Selections[method].Kind() == types.MethodExpr {
+			r.fail(name, howToLog)
+			return
 		}
-		switch kind := info.TypeOf(args[i]); {
-		case types.TypeString(kind, nil) == "log/slog.Attr":
-			more, err := f.attribute(info, args[i], at)
-			if err != nil {
-				return nil, err
-			}
-			fields = append(fields, more...)
-		case types.Identical(types.Default(kind), types.Typ[types.String]):
-			fields = append(fields, f.texts(info, args[i], at)...)
-			i++
-		default:
-			return nil, fmt.Errorf("%s: a log field without a name", f.position(args[i]))
+		if on, ok := method.X.(*ast.Ident); ok {
+			with = r.held[r.Uses[on]]
 		}
 	}
-	return fields, nil
+	switch {
+	case isLog(name.Name):
+		r.message(call, name.Name, with)
+	case name.Name == "With":
+		fields, ok := r.fields(r.Info, call.Args)
+		if made, isNew := around.(*ast.AssignStmt); ok && isNew && made.Tok == token.DEFINE && len(made.Lhs) == 1 {
+			r.held[r.Defs[made.Lhs[0].(*ast.Ident)]] = fields
+		} else {
+			r.fail(name, howToHold+`; With has "field", value`)
+		}
+	case name.Name == "New" && types.ExprString(call.Args[0]) == "slog.DiscardHandler", name.Name == "Default", name.Name == "Group":
+	default:
+		r.fail(name, "slog.%s: use slog.Default(), and "+howToLog, name.Name)
+	}
 }
 
-// attribute returns the field, or the fields of the group, in a slog.Attr.
-func (f *finder) attribute(info *types.Info, expr ast.Expr, at bound) ([]string, error) {
-	made, ok := expr.(*ast.CallExpr)
-	if !ok {
-		return nil, fmt.Errorf("%s: docsource cannot follow this slog.Attr", f.position(expr))
+// message notes a log call. with has the fields of its logger.
+func (r *logReader) message(call *ast.CallExpr, name string, with []string) {
+	at := logs[name]
+	key, hasText := text(r.Info, call.Args[at])
+	if !hasText {
+		key = types.ExprString(call.Args[at])
 	}
-	switch pkg, name := calledPackage(info, made); {
-	case pkg == "log/slog" && name != "Group":
-		return f.texts(info, made.Args[0], at), nil
-	case pkg == "log/slog":
-		fields, err := f.fields(info, made.Args[1:], made.Ellipsis.IsValid(), at)
-		var named []string
-		for _, group := range f.texts(info, made.Args[0], at) {
-			for _, field := range fields {
-				if group != "" { // Without a name, its fields stand for themselves.
-					field = group + "." + field
-				}
-				named = append(named, field)
-			}
-		}
-		return named, err
+	r.used[key]++
+	listed := r.listed[key]
+	levels, hasLevels := []string{strings.ToUpper(strings.TrimSuffix(name, "Context"))}, true
+	if strings.HasPrefix(name, "Log") {
+		levels, hasLevels = r.levels(call.Args[at-1])
 	}
-	function := f.functions[callee(call{info, made})]
-	if function == nil {
-		return nil, fmt.Errorf("%s: docsource cannot follow this slog.Attr", f.position(expr))
+	fields, hasFields := r.fields(r.Info, call.Args[at+1:])
+	hasFields = hasFields && !call.Ellipsis.IsValid()
+	switch {
+	case hasText == (listed.Text != ""):
+		r.fail(call, "the text is on the list or a constant: write a call for each text")
+	case hasLevels == (listed.Levels != nil):
+		r.fail(call, "the level is on the list, a constant, or from a function that returns only constants")
+	case hasFields == (listed.Fields != nil):
+		r.fail(call, `the fields are on the list, or in the call as "field", value`)
 	}
-	var fields []string
-	var problems []error
-	function.returns(func(results []ast.Expr) {
-		more, err := f.attribute(function.info, results[0], function.bind(call{info, made}, at))
-		fields, problems = append(fields, more...), append(problems, err)
-	})
-	return fields, errors.Join(problems...)
+	if !hasText {
+		key = listed.Text
+	}
+	if r.found[key] == nil {
+		r.found[key] = &Message{Text: key}
+	}
+	message := r.found[key]
+	message.Levels = union(message.Levels, levels, listed.Levels)
+	message.Fields = union(message.Fields, with, fields, listed.Fields)
+	message.Places = append(message.Places, r.place(call))
 }
 
-// listed returns the names of the fields in a list of arguments for a log call.
-func (f *finder) listed(info *types.Info, expr ast.Expr, at bound) ([]string, error) {
-	switch expr := expr.(type) {
-	case *ast.CompositeLit:
-		return f.fields(info, expr.Elts, false, at)
-	case *ast.CallExpr:
-		if name, ok := expr.Fun.(*ast.Ident); ok {
-			if _, builtin := info.Uses[name].(*types.Builtin); builtin && name.Name == "make" {
-				return nil, nil
-			} else if builtin && name.Name == "append" {
-				fields, err := f.listed(info, expr.Args[0], at)
-				if err != nil {
-					return nil, err
-				}
-				more, err := f.fields(info, expr.Args[1:], expr.Ellipsis.IsValid(), at)
-				return append(fields, more...), err
-			}
-		}
-		c := call{info, expr}
-		if function := f.functions[callee(c)]; function != nil {
-			var fields []string
-			var problems []error
-			function.returns(func(results []ast.Expr) {
-				more, err := f.listed(function.info, results[0], function.bind(c, at))
-				fields, problems = append(fields, more...), append(problems, err)
-			})
-			return fields, errors.Join(problems...)
-		}
-	case *ast.Ident:
-		object := objectOf(info, expr)
-		leave, ok := f.enter(object)
+// levels returns the names of the levels that expr can be.
+func (r *logReader) levels(expr ast.Expr) (levels []string, ok bool) {
+	values, info := []ast.Expr{expr}, r.Info
+	if r.Types[expr].Value == nil {
+		values, info = r.returned(info, expr)
+	}
+	for _, value := range values {
+		level, ok := map[string]string{"-4": "DEBUG", "0": "INFO", "4": "WARN", "8": "ERROR"}[fmt.Sprint(info.Types[value].Value)]
 		if !ok {
-			return nil, nil // It grows out of itself.
+			return nil, false
 		}
-		defer leave()
-		var fields []string
-		place, isParam := f.params[object]
-		if isParam {
-			for _, passed := range f.arguments(object, place, at) {
-				if passed.info == nil {
-					return nil, fmt.Errorf("%s: not all callers that give these log fields are known", f.position(expr))
-				}
-				more, err := f.fields(passed.info, passed.exprs, passed.spread, passed.at)
-				if err != nil {
-					return nil, err
-				}
-				fields = append(fields, more...)
+		levels = append(levels, level)
+	}
+	return levels, len(levels) > 0
+}
+
+// fields returns the names of the fields among the arguments of a call, and
+// whether they keep the rule.
+func (r *logReader) fields(info *types.Info, args []ast.Expr) (fields []string, ok bool) {
+	for len(args) > 0 {
+		if name, ok := text(info, args[0]); ok && len(args) > 1 {
+			fields, args = append(fields, name), args[2:]
+			continue
+		}
+		values, in := r.returned(info, args[0])
+		for _, value := range values {
+			group, ok := value.(*ast.CallExpr)
+			if !ok || group.Ellipsis.IsValid() || called(in, group) == nil || called(in, group).FullName() != "log/slog.Group" {
+				return nil, false
 			}
-		}
-		if !isParam && len(f.assigned[object]) == 0 {
-			break
-		}
-		for _, value := range f.assigned[object] {
-			if value.expr == nil {
-				return nil, fmt.Errorf("%s: docsource cannot follow these log fields", f.position(value.stmt))
-			}
-			more, err := f.listed(value.info, value.expr, at)
-			if err != nil {
-				return nil, err
+			name, _ := text(in, group.Args[0])
+			more, ok := r.fields(in, group.Args[1:])
+			if !ok || name != "" || in.Types[group.Args[0]].Value == nil {
+				return nil, false
 			}
 			fields = append(fields, more...)
 		}
-		return fields, nil
+		if len(values) == 0 {
+			return nil, false
+		}
+		args = args[1:]
 	}
-	return nil, fmt.Errorf("%s: docsource cannot follow these log fields", f.position(expr))
+	return fields, true
 }
 
-// ofLogger returns the names of the fields that the logger of a log call has
-// from With: fun is what is called. A logger with fields has to stay in a
-// variable or go straight into a call, or its messages would lack them here.
-func (f *finder) ofLogger(info *types.Info, fun ast.Expr, at bound) ([]string, error) {
-	method, ok := fun.(*ast.SelectorExpr)
-	if !ok || info.Selections[method] == nil {
-		return nil, nil // A function of the package.
+// returned returns what the function of this module that expr calls can return,
+// or nothing if that is not in its return statements.
+func (r *logReader) returned(info *types.Info, expr ast.Expr) (values []ast.Expr, in *types.Info) {
+	call, ok := expr.(*ast.CallExpr)
+	if !ok || called(info, call) == nil {
+		return nil, nil
 	}
-	return f.logger(info, method.X, at)
-}
-
-func (f *finder) logger(info *types.Info, expr ast.Expr, at bound) ([]string, error) {
-	switch expr := expr.(type) {
-	case *ast.CallExpr:
-		pkg, name := calledPackage(info, expr)
-		if pkg != "log/slog" {
-			return nil, fmt.Errorf("%s: docsource cannot follow this logger", f.position(expr))
-		}
-		if name != "With" {
-			return nil, nil
-		}
-		fields, err := f.ofLogger(info, expr.Fun, at)
-		if err != nil {
-			return nil, err
-		}
-		more, err := f.fields(info, expr.Args, expr.Ellipsis.IsValid(), at)
-		return append(fields, more...), err
-	case *ast.Ident:
-		object := objectOf(info, expr)
-		leave, ok := f.enter(object)
-		if !ok {
-			return nil, nil
-		}
-		defer leave()
-		var fields []string
-		if place, ok := f.params[object]; ok {
-			for _, passed := range f.arguments(object, place, at) {
-				if len(passed.exprs) != 1 {
-					return nil, fmt.Errorf("%s: not all callers that give this logger are known", f.position(expr))
-				}
-				more, err := f.logger(passed.info, passed.exprs[0], passed.at)
-				if err != nil {
-					return nil, err
-				}
-				fields = append(fields, more...)
+	function := r.declared[called(info, call).FullName()]
+	clear := function.body != nil
+	if clear {
+		ast.Inspect(function.body, func(node ast.Node) bool {
+			if back, ok := node.(*ast.ReturnStmt); ok {
+				clear = clear && len(back.Results) == 1
+				values = append(values, back.Results...)
 			}
-		}
-		for _, value := range f.assigned[object] {
-			if value.expr == nil {
-				return nil, fmt.Errorf("%s: docsource cannot follow this logger", f.position(value.stmt))
-			}
-			more, err := f.logger(value.info, value.expr, at)
-			if err != nil {
-				return nil, err
-			}
-			fields = append(fields, more...)
-		}
-		return fields, nil
-	case *ast.SelectorExpr:
-		return f.kept(info, expr)
-	}
-	return nil, fmt.Errorf("%s: docsource cannot follow this logger", f.position(expr))
-}
-
-// kept returns no field for a logger in a struct, if none with fields is ever put
-// into one.
-func (f *finder) kept(info *types.Info, field *ast.SelectorExpr) ([]string, error) {
-	for _, file := range f.files {
-		var with ast.Node
-		held := map[ast.Expr]bool{} // Calls of With that logger can follow.
-		ast.Inspect(file.syntax, func(node ast.Node) bool {
-			switch node := node.(type) {
-			case *ast.AssignStmt:
-				for i, value := range node.Rhs {
-					if len(node.Rhs) == len(node.Lhs) && objectOf(file.info, node.Lhs[i]) != nil {
-						held[value] = true
-					}
-				}
-			case *ast.SelectorExpr:
-				held[node.X] = true
-			case *ast.CallExpr:
-				if pkg, name := calledPackage(file.info, node); pkg == "log/slog" && name == "With" && !held[node] {
-					with = node
-				}
-			}
-			return true
+			_, inner := node.(*ast.FuncLit)
+			return !inner
 		})
-		if with != nil {
-			return nil, fmt.Errorf("%s: this logger with fields may be the one in %s", f.position(with), f.position(field))
-		}
 	}
-	return nil, nil
+	if !clear {
+		return nil, nil
+	}
+	return values, function.info
 }

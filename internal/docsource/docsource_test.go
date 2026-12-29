@@ -1,57 +1,99 @@
 package docsource
 
 import (
-	"slices"
+	"fmt"
+	"os"
 	"strings"
 	"testing"
 )
 
-func messagesOf(t *testing.T, name string) ([]Message, error) {
+func load(t *testing.T, name string) *Source {
 	t.Helper()
 	s, _, err := Load(false, "gonn/internal/docsource/testdata/"+name)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return s.Messages()
+	return s
 }
 
-func TestMessagesFollowsHelpersAndLoggers(t *testing.T) {
-	found, err := messagesOf(t, "messages")
-	if err != nil {
-		t.Fatal(err)
+func compare[T any](t *testing.T, got []T, err error, want string) {
+	t.Helper()
+	var lines strings.Builder
+	for _, one := range got {
+		fmt.Fprintf(&lines, "%v\n", one)
 	}
-	var got []string
-	for _, m := range found {
-		got = append(got, m.Text+": "+strings.Join(m.Levels, " ")+": "+strings.Join(m.Fields, " "))
-	}
-	want := []string{
-		"few: INFO WARN: ",
-		"made of …: ERROR: count of.error",
-		"many: INFO WARN: ",
-		"plain: INFO: name",
-		"through a helper: WARN: error helper",
-		"through a helper again: WARN: error helper",
-		"with a logger: WARN: first peer second",
-	}
-	if !slices.Equal(got, want) {
-		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	if err != nil || lines.String() != want {
+		t.Errorf("got %v and\n%swant\n%s", err, lines.String(), want)
 	}
 }
 
-// What cannot be followed is an error, so that no message is missing in silence.
-func TestMessagesNamesWhatItCannotFollow(t *testing.T) {
-	_, err := messagesOf(t, "unknown")
+func TestMessages(t *testing.T) {
+	got, err := load(t, "messages").Messages(map[string]Message{"listed": {Fields: []string{"any"}}})
+	const at = "internal/docsource/testdata/messages/messages.go"
+	compare(t, got, err, `{at a level [DEBUG WARN] [] [`+at+`:14]}
+{in a group [ERROR] [error group scope] [`+at+`:13]}
+{listed [WARN] [any] [`+at+`:15]}
+{set a.setting [INFO] [name] [`+at+`:12]}
+{with a logger [WARN] [first peer] [`+at+`:18]}
+`)
+}
+
+func TestReplies(t *testing.T) {
+	got, err := load(t, "replies").Replies("newLine", "(line).write", "(session).reply")
+	const at = "internal/docsource/testdata/replies/replies.go"
+	compare(t, got, err, `{200 Ready [`+at+`:28]}
+{223 … … found [`+at+`:29]}
+{400 Too many [`+at+`:18]}
+{500 … [`+at+`:30]}
+`)
+}
+
+// Whatever breaks a rule is an error with its place, and nothing else is.
+func TestWhatBreaksARuleIsNamed(t *testing.T) {
+	_, messages := load(t, "badmessages").Messages(map[string]Message{
+		"listed twice": {Fields: []string{"any"}}, "gone": {Text: "x"},
+	})
+	named(t, "badmessages", messages, `the list has "listed twice" for one call, and there are 2`, `the list has "gone" for one call, and there are 0`)
+	_, replies := load(t, "badreplies").Replies("(session).block", "gone")
+	named(t, "badreplies", replies, "the test trusts gone, and there is no such function")
+}
+
+// named checks the errors against the comments with a want in the package, and
+// against more, those without a place. A line can have further errors.
+func named(t *testing.T, name string, err error, more ...string) {
+	t.Helper()
 	if err == nil {
-		t.Fatal("no error")
+		t.Fatalf("%s: no error", name)
 	}
-	for _, want := range []string{
-		"unknown.go:10: the text of the message is not known",
-		"unknown.go:11: docsource cannot follow these log fields",
-		"unknown.go:12: log.Print instead of log/slog",
-		"unknown.go:13: docsource does not know what slog.SetLogLoggerLevel does",
-	} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("%q lacks %q", err, want)
+	path := "internal/docsource/testdata/" + name + "/" + name + ".go"
+	data, readErr := os.ReadFile("../../" + path)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	left := strings.Split(err.Error(), "\n")
+	take := func(place, want string) {
+		found := false
+		var rest []string
+		for _, line := range left {
+			if place == "" && line != want || !strings.HasPrefix(line, place) {
+				rest = append(rest, line)
+			} else if strings.Contains(line, want) {
+				found = true
+			}
 		}
+		if left = rest; !found {
+			t.Errorf("%s%s: not reported", place, want)
+		}
+	}
+	for i, line := range strings.Split(string(data), "\n") {
+		if _, want, ok := strings.Cut(line, "// want "); ok {
+			take(fmt.Sprintf("%s:%d: ", path, i+1), want)
+		}
+	}
+	for _, want := range more {
+		take("", want)
+	}
+	for _, line := range left {
+		t.Errorf("%s: reported without a want: %s", name, line)
 	}
 }
