@@ -11,7 +11,7 @@ gonn [command] [--site <dir>] [--output text|json]
 | Flag | Default | Meaning |
 |---|---|---|
 | `--site <dir>` | `$GONN_SITE`, else `.` | The site directory. Every command takes it. |
-| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list`, `peer status`, `storage buffer list`, `search status`, `reader list`, `group list`, `group junk list`, `group unknown list`, `group control list` and `group control key list`; see [JSON output](#json-output). Every other command refuses it with exit 2 before it does anything. |
+| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list`, `peer status`, `storage buffer list`, `search status`, `reader list`, `group list`, `group junk list`, `group unknown list`, `group control list` and `group control key list`; see [JSON output](json-output.md). Every other command refuses it with exit 2 before it does anything. |
 
 The site directory comes from `--site`, else the `GONN_SITE` environment variable, else the current directory. An empty `GONN_SITE` counts as unset.
 
@@ -44,201 +44,9 @@ gonn: not confirmed; nothing changed
 
 - `--yes` skips the question.
 - When standard input is not a terminal (a pipe, a file, `/dev/null`), the command goes ahead without asking, so scripts keep working.
-- `group apply` reads its lines from standard input. It asks only when they are typed on a terminal, and then on that terminal, `/dev/tty`, after the last line. Lines from a pipe, a file or a heredoc, as in the [checkgroups script](#the-checkgroups-script), never ask. `group control key import -` does the same with the key.
+- `group apply` reads its lines from standard input. It asks only when they are typed on a terminal, and then on that terminal, `/dev/tty`, after the last line. Lines from a pipe, a file or a heredoc, as in the [checkgroups script](../handbook/07-groups.md#the-checkgroups-script), never ask. `group control key import -` does the same with the key.
 
-### JSON output
-
-With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`, `search status`, `reader list`, `group list`, `group junk list`, `group unknown list`, `group control list` and `group control key list` print one JSON document, indented, on standard output. The daemon sends the same data for both forms and `gonn` prints the text or the JSON from it, so the two cannot disagree. Field names are in snake case. Counts and sizes are numbers (sizes in bytes), durations are numbers of seconds, and points in time are RFC 3339 strings. A value that could not be read is `null`, with the error in a string field of the same name ending in `_error`; that field is left out when there is no error. A `gonn` facing a daemon started from an older binary fails with exit 1 and `the running site sent no data for <command>; it runs an older gonn than this one, so restart it with this binary`.
-
-`gonn peer list --output json`:
-
-```json
-{
-  "peers": [
-    {
-      "name": "both",
-      "legacy": false,
-      "inbound": { "username": "both-in", "paused": true },
-      "outbound": { "address": "news.example.net:563", "username": "both-out", "paused": false, "connections": 4 },
-      "path_identities": ["news.example.net", "old.example.net"]
-    },
-    { "name": "idle", "legacy": false, "inbound": null, "outbound": null, "path_identities": ["idle"] },
-    {
-      "name": "inn",
-      "legacy": true,
-      "inbound": { "from": ["news.example.org", "192.0.2.0/28"], "paused": false },
-      "outbound": { "address": "news.example.org:119", "paused": false, "connections": 4 },
-      "path_identities": ["inn"]
-    }
-  ]
-}
-```
-
-`peers` is sorted by name; a direction without an agreement is `null`. `legacy` is `true` for a peer whose feeds run without TLS and login; its directions have no `username`, and `inbound.from` lists the host names, addresses and networks it connects from. `path_identities` are the names gonn looks for in `Path` before it queues an article for the peer: those set with `--path-identity`, or else the peer's name. `connections` is the largest number of connections to open to the peer, the default included. No password or verifier appears.
-
-`gonn peer status <peer> --output json` is one peer's entry of that list, plus its outbound work:
-
-| Field | Meaning |
-|---|---|
-| `name`, `legacy`, `inbound`, `outbound`, `path_identities` | As in `peer list`. |
-| `outbound_queue_waiting` | Articles waiting in the peer's queue. |
-| `outbound_in_flight` | Articles being transferred to the peer now. |
-| `outbound_open_connections` | Connections open to the peer now. `outbound.connections` is the most there may be. |
-
-`gonn stats --output json` holds the same values as the text form ([metrics reference](metrics.md#gonn-stats)), in this shape. A *latency* is `{"count": <observations>, "p50_seconds": <number or null>, "p99_seconds": <number or null>}`, with `null` while nothing was observed; *by command* is an object with one latency each for `ihave`, `check` and `takethis`.
-
-| Field | Meaning |
-|---|---|
-| `listeners` | `nntp_implicit_tls`, `nntp_starttls`, `management_https`, `metrics_http`: each listener's address, `""` when it is not configured. |
-| `started`, `uptime_seconds` | When the daemon started, and for how many whole seconds it has run. |
-| `admission` | `state` (`running`, `disk_full`, `low_space`, `failed`), `reason` (`""` while running), and `failed`: a list of `{"store", "error"}`. |
-| `articles` | `accepted`, `accepted_bytes`, `refused`, `rejected`, `deferred`, and `junk`: the articles for [unknown groups](nntp-responses.md#articles-for-unknown-groups) that were kept. |
-| `offers_deferred` | `in_transfer`, `admission_stopped`, `store_error`: [offers of peers put off](metrics.md#deferred-offers), by reason. |
-| `transit_replies` | By command: the transit reply times. |
-| `reader_posts` | Latency of reader posts. |
-| `posts_over_limit` | `posts`, `moderated`: reader posts refused by each [post limit](site-yaml.md#post-limits). |
-| `posts_forwarded` | Reader posts [mailed to a moderator](nntp-responses.md#posts-to-moderated-groups). |
-| `posts_forward_failed` | Those that could not be mailed, by the step that failed: `prepare`, `wait`, `connect`, `tls`, `login`, `sender`, `recipient`, `message`. |
-| `control_checks` | The [check of control messages](metrics.md#control-messages): `ready`, `gnupg_version` (`""` if not ready), `reason` why not (`""` if ready), `messages`, the number checked for each state, and `applied` and `older`, the [genuine messages](#genuine-messages) that took effect, and those that did not because a newer one had (a `checkgroups` with an [older serial](#applied-serials) is not checked, and counts nowhere), and `queue_full`, those that were not checked because too many others waited. |
-| `group_proposals` | The number of [unknown groups](#unknown-groups) that gonn proposes, or `null` with `group_proposals_error`. |
-| `web_reader` | The [web newsreader](metrics.md#web-reader-results): `requests` (`ok`, `refused`, `failed`, `aborted`), `running`, `over_limit` (`user`, `site`), `menu` (a latency), `sessions_active`, `databases_open`, and `calls`, a list of `{"call", "requests", "duration"}` with the same for each call; `duration` is a latency. |
-| `filing` | `batches`, `items`, `busy_seconds`, and `batch`, the latency of a batch. |
-| `spools` | A list of `{"name", "syncs", "sync_seconds", "sync"}` per buffer; `sync` is a latency. |
-| `sync_rounds`, `sync_round_waiting`, `sync_round` | Finished sync rounds, the reader posts waiting for a round that has not started, and the latency of a round. |
-| `databases` | A list of `{"database", "peer", "syncs", "sync"}`: `database` is `articles`, `metadata` or `queue`, and `peer` names a queue's peer and is left out for the others. |
-| `article_store` | `size_bytes`, `log_written_bytes`, `flush_written_bytes`, `compaction_written_bytes` and `compaction_debt_bytes`, as in the [article store's series](metrics.md#article-store). `size_bytes` and `compaction_debt_bytes` can be `null`, with `size_bytes_error` or `compaction_debt_bytes_error`. |
-| `legacy_peers` | A list per [legacy peer](#legacy-peers): `name`, `from`, where it connects from (`[]` if it does not feed you), and `outbound`, the address where gonn feeds it (`""` if it does not). |
-| `outbound` | A list per peer with an outbound agreement: `name`, `accepted`, `refused`, `deferred`, `not_queued`, `waiting` (`null` with `waiting_error` when the queue cannot be read), `open_connections`, and `round_trips`, by command. |
-| `storage.metabufs` | In configuration order: `name`, `members` (names), `articles` (`null` until the first count), `oldest` and `newest` (`{"arrived", "posted"}`, `null` when there is none), `current_member` (`null` when no member is active), `horizon` (history ID, 0 while nothing is overwritten), `horizon_arrived` (`null` when there is none). |
-| `storage.buffers` | Each buffer once, in the order the text shows them: `name`, `metabuf` (`""` for none), `state` (`active` or `retired`), `capacity_bytes` (file size), `used_bytes` of `data_bytes` (the data area; the text's fill is their ratio), `articles`, `oldest`, `newest`, `current`, `auto_remove`, `ready_for_removal`. |
-
-`gonn storage buffer list --output json` has the same rows as the text table:
-
-```json
-{
-  "metabufs": [
-    { "name": "default", "members": ["default", "old"] },
-    { "name": "idle", "members": [] }
-  ],
-  "buffers": [
-    { "name": "default", "metabuf": "default", "capacity_bytes": 1073741824, "state": "active", "auto_remove": false, "ready_for_removal": false, "retained_articles": 120 },
-    { "name": "old", "metabuf": "default", "capacity_bytes": 1073741824, "state": "retired", "auto_remove": true, "ready_for_removal": false, "retained_articles": 3 }
-  ]
-}
-```
-
-`metabufs` is in configuration order with its members in order, an empty metabuf included. `buffers` holds each member once, in the same order. `capacity_bytes` is the buffer's size. `state` is `active` or `retired`; `auto_remove` and `ready_for_removal` are only `true` for a retired buffer, and make up the text's write state. `retained_articles` is the count of articles the buffer still holds.
-
-`gonn storage buffer list <name> --output json` lists the articles the buffer retains:
-
-```json
-{
-  "buffer": "default",
-  "articles": [
-    { "message_id": "<a1@example.net>", "posted": "2026-11-29T12:34:56Z", "posting_cutoff": "2027-02-27T12:34:56Z" }
-  ]
-}
-```
-
-`posting_cutoff` is the posting time plus `articles.history-window`.
-
-`gonn search status --output json` has the values of the [text form](#gonn-search). A *latency* is that of `gonn stats`.
-
-| Field | Meaning |
-|---|---|
-| `enabled` | Whether `search.enabled` is on. |
-| `state`, `reason` | `off`, `rebuilding`, `following`, `paused` or `failed`, and why it is paused or failed, or why the last file was deleted and is made again, else `""`. |
-| `complete` | Whether the file has all articles but the latest. |
-| `rows`, `size_bytes`, `segments` | The size of the file. |
-| `oldest_arrived`, `newest_arrived` | When the first and the last article in the file arrived, `null` in an empty file. |
-| `behind_articles`, `lag_seconds` | How far the file is behind, `null` while search is off. If they cannot be read they are `null` too, with `behind_articles_error` and `lag_seconds_error`. |
-| `damaged_blocks`, `missing_segments` | Parts of the file in which searches find nothing. |
-| `unreadable_articles` | Articles the file lacks because the disk failed to read them. |
-| `rebuild` | The new file while the file is made again, else `null`: `started`, `rows`, `size_bytes`, and `behind_articles`, the articles it has yet to look at. All other fields are about the file in use. |
-| `searches`, `threads` | `ok`, `failed`, `aborted`, and `duration`, the latency of those with the result `ok`. |
-
-`gonn reader list --output json`:
-
-```json
-{
-  "readers": [
-    { "username": "alice", "enabled": true, "groups": "", "moderates": "" },
-    { "username": "bob", "enabled": false, "groups": "local.*,!local.review", "moderates": "", "posts_per_hour": 100, "moderated_posts_per_hour": 0 }
-  ]
-}
-```
-
-`readers` is sorted by username; `groups` is the account's group patterns and `moderates` those of the moderated groups it may approve posts for, as `nnrp/readers.yaml` has them. `posts_per_hour` and `moderated_posts_per_hour` are the account's own [post limits](site-yaml.md#post-limits), 0 for none; each is left out when the site's applies. No verifier, account ID or password appears.
-
-`gonn group junk list --output json` is `{"patterns": [...]}` in the order of the file, and with `--as-subscription` it is `{"subscription": "..."}`.
-
-`gonn group unknown list --output json`:
-
-```json
-{
-  "proposal_count": 1,
-  "groups": [
-    {
-      "name": "alt.example.new", "proposal": true,
-      "articles": 4, "approved": 0, "authors": 3,
-      "first": "2026-12-20T09:14:02Z", "last": "2026-12-28T17:40:11Z",
-      "peers": ["upstream"], "message_id": "<a1@example.net>", "subject": "Hello",
-      "newgroup": {
-        "message_id": "<ng@example.org>", "received": "2026-12-21T10:00:00Z", "moderated": false,
-        "description": "An example", "signature": { "state": "unsigned" }
-      },
-      "default": "create", "reason": "a newgroup waits for review", "hierarchy": "alt",
-      "signed_hierarchy": false, "moderated": false, "maybe_moderated": false
-    }
-  ]
-}
-```
-
-`groups` is sorted by name. `proposal_count` is the number of proposals, which are all in `groups`; with `--all`, `groups` has others too, with `proposal` `false`. A group without articles has no `first`, `last`, `message_id` and `subject`. `or_more_authors` is `true` if there may be more than `authors`, and else left out. `newgroup` is the message that waits, if there is one; its `signature` is that of `group control list`. `default` is `create`, `junk` (this group only) or `junk_hierarchy`. `hierarchy` is the first part of the name, or the pattern of the key if `signed_hierarchy` is `true`. `similar` is a carried group with nearly the same name, if there is one. `moderated` is what the `newgroup` says. `maybe_moderated` is `true` if all articles are approved and no `newgroup` waits.
-
-`gonn group list --output json`:
-
-```json
-{
-  "groups": [
-    { "name": "local.review", "moderated": true, "submission": "wrapped", "description": "Reviewed posts" },
-    { "name": "local.test", "moderated": false }
-  ]
-}
-```
-
-`groups` is sorted by name. `submission` is the [submission form](#submission-form) of a moderated group, `wrapped` or `plain`, and left out for an unmoderated one. `description` is left out for a group without one.
-
-`gonn group control list --output json`:
-
-```json
-{
-  "pending_count": 2,
-  "pending_limit": 10000,
-  "pending": [
-    { "message_id": "<ng@example.org>", "command": "newgroup", "scope": "local.review", "moderated": true, "description": "Reviewed posts", "signature": { "state": "unsigned" } },
-    { "message_id": "<cg@example.org>", "command": "checkgroups", "scope": "de.comp", "moderated": false, "serial": "2026121401", "new_hierarchies": ["de.comp"], "signature": { "state": "unknown key", "reason": "no key C25D3AD3B88DA9C1" } }
-  ],
-  "applied_checkgroups": [
-    { "scope": "comp", "serial": "", "signed": "2026-12-01T20:00:02Z" },
-    { "scope": "de.rec", "serial": "2026120101" }
-  ]
-}
-```
-
-`pending_count` counts every pending message, also those `--limit` leaves out of `pending`. `scope` is the group of a `newgroup` or `rmgroup`. `description`, `serial` and `new_hierarchies` are left out when the message has none. `signature` has the [state](#signatures), the fingerprint of the `key` if the signature is good, and a `reason` if there is more to say. Serials are strings, since they may have any number of digits. `applied_checkgroups` is sorted by scope and holds the last [applied](#applied-serials) `checkgroups` of each: its serial, `""` without one, and `signed`, when it was signed, left out if that is not known.
-
-`gonn group control key list --output json`:
-
-```json
-{
-  "keys": [
-    { "fingerprint": "5BB05288BF55194F667DC2AE16262825", "key_id": "7536EAB5D3033C99", "type": "RSA 1024", "created": "1996-05-18T00:00:00Z", "user_ids": ["de.admin.news.announce"], "pattern": "de.*", "enabled": true }
-  ]
-}
-```
-
-`keys` is sorted by fingerprint. `pattern` is the list of group patterns the key is good for. In `user_ids`, characters that cannot be printed are replaced by `?`, and a long one is cut. `validity` is `"revoked"` or `"expired"`, and is left out for any other key. An expired key counts, a revoked one [does not](site-directory.md#the-keys-of-control-messages). It is what GnuPG last said, so it is also left out while GnuPG does not work.
+### Passwords and group patterns
 
 Commands that read a password (`--password-file`) prompt without echo when the flag is absent and standard input is a terminal. With `--password-file <file>` they read the first line of the file; with `--password-file -`, the first line of standard input. Passwords are 1 to 1024 bytes of UTF-8 without NUL or line breaks.
 
@@ -274,11 +82,11 @@ Carried groups and pending group control messages. See [chapter 7](../handbook/0
 | `group moderate <name> <true\|false> [--submission <wrapped\|plain>]` | Change a group's moderation state, and with `--submission` the [submission form](#submission-form) of a moderated group. The description stays. |
 | `group remove <name> [--yes]` | Stop carrying a group. Asks first on a terminal ([confirmations](#confirmations)). |
 | `group apply [--yes]` | Apply many changes from stdin with one write to `groups.yaml`. One change per line: `add <name> [moderated\|moderated:plain\|moderated:wrapped\|unmoderated] [<description>]`, `remove <name>`, `moderate <name> true\|false`, `moderate <name> true plain\|wrapped` or `describe <name> [<description>]`; see [descriptions](#group-descriptions) and the [submission form](#submission-form). Blank lines and text from `#` to the end of a line are ignored, except inside a description and on a `describe` line, which takes no comment; each group may appear on one line only, or on one `moderate` and one `describe` line. Every line is checked against the catalogue first; if any fails, nothing changes and every failing line is named with its line number. Prints the number of changes by kind. A batch must fit one control request (8 MiB). A batch that removes a group asks first on the controlling terminal, naming the groups ([confirmations](#confirmations)). |
-| `group control list [--limit <n>] [--output json]` | Print a count line, `pending: <n> of at most <limit>` (with `, listing the first <n>` when `--limit` cuts the list), then the pending proposals, oldest first, but [newgroups for groups that are not carried](#newgroups-for-new-groups) last, one per line: Message-ID, a tab, the command, the group, and `moderated` for a moderated `newgroup`, a tab, the state of its [signature](#signatures), then a tab and the description a `newgroup` brings, if it brings one ([from control messages](#descriptions-from-control-messages)). A `checkgroups` line has its scope in place of the group, then `#<serial>` if it has one, and `(new to this site: <hierarchies>)` when the site carries no group in one of its scope hierarchies. Then one line `applied checkgroups <scope> #<serial> signed <time>` per scope with an [applied](#applied-serials) `checkgroups`, without the serial or the time that is not known, whatever the `--limit`. At most one is pending per command and group, or per scope for `checkgroups`; a newer one replaces the older, unless that has a [better signature](#signatures). The limit is `GONN_MAX_PENDING_CONTROLS` ([environment](environment.md#control-messages)). |
-| `group control approve [--applied] <message-id>` | Apply a `newgroup` or `rmgroup` proposal to the catalogue and dismiss it. An approved `newgroup` sets the group's moderation and, if it brings one, its description, also for a group already carried; without one, a carried group keeps its description. A group that stays moderated keeps its [submission form](#submission-form). A `checkgroups` is refused: its [script](#the-checkgroups-script) makes the changes. With `--applied`, which the script uses as its last command, record the serial of a `checkgroups` as [applied](#applied-serials) and dismiss it, **changing no group**. |
+| `group control list [--limit <n>] [--output json]` | Print a count line, `pending: <n> of at most <limit>` (with `, listing the first <n>` when `--limit` cuts the list), then the pending proposals, oldest first, but [newgroups for groups that are not carried](#newgroups-for-new-groups) last, one per line: Message-ID, a tab, the command, the group, and `moderated` for a moderated `newgroup`, a tab, the state of its [signature](#signatures), then a tab and the description a `newgroup` brings, if it brings one ([from control messages](#descriptions-from-control-messages)). A `checkgroups` line has its scope in place of the group, then `#<serial>` if it has one, and `(new to this site: <hierarchies>)` when the site carries no group in one of its scope hierarchies. Then one line `applied checkgroups <scope> #<serial> signed <time>` per scope with an [applied](checkgroups.md#applied-serials) `checkgroups`, without the serial or the time that is not known, whatever the `--limit`. At most one is pending per command and group, or per scope for `checkgroups`; a newer one replaces the older, unless that has a [better signature](#signatures). The limit is `GONN_MAX_PENDING_CONTROLS` ([environment](environment.md#control-messages)). |
+| `group control approve [--applied] <message-id>` | Apply a `newgroup` or `rmgroup` proposal to the catalogue and dismiss it. An approved `newgroup` sets the group's moderation and, if it brings one, its description, also for a group already carried; without one, a carried group keeps its description. A group that stays moderated keeps its [submission form](#submission-form). A `checkgroups` is refused: its [script](../handbook/07-groups.md#the-checkgroups-script) makes the changes. With `--applied`, which the script uses as its last command, record the serial of a `checkgroups` as [applied](checkgroups.md#applied-serials) and dismiss it, **changing no group**. |
 | `group control ignore <message-id>` | Dismiss a proposal. Records no serial for a `checkgroups`. |
-| `group control checkgroups <message-id>` | Print the [checkgroups script](#the-checkgroups-script) for a pending `checkgroups` to stdout. Changes nothing. |
-| `group control forget <scope>...` | Forget the [applied](#applied-serials) `checkgroups` of a scope, its serial and when it was signed, and print them. Changes no group. The scope is the one `group control list` shows, its hierarchies in any order; quote `'!de.alt'` in the shell. Fails if nothing is recorded for exactly that scope. |
+| `group control checkgroups <message-id>` | Print the [checkgroups script](../handbook/07-groups.md#the-checkgroups-script) for a pending `checkgroups` to stdout. Changes nothing. |
+| `group control forget <scope>...` | Forget the [applied](checkgroups.md#applied-serials) `checkgroups` of a scope, its serial and when it was signed, and print them. Changes no group. The scope is the one `group control list` shows, its hierarchies in any order; quote `'!de.alt'` in the shell. Fails if nothing is recorded for exactly that scope. |
 | `group control key list [--output json]` | List the [keys](site-directory.md#the-keys-of-control-messages) that sign control messages, one per line, separated by tabs: fingerprint, `on` or `off`, group patterns, type, date and user IDs, and `revoked` or `expired` if the key is. |
 | `group control key import <file> --pattern <patterns> [--yes]` | Add the public key in the file, or in standard input for `-`, for the groups in `<patterns>`, and switch it on. Shows the key and asks first on a terminal. Refuses a file with a secret key, no key or several keys, a key that is there already, and patterns that select nothing or are `*`. |
 | `group control key pattern <key> <patterns>` | Change the groups a key is good for. In these commands, `<key>` is the fingerprint, or at least eight digits from its start or end. |
@@ -477,11 +285,11 @@ A `newgroup` takes its description from a newsgroups line (RFC 5537 §5.2.1 and 
 
 The description is used only when the line names the group of the Control header, its ` (Moderated)` flag agrees with the header's `moderated`, and it follows the rules above. Otherwise gonn logs `newgroup description not used` with the reason, and the `newgroup` is handled as one without a description. A `newgroup` for a group carried with the same moderation is listed only when it brings a description that differs from the group's.
 
-A `checkgroups` line's description is used under the same rules. One that breaks them is dropped, the group stays listed, and gonn logs `checkgroups descriptions not used` with their count. The descriptions are stored with the pending entry and count towards `GONN_MAX_PENDING_CHECKGROUPS_BYTES`.
+The descriptions in a `checkgroups` follow the [same rules](checkgroups.md#pending-checkgroups).
 
 ### Signatures
 
-gonn checks the signature of a control message before it lists it. If the article names a carried group, it is accepted, filed and relayed whatever the check finds. If it names none, it is accepted only with a good signature, and otherwise [rejected or filed in `junk`](nntp-responses.md#control-messages-for-groups-not-carried); then only a `newgroup` for a group that is not carried is [listed](#newgroups-for-new-groups). A message with a good signature [takes effect at once](#genuine-messages). `group control list` shows one of these states for the others, with the reason or the key after a colon, and the [checkgroups script](#the-checkgroups-script) has it in its header:
+gonn checks the signature of a control message before it lists it. If the article names a carried group, it is accepted, filed and relayed whatever the check finds. If it names none, it is accepted only with a good signature, and otherwise [rejected or filed in `junk`](nntp-responses.md#control-messages-for-groups-not-carried); then only a `newgroup` for a group that is not carried is [listed](#newgroups-for-new-groups). A message with a good signature [takes effect at once](#genuine-messages). `group control list` shows one of these states for the others, with the reason or the key after a colon, and the [checkgroups script](../handbook/07-groups.md#the-checkgroups-script) has it in its header:
 
 | State | Meaning |
 |---|---|
@@ -498,7 +306,7 @@ At most one message waits for each command and group, or scope. A newer one take
 
 ### Genuine messages
 
-A message with a good signature takes effect before the peer has its reply, as if you had approved it. A `newgroup` creates the group or changes its moderation and description, an `rmgroup` removes it, and a `checkgroups` makes the changes that [its script](#the-checkgroups-script) would make, **removals included**. `groups.yaml` is written once. New groups get the message's `Sender`, else its `From`, as their creator. gonn asks the keys once more right before the change, so a message has no effect if its key was switched off meanwhile.
+A message with a good signature takes effect before the peer has its reply, as if you had approved it. A `newgroup` creates the group or changes its moderation and description, an `rmgroup` removes it, and a `checkgroups` makes the changes that [its script](../handbook/07-groups.md#the-checkgroups-script) would make, **removals included**. `groups.yaml` is written once. New groups get the message's `Sender`, else its `From`, as their creator. gonn asks the keys once more right before the change, so a message has no effect if its key was switched off meanwhile.
 
 gonn logs one line for each message, with up to 20 names in each list, and only their number if there are more. The line is a warning if a `checkgroups` removes 10 groups or more, or more than half of those carried in its scope:
 
@@ -514,7 +322,7 @@ If the key is past its expiry date, the message takes effect all the same, and g
 | Message | Has no effect if |
 |---|---|
 | `newgroup`, `rmgroup` | another one for the group, or a `checkgroups` whose scope has the group, was signed at the same time or later |
-| `checkgroups` | one for the same scope was signed at the same time or later, or has a higher [serial](#applied-serials), or has one while this has none |
+| `checkgroups` | one for the same scope was signed at the same time or later, or has a higher [serial](checkgroups.md#applied-serials), or has one while this has none |
 | `checkgroups`, for single groups | a `newgroup`, an `rmgroup`, or a `checkgroups` of another scope with the group, was signed at the same time or later. The other groups are brought in line |
 
 So the order in which messages arrive does not matter. gonn logs `genuine group control message not applied, a newer one was`. Your own `group` commands are not remembered: the next, newer message can undo them, but an old one that comes again cannot.
@@ -531,84 +339,6 @@ A genuine message is left for review, with the reason, if
 - `groups.yaml` cannot be written, or has changes that you have not loaded with `gonn reload` yet.
 
 Groups outside the pattern of the key, the control groups and a group called `junk` are never changed.
-
-### Pending `checkgroups`
-
-A `checkgroups` control message (RFC 5537 §5.2.3, `Control: checkgroups [scope…] [#serial]`) from a feed is admitted like a `newgroup`: it must be in a carried group or have a [good signature](#signatures). It becomes pending for its scope:
-
-- The scope is the hierarchies the Control header names, with `!<hierarchy>` excluding one. Without them, it is the top-level hierarchies of the listed groups. A group is inside the scope if its name equals a scope hierarchy or starts with it followed by a dot, and is not inside an excluded one. One entry is pending per scope; a header naming several hierarchies makes one entry for that set.
-- Between messages with [signatures](#signatures) of the same worth, a higher serial replaces the pending entry for the scope; an equal or lower one is ignored. Serials may have any number of digits and are compared as numbers, leading zeros aside. One without a serial never replaces one with a serial (RFC 5537 §5.2.3). When the pending entry has no serial, a later `Date` replaces it and an equal or earlier one is ignored.
-- A body over `GONN_CHECKGROUPS_MAX_BYTES` (1 MiB) or `GONN_CHECKGROUPS_MAX_LINES` (20,000) is not listed, nor is a Control header with an invalid scope or serial, nor one that leaves no scope.
-- The body is the `application/news-checkgroups` entity (RFC 5537 §4.3), the whole body or a part of a `multipart/mixed` body, with its transfer encoding undone. A body without MIME structure, or of another type, is read whole. A `multipart/mixed` body without such a part is not listed. Malformed `Content-Type` parameters are ignored unless the type is multipart.
-- A `checkgroups` that cannot be read, because of its MIME structure, transfer encoding, scope or serial, is not listed, and gonn logs `checkgroups not read, not listed` with its Message-ID and the reason. One over the limits is not logged.
-- Each body line is a group name, blanks and a description. A line ending in ` (Moderated)` lists a moderated group. The description is stored ([from control messages](#descriptions-from-control-messages)). Lines whose name breaks the group-name rules, that repeat a group, or whose group is outside the scope are skipped and counted.
-- It is listed even when it would change nothing; the script then holds no change lines.
-- The stored group lists of all pending `checkgroups` are capped at `GONN_MAX_PENDING_CHECKGROUPS_BYTES` (64 MiB) together. Past it, a `checkgroups` is not listed, as with a full list ([environment](environment.md#control-messages)).
-
-### Applied serials
-
-When a `checkgroups` with a serial is recorded as applied (`group control approve --applied`, the last command of its script), gonn records the scope and the serial in `metadata.sqlite`, and when the message was signed if it had a good signature. It does the same when a [genuine](#genuine-messages) one takes effect. A later `checkgroups` for the same scope with a smaller serial, or without one, is not listed (RFC 5537 §5.2.3). gonn files and relays the article and logs, with `serial=none` for one without a serial:
-
-```text
-INFO checkgroups older than the applied one, not listed message-id=<cg-old@example.net> scope=de.comp serial=2026110101 applied-serial=2026120101
-```
-
-One with an equal or larger serial is listed under the rules above. The scope must be the same set of hierarchies and exclusions: a serial applied for `de` does not hold back a `checkgroups` for `de.comp`. `group control ignore` records nothing, and neither does `--applied` for a `checkgroups` without a serial and a good signature. `group control list` shows the recorded serials.
-
-Applying a `checkgroups` with a larger serial replaces the recorded one. If you applied one with a wrong, too large serial, or a hierarchy's maintainer starts again at a smaller number, the hierarchy's messages are not listed any more, and the `INFO` line is the only sign. `group control forget` removes the serial:
-
-```console
-$ gonn group control forget --site /var/lib/gonn de.comp
-forgot checkgroups de.comp #2026120101
-```
-
-From then on, any `checkgroups` for the scope is listed, replays of old ones too, until you apply one with a serial. Messages that arrived while the serial held them back are not listed afterwards: wait for the next one, or make the changes with `group apply`.
-
-### The checkgroups script
-
-`group control checkgroups <message-id>` prints a POSIX shell script. Review it, edit the change lines if you want, and run it with `sh`:
-
-```sh
-gonn --site /var/lib/gonn group control checkgroups '<cg-de.comp-2026120101@example.org>' > de.comp.sh
-sh de.comp.sh
-```
-
-The script, for a site that carries `de.comp.lang.go` (with the description the message gives), `de.comp.lang.c` (unmoderated, without a description), `de.comp.os.os2` and `de.rec.misc`:
-
-```sh
-set -eu
-SITE=${GONN_SITE:-'/var/lib/gonn'}
-GONN=${GONN:-'/usr/local/bin/gonn'}
-
-# gonn checkgroups script: brings the carried groups inside the scope in line
-# with the message. Edit the change lines between <<'EOF' and EOF as needed,
-# then run it with sh. The last command records the serial as applied
-# and dismisses the pending entry.
-#
-# Scope: de.comp
-# Serial: 2026120101
-# Date: Tue, 01 Dec 2026 06:00:00 +0000
-# Sender: de.admin <moderator@example.org>
-# Signature: good signature: key 5BB05288BF55194F667DC2AE16262825
-# Message-ID: <cg-de.comp-2026120101@example.org>
-# Skipped lines: 1 (invalid group names, repeats, or groups outside the scope)
-# Changes: 1 to add, 1 to remove, 1 to re-moderate, 1 to describe
-
-"$GONN" group apply --site "$SITE" <<'EOF'
-add de.comp.os.linux unmoderated Linux.
-remove de.comp.os.os2
-moderate de.comp.lang.c true
-describe de.comp.lang.c Die Programmiersprache C.
-EOF
-"$GONN" group control approve --applied --site "$SITE" '<cg-de.comp-2026120101@example.org>'
-```
-
-- `SITE` is the daemon's site directory as an absolute path, and `GONN` the absolute path of the running daemon's binary. Set `GONN_SITE` or `GONN` in the environment to use others.
-- The header gives the scope, the serial (`none` without one), the article's `Date`, the sender (`Sender`, else `From`), the Message-ID, the number of skipped lines, and the counts to add, remove, re-moderate and describe. When the site carries no group in a scope hierarchy, a `# WARNING: this site carries no group in <hierarchies>` line says that the script adds the whole hierarchy. Control characters in these values are printed as `?`.
-- The heredoc holds one [`group apply`](#gonn-group) line per difference inside the scope: `add` for a listed group not carried, with its flag and description, `remove` for every carried group inside the scope the message does not list (whether it has articles or not), `moderate` where the moderation differs, and `describe` where the message gives a description that differs from the group's. A listed group without a description keeps its own. No line names a [submission form](#submission-form): a group that stays moderated keeps its own, and an added one is wrapped. Groups outside the scope are never named. Its delimiter is quoted, so nothing in it expands, and only names that pass the group-name rules and descriptions that pass the description rules enter it.
-- `group apply` cannot take a description that is not UTF-8, or one that starts with `#`. Such a description is left out: the `add` line goes without it and the `describe` line is dropped, and a `# Descriptions left out, not UTF-8 or starting with #:` line names the groups. Set those by hand in `groups.yaml`, or the ones starting with `#` with `group describe` ([descriptions](#group-descriptions)).
-- Every value on a command line is single-quoted. With `set -eu`, a failing `group apply` (for example because the catalogue changed since the script was printed) stops the script before the entry is dismissed, and nothing is applied.
-- The last command records the serial, if there is one, as [applied](#applied-serials) and dismisses the pending entry. Removing a line from the heredoc leaves that group as it is.
 
 ## `gonn storage`
 
@@ -822,6 +552,8 @@ There is no command to import readers, to cancel a reader's post, to back up a s
 
 ## See also
 
+- [JSON output](json-output.md)
+- [`checkgroups` messages](checkgroups.md)
 - [`site.yaml` reference](site-yaml.md)
 - [Environment variable reference](environment.md)
 - [Site directory reference](site-directory.md)

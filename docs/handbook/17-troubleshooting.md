@@ -92,7 +92,7 @@ Compare `articles accepted`, `refused`, `rejected`, and `deferred`.
 | `invalid Path tail` | The last entry of `Path` has a dot or another character that is not allowed there, usually from old posting software ([chapter 8](08-peers.md#what-the-two-do-differently)). Nothing to do. |
 | `invalid ... header`, `malformed article headers`, `malformed article header name`, `article Message-ID differs from offer` | Malformed article from the peer, for example a control byte in a header, or a blank before a field's colon (`Path : x`) ([malformed headers](../reference/nntp-responses.md#malformed-headers)). Tell its administrator. |
 
-**`deferred`.** gonn could not file the article and told the peer to retry. First look at the `admission:` line of `gonn stats`: anything but `running` defers offers (these count as `offers deferred admission stopped`, so `articles deferred` can stay at 0), and [Admission paused or stopped](#admission-paused-or-stopped) explains each state. Otherwise the journal shows `article transfer deferred` with the error. The usual cause is a failed buffer (`failed: cycbuff:<name>` in the `admission:` line). If `offers deferred store error` rises, gonn cannot read its article store: check the disk.
+**`deferred`.** gonn could not file the article and told the peer to retry. First look at the `admission:` line of `gonn stats`: anything but `running` defers offers (these count as `offers deferred admission stopped`, so `articles deferred` can stay at 0), and [Admission paused or stopped](#admission-paused-or-stopped) says what to do. Otherwise the journal shows `article transfer deferred` with the error. The usual cause is a failed buffer (`failed: cycbuff:<name>` in the `admission:` line). If `offers deferred store error` rises, gonn cannot read its article store: check the disk.
 
 ## Control messages do not do what you expect
 
@@ -342,7 +342,7 @@ journalctl -u gonn --since '1 hour ago' | grep -E 'login (failed|lockout)'
 | `400 Authentication temporarily unavailable` | All four password checks were busy until the session's login deadline. Many logins at once, or a guessing attack. |
 | `400 Too many sessions waiting for login from your address` | `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS` connections from that address (IPv6: its /64) have not logged in. Many clients behind one address may need a higher value. |
 
-The settings are in chapter 15 and the [environment reference](../reference/environment.md#login-failures).
+[Chapter 15](15-security.md#logins) explains the limits. The settings are in the [environment reference](../reference/environment.md#login-failures).
 
 ## Slow filing or syncs
 
@@ -365,13 +365,13 @@ The settings are in chapter 15 and the [environment reference](../reference/envi
 
 ## Admission paused or stopped
 
-Offers are deferred (`436`, `431`) and posts get `441 Posting temporarily unavailable`, although the peers and readers did nothing wrong. The `admission:` line of `gonn stats`, and `gonn_admission_state` in Prometheus, say why (chapter 6, [Full and failing disks](06-storage.md#full-and-failing-disks)):
+Offers are deferred (`436`, `431`) and posts get `441 Posting temporarily unavailable`, although the peers and readers did nothing wrong. The `admission:` line of `gonn stats`, and `gonn_admission_state` in Prometheus, say why:
 
 ```sh
 gonn stats --site /var/lib/gonn | grep '^admission'
 ```
 
-Readers and the delivery of queued articles keep working in every state. Each change of state is logged once, as `admission state changed`.
+The [metrics reference](../reference/metrics.md#admission-state) explains the states, and what goes on in each. Here is what to do.
 
 **`admission: low_space; reason: low free space: <dir> has <n> free, below <min>`.** A filesystem holding the article store, `metadata.sqlite` or a peer queue has less than `GONN_MIN_FREE` free. Nothing is lost; gonn paused before the disk filled.
 

@@ -208,7 +208,7 @@ $ gonn group control key pattern --site /var/lib/gonn D3033C99 'de.comp.*' | cut
 changed 5BB05288BF55194F667DC2AE16262825
 ```
 
-A `newgroup` or `rmgroup` for `de.comp.*` still takes effect by itself. **A `checkgroups` for all of `de.*` now waits for review**, as `wrong hierarchy`, since it also speaks of groups the key is no longer good for. When one comes, print its [script](#checkgroups), and take out the `add` lines you do not want:
+A `newgroup` or `rmgroup` for `de.comp.*` still takes effect by itself. **A `checkgroups` for all of `de.*` now waits for review**, as `wrong hierarchy`, since it also speaks of groups the key is no longer good for. When one comes, print its [script](#the-checkgroups-script), and take out the `add` lines you do not want:
 
 ```sh
 gonn group control checkgroups --site /var/lib/gonn '<cg-de@example.org>' > de.sh
@@ -365,11 +365,11 @@ Review the list weekly (chapter 12).
 A `checkgroups` message (`Control: checkgroups de.comp #2026121401`) lists every group in its scope, here `de.comp` and the groups below it, with a serial number. If it waits for review, you do not approve it like a `newgroup`. gonn writes a shell script that brings your catalogue in line with the message inside the scope, which you read, edit and run, as with INN's `docheckgroups`. A genuine one makes the same changes without the script.
 
 - The scope is the hierarchies the Control header names, or, without them, the top-level hierarchies of the listed groups. Groups outside the scope are never touched.
-- A higher serial for the same scope replaces the pending entry; a lower or equal one is ignored. Serials of any length compare as numbers. A message without a serial never replaces one with a serial. Between messages without serials, the later `Date` wins.
-- Once one has taken effect, by itself or by its script, gonn remembers its serial for that scope. A later message for the same scope with a smaller serial, or with none, is not listed, so a replay cannot undo your change; gonn logs `checkgroups older than the applied one, not listed`. Ignoring a message records nothing. If the serial was wrong, or the maintainer starts again at a smaller number, forget it with `gonn group control forget de.comp` ([applied serials](../reference/cli.md#applied-serials)).
-- A line ending in ` (Moderated)` lists a moderated group. The rest of the line after the name is the group's description; one that breaks the description rules is dropped and logged, and the group stays listed. Lines with an invalid group name, a repeated group or a group outside the scope are skipped and counted in the script.
-- A MIME body is read as RFC 5537 says: the `application/news-checkgroups` part of a `multipart/mixed` body, or the whole body.
-- A body over `GONN_CHECKGROUPS_MAX_BYTES` (1 MiB) or `GONN_CHECKGROUPS_MAX_LINES` (20,000) is not listed, and nothing is logged. **An alt-wide `checkgroups`, about 20,500 lines and 1.07 MB, exceeds both on purpose.** Raise both settings if you want to review one. All pending group lists together are capped at `GONN_MAX_PENDING_CHECKGROUPS_BYTES` (64 MiB); past it, a `checkgroups` is not listed and gonn warns once a minute.
+- One message waits for each scope. One with a higher serial takes its place.
+- Once one has taken effect, by itself or by its script, gonn remembers its serial for that scope and lists no older one, so a replay cannot undo your change. If the serial was wrong, or the maintainer starts again at a smaller number, forget it with `gonn group control forget de.comp` ([applied serials](../reference/checkgroups.md#applied-serials)).
+- **An alt-wide `checkgroups`, about 20,500 lines and 1.07 MB, is not listed, on purpose,** and nothing is logged. It exceeds both `GONN_CHECKGROUPS_MAX_BYTES` and `GONN_CHECKGROUPS_MAX_LINES` ([settings](../reference/environment.md#control-messages)). Raise both if you want to review one.
+
+The [reference](../reference/checkgroups.md) has the exact rules: how gonn reads the message, which lines it skips, and which of two messages is the newer one.
 
 An example. The site carries `de.comp.lang.c` and `de.comp.lang.go` (both unmoderated), `de.comp.os.os2`, and `de.rec.misc`, and gets this message in `de.admin.news.announce`:
 
@@ -393,9 +393,11 @@ pending: 1 of at most 10000
 <cg-de.comp-2026121401@example.org>	checkgroups de.comp #2026121401	unsigned
 ```
 
-`approve` refuses a `checkgroups` and names this command. The script changes the groups and then records the message as applied, with `approve --applied`.
+`approve` refuses a `checkgroups` and names the command that prints the script. The script changes the groups and then records the message as applied, with `approve --applied`.
 
-When the site carries no group in a scope hierarchy, the line ends in `(new to this site: <hierarchy>)`, and the script warns that it adds the whole hierarchy.
+When the site carries no group in a scope hierarchy, the line ends in `(new to this site: <hierarchy>)`.
+
+#### The checkgroups script
 
 Print the script to a file. This changes nothing:
 
@@ -431,9 +433,24 @@ EOF
 "$GONN" group control approve --applied --site "$SITE" '<cg-de.comp-2026121401@example.org>'
 ```
 
-`de.rec.misc` and the invalid name are the two skipped lines. The new groups get the message's descriptions, and the two carried groups, which have none yet, get a `describe` line each; a group whose description already matches gets none. `de.comp.os.os2` is to be removed because the message no longer lists it; a script removes every carried group inside the scope that the message does not list, whether it has articles or not.
+`SITE` is the daemon's site directory, and `GONN` the binary of the running daemon, both as absolute paths. Set `GONN_SITE` or `GONN` in the environment to use others.
 
-Edit the lines between `<<'EOF'` and `EOF`. To keep `de.comp.os.os2`, delete its `remove` line. **The script does not ask before it removes groups**, so read the `remove` lines before you run it. Then run it as the daemon user:
+**The header** says which message this is and what the script would do. `Sender` is the message's `Sender`, else its `From`, and `Serial` is `none` without one. If the site carries no group in a scope hierarchy, a line `# WARNING: this site carries no group in <hierarchies>` says that the script adds the whole hierarchy. Control characters in these values are printed as `?`.
+
+**The change lines** are one for each difference inside the scope. Groups outside it are never named.
+
+| Line | For |
+|---|---|
+| `add` | A listed group that you do not carry, with its moderation and description. Its [mail](#wrapped-or-plain-mail) is wrapped if it is moderated |
+| `remove` | Every group inside the scope that you carry and the message does not list, whether it has articles or not |
+| `moderate` | A group whose moderation differs. One that stays moderated keeps the form of its mail |
+| `describe` | A group for which the message gives another description. One without a description in the message keeps its own |
+
+In the example, `de.rec.misc` and the invalid name are the two skipped lines. The two carried groups that the message lists have no description yet, so they get a `describe` line each. `de.comp.os.os2` is to be removed because the message no longer lists it.
+
+`group apply` cannot take a description that is not UTF-8, or one that starts with `#`. The script leaves it out, and names the groups in a line `# Descriptions left out, not UTF-8 or starting with #:`. Set those by hand in `groups.yaml`, or the ones that start with `#` with `gonn group describe` ([descriptions](../reference/cli.md#group-descriptions)).
+
+Edit the lines between `<<'EOF'` and `EOF`. A group whose line you delete stays as it is. To keep `de.comp.os.os2`, delete its `remove` line. **The script does not ask before it removes groups**, so read the `remove` lines before you run it. Then run it as the daemon user:
 
 ```console
 $ sed -i '/^remove de\.comp\.os\.os2$/d' de.comp.sh
@@ -453,9 +470,9 @@ pending: 0 of at most 10000
 applied checkgroups de.comp #2026121401
 ```
 
-The last line is what gonn remembers for the scope: the serial, and when the message was signed if it had a good signature.
+The last command of the script recorded the message as applied and took it off the list. The last line is what gonn remembers for the scope: the serial, and when the message was signed if it had a good signature.
 
-The changes are applied together, with one write to `groups.yaml`. If any line is invalid, for example because the catalogue changed since the script was printed, nothing is applied, every failing line is named, and `set -e` stops the script before it dismisses the entry. Print the script again and start over. Every value in the script is quoted, so a hostile group name or Message-ID cannot run commands. To drop a `checkgroups` without running its script, `ignore` it.
+The changes are applied together, with one write to `groups.yaml`. If any line is invalid, for example because the catalogue changed since the script was printed, nothing is applied, every failing line is named, and `set -e` stops the script before it dismisses the entry. Print the script again and start over. Every value in the script is quoted, and only names and descriptions that follow the rules get into it, so a hostile message cannot run commands. To drop a `checkgroups` without running its script, `ignore` it.
 
 ### Many changes at once
 

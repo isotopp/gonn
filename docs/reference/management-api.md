@@ -78,7 +78,7 @@ HTTP Basic, with either:
 
 Usernames are unique across all peers. A login can access only the peer it belongs to. Every login with credentials costs one password check, also when the username is unknown, so the reply and its timing do not tell whether a username exists. At most four password checks run at once, for the logins of peers and of web readers together. A further login waits up to 20 seconds (`web.login-wait` in `site.yaml`) for one to finish, and then gets `503` with `Retry-After: 1`.
 
-Failed logins are counted together with transit and reader logins, per source address and per username ([login failures](environment.md#login-failures)). After repeated failures a login is answered only after a wait, up to `GONN_LOGIN_MAX_DELAY`, which takes no password check slot. An address locked out after more failures gets `429` at once, without a password check, with `Retry-After` set to `GONN_LOGIN_LOCKOUT` in seconds, an upper bound on the time left. Each failure, refused ones included, is logged.
+Failed logins count together with those on NNTP and of web readers. After repeated failures a login is answered only after a wait, and after more the address is locked out ([chapter 15](../handbook/15-security.md#failed-logins-and-the-lockout) of the handbook). It then gets `429` at once, without a password check, with `Retry-After` set to `GONN_LOGIN_LOCKOUT` in seconds, an upper bound on the time left.
 
 Every subscription response carries `Cache-Control: no-store`. A `401` carries `WWW-Authenticate: Basic realm="gonn peer subscriptions", charset="UTF-8"`.
 
