@@ -32,7 +32,7 @@ const imageStopLimit = "60"
 // `make image-test` runs it.
 //
 // On Linux the mounts are directories below TMPDIR, which need a little over
-// 1 GiB. On macOS they are volumes inside Podman's machine: gonn cannot start
+// 1.25 GiB. On macOS they are volumes inside Podman's machine: gonn cannot start
 // on a directory of the Mac, since the file sharing refuses to change the
 // mode of the control socket.
 func TestImage(t *testing.T) {
@@ -292,17 +292,17 @@ func (s *imageSite) webLogin() {
 	}
 }
 
-// checkData checks that the buffer, the stores, the queue and the reader's
+// checkData checks that the buffers, the stores, the queue and the reader's
 // database are in the storage directory, and no data is in /etc/gonn.
 func (s *imageSite) checkData() {
 	s.t.Helper()
 	// podman exec, since a second container would take SELinux's label.
 	script := `find /etc/gonn -name '*.sqlite*' -o -name '*.cycbuff*' -o -name '*.pebble' -o -type f -size +1024k
 cd /var/spool/news/gonn
-ls -d default.cycbuff articles.pebble metadata.sqlite queues/down
+ls -d default.cycbuff junk.cycbuff articles.pebble metadata.sqlite queues/down
 ls users | grep -c '^[0-9a-f]*\.sqlite$'`
 	got := s.podman("", "exec", s.container, "sh", "-ec", script)
-	if want := "articles.pebble\ndefault.cycbuff\nmetadata.sqlite\nqueues/down\n1\n"; got != want {
+	if want := "articles.pebble\ndefault.cycbuff\njunk.cycbuff\nmetadata.sqlite\nqueues/down\n1\n"; got != want {
 		s.t.Errorf("data in /etc/gonn, and in the storage directory:\n%swant none, and\n%s", got, want)
 	}
 }

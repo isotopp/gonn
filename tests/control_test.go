@@ -25,7 +25,7 @@ import (
 // controlTestBase is where test sites go: $TMPDIR when the control socket
 // path under it stays short enough for a Unix socket (about 104 bytes),
 // otherwise /tmp. On Linux, /tmp is often tmpfs, where each site's
-// preallocated 1 GiB buffer takes memory; set TMPDIR to a directory on
+// preallocated 1.25 GiB of buffers take memory; set TMPDIR to a directory on
 // disk there.
 func controlTestBase() string {
 	const socketPath = "/gonn-control-0123456789/run/control.sock"
@@ -487,13 +487,33 @@ func daemonEnviron(t testing.TB) []string {
 }
 
 // initControlTestSite makes site a new site, as gonn init does, with both
-// NNTP listeners on port 0.
+// NNTP listeners on port 0. It has no group junk: the tests need none, and its
+// buffer would take 256 MiB for each site where files cannot be cloned.
 func initControlTestSite(t *testing.T, binary, site string) {
 	t.Helper()
 	if !cloneTemplateSite(t, binary, site) {
 		controlTestCommand(t, binary, site, true, "init")
 	}
+	removeJunk(t, site)
 	configureEphemeralTransit(t, site)
+}
+
+// removeJunk makes a new site one from before gonn had the group junk.
+func removeJunk(t *testing.T, siteDir string) {
+	t.Helper()
+	for _, name := range []string{"storage/junk.cycbuff", "storage.yaml"} {
+		if err := os.Remove(filepath.Join(siteDir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg, err := site.Read(siteDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Articles.Junk = false
+	if err := sitefile.ReplaceYAML(sitefile.Path(siteDir, site.File), cfg); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func configureEphemeralTransit(t *testing.T, siteDir string) {

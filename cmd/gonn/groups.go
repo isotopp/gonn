@@ -138,6 +138,7 @@ on that terminal; --yes skips that. Lines from a pipe or a file never ask.`,
 			},
 		}, says("Stop carrying group %s")),
 		groupControlCommand(site),
+		groupJunkCommand(site),
 	)
 	return group
 }

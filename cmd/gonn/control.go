@@ -163,6 +163,9 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 		return s.controlKeys.List().At(time.Now(), s.checks.keys), true, nil
 	case "group.list":
 		return s.admission.ListGroups(), true, nil
+	case "group.junk.plan":
+		plan, err := s.planJunk(req.Args)
+		return plan, true, err
 	case "controlmsg.list":
 		list, err := s.admission.ListControls(ctx, req.Args)
 		return list, true, err
@@ -286,6 +289,10 @@ func (s *daemon) handle(ctx context.Context, req control.Request) (string, error
 		return s.admission.RemoveGroup(req.Args)
 	case "group.apply":
 		return s.admission.ApplyGroups(req.Args)
+	case "group.junk.enable":
+		return s.enableJunk(ctx, req.Args)
+	case "group.junk.disable":
+		return s.disableJunk(ctx, req.Args)
 	case "controlmsg.approve":
 		return s.admission.ReviewControl(ctx, req.Args, true)
 	case "controlmsg.applied":

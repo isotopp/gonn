@@ -26,6 +26,7 @@ import (
 
 	"gonn/internal/article"
 	"gonn/internal/controlkeys"
+	"gonn/internal/groups"
 	"gonn/internal/moderators"
 	"gonn/internal/sitefile"
 	"gonn/internal/spool"
@@ -35,10 +36,20 @@ import (
 
 const (
 	// File is the name of the site configuration in the site directory.
-	File                = "site.yaml"
-	defaultCycbuffName  = "default.cycbuff"
-	defaultCycbuffBytes = 1 << 30
+	File = "site.yaml"
+	// storageFile lists the buffers. The package storage, which reads it, is
+	// above this one.
+	storageFile = "storage.yaml"
 )
+
+// newBuffer is a buffer of a new site, in a metabuf of its own.
+type newBuffer struct {
+	name  string
+	bytes int64
+}
+
+// newBuffers are the buffers Init makes. The tests make smaller ones.
+var newBuffers = []newBuffer{{"default", 1 << 30}, {groups.Junk, JunkBufferBytes}}
 
 // Config is the site configuration as site.yaml holds it.
 type Config struct {
@@ -245,8 +256,12 @@ type DataPaths struct {
 	Control string `yaml:"control-socket"`
 }
 
-// defaultConfig returns the configuration Init writes for a new site.
+// defaultConfig returns the configuration Init writes for a new site. The
+// group junk is on there, since Init makes its buffer; a site.yaml without the
+// key leaves it off, as an older site has no such buffer.
 func defaultConfig() Config {
+	articles := DefaultArticleSettings()
+	articles.Junk = true
 	return Config{
 		PathIdentity: "gonn",
 		NNTP:         NNTPSettings{Enabled: true, Implicit: "127.0.0.1:1563", StartTLS: "127.0.0.1:1119"},
@@ -254,7 +269,7 @@ func defaultConfig() Config {
 		Search:       SearchSettings{Enabled: true},
 		Web:          WebSettings{Address: "127.0.0.1:8443", Peers: true, ShowVersion: true},
 		Metrics:      MetricsSettings{Address: "127.0.0.1:9564"},
-		Articles:     DefaultArticleSettings(),
+		Articles:     articles,
 		TLS:          TLSSettings{Certificate: "tls/cert.pem", Key: "tls/key.pem"},
 		Paths:        DataPaths{Storage: "storage", Peers: "peers", NNRP: "nnrp", Control: DefaultControlPath},
 	}
@@ -262,7 +277,7 @@ func defaultConfig() Config {
 
 // Init creates a site in the directory site: the TLS certificate, unless
 // cert and key name existing files, the storage directory with a default
-// cycbuff, the peers and nnrp directories, the moderators list of INN's
+// cycbuff and one for the group junk, storage.yaml, the peers and nnrp directories, the moderators list of INN's
 // sample, the keys that sign the control messages of the Big 8 and of de.*,
 // and site.yaml last, which shows the settings it leaves out as
 // commented-out defaults. The storage directory is storage, which counts
@@ -354,13 +369,15 @@ func Init(site, storage, cert, key string) (err error) {
 			return err
 		}
 	}
-	buffer := filepath.Join(storageDir, defaultCycbuffName)
-	if err := spool.Create(buffer, defaultCycbuffBytes); err != nil {
-		return err
+	for _, buffer := range newBuffers {
+		file := filepath.Join(storageDir, buffer.name+".cycbuff")
+		if err := spool.Create(file, buffer.bytes); err != nil {
+			return err
+		}
+		created = append(created, file)
 	}
-	created = append(created, buffer)
-	// Sync the entries of the buffer and of a storage directory elsewhere,
-	// so a site.yaml that survives a power loss names a buffer that did too.
+	// Sync the entries of the buffers and of a storage directory elsewhere,
+	// so a storage.yaml that survives a power loss names buffers that did too.
 	if err := sitefile.SyncDirectory(storageDir); err != nil {
 		return err
 	}
@@ -390,6 +407,14 @@ func Init(site, storage, cert, key string) (err error) {
 	if _, _, err := (controlkeys.Set{}).InstallDefaults(site); err != nil {
 		return err
 	}
+	storageConfig := sitefile.Path(site, storageFile)
+	if _, err := os.Lstat(storageConfig); err == nil {
+		return fmt.Errorf("%s is there already", storageConfig)
+	}
+	created = append(created, storageConfig)
+	if err := sitefile.ReplaceYAML(storageConfig, newStorage()); err != nil {
+		return err
+	}
 
 	// Publish the configuration last so serve sees only a complete site.
 	data, err := initYAML(cfg)
@@ -400,6 +425,28 @@ func Init(site, storage, cert, key string) (err error) {
 	// a power loss. If only that sync fails, the file is there and must go.
 	created = append(created, filename)
 	return sitefile.ReplaceFile(filename, data)
+}
+
+// newStorage is the storage.yaml of a new site: newBuffers, and one rule that
+// sends every carried group to the first of them. The group junk needs no rule.
+func newStorage() any {
+	type buffer struct{ Name, Size string }
+	type metabuf struct {
+		Name    string
+		Members []string
+	}
+	type rule struct{ Name, Groups, To string }
+	var file struct {
+		Buffers  []buffer
+		Metabufs []metabuf
+		Rules    []rule
+	}
+	for _, b := range newBuffers {
+		file.Buffers = append(file.Buffers, buffer{b.name, sitefile.FormatCapacity(b.bytes)})
+		file.Metabufs = append(file.Metabufs, metabuf{b.name, []string{b.name}})
+	}
+	file.Rules = []rule{{"default", "*", newBuffers[0].name}}
+	return file
 }
 
 // checkNoSite checks that filename, the site.yaml of a new site, is missing.

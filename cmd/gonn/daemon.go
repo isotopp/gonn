@@ -169,6 +169,9 @@ type daemon struct {
 	articles *articles.Store
 	controls *metadata.Store
 	storage  *storage.Manager
+	// storageRoom is how many bytes fit on the disk of the storage directory
+	// before gonn takes no more articles.
+	storageRoom func() (int64, error)
 	// state is the admission state, which gonn storage check fails when
 	// it finds the metadata database or the article store damaged.
 	state     *admissionstate.Tracker
@@ -356,6 +359,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		return err
 	})
 	server := &daemon{groupsChanged: newWakeup(), socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, motd: motd, moderators: moderatorsList, controlKeys: controlKeys, mail: mail, submitter: submission.New(), articles: history, controls: controls, storage: storageManager, state: state, runtime: settings, started: time.Now()}
+	server.storageRoom = func() (int64, error) { return roomFor(hooks, storageDir, settings.MinFree) }
 	server.outbound = outbound.New(outbound.Options{
 		Site: siteDir, QueueRoot: filepath.Join(storageDir, outbound.QueueDir), QueueOptions: queueWithFaults(hooks),
 		StreamWindow: settings.StreamWindow(), Flow: server.flow, History: history, Storage: storageManager,
@@ -393,7 +397,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	server.headers = headerfollow.Start(ctx, headerfollow.Options{
 		Dir: filepath.Join(storageDir, headerfollow.Dirname), Enabled: cfg.Search.Enabled,
 		Articles: history, Read: storageManager.ReadArticle, Paused: func() string { return lacksSpace(state) },
-		Count: storageManager.CountedArticles, Room: func() (int64, error) { return roomFor(hooks, storageDir, settings.MinFree) },
+		Count: storageManager.CountedArticles, Room: server.storageRoom,
 	})
 	defer server.headers.Stop()
 	server.readerCore = reader.New(reader.Options{
