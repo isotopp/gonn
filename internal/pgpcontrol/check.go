@@ -2,8 +2,9 @@
 // rebuilds the signed text from the X-PGP-Sig header as INN's pgpverify does
 // and has GnuPG 1.4 check it against a keyring.
 //
-// It says which key signed an article and when. Which groups a key is good
-// for, and what a message may do, is up to the caller.
+// It says which key signed an article and when, and reads public keys and
+// keyrings without the program. Which groups a key is good
+// for is in internal/controlkeys, and what a message may do is up to the caller.
 package pgpcontrol
 
 import (

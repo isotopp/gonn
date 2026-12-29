@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strings"
 	"time"
 )
 
@@ -108,4 +109,24 @@ func (b *boundedBuffer) Write(data []byte) (int, error) {
 		return 0, errors.New("too much output")
 	}
 	return b.kept.Write(data)
+}
+
+// Version runs the program and returns the version of GnuPG that it is, such
+// as 1.4.23. Without an error, signatures can be checked with it. A GnuPG of
+// another series is an error: it would call each message of de.* one that
+// cannot be checked.
+func (p Program) Version(ctx context.Context) (string, error) {
+	answer, err := p.run(ctx, noHome, nil, nil, "--version")
+	if err != nil {
+		return "", errors.New(printable(err.Error()))
+	}
+	line, _, _ := strings.Cut(answer.status, "\n")
+	version, isGnuPG := strings.CutPrefix(strings.TrimSpace(line), "gpg (GnuPG) ")
+	switch {
+	case answer.exitCode != 0 || !isGnuPG:
+		return "", errors.New(printable(p.Path + " is not GnuPG"))
+	case !strings.HasPrefix(version, "1.4."):
+		return "", errors.New(printable(p.Path + " is GnuPG " + version + ", and only GnuPG 1.4 can check all signatures"))
+	}
+	return printable(version), nil
 }
