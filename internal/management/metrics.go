@@ -1,6 +1,7 @@
 package management
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strconv"
@@ -67,9 +68,15 @@ func significant(d time.Duration) time.Duration {
 }
 
 // prometheusText renders the counters in the Prometheus text exposition
-// format, version 0.0.4.
-func (s *Service) prometheusText() string {
-	return prometheusText(s.counters())
+// format, version 0.0.4. Those of the header file come last, and are not in gonn
+// stats: gonn search status has them.
+func (s *Service) prometheusText(ctx context.Context) string {
+	text := prometheusText(s.counters())
+	if s.search != nil {
+		stats, err := s.search.Stats(ctx)
+		text += searchSeries(stats, err)
+	}
+	return text
 }
 
 func prometheusText(c counters.Snapshot) string {
@@ -77,22 +84,7 @@ func prometheusText(c counters.Snapshot) string {
 	metric := func(name, kind, help string) {
 		fmt.Fprintf(&out, "# HELP %s %s\n# TYPE %s %s\n", name, help, name, kind)
 	}
-	// histogram writes one histogram's series; labels is empty or a list
-	// of name="value" pairs without braces.
-	histogram := func(name, labels string, d latency.Snapshot) {
-		prefix := labels
-		if prefix != "" {
-			prefix += ","
-		}
-		for i, bound := range latency.Bounds {
-			fmt.Fprintf(&out, "%s_bucket{%sle=%q} %d\n", name, prefix, strconv.FormatFloat(bound.Seconds(), 'g', -1, 64), d.Buckets[i])
-		}
-		fmt.Fprintf(&out, "%s_bucket{%sle=\"+Inf\"} %d\n", name, prefix, d.Count)
-		if labels != "" {
-			labels = "{" + labels + "}"
-		}
-		fmt.Fprintf(&out, "%s_sum%s %g\n%s_count%s %d\n", name, labels, d.Sum.Seconds(), name, labels, d.Count)
-	}
+	histogram := func(name, labels string, d latency.Snapshot) { writeHistogram(&out, name, labels, d) }
 	metric("gonn_start_time_seconds", "gauge", "Start time of the daemon since the Unix epoch.")
 	fmt.Fprintf(&out, "gonn_start_time_seconds %d\n", c.Started.Unix())
 	metric("gonn_admission_state", "gauge", "Admission state: the series of the current state is 1, the others 0.")
@@ -218,6 +210,23 @@ func prometheusText(c counters.Snapshot) string {
 		fmt.Fprintf(&out, "gonn_outbound_connections{peer=%s} %d\n", promLabel(peer.Name), peer.Connections)
 	}
 	return out.String()
+}
+
+// writeHistogram writes one histogram's series; labels is empty or a list of
+// name="value" pairs without braces.
+func writeHistogram(out *strings.Builder, name, labels string, d latency.Snapshot) {
+	prefix := labels
+	if prefix != "" {
+		prefix += ","
+	}
+	for i, bound := range latency.Bounds {
+		fmt.Fprintf(out, "%s_bucket{%sle=%q} %d\n", name, prefix, strconv.FormatFloat(bound.Seconds(), 'g', -1, 64), d.Buckets[i])
+	}
+	fmt.Fprintf(out, "%s_bucket{%sle=\"+Inf\"} %d\n", name, prefix, d.Count)
+	if labels != "" {
+		labels = "{" + labels + "}"
+	}
+	fmt.Fprintf(out, "%s_sum%s %g\n%s_count%s %d\n", name, labels, d.Sum.Seconds(), name, labels, d.Count)
 }
 
 // promLabel quotes a label value, escaping backslash, quote and newline.

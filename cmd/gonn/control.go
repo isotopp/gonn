@@ -161,6 +161,8 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 	case "controlmsg.list":
 		list, err := s.admission.ListControls(ctx, req.Args)
 		return list, true, err
+	case "search.status":
+		return s.searchStatus(ctx), true, nil
 	default:
 		return nil, false, nil
 	}
@@ -281,6 +283,8 @@ func (s *daemon) handle(ctx context.Context, req control.Request) (string, error
 		return s.admission.CheckgroupsScript(ctx, req.Args, binary)
 	case "mail.check":
 		return s.checkMail(ctx, req.Args)
+	case "search.rebuild":
+		return s.rebuildHeaders()
 	case "peer.purge":
 		return s.purgePeer(req.Args)
 	case "peer.remove":
