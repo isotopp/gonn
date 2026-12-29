@@ -1,0 +1,260 @@
+Path: news.eyrie.org!nntp-feed.chiark.greenend.org.uk!ewrotcd!news.szaf.org!angband.ancalagon.de!usenet
+From: moderator@dana.de
+Sender: moderator@dana.de
+X-Sender: thomas.hochstein@dana.de
+Reply-To: moderator@dana.de
+Newsgroups: de.admin.news.announce,de.admin.news.groups,de.alt.admin
+Followup-To: de.admin.news.misc
+Subject: cmsg checkgroups
+Control: checkgroups
+Approved: moderator@dana.de
+Message-ID: <checkgroups-2026-12@dana.de>
+X-Comment: supersedes <checkgroups-2026-11@dana.de>
+Date: 04 Dec 2026 19:53:52 -0000
+Injection-Date: 04 Dec 2026 19:53:52 -0000
+Expires: 07 Feb 2027 19:53:52 -0000
+Lines: 233
+X-Info: https://dana.de/
+	ftp://ftp.isc.org/pub/pgpcontrol/README.html
+	ftp://ftp.isc.org/pub/pgpcontrol/README
+X-PGP-Key: 0xD3033C99
+X-PGP-Sig: v1.4.23 Subject,Control,Message-ID,Date,Injection-Date,From,Sender,Newsgroups,Followup-To,Approved
+	iQCVAwUBaxMaUHU26rXTAzyZAQEQ9QQAjRzRzRXzrNSBCBz68LXe7WmCazrsrUGs
+	qC/uJhwWf/juAsrdcyrmDlKNTqR7eGM/P0ZLSypVzMhYth3zQZ1/Mau27VKF0ZmL
+	kGOy/j63Ps/lylJJ3WzDUyTyS+ijUaliGc6oGbFlSsffgDfXKV6itLxoGYfyWLPp
+	mv8cdu9Ov/4=
+	=o0oe
+
+de.admin.infos	Infotexte zum Netz. <de-admin-infos@spamfence.net> (Moderated)
+de.admin.lists	Fuer Statistiken. <de-admin-lists@moderators.dana.de> (Moderated)
+de.admin.misc	Allgemeine Themen zum Netz.
+de.admin.net-abuse	Netzmissbrauch.
+de.admin.news.announce	RFDs, CFVs, Zwischen- und Endergebnisse. <moderator@dana.de> (Moderated)
+de.admin.news.groups	Diskussionen ueber (neue) Newsgruppen.
+de.admin.news.misc	Sonstige Themen rund um NetNews.
+de.alt.0d	Test von Bots.
+de.alt.admin	Neue de.alt-Newsgroups und deren Verbreitung.
+de.alt.anime	Japanische Zeichentrickfilme.
+de.alt.arnooo	Eigenwilliges Verhalten.
+de.alt.astrologie	Sterndeuter und Horoskope.
+de.alt.augenoptik	Auge - Brille - Kontaktlinse.
+de.alt.comm.android	Googles Betriebssystem, Apps und passende Geraete.
+de.alt.comm.iphone+ipad+co	Apples mobile Geraete und ihre Software.
+de.alt.comm.mgetty	Discussion about the unix fax software mgetty+sendfax (english).
+de.alt.dateien.misc	Nicht-Text-Dateien ohne eigene Gruppe.
+de.alt.dateien.weibsbilder	Bilder, Toene etc. von weiblichen Menschen.
+de.alt.dummschwatz	Fuer die duemmsten und inhaltsleersten Postings.
+de.alt.fan.aldi	Grossdiscounter und Discountkultur.
+de.alt.fan.fastfood	Beinahe Essen.
+de.alt.fan.pluesch	Plueschtiere: Aufzucht, Pflege und Knuddeln.
+de.alt.fan.rrr	Die virtuelle Motorradfahrervereinigung RRR.
+de.alt.folklore.computer	Anekdoten ueber Computer und ihre Benutzer.
+de.alt.folklore.ddr	Niemand hat die Absicht, eine Newsgroup zu errichten!
+de.alt.folklore.usenet	Alte Kabalen & neue Anekdoten.
+de.alt.gruppenkasper	Endlosdiskussionen, Haarspaltereien etc.
+de.alt.hoerfunk	Hoerfunk: Radio, Programme, Sendungen etc.
+de.alt.mud	Alles ueber Multi-User-Dungeons.
+de.alt.music.metal	Hard Rock, Metal aller Art und Verwandtes.
+de.alt.naturheilkunde	Diskussion naturheilkundlicher Therapien.
+de.alt.netdigest	Aktueller und klassischer Humor aus allen Netzen und IRC. <de-alt-netdigest@moderators.dana.de> (Moderated)
+de.alt.radio-scanner	Gedankenaustausch zwischen radio-scanner(Funkempfaenger)-Besitzern.
+de.alt.rec.digitalfotografie	Digitalkameras und Zubehoer.
+de.alt.soc.lesbischwul	Schwule, Bisexuelle, Lesben und ihr Leben.
+de.alt.soc.verschwoerung	Mitlesen verboten!
+de.alt.sysadmin.recovery	Alles, was Systembetreuer aufmuntert.
+de.alt.talk.kasper	Heimstatt der Usenet Kasper aller Art.
+de.alt.talk.unmut	Daran reibe ich mich mit Genuss.
+de.alt.technik.gps	Navigation - Trabanten zeigen uns den Weg.
+de.alt.technik.misc	Wie funktioniert denn das?
+de.alt.technik.waffen	Funktionsweise, Herstellung, (Nicht-)Anwendung.
+de.alt.test	Tests im de.alt-Teilnetz. Achtung Reflektoren!
+de.alt.test.moderated	Tests von Moderationssoftware. <de-alt-test-moderated@moderation.szaf.org> (Moderated)
+de.alt.ufo	Unidentifizierte fliegende Objekte und ihre Freunde.
+de.answers	Fundgruppe fuer regelmaessige deutschspr. USENET-Artikel. <news-answers@mit.edu> (Moderated)
+de.comm.abuse	Missbraeuchliche Nutzung von Fax, Telefon, SMS etc.
+de.comm.funk.amateur	Technik und Betriebstechnik des Amateurfunks.
+de.comm.funk.cb	CB-Funk und anderer Jedermannsfunk.
+de.comm.funk.misc	Sonstige Funkthemen.
+de.comm.funk.vereine	Funkvereine und ihre Aktivitaeten.
+de.comm.geraete.misc	Sonstige Kommunikations-Geraete.
+de.comm.geraete.mobil	Mobile Endgeraete und Zubehoer.
+de.comm.infosystems.www.authoring.misc	Webseiten, (X)HTML, CSS und mehr.
+de.comm.internet.misc	Sonstige Themen zum Internet.
+de.comm.internet.telefonie	Voice over IP (VoIP).
+de.comm.misc	Kommunikation: Hardware, Protokolle und Probleme.
+de.comm.protocols.misc	Sonstige Protokolle (IPX, DECnet, Appletalk etc).
+de.comm.protocols.tcp-ip	TCP/IP-Themen.
+de.comm.provider.mail	Zugangsunabhaengige E-Mail-Dienste.
+de.comm.provider.metronet	Das ist metronet, das geht hier net.
+de.comm.provider.misc	Provider und Online-Dienste ohne eigene Gruppe.
+de.comm.provider.status	"Das Internet ist kaputt!" "Bei mir tut's aber!".
+de.comm.provider.telefonie	Ob Mobil oder Festnetz, immer gut verbunden.
+de.comm.provider.t-online	Online-Dienst T-Online.
+de.comm.provider.usenet	Zugangsunabhaengige News-Dienste.
+de.comm.software.40tude-dialog	News und Mails mit 40tude Dialog.
+de.comm.software.browser.misc	WWW-Clients.
+de.comm.software.crosspoint	UUCP- und Pointpaket CrossPoint fuer MS-DOS.
+de.comm.software.forte-agent	News und Mail mit Forte (Free) Agent.
+de.comm.software.gnus	Der News- und Mailclient im Emacs.
+de.comm.software.mailreader	Mailreader und Hilfsprogramme.
+de.comm.software.mailserver	Mailtransport und -zustellung.
+de.comm.software.misc	Datenuebertragungssoftware ohne eigene Gruppe.
+de.comm.software.mozilla.browser	Browser mit der Netscape-Gecko-Engine.
+de.comm.software.mozilla.mailnews	Mail und News auf Basis von Mozilla.
+de.comm.software.mozilla.misc	Sonstige Mozilla/Netscape-Themen.
+de.comm.software.mozilla.nightly-builds	Tagesaktuelle, ungetestete Versionen.
+de.comm.software.newsreader	Newsreader und Hilfsprogramme.
+de.comm.software.newsserver	Konfiguration, Installation, Administration.
+de.comm.software.outlook-express	Mail und News nach Microsoft-Art.
+de.comm.software.webserver	Webserver-Konfiguration und -Administration.
+de.comm.technik.dsl	Netzwerkverbindung und -zugang per DSL.
+de.comm.technik.misc	Sonstige Kommunikations-Grundlagen und -Technik.
+de.comm.technik.mobil	Technik der Mobilkommunikations-Netze.
+de.comm.uucp	UUCP: Protokolle, Programme und Probleme.
+de.comp.audio	Verarbeitung von Audiodaten am Computer.
+de.comp.datenbanken.misc	Datenbanken aller Art.
+de.comp.editoren	Text- und Hexeditoren.
+de.comp.hardware.massenspeicher	Massenspeicher.
+de.comp.hardware.misc	Sonstige Computer-Hardware.
+de.comp.hardware.netzwerke.misc	Verkabeln, Vernetzen, Verschalten.
+de.comp.hardware.netzwerke.wireless	WLAN, Bluetooth und Funknetze.
+de.comp.lang.c	Die Programmiersprache C (ISO, ANSI, K&R).
+de.comp.lang.iso-c++	ISO-konformes C++. <dclisocpp@elaboris.de> (Moderated)
+de.comp.lang.misc	Alle Programmiersprachen ohne eigene Gruppe.
+de.comp.lang.perl	Perl (von Larry Wall).
+de.comp.lang.php	Fragen zu Anwendung und Programmierung von PHP.
+de.comp.lang.python	Programmieren mit Python.
+de.comp.lang.vbclassic	VisualBasic bis Version 6.
+de.comp.misc	Uebrige Computerthemen.
+de.comp.office-pakete.misc	Office-Pakete allgemein.
+de.comp.office-pakete.ms-office.misc	Microsoft-Office-Pakete.
+de.comp.office-pakete.staroffice.misc	StarOffice, OpenOffice, LibreOffice und Co.
+de.comp.os.misc	Diverse Betriebssysteme (z.B. MVS, RTOS).
+de.comp.os.ms-windows.misc	Die Betriebssysteme der MS-Windows-Familie.
+de.comp.os.ms-windows.netzwerke	Desktop -> Netzwerkumgebung.
+de.comp.os.unix.apps.misc	Die Anwendungen von Unix.
+de.comp.os.unix.bsd	Gottes eigenes Betriebssystem.
+de.comp.os.unix.linux.hardware	Hardwarefragen zu Linux.
+de.comp.os.unix.linux.misc	Alles, was sich nicht anders einordnen laesst.
+de.comp.os.unix.misc	Unix-Systeme ohne eigene Gruppe.
+de.comp.os.unix.networking.misc	Rund um Netzwerke und Kommunikation.
+de.comp.os.unix.shell	Shell, Skripte und Tools.
+de.comp.os.unix.x11	Alles zum X Window System unter Unix.
+de.comp.security.misc	Computer- und Datensicherheit.
+de.comp.software.graphik	Grafik, insbesondere auf Computern.
+de.comp.software.misc	Programme ohne eigene Gruppe.
+de.comp.sys.mac.misc	Diskussion zum Mac.
+de.comp.sys.misc	Andere Systeme.
+de.comp.sys.notebooks	Computer fuer moderne Nomaden.
+de.comp.text.misc	Textverarbeitung und elektronisches Publizieren allgemein.
+de.comp.text.pdf	Mehr als Acrobat.
+de.comp.text.tex	TeX, LaTeX & Co.: Fragen und Antworten, Diskussion und Codeschnipsel.
+de.comp.tv+video	Fernsehen und Video am Computer.
+de.comp.virtualisierung	VMware, XEN, Virtuozzo, Bochs und anderes.
+de.etc.bahn.bahnpolitik	Bahnen zwischen Politik und Wirtschaft.
+de.etc.bahn.eisenbahntechnik	Fahrzeug-, Infrastruktur- und Bautechnik.
+de.etc.bahn.historisch	Bahnen aus alten Zeiten.
+de.etc.bahn.misc	Bahnthemen ohne Spezialgruppe.
+de.etc.bahn.stadtverkehr	Strassenbahn, U-Bahn, S-Bahn.
+de.etc.bahn.tarif+service	Preise und Dienste.
+de.etc.fahrzeug.auto	Technik, Fahren, Geschichte und Zukunft.
+de.etc.fahrzeug.misc	Sonstige Fahrzeuge.
+de.etc.finanz.banken+broker	Die mit dem grossen Geld spielen.
+de.etc.finanz.boerse	Geschehen an Wertpapierboersen.
+de.etc.finanz.misc	Infos zu & Diskussion ueber Geld & Anlagen.
+de.etc.finanz.software	Finanzsoftware.
+de.etc.handel.auktionshaeuser	Drei, zwei, eins - meins?
+de.etc.handel.misc	Was kostet die Welt?
+de.etc.haushalt	Haushaltsfuehrung, -tips und -geraete.
+de.etc.militaer	Ausruestung, Taktik, Strategie und Anekdoten.
+de.etc.misc	Alles, was woanders nicht hinpasst.
+de.etc.post	Briefe, Paeckchen, Pakete.
+de.etc.sprache.deutsch	Die deutsche Sprache: Fragen, Antworten und Diskussionen.
+de.etc.sprache.misc	Das Sammelbecken fuer andere Sprachen.
+de.markt	Angebote/Gesuche. Aussagekraeftige Themen bitte!
+de.newusers.infos	Infos und periodische Postings fuer neue User. <de-newusers-infos@spamfence.net> (Moderated)
+de.newusers.questions	Hilfe zum Usenet. <moderator@dnq.priggish.de> (Moderated)
+de.org.ccc	Chaos Computer Club: Kreativer Umgang mit Technik.
+de.org.misc	Organisationen ohne eigene Gruppe.
+de.rec.buecher	Rund ums Buch.
+de.rec.fahrrad	Alles rund um's Fahrrad.
+de.rec.film.misc	Film ab! Nicht nur im Kino.
+de.rec.fotografie	Fotografie, EBV und verwandte Themen.
+de.rec.garten	Gartenbau und Zimmerpflanzen.
+de.rec.heimwerken	Doityourself, Tips, Heimwerken.
+de.rec.hoerspiel	Hoerspiele im Radio und auf Tontraegern.
+de.rec.luftfahrt	Ueber den Wolken.
+de.rec.mampf	Alles, was mit Essen und Trinken etc. zu tun hat.
+de.rec.misc	Diverse Themen im Bereich Freizeit.
+de.rec.motorrad	Alles rund ums Motorrad.
+de.rec.motorroller	Alles rund um Motorroller.
+de.rec.musik.hifi	HiFi-Audio-Technik.
+de.rec.musik.klassik	Werke, Komponisten, Darbietende.
+de.rec.musik.machen	Musizieren und Musikinstrumente.
+de.rec.musik.misc	Musikbezogene Themen.
+de.rec.musik.recherche	Titel, Texte, Noten: Suche, Identifikation und Analyse.
+de.rec.musik.rock+pop	Rockmusik, Popmusik, Rhythm and Blues.
+de.rec.outdoors	Abseits der Zivilisation - naturnahe Freizeitbeschaeftigungen.
+de.rec.reisen.camping	Klassisches Camping.
+de.rec.reisen.misc	Sonstige Reisethemen.
+de.rec.sf.babylon5.misc	Die SF-Fernsehserie "Babylon 5".
+de.rec.sf.misc	Sonstiges im Bereich Speculative Fiction (Phantastik).
+de.rec.sf.perry-rhodan	Perry Rhodan, die groesste Weltraumserie.
+de.rec.sf.startrek	Der Weltraum - unendliche Weiten.
+de.rec.spiele	Spiele aller Art.
+de.rec.sport.fussball	Der Ball ist rund.
+de.rec.sport.misc	Sport allgemein.
+de.rec.sport.segeln	Segeln und alles, was dazugehoert.
+de.rec.tiere.katzen	Alles, was mit Katzen zu tun hat.
+de.rec.tiere.misc	Alles rund um Tiere allgemein.
+de.rec.tv.misc	Ich glotz TV.
+de.rec.tv.serien	Fortsetzung folgt.
+de.rec.tv.technik	Geraete und Technik fuer Fernsehen und Video.
+de.sci.astronomie	Astronomie als Wissenschaft.
+de.sci.biologie	Biologie als Wissenschaft.
+de.sci.chemie	Chemie als Wissenschaft.
+de.sci.electronics	Elektronik in Theorie und Praxis.
+de.sci.geo	Geowissenschaften (inkl. Geographie).
+de.sci.geschichte	Geschichtswissenschaft.
+de.sci.informatik.ki	Kuenstliche Intelligenz.
+de.sci.informatik.misc	Wissenschaftliche Themen rund um Informatik.
+de.sci.ing.elektrotechnik	Elektrotechnik, VDE-Normung und elektrische Sicherheit.
+de.sci.ing.misc	Ingenieurwissenschaften.
+de.sci.mathematik	Reine und angewandte Mathematik.
+de.sci.medizin.diabetes	Diabetes-Forum.
+de.sci.medizin.misc	Rund um die Medizin.
+de.sci.medizin.psychiatrie	Psychiatrische Themen im Trialog.
+de.sci.misc	Diverse Themen aus der Wissenschaft.
+de.sci.philosophie	Philosophie als Wissenschaft.
+de.sci.physik	Physik.
+de.sci.psychologie	Psychologie.
+de.sci.raumfahrt	Missionen, Technik, Forschung.
+de.sci.theologie	Religionswissenschaften und Theologie.
+de.soc.arbeitslos	Arbeits- oder Erwerbslosigkeit.
+de.soc.datenschutz	Datenschutzthemen.
+de.soc.drogen	Rauschmittel, Nutzen und Gefahren.
+de.soc.misc	Diverse gesellschaftliche Themen.
+de.soc.politik.misc	Sonstige politische Diskussionen.
+de.soc.politik.texte	Politische Texte und Dokumente.
+de.soc.recht.arbeit+soziales	Arbeitsrecht und soziale Sicherung.
+de.soc.recht.datennetze	Juristische Aspekte der Datenkommunikation.
+de.soc.recht.misc	Diskussion um Rechtsfragen.
+de.soc.recht.steuern+buchfuehrung	Steuerrecht und Rechnungslegung.
+de.soc.recht.strafrecht	Keine Strafe ohne Gesetz.
+de.soc.recht.strassenverkehr	Staendige Vorsicht und Ruecksichtnahme.
+de.soc.recht.wohnen	Juristisches zu Miete und Wohneigentum.
+de.soc.senioren	Altenarbeit, -hilfe, -forschung, -politik.
+de.soc.umwelt	Infos zu und sachliche Diskussion ueber Umweltfragen.
+de.soc.usenet	Das Miteinander im Usenet.
+de.soc.verkehr	Autos sowie umweltfreundlichere Verkehrsmittel.
+de.soc.weltanschauung.christentum	Fragen zum Christentum allgemein.
+de.soc.weltanschauung.islam	Islam als Religion und Kultur.
+de.soc.weltanschauung.misc	Alles was nicht in den anderen d.s.w-Gruppen passt.
+de.soc.weltanschauung.scientology	Rund um die Organisation Scientology.
+de.soc.wirtschaft	Wirtschaft allgemein.
+de.talk.bizarre	Fuer Liebhaber des Unsinnigen, Hintergruendigen, Bizarren.
+de.talk.jokes	Witze etc.
+de.talk.jokes.d	Diskussion ueber Witze.
+de.talk.misc	Diverse Endlosthemen. ;-).
+de.talk.tagesgeschehen	Worueber man zur Zeit spricht.
+de.test	Tests. Vorsicht Reflektoren!

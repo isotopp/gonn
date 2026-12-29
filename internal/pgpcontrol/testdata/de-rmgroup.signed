@@ -1,0 +1,31 @@
+X-Signed-Headers: Subject,Control,Message-ID,Date,Injection-Date,From,Sender,Newsgroups,Followup-To,Approved
+Subject: cmsg rmgroup de.admin.net-abuse.announce
+Control: rmgroup de.admin.net-abuse.announce
+Message-ID: <rmgroup-de.admin.net-abuse.announce-20260627@dana.de>
+Date: Sat, 27 Jun 2026 09:17:38 +0200
+Injection-Date: Sat, 27 Jun 2026 09:17:38 +0200
+From: moderator@dana.de
+Sender: moderator@dana.de
+Newsgroups: de.admin.news.announce,de.admin.net-abuse.announce
+Followup-To: de.admin.news.groups
+Approved: moderator@dana.de
+
+Please remove de.admin.net-abuse.announce.
+Its deletion has passed its CfV on 2026-06-09 with 35:2 votes.
+
+           Ergebnisse de.admin.net-abuse.* (Reorganisation)
+           ================================================
+
+Es wurden 40 gueltige Stimmen abgegeben.
+
+ Ja  Nein : 2/3? >=15? : ang.? : Abstimmungsgegenstand
+---- ---- : ---- ----- : ----- : ---------------------------------------
+  35    2 :  Ja   Ja   :  Ja   : Loeschung von
+          :            :       : de.admin.net-abuse.announce
+  31    6 :  Ja   Ja   :  Ja   : Loeschung von de.admin.net-abuse.mail
+  34    5 :  Ja   Ja   :  Ja   : Loeschung von de.admin.net-abuse.news
+  27    9 :  Ja   Ja   :  Ja   : Umbenennung von d.a.net-abuse.misc in
+          :            :       : d.a.net-abuse
+
+   0 ungueltige Stimmen
+
