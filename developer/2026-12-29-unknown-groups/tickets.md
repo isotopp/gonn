@@ -18,8 +18,7 @@ flowchart TB
   classDef done fill:#2da44e,stroke:#116329,color:#ffffff,stroke-width:1px
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
-  class T01,T02,T03,T04,T05,T06 done
-  class T07 inflight
+  class T01,T02,T03,T04,T05,T06,T07 done
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
@@ -32,7 +31,7 @@ flowchart TB
 | 🟢 [T-04: The junk list](#t-04) | US-04 | [T-03](#t-03) | `418e2927` |
 | 🟢 [T-05: The list of proposals](#t-05) | US-02, US-03 | [T-04](#t-04) | `103c2a47` |
 | 🟢 [T-06: Decide](#t-06) | US-03 | [T-05](#t-05) | `2db4cae2` |
-| 🔶 [T-07: Documentation](#t-07) | US-05 | [T-02](#t-02), [T-06](#t-06) | |
+| 🟢 [T-07: Documentation](#t-07) | US-05 | [T-02](#t-02), [T-06](#t-06) | `b1d97978` |
 
 Status: approved by the operator on 2026-12-29, with the merge into `main`. The stories are in [`user-stories.md`](user-stories.md).
 
