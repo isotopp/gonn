@@ -18,14 +18,15 @@ flowchart TB
   classDef done fill:#2da44e,stroke:#116329,color:#ffffff,stroke-width:1px
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
-  class T01,T02,T03,T04,T05,T06,T07 todo
+  class T01 inflight
+  class T02,T03,T04,T05,T06,T07 todo
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
 
 | Ticket | Stories | Prerequisites | Merge commit |
 |---|---|---|---|
-| 🟥 [T-01: The group junk](#t-01) | US-01 | none | |
+| 🔶 [T-01: The group junk](#t-01) | US-01 | none | |
 | 🟥 [T-02: Switch junk on and off](#t-02) | US-01 | [T-01](#t-01) | |
 | 🟥 [T-03: Count the unknown groups](#t-03) | US-02 | [T-01](#t-01) | |
 | 🟥 [T-04: The junk list](#t-04) | US-04 | [T-03](#t-03) | |
@@ -37,7 +38,7 @@ Status: approved by the operator on 2026-12-29, with the merge into `main`. The 
 
 ## Integration
 
-- Branch `epic/unknown-groups`. The start commit for the review is recorded when the first ticket begins, after the branch has taken in `main`. One worktree and branch for each ticket, merged with `--no-ff`.
+- Branch `epic/unknown-groups`. Started from `37d32656`, with signed control messages and header search in it. Legacy feeds is built beside it, and reaches this branch through `main`. One worktree and branch for each ticket, merged with `--no-ff`.
 - Code is written test first. A ticket is done when its criteria hold, its tests pass and `make check` passes on the merged result. Tests are package tests where possible, and fast.
 - Each ticket leaves a report in `reports/`, committed on its branch.
 - All tickets work on the way an article is admitted, or on the same commands, so they run one after the other. Only T-02 can run beside T-03 to T-06.
