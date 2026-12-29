@@ -389,6 +389,12 @@ tar --create --gzip --file /backup/gonn-etc-$(date +%F).tar.gz --exclude=control
 
 [Chapter 13](13-backup-and-recovery.md#settings-and-data-from-different-times) says what happens if the two copies do not fit together. Keep a copy of the Quadlet file too.
 
+## GnuPG in the image
+
+The image also has GnuPG 1.4.23, as `/usr/local/bin/gpg1`, for the signatures of group control messages. Later versions cannot check those of `de.*`.
+
+It is a program of its own, not a part of gonn, under the GNU General Public License, version 3 or later. The image has the text of the licence in `/usr/share/licenses/gnupg/COPYING`. The program is built from the [source of GnuPG 1.4.23](https://gnupg.org/ftp/gcrypt/gnupg/gnupg-1.4.23.tar.bz2) without changes; the `Containerfile` in gonn's source has the commands.
+
 ## Other programs on the same server
 
 The container has a network of its own, so the rest of the server is not where gonn would look for it.

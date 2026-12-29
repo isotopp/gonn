@@ -1,0 +1,38 @@
+Path: news.eyrie.org!bounce-back
+From: group-admin@isc.org
+Newsgroups: comp.lang.go
+Subject: cmsg newgroup comp.lang.go
+Control: newgroup comp.lang.go
+Approved: group-admin@isc.org
+Date: Tue, 10 Oct 2023 13:00:02 -0700
+Message-ID: <cmsg-20231010200002$0960@isc.org>
+X-Info: https://www.big-8.org/
+	https://www.eyrie.org/~eagle/big-8/
+X-PGP-Sig: GnuPG Subject,Control,Message-ID,Date,From,Sender
+	iQIzBAEBCgAdFiEEjhgb7wvmOJYsGlyY+v57VQwYyLcFAmUlrUIACgkQ+v57VQwY
+	yLcvKA//fKPhP5NcTxiscUKZVreer7+DC5Ax/7kN8sYGlmL44nIDbp1m1hr1yKaY
+	ybSUdC3lDBfV5kqFWWZXYaAq0Vh0DWmk7v2qA5E/RC7IkvtGCM1Uxmj4hXrRFw0I
+	V5yiq8yA68gnkFrSffz9ILM1GNWueJcm9AkUyXk5vCJTcog6KiM+jdZNmwylE52s
+	94HI21Hpp6dkSsSdit0GiKWEmy7yN/dAFaroV546/rl68Eur42GngWtwJjnSuou+
+	mJE55+oJmTKxGR84At4B0IWCorZ4w51nuWshsB9ZPgfAnsTcxUSEXjnAGcilTJpM
+	WTNloq/5c+QcAtdJE0AA3My9GpeJIDKLW7IfUmAneIyANbDi/gkoIKQ+Gb9rgS/K
+	tPsrBvNbf5+o8amKhNL3/GKLP3oyN9ZdZYy9+Chyr7eiZhBMlDK2pKUswxLOdgwi
+	BunD3HEygE1G8U3J4K5viJzY7+dzdtnGcUNF1nKJrbqOL4PZyAmyE0TVpDFTZrJo
+	at8/LK+1tw+GgCwtSq5QvnQTwP6gZzMs3hkc6DqMAK7iA9NA7TvDA9T6QmyL+AQ7
+	9MOb03uh5LyNvvp7jsesfOBF2IDUH5JyJnwYsgrrIZsEzVCBD/q44ppWUvJY90KQ
+	45Ccj9a/bbH8yzZ08ufvKfphz88aIotdaImiHEN2k0Kd3h+tyoQ=
+	=/81A
+
+The Last Call for Comments (LCC) on 2023-09-25 initiated a five-day
+period for final comments. Following this comment period, the Big-8
+Management Board voted to create the unmoderated newsgroup comp.lang.go.
+The vote was 2 in favour and 0 opposed. One member did not vote.
+
+For your newsgroups file:
+comp.lang.go		The Go programming language (Golang).
+
+CHARTER:
+
+comp.lang.go will be a unmoderated group where people interested in the
+Go programming language can share ideas and topics, help each other, and
+keep up with interesting projects.
