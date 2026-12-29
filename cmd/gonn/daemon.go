@@ -18,6 +18,7 @@ import (
 	"gonn/internal/admissionstate"
 	"gonn/internal/articles"
 	"gonn/internal/control"
+	"gonn/internal/controlkeys"
 	"gonn/internal/disksync"
 	"gonn/internal/faults"
 	"gonn/internal/handbooks"
@@ -48,13 +49,13 @@ import (
 // # The daemon's mutex
 //
 // mu guards what the daemon owns: cfg, file, peers, readers, motd,
-// moderators and mail, and the order of the steps that change them. It is
-// held by reload, config set, the motd, moderators, peer, peer user,
-// subscription and reader account commands, the management callbacks
-// (managementLocked) and the certificate refresh, by stats while it reads
-// the listener addresses, and by mail check while it reads mail. Every listener call (Prepare,
-// Commit, Discard and Address of the NNTP and management services) runs
-// under it once the daemon serves, since those must not run concurrently;
+// moderators, controlKeys and mail, and the order of the steps that change
+// them. It is held by reload, config set, the motd, moderators, control key,
+// peer, peer user, subscription and reader account commands, the management
+// callbacks (managementLocked) and the certificate refresh, by stats while it
+// reads the listener addresses, and by mail check while it reads mail. Every
+// listener call (Prepare, Commit, Discard and Address of the NNTP and
+// management services) runs under it once the daemon serves, since those must not run concurrently;
 // startup makes the same calls before any other goroutine runs, without it.
 // The subsystems own and lock the rest themselves, so the storage
 // commands, the group and control message commands, expiry, peer status
@@ -145,6 +146,9 @@ type daemon struct {
 	motd reader.Motd
 	// moderators is the moderators list, from the file moderators.
 	moderators moderators.List
+	// controlKeys are the keys that sign group control messages, with the
+	// groups each is good for.
+	controlKeys controlkeys.Set
 	// mail are the settings for submitting mail, from cfg and the files it
 	// names. submitter runs the submissions of mail check and of the
 	// reader service, without the mutex.
@@ -237,6 +241,10 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		return err
 	}
 	moderatorsList, err := moderators.Load(nnrpDir)
+	if err != nil {
+		return err
+	}
+	controlKeys, err := controlkeys.Load(siteDir)
 	if err != nil {
 		return err
 	}
@@ -333,7 +341,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		_, err := history.State()
 		return err
 	})
-	server := &daemon{socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, motd: motd, moderators: moderatorsList, mail: mail, submitter: submission.New(), articles: history, controls: controls, storage: storageManager, state: state, runtime: settings, started: time.Now()}
+	server := &daemon{socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, motd: motd, moderators: moderatorsList, controlKeys: controlKeys, mail: mail, submitter: submission.New(), articles: history, controls: controls, storage: storageManager, state: state, runtime: settings, started: time.Now()}
 	server.outbound = outbound.New(outbound.Options{
 		Site: siteDir, QueueRoot: filepath.Join(storageDir, outbound.QueueDir), QueueOptions: queueWithFaults(hooks),
 		StreamWindow: settings.StreamWindow(), Flow: server.flow, History: history, Storage: storageManager,

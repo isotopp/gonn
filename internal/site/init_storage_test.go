@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"gonn/internal/controlkeys"
 )
 
 // entryNames returns the names in dir, sorted.
@@ -65,7 +67,7 @@ func TestInitPutsTheStorageElsewhere(t *testing.T) {
 			if info, err := os.Stat(storage); err != nil || info.Mode() != os.ModeDir|tc.mode {
 				t.Errorf("%s: %v, %v; want a directory of mode %o", storage, info, err, tc.mode)
 			}
-			assertEntries(t, dir, "nnrp", "peers", File, "tls")
+			assertEntries(t, dir, controlkeys.KeyringFile, controlkeys.SettingsFile, "nnrp", "peers", File, "tls")
 			cfg, err := Read(dir)
 			if err != nil {
 				t.Fatal(err)

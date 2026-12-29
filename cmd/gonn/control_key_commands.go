@@ -1,0 +1,215 @@
+package main
+
+import (
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"gonn/internal/control"
+	"gonn/internal/controlkeys"
+	"gonn/internal/pgpcontrol"
+)
+
+func controlKeyCommand(site *string) *cobra.Command {
+	command := &cobra.Command{
+		Use:   "key",
+		Short: "Manage the keys that sign group control messages",
+		Long: `Manage the public keys that sign group control messages. Each key has a
+list of group patterns, the groups that it is good for, and is on or off.
+The keys are kept in control-keys.gpg and control-keys.yaml in the site
+directory.
+
+<key> is the fingerprint, or at least eight digits from the start or end
+of it.`,
+	}
+	list := withJSONOutput(&cobra.Command{
+		Use:   "list",
+		Short: "List the keys with their groups",
+		Long: "List the keys, one per line: fingerprint, on or off, group patterns, type,\n" +
+			"date and user IDs, separated by tabs. The user IDs are what the owner of the\n" +
+			"key wrote, and prove nothing.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runStructuredCommand[controlkeys.List](cmd, *site, control.Request{Action: "controlkey.list"})
+		},
+	})
+	change := func(use, short, action string, args int) *cobra.Command {
+		return &cobra.Command{
+			Use:   use,
+			Short: short,
+			Args:  cobra.ExactArgs(args),
+			RunE: func(cmd *cobra.Command, args []string) error {
+				return runControlCommand(cmd, *site, control.Request{Action: action, Args: args})
+			},
+		}
+	}
+	defaults := change("defaults", "Install the keys of the Big 8 and of de.*, unless they are there", "controlkey.defaults", 0)
+	defaults.Long = `Install the keys of the Big 8 and of de.*, switched on, as gonn init does for
+a new site. A key that is there keeps its patterns and stays off if it is off.
+A default key that was removed comes back, so switch it off instead to do
+without it.`
+	remove := asks(change("remove <key>", "Remove a key", "controlkey.remove", 1), func(cmd *cobra.Command, args []string) (string, error) {
+		key, err := findControlKey(cmd, *site, args[0])
+		return fmt.Sprintf("Remove key %s", key), err
+	})
+	command.AddCommand(list, controlKeyImportCommand(site),
+		change("pattern <key> <patterns>", "Change the groups a key is good for", "controlkey.pattern", 2),
+		change("enable <key>", "Switch a key on", "controlkey.enable", 1),
+		change("disable <key>", "Switch a key off, but keep it", "controlkey.disable", 1),
+		remove, defaults)
+	return command
+}
+
+func controlKeyImportCommand(site *string) *cobra.Command {
+	var pattern string
+	command := &cobra.Command{
+		Use:   "import <file>",
+		Short: "Add a key from a file, for the groups in --pattern",
+		Long: `Add the public key in a file, or in standard input if <file> is -, and switch
+it on. The file has one key, in text form (BEGIN PGP PUBLIC KEY BLOCK) or
+binary. On a terminal, the command shows the key and asks first.
+
+Compare the fingerprint, and the type too, with what the hierarchy
+publishes: the user ID proves nothing. The patterns are those of
+subscriptions, such as de.* or comp.*,misc.*; "*" is refused.`,
+		Args: cobra.ExactArgs(1),
+	}
+	command.Flags().StringVar(&pattern, "pattern", "", "the groups that the key is good for, such as de.*")
+	yes := yesFlag(command)
+	command.RunE = func(cmd *cobra.Command, args []string) error {
+		if !cmd.Flags().Changed("pattern") {
+			return usageErrorf("--pattern is required, such as --pattern 'de.*'")
+		}
+		if err := controlkeys.CheckPattern(pattern); err != nil {
+			return err
+		}
+		key, err := readControlKey(cmd, args[0])
+		if err != nil {
+			return err
+		}
+		if !*yes {
+			if err := confirm(cmd, args[0] == "-", func() (string, error) {
+				list, err := structuredReply[controlkeys.List](cmd, *site, control.Request{Action: "controlkey.list"})
+				if err != nil {
+					return "", err
+				}
+				if there, err := list.Find(key.Fingerprint); err == nil {
+					return "", controlkeys.AlreadyThere(there)
+				}
+				return fmt.Sprintf("Fingerprint: %s\nType:        %s, created %s\nUser IDs:    %s\nLet this key sign control messages for %s",
+					key.Fingerprint, key.Type, key.Created.Format(time.DateOnly), strings.Join(key.UserIDs, ", "), pattern), nil
+			}); err != nil {
+				return err
+			}
+		}
+		return runControlCommand(cmd, *site, control.Request{Action: "controlkey.import",
+			Args: []string{base64.StdEncoding.EncodeToString(key.Data), pattern}})
+	}
+	return command
+}
+
+// readControlKey reads the key in the file name, or in standard input if name
+// is "-".
+func readControlKey(cmd *cobra.Command, name string) (pgpcontrol.Key, error) {
+	input := cmd.InOrStdin()
+	if name == "-" {
+		name = "standard input"
+	} else {
+		file, err := os.Open(name)
+		if err != nil {
+			return pgpcontrol.Key{}, err
+		}
+		defer file.Close()
+		input = file
+	}
+	data, err := io.ReadAll(io.LimitReader(input, pgpcontrol.MaxKeyBytes+1))
+	if err != nil {
+		return pgpcontrol.Key{}, err
+	}
+	key, err := pgpcontrol.ParseKeyFile(data)
+	if err != nil {
+		return pgpcontrol.Key{}, fmt.Errorf("%s: %w", name, err)
+	}
+	return key, nil
+}
+
+// findControlKey asks the daemon, read-only, for the key that name means.
+func findControlKey(cmd *cobra.Command, site, name string) (controlkeys.Info, error) {
+	list, err := structuredReply[controlkeys.List](cmd, site, control.Request{Action: "controlkey.list"})
+	if err != nil {
+		return controlkeys.Info{}, err
+	}
+	return list.Find(name)
+}
+
+// controlKeyAction requires the daemon's mutex. It runs the actions that
+// change the keys, and says what each did.
+func (s *daemon) controlKeyAction(action string, args []string) (string, error) {
+	want := map[string]int{"controlkey.import": 2, "controlkey.pattern": 2, "controlkey.defaults": 0}
+	if count, ok := want[action]; ok && len(args) != count || !ok && len(args) != 1 {
+		return "", fmt.Errorf("%s got %d arguments", action, len(args))
+	}
+	var next controlkeys.Set
+	var key controlkeys.Key
+	var done string
+	var err error
+	switch action {
+	case "controlkey.defaults":
+		return s.installDefaultControlKeys()
+	case "controlkey.import":
+		data, decodeErr := base64.StdEncoding.DecodeString(args[0])
+		if decodeErr != nil {
+			return "", errors.New("the key is not base64")
+		}
+		public, parseErr := pgpcontrol.ParseKeyFile(data)
+		if parseErr != nil {
+			return "", parseErr
+		}
+		done = "imported"
+		next, key, err = s.controlKeys.Import(s.site, public, args[1])
+	case "controlkey.pattern":
+		done = "changed"
+		next, key, err = s.controlKeys.SetPattern(s.site, args[0], args[1])
+	case "controlkey.enable":
+		done = "enabled"
+		next, key, err = s.controlKeys.SetEnabled(s.site, args[0], true)
+	case "controlkey.disable":
+		done = "disabled"
+		next, key, err = s.controlKeys.SetEnabled(s.site, args[0], false)
+	case "controlkey.remove":
+		done = "removed"
+		next, key, err = s.controlKeys.Remove(s.site, args[0])
+	default:
+		return "", fmt.Errorf("unknown control action %q", action)
+	}
+	// Also after an error, next is what the settings file has.
+	s.controlKeys = next
+	if err != nil {
+		return "", err
+	}
+	return done + " " + key.String() + "\n", nil
+}
+
+// installDefaultControlKeys requires the daemon's mutex.
+func (s *daemon) installDefaultControlKeys() (string, error) {
+	next, defaults, err := s.controlKeys.InstallDefaults(s.site)
+	if err != nil {
+		return "", err
+	}
+	s.controlKeys = next
+	var out strings.Builder
+	for _, key := range defaults {
+		done := "kept"
+		if key.Installed {
+			done = "installed"
+		}
+		fmt.Fprintf(&out, "%s %s\n", done, key)
+	}
+	return out.String(), nil
+}

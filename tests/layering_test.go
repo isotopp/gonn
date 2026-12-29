@@ -50,6 +50,7 @@ var layers = []layer{
 		"internal/articletext",
 		"internal/checkgroups",
 		"internal/control",
+		"internal/controlkeys",
 		"internal/counters",
 		"internal/disksync",
 		"internal/doctable",

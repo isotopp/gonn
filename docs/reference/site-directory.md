@@ -6,6 +6,8 @@ By default everything a gonn site needs is in one directory, given to every comm
 /var/lib/gonn/                       0700  daemon user
 ├── site.yaml                        0600  site settings
 ├── groups.yaml                      0600  carried groups
+├── control-keys.gpg                 0600  keys that sign control messages
+├── control-keys.yaml                0600  the groups of each key, and whether it is on
 ├── storage.yaml                     0600  buffers, metabufs, and rules, once storage has changed
 ├── storage-proposed.yaml            0600  staged storage changes
 ├── tls/                             0700
@@ -52,6 +54,8 @@ By default everything a gonn site needs is in one directory, given to every comm
 | `site.yaml` | `init` | `config set` | Yes, then `reload`. Comments survive the next save. See [`site.yaml` reference](site-yaml.md). |
 | `site.yaml.v1` | `serve` or `config set`, when they migrate a version 1 `site.yaml` | Never; an existing one is kept | The original of a migrated `site.yaml`, for [going back](../handbook/16-upgrading.md#going-back). Delete it when you no longer need it. |
 | `groups.yaml` | First `group` change | `group`, `group control approve`, and the daemon when it moves a `pending:` list out | Yes, then `reload`. Each entry under `groups:` has `name`, `moderated`, for a moderated group an optional `submission: plain` ([submission form](cli.md#submission-form); without it, submissions are wrapped), and an optional `description` ([rules](cli.md#group-descriptions)). gonn refuses the file, at start and on `reload`, if a description breaks the rules, a form is unknown, or an unmoderated group has one. A `pending:` list, which older versions kept here, moves to `metadata.sqlite` on start and on `reload`. |
+| `control-keys.yaml` | `init`; `group control key defaults` or `import` | `group control key` commands | Yes, then `reload`. See [the keys of control messages](#the-keys-of-control-messages). |
+| `control-keys.gpg` | With `control-keys.yaml` | `group control key` commands | No; use the commands. |
 | `nnrp/readers.yaml` | First `reader add` | `reader` commands; the daemon when an account has no `account-id` | Possible, but use the commands. Each entry under `users:` has `username`, `account-id`, `verifier` and the optional keys `groups`, `moderates`, `disabled`, `login-mark`, `posts-per-hour` and `moderated-posts-per-hour`. `account-id` ties an account to its posts and its [database](#the-readers-databases), so leave it as it is; gonn adds a missing one. `login-mark` changes with each `reader disable` and so ends the sessions from before; if you set `disabled` by hand, change it too. Verifiers must be Argon2id. `moderates` holds the patterns of the moderated groups an account may approve posts for, in the syntax of `groups`; absent means none. `posts-per-hour` and `moderated-posts-per-hour` are an account's own [post limits](site-yaml.md#post-limits), absent when the site's apply. |
 | `nnrp/motd.txt` | `motd set` | `motd set`; `motd clear` removes it | Yes, then `reload`. See [the message of the day](#the-message-of-the-day). |
 | `nnrp/moderators` | `moderators set` | `moderators set`; `moderators clear` removes it | Yes, then `reload`. See [the moderators list](#the-moderators-list). |
@@ -126,6 +130,22 @@ In a line with exclusions, gonn lets the most specific term decide, while a wild
 The file is UTF-8 without control characters other than TAB and line ends, at most 64 KiB. gonn reads it at start and on `reload`. A file with an invalid line fails the start, or the `reload`, which then changes nothing; the error names the file, the line and the reason. `gonn moderators address <group>` shows the result for a group.
 
 Without the file, as after `gonn moderators clear`, there is no list, and `LIST MODERATORS` answers `503`; a file without entries is an empty list.
+
+## The keys of control messages
+
+`control-keys.gpg` holds the public keys that sign `newgroup`, `rmgroup` and `checkgroups` messages, in the form that GnuPG 1.4 reads as a keyring. `control-keys.yaml` says for each fingerprint which groups the key is good for, and whether it is on:
+
+```yaml
+keys:
+  # de.admin.news.announce
+  5BB05288BF55194F667DC2AE16262825:
+    pattern: de.*
+    enabled: true
+```
+
+`pattern` is a list of [group patterns](../handbook/07-groups.md#group-patterns) that selects at least one group; `*` alone, for all groups, is refused. Both keys are required. The comment has the user IDs in the key, which gonn does not read back.
+
+A key in `control-keys.gpg` without an entry does not count, and goes with the next change. An entry without its key, or a file that gonn cannot read, fails the start, or the `reload`, which then changes nothing. Without `control-keys.yaml` the site has no keys, as with a site from an older gonn: run `gonn group control key defaults`.
 
 ## The readers' databases
 
