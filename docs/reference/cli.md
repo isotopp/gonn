@@ -11,7 +11,7 @@ gonn [command] [--site <dir>] [--output text|json]
 | Flag | Default | Meaning |
 |---|---|---|
 | `--site <dir>` | `$GONN_SITE`, else `.` | The site directory. Every command takes it. |
-| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list`, `peer status`, `storage buffer list`, `reader list`, `group list` and `group control list`; see [JSON output](#json-output). Every other command refuses it with exit 2 before it does anything. |
+| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list`, `peer status`, `storage buffer list`, `search status`, `reader list`, `group list` and `group control list`; see [JSON output](#json-output). Every other command refuses it with exit 2 before it does anything. |
 
 The site directory comes from `--site`, else the `GONN_SITE` environment variable, else the current directory. An empty `GONN_SITE` counts as unset.
 
@@ -32,7 +32,7 @@ The error goes to standard error after `gonn: `. A script can retry on 3, and tr
 
 ### Confirmations
 
-Commands that delete or discard something ask first when standard input is a terminal: `peer purge`, `peer remove`, `peer inbound remove`, `peer outbound remove`, `storage buffer drain`, `storage buffer remove`, `reader remove`, `group remove`, and `group apply` when its lines remove a group. The question says what goes, and ends in `[y/N]`:
+Commands that delete or discard something ask first when standard input is a terminal: `peer purge`, `peer remove`, `peer inbound remove`, `peer outbound remove`, `storage buffer drain`, `storage buffer remove`, `search disable`, `reader remove`, `group remove`, and `group apply` when its lines remove a group. The question says what goes, and ends in `[y/N]`:
 
 ```console
 $ gonn peer remove downstream.example.com
@@ -40,7 +40,7 @@ Remove peer downstream.example.com, discard its 12 waiting articles and 0 in tra
 gonn: not confirmed; nothing changed
 ```
 
-`peer purge` and `peer remove` ask the daemon for the count first, as `peer status` shows it; `storage buffer drain` asks for the buffer's retained articles, as `storage buffer list` shows them. `y` or `yes`, in any case, goes ahead; any other answer, an empty line or end of input changes nothing and exits 1.
+`peer purge` and `peer remove` ask the daemon for the count first, as `peer status` shows it; `storage buffer drain` asks for the buffer's retained articles, as `storage buffer list` shows them, and `search disable` for the rows of the header file. `y` or `yes`, in any case, goes ahead; any other answer, an empty line or end of input changes nothing and exits 1.
 
 - `--yes` skips the question.
 - When standard input is not a terminal (a pipe, a file, `/dev/null`), the command goes ahead without asking, so scripts keep working.
@@ -48,7 +48,7 @@ gonn: not confirmed; nothing changed
 
 ### JSON output
 
-With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`, `reader list`, `group list` and `group control list` print one JSON document, indented, on standard output. The daemon sends the same data for both forms and `gonn` prints the text or the JSON from it, so the two cannot disagree. Field names are in snake case. Counts and sizes are numbers (sizes in bytes), durations are numbers of seconds, and points in time are RFC 3339 strings. A value that could not be read is `null`, with the error in a string field of the same name ending in `_error`; that field is left out when there is no error. A `gonn` facing a daemon started from an older binary fails with exit 1 and `the running site sent no data for <command>; it runs an older gonn than this one, so restart it with this binary`.
+With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`, `search status`, `reader list`, `group list` and `group control list` print one JSON document, indented, on standard output. The daemon sends the same data for both forms and `gonn` prints the text or the JSON from it, so the two cannot disagree. Field names are in snake case. Counts and sizes are numbers (sizes in bytes), durations are numbers of seconds, and points in time are RFC 3339 strings. A value that could not be read is `null`, with the error in a string field of the same name ending in `_error`; that field is left out when there is no error. A `gonn` facing a daemon started from an older binary fails with exit 1 and `the running site sent no data for <command>; it runs an older gonn than this one, so restart it with this binary`.
 
 `gonn peer list --output json`:
 
@@ -129,6 +129,19 @@ With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`
 ```
 
 `posting_cutoff` is the posting time plus `articles.history-window`.
+
+`gonn search status --output json` has the values of the [text form](#gonn-search). A *latency* is that of `gonn stats`.
+
+| Field | Meaning |
+|---|---|
+| `enabled` | Whether `search.enabled` is on. |
+| `state`, `reason` | `off`, `rebuilding`, `following`, `paused` or `failed`, and why it is paused or failed, else `""`. |
+| `complete` | Whether the file has all articles but the latest. |
+| `rows`, `size_bytes`, `segments` | The size of the file. |
+| `oldest_arrived`, `newest_arrived` | When the first and the last article in the file arrived, `null` in an empty file. |
+| `behind_articles`, `lag_seconds` | How far the file is behind, `null` while search is off. If they cannot be read they are `null` too, with `behind_articles_error` and `lag_seconds_error`. |
+| `damaged_blocks`, `missing_segments` | Parts of the file in which searches find nothing. |
+| `searches`, `threads` | `ok`, `failed`, `aborted`, and `duration`, the latency of those with the result `ok`. |
 
 `gonn reader list --output json`:
 
@@ -350,6 +363,60 @@ Changes to buffers, metabufs, and rules are staged in `storage-proposed.yaml` an
 | `storage expire` | Run expiry now and print what it cleared: body references, whole weeks of history, queued deliveries and ownership records ([chapter 12](../handbook/12-maintenance.md)). |
 | `storage check` | Check every page of `metadata.sqlite` (`PRAGMA quick_check`), then the checksum of every block in the tables of the article store (`articles.pebble`), and print the time each took. Damage is reported, and fails the store: admission stops until a restart. The log and the manifest of the article store are checked at every start, not here ([details](environment.md#checking-the-stores-at-start)). |
 | `storage sync` | Create staged buffers, then activate the staged configuration. New members of a metabuf in use go after its current member and become current. |
+
+## `gonn search`
+
+gonn keeps a file of all subjects and authors, the [header file](site-directory.md#files), and searches read it. It is made from the stored articles, so it can be deleted and made again at any time. The setting is [`search.enabled`](site-yaml.md).
+
+| Command | Does |
+|---|---|
+| `search status [--output json]` | Show the state of the header file, its size and lag, and the searches since the daemon started. |
+| `search enable` | Set `search.enabled` to `true`, as `config set` does. gonn then makes the file beside its other work. |
+| `search disable [--yes]` | Set `search.enabled` to `false`, as `config set` does. gonn then deletes the file. [Asks first](#confirmations) on a terminal. |
+| `search rebuild` | Delete the file and make it again beside other work. Returns at once; `search status` shows how far it is. Fails if search is off. gonn makes a damaged file again by itself, but at most once a day. |
+
+If a serve flag or variable sets `search.enabled`, `enable` and `disable` change only `site.yaml`, and the output names the flag or variable, as with `config set`.
+
+```console
+$ gonn search status
+search: on
+state: following
+complete: yes
+rows: 5000
+size bytes: 262144
+segments: 1
+oldest arrived: 2026-12-29T18:44:27Z
+newest arrived: 2026-12-29T18:44:27Z
+behind articles: 0
+lag: 0s
+damaged blocks: 0
+missing segments: 0
+searches ok: 0
+searches failed: 0
+searches aborted: 0
+search p50: none
+search p99: none
+thread lookups ok: 0
+thread lookups failed: 0
+thread lookups aborted: 0
+thread lookup p50: none
+thread lookup p99: none
+```
+
+| Line | Meaning |
+|---|---|
+| `search` | `on` or `off`, the setting in use |
+| `state` | `off`; `rebuilding`: older articles are still being added, the oldest first; `following`: the file has all but the latest articles; `paused`: the disk is too full; `failed`: the last try failed, and gonn tries again. After `paused` and `failed` follows `; reason: <reason>`. |
+| `complete` | Whether the file has all articles but the latest. A file that is not complete is not used for searches. |
+| `rows`, `size bytes`, `segments` | The size of the file. Articles that are cancelled or overwritten keep their rows for a while. The newest rows, about 2,000, are only in memory and not in the bytes. |
+| `oldest arrived`, `newest arrived` | When the first and the last article in the file arrived |
+| `behind articles` | Articles filed since the last one the file has. Rejected ones count too. |
+| `lag` | How long ago the first of those arrived. A second or so is normal. While the file is rebuilt, it is the age of the article gonn has reached, which can be weeks. |
+| `damaged blocks`, `missing segments` | Parts of the file in which searches find nothing. If they stay above 0, use `search rebuild`. |
+| `searches …`, `thread lookups …` | Questions to the file by [result](metrics.md#searches) |
+| `search p50`, `p99`, `thread lookup p50`, `p99` | The time of those with the result `ok` |
+
+`behind articles` and `lag` are `none` while search is off, and `unknown` with the error if the article store cannot be asked.
 
 ## `gonn peer`
 

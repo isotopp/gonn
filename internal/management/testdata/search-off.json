@@ -1,0 +1,35 @@
+{
+  "enabled": false,
+  "state": "off",
+  "reason": "",
+  "complete": false,
+  "rows": 0,
+  "size_bytes": 0,
+  "segments": 0,
+  "oldest_arrived": null,
+  "newest_arrived": null,
+  "behind_articles": null,
+  "lag_seconds": null,
+  "damaged_blocks": 0,
+  "missing_segments": 0,
+  "searches": {
+    "ok": 0,
+    "failed": 0,
+    "aborted": 0,
+    "duration": {
+      "count": 0,
+      "p50_seconds": null,
+      "p99_seconds": null
+    }
+  },
+  "threads": {
+    "ok": 0,
+    "failed": 0,
+    "aborted": 0,
+    "duration": {
+      "count": 0,
+      "p50_seconds": null,
+      "p99_seconds": null
+    }
+  }
+}

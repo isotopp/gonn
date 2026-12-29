@@ -2,6 +2,7 @@ package tests
 
 import (
 	"bufio"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"gonn/internal/headerfile"
+	"gonn/internal/management"
 )
 
 // The daemon keeps a header file of all articles in storage/headers, beside
@@ -124,7 +126,7 @@ func TestTheHeaderFileFollowsTheArticleStore(t *testing.T) {
 
 	// Switched off, the file is gone, also after a start, and switched on it is
 	// complete.
-	s.control("config", "set", "search.enabled", "false")
+	s.control("search", "disable")
 	gone := func() {
 		waitUntil(t, "the header file to be deleted", func() (bool, any) {
 			_, err := os.Stat(s.headerDir())
@@ -132,6 +134,12 @@ func TestTheHeaderFileFollowsTheArticleStore(t *testing.T) {
 		})
 	}
 	gone()
+	if status := s.waitSearch("off"); status.Enabled || status.Rows != 0 || status.LagSeconds != nil {
+		t.Fatalf("switched off, the status is %+v", status)
+	}
+	if output := controlTestCommand(t, s.binary, s.site, false, "search", "rebuild"); !strings.Contains(output, "search is off") {
+		t.Fatalf("a rebuild without a file: %s", output)
+	}
 	s.stop()
 	if err := os.Mkdir(s.headerDir(), 0o700); err != nil {
 		t.Fatal(err)
@@ -152,6 +160,43 @@ func TestTheHeaderFileFollowsTheArticleStore(t *testing.T) {
 	}
 	s.control("reload")
 	s.waitHeaderFile(headerFileArticles)
+
+	// A rebuild makes a new file with the same articles.
+	s.control("search", "rebuild")
+	waitLogLines(t, s.log, "the header file is made again, as asked")
+	const complete = "the header file is complete"
+	if line := waitLogged(t, s.log, complete, 2)[1]; !strings.Contains(line, fmt.Sprintf(" added=%d ", headerFileArticles)) {
+		t.Fatalf("the rebuild did not begin with an empty file: %s", line)
+	}
+	if status := s.waitSearch("following"); !status.Enabled || !status.Complete || status.Rows != headerFileArticles ||
+		status.SizeBytes == 0 || status.LagSeconds == nil || *status.LagSeconds != 0 {
+		t.Fatalf("after the rebuild the status is %+v", status)
+	}
+	s.control("config", "set", "metrics.address", "127.0.0.1:0")
+	s.control("config", "set", "metrics.enabled", "true")
+	metrics := httpGet(t, "http://"+transitTestAddress(t, s.control("stats"), "metrics HTTP")+"/metrics")
+	for _, want := range []string{`gonn_search_state{state="following"} 1`, fmt.Sprintf("gonn_search_rows %d", headerFileArticles), "gonn_search_lag_seconds 0"} {
+		if !strings.Contains(metrics, "\n"+want+"\n") {
+			t.Errorf("the metrics lack %q", want)
+		}
+	}
+	s.control("search", "disable", "--yes")
+	gone()
+	s.control("search", "enable")
+	waitLogged(t, s.log, complete, 3)
+}
+
+// waitSearch waits until gonn search status shows a state, and returns the status.
+func (s *syncRoundSite) waitSearch(state string) (status management.SearchStatus) {
+	s.t.Helper()
+	waitUntil(s.t, "the header file to be "+state, func() (bool, any) {
+		status = management.SearchStatus{}
+		if err := json.Unmarshal([]byte(s.control("search", "status", "--output", "json")), &status); err != nil {
+			s.t.Fatal(err)
+		}
+		return status.State == state, status
+	})
+	return status
 }
 
 // Nothing that is wrong with the file keeps gonn from starting or filing.

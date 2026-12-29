@@ -70,6 +70,22 @@ type Latency struct {
 	P99   *float64 `json:"p99_seconds"`
 }
 
+// text is the p50 and p99 lines of name.
+func (l Latency) text(name string) string {
+	var out strings.Builder
+	for _, q := range []struct {
+		label string
+		value *float64
+	}{{"p50", l.P50}, {"p99", l.P99}} {
+		if q.value == nil {
+			fmt.Fprintf(&out, "%s %s: none\n", name, q.label)
+			continue
+		}
+		fmt.Fprintf(&out, "%s %s: %s\n", name, q.label, significant(duration(*q.value)))
+	}
+	return out.String()
+}
+
 // PostsOverLimit counts the reader posts refused by each hourly limit of
 // their account.
 type PostsOverLimit struct {
@@ -280,18 +296,7 @@ func (l CommandLatencies) each() []struct {
 // Text reports the counters as stable "name: value" lines.
 func (c Counters) Text() string {
 	var out strings.Builder
-	percentiles := func(name string, l Latency) {
-		for _, q := range []struct {
-			label string
-			value *float64
-		}{{"p50", l.P50}, {"p99", l.P99}} {
-			if q.value == nil {
-				fmt.Fprintf(&out, "%s %s: none\n", name, q.label)
-				continue
-			}
-			fmt.Fprintf(&out, "%s %s: %s\n", name, q.label, significant(duration(*q.value)))
-		}
-	}
+	percentiles := func(name string, l Latency) { out.WriteString(l.text(name)) }
 	fmt.Fprintf(&out, "uptime: %s\n", time.Duration(c.UptimeSeconds)*time.Second)
 	fmt.Fprintf(&out, "admission: %s\n", c.Admission.text())
 	fmt.Fprintf(&out, "articles accepted: %d\narticles accepted bytes: %d\narticles refused: %d\narticles rejected: %d\narticles deferred: %d\n",
