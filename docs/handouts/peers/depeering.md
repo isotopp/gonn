@@ -19,7 +19,7 @@ Each site stops the feed it sends first, then removes the login it gave the othe
 1. **Agree a date.** Give each other enough time to arrange other feeds for the groups you exchanged. We suggest `<two weeks>`.
 2. **Find other feeds.** If you get groups only from us, arrange another source before the end date.
 3. **Stop sending.** On the day, each site stops its outgoing feed to the other. Articles still queued are dropped, unless you prefer to wait until your queue for us is empty.
-4. **Remove logins.** Each site removes the other's login. After this, connection attempts fail with an authentication error. Please remove our entry from your feed configuration so your server stops retrying.
+4. **Remove logins.** Each site removes the other's login. After this, connection attempts fail with an authentication error. Please remove our entry from your feed configuration so your server stops retrying. If our feed runs without a login, each site removes the other's address instead.
 5. **Confirm.** Tell each other when both steps are done.
 
 ## What happens to articles
@@ -46,6 +46,7 @@ Keep this part. Do not send it.
 - [ ] Our readers and downstream peers will still get the groups from other feeds
 - [ ] Outbound stopped: `gonn peer pause <peer> outbound`, then `gonn peer purge <peer>` and `gonn peer outbound remove <peer>`
 - [ ] Inbound stopped: `gonn peer inbound remove <peer>`
+- [ ] For a legacy peer, `gonn peer legacy outbound remove <peer>` and `gonn peer legacy inbound remove <peer>` instead. Do not leave its address in: a later owner could feed you.
 - [ ] Peer's management logins removed: `gonn peer user list <peer>`, then `gonn peer user remove <peer> <username>` for each
 - [ ] Peer removed with `gonn peer remove <peer>`, if it will not come back; this discards what is still queued for it, and its management logins too
 - [ ] Monitoring and alerts for the peer removed

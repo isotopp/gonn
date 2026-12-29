@@ -35,7 +35,7 @@ Commands other than `gonn serve` ignore these variables, except `GONN_SITE`.
 | `GONN_MAIL_COMPLAINTS_TO` | `mail-complaints-to` | live | Abuse address added to `Injection-Info` on local posts. Empty for none. |
 | `GONN_NNTP_ENABLED` | `nntp.enabled` | live | Accept NNTP connections from peers and readers. |
 | `GONN_NNTP_IMPLICIT_TLS` | `nntp.implicit-tls` | live | NNTP listener with implicit TLS, for peers and readers. Empty for none. |
-| `GONN_NNTP_STARTTLS` | `nntp.starttls` | live | NNTP listener with mandatory STARTTLS, for peers and readers. Empty for none. |
+| `GONN_NNTP_STARTTLS` | `nntp.starttls` | live | NNTP listener with mandatory STARTTLS, for peers and readers, and for [legacy peers](cli.md#legacy-peers) without TLS. Empty for none. |
 | `GONN_READER_ENABLED` | `reader.enabled` | live | Let `MODE READER` switch an NNTP session to reader mode, for newsreaders. |
 | `GONN_READER_POSTS_PER_HOUR` | `reader.posts-per-hour` | live | Most posts of one reader account in an hour. `0` for no limit. |
 | `GONN_READER_MODERATED_POSTS_PER_HOUR` | `reader.moderated-posts-per-hour` | live | Most posts of one reader account forwarded to moderators in an hour. `0` for no limit. |

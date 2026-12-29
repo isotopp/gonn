@@ -408,7 +408,7 @@ Where gonn's replies differ from those of INN 2.8.0 (prerelease), from a compari
 
 | Command or article | gonn | INN | Why |
 |---|---|---|---|
-| Most commands from a peer without TLS | `483` | Runs them; `innd` has no TLS for feeds | gonn needs TLS in both modes, so passwords never cross the network in the clear, and articles only from a [legacy peer](#legacy-peers) |
+| Most commands from a peer without TLS | `483` | Runs them; `innd` has no TLS for feeds | gonn needs TLS in both modes, so passwords never cross the network in the clear, and articles only in the feeds of a [legacy peer](#legacy-peers) |
 | A reader's login without `MODE READER` first | `481` | Accepted, when the address is not a peer's in `incoming.conf`: `innd` hands it to `nnrpd` | gonn tells peers from readers by the mode, not by the address, so a session is in transit mode until `MODE READER` ([modes](#modes)). This is by design, not from the comparison. |
 | Greeting | `201` | `200` | Nobody may post or send before login (RFC 3977 section 5.1.2). Clients should go by `CAPABILITIES`; `innfeed` accepts `201`. |
 | `MODE READER` before login | `201` | `200` | As the greeting. After login both answer `200`. |

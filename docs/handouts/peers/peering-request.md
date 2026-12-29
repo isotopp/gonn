@@ -18,7 +18,7 @@ We would like to exchange Usenet articles with your site. This page describes ou
 | Groups we carry | `<hierarchies, e.g. comp.*, sci.*, de.*>` |
 | Expected volume we send | `<articles or GB per day>` |
 
-All our feeds use TLS. We do not accept or send articles over plain connections.
+Our feeds use TLS and a login. `<Delete if you do not offer it:>` If your server can do neither, ask us about a feed without them. It can be read and changed on its way, so it is for public groups only.
 
 ## You feed us
 
@@ -92,6 +92,7 @@ Keep this part. Do not send it.
 - [ ] Their host, port, TLS mode, TLS name, and CA received
 - [ ] Their login for us received
 - [ ] Outbound agreement created: `gonn peer outbound set <peer> <host:port> <username> ...`
+- [ ] If they can do neither TLS nor a login: a [legacy peer](../../handbook/08-peers.md#legacy-peers) instead, and [its own handout](inn-legacy-peer.md)
 - [ ] Outbound limit and request set: `gonn peer subscription limit|request <peer> '<patterns>'`
 - [ ] Groups they send us are in our catalogue
 - [ ] `gonn peer status <peer>` checked; test article crossed both ways

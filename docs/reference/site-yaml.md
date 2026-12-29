@@ -160,7 +160,7 @@ Peers and readers use the same listeners. A session starts in transit mode, for 
 |---|---|---|---|---|
 | `nntp.enabled` | boolean | `true` | live | Accept NNTP connections from peers and readers. |
 | `nntp.implicit-tls` | address | `127.0.0.1:1563` | live | Implicit TLS listener. Empty: none. |
-| `nntp.starttls` | address | `127.0.0.1:1119` | live | Mandatory STARTTLS listener. Empty: none. |
+| `nntp.starttls` | address | `127.0.0.1:1119` | live | Mandatory STARTTLS listener. Only [legacy peers](cli.md#legacy-peers) may feed on it without TLS. Empty: none. |
 
 When enabled, at least one address is required. `transit.outbound-window` is a [runtime setting](#runtime-settings).
 
