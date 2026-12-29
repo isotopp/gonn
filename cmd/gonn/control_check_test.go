@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"gonn/internal/admission"
+	"gonn/internal/control"
 	"gonn/internal/controlkeys"
 	"gonn/internal/site"
 )
@@ -94,6 +95,28 @@ func TestAHangingGnuPGHoldsUpNobody(t *testing.T) {
 	s.askGnuPG(t.Context())
 	if s.checks.answer != "no key is switched on" {
 		t.Errorf("answer %q", s.checks.answer)
+	}
+}
+
+// A command that needs nothing of the daemon's state does not wait for its
+// mutex, also not on its way out.
+func TestCommandsWithoutTheMutexDoNotWaitForIt(t *testing.T) {
+	t.Parallel()
+	s := &daemon{admission: admission.New(admission.Options{Site: t.TempDir()})}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.handle(t.Context(), control.Request{Action: "controlmsg.checkgroups"})
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Error("no error without a Message-ID")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("it waits")
 	}
 }
 
