@@ -160,6 +160,16 @@ func (s Set) judge(result pgpcontrol.Result, names Names) Verdict {
 	return verdict
 }
 
+// PatternFor returns the pattern of a key that is on and is good for the group.
+func (s Set) PatternFor(group string) (pattern string, on bool) {
+	for _, key := range s.sorted() {
+		if key.Enabled && key.policy.Match(group) {
+			return key.Pattern, true
+		}
+	}
+	return "", false
+}
+
 // covers reports whether the pattern of the key selects all names, and there
 // is at least one.
 func (k Key) covers(names Names) bool {
