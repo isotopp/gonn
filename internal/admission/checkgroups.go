@@ -27,22 +27,22 @@ func isCheckgroups(parsed article.Parsed) bool {
 // multipart/mixed, or the whole body without MIME structure (RFC 5537
 // §5.2.3). One that is not valid, has no scope, whose body exceeds the limits,
 // or whose multipart/mixed body holds no such entity is not read. Dropped
-// descriptions are logged, and so is a checkgroups that cannot be read, except
-// one over the limits.
+// descriptions are written to log, and so is a checkgroups that cannot be read,
+// except one over the limits.
 //
 // It is pending for its scope, in place of a pending checkgroups for the same scope that is older: a
 // lower serial when both have one, otherwise an earlier Date; one without
 // a serial never replaces one with a serial (RFC 5537 §5.2.3). One older
 // than the last checkgroups applied for the scope is not listed
 // (olderThanApplied).
-func (a *Service) readCheckgroups(parsed article.Parsed, raw []byte) (metadata.PendingControl, controlkeys.Names, bool) {
+func (a *Service) readCheckgroups(log *slog.Logger, parsed article.Parsed, raw []byte) (metadata.PendingControl, controlkeys.Names, bool) {
 	none := metadata.PendingControl{}
 	if !article.ValidMessageID(parsed.MessageID) {
 		return none, controlkeys.Names{}, false
 	}
 	body, found, err := article.Entity(parsed.Headers, articleBody(raw), "application/news-checkgroups")
 	if err != nil {
-		logUnreadCheckgroups(parsed.MessageID, err)
+		logUnreadCheckgroups(log, parsed.MessageID, err)
 		return none, controlkeys.Names{}, false
 	}
 	if !found {
@@ -52,12 +52,12 @@ func (a *Service) readCheckgroups(parsed article.Parsed, raw []byte) (metadata.P
 	if err != nil {
 		// A body over the limits is left out on purpose, without a log line.
 		if !errors.Is(err, checkgroups.ErrTooLarge) {
-			logUnreadCheckgroups(parsed.MessageID, err)
+			logUnreadCheckgroups(log, parsed.MessageID, err)
 		}
 		return none, controlkeys.Names{}, false
 	}
 	if message.InvalidDescriptions > 0 {
-		slog.Info("checkgroups descriptions not used", "message-id", parsed.MessageID,
+		log.Info("checkgroups descriptions not used", "message-id", parsed.MessageID,
 			"scope", message.Scope.String(), "count", message.InvalidDescriptions,
 			"reason", "they break the description rules")
 	}
@@ -94,8 +94,8 @@ func (a *Service) olderThanApplied(ctx context.Context, control metadata.Pending
 	return true
 }
 
-func logUnreadCheckgroups(id string, reason error) {
-	slog.Info("checkgroups not read, not listed", "message-id", id, "reason", reason)
+func logUnreadCheckgroups(log *slog.Logger, id string, reason error) {
+	log.Info("checkgroups not read, not listed", "message-id", id, "reason", reason)
 }
 
 // articleBody returns the body of a raw article, after the blank line

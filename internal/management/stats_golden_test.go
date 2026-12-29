@@ -107,6 +107,7 @@ func TestCountersJSON(t *testing.T) {
 			Messages map[string]int64 `json:"messages"`
 			Applied  int64            `json:"applied"`
 			Older    int64            `json:"older"`
+			Queue    int64            `json:"queue_full"`
 		} `json:"control_checks"`
 		WebReader struct {
 			Requests  map[string]int64 `json:"requests"`
@@ -162,7 +163,7 @@ func TestCountersJSON(t *testing.T) {
 	case got.Forwarded != 5 || len(got.ForwardFailed) != 8 || got.ForwardFailed["prepare"] != 2 || got.ForwardFailed["connect"] != 1:
 		t.Errorf("posts forwarded %d, failed %v", got.Forwarded, got.ForwardFailed)
 	case got.ControlChecks.Ready == nil || *got.ControlChecks.Ready || got.ControlChecks.GnuPG == nil || *got.ControlChecks.GnuPG != "",
-		got.ControlChecks.Reason != "no key is switched on", got.ControlChecks.Applied != 3, got.ControlChecks.Older != 1,
+		got.ControlChecks.Reason != "no key is switched on", got.ControlChecks.Applied != 3, got.ControlChecks.Older != 1, got.ControlChecks.Queue != 4,
 		!maps.Equal(got.ControlChecks.Messages, map[string]int64{"good_signature": 0, "key_switched_off": 0, "wrong_hierarchy": 0,
 			"unknown_key": 0, "cannot_be_checked": 2, "unsigned": 6, "bad_signature": 0}):
 		t.Errorf("control checks %+v", got.ControlChecks)

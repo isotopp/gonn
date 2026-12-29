@@ -40,11 +40,21 @@ func (s *nntpSession) ihave(args string) error {
 		// Refused: the article's Path already names this site.
 		return s.reply(437, "Article rejected: "+err.Error())
 	case counters.TransferDeferred:
-		slog.Warn("article transfer deferred", "message-id", id, "error", err)
+		slog.Log(s.service.ctx, deferredLevel(err), "article transfer deferred", "message-id", id, "error", err)
 		return s.reply(436, "Article transfer deferred")
 	default:
 		return err
 	}
+}
+
+// deferredLevel is the level at which a deferred transfer is logged. Admission
+// itself warns now and then of control messages that it cannot check, since a
+// stranger can send many.
+func deferredLevel(err error) slog.Level {
+	if errors.Is(err, admission.ErrCheckLater) {
+		return slog.LevelDebug
+	}
+	return slog.LevelWarn
 }
 
 func (s *nntpSession) discardArticle() error {

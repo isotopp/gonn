@@ -20,9 +20,9 @@ const newsgroupsTag = "For your newsgroups file:"
 // entity, from the line after the tag anywhere in the body. The
 // description is used only when the line names the Control header's
 // group, its " (Moderated)" flag agrees with the header, and it passes
-// the character rules. A description found but not used is logged; the
-// newgroup itself is handled as without one.
-func newgroupDescription(parsed article.Parsed, body []byte, message ControlMessage) string {
+// the character rules. A description found but not used is written to log;
+// the newgroup itself is handled as without one.
+func newgroupDescription(log *slog.Logger, parsed article.Parsed, body []byte, message ControlMessage) string {
 	var line string
 	var found bool
 	entity, isEntity, err := article.Entity(parsed.Headers, body, "application/news-groupinfo")
@@ -30,10 +30,10 @@ func newgroupDescription(parsed article.Parsed, body []byte, message ControlMess
 	case isEntity:
 		line, found = groupinfoLine(string(entity))
 		if !found {
-			return dropDescription(message, "the application/news-groupinfo entity holds no newsgroups line")
+			return dropDescription(log, message, "the application/news-groupinfo entity holds no newsgroups line")
 		}
 	case err != nil && !errors.Is(err, article.ErrNoEntity):
-		slog.Info("newgroup MIME body not read", "message-id", message.MessageID, "group", message.Group, "error", err)
+		log.Info("newgroup MIME body not read", "message-id", message.MessageID, "group", message.Group, "error", err)
 		fallthrough
 	default:
 		if line, found = taggedLine(string(body)); !found {
@@ -43,18 +43,18 @@ func newgroupDescription(parsed article.Parsed, body []byte, message ControlMess
 	name, description, moderated := groups.ParseNewsgroupsLine(line)
 	switch {
 	case name != message.Group:
-		return dropDescription(message, "the newsgroups line names "+name)
+		return dropDescription(log, message, "the newsgroups line names "+name)
 	case moderated != message.Moderated:
-		return dropDescription(message, "the newsgroups line's (Moderated) flag disagrees with the Control header")
+		return dropDescription(log, message, "the newsgroups line's (Moderated) flag disagrees with the Control header")
 	}
 	if err := groups.CheckDescription(description); err != nil {
-		return dropDescription(message, err.Error())
+		return dropDescription(log, message, err.Error())
 	}
 	return description
 }
 
-func dropDescription(message ControlMessage, reason string) string {
-	slog.Info("newgroup description not used", "message-id", message.MessageID, "group", message.Group, "reason", reason)
+func dropDescription(log *slog.Logger, message ControlMessage, reason string) string {
+	log.Info("newgroup description not used", "message-id", message.MessageID, "group", message.Group, "reason", reason)
 	return ""
 }
 

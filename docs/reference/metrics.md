@@ -50,6 +50,7 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_control_check_ready` | gauge | | 1 if gonn can check the signatures of group control messages, else 0; see [Control messages](#control-messages) |
 | `gonn_control_messages_checked_total` | counter | `state` | Group control messages checked, by the [state](#control-messages) found |
 | `gonn_control_messages_genuine_total` | counter | `result` | Those with a good signature that took effect (`applied`), and those that did not because a newer message had (`older`); see [genuine messages](cli.md#genuine-messages) |
+| `gonn_control_messages_queue_full_total` | counter | | Group control messages not checked, because [too many others waited](#control-messages) for that |
 | `gonn_web_reader_requests_total` | counter | `call`, `result` | Requests of the [web newsreader](reader-api.md), by call and [result](#web-reader-results) |
 | `gonn_web_reader_request_duration_seconds` | histogram | `call` | Time to answer those with the result `ok`; see [Latency histograms](#latency-histograms). A call has no series before its first answer. |
 | `gonn_web_reader_requests_running` | gauge | | Requests that gonn works on now, at most 64. Logins, and requests whose body is still arriving or whose reply is being sent, are not in it. |
@@ -83,13 +84,13 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `accepted` | `235`, `239` | Stored |
 | `refused` | `435`, `438`, some `437` and `439` | Already known, [rejected before](nntp-responses.md#rejected-articles), or offered with a [Message-ID no article may have](nntp-responses.md#message-ids), counted when the offer is declined; or transferred with a `Path` that already names this site ([Path](nntp-responses.md#path)) |
 | `rejected` | `437`, `439` | Transferred but not taken: no carried group, too old, dated more than 24 hours ahead, not [approved](nntp-responses.md#approval) for a moderated group, a [malformed](nntp-responses.md#malformed-headers) header, a Message-ID mismatch, or too large for the buffer. An article refused while gonn reads it, because it is over `articles.max-bytes` or badly framed, is not counted, although the peer gets the same `437` or `439`. Most such articles are offered [only once](nntp-responses.md#rejected-articles): later offers count as `refused`. |
-| `deferred` | `436` after the transfer, `400` to `TAKETHIS` | Transferred but not taken now; the sender should retry. A storage error or a failed commit. An offer that gonn defers is not counted: `431`, `436` before the transfer, `400` to `TAKETHIS` while [admission is stopped](#admission-state), and `439` for an article in transfer from another peer. |
+| `deferred` | `436` after the transfer, `400` to `TAKETHIS` | Transferred but not taken now; the sender should retry. A storage error, a failed commit, or a control message whose [signature cannot be checked now](nntp-responses.md#control-messages-for-groups-not-carried). An offer that gonn defers is not counted: `431`, `436` before the transfer, `400` to `TAKETHIS` while [admission is stopped](#admission-state), and `439` for an article in transfer from another peer. |
 
 **Reader posts are not counted in `gonn_articles_total` or `gonn_accepted_bytes_total`.** They do appear in `gonn_filing_items_total`. A reader post refused as a duplicate Message-ID is counted as `refused`, but not one for a moderator.
 
 ### Control messages
 
-gonn checks the signature of each `newgroup`, `rmgroup` and `checkgroups` that would change something, and of those that would not if they have one. Unsigned messages without an effect, and a `checkgroups` with an [old serial](cli.md#applied-serials), are not checked or counted. The [review list](cli.md#signatures) has the same words, with spaces.
+gonn checks the signature of each `newgroup`, `rmgroup` and `checkgroups` that would change something, and of those that would not if they have one. Unsigned messages without an effect, and a `checkgroups` with an [old serial](cli.md#applied-serials), are not checked or counted. Of the messages that name no carried group, only signed ones are, and only if a key that is on is good for their groups; the genuine ones are accepted, and the others rejected and [not listed](nntp-responses.md#control-messages-for-groups-not-carried). The [review list](cli.md#signatures) has the same words, with spaces.
 
 | `state` | Meaning |
 |---|---|
@@ -100,6 +101,12 @@ gonn checks the signature of each `newgroup`, `rmgroup` and `checkgroups` that w
 | `cannot_be_checked` | Signed, but GnuPG is missing, failed or took more than 3 seconds, or the signature leaves out `Message-ID` or `Date` |
 | `unsigned` | Without a signature |
 | `bad_signature` | Forged or damaged. Logged, and not on the list |
+
+gonn checks two signed messages at a time, and eight more may wait. `gonn_control_messages_queue_full_total` counts those that came when the queue was full, which are not in the states above. A peer is asked to send such a message again if it names no carried group, which counts as `deferred`, once for each try. One that names a carried group is accepted and on the review list as `cannot be checked`. If the number rises, someone sends very many control messages, or GnuPG hangs. gonn then logs, at most once a minute:
+
+```text
+WARN signatures of control messages cannot be checked at the moment message-id=<ng@example.org> reason="too many control messages wait for the check of their signature"
+```
 
 `gonn_control_check_ready` is 0 if no message can have a good signature: `controls.gpg` is `off`, no key is on, or GnuPG 1.4 is not found. `control message check` in `gonn stats` gives the reason. gonn finds this out at the start, on `reload` and `config set`, and when a key changes. So after you install GnuPG, run `gonn reload`.
 

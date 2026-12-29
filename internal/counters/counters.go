@@ -82,6 +82,15 @@ type Inbound struct {
 	// controlsApplied counts the genuine ones that took effect, and
 	// controlsOlder those that came after a newer one.
 	controlsApplied, controlsOlder atomic.Int64
+	// controlsQueueFull counts the group control messages that were not
+	// checked, because too many others waited for that.
+	controlsQueueFull atomic.Int64
+}
+
+// ControlQueueFull counts a group control message that was not checked, because
+// too many others waited for that.
+func (c *Inbound) ControlQueueFull() {
+	c.controlsQueueFull.Add(1)
 }
 
 // ControlApplied counts a genuine group control message that took effect.
@@ -165,6 +174,7 @@ func (c *Inbound) Snapshot() Snapshot {
 		s.ForwardFailed[i] = c.forwardFailed[i].Load()
 	}
 	s.ControlChecks.Applied, s.ControlChecks.Older = c.controlsApplied.Load(), c.controlsOlder.Load()
+	s.ControlChecks.QueueFull = c.controlsQueueFull.Load()
 	for i := range s.ControlChecks.States {
 		s.ControlChecks.States[i] = c.controlChecks[i].Load()
 	}
@@ -306,6 +316,9 @@ type ControlChecks struct {
 	// Applied counts the genuine messages that took effect, and Older those
 	// that did not, because they are not newer than the last one applied.
 	Applied, Older int64
+	// QueueFull counts the messages that were not checked, because too many
+	// others waited for that.
+	QueueFull int64
 }
 
 // Database is one database's sync statistics: Database is "articles",

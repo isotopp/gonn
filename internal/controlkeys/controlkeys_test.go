@@ -517,6 +517,39 @@ func TestAgain(t *testing.T) {
 	}
 }
 
+// A message can be genuine only if one key that is on is good for all of it.
+func TestCanCover(t *testing.T) {
+	t.Parallel()
+	site, set := newSite(t)
+	off, _, err := set.SetEnabled(site, deKey, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	de, err := checkgroups.ParseScope("de")
+	if err != nil {
+		t.Fatal(err)
+	}
+	program := pgpcontrol.Program{Path: "/nowhere/gpg1"}
+	for _, test := range []struct {
+		checker Checker
+		names   Names
+		want    bool
+	}{
+		{Checker{Program: program, Keys: set}, Names{Groups: []string{"de.test"}}, true},
+		{Checker{Program: program, Keys: set}, Names{Groups: []string{"de.test"}, Scope: de}, true},
+		{Checker{Program: program, Keys: set}, Names{Groups: []string{"de.test", "alt.test"}}, false},
+		{Checker{Program: program, Keys: set}, Names{Groups: []string{"alt.test"}}, false},
+		{Checker{Program: program, Keys: set}, Names{}, false},
+		{Checker{Program: program, Keys: off}, Names{Groups: []string{"de.test"}}, false},
+		{Checker{Program: program}, Names{Groups: []string{"de.test"}}, false},
+		{Checker{Keys: set}, Names{Groups: []string{"de.test"}}, false},
+	} {
+		if got := test.checker.CanCover(test.names); got != test.want {
+			t.Errorf("%+v with %d keys, program %q: %v", test.names, len(test.checker.Keys.keys), test.checker.Program.Path, got)
+		}
+	}
+}
+
 func TestReady(t *testing.T) {
 	t.Parallel()
 	site, set := newSite(t)

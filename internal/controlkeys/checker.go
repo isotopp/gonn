@@ -91,6 +91,20 @@ func (c Checker) Again(verdict Verdict, names Names) Verdict {
 	return c.Keys.judge(result, names)
 }
 
+// CanCover reports whether a message about names can be genuine at all: a key
+// that is on is good for all of them. It does not run the program.
+func (c Checker) CanCover(names Names) bool {
+	if c.Program.Path == "" {
+		return false
+	}
+	for _, key := range c.Keys.keys {
+		if key.Enabled && key.covers(names) {
+			return true
+		}
+	}
+	return false
+}
+
 // judge compares the key of a result with names.
 func (s Set) judge(result pgpcontrol.Result, names Names) Verdict {
 	if result.Outcome != pgpcontrol.Good {

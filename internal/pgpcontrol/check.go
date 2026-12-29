@@ -70,6 +70,11 @@ type Result struct {
 	// Reason explains an outcome other than Good, for the log and the
 	// operator: one line of printable ASCII.
 	Reason string
+	// Temporary is set for an Unchecked if the program did not run to its end
+	// or the keyring could not be opened, so that the same check may well
+	// succeed later. What the article or the answer of the program shows is
+	// never temporary.
+	Temporary bool
 }
 
 // Check checks the signature of an article, given with CRLF line ends and
@@ -88,11 +93,11 @@ func (p Program) Check(ctx context.Context, keyring string, article []byte) Resu
 	// gpg looks up a name without a slash in its home directory. It would
 	// create a missing keyring, and answer that it does not know the key.
 	if keyring, err = filepath.Abs(keyring); err != nil {
-		return unchecked(err)
+		return failed(err)
 	}
 	file, err := os.Open(keyring)
 	if err != nil {
-		return unchecked(err)
+		return failed(err)
 	}
 	_ = file.Close()
 
@@ -100,13 +105,15 @@ func (p Program) Check(ctx context.Context, keyring string, article []byte) Resu
 		"--no-default-keyring", "--keyring", keyring, "--secret-keyring", os.DevNull,
 		"--trust-model", "always", "--enable-special-filenames", "--verify", "--", "-&3", "-")
 	if err != nil {
-		return unchecked(err)
+		return failed(err)
 	}
 	return judge(answer)
 }
 
-func unchecked(err error) Result {
-	return Result{Outcome: Unchecked, Reason: printable(err.Error())}
+// failed is the result of a check that got no answer, because of err.
+func failed(err error) Result {
+	lasting := errors.Is(err, errNoProgram) || errors.Is(err, errTooMuchOutput)
+	return Result{Outcome: Unchecked, Reason: printable(err.Error()), Temporary: !lasting}
 }
 
 // judge reads the answer to --verify. GnuPG ends with exit code 0 and a

@@ -3,7 +3,10 @@ package admission
 import (
 	"context"
 	"errors"
+	"log/slog"
+	"time"
 
+	"gonn/internal/article"
 	"gonn/internal/controlkeys"
 	"gonn/internal/counters"
 	"gonn/internal/pgpcontrol"
@@ -18,6 +21,9 @@ type ControlChecker interface {
 	// Again judges a good signature that was found before by the keys of this
 	// checker. It takes no time.
 	Again(verdict controlkeys.Verdict, names controlkeys.Names) controlkeys.Verdict
+	// CanCover reports whether a message about names can be genuine by the keys
+	// of this checker. It takes no time.
+	CanCover(names controlkeys.Names) bool
 }
 
 // ControlChecks is how the Service checks group control messages.
@@ -53,18 +59,110 @@ func (a *Service) currentControlChecks() ControlChecks {
 	return a.controlChecks
 }
 
+const (
+	// checksAtOnce is how many checks run at a time, and so how many processes
+	// of the program there are. Two get through some hundred messages a second,
+	// far more than there are, and leave the other processors to the articles.
+	checksAtOnce = 2
+	// checksWaiting is how many more may wait for their turn. A session has one
+	// message here at a time (Transfer.Apart), so it takes many sessions to fill
+	// the queue. If the program hangs, the last one waits for five times its
+	// time limit.
+	checksWaiting = 8
+)
+
+// errChecksBusy is the error for a message that finds the queue full.
+var errChecksBusy = errors.New("too many control messages wait for the check of their signature")
+
+// checkQueue bounds the checks of signatures.
+type checkQueue struct {
+	places chan struct{} // Held by the checks that run or wait.
+	turns  chan struct{} // Held by those that run.
+}
+
+func newCheckQueue() checkQueue {
+	return checkQueue{places: make(chan struct{}, checksAtOnce+checksWaiting), turns: make(chan struct{}, checksAtOnce)}
+}
+
+// enter waits for a turn, and returns what ends it. It fails at once if the
+// queue is full, and if ctx ends before the turn begins.
+func (q checkQueue) enter(ctx context.Context) (leave func(), err error) {
+	select {
+	case q.places <- struct{}{}:
+	default:
+		return nil, errChecksBusy
+	}
+	select {
+	case q.turns <- struct{}{}:
+	case <-ctx.Done():
+		<-q.places
+		return nil, ctx.Err()
+	}
+	leave = func() { <-q.turns; <-q.places }
+	if err := ctx.Err(); err != nil {
+		leave()
+		return nil, err
+	}
+	return leave, nil
+}
+
+// signed reports whether an article has a signature to check. Without one, a
+// check does not run the program.
+func signed(parsed article.Parsed) bool {
+	return parsed.Headers.Get("X-PGP-Sig") != ""
+}
+
 // checkControl checks the signature of a group control message that is about
-// names, and counts what it finds. checked is false if there is no checker.
-// All checks go through here. The caller holds no lock, as it can take as long
-// as the program may run.
-func (a *Service) checkControl(ctx context.Context, raw []byte, names controlkeys.Names) (verdict controlkeys.Verdict, checked bool) {
+// names, and counts what it finds. All checks go through here. One of a signed
+// message runs inside apart (Transfer.Apart) and waits for its turn. The error
+// is errNoControlChecker, errChecksBusy or that of ctx, which ends the wait but
+// not a check that runs: that has a time limit of its own. The caller holds no lock, as
+// this can take several times that limit.
+func (a *Service) checkControl(ctx context.Context, apart func(check func()), parsed article.Parsed, raw []byte, names controlkeys.Names) (verdict controlkeys.Verdict, err error) {
 	checker := a.currentControlChecks().Checker
 	if checker == nil {
-		return controlkeys.Verdict{}, false
+		return controlkeys.Verdict{}, errNoControlChecker
 	}
-	verdict = checker.Check(ctx, raw, names)
+	check := func() { verdict = checker.Check(context.WithoutCancel(ctx), raw, names) }
+	if !signed(parsed) {
+		check()
+	} else {
+		if apart == nil {
+			apart = func(check func()) { check() }
+		}
+		apart(func() {
+			var leave func()
+			if leave, err = a.checks.enter(ctx); err != nil {
+				return
+			}
+			defer leave()
+			check()
+		})
+	}
+	if errors.Is(err, errChecksBusy) {
+		a.inbound.ControlQueueFull()
+		a.warnUnchecked(parsed.MessageID, err.Error())
+	}
+	if err != nil {
+		return controlkeys.Verdict{}, err
+	}
 	a.inbound.ControlChecked(verdict.State())
-	return verdict, true
+	return verdict, nil
+}
+
+// warnUnchecked logs, at most once a minute, that a message was not checked
+// although gonn can check: a flood must not fill the log.
+func (a *Service) warnUnchecked(id, reason string) {
+	now := a.now()
+	a.mu.Lock()
+	due := a.uncheckedWarned.IsZero() || now.Sub(a.uncheckedWarned) >= time.Minute
+	if due {
+		a.uncheckedWarned = now
+	}
+	a.mu.Unlock()
+	if due {
+		slog.Warn("signatures of control messages cannot be checked at the moment", "message-id", id, "reason", reason)
+	}
 }
 
 // checkAgain judges a genuine message by the keys as they are now, as they may

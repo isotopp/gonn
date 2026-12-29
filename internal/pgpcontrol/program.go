@@ -22,6 +22,11 @@ const (
 	noHome = os.DevNull + "/none"
 )
 
+var (
+	errNoProgram     = errors.New("no program is set")
+	errTooMuchOutput = errors.New("the program wrote too much")
+)
+
 // Program is a GnuPG 1.4. Later versions refuse the key of de.*, which is in
 // the format of PGP 2, and its MD5 signatures.
 type Program struct {
@@ -47,7 +52,7 @@ type answer struct {
 // Nothing from an article may be in args.
 func (p Program) run(ctx context.Context, home string, stdin, extra []byte, args ...string) (answer, error) {
 	if p.Path == "" {
-		return answer{}, errors.New("no program is set")
+		return answer{}, errNoProgram
 	}
 	limit := p.TimeLimit
 	if limit <= 0 {
@@ -86,7 +91,7 @@ func (p Program) run(ctx context.Context, home string, stdin, extra []byte, args
 	var exit *exec.ExitError
 	switch {
 	case stdout.full || stderr.full:
-		return answer{}, errors.New("the program wrote too much")
+		return answer{}, errTooMuchOutput
 	case err != nil && ctx.Err() != nil:
 		return answer{}, context.Cause(ctx)
 	case err != nil && (!errors.As(err, &exit) || !exit.Exited()):

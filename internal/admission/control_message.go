@@ -18,6 +18,7 @@ import (
 	"gonn/internal/controlkeys"
 	"gonn/internal/groups"
 	"gonn/internal/metadata"
+	"gonn/internal/pgpcontrol"
 	"gonn/internal/sitefile"
 )
 
@@ -374,10 +375,15 @@ func (a *Service) RemoveGroup(args []string) (string, error) {
 // A genuine message takes effect at once. Any other that would change the
 // catalogue becomes pending. A write error leaves acceptance and downstream
 // relay intact, and is logged. All of this goes on when the session ends: the
-// article is already filed, and will not come again.
-func (a *Service) rememberGroupControl(ctx context.Context, parsed article.Parsed, raw []byte) {
+// article is already filed, and will not come again. If it was checked before it
+// was filed, it is not checked again.
+func (a *Service) rememberGroupControl(ctx context.Context, incoming Article) {
 	ctx = context.WithoutCancel(ctx)
-	if checked, ok := a.checkGroupControl(ctx, parsed, raw); ok {
+	if incoming.checked != nil {
+		a.takeGroupControl(ctx, *incoming.checked)
+		return
+	}
+	if checked, ok := a.checkGroupControl(ctx, incoming); ok {
 		a.takeGroupControl(ctx, checked)
 	}
 }
@@ -392,34 +398,33 @@ type checkedControl struct {
 	checked bool
 }
 
-// genuine reports whether the message had a good signature that counts, when
-// it was checked.
-func (c checkedControl) genuine() bool {
-	return c.checked && c.verdict.Genuine()
-}
-
-// checkGroupControl reads the group control message of an article and checks
-// its signature. It changes nothing, so the article need not be filed yet. ok
-// is false if the article is no such message, or one that has no effect: an
-// unsigned one that would change nothing, or a checkgroups with an old serial.
+// checkGroupControl reads the group control message of a filed article and
+// checks its signature. It changes nothing. ok is false if the article is no
+// such message, or one that has no effect: an unsigned one that would change
+// nothing, or a checkgroups with an old serial.
 // A signed one that would change nothing is checked all the same, since older
 // ones must not take effect after it.
 //
-// The check runs without a lock, since it takes as long as the program does.
-func (a *Service) checkGroupControl(ctx context.Context, parsed article.Parsed, raw []byte) (checked checkedControl, ok bool) {
-	control, names, ok := a.readGroupControl(parsed, raw)
+// The check runs without a lock, since it takes as long as the program does. If
+// too many messages wait for theirs, this one is listed as one that cannot be
+// checked: the article is filed already and will not come again.
+func (a *Service) checkGroupControl(ctx context.Context, incoming Article) (checked checkedControl, ok bool) {
+	parsed, raw := incoming.Parsed, incoming.Raw
+	control, names, ok := a.readGroupControl(slog.Default(), parsed, raw)
 	if !ok {
 		return checkedControl{}, false
 	}
 	a.groupsMu.Lock()
 	matters := a.matters(ctx, control)
 	a.groupsMu.Unlock()
-	if !matters && (control.Checkgroups != nil || parsed.Headers.Get("X-PGP-Sig") == "") {
+	if !matters && (control.Checkgroups != nil || !signed(parsed)) {
 		return checkedControl{}, false
 	}
-	checked = checkedControl{control: control, names: names}
-	checked.verdict, checked.checked = a.checkControl(ctx, raw, names)
-	return checked, true
+	verdict, err := a.checkControl(ctx, incoming.checkApart, parsed, raw, names)
+	if err != nil && !errors.Is(err, errNoControlChecker) {
+		verdict, err = controlkeys.Verdict{Result: pgpcontrol.Result{Reason: err.Error()}}, nil
+	}
+	return checkedControl{control: control, names: names, verdict: verdict, checked: err == nil}, true
 }
 
 // takeGroupControl applies a message that is genuine by the keys as they are
@@ -475,11 +480,11 @@ func oneLine(err error) string {
 
 // readGroupControl reads the group control message of an article as an entry
 // for the review list, with the names that a key must be good for. It takes no
-// lock. A newgroup has the description that newgroupDescription finds. A
-// newgroup or rmgroup for a control group is none.
-func (a *Service) readGroupControl(parsed article.Parsed, raw []byte) (metadata.PendingControl, controlkeys.Names, bool) {
+// lock. What it cannot use goes to log. A newgroup has the description that
+// newgroupDescription finds. A newgroup or rmgroup for a control group is none.
+func (a *Service) readGroupControl(log *slog.Logger, parsed article.Parsed, raw []byte) (metadata.PendingControl, controlkeys.Names, bool) {
 	if isCheckgroups(parsed) {
-		return a.readCheckgroups(parsed, raw)
+		return a.readCheckgroups(log, parsed, raw)
 	}
 	message, ok := groupControlFromArticle(parsed)
 	if !ok || groups.IsControlGroup(message.Group) {
@@ -487,7 +492,7 @@ func (a *Service) readGroupControl(parsed article.Parsed, raw []byte) (metadata.
 	}
 	description := ""
 	if message.Command == "newgroup" {
-		description = newgroupDescription(parsed, articleBody(raw), message)
+		description = newgroupDescription(log, parsed, articleBody(raw), message)
 	}
 	return metadata.PendingControl{
 		Kind: message.Command, Scope: message.Group, MessageID: message.MessageID, Moderated: message.Moderated,

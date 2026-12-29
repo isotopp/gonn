@@ -91,6 +91,9 @@ type ControlChecks struct {
 	// that came after a newer one.
 	Applied int64 `json:"applied"`
 	Older   int64 `json:"older"`
+	// QueueFull counts the messages that were not checked, because too many
+	// others waited for that.
+	QueueFull int64 `json:"queue_full"`
 }
 
 // CommandLatencies holds one latency per transit command, in the order
@@ -193,7 +196,7 @@ func countersOf(c counters.Snapshot, now time.Time) Counters {
 		Forwarded:   c.Forwarded, ForwardFailed: map[string]int64{},
 		ControlChecks: ControlChecks{Ready: c.ControlChecks.Ready, GnuPG: c.ControlChecks.GnuPG,
 			Reason: c.ControlChecks.Reason, Messages: map[string]int64{},
-			Applied: c.ControlChecks.Applied, Older: c.ControlChecks.Older},
+			Applied: c.ControlChecks.Applied, Older: c.ControlChecks.Older, QueueFull: c.ControlChecks.QueueFull},
 		WebReader: webReaderOf(c.WebReader),
 		Filing: Filing{
 			Batches: c.Filings.Batches, Items: c.Filings.Items,
@@ -335,8 +338,9 @@ func (c Counters) Text() string {
 	for _, state := range controlkeys.States {
 		fmt.Fprintf(&out, "control messages %s: %d\n", state, c.ControlChecks.Messages[state.Label()])
 	}
-	fmt.Fprintf(&out, "genuine control messages applied: %d\ngenuine control messages older than the last one applied: %d\n",
-		c.ControlChecks.Applied, c.ControlChecks.Older)
+	fmt.Fprintf(&out, "genuine control messages applied: %d\ngenuine control messages older than the last one applied: %d\n"+
+		"control messages not checked, queue full: %d\n",
+		c.ControlChecks.Applied, c.ControlChecks.Older, c.ControlChecks.QueueFull)
 	web := c.WebReader
 	fmt.Fprintf(&out, "web reader requests ok: %d\nweb reader requests refused: %d\nweb reader requests failed: %d\nweb reader requests aborted: %d\n",
 		web.Requests.OK, web.Requests.Refused, web.Requests.Failed, web.Requests.Aborted)

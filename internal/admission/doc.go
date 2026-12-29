@@ -88,14 +88,34 @@
 // nothing has changed, and the message becomes pending. If the second fails,
 // that is logged, and history alone holds back a replay.
 //
+// # Messages for groups that nobody carries
+//
+// A newgroup usually names only the group that it creates. So an article that
+// names no carried group, but is a signed group control message, is checked
+// before it is decided on (checkUncarried). If it is genuine it is filed as any
+// other, and Finish applies it without a second check. If not, it is rejected as
+// every article without a carried group is.
+//
+// # Checking signatures
+//
+// The signature of a message is checked in the
+// filing path before the reply, so that the message has taken effect, is on the
+// list, or has been logged as forged, once the peer has its answer. A check
+// takes a few milliseconds, and at most the time limit of the program. Two run
+// at a time for the whole site and eight wait (checkQueue), as strangers can
+// send as many messages as they like. Whoever checks or waits holds no lock of
+// the Service, but keeps the reservation of the Message-ID. A streaming session
+// has one message there at a time and gives back its ingest worker meanwhile
+// (Transfer.Apart). What waits is therefore the reply to the message, the replies
+// after it in the same session, and that session's other control messages.
+//
+// A message that finds the queue full is deferred if it names no carried group,
+// and is still wanted. One that names a carried group is filed already: it
+// becomes pending as one that cannot be checked.
+//
 // # Pending control messages
 //
-// The signature of a message is checked first, in the
-// filing path before the reply, so that the message is on the list, or has been
-// logged as forged, once the peer has its answer. A check takes a few
-// milliseconds, and at most the time limit of the program; the session waits,
-// but holds no lock of the Service. The state is stored with the entry
-// (controlkeys.State).
+// The state of the signature is stored with the entry (controlkeys.State).
 //
 // One newgroup and one rmgroup are pending per group: a newer one replaces
 // the older, unless the older has a better signature (controlkeys.State.Rank). One checkgroups is pending per scope; its script records its
