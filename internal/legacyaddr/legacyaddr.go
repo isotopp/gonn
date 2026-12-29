@@ -14,6 +14,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"maps"
 	"net"
@@ -38,6 +39,9 @@ const (
 	lookupTimeout = 15 * time.Second
 	// maxLookups is how many names are looked up at a time.
 	maxLookups = 8
+	// maxAddresses is how many addresses an answer may have. No news host has
+	// more, and each could feed as the peer.
+	maxAddresses = 32
 )
 
 // Resolver looks up the addresses of a name for the network "ip4" or "ip6".
@@ -65,10 +69,13 @@ type Book struct {
 	running int
 	// expiry fires when the oldest answer has held for holdTime.
 	expiry *time.Timer
-	// shared has the addresses that belong to nobody because several peers
-	// have them, with the names of the peers, as last logged.
-	shared map[netip.Addr]string
+	// shared has the addresses that several peers have, as last logged.
+	shared map[netip.Addr]sharing
 }
+
+// sharing says which peers have an address, and which of them keeps it because
+// it is set for it as an address or network. Between names nobody does.
+type sharing struct{ peers, keeper string }
 
 // peerSources is where one legacy peer connects from.
 type peerSources struct {
@@ -112,8 +119,8 @@ const (
 
 // table has the addresses of the peers.
 type table struct {
-	// named are the addresses that names stand for. One that peers share has
-	// "", and that also holds against the networks.
+	// named are the addresses that names stand for and no network has. One
+	// that peers share has "".
 	named    map[netip.Addr]string
 	networks []network
 }
@@ -268,22 +275,17 @@ func (b *Book) lookUp(host *host) {
 }
 
 func (b *Book) ask(ctx context.Context, family, name string) result {
-	// With a dot at the end, the resolver does not try the name below its
-	// search domains, where a wildcard could make another host the peer. A
-	// name of one part is meant to be found there.
-	if strings.Contains(name, ".") {
-		name += "."
-	}
-	addresses, err := b.resolver.LookupNetIP(ctx, family, name)
+	addresses, err := b.resolver.LookupNetIP(ctx, family, peers.LookupName(name))
 	if err != nil {
 		return result{err: err}
+	}
+	if len(addresses) > maxAddresses {
+		return result{err: fmt.Errorf("the answer has %d addresses, more than %d", len(addresses), maxAddresses)}
 	}
 	var r result
 	for _, address := range addresses {
 		address = plain(address)
-		// That leaves out loopback, unspecified, multicast, link-local and
-		// broadcast addresses, and keeps private ones.
-		if address.IsGlobalUnicast() {
+		if peers.UnusableLegacyAddress(address) == "" {
 			r.addresses = append(r.addresses, address)
 		} else {
 			r.ignored = append(r.ignored, address)
@@ -387,18 +389,27 @@ func (b *Book) rebuild() {
 			}
 		}
 	}
-	shared := make(map[netip.Addr]string)
+	shared := make(map[netip.Addr]sharing)
 	for address := range owners {
+		// Networks of two peers never overlap, so at most one keeps it. What
+		// the operator has set wins over what the DNS says.
+		keeper := ""
 		for _, network := range next.networks {
 			if network.prefix.Contains(address) {
-				own(address, network.peer)
+				keeper = network.peer
+				own(address, keeper)
 			}
 		}
-		if names := owners[address]; len(names) > 1 {
+		names := owners[address]
+		if len(names) > 1 {
 			slices.Sort(names)
-			shared[address] = strings.Join(names, ",")
+			shared[address] = sharing{peers: strings.Join(names, ","), keeper: keeper}
+		}
+		switch {
+		case keeper != "": // Peer finds the network.
+		case len(names) > 1:
 			next.named[address] = ""
-		} else {
+		default:
 			next.named[address] = names[0]
 		}
 	}
@@ -433,15 +444,20 @@ func (h *host) logChange(addresses []netip.Addr) {
 }
 
 // logShared requires the lock.
-func (b *Book) logShared(shared map[netip.Addr]string) {
+func (b *Book) logShared(shared map[netip.Addr]sharing) {
 	for _, address := range slices.SortedFunc(maps.Keys(shared), netip.Addr.Compare) {
-		if b.shared[address] != shared[address] {
-			slog.Warn("legacy peers share an address, it lets none of them in", "address", address.String(), "peers", shared[address])
+		now := shared[address]
+		switch {
+		case now == b.shared[address]:
+		case now.keeper == "":
+			slog.Warn("legacy peers share an address, it lets none of them in", "address", address.String(), "peers", now.peers)
+		default:
+			slog.Warn("legacy peers share an address, it lets in only the one it is set for", "address", address.String(), "peers", now.peers, "peer", now.keeper)
 		}
 	}
 	for _, address := range slices.SortedFunc(maps.Keys(b.shared), netip.Addr.Compare) {
-		if shared[address] == "" {
-			slog.Info("legacy peers no longer share an address", "address", address.String(), "peers", b.shared[address])
+		if _, still := shared[address]; !still {
+			slog.Info("legacy peers no longer share an address", "address", address.String(), "peers", b.shared[address].peers)
 		}
 	}
 	b.shared = shared

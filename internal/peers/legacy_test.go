@@ -2,6 +2,7 @@ package peers_test
 
 import (
 	"fmt"
+	"net"
 	"strings"
 	"testing"
 	"time"
@@ -65,6 +66,12 @@ func TestParseLegacySource(t *testing.T) {
 		{"::", "unspecified"},
 		{"::/64", "unspecified"}, // It has ::1 in it.
 		{"::ffff:0.0.0.0", "unspecified"},
+		{"224.0.0.0/24", "multicast"},
+		{"ff02::1", "multicast"},
+		{"169.254.7.0/24", "link-local"},
+		{"fe80::1", "link-local"},
+		{"255.255.255.255", "broadcast"},
+		{"255.255.255.0/24", "broadcast"},
 		{"192.0.2.7/24", "use 192.0.2.0/24"},
 		{"localhost", "this host itself"},
 		{"news.LocalHost.", "this host itself"},
@@ -114,6 +121,28 @@ func TestParseLegacyAddress(t *testing.T) {
 	}
 }
 
+// The resolver gets a name with a dot at its end, and the operator sees it as it
+// was given.
+func TestDialAddress(t *testing.T) {
+	for host, want := range map[string]string{
+		"news.example.com":  "news.example.com.:119",
+		"news.example.com.": "news.example.com.:119",
+		"inn":               "inn:119", // It is meant to be found in the search domains.
+		"192.0.2.1":         "192.0.2.1:119",
+		"2001:db8::1":       "[2001:db8::1]:119",
+		"fe80::1%eth0.100":  "[fe80::1%eth0.100]:119",
+	} {
+		outbound := peers.LegacyOutbound{Host: host}
+		if got := outbound.DialAddress(); got != want {
+			t.Errorf("%q is dialed as %s; want %s", host, got, want)
+		}
+		if got := outbound.Address(); got != net.JoinHostPort(host, "119") {
+			t.Errorf("%q is shown as %s", host, got)
+		}
+		mustRegistry(t, peers.Peer{Name: "inn", Legacy: &peers.Legacy{Outbound: &outbound}})
+	}
+}
+
 func TestRegistryRefusesAnInvalidLegacyPeer(t *testing.T) {
 	login := validPeer("feed")
 	out := func(change func(*peers.LegacyOutbound)) func(*peers.Peer) {
@@ -134,6 +163,8 @@ func TestRegistryRefusesAnInvalidLegacyPeer(t *testing.T) {
 		{"no host", out(func(o *peers.LegacyOutbound) { o.Host = "" }), "host"},
 		{"a host with a space", out(func(o *peers.LegacyOutbound) { o.Host = "news example" }), "host"},
 		{"a host with a port", out(func(o *peers.LegacyOutbound) { o.Host = "news.example.com:119" }), "host"},
+		{"a zone that no interface has", out(func(o *peers.LegacyOutbound) { o.Host = "fe80::1%en0\x1b[2J" }), "zone"},
+		{"a zone with a space", out(func(o *peers.LegacyOutbound) { o.Host = "fe80::1%en0 is up" }), "zone"},
 		{"a negative port", out(func(o *peers.LegacyOutbound) { o.Port = -1 }), "port"},
 		{"a port too large", out(func(o *peers.LegacyOutbound) { o.Port = 65536 }), "port"},
 		{"a negative queue window", out(func(o *peers.LegacyOutbound) { o.QueueWindow = -1 }), "queue-window"},
