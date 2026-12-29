@@ -141,6 +141,7 @@ With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`
 | `oldest_arrived`, `newest_arrived` | When the first and the last article in the file arrived, `null` in an empty file. |
 | `behind_articles`, `lag_seconds` | How far the file is behind, `null` while search is off. If they cannot be read they are `null` too, with `behind_articles_error` and `lag_seconds_error`. |
 | `damaged_blocks`, `missing_segments` | Parts of the file in which searches find nothing. |
+| `rebuild` | The new file while the file is made again, else `null`: `started`, `rows`, `size_bytes`, and `behind_articles`, the articles it has yet to look at. All other fields are about the file in use. |
 | `searches`, `threads` | `ok`, `failed`, `aborted`, and `duration`, the latency of those with the result `ok`. |
 
 `gonn reader list --output json`:
@@ -373,7 +374,7 @@ gonn keeps a file of all subjects and authors, the [header file](site-directory.
 | `search status [--output json]` | Show the state of the header file, its size and lag, and the searches since the daemon started. |
 | `search enable` | Set `search.enabled` to `true`, as `config set` does. gonn then makes the file beside its other work. |
 | `search disable [--yes]` | Set `search.enabled` to `false`, as `config set` does. gonn then deletes the file. [Asks first](#confirmations) on a terminal. |
-| `search rebuild` | Delete the file and make it again beside other work. Returns at once; `search status` shows how far it is. Fails if search is off. gonn makes a damaged file again by itself, but at most once a day. |
+| `search rebuild` | Make the file again beside other work. Searches use the old file until the new one is complete and takes its place. Returns at once; `search status` shows how far the new file is. Fails if search is off or the disk has [no room for both](#a-second-header-file). gonn makes a damaged file again by itself, but at most once a day. |
 
 If a serve flag or variable sets `search.enabled`, `enable` and `disable` change only `site.yaml`, and the output names the flag or variable, as with `config set`.
 
@@ -391,6 +392,7 @@ behind articles: 0
 lag: 0s
 damaged blocks: 0
 missing segments: 0
+rebuild: none
 searches ok: 0
 searches failed: 0
 searches aborted: 0
@@ -406,17 +408,26 @@ thread lookup p99: none
 | Line | Meaning |
 |---|---|
 | `search` | `on` or `off`, the setting in use |
-| `state` | `off`; `rebuilding`: older articles are still being added, the oldest first; `following`: the file has all but the latest articles; `paused`: the disk is too full; `failed`: the last try failed, and gonn tries again. After `paused` and `failed` follows `; reason: <reason>`. |
+| `state` | `off`; `rebuilding`: there is no complete file yet, and older articles are still being added, the oldest first; `following`: the file has all but the latest articles; `paused`: the disk is too full; `failed`: the last try failed, and gonn tries again. After `paused` and `failed` follows `; reason: <reason>`. |
 | `complete` | Whether the file has all articles but the latest. A file that is not complete is not used for searches. |
 | `rows`, `size bytes`, `segments` | The size of the file. Articles that are cancelled or overwritten keep their rows for a while. The newest rows, about 2,000, are only in memory and not in the bytes. |
 | `oldest arrived`, `newest arrived` | When the first and the last article in the file arrived |
 | `behind articles` | Articles filed since the last one the file has. Rejected ones count too. |
-| `lag` | How long ago the first of those arrived. A second or so is normal. While the file is rebuilt, it is the age of the article gonn has reached, which can be weeks. |
+| `lag` | How long ago the first of those arrived. A second or so is normal. In the state `rebuilding` it is the age of the article gonn has reached, which can be weeks. |
 | `damaged blocks`, `missing segments` | Parts of the file in which searches find nothing. If they stay above 0, use `search rebuild`. |
+| `rebuild` | `running` while a new file is made beside the one in use, else `none`. All lines above are about the file in use. |
+| `rebuild started`, `rebuild rows`, `rebuild size bytes` | When the new file was begun, and its size. Only while `rebuild` is `running`, as the next line. |
+| `rebuild behind articles` | Articles the new file has yet to look at, rejected ones included. At 0 it takes the place of the old one. |
 | `searches …`, `thread lookups …` | Questions to the file by [result](metrics.md#searches) |
 | `search p50`, `p99`, `thread lookup p50`, `p99` | The time of those with the result `ok` |
 
 `behind articles` and `lag` are `none` while search is off, and `unknown` with the error if the article store cannot be asked.
+
+### A second header file
+
+While gonn makes the file again, the old and the new one are both on the disk. gonn begins only if the new one fits: as many bytes as the old one has and 128 MiB more must be free above [`GONN_MIN_FREE`](environment.md#free-space). If the space runs short later, gonn gives up the new file and keeps the old one, before it would have to stop taking articles. A restart ends a rebuild too.
+
+Without room for both, `search disable` deletes the old file, and `search enable` then makes a new one. Until that is complete, searches do without it.
 
 ## `gonn peer`
 

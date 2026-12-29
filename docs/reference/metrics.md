@@ -76,6 +76,9 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_search_behind_articles` | gauge | | Articles filed since the last one that the header file has, rejected ones included |
 | `gonn_search_lag_seconds` | gauge | | How long ago the first of those arrived, or 0 |
 | `gonn_search_damaged_blocks`, `gonn_search_missing_segments` | gauge | | Parts of the header file in which searches find nothing |
+| `gonn_search_rebuild_running` | gauge | | 1 while a new header file is made beside the one in use, else 0. All `gonn_search_…` values above are those of the file in use |
+| `gonn_search_rebuild_rows`, `gonn_search_rebuild_size_bytes` | gauge | | Rows and length of the new file; absent if there is none |
+| `gonn_search_rebuild_behind_articles` | gauge | | Articles the new file has yet to look at, rejected ones included; absent if there is none |
 | `gonn_searches_total` | counter | `kind`, `result` | Searches (`kind="search"`) and thread lookups (`kind="thread"`) in the header file, by [result](#searches) |
 | `gonn_search_duration_seconds` | histogram | `kind` | Time of those with the result `ok`; see [Latency histograms](#latency-histograms) |
 | `gonn_outbound_replies_total` | counter | `peer`, `result` | Replies from each outbound peer: `accepted`, `refused`, `deferred` |
@@ -188,7 +191,7 @@ The header file holds the subjects and authors that searches read. [`gonn search
 
 A request of a client can take more than one search. A search that finds no header file is not counted, and neither is one without a word to look for, or NNTP's `XPAT`, which does not use the file.
 
-`gonn_search_behind_articles` and `gonn_search_lag_seconds` are absent while search is off, and when the article store cannot be asked. In normal use the lag is about a second. **During a rebuild it is the age of the article that gonn has reached**, which can be weeks, so an alert should leave out `rebuilding`:
+`gonn_search_behind_articles` and `gonn_search_lag_seconds` are absent while search is off, and when the article store cannot be asked. In normal use the lag is about a second, also while the file is made again, since the old one stays in use. **In the state `rebuilding` there is no complete file yet, and the lag is the age of the article that gonn has reached**, which can be weeks, so an alert should leave that state out:
 
 ```promql
 gonn_search_lag_seconds > 600

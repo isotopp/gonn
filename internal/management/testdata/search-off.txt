@@ -10,6 +10,7 @@ behind articles: none
 lag: none
 damaged blocks: 0
 missing segments: 0
+rebuild: none
 searches ok: 0
 searches failed: 0
 searches aborted: 0

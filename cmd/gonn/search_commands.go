@@ -51,10 +51,11 @@ func searchCommand(site *string) *cobra.Command {
 		}),
 		&cobra.Command{
 			Use:   "rebuild",
-			Short: "Delete the header file and make it again",
-			Long: "Delete the header file and make it again from the stored articles, beside\n" +
-				"other work. The command returns at once; gonn search status shows how far\n" +
-				"it is. Until the file is complete, searches do not use it.\n\n" +
+			Short: "Make the header file again",
+			Long: "Make a new header file from the stored articles, beside other work. Searches\n" +
+				"use the old one until the new one is complete and takes its place. The\n" +
+				"command returns at once; gonn search status shows how far the new file is.\n" +
+				"It fails if the disk has no room for both files.\n\n" +
 				"gonn makes a damaged file again by itself, but at most once a day.",
 			Args: cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {
@@ -72,6 +73,8 @@ func (s *daemon) searchStatus(ctx context.Context) management.SearchStatus {
 func (s *daemon) rebuildHeaders() (string, error) {
 	if err := s.headers.Rebuild(); errors.Is(err, headerfollow.ErrOff) {
 		return "", errors.New("search is off, so there is no header file; gonn search enable makes one")
+	} else if errors.Is(err, headerfollow.ErrNoRoom) {
+		return "", fmt.Errorf("%w; gonn search disable deletes the old file, and gonn search enable then makes a new one", err)
 	} else if err != nil {
 		return "", err
 	}

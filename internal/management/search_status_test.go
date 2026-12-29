@@ -23,6 +23,14 @@ func searchFixture() headerfollow.Stats {
 	}
 }
 
+// rebuildFixture has a new file beside the one in use.
+func rebuildFixture() headerfollow.Stats {
+	stats := searchFixture()
+	stats.State, stats.Reason = headerfollow.Following, ""
+	stats.Rebuild = &headerfollow.Rebuild{Began: time.Date(2026, 12, 29, 12, 30, 0, 0, time.UTC), Rows: 2000, Bytes: 262144, Behind: 3012}
+	return stats
+}
+
 // searchReply is the status after its way through the control socket.
 func searchReply(t *testing.T, stats headerfollow.Stats, err error) (SearchStatus, string) {
 	t.Helper()
@@ -44,6 +52,9 @@ func TestSearchStatusMatchesTheGoldenCopies(t *testing.T) {
 	status, data = searchReply(t, headerfollow.Stats{}, nil)
 	golden(t, "search-off.txt", status.Text())
 	golden(t, "search-off.json", data)
+	status, data = searchReply(t, rebuildFixture(), nil)
+	golden(t, "search-rebuild.txt", status.Text())
+	golden(t, "search-rebuild.json", data)
 }
 
 // Without an answer of the article store the lag is unknown, not zero, and the rest
@@ -86,6 +97,7 @@ func TestSearchSeries(t *testing.T) {
 			"gonn_search_lag_seconds 90.4",
 			"gonn_search_damaged_blocks 3",
 			"gonn_search_missing_segments 1",
+			"gonn_search_rebuild_running 0",
 			"# TYPE gonn_searches_total counter",
 			`gonn_searches_total{kind="search",result="ok"} 2`,
 			`gonn_searches_total{kind="search",result="failed"} 1`,
@@ -96,6 +108,17 @@ func TestSearchSeries(t *testing.T) {
 			`gonn_search_duration_seconds_bucket{kind="search",le="0.05"} 2`,
 			`gonn_search_duration_seconds_sum{kind="search"} 0.06`,
 			`gonn_search_duration_seconds_count{kind="thread"} 0`,
+		}, []string{"gonn_search_rebuild_rows", "gonn_search_rebuild_size_bytes", "gonn_search_rebuild_behind_articles"}},
+		"rebuild": {rebuildFixture(), nil, []string{
+			`gonn_search_state{state="following"} 1`,
+			"gonn_search_complete 1",
+			"gonn_search_rows 5000",
+			"gonn_search_behind_articles 12",
+			"gonn_search_lag_seconds 90.4",
+			"gonn_search_rebuild_running 1",
+			"gonn_search_rebuild_rows 2000",
+			"gonn_search_rebuild_size_bytes 262144",
+			"gonn_search_rebuild_behind_articles 3012",
 		}, nil},
 		"off": {headerfollow.Stats{}, nil,
 			[]string{`gonn_search_state{state="off"} 1`, "gonn_search_complete 0", "gonn_search_rows 0"},

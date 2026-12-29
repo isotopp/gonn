@@ -48,7 +48,6 @@ type Options struct {
 // block, about 2,000, are in memory and searched there. Close and a crash lose
 // them, and the caller appends them again: see Stats.Durable.
 type File struct {
-	dir     string
 	options Options
 	buffers sync.Pool // of *[]byte, each for one block
 
@@ -57,7 +56,8 @@ type File struct {
 	appending sync.Mutex
 	newNames  bool // the directory is to be synced
 
-	mu sync.Mutex
+	mu  sync.Mutex
+	dir string // changes only with appending held too
 	// segments are in order of their numbers, the oldest first. Each but the
 	// newest counts as whole; what it lacks is damaged.
 	segments []*segment
@@ -227,12 +227,12 @@ func (f *File) read(s *segment, n int, raw []byte) (block, error) {
 // damage takes note of a block that cannot be read, once.
 func (f *File) damage(s *segment, n int, err error) {
 	f.mu.Lock()
-	first, known := len(s.damaged) == 0, s.damaged[n]
+	first, known, dir := len(s.damaged) == 0, s.damaged[n], f.dir
 	s.damaged[n] = true
 	f.mu.Unlock()
 	if first && !known {
 		slog.Warn("a segment of the header file is damaged; searches skip the damaged blocks",
-			"file", s.file.Name(), "block", n, "error", err)
+			"file", filepath.Join(dir, segmentName(s.number)), "block", n, "error", err)
 	}
 }
 
@@ -386,7 +386,7 @@ func (f *File) DeleteBefore(id int64) error {
 		oldest := f.segments[0]
 		// The directory is not synced: a segment that comes back after a crash
 		// is deleted again.
-		if err := os.Remove(oldest.file.Name()); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := os.Remove(filepath.Join(f.dir, segmentName(oldest.number))); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("delete segment of header file: %w", err)
 		}
 		f.mu.Lock()
@@ -417,6 +417,23 @@ func (f *File) release(segments []*segment) {
 			_ = s.file.Close() // Nothing written is left to fail.
 		}
 	}
+}
+
+// Move renames the directory of the file, which stays open. There must be nothing
+// with the new name. The directory above is not synced.
+func (f *File) Move(dir string) error {
+	f.appending.Lock()
+	defer f.appending.Unlock()
+	if f.isClosed() {
+		return ErrClosed
+	}
+	if err := os.Rename(f.dir, dir); err != nil {
+		return fmt.Errorf("move header file: %w", err)
+	}
+	f.mu.Lock()
+	f.dir = dir
+	f.mu.Unlock()
+	return nil
 }
 
 // Close syncs the file and closes it. Searches that run come to their end. The

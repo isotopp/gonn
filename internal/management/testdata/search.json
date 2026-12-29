@@ -12,6 +12,7 @@
   "lag_seconds": 90.4,
   "damaged_blocks": 3,
   "missing_segments": 1,
+  "rebuild": null,
   "searches": {
     "ok": 2,
     "failed": 1,

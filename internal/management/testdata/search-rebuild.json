@@ -1,0 +1,41 @@
+{
+  "enabled": true,
+  "state": "following",
+  "reason": "",
+  "complete": true,
+  "rows": 5000,
+  "size_bytes": 524288,
+  "segments": 2,
+  "oldest_arrived": "2026-12-01T06:00:00Z",
+  "newest_arrived": "2026-12-29T12:00:00Z",
+  "behind_articles": 12,
+  "lag_seconds": 90.4,
+  "damaged_blocks": 3,
+  "missing_segments": 1,
+  "rebuild": {
+    "started": "2026-12-29T12:30:00Z",
+    "rows": 2000,
+    "size_bytes": 262144,
+    "behind_articles": 3012
+  },
+  "searches": {
+    "ok": 2,
+    "failed": 1,
+    "aborted": 4,
+    "duration": {
+      "count": 2,
+      "p50_seconds": 0.035,
+      "p99_seconds": 0.0497
+    }
+  },
+  "threads": {
+    "ok": 0,
+    "failed": 0,
+    "aborted": 0,
+    "duration": {
+      "count": 0,
+      "p50_seconds": null,
+      "p99_seconds": null
+    }
+  }
+}
