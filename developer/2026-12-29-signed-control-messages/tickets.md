@@ -21,7 +21,7 @@ flowchart TB
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
   class T01,T02,T03,T04,T05,T06,T07 done
-  class T08 todo
+  class T08 inflight
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
@@ -35,7 +35,7 @@ flowchart TB
 | 🟢 [T-05: The review list knows signatures](#t-05) | US-01 | [T-02](#t-02), [T-03](#t-03) | `2fc505eb` |
 | 🟢 [T-06: Genuine messages take effect](#t-06) | US-02 | [T-05](#t-05) | `926561b1` |
 | 🟢 [T-07: Messages for groups nobody carries yet](#t-07) | US-03 | [T-04](#t-04), [T-06](#t-06) | `4a77555b` |
-| 🟥 [T-08: Documentation](#t-08) | US-06 | [T-07](#t-07) | |
+| 🔶 [T-08: Documentation](#t-08) | US-06 | [T-07](#t-07) | |
 
 Status: approved by the operator on 2026-12-29. The stories are in [`user-stories.md`](user-stories.md).
 
