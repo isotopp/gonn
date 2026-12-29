@@ -143,12 +143,13 @@ type cover struct {
 }
 
 // of returns which of the names of a block the search covers, by their place,
-// and whether it covers any. Nil stands for all. The next call overwrites it.
-func (c *cover) of(names []byte) (places []bool, any bool) {
+// and whether it covers any and all. They are nil if the query names no groups.
+// The next call overwrites them.
+func (c *cover) of(names []byte) (places []bool, any, all bool) {
 	if c.query.group == nil {
-		return nil, true
+		return nil, true, true
 	}
-	c.places = c.places[:0]
+	c.places, all = c.places[:0], true
 	for len(names) > 0 {
 		name, rest, _ := bytes.Cut(names, []byte{endOfText})
 		answer, known := c.groups[string(name)]
@@ -156,9 +157,9 @@ func (c *cover) of(names []byte) (places []bool, any bool) {
 			answer = c.query.covers(name)
 			c.groups[string(name)] = answer
 		}
-		c.places, any, names = append(c.places, answer), any || answer, rest
+		c.places, any, all, names = append(c.places, answer), any || answer, all && answer, rest
 	}
-	return c.places, any
+	return c.places, any, all
 }
 
 // covers asks Query.Group, once for each name.

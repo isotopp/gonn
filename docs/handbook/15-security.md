@@ -237,7 +237,7 @@ Look into a reader's database only when you must, for example to repair it. No `
 
 A [search](10-readers.md#searching) finds articles in the groups that the account may see, and no others. The same holds for a whole thread. If an article is also in a group that is hidden from the account, the answer does not name that group. An answer does not say that something hidden was left out.
 
-One small trace remains: the header file is one file for all groups, so a search takes a little longer if more was filed in hidden groups. Somebody who measures many searches could learn that there is traffic, but not in which group, from whom or about what.
+One small trace remains, in the time that an answer takes. The header file is one file for all groups, so a search takes a little longer if more was filed in hidden groups. Somebody who measures many searches could learn how much is filed there. The words of a search are compared only with articles in groups that the account may see, so the time does not tell whether hidden articles have a word, nor in which group they are or from whom. A whole thread could take a little longer if hidden articles answer one of it.
 
 gonn logs no search terms and shows none in its metrics. They are in the address of the request, so a [reverse proxy](#what-you-can-see-of-a-reader) that logs `/readers/` does log them.
 

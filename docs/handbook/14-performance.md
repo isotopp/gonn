@@ -97,7 +97,7 @@ Measured on the same Mac, 2026-12-29, while it also did other work. All articles
 | Nothing found, so all is read | 34 ms | 136 ms |
 | A whole thread | 65 ms | 171 ms |
 
-The time grows with the number of rows. gonn has no index of words, because reading the whole file is fast enough. A search holds up to 1.3 MB of buffers, and at most [four run at a time](10-readers.md#searching).
+The time grows with the number of rows. An account that may not see all groups, or a search in some groups only, can take up to half as long again when little is found, about 2 ms more for each million rows, because gonn then looks at the groups of each row before the words. gonn has no index of words, because reading the whole file is fast enough. A search holds up to 1.3 MB of buffers, and at most [four run at a time](10-readers.md#searching).
 
 **Making the file.** gonn added 61,000 to 94,000 rows a second in a rebuild of a million articles, at load averages of 14 to 24, with the articles in the file cache. At that rate 5 million articles take one to one and a half minutes. Otherwise the disk decides, because gonn reads each article.
 

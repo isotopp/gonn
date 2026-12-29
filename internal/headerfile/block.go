@@ -294,6 +294,20 @@ func (b *block) memberships(i int) func(yield func(place int, number int64) bool
 	}
 }
 
+// isIn reports whether row i is in one of the groups that covered names by
+// their places.
+func (b *block) isIn(i int, covered []bool) bool {
+	for rest := b.part(b.numbers, columnGroups, i); len(rest) > 0; {
+		place, n := binary.Uvarint(rest)
+		if covered[place] {
+			return true
+		}
+		_, m := binary.Uvarint(rest[n:])
+		rest = rest[n+m:]
+	}
+	return false
+}
+
 // arrivedBefore reports whether all rows arrived before a time.
 func (b *block) arrivedBefore(at uint32) bool {
 	for i := b.rows - 1; i >= 0; i-- {
@@ -307,7 +321,7 @@ func (b *block) arrivedBefore(at uint32) bool {
 // search appends the newest rows that match to found, the newest first, and at
 // most limit of them.
 func (b *block) search(q *query, groups *cover, limit int, found []int) []int {
-	covered, any := groups.of(b.names)
+	covered, any, all := groups.of(b.names)
 	if !any {
 		return found
 	}
@@ -325,15 +339,7 @@ func (b *block) search(q *query, groups *cover, limit int, found []int) []int {
 				return false
 			}
 		}
-		if covered == nil {
-			return true
-		}
-		for place := range b.memberships(i) {
-			if covered[place] {
-				return true
-			}
-		}
-		return false
+		return covered == nil || b.isIn(i, covered)
 	}
 
 	// The longest word is likely the rarest. It is searched in all rows at
@@ -359,21 +365,46 @@ func (b *block) search(q *query, groups *cover, limit int, found []int) []int {
 		}
 		return found
 	}
-	for at, i := 0, 0; at < len(part); {
-		next := bytes.Index(part[at:], longest)
+	// Rows in groups that are not covered are passed over before the search. If it
+	// found the word there too, its time would tell how often hidden articles have
+	// it.
+	for first := 0; first < b.rows; first++ {
+		end := b.rows
+		if !all {
+			for first < b.rows && !b.isIn(first, covered) {
+				first++
+			}
+			for end = first; end < b.rows && b.isIn(end, covered); {
+				end++
+			}
+		}
+		found = b.find(part, column, longest, first, end, matches, found)
+		first = end // This one is not covered.
+	}
+	slices.Reverse(found[before:])
+	return found[:before+min(len(found)-before, limit)]
+}
+
+// find appends those of the rows from first to before end that have a word in a
+// part of the block and match.
+func (b *block) find(part []byte, column int, word []byte, first, end int, matches func(i int) bool, found []int) []int {
+	if first >= end {
+		return found
+	}
+	if end < b.rows {
+		part = part[:b.short(column, end)]
+	}
+	for i := first; i < end; i++ {
+		at := int(b.short(column, i))
+		next := bytes.Index(part[at:], word)
 		if next < 0 {
 			break
 		}
 		at += next
-		i += sort.Search(b.rows-i, func(n int) bool { return int(b.short(column, i+n)) > at }) - 1
+		i += sort.Search(end-i, func(n int) bool { return int(b.short(column, i+n)) > at }) - 1
 		if matches(i) {
 			found = append(found, i)
 		}
-		if i++; i == b.rows {
-			break
-		}
-		at = int(b.short(column, i))
 	}
-	slices.Reverse(found[before:])
-	return found[:before+min(len(found)-before, limit)]
+	return found
 }
