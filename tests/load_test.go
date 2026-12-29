@@ -23,7 +23,6 @@ import (
 
 	"gonn/internal/disksync"
 	"gonn/internal/site"
-	"gonn/internal/sitefile"
 )
 
 // TestTransitLoad streams articles into a real daemon over TLS and reports
@@ -48,6 +47,9 @@ import (
 // GONN_LOAD_UNKNOWN=1 names groups that the site does not carry, so that all
 // articles go to the group junk. GONN_LOAD_GROUPS is then the number of names.
 // Only TestTransitLoad has it, since nothing in junk is relayed.
+//
+// GONN_LOAD_JUNK=1 switches junk on for articles of carried groups, as it is on
+// a new site. The sites here come without it.
 //
 // GONN_LOAD_SECONDS ends the feed after that time, also if not all articles
 // were sent.
@@ -136,9 +138,7 @@ func relayLoad(t *testing.T, articles int, beside webLoad) loadResult {
 		t.Fatal(err)
 	}
 	cfg.PathIdentity = "relay"
-	if err := sitefile.ReplaceYAML(sitefile.Path(relay, site.File), cfg); err != nil {
-		t.Fatal(err)
-	}
+	saveSite(t, relay, cfg)
 	stopRelay := sync.OnceFunc(startControlTestDaemon(t, binary, relay))
 	defer stopRelay()
 	configureIHAVEPeer(t, binary, relay)
@@ -423,12 +423,12 @@ func prepareLoadStorage(t *testing.T, binary, site string) {
 	}
 	controlTestCommand(t, binary, site, true, "storage", "buffer", "add", "load", "--size", size)
 	controlTestCommand(t, binary, site, true, "storage", "rule", "set", "all", "--groups", "*", "--to", "load")
-	unknown := loadSetting(t, "GONN_LOAD_UNKNOWN", 0) != 0
-	if unknown {
+	junk := loadSetting(t, "GONN_LOAD_UNKNOWN", 0) != 0 || loadSetting(t, "GONN_LOAD_JUNK", 0) != 0
+	if junk {
 		controlTestCommand(t, binary, site, true, "storage", "buffer", "add", "junk", "--size", size)
 	}
 	controlTestCommand(t, binary, site, true, "storage", "sync")
-	if unknown {
+	if junk {
 		controlTestCommand(t, binary, site, true, "config", "set", "articles.junk", "true")
 	}
 }
