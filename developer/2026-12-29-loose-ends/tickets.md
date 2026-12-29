@@ -13,8 +13,7 @@ flowchart TB
   classDef done fill:#2da44e,stroke:#116329,color:#ffffff,stroke-width:1px
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
-  class T02,T03 done
-  class T01 inflight
+  class T01,T02,T03 done
   class T04,T05 todo
 ```
 
@@ -22,7 +21,7 @@ flowchart TB
 
 | Ticket | Stories | Prerequisites | Merge commit |
 |---|---|---|---|
-| 🔶 [T-01: Counters for refused and deferred transfers](#t-01) | US-01 | none | |
+| 🟢 [T-01: Counters for refused and deferred transfers](#t-01) | US-01 | none | `b5008a07` |
 | 🟢 [T-02: A pause ends with its agreement](#t-02) | US-02 | none | `ab284503` |
 | 🟢 [T-03: Remove the old command paths](#t-03) | US-03 | none | `0d44f2eb` |
 | 🟥 [T-04: A page with the log messages](#t-04) | US-04 | [T-01](#t-01), [T-02](#t-02), [T-03](#t-03) | |
