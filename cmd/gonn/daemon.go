@@ -149,6 +149,10 @@ type daemon struct {
 	// controlKeys are the keys that sign group control messages, with the
 	// groups each is good for.
 	controlKeys controlkeys.Set
+	// groupsChanged says that a genuine control message has changed the
+	// catalogue. Admission never takes the mutex, so the readers' settings are
+	// published in a goroutine, a moment after the peer has its answer.
+	groupsChanged wakeup
 	// checks is how the signatures of control messages are checked.
 	checks controlChecks
 	// mail are the settings for submitting mail, from cfg and the files it
@@ -343,7 +347,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		_, err := history.State()
 		return err
 	})
-	server := &daemon{socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, motd: motd, moderators: moderatorsList, controlKeys: controlKeys, mail: mail, submitter: submission.New(), articles: history, controls: controls, storage: storageManager, state: state, runtime: settings, started: time.Now()}
+	server := &daemon{groupsChanged: newWakeup(), socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, motd: motd, moderators: moderatorsList, controlKeys: controlKeys, mail: mail, submitter: submission.New(), articles: history, controls: controls, storage: storageManager, state: state, runtime: settings, started: time.Now()}
 	server.outbound = outbound.New(outbound.Options{
 		Site: siteDir, QueueRoot: filepath.Join(storageDir, outbound.QueueDir), QueueOptions: queueWithFaults(hooks),
 		StreamWindow: settings.StreamWindow(), Flow: server.flow, History: history, Storage: storageManager,
@@ -367,7 +371,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		Site: siteDir, History: history, Controls: controls, Storage: storageManager, Delivery: server.outbound,
 		Articles: cfg.Articles, Groups: catalogue, MaxPendingControls: settings.PendingControlLimit(), State: state,
 		Checkgroups: checkgroupsLimits, MaxPendingCheckgroupsBytes: settings.PendingCheckgroupsLimit(),
-		Stop: ctx.Done(),
+		Stop: ctx.Done(), GroupsChanged: server.groupsChanged.signal,
 	})
 	server.renewControlChecks()
 	server.askGnuPG(ctx)
@@ -380,6 +384,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		Admission: server.admission, Articles: history, Storage: storageManager,
 		SyncNow: postSync(server.rounds), Submitter: server.submitter,
 	}, server.readerSettings())
+	defer server.groupsChanged.each(ctx, server.publishSessionSettings)()
 	server.logins = loginguard.New(settings.Login, time.Now, loginguard.LogEvent)
 	defer every(ctx, loginSweepInterval, server.logins.Sweep)()
 	defer every(ctx, controlCheckRetry, func() { server.retryControlChecks(ctx) })()
@@ -497,6 +502,40 @@ func every(ctx context.Context, interval time.Duration, do func()) (stop func())
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
+				do()
+			}
+		}
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
+}
+
+// wakeup wakes one goroutine. Signals that come while it works wake it once.
+type wakeup chan struct{}
+
+func newWakeup() wakeup { return make(wakeup, 1) }
+
+func (w wakeup) signal() {
+	select {
+	case w <- struct{}{}:
+	default:
+	}
+}
+
+// each runs do after each signal, until ctx ends or stop is called, which waits
+// for it.
+func (w wakeup) each(ctx context.Context, do func()) (stop func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-w:
 				do()
 			}
 		}

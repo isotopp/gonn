@@ -112,6 +112,9 @@ func (a *Service) applyGenuine(ctx context.Context, control metadata.PendingCont
 			return err
 		}
 		a.recordGroupChanges(change.added, change.removed, controlCreator(control))
+		if a.groupsChanged != nil {
+			a.groupsChanged()
+		}
 	}
 	overtaken := a.overtakenControls(ctx, control)
 	if err := a.recordAppliedControl(ctx, control, overtaken); err != nil {

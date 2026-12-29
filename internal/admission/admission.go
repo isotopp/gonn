@@ -89,6 +89,11 @@ type Options struct {
 	// wait for the check of their signature then give up, so that they do not
 	// hold up the end of the sessions. Nil never closes.
 	Stop <-chan struct{}
+	// GroupsChanged, if set, is called after a genuine control message has
+	// changed the catalogue. Whoever keeps a copy then reads it again. It runs
+	// under the groups lock, so it must neither wait nor call the Service. The
+	// commands do not call it: their callers know of the change.
+	GroupsChanged func()
 }
 
 // Service files articles: it checks offers against history, stores
@@ -116,6 +121,8 @@ type Service struct {
 
 	// checks bounds the checks of signatures.
 	checks checkQueue
+	// groupsChanged is Options.GroupsChanged.
+	groupsChanged func()
 
 	// groupsMu guards the catalogue, and is held while the group file or a
 	// pending control message is written and through a groups reload.
@@ -175,7 +182,7 @@ func New(options Options) *Service {
 	}
 	return &Service{
 		site: options.Site, history: options.History, controls: options.Controls, storage: options.Storage, delivery: options.Delivery, state: state,
-		pending: make(map[string]struct{}), checkFailed: make(map[string]time.Time), checks: newCheckQueue(options.Stop),
+		pending: make(map[string]struct{}), checkFailed: make(map[string]time.Time), checks: newCheckQueue(options.Stop), groupsChanged: options.GroupsChanged,
 		articles: options.Articles, groups: options.Groups, maxPending: maxPending,
 		checkgroupsLimits: options.Checkgroups, maxCheckgroupsBytes: maxCheckgroupsBytes,
 		controlChecks: ControlChecks{Err: errNoControlChecker},

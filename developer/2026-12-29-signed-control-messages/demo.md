@@ -222,18 +222,13 @@ read_as bob 'GROUP control.newgroup' 'HDR Subject 1'
 <   1 cmsg newgroup comp.lang.go
 ```
 
-**A fault found by this run:** readers do not see the new group yet. gonn takes articles for it, but the readers see it only after the next `group` command, `gonn reload` or start. In the same way they go on seeing a group that a genuine message removed. Once this is mended, the first answer is `211` too:
+Readers see the new group. The first run found that they did not until the next `gonn reload`; that is mended:
 
 ```sh
-read_as bob 'GROUP comp.lang.go'
-./gonn reload
 read_as bob 'GROUP comp.lang.go'
 ```
 
 ```text
-> GROUP comp.lang.go
-< 411 No such newsgroup
-reloaded site configuration
 > GROUP comp.lang.go
 < 211 0 1 0 comp.lang.go
 ```

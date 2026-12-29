@@ -356,3 +356,54 @@ func TestRevokedAndExpiredKeys(t *testing.T) {
 		t.Fatalf("an expired key took no effect:\n%s", got)
 	}
 }
+
+// Readers see a group that a genuine message creates, and no longer one that it
+// removes, without a command in between. A stand-in for GnuPG that finds every
+// signature good is enough here.
+func TestReadersSeeWhatGenuineMessagesChange(t *testing.T) {
+	t.Parallel()
+	program := filepath.Join(t.TempDir(), "gpg1")
+	writeFile(t, program, `#!/bin/sh
+case "$*" in
+*--verify*)
+	# The rmgroup is signed after the newgroup.
+	case "$(cat)" in *rmgroup*) later=60 ;; *) later=0 ;; esac
+	echo '[GNUPG:] GOODSIG 0C18C8B7 x'
+	echo "[GNUPG:] VALIDSIG `+big8Key+` 2026-12-01 $(($(date +%s) + later)) 0 4 0 1 8 00 `+big8Key+`" ;;
+*) echo 'gpg (GnuPG) 1.4.23' ;;
+esac
+`)
+	if err := os.Chmod(program, 0700); err != nil {
+		t.Fatal(err)
+	}
+	s, send := startSignedSite(t, program)
+	secret := filepath.Join(t.TempDir(), "secret")
+	writeFile(t, secret, "fixture-reader\n")
+	s.command("config", "set", "reader.enabled", "true")
+	s.command("reader", "add", "reader-fixture", "--groups", "*", "--password-file", secret)
+	address := transitTestAddress(t, s.command("stats"), "NNTP implicit TLS")
+	conn, reader := dialReader(t, s.site, address, false)
+	becomes := func(code string) {
+		t.Helper()
+		for deadline := time.Now().Add(daemonGuard()); ; time.Sleep(5 * time.Millisecond) {
+			if _, err := fmt.Fprint(conn, "GROUP comp.lang.go\r\n"); err != nil {
+				t.Fatal(err)
+			}
+			line, err := reader.ReadString('\n')
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.HasPrefix(line, code) {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("GROUP answers %q, want %s", line, code)
+			}
+		}
+	}
+	becomes("411")
+	send("big8-newgroup")
+	becomes("211")
+	send("big8-newgroup", "newgroup comp.lang.go", "rmgroup comp.lang.go", "Message-ID: <", "Message-ID: <rm-")
+	becomes("411")
+}
