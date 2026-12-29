@@ -41,8 +41,16 @@ func TestNewArticlesGoBeforeABacklog(t *testing.T) {
 					t.Errorf("%d offers and %d transfers, want %d of each", len(m.order), len(m.taken), want)
 				}
 				for _, id := range fresh {
-					if at := slices.Index(m.order, id); at > 1200 {
-						t.Errorf("%s was offer %d; want it right after what delivery had taken", id, at)
+					// A connection can be slow to offer what it was given, while the
+					// others go on. So only what its own did before counts.
+					session, before := m.offers[id][0], 0
+					for _, earlier := range m.order[1024:max(1024, slices.Index(m.order, id))] {
+						if m.offers[earlier][0] == session {
+							before++
+						}
+					}
+					if before > 100 {
+						t.Errorf("%s came after %d others on its connection; want it right after what delivery had taken", id, before)
 					}
 				}
 				if at := slices.Index(m.order, ids[0]); at < 1024 {
