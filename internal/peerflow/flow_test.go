@@ -481,3 +481,32 @@ func TestPauseNeedsAnAgreement(t *testing.T) {
 		t.Errorf("Pause with one agreement: %v", err)
 	}
 }
+
+// A legacy peer can be paused like any other. A login's session or worker does
+// not live on when its peer becomes legacy in one step, as a reload can do.
+func TestALegacyPeerIsPausedAndTakesNoLoginLink(t *testing.T) {
+	flow := peerflow.New(registry(t, peer("inn", true, true)))
+	session := &closer{}
+	flow.AttachInbound("inn", session.close)
+	worker := flow.AttachOutbound(t.Context(), "inn")
+
+	source, err := peers.ParseLegacySource("192.0.2.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	flow.Publish(registry(t, peers.Peer{Name: "inn", Legacy: &peers.Legacy{
+		From: []peers.LegacySource{source}, Outbound: &peers.LegacyOutbound{Host: "news.example.com"},
+	}}))
+	if session.calls != 1 || worker.Context().Err() == nil {
+		t.Errorf("the session was closed %d times, the worker ended with %v", session.calls, worker.Context().Err())
+	}
+	flow.DetachOutbound("inn", worker)
+	if flow.AttachInbound("inn", session.close) != nil || flow.AttachOutbound(t.Context(), "inn") != nil {
+		t.Error("a link of a login attached to a legacy peer")
+	}
+	for _, direction := range []string{"inbound", "outbound", "all"} {
+		if got, err := flow.Pause([]string{"inn", direction}, true); err != nil || got.InboundPaused != (direction != "outbound") || got.OutboundPaused != (direction != "inbound") {
+			t.Errorf("pause %s = inbound %v, outbound %v, %v", direction, got.InboundPaused, got.OutboundPaused, err)
+		}
+	}
+}

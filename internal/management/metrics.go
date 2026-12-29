@@ -30,7 +30,7 @@ func (s *Service) counters() counters.Snapshot {
 	}
 	slices.SortFunc(snapshot.Spools, func(a, b counters.Spool) int { return strings.Compare(a.Name, b.Name) })
 	for _, peer := range registry.Entries() {
-		if peer.Outbound == nil {
+		if !peer.HasOutbound() {
 			continue
 		}
 		snapshot.Peers = append(snapshot.Peers, s.outbound.PeerCounters(peer.Name))

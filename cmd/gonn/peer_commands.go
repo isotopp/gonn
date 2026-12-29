@@ -69,6 +69,7 @@ func peerCommand(site *string) *cobra.Command {
 		}),
 		peerDirectionCommand(site, "inbound", "set <peer> <username>", 2),
 		peerDirectionCommand(site, "outbound", "set <peer> <host:port> <username>", 3),
+		peerLegacyCommand(site),
 		subscriptionCommand(site),
 		peerUserCommand(site),
 	)
@@ -85,6 +86,11 @@ func peerFlowCommand(site *string, name, description string) *cobra.Command {
 		},
 	}
 }
+
+// The help of options that agreements with a login and legacy ones share.
+const pathIdentityUsage = "a name the peer puts in Path, repeatable; replaces the list, and an empty value clears it (default: the peer name)"
+
+var connectionsUsage = fmt.Sprintf("the largest `number` of connections to open to the peer, 1 to %d (default %d)", peers.MaxConnections, peers.DefaultConnections)
 
 func peerDirectionCommand(site *string, direction, setUsage string, setArgCount int) *cobra.Command {
 	var passwordPath, mode, ca, serverName, connections string
@@ -124,14 +130,12 @@ func peerDirectionCommand(site *string, direction, setUsage string, setArgCount 
 		},
 	}
 	set.Flags().StringVar(&passwordPath, "password-file", "", "read the password from a file, or use - for standard input")
-	set.Flags().StringArrayVar(&pathIdentities, "path-identity", nil,
-		"a name the peer puts in Path, repeatable; replaces the list, and an empty value clears it (default: the peer name)")
+	set.Flags().StringArrayVar(&pathIdentities, "path-identity", nil, pathIdentityUsage)
 	if direction == "outbound" {
 		set.Long = "Configure the agreement or rotate its credentials. With only the peer,\n" +
 			"change the options given and keep the address, username and password."
 		set.Args = outboundSetArgs
-		set.Flags().StringVar(&connections, "connections", "",
-			fmt.Sprintf("the largest `number` of connections to open to the peer, 1 to %d (default %d)", peers.MaxConnections, peers.DefaultConnections))
+		set.Flags().StringVar(&connections, "connections", "", connectionsUsage)
 		set.Flags().StringVar(&mode, "tls-mode", "", "peer transport: implicit (default) or starttls")
 		set.Flags().StringVar(&ca, "tls-ca", "", "site-relative or absolute PEM trust bundle")
 		set.Flags().StringVar(&serverName, "tls-name", "", "verified TLS name (defaults to the address host)")

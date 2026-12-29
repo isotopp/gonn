@@ -74,7 +74,7 @@ By default everything a gonn site needs is in one directory, given to every comm
 | `storage/metadata.sqlite*` | First `serve` | The daemon | Never. Back up with `sqlite3 .backup` (chapter 13). One from an older gonn [stops the start](#a-metadata-database-from-an-older-gonn). |
 | `storage/queues/<peer>/` | The first article queued for the peer | The daemon; deleted by `peer remove` | Never while gonn runs. You may read the files. See [the queue](peer-files.md#the-queue). |
 | `storage/users/<account-id>.sqlite*` | The reader's first web login | The daemon; deleted [with the account](#the-readers-databases) | Never. Back up with `sqlite3 .backup` (chapter 13). |
-| `peers/<peer>/*` | `peer inbound set`, `peer outbound set` | Peer commands, the management API | See the [peer files reference](peer-files.md). |
+| `peers/<peer>/*` | `peer inbound set`, `peer outbound set`, `peer legacy inbound set`, `peer legacy outbound set` | Peer commands, the management API | See the [peer files reference](peer-files.md). |
 | `peers/.removed/<peer>-<UTC time>/` | `peer remove` | | Removed peers' identity and subscription files. Move one back to `peers/<peer>/` and reload to restore the peer. Delete them by hand when sure. |
 | `run/control.sock` | `serve` | | No. |
 | `.control-address`, `.serve.lock` | `serve` | | No. `.control-address` is removed on a clean stop. |
