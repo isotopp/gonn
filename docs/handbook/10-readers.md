@@ -333,9 +333,10 @@ logged in to mail.example.net:587 as gonn over verified TLS; the server took a t
 
 A failure names the step; the [CLI reference](../reference/cli.md#gonn-mail) says what each means. Success means that your mail server took the message. Check that it also arrived, and not in the spam folder.
 
-**5. Check the moderators list.** It says which address each group's posts go to. `gonn init` writes the lines of INN's sample list, with comments:
+**5. Check the moderators list.** It says which address each group's posts go to. `gonn init` writes the lines of INN's sample list, and the one that the administration of `de.*` recommends, with comments:
 
 ```text
+de.*:%s@moderators.dana.de
 fido7.*:%s@fido7.org
 fj.*:%s@moderators.fj-news.org
 medlux.*:%s@news.medlux.ru

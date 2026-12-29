@@ -2,6 +2,12 @@
 
 What changed in each release of gonn, newest first, for the people who run a site and the people who use one.
 
+## 2026-12-29: Moderators of `de.*`
+
+### Features
+
+- `gonn init` writes a line for `de.*` to the moderators list, which its administration recommends. A site you have already keeps its list. If you carry `de.*`, add `de.*:%s@moderators.dana.de` above the line for `*`, as in [Set up moderated groups](docs/handbook/10-readers.md#set-up-moderated-groups).
+
 ## v0.6.0 (2026-12-20)
 
 Epics: [one NNTP listener pair](developer/done/2026-12-20-one-nntp-listener/) ([demo](developer/done/2026-12-20-one-nntp-listener/demo.md)), [moderator mail headers](developer/done/2026-12-19-moderator-mail-headers/) ([demo](developer/done/2026-12-19-moderator-mail-headers/demo.md)).

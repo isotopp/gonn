@@ -30,6 +30,7 @@ var allowed = map[string]string{
 	"%s@nl.news-admin.org":                     "a template of that list",
 	"%s@moderators.relcom.ru":                  "a template of that list",
 	"%s@arnes.si":                              "a template of that list",
+	"%s@moderators.dana.de":                    "the template that the administration of de.* recommends",
 	"moderators-request@isc.org":               "where corrections for moderators.isc.org go, as that list says",
 }
 

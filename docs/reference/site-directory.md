@@ -99,9 +99,10 @@ A file that breaks a rule fails the start, or the `reload`, which then changes n
 
 ## The moderators list
 
-`nnrp/moderators` says to which address a post to a moderated group goes, in the format of INN's `moderators` file (RFC 6048 §2.4). `init` writes the lines of INN's sample list, with comments that explain them:
+`nnrp/moderators` says to which address a post to a moderated group goes, in the format of INN's `moderators` file (RFC 6048 §2.4). `init` writes the lines of INN's sample list, and the one that the administration of `de.*` recommends, with comments that explain them:
 
 ```text
+de.*:%s@moderators.dana.de
 fido7.*:%s@fido7.org
 fj.*:%s@moderators.fj-news.org
 medlux.*:%s@news.medlux.ru

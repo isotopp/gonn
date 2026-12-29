@@ -23,7 +23,8 @@ const (
 	what = "moderators list"
 )
 
-// Default is the list gonn init writes: the lines of INN's sample list.
+// Default is the list gonn init writes: the lines of INN's sample list, and
+// the one that the moderation of de.* recommends for its groups.
 // moderators.isc.org forwards posts to the public moderated groups; the
 // lines above it are hierarchies it does not serve, or not quickly enough.
 // Its last line also matches local groups, so their lines go above it.
@@ -35,10 +36,12 @@ const Default = `# Where posts to moderated groups go, one <patterns>:<address> 
 #   local.*:moderators@example.net
 # or the last line sends their posts to moderators.isc.org.
 #
-# These lines come from INN's sample list. moderators.isc.org forwards
+# These lines come from INN's sample list, except the one for de.*, which
+# its administration at dana.de recommends. moderators.isc.org forwards
 # posts to the public moderated groups; the lines above it are hierarchies
 # it does not serve well. Corrections for moderators.isc.org go to
 # moderators-request@isc.org.
+de.*:%s@moderators.dana.de
 fido7.*:%s@fido7.org
 fj.*:%s@moderators.fj-news.org
 medlux.*:%s@news.medlux.ru

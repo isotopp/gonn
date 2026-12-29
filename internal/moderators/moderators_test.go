@@ -59,6 +59,7 @@ func TestAddress(t *testing.T) {
 	// The list gonn init writes.
 	list := parse(t, moderators.Default)
 	for group, want := range map[string]string{
+		"de.answers":            "de-answers@moderators.dana.de",
 		"fj.comp.lang.c":        "fj-comp-lang-c@moderators.fj-news.org",
 		"nl.announce":           "nl-announce@nl.news-admin.org",
 		"perl.announce":         "news-moderator-perl-announce@perl.org",

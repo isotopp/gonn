@@ -34,15 +34,6 @@ Larger, each an epic or more:
   - verify signed control messages (`X-PGP-Sig`, as INN's `pgpverify` does); one that checks out skips the approval queue.
 
   Questions: where keys come from and who trusts them; which signature formats are still in use (some hierarchies signed with old MD5-based keys, which current GnuPG rejects); which library is pure Go and maintained.
-- **Moderator addresses from control messages.** The `de.*` hierarchy sends the submission address of each moderated group in its `checkgroups` and `newgroup` messages, in the form of a moderators list (operator, 2026-12-19), for example:
-
-  ```text
-  de.admin.news.announce:moderator@dana.de
-  de.answers:news-answers@mit.edu
-  de.comp.lang.iso-c++:dclisocpp@elaboris.de
-  ```
-
-  gonn reads only names, descriptions and ` (Moderated)` from them, so posts to `de.*` go to `moderators.isc.org`. Questions: the exact form in the message (a part of its own, or lines of the body), checked against real messages from `de.admin.news.announce`; where the addresses live, so that the operator's own lines still win (a list of each hierarchy, consulted after the operator's lines and before the line for `*`?); whether other hierarchies do the same. Such a message redirects readers' posts, so it applies only when the operator approves it, and perhaps only with a valid PGP signature (see PGP support).
 - **Review: failure and operations.** Disk full, a corrupt SQLite file, and restore: does the code do what the handbook says?
 - **Review: privacy and retention.** What logs, reader accounts and posting identities keep, and for how long.
 - **Full-text search in articles**, for the web newsreader. Demand [G-07](done/2026-12-16-web-newsreader/gonn-demands.md#g-07--full-text-search) has what is known; the index's size and speed must be measured first.
@@ -98,4 +89,5 @@ Not open any more; listed so they are not raised again.
 - `make test-daemon` may take about 40 s; the 30 s target is dropped (2026-12-16).
 - The `gonn` command's control timeout stays at 5 s (`internal/control.Timeout`), although more than about 50 daemon tests at once run into it (2026-12-16).
 - No backup command, no `active` file import (a `checkgroups` script does it), no placing of buffers on different filesystems, no command to recreate an empty buffer, no log level or format setting (2026-12-16).
+- No moderator addresses from control messages (2026-12-29). `de.*` has them in the descriptions of its `checkgroups` and `newgroup` messages (`<address> (Moderated)`), but `de.*:%s@moderators.dana.de`, which its administration [recommends](https://www.dana.de/tech-info.html), covers the whole hierarchy. The line is in the list that `gonn init` writes.
 - No admission of peers by address: rejected in the security review (2026-12-14).
