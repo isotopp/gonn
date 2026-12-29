@@ -276,7 +276,8 @@ func (s Set) saveSettings(site string) error {
 		}
 		keys.Content = append(keys.Content, &fingerprint, &value)
 	}
-	return sitefile.UpdateYAML(filepath.Join(site, SettingsFile), map[string]*yaml.Node{"keys": keys})
+	name := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "keys"}
+	return sitefile.UpdateYAML(filepath.Join(site, SettingsFile), &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: []*yaml.Node{name, keys}})
 }
 
 // Info is what is shown of a key.

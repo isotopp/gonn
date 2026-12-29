@@ -181,6 +181,10 @@ func TestChanges(t *testing.T) {
 		t.Errorf("list without keys: %q", got)
 	}
 	step("import", big8Key+" (news.announce.newgroups) for news.*, on")(set.Import(site, publicKey(t, "keys/big8.asc"), "news.*"))
+	step("import another", de+"de.*, on")(set.Import(site, publicKey(t, "keys/de.asc"), "de.*"))
+	if text := read(t, site, SettingsFile); strings.Count(text, "\n  # de.admin.news.announce, <moderator@dana.de>\n  "+deKey+":\n    pattern: de.*\n") != 1 {
+		t.Errorf("an added key has no comment with its user IDs:\n%s", text)
+	}
 	if _, _, err := set.Import(site, publicKey(t, "keys/big8.asc"), "comp.*"); err == nil || !strings.Contains(err.Error(), "there already: "+big8Key) {
 		t.Errorf("import again: %v", err)
 	}
