@@ -171,7 +171,7 @@ alt.example.*
 
 Blank lines and lines that start with `#` are ignored, and the commands keep them. A comment behind a pattern is not allowed. The file is UTF-8, at most 1 MiB, with at most 10,000 patterns of at most 497 bytes. A pattern that is there both with and without `!` is an error.
 
-gonn reads the file at start and on `reload`. A file with an invalid line fails the start, or the `reload`, which then changes nothing; the error names the line. Without the file, the list is empty.
+gonn reads the file at start and on `reload`. A file with an invalid line fails the start, or the `reload`, which then changes nothing; the error names the line. A `newgroup` that waits for a group on the list is dismissed then. Without the file, the list is empty.
 
 ## The readers' databases
 

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"time"
 
 	"gonn/internal/article"
 	"gonn/internal/controlkeys"
@@ -171,14 +170,7 @@ func (a *Service) checkControl(ctx context.Context, apart func(check func()), pa
 // warnUnchecked logs, at most once a minute, that a message was not checked
 // although gonn can check: a flood must not fill the log.
 func (a *Service) warnUnchecked(id, reason string) {
-	now := a.now()
-	a.mu.Lock()
-	due := a.uncheckedWarned.IsZero() || now.Sub(a.uncheckedWarned) >= time.Minute
-	if due {
-		a.uncheckedWarned = now
-	}
-	a.mu.Unlock()
-	if due {
+	if a.uncheckedWarned.due(a.now()) {
 		slog.Warn("signatures of control messages cannot be checked at the moment", "message-id", id, "reason", reason)
 	}
 }

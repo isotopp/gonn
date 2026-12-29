@@ -17,13 +17,13 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"gonn/internal/article"
+	"gonn/internal/articletext"
 	"gonn/internal/checkgroups"
 	"gonn/internal/controlkeys"
 	"gonn/internal/groups"
 	"gonn/internal/metadata"
 	"gonn/internal/pgpcontrol"
 	"gonn/internal/sitefile"
-	"gonn/internal/unknowngroups"
 )
 
 // groupFile holds the carried catalogue, relative to the site directory.
@@ -81,6 +81,9 @@ func ReadGroups(site string) (groups.Catalogue, []ControlMessage, error) {
 	return catalogue, contents.Pending, nil
 }
 
+// groupControlFromArticle reads a newgroup or rmgroup. The Control header can be
+// as long as the article, so one with a longer name than groups.MaxNameBytes is
+// not valid.
 func groupControlFromArticle(parsed article.Parsed) (ControlMessage, bool) {
 	message := ControlMessage{MessageID: parsed.MessageID}
 	values := parsed.Headers.Values("Control")
@@ -99,7 +102,7 @@ func groupControlFromArticle(parsed article.Parsed) (ControlMessage, bool) {
 		}
 		message.Moderated = true
 	}
-	return message, message.valid()
+	return message, message.valid() && len(message.Group) <= groups.MaxNameBytes
 }
 
 func (m ControlMessage) valid() bool {
@@ -176,7 +179,7 @@ func (r *GroupsReload) Commit() {
 	}
 	r.done = true
 	before := r.service.groups
-	r.service.groups, r.service.hierarchies = r.groups, nil
+	r.service.useGroups(r.groups)
 	r.service.dropCarried(slices.DeleteFunc(groupNames(r.groups), func(name string) bool {
 		_, had := before.Lookup(name)
 		return had
@@ -436,7 +439,7 @@ type checkedControl struct {
 	verdict controlkeys.Verdict
 	// checked is false if there was nothing to check it with.
 	checked bool
-	// uncarried is set if the article names no carried group.
+	// uncarried is set if the article names no carried group, genuine or not.
 	uncarried bool
 }
 
@@ -651,15 +654,13 @@ func (a *Service) putPendingControl(ctx context.Context, control metadata.Pendin
 		}
 		slog.Log(ctx, level, "group control message not listed, one with a better signature waits", "message-id", control.MessageID,
 			describeControl(control), "signature", controlkeys.State(control.Signature.State))
-	case (result == metadata.PendingFull || result == metadata.PendingMadeRoom) && (a.fullWarned.IsZero() || now.Sub(a.fullWarned) >= time.Minute):
-		a.fullWarned = now
+	case (result == metadata.PendingFull || result == metadata.PendingMadeRoom) && a.fullWarned.due(now):
 		text := "pending control list full, control messages are not listed"
 		if result == metadata.PendingMadeRoom {
 			text = "pending control list full, a newgroup for a group that is not carried went for a control message"
 		}
 		slog.Warn(text, "limit", a.maxPending, "message-id", control.MessageID, describeControl(control))
-	case result == metadata.PendingSizeFull && (a.sizeWarned.IsZero() || now.Sub(a.sizeWarned) >= time.Minute):
-		a.sizeWarned = now
+	case result == metadata.PendingSizeFull && a.sizeWarned.due(now):
 		slog.Warn("pending checkgroups exceed their size cap, checkgroups are not listed",
 			"cap-bytes", a.maxCheckgroupsBytes, "message-id", control.MessageID, "scope", control.Scope)
 	}
@@ -671,8 +672,15 @@ func (a *Service) saveGroups(catalogue groups.Catalogue) error {
 	if err := writeGroups(a.site, catalogue); err != nil {
 		return err
 	}
-	a.groups, a.hierarchies = catalogue, nil
+	a.useGroups(catalogue)
 	return nil
+}
+
+// useGroups makes the catalogue the one in use. The caller holds groupsMu, but
+// New.
+func (a *Service) useGroups(catalogue groups.Catalogue) {
+	a.groups, a.hierarchies = catalogue, nil
+	a.carried.Store(&catalogue)
 }
 
 func writeGroups(site string, catalogue groups.Catalogue) error {
@@ -791,7 +799,7 @@ func (l ControlList) Text() string {
 		if control.Description != "" {
 			description := control.Description
 			if utf8.ValidString(description) { // JSON replaces the bytes of any other.
-				description = unknowngroups.OneLine(description, groups.MaxDescriptionBytes)
+				description = articletext.SafeLine(description, groups.MaxDescriptionBytes)
 			}
 			output.WriteString("\t" + description)
 		}

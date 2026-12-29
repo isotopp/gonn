@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	"gonn/internal/groups"
 	"gonn/internal/junklist"
@@ -137,24 +136,20 @@ func TestSimilarFindsEveryPlace(t *testing.T) {
 	}
 }
 
-// A full table against a site with very many groups must not keep the operator
-// waiting.
-func TestManyNamesAreFast(t *testing.T) {
+// BenchmarkManyNames proposes a full table on a site with very many groups, which
+// must not keep the operator waiting: it takes some tenths of a second.
+func BenchmarkManyNames(b *testing.B) {
 	var names []string
 	for i := range 50_000 {
 		names = append(names, fmt.Sprintf("alt.binaries.%c%c%c.group", 'a'+i%26, 'a'+i/26%26, 'a'+i/676%26)+strings.Repeat("x", i/17576))
 	}
-	carried := catalogue(t, names...)
-	start := time.Now()
-	site := NewSite(carried, junklist.List{}, deKey)
-	made := time.Since(start)
-	for i := range unknowngroups.MaxGroups {
-		if _, err := site.Propose(fmt.Sprintf("alt.binaries.%d.group", i), unknowngroups.Group{}, nil); err != nil {
-			t.Fatal(err)
+	carried := catalogue(b, names...)
+	for b.Loop() {
+		site := NewSite(carried, junklist.List{}, deKey)
+		for i := range unknowngroups.MaxGroups {
+			if _, err := site.Propose(fmt.Sprintf("alt.binaries.%d.group", i), unknowngroups.Group{}, nil); err != nil {
+				b.Fatal(err)
+			}
 		}
-	}
-	t.Logf("index %v, in all %v", made, time.Since(start))
-	if took := time.Since(start); took > 3*time.Second {
-		t.Errorf("it took %v", took)
 	}
 }

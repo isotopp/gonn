@@ -23,8 +23,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"gonn/internal/article"
 	"gonn/internal/articletext"
@@ -34,7 +32,11 @@ import (
 
 const (
 	// MaxGroups is how many groups the table has at most.
-	MaxGroups = 10_000
+	MaxGroups = groups.MaxUnknown
+	// MaxProposals is how many of them can be proposals. The other places are
+	// for the groups that may become proposals. Without them, a flood that fills
+	// the table with proposals would keep every new group out.
+	MaxProposals = MaxGroups * 9 / 10
 	// MaxAuthors is how many authors are told apart for each group. A group
 	// with so many may have more.
 	MaxAuthors = 16
@@ -42,9 +44,6 @@ const (
 	maxPeers = 16
 	// maxOfArticle is how many groups of one article count.
 	maxOfArticle = 20
-	// maxName is the longest name that counts. No command of NNTP can have a
-	// longer argument (RFC 3977 section 3.1).
-	maxName = 497
 	// maxSubject is the length of a subject in bytes, and maxRawSubject how
 	// much of the header field is decoded for it.
 	maxSubject    = 200
@@ -90,8 +89,9 @@ type Table struct {
 	// mu is held only for a moment, and never while something is written.
 	mu     sync.Mutex
 	groups map[string]*entry
-	// order has all groups, and the one to go next on top.
-	order order
+	// proposals has the groups that are proposals, and others the rest. Each has
+	// the one to go next on top.
+	proposals, others order
 	// changed says that the table is not as Save left it.
 	changed bool
 }
@@ -100,7 +100,8 @@ type Table struct {
 // can be read without the lock.
 type entry struct {
 	metadata.UnknownGroup
-	// at is the place in Table.order.
+	// at is the place in the heap in, Table.proposals or Table.others.
+	in *order
 	at int
 	// dirty says that the row in the database is older.
 	dirty bool
@@ -146,7 +147,7 @@ func (t *Table) Count(parsed article.Parsed, peer string) {
 			break
 		}
 		// Nobody can create a group with a reserved name.
-		if len(name) <= maxName && !groups.IsReserved(name) {
+		if len(name) <= groups.MaxNameBytes && !groups.IsReserved(name) {
 			// A copy, as the name is a part of the whole header field.
 			names = append(names, strings.Clone(name))
 		}
@@ -160,7 +161,7 @@ func (t *Table) Count(parsed article.Parsed, peer string) {
 		authors[i] = t.hash(name, author)
 	}
 	approved := parsed.Approved()
-	subject := OneLine(articletext.DecodeField("Subject", cut(parsed.Headers.Get("Subject"), maxRawSubject)), maxSubject)
+	subject := articletext.SafeLine(articletext.DecodeField("Subject", cut(parsed.Headers.Get("Subject"), maxRawSubject)), maxSubject)
 	id := strings.Clone(parsed.MessageID)
 	now := t.now()
 
@@ -184,9 +185,13 @@ func (t *Table) Count(parsed article.Parsed, peer string) {
 			group.Peers = append(group.Peers, peer)
 		}
 		group.Last, group.Subject, group.MessageID = now, subject, id
-		if known {
-			heap.Fix(&t.order, group.at)
-		} else {
+		switch {
+		case !known:
+			t.add(group)
+		case group.in == t.heapOf(group):
+			heap.Fix(group.in, group.at)
+		default: // It has become a proposal.
+			t.drop(group)
 			t.add(group)
 		}
 	}
@@ -195,9 +200,9 @@ func (t *Table) Count(parsed article.Parsed, peer string) {
 // Groups returns all groups, by name.
 func (t *Table) Groups() []Group {
 	t.mu.Lock()
-	copies := make([]metadata.UnknownGroup, 0, len(t.order))
+	copies := make([]metadata.UnknownGroup, 0, len(t.groups))
 	proposals := make(map[string]bool)
-	for _, group := range t.order {
+	for _, group := range t.groups {
 		copies = append(copies, group.UnknownGroup)
 		if group.proposal() {
 			proposals[group.Name] = true
@@ -211,21 +216,30 @@ func (t *Table) Groups() []Group {
 			Name: group.Name, Articles: group.Articles, Approved: group.Approved, Authors: len(group.Authors),
 			First: group.First, Last: group.Last, Peers: slices.Clone(group.Peers),
 			// Again, since it can come from the database.
-			Subject: OneLine(group.Subject, maxSubject), MessageID: group.MessageID, Proposal: proposals[group.Name],
+			Subject: articletext.SafeLine(group.Subject, maxSubject), MessageID: group.MessageID, Proposal: proposals[group.Name],
 		}
 	}
 	return list
+}
+
+// Counts returns how many articles named a group, and how many of them had an
+// Approved header.
+func (t *Table) Counts(name string) (articles, approved int64) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if group, known := t.groups[name]; known {
+		return group.Articles, group.Approved
+	}
+	return 0, 0
 }
 
 // Proposals returns the names of the groups that are proposals, in no order.
 func (t *Table) Proposals() []string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	var names []string
-	for _, group := range t.order {
-		if group.proposal() {
-			names = append(names, group.Name)
-		}
+	names := make([]string, len(t.proposals))
+	for i, group := range t.proposals {
+		names[i] = group.Name
 	}
 	return names
 }
@@ -292,7 +306,7 @@ func (t *Table) unsaved() (changed []metadata.UnknownGroup, gone []string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	var expired []*entry
-	for _, group := range t.order {
+	for _, group := range t.groups {
 		if group.Last.Before(oldest) {
 			expired = append(expired, group)
 		}
@@ -304,7 +318,7 @@ func (t *Table) unsaved() (changed []metadata.UnknownGroup, gone []string) {
 		return nil, nil
 	}
 	t.changed = false
-	for _, group := range t.order {
+	for _, group := range t.groups {
 		if group.dirty {
 			group.dirty = false
 			changed = append(changed, group.UnknownGroup)
@@ -318,24 +332,33 @@ func (t *Table) unsaved() (changed []metadata.UnknownGroup, gone []string) {
 	return changed, gone
 }
 
-// add puts a new group into the table. If that is full, the first in the order
-// goes for it, unless that is a proposal. So a flood of names that each came
-// twice cannot keep new groups out. It requires t.mu, but not in Open.
+// heapOf returns the heap in which a group belongs.
+func (t *Table) heapOf(group *entry) *order {
+	if group.proposal() {
+		return &t.proposals
+	}
+	return &t.others
+}
+
+// add puts a group into the table. If there are too many proposals, the first of
+// them goes for a new one, and if the table is full, the first of the others. A
+// group that comes always gets in: so a flood of names that came more often
+// cannot keep it out. It requires t.mu, but not in Open.
 func (t *Table) add(group *entry) {
-	if len(t.order) >= MaxGroups {
-		first := t.order[0]
-		if first.proposal() {
-			return
-		}
-		t.drop(first)
+	if group.proposal() && len(t.proposals) >= MaxProposals {
+		t.drop(t.proposals[0])
+	}
+	if len(t.groups) >= MaxGroups {
+		t.drop(t.others[0]) // There are some, as proposals never fill the table.
 	}
 	t.groups[group.Name] = group
-	heap.Push(&t.order, group)
+	group.in = t.heapOf(group)
+	heap.Push(group.in, group)
 }
 
 // drop takes a group out of the table. It requires t.mu.
 func (t *Table) drop(group *entry) {
-	heap.Remove(&t.order, group.at)
+	heap.Remove(group.in, group.at)
 	delete(t.groups, group.Name)
 	t.changed = true
 }
@@ -360,37 +383,15 @@ func cut(text string, size int) []byte {
 	return []byte(text[:min(len(text), size)])
 }
 
-// OneLine returns text of a stranger as one line that is safe to show on a
-// terminal, with at most size bytes.
-func OneLine(text string, size int) string {
-	var clean strings.Builder
-	for _, r := range text { // A broken character comes as U+FFFD.
-		switch {
-		case unicode.IsSpace(r), r == '\u2028', r == '\u2029':
-			r = ' '
-		case unicode.IsControl(r), unicode.Is(unicode.Bidi_Control, r):
-			continue
-		}
-		if clean.Len()+utf8.RuneLen(r) > size {
-			break
-		}
-		clean.WriteRune(r)
-	}
-	return strings.TrimSpace(clean.String())
-}
-
-// order is a heap of the groups. Those that are no proposals come first, and of
-// them those with the fewest articles, and then those quiet for longest. With a
-// heap, a flood of invented names costs little even if the table is full.
+// order is a heap of groups. Those with the fewest articles come first, and of
+// them those quiet for longest. With a heap, a flood of invented names costs
+// little even if the table is full.
 type order []*entry
 
 func (o order) Len() int { return len(o) }
 
 func (o order) Less(i, j int) bool {
 	a, b := o[i], o[j]
-	if a.proposal() != b.proposal() {
-		return b.proposal()
-	}
 	if a.Articles != b.Articles {
 		return a.Articles < b.Articles
 	}

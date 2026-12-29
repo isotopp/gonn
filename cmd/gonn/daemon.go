@@ -52,16 +52,18 @@ import (
 // # The daemon's mutex
 //
 // mu guards what the daemon owns: cfg, file, peers, readers, motd,
-// moderators, controlKeys, checks and mail, and the order of the steps that
-// change them. It is held by reload, config set, the motd, moderators, control key,
-// peer, peer user, subscription and reader account commands, the management
+// moderators, controlKeys, junkList, checks and mail, and the order of the steps
+// that change them. It is held by reload, config set, the motd, moderators,
+// control key, peer, peer user, subscription and reader account commands, by
+// group junk add and remove and group unknown junk, which change the junk list
+// (group junk enable and disable take it for config set), the management
 // callbacks (managementLocked) and the certificate refresh, by stats while it
 // reads the listener addresses, and by mail check while it reads mail. Every
 // listener call (Prepare, Commit, Discard and Address of the NNTP and
 // management services) runs under it once the daemon serves, since those must not run concurrently;
 // startup makes the same calls before any other goroutine runs, without it.
 // The subsystems own and lock the rest themselves, so the storage
-// commands, the group and control message commands, expiry, peer status
+// commands, the other group and control message commands, expiry, peer status
 // and purge, and the counters run without mu; a group change takes mu
 // only to publish the settings of the sessions and of the reader core
 // afterwards.
@@ -404,7 +406,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		Stop: ctx.Done(), GroupsChanged: server.groupsChanged.signal,
 		Unknown: unknown,
 	})
-	server.admission.PublishJunkList(junkList)
+	server.useJunkList(junkList)
 	// The last time is after the sessions have ended, and before the final
 	// sync round.
 	saveUnknown := func() { server.admission.SaveUnknownGroups(context.WithoutCancel(ctx)) }

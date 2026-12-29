@@ -69,8 +69,9 @@ CREATE TABLE unknown_groups_key (
 // one. groups is NULL for
 // other kinds; for a checkgroups it lists one group per line, its name
 // followed by " moderated" for a moderated group, and by a TAB and the
-// description if it has one. groups_size is the length of groups in bytes, so
-// the size cap sums a small column rather than the lists.
+// description if it has one. groups_size is the length of groups,
+// scope and serial in bytes, so the size cap sums a small column rather than the
+// lists.
 //
 // signature is the state that the check of the signature gave, empty for an
 // entry that was not checked. signature_rank is its worth: a control never

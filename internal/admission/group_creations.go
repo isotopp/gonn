@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"gonn/internal/article"
 	"gonn/internal/groups"
@@ -35,13 +36,25 @@ func groupNames(catalogue groups.Catalogue) []string {
 	return names
 }
 
+// maxSender is how many bytes of a Sender or From are kept. An address has at
+// most 254, but the header field can be as long as the article.
+const maxSender = 512
+
 // controlSender is the creator a group control article names: its
-// Sender, else its From.
+// Sender, else its From, cut to maxSender.
 func controlSender(parsed article.Parsed) string {
-	if sender := strings.TrimSpace(parsed.Headers.Get("Sender")); sender != "" {
+	sender := strings.TrimSpace(parsed.Headers.Get("Sender"))
+	if sender == "" {
+		sender = strings.TrimSpace(parsed.Headers.Get("From"))
+	}
+	if len(sender) <= maxSender {
 		return sender
 	}
-	return strings.TrimSpace(parsed.Headers.Get("From"))
+	end := maxSender
+	for end > maxSender-utf8.UTFMax && !utf8.RuneStart(sender[end]) {
+		end--
+	}
+	return strings.TrimSpace(sender[:end])
 }
 
 // recordGroupChanges takes the groups added off the proposals (dropCarried),

@@ -235,8 +235,8 @@ func junkListCommand(site *string) *cobra.Command {
 With --as-subscription, print it on one line as exclusions, for the end of the
 subscription that a peer has for this site: only that saves the transfer. The
 line works in a gonn (peer subscription) and in the newsfeeds file of INN.
-Groups that the site carries although the list has them are named at the end,
-so that the peer still sends them.`,
+Groups that the site carries although an exclusion covers them are named at the
+end, so that the peer still sends them.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			request := control.Request{Action: "group.junk.list"}
@@ -271,6 +271,26 @@ func (s *daemon) carriedGroups() []string {
 		names = append(names, group.Name)
 	}
 	return names
+}
+
+// useJunkList requires the daemon's mutex, or runs before the daemon serves. It
+// puts a list to use that was read from the file, and dismisses the newgroups
+// that wait for its groups: the file can have changed by hand, or gonn can have
+// stopped before it dismissed them. If that fails, the list holds all the same.
+func (s *daemon) useJunkList(list junklist.List) {
+	s.junkList = list
+	s.admission.PublishJunkList(list)
+	_, _ = s.dismissJunked()
+}
+
+// dismissJunked dismisses the newgroups that wait for groups on the junk list, and
+// returns their number. It logs an error. It takes the groups lock.
+func (s *daemon) dismissJunked() (int, error) {
+	dismissed, err := s.admission.DismissJunked(context.Background())
+	if err != nil {
+		slog.Warn("dismiss the pending newgroups for groups on the junk list", "error", err)
+	}
+	return dismissed, err
 }
 
 // saveJunkList requires the daemon's mutex. It writes a changed junk list and
@@ -315,9 +335,8 @@ func (s *daemon) putOnJunkList(next junklist.List, added []string) (string, erro
 	} else if err := s.describeAdded(&out, next, added); err != nil {
 		return "", err
 	}
-	dismissed, err := s.admission.DismissJunked(context.Background())
+	dismissed, err := s.dismissJunked()
 	if err != nil {
-		slog.Warn("dismiss the pending newgroups for groups on the junk list", "error", err)
 		fmt.Fprintf(&out, "the newgroups for these groups are still on the review list: %v\n", err)
 	} else if dismissed > 0 {
 		fmt.Fprintf(&out, "newgroups dismissed: %d\n", dismissed)

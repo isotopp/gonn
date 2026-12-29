@@ -83,9 +83,10 @@
 // moment. SaveUnknownGroups writes it.
 //
 // The junk list (junklist.List) has the groups that the operator decided against.
-// An article that names only such groups is rejected and does not count, and
-// neither does the list let in a newgroup for one that is not genuine. The daemon
-// hands it over with PublishJunkList.
+// An article that names only such groups is rejected and does not count. A
+// newgroup for a listed group is not listed for review unless it is genuine. The
+// daemon hands the list over with PublishJunkList, and then has DismissJunked take
+// the newgroups off the review list that wait already.
 //
 // # Genuine control messages
 //
@@ -130,6 +131,10 @@
 // carried leaves the counts and the pending newgroups with the change of the
 // catalogue (dropCarried). The list and CountProposals look again whether a group
 // is carried or on the junk list, as an article on its way can bring one back.
+//
+// CreateUnknownGroups and CreateGroupsLike choose without the groups lock, since
+// they look at all groups and every article takes that lock. Under it they look
+// again at the chosen ones only (checkChosen).
 //
 // # Checking signatures
 //
@@ -185,7 +190,8 @@
 // catalogue, as the daemon's mutex ensured before the package split. The
 // settings lock guards the article settings, the junk list and the checker of
 // control messages. State reads the catalogue
-// and the settings under both, as one snapshot. No other lock is taken
+// and the settings under both, as one snapshot. CountProposals takes the catalogue
+// from an atomic copy, as the statistics must not wait for the groups lock. No other lock is taken
 // while the settings lock is held. The reservation lock guards the
 // Message-IDs being transferred, and is never held with another lock.
 //

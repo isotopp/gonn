@@ -78,6 +78,11 @@ func (c Catalogue) WithoutGroup(name string) Catalogue {
 	return Catalogue{groups: next}
 }
 
+// MaxNameBytes is the longest name of a group that gonn takes from strangers.
+// No command of NNTP can have a longer argument (RFC 3977 section 3.1), so
+// nobody could select a group with a longer one.
+const MaxNameBytes = 497
+
 // ValidName reports whether a group name follows the RFC 5536 component
 // syntax. Names of existing groups may include digits and uppercase letters.
 func ValidName(name string) bool {

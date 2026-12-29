@@ -348,11 +348,11 @@ func TestPendingCheckgroupsSerialAndDate(t *testing.T) {
 	}
 }
 
-// sizedCheckgroups is a checkgroups for scope whose stored group list is
-// size bytes: one name and its line end.
+// sizedCheckgroups is a checkgroups for scope that counts size bytes: a group
+// list of one name and its line end, the scope and a serial of one digit.
 func sizedCheckgroups(scope, id string, serial int64, size int) PendingControl {
 	control := checkgroupsControl(scope, id, strconv.FormatInt(serial, 10), time.Unix(1740000000, 0), time.Unix(1740123000, serial))
-	control.Checkgroups.Groups = []groups.Group{{Name: scope + "." + strings.Repeat("x", size-len(scope)-2)}}
+	control.Checkgroups.Groups = []groups.Group{{Name: scope + "." + strings.Repeat("x", size-2*len(scope)-3)}}
 	return control
 }
 
@@ -380,7 +380,10 @@ func TestPendingCheckgroupsSizeCap(t *testing.T) {
 	put(sizedCheckgroups("a", "<a2@example.net>", 2, 44*kib), PendingStored) // exactly at the cap
 	put(sizedCheckgroups("a", "<a3@example.net>", 3, 44*kib+1), PendingSizeFull)
 	put(sizedCheckgroups("a", "<a4@example.net>", 1, kib), PendingSuperseded) // older serial, fits
-	put(sizedCheckgroups("c", "<c1@example.net>", 1, 4), PendingSizeFull)
+	put(sizedCheckgroups("c", "<c1@example.net>", 1, 5), PendingSizeFull)
+	// What a stranger makes long instead of the list counts too.
+	put(checkgroupsControl(strings.Repeat("d", kib), "<d1@example.net>", "1", time.Unix(1740000000, 0), time.Unix(1740123000, 1)), PendingSizeFull)
+	put(checkgroupsControl("e", "<e1@example.net>", strings.Repeat("1", kib), time.Unix(1740000000, 0), time.Unix(1740123000, 1)), PendingSizeFull)
 	put(pendingControl("newgroup", "local.a", "<ng@example.net>", time.Unix(1740123000, 0)), PendingStored)
 	listed, err := db.PendingControls(ctx, 0)
 	if err != nil {
@@ -462,6 +465,38 @@ func TestAFullListMakesRoom(t *testing.T) {
 	put("own3", 0, 2, PendingFull, "own1", "own2", "near1", "near2") // Two are not enough.
 	put("own3", 0, 3, PendingMadeRoom, "own1", "own2", "own3")
 	put("own4", 0, 3, PendingFull, "own1", "own2", "own3")
+}
+
+// Strangers can send any number of newgroups, so one that finds no place in a full
+// list must not write.
+func TestAFullListIsNotWritten(t *testing.T) {
+	ctx := t.Context()
+	var count atomic.Int64
+	db, err := OpenWithOptions(ctx, filepath.Join(t.TempDir(), "metadata.sqlite"),
+		Options{Connector: func(c driver.Connector) driver.Connector { return &countingConnector{Connector: c, writes: &count} }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	at := time.Unix(1740123000, 0)
+	put := func(name string, yields int, want PendingResult) (written int64) {
+		t.Helper()
+		control := pendingControl("newgroup", name, "<"+name+"@example.net>", at)
+		control.Yields = yields
+		before := count.Load()
+		if got, err := db.PutPendingControl(ctx, control, 2, DefaultMaxPendingCheckgroupsBytes); err != nil || got != want {
+			t.Fatalf("put %s = %v, %v; want %v", name, got, err, want)
+		}
+		return count.Load() - before
+	}
+	put("far1", 2, PendingStored)
+	if put("far2", 2, PendingStored) == 0 {
+		t.Error("a write is not counted")
+	}
+	if n := put("far3", 2, PendingFull); n != 0 {
+		t.Errorf("a full list took %d writes", n)
+	}
+	put("near1", 1, PendingMadeRoom)
 }
 
 func TestDeleteYieldingNewgroups(t *testing.T) {

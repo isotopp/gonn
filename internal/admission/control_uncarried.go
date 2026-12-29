@@ -31,11 +31,20 @@ const (
 	maxCheckFailed = 1000
 )
 
-// checkUncarried decides on an article that names no carried group. All are
-// rejected with errNoCarriedGroup, which leaves them to fileUnknown, but a group
-// control message that is genuine, which is returned: most hierarchies announce a new group in that group alone.
-// With the rejection it returns a newgroup that is not genuine and not forged,
-// for the review list. The article has passed
+// uncarried is what checkUncarried finds in an article that names no carried
+// group. At most one field is set. Without any, or with newgroup, the article is
+// one for fileUnknown.
+type uncarried struct {
+	// genuine is a genuine message, which is filed and applied.
+	genuine *checkedControl
+	// newgroup is one that is not genuine and not forged, for the review list.
+	newgroup *checkedControl
+	// later is why the article is deferred.
+	later error
+}
+
+// checkUncarried looks for a group control message in an article that names no
+// carried group: most hierarchies announce a new group in that group alone. The article has passed
 // every check that does not depend on its groups, and its Message-ID is
 // reserved, so a message is checked once however many peers offer it.
 //
@@ -49,31 +58,30 @@ const (
 // if the program cannot run, and once if it did not get to its end: that may be
 // the fault of a busy machine, but also of the message. If gonn knows that it
 // can check nothing, the article is rejected.
-func (a *Service) checkUncarried(ctx context.Context, transfer Transfer, parsed article.Parsed, raw []byte, active storage.Snapshot) (*checkedControl, decision) {
-	reject := rejected(errNoCarriedGroup)
+func (a *Service) checkUncarried(ctx context.Context, transfer Transfer, parsed article.Parsed, raw []byte, active storage.Snapshot) uncarried {
 	group, isControl := groups.ControlGroup(controlCommand(parsed))
 	if !isControl || !signed(parsed) && group != "control.newgroup" {
-		return nil, reject
+		return uncarried{}
 	}
 	// A stranger's mistakes are not worth a line in the log.
 	checked, ok := a.readCoveredControl(slog.New(slog.DiscardHandler), parsed, raw)
 	if !ok {
-		return nil, reject
+		return uncarried{}
 	}
-	notGenuine := func(verdict controlkeys.Verdict) (*checkedControl, decision) {
+	notGenuine := func(verdict controlkeys.Verdict) uncarried {
 		if verdict.State() == controlkeys.BadSignature {
 			slog.Debug("group control message with a bad signature for a group that is not carried, not listed", "message-id", parsed.MessageID,
 				"peer", transfer.Peer, "reason", verdict.Reason)
-			return nil, reject
+			return uncarried{}
 		}
 		if checked.control.Kind != "newgroup" {
-			return nil, reject // It would change nothing.
+			return uncarried{} // It would change nothing.
 		}
 		checked.verdict, checked.checked, checked.uncarried = verdict, true, true
-		return &checked, reject
+		return uncarried{newgroup: &checked}
 	}
 	checks := a.currentControlChecks()
-	unchecked := func(reason string) (*checkedControl, decision) {
+	unchecked := func(reason string) uncarried {
 		return notGenuine(controlkeys.Verdict{Result: pgpcontrol.Result{Reason: reason}})
 	}
 	if checks.Checker == nil {
@@ -96,19 +104,19 @@ func (a *Service) checkUncarried(ctx context.Context, transfer Transfer, parsed 
 	verdict, err := a.checkControl(ctx, transfer.Apart, parsed, raw, checked.names)
 	switch {
 	case errors.Is(err, errNoControlChecker):
-		return nil, reject
+		return uncarried{}
 	case err != nil:
-		return nil, deferred(fmt.Errorf("%w: %w", ErrCheckLater, err))
+		return uncarried{later: fmt.Errorf("%w: %w", ErrCheckLater, err)}
 	case verdict.Temporary && a.retryCheck(parsed.MessageID, checkRetries), verdict.Unfinished && a.retryCheck(parsed.MessageID, 0):
 		a.warnUnchecked(parsed.MessageID, verdict.Reason)
-		return nil, deferred(fmt.Errorf("%w: %s", ErrCheckLater, verdict.Reason))
+		return uncarried{later: fmt.Errorf("%w: %s", ErrCheckLater, verdict.Reason)}
 	case !verdict.Genuine():
 		return notGenuine(verdict)
 	}
 	// Once more, for the log: a genuine message may have mistakes too.
 	checked, _ = a.readCoveredControl(slog.Default(), parsed, raw)
-	checked.verdict, checked.checked = verdict, true
-	return &checked, decision{}
+	checked.verdict, checked.checked, checked.uncarried = verdict, true, true
+	return uncarried{genuine: &checked}
 }
 
 // retryCheck reports whether a message whose check failed is to be sent again:

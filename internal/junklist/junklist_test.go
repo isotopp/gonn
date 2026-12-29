@@ -101,6 +101,16 @@ func inn(subscription, group string) bool {
 	return selected
 }
 
+// excludes reports whether an exclusion in the subscription matches the group.
+func excludes(subscription, group string) bool {
+	for term := range strings.SplitSeq(subscription, ",") {
+		if name, excluded := strings.CutPrefix(term, "!"); excluded && inn(name, group) {
+			return true
+		}
+	}
+	return false
+}
+
 // At the end of a subscription to everything, the exclusions leave just what is
 // carried or not on the list, for a gonn and for an INN.
 func TestSubscription(t *testing.T) {
@@ -125,11 +135,15 @@ func TestSubscription(t *testing.T) {
 			if got := policy.Match(name); got != want {
 				t.Fatalf("%q, carried %q: gonn sends %s: %v; want %v", subscription, carried, name, got, want)
 			}
+			// The line gives back what it excludes, and asks for nothing else.
+			if line := list.Subscription(carried); inn(line, name) && !excludes(line, name) {
+				t.Fatalf("%q, carried %q: the line asks for %s", line, carried, name)
+			}
 		}
 	}
 	list := parse(t, "alt.example\nalt.binaries.*\nsci.odd\n!alt.binaries.good\n!misc.fine\n")
 	if got, want := list.Subscription([]string{"alt.binaries.test", "comp.misc", "sci.odd"}),
-		"!alt.binaries.*,!alt.example,alt.binaries.good,alt.binaries.test,sci.odd"; got != want {
+		"!alt.binaries.*,!alt.example,alt.binaries.good,alt.binaries.test"; got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
 	if got := (junklist.List{}).Subscription([]string{"alt.a"}); got != "" {

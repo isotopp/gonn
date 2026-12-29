@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"strings"
 
+	"gonn/internal/admission"
 	"gonn/internal/controlkeys"
 	"gonn/internal/groups"
 	"gonn/internal/junklist"
@@ -212,8 +213,7 @@ func (s *daemon) setConfig(args []string) (string, error) {
 	}
 	if args[0] == junkSetting && file.Articles.Junk {
 		state := s.admission.State()
-		state.Articles.Junk = true
-		if err := state.JunkOff(); err != nil {
+		if err := admission.NoRoomForJunk(state.Groups, state.Storage); err != nil {
 			return "", fmt.Errorf("the group junk cannot be switched on: %w", err)
 		}
 	}
@@ -319,9 +319,8 @@ func (s *daemon) reload() (string, error) {
 	// (admission.State), so with the new groups it also gets the new rules.
 	storageReload.Commit()
 	groupsReload.Commit()
-	s.junkList = junkList
-	s.admission.PublishJunkList(junkList)
-	s.renewControlChecks() // After the groups lock is free, which it takes.
+	s.useJunkList(junkList) // After the groups lock is free, which it takes.
+	s.renewControlChecks()  // It takes the groups lock too.
 	s.publishPeerRegistry(registry)
 	s.warnJunkOff()
 	s.removeDroppedUserDatabases(before)

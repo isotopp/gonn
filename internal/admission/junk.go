@@ -5,12 +5,12 @@ import (
 	"errors"
 	"log/slog"
 	"slices"
-	"time"
 
 	"gonn/internal/article"
 	"gonn/internal/counters"
 	"gonn/internal/groups"
 	"gonn/internal/junklist"
+	"gonn/internal/storage"
 )
 
 var (
@@ -19,19 +19,22 @@ var (
 	errJunkCarried    = errors.New("the site carries a group called junk")
 )
 
-// junkWarnInterval is how often a junk buffer that takes no articles is logged.
-const junkWarnInterval = time.Minute
-
 // JunkOff says why articles for unknown groups are rejected, or nil if they are
 // filed in groups.Junk.
 func (s State) JunkOff() error {
 	if !s.Articles.Junk {
 		return errJunkOff
 	}
-	if _, carried := s.Groups.Lookup(groups.Junk); carried {
+	return NoRoomForJunk(s.Groups, s.Storage)
+}
+
+// NoRoomForJunk says why a site cannot have the group groups.Junk, whether or not
+// articles.junk is true, or nil if it can.
+func NoRoomForJunk(carried groups.Catalogue, active storage.Snapshot) error {
+	if _, found := carried.Lookup(groups.Junk); found {
 		return errJunkCarried
 	}
-	return s.Storage.JunkOff()
+	return active.JunkOff()
 }
 
 // PublishJunkList replaces the junk list, and takes the groups that it has out of
@@ -147,16 +150,9 @@ func (a *Service) SaveUnknownGroups(ctx context.Context) {
 	}
 }
 
-// warnJunk logs now and then that the junk buffer did not take an article.
+// warnJunk logs, at most once a minute, that the junk buffer did not take an article.
 func (a *Service) warnJunk(id string, err error) {
-	now := a.now()
-	a.mu.Lock()
-	quiet := !a.junkWarned.IsZero() && now.Sub(a.junkWarned) < junkWarnInterval
-	if !quiet {
-		a.junkWarned = now
-	}
-	a.mu.Unlock()
-	if !quiet {
+	if a.junkWarned.due(a.now()) {
 		slog.Warn("article for unknown groups rejected, the junk buffer did not take it", "message-id", id, "error", err)
 	}
 }
