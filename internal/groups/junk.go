@@ -7,6 +7,10 @@ const Junk = "junk"
 
 const junkDescription = "Articles for groups that this site does not carry."
 
+// MaxUnknown is how many unknown groups gonn counts, and how many patterns the
+// junk list has at most, so that the operator can decide against all of them.
+const MaxUnknown = 10_000
+
 // IsReserved reports whether name is a control group or Junk. No control
 // message adds, changes or removes a group with such a name.
 func IsReserved(name string) bool {

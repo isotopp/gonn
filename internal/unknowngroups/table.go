@@ -34,7 +34,7 @@ import (
 
 const (
 	// MaxGroups is how many groups the table has at most.
-	MaxGroups = 10_000
+	MaxGroups = groups.MaxUnknown
 	// MaxAuthors is how many authors are told apart for each group. A group
 	// with so many may have more.
 	MaxAuthors = 16
@@ -42,9 +42,6 @@ const (
 	maxPeers = 16
 	// maxOfArticle is how many groups of one article count.
 	maxOfArticle = 20
-	// maxName is the longest name that counts. No command of NNTP can have a
-	// longer argument (RFC 3977 section 3.1).
-	maxName = 497
 	// maxSubject is the length of a subject in bytes, and maxRawSubject how
 	// much of the header field is decoded for it.
 	maxSubject    = 200
@@ -146,7 +143,7 @@ func (t *Table) Count(parsed article.Parsed, peer string) {
 			break
 		}
 		// Nobody can create a group with a reserved name.
-		if len(name) <= maxName && !groups.IsReserved(name) {
+		if len(name) <= groups.MaxNameBytes && !groups.IsReserved(name) {
 			// A copy, as the name is a part of the whole header field.
 			names = append(names, strings.Clone(name))
 		}

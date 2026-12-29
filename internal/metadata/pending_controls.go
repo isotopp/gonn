@@ -173,7 +173,8 @@ func pendingControlArgs(control PendingControl, limit, maxCheckgroupsBytes int64
 			}
 			encoded.WriteByte('\n')
 		}
-		args[9], args[10], args[11] = cg.Skipped, encoded.String(), encoded.Len()
+		// A stranger can make the scope and the serial as long as the article.
+		args[9], args[10], args[11] = cg.Skipped, encoded.String(), encoded.Len()+len(control.Scope)+len(cg.Serial)
 	}
 	return args
 }

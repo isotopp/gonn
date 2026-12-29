@@ -81,6 +81,9 @@ func ReadGroups(site string) (groups.Catalogue, []ControlMessage, error) {
 	return catalogue, contents.Pending, nil
 }
 
+// groupControlFromArticle reads a newgroup or rmgroup. The Control header can be
+// as long as the article, so one with a longer name than groups.MaxNameBytes is
+// not valid.
 func groupControlFromArticle(parsed article.Parsed) (ControlMessage, bool) {
 	message := ControlMessage{MessageID: parsed.MessageID}
 	values := parsed.Headers.Values("Control")
@@ -99,7 +102,7 @@ func groupControlFromArticle(parsed article.Parsed) (ControlMessage, bool) {
 		}
 		message.Moderated = true
 	}
-	return message, message.valid()
+	return message, message.valid() && len(message.Group) <= groups.MaxNameBytes
 }
 
 func (m ControlMessage) valid() bool {

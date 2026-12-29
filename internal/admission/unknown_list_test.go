@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"gonn/internal/admission"
 	"gonn/internal/controlkeys"
@@ -329,5 +330,31 @@ func TestOneNewgroupWaitsForEachUncarriedGroup(t *testing.T) {
 	}
 	if text := logged.data.String(); text != "" {
 		t.Errorf("logged %s", text)
+	}
+}
+
+// Anybody can send a newgroup, and what the review list keeps of it is short.
+func TestTheReviewListKeepsLittleOfAStranger(t *testing.T) {
+	s := newProposalSite(t)
+	send := func(id, group, from string) {
+		t.Helper()
+		raw := transferArticle("odd.group", id, s.date("Date", 0)+"Control: newgroup "+group+"\r\n")
+		raw = strings.Replace(raw, "Poster <poster@example.net>", from, 1)
+		if got, err := s.fileRaw(id, raw); got != counters.TransferJunked {
+			t.Fatalf("%v, %v", got, err)
+		}
+	}
+	longest := "odd." + strings.Repeat("x", groups.MaxNameBytes-4)
+	send("<long@y.example>", longest+"x", "a@example.net")
+	if got := s.pending(); got != "" {
+		t.Errorf("a name of %d bytes is on the review list", len(got))
+	}
+	send("<fits@y.example>", longest, `"`+strings.Repeat("ü", 20_000)+`" <a@example.net>`)
+	control, found, err := s.controls.PendingControl(t.Context(), "<fits@y.example>")
+	if err != nil || !found || control.Scope != longest {
+		t.Fatalf("the longest name is not on the review list: %v, %v", found, err)
+	}
+	if got := control.Sender; len(got) != 511 || !utf8.ValidString(got) {
+		t.Errorf("the sender has %d bytes: %q", len(got), got)
 	}
 }

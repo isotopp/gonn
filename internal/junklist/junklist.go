@@ -19,12 +19,10 @@ import (
 const (
 	// File is the file in the site directory that holds the list.
 	File = "junk-groups.txt"
-	// MaxPatterns is how many patterns the list has at most. It is the number of
-	// unknown groups that gonn counts, so all of them fit.
-	MaxPatterns = 10_000
-	// MaxPattern is the longest pattern in bytes, the length of the longest
-	// argument of an NNTP command (RFC 3977 section 3.1).
-	MaxPattern = 497
+	// MaxPatterns is how many patterns the list has at most.
+	MaxPatterns = groups.MaxUnknown
+	// MaxPattern is the longest pattern in bytes.
+	MaxPattern = groups.MaxNameBytes
 	// MaxBytes bounds the file, with its comments.
 	MaxBytes = 1 << 20
 

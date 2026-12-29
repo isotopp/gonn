@@ -348,11 +348,11 @@ func TestPendingCheckgroupsSerialAndDate(t *testing.T) {
 	}
 }
 
-// sizedCheckgroups is a checkgroups for scope whose stored group list is
-// size bytes: one name and its line end.
+// sizedCheckgroups is a checkgroups for scope that counts size bytes: a group
+// list of one name and its line end, the scope and a serial of one digit.
 func sizedCheckgroups(scope, id string, serial int64, size int) PendingControl {
 	control := checkgroupsControl(scope, id, strconv.FormatInt(serial, 10), time.Unix(1740000000, 0), time.Unix(1740123000, serial))
-	control.Checkgroups.Groups = []groups.Group{{Name: scope + "." + strings.Repeat("x", size-len(scope)-2)}}
+	control.Checkgroups.Groups = []groups.Group{{Name: scope + "." + strings.Repeat("x", size-2*len(scope)-3)}}
 	return control
 }
 
@@ -380,7 +380,10 @@ func TestPendingCheckgroupsSizeCap(t *testing.T) {
 	put(sizedCheckgroups("a", "<a2@example.net>", 2, 44*kib), PendingStored) // exactly at the cap
 	put(sizedCheckgroups("a", "<a3@example.net>", 3, 44*kib+1), PendingSizeFull)
 	put(sizedCheckgroups("a", "<a4@example.net>", 1, kib), PendingSuperseded) // older serial, fits
-	put(sizedCheckgroups("c", "<c1@example.net>", 1, 4), PendingSizeFull)
+	put(sizedCheckgroups("c", "<c1@example.net>", 1, 5), PendingSizeFull)
+	// What a stranger makes long instead of the list counts too.
+	put(checkgroupsControl(strings.Repeat("d", kib), "<d1@example.net>", "1", time.Unix(1740000000, 0), time.Unix(1740123000, 1)), PendingSizeFull)
+	put(checkgroupsControl("e", "<e1@example.net>", strings.Repeat("1", kib), time.Unix(1740000000, 0), time.Unix(1740123000, 1)), PendingSizeFull)
 	put(pendingControl("newgroup", "local.a", "<ng@example.net>", time.Unix(1740123000, 0)), PendingStored)
 	listed, err := db.PendingControls(ctx, 0)
 	if err != nil {
