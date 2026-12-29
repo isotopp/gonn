@@ -442,11 +442,11 @@ func (a *Service) fileArticle(ctx context.Context, transfer Transfer, id string,
 		return rejected(errDateInFuture)
 	}
 
-	var filed []string
+	var carried []string
 	moderated := ""
 	for _, name := range parsed.Newsgroups {
-		if group, carried := active.Groups.Lookup(name); carried {
-			filed = append(filed, name)
+		if group, found := active.Groups.Lookup(name); found {
+			carried = append(carried, name)
 			if group.Moderated && moderated == "" {
 				moderated = name
 			}
@@ -458,10 +458,10 @@ func (a *Service) fileArticle(ctx context.Context, transfer Transfer, id string,
 			"group", moderated, "message-id", id, "peer", transfer.Peer)
 		return rejected(fmt.Errorf("no Approved header for moderated group %s", moderated))
 	}
-	if len(filed) == 0 {
+	if len(carried) == 0 {
 		return rejected(errors.New("article has no carried newsgroup"))
 	}
-	destination, found := groups.SelectStorageDestination(active.Storage.Rules, parsed.Newsgroups)
+	filed, destination, found := place(active.Storage.Rules, parsed, carried)
 	if !found {
 		return deferred(errors.New("article storage has no matching rule"))
 	}
@@ -495,8 +495,8 @@ func validateArticle(cfg site.ArticleSettings, size int, posted, arrived time.Ti
 }
 
 // Article is an article admission files: the transfer's source peer, the
-// article, when it arrived, the carried groups it is filed in, and its
-// storage destination. A reader post also carries its ownership and the
+// article, when it arrived, the groups it is filed in, and its storage
+// destination. A reader post also carries its ownership and the
 // withdrawal it requests.
 type Article struct {
 	Source      string

@@ -288,6 +288,8 @@ func TestConcurrentReaderPostsShareRounds(t *testing.T) {
 func TestReaderCancelWaitsForASyncRound(t *testing.T) {
 	t.Parallel()
 	s := newPostFaultSite(t)
+	// The test waits until it can see the cancel.
+	s.control("reader", "groups", "reader-fixture", "local.carried,control.cancel")
 	conn, read := s.newsreader()
 	defer conn.Close()
 	other, otherRead := s.newsreader()
