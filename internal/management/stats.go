@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"gonn/internal/controlkeys"
 	"gonn/internal/counters"
 	"gonn/internal/latency"
 	"gonn/internal/postlimit"
@@ -28,6 +29,7 @@ type Counters struct {
 	OverLimit     PostsOverLimit     `json:"posts_over_limit"`
 	Forwarded     int64              `json:"posts_forwarded"`
 	ForwardFailed map[string]int64   `json:"posts_forward_failed"`
+	ControlChecks ControlChecks      `json:"control_checks"`
 	WebReader     WebReader          `json:"web_reader"`
 	Filing        Filing             `json:"filing"`
 	Spools        []SpoolSyncs       `json:"spools"`
@@ -75,6 +77,16 @@ type Latency struct {
 type PostsOverLimit struct {
 	Posts     int64 `json:"posts"`
 	Moderated int64 `json:"moderated"`
+}
+
+// ControlChecks says whether the signatures of group control messages can be
+// checked, by which GnuPG or why not, and counts the messages checked by what
+// was found, under the labels of controlkeys.States.
+type ControlChecks struct {
+	Ready    bool             `json:"ready"`
+	GnuPG    string           `json:"gnupg_version"`
+	Reason   string           `json:"reason"`
+	Messages map[string]int64 `json:"messages"`
 }
 
 // CommandLatencies holds one latency per transit command, in the order
@@ -175,6 +187,8 @@ func countersOf(c counters.Snapshot, now time.Time) Counters {
 		ReaderPosts: latencyOf(c.ReaderPosts),
 		OverLimit:   PostsOverLimit{Posts: c.PostsOverLimit[postlimit.Posts], Moderated: c.PostsOverLimit[postlimit.Moderated]},
 		Forwarded:   c.Forwarded, ForwardFailed: map[string]int64{},
+		ControlChecks: ControlChecks{Ready: c.ControlChecks.Ready, GnuPG: c.ControlChecks.GnuPG,
+			Reason: c.ControlChecks.Reason, Messages: map[string]int64{}},
 		WebReader: webReaderOf(c.WebReader),
 		Filing: Filing{
 			Batches: c.Filings.Batches, Items: c.Filings.Items,
@@ -190,6 +204,9 @@ func countersOf(c counters.Snapshot, now time.Time) Counters {
 	}
 	for i, step := range submission.Steps {
 		out.ForwardFailed[string(step)] = c.ForwardFailed[i]
+	}
+	for i, state := range controlkeys.States {
+		out.ControlChecks.Messages[state.Label()] = c.ControlChecks.States[i]
 	}
 	for _, failed := range c.Admission.Failed {
 		out.Admission.Failed = append(out.Admission.Failed, FailedStore{Store: failed.Store, Error: failed.Err.Error()})
@@ -304,6 +321,14 @@ func (c Counters) Text() string {
 	fmt.Fprintf(&out, "reader posts forwarded: %d\n", c.Forwarded)
 	for _, step := range submission.Steps {
 		fmt.Fprintf(&out, "reader posts forward failed %s: %d\n", step, c.ForwardFailed[string(step)])
+	}
+	if c.ControlChecks.Ready {
+		fmt.Fprintf(&out, "control message check: ready; GnuPG %s\n", c.ControlChecks.GnuPG)
+	} else {
+		fmt.Fprintf(&out, "control message check: not ready; reason: %s\n", oneLine(c.ControlChecks.Reason))
+	}
+	for _, state := range controlkeys.States {
+		fmt.Fprintf(&out, "control messages %s: %d\n", state, c.ControlChecks.Messages[state.Label()])
 	}
 	web := c.WebReader
 	fmt.Fprintf(&out, "web reader requests ok: %d\nweb reader requests refused: %d\nweb reader requests failed: %d\nweb reader requests aborted: %d\n",

@@ -313,6 +313,8 @@ After that, most lines are warnings or errors about something that went wrong. T
 | `login lockout started`, `login lockout ended` | An address was locked out after repeated failed logins, and when that ended (chapter 15). |
 | `connection refused` | A connection got a `400` greeting because the service was full (`Too many connections`) or too many sessions had not logged in, with the service, the address and the reason. At most one line per address per minute and service. |
 | `plain metrics listener is not on loopback` | `metrics.address` exposes the unauthenticated metrics listener; logged at start, on `reload` and on `config set`. |
+| `signatures of control messages are not checked` | gonn cannot find any control message genuine, for the reason given. Logged at the start and when it changes ([reference](../reference/metrics.md#control-messages)). |
+| `group control message with a bad signature, not listed` | A forged or damaged control message. Nothing to do. |
 | `pending control list full`, `pending checkgroups exceed their size cap` | New control messages are not being listed for review, at most once a minute (chapter 7). |
 | `management listener stopped` | The HTTPS listener failed. |
 | `http: TLS handshake error from ...` | A client spoke plain HTTP or bad TLS to the management listener. Usually harmless. |

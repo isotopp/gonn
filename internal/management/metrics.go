@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"gonn/internal/admissionstate"
+	"gonn/internal/controlkeys"
 	"gonn/internal/counters"
 	"gonn/internal/latency"
 	"gonn/internal/peers"
@@ -131,6 +132,16 @@ func prometheusText(c counters.Snapshot) string {
 	metric("gonn_posts_forward_failed_total", "counter", "Reader posts that could not be mailed to the moderator, by the step that failed.")
 	for i, step := range submission.Steps {
 		fmt.Fprintf(&out, "gonn_posts_forward_failed_total{step=%q} %d\n", string(step), c.ForwardFailed[i])
+	}
+	metric("gonn_control_check_ready", "gauge", "1 if the signatures of group control messages can be checked, else 0.")
+	ready := 0
+	if c.ControlChecks.Ready {
+		ready = 1
+	}
+	fmt.Fprintf(&out, "gonn_control_check_ready %d\n", ready)
+	metric("gonn_control_messages_checked_total", "counter", "Group control messages whose signature was checked, by the state found.")
+	for i, state := range controlkeys.States {
+		fmt.Fprintf(&out, "gonn_control_messages_checked_total{state=%q} %d\n", state.Label(), c.ControlChecks.States[i])
 	}
 	web := c.WebReader
 	metric("gonn_web_reader_requests_total", "counter", "Requests of the web newsreader, by call and result.")

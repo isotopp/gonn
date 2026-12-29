@@ -22,6 +22,7 @@ The plain listener has no authentication. Anyone who can reach it reads every se
 - each peer queue's sync times (`gonn_database_sync_duration_seconds{database="queue"}`), and the site's own sync rounds;
 - the size of the article store and what it writes, and so how much history the site keeps and how fast it files;
 - the article and byte counts, the admission state and failed stores, and the buffer names;
+- whether gonn can check the signatures of control messages, and how many it found unsigned, forged and so on;
 - how much the web newsreader is used (`gonn_web_reader_…`), without the name of a user or a group.
 
 Keep it on loopback, or on a network only the scraper can reach. While it is bound to anything else, gonn logs once at start, once on each `reload` and once on each `config set`:
@@ -46,6 +47,8 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_posts_over_limit_total` | counter | `limit` | Reader posts refused because the account reached a [post limit](site-yaml.md#post-limits): `posts` for all posts, `moderated` for posts forwarded to moderators. A refused post counts for one of them. |
 | `gonn_posts_forwarded_total` | counter | | Reader posts [mailed to the moderator](nntp-responses.md#posts-to-moderated-groups) of a moderated group |
 | `gonn_posts_forward_failed_total` | counter | `step` | Reader posts that could not be mailed to the moderator, by the step that failed: `prepare` (mail is off, or no address for the group), `wait`, `connect`, `tls`, `login`, `sender`, `recipient` or `message`, as [`gonn mail check`](cli.md#gonn-mail) names them |
+| `gonn_control_check_ready` | gauge | | 1 if gonn can check the signatures of group control messages, else 0; see [Control messages](#control-messages) |
+| `gonn_control_messages_checked_total` | counter | `state` | Group control messages checked, by the [state](#control-messages) found |
 | `gonn_web_reader_requests_total` | counter | `call`, `result` | Requests of the [web newsreader](reader-api.md), by call and [result](#web-reader-results) |
 | `gonn_web_reader_request_duration_seconds` | histogram | `call` | Time to answer those with the result `ok`; see [Latency histograms](#latency-histograms). A call has no series before its first answer. |
 | `gonn_web_reader_requests_running` | gauge | | Requests that gonn works on now, at most 64. Logins, and requests whose body is still arriving or whose reply is being sent, are not in it. |
@@ -82,6 +85,22 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `deferred` | `436` after the transfer, `400` to `TAKETHIS` | Transferred but not taken now; the sender should retry. A storage error or a failed commit. An offer that gonn defers is not counted: `431`, `436` before the transfer, `400` to `TAKETHIS` while [admission is stopped](#admission-state), and `439` for an article in transfer from another peer. |
 
 **Reader posts are not counted in `gonn_articles_total` or `gonn_accepted_bytes_total`.** They do appear in `gonn_filing_items_total`. A reader post refused as a duplicate Message-ID is counted as `refused`, but not one for a moderator.
+
+### Control messages
+
+gonn checks the signature of each `newgroup`, `rmgroup` and `checkgroups` that would go on the [review list](cli.md#signatures), and no others. The list has the same words, with spaces.
+
+| `state` | Meaning |
+|---|---|
+| `good_signature` | Signed with a key of the site that is on and is for all the groups the message is about |
+| `key_switched_off` | A good signature, but its key is off |
+| `wrong_hierarchy` | A good signature, but its key is not for all these groups |
+| `unknown_key` | Signed with a key that the site does not have |
+| `cannot_be_checked` | Signed, but GnuPG is missing, failed or took more than 3 seconds, the key is past its date, or the signature leaves out `Message-ID` or `Date` |
+| `unsigned` | Without a signature |
+| `bad_signature` | Forged or damaged. Logged, and not on the list |
+
+`gonn_control_check_ready` is 0 if no message can have a good signature: `controls.gpg` is `off`, no key is on, or GnuPG 1.4 is not found. `control message check` in `gonn stats` gives the reason. gonn finds this out at the start, on `reload` and `config set`, and when a key changes. So after you install GnuPG, run `gonn reload`.
 
 ### Web reader results
 
