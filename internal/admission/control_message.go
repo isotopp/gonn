@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"go.yaml.in/yaml/v3"
 
@@ -22,6 +23,7 @@ import (
 	"gonn/internal/metadata"
 	"gonn/internal/pgpcontrol"
 	"gonn/internal/sitefile"
+	"gonn/internal/unknowngroups"
 )
 
 // groupFile holds the carried catalogue, relative to the site directory.
@@ -173,7 +175,12 @@ func (r *GroupsReload) Commit() {
 		return
 	}
 	r.done = true
-	r.service.groups = r.groups
+	before := r.service.groups
+	r.service.groups, r.service.hierarchies = r.groups, nil
+	r.service.dropCarried(slices.DeleteFunc(groupNames(r.groups), func(name string) bool {
+		_, had := before.Lookup(name)
+		return had
+	}))
 	r.service.reconcileGroupCreations(r.groups)
 	r.service.groupsMu.Unlock()
 }
@@ -429,6 +436,8 @@ type checkedControl struct {
 	verdict controlkeys.Verdict
 	// checked is false if there was nothing to check it with.
 	checked bool
+	// uncarried is set if the article names no carried group.
+	uncarried bool
 }
 
 // checkGroupControl reads the group control message of a filed article and
@@ -509,7 +518,7 @@ func (a *Service) takeGroupControl(ctx context.Context, checked checkedControl) 
 		return
 	}
 	if a.matters(ctx, control) {
-		a.putPendingControl(ctx, control)
+		a.putPendingControl(ctx, control, checked.uncarried)
 	}
 }
 
@@ -618,16 +627,16 @@ func describeControl(control metadata.PendingControl) slog.Attr {
 
 // putPendingControl stores a pending control, received now, and logs a
 // failed write, one that gives way to a better signature and, at most once a
-// minute each, a full list and a full checkgroups size cap. The caller holds
-// groupsMu.
-func (a *Service) putPendingControl(ctx context.Context, control metadata.PendingControl) {
+// minute each, a full list and a full checkgroups size cap. uncarried is
+// checkedControl.uncarried. The caller holds groupsMu.
+func (a *Service) putPendingControl(ctx context.Context, control metadata.PendingControl, uncarried bool) {
 	if !a.state.WritesStores() {
 		slog.Warn("save pending group control after article acceptance", "message-id", control.MessageID,
 			"error", a.state.Snapshot().Reason)
 		return
 	}
 	now := a.now()
-	control.Received = now
+	control.Received, control.Yields = now, a.yields(control)
 	result, err := a.controls.PutPendingControl(ctx, control, a.maxPending, a.maxCheckgroupsBytes)
 	a.state.ControlWrite(err)
 	if err != nil {
@@ -636,12 +645,19 @@ func (a *Service) putPendingControl(ctx context.Context, control metadata.Pendin
 	}
 	switch {
 	case result == metadata.PendingOutranked:
-		slog.Info("group control message not listed, one with a better signature waits", "message-id", control.MessageID,
+		level := slog.LevelInfo
+		if uncarried {
+			level = slog.LevelDebug // Anybody can send any number of these.
+		}
+		slog.Log(ctx, level, "group control message not listed, one with a better signature waits", "message-id", control.MessageID,
 			describeControl(control), "signature", controlkeys.State(control.Signature.State))
-	case result == metadata.PendingFull && (a.fullWarned.IsZero() || now.Sub(a.fullWarned) >= time.Minute):
+	case (result == metadata.PendingFull || result == metadata.PendingMadeRoom) && (a.fullWarned.IsZero() || now.Sub(a.fullWarned) >= time.Minute):
 		a.fullWarned = now
-		slog.Warn("pending control list full, control messages are not listed", "limit", a.maxPending,
-			"message-id", control.MessageID, describeControl(control))
+		text := "pending control list full, control messages are not listed"
+		if result == metadata.PendingMadeRoom {
+			text = "pending control list full, a newgroup for a group that is not carried went for a control message"
+		}
+		slog.Warn(text, "limit", a.maxPending, "message-id", control.MessageID, describeControl(control))
 	case result == metadata.PendingSizeFull && (a.sizeWarned.IsZero() || now.Sub(a.sizeWarned) >= time.Minute):
 		a.sizeWarned = now
 		slog.Warn("pending checkgroups exceed their size cap, checkgroups are not listed",
@@ -655,7 +671,7 @@ func (a *Service) saveGroups(catalogue groups.Catalogue) error {
 	if err := writeGroups(a.site, catalogue); err != nil {
 		return err
 	}
-	a.groups = catalogue
+	a.groups, a.hierarchies = catalogue, nil
 	return nil
 }
 
@@ -664,7 +680,8 @@ func writeGroups(site string, catalogue groups.Catalogue) error {
 }
 
 // ControlList is the reply of group control list: the pending controls,
-// oldest first, and what is remembered of the checkgroups applied.
+// as in metadata.Store.PendingControls, and what is remembered of the
+// checkgroups applied.
 type ControlList struct {
 	// Count is the number pending, of which a limit may leave some out of
 	// Pending, and Limit the most that may be pending.
@@ -756,7 +773,7 @@ func (l ControlList) Text() string {
 	var output strings.Builder
 	fmt.Fprintf(&output, "pending: %d of at most %d", l.Count, l.Limit)
 	if len(l.Pending) < l.Count {
-		fmt.Fprintf(&output, ", listing the oldest %d", len(l.Pending))
+		fmt.Fprintf(&output, ", listing the first %d", len(l.Pending))
 	}
 	output.WriteByte('\n')
 	for _, control := range l.Pending {
@@ -772,7 +789,11 @@ func (l ControlList) Text() string {
 		}
 		output.WriteString("\t" + control.Signature.String())
 		if control.Description != "" {
-			output.WriteString("\t" + control.Description)
+			description := control.Description
+			if utf8.ValidString(description) { // JSON replaces the bytes of any other.
+				description = unknowngroups.OneLine(description, groups.MaxDescriptionBytes)
+			}
+			output.WriteString("\t" + description)
 		}
 		output.WriteByte('\n')
 	}
@@ -782,8 +803,8 @@ func (l ControlList) Text() string {
 	return output.String()
 }
 
-// ListControls lists the pending group control messages, oldest first,
-// and the applied checkgroups serials. args may hold a positive number of
+// ListControls lists the pending group control messages, oldest first but
+// those for groups that are not carried last, and the applied checkgroups serials. args may hold a positive number of
 // messages to list.
 func (a *Service) ListControls(ctx context.Context, args []string) (ControlList, error) {
 	limit := 0

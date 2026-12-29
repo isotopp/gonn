@@ -142,6 +142,8 @@ type Service struct {
 	// pending control message is written and through a groups reload.
 	groupsMu sync.Mutex
 	groups   groups.Catalogue
+	// hierarchies are those of groups, or nil until yields needs them.
+	hierarchies map[string]struct{}
 	// maxPending limits the pending control messages, checkgroupsLimits
 	// the body of a checkgroups listed, and maxCheckgroupsBytes the group
 	// lists of all pending checkgroups. fullWarned is when a full list was
@@ -195,6 +197,10 @@ func New(options Options) *Service {
 	maxCheckgroupsBytes := options.MaxPendingCheckgroupsBytes
 	if maxCheckgroupsBytes <= 0 {
 		maxCheckgroupsBytes = metadata.DefaultMaxPendingCheckgroupsBytes
+	}
+	if options.Unknown != nil {
+		// The group file may have been changed while the daemon was stopped.
+		options.Unknown.Remove(groupNames(options.Groups)...)
 	}
 	return &Service{
 		site: options.Site, history: options.History, controls: options.Controls, storage: options.Storage, delivery: options.Delivery, state: state,
@@ -539,7 +545,7 @@ func (a *Service) fileArticle(ctx context.Context, transfer Transfer, id string,
 		var decided decision
 		checked, decided = a.checkUncarried(ctx, transfer, parsed, raw, active.Storage)
 		if errors.Is(decided.err, errNoCarriedGroup) {
-			return a.fileUnknown(ctx, transfer, parsed, raw, active)
+			return a.fileUnknown(ctx, transfer, parsed, raw, active, checked)
 		}
 		if checked == nil {
 			return decided

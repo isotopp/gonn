@@ -43,6 +43,7 @@ func latencyFixture() counters.Snapshot {
 	c.ControlChecks = counters.ControlChecks{Reason: "no key is switched on", Applied: 3, Older: 1, QueueFull: 4}
 	c.ControlChecks.States[slices.Index(controlkeys.States[:], controlkeys.Unsigned)] = 6
 	c.ControlChecks.States[slices.Index(controlkeys.States[:], controlkeys.CannotBeChecked)] = 2
+	c.Proposals = 7
 	c.WebReader = counters.WebReaderSnapshot{
 		Running: 2, OverUser: 3, OverSite: 1, Sessions: 4, Databases: 5,
 		Calls: []counters.WebCallSnapshot{
@@ -159,6 +160,8 @@ func TestPrometheusTextHasHistograms(t *testing.T) {
 		`gonn_control_messages_genuine_total{result="older"} 1` + "\n",
 		"# TYPE gonn_control_messages_queue_full_total counter\n",
 		"gonn_control_messages_queue_full_total 4\n",
+		"# TYPE gonn_group_proposals gauge\n",
+		"gonn_group_proposals 7\n",
 		"# TYPE gonn_web_reader_requests_total counter\n",
 		`gonn_web_reader_requests_total{call="GET /groups/{group}/menu",result="aborted"} 7` + "\n",
 		`gonn_web_reader_requests_total{call="POST /marks",result="refused"} 6` + "\n",
@@ -305,4 +308,17 @@ func TestPrometheusTextHasTheAdmissionGauge(t *testing.T) {
 // textOf is the text of gonn stats for the counters c.
 func textOf(c counters.Snapshot) string {
 	return countersOf(c, time.Now()).Text()
+}
+
+// Without the database, the number of proposals is not known, and not 0.
+func TestProposalsThatCannotBeCounted(t *testing.T) {
+	c := latencyFixture()
+	c.ProposalsErr = errors.New("disk\ngone")
+	stats := countersOf(c, time.Now())
+	if stats.Proposals != nil || !strings.Contains(stats.Text(), "group proposals: unknown (disk gone)\n") {
+		t.Errorf("stats have %v in\n%s", stats.Proposals, stats.Text())
+	}
+	if text := prometheusText(c); strings.Contains(text, "\ngonn_group_proposals") {
+		t.Error("the metrics have a number")
+	}
 }

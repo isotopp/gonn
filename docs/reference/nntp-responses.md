@@ -140,7 +140,7 @@ With [`articles.junk`](site-yaml.md#articles) on, an article that names no carri
 
 - It is only in `junk`, which has a metabuf of its own. No storage rule applies to it.
 - It is not passed on, whatever the peers subscribe to. `HEAD` and `STAT` do not find it in transit mode.
-- A `newgroup`, `rmgroup` or `checkgroups` in `junk` changes nothing and is not listed for review. A cancel or `Supersedes` there works only on articles in `junk`.
+- A `newgroup`, `rmgroup` or `checkgroups` in `junk` changes nothing. A `newgroup` for a new group is [listed for review](cli.md#newgroups-for-new-groups), the others are not. A cancel or `Supersedes` there works only on articles in `junk`.
 - An account sees `junk` only if its pattern names it: `*,junk`, but not `*`. Nobody can post there.
 - If the buffer cannot take the article, it is rejected as with `junk` off.
 - If [the junk list](cli.md#the-junk-list) has all groups of the article, or the group of a `newgroup`, the article is rejected as with `junk` off.
@@ -149,7 +149,7 @@ An article that also names a carried group is filed there, and not in `junk`.
 
 ### Control messages for groups not carried
 
-An article that names no carried group is accepted if it is a `newgroup`, `rmgroup` or `checkgroups` with a [good signature](cli.md#signatures). gonn files it in the control group of its command, [applies it](cli.md#genuine-messages) and passes it on. Any other is treated as [every article for unknown groups](#articles-for-unknown-groups): it is rejected, with `437 Article rejected: article has no carried newsgroup` or `439`, or it goes to `junk`, where it changes nothing. So a signature that is bad or of an unknown key makes no difference to the peer.
+An article that names no carried group is accepted if it is a `newgroup`, `rmgroup` or `checkgroups` with a [good signature](cli.md#signatures). gonn files it in the control group of its command, [applies it](cli.md#genuine-messages) and passes it on. Any other is treated as [every article for unknown groups](#articles-for-unknown-groups): it is rejected, with `437 Article rejected: article has no carried newsgroup` or `439`, or it goes to `junk`, where it changes nothing. In either case a `newgroup` for a group that is not carried is [listed for review](cli.md#newgroups-for-new-groups), unless its signature is bad. So a signature that is bad or of an unknown key makes no difference to the peer.
 
 | Signature | `IHAVE` | `TAKETHIS` | In history |
 |---|---|---|---|

@@ -79,8 +79,8 @@ func TestUnknownGroupsGoToJunk(t *testing.T) {
 	if len(s.offered.newsgroups) != 1 {
 		t.Errorf("peers were offered %q; want the article for a carried group", s.offered.newsgroups)
 	}
-	if list, err := s.service.ListControls(t.Context(), nil); err != nil || list.Count != 0 {
-		t.Errorf("messages wait for review: %+v, %v", list, err)
+	if list, err := s.service.ListControls(t.Context(), nil); err != nil || list.Count != 1 || list.Pending[0].Scope != "alt.new" {
+		t.Errorf("messages wait for review: %+v, %v; want the newgroup alone", list, err)
 	}
 	if got := s.service.Counters(); got.Junked != 6 || got.Accepted != 1 || got.Rejected != 0 {
 		t.Errorf("%d in junk, %d accepted, %d rejected; want 6, 1 and 0", got.Junked, got.Accepted, got.Rejected)

@@ -169,6 +169,9 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 	case "group.junk.list":
 		list, err := s.listJunk(req.Args)
 		return list, true, err
+	case "group.unknown.list":
+		list, err := s.listUnknown(ctx, req.Args)
+		return list, true, err
 	case "controlmsg.list":
 		list, err := s.admission.ListControls(ctx, req.Args)
 		return list, true, err

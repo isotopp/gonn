@@ -38,6 +38,9 @@ type ControlChecks struct {
 	// Messages are checked in either case.
 	GnuPG string
 	Err   error
+	// Keys are the keys of the site. Those that are on say for which groups
+	// there are signed lists (ListUnknownGroups).
+	Keys controlkeys.Set
 }
 
 // errNoControlChecker is the reason before the first PublishControlChecks.

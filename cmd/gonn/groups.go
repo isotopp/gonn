@@ -139,6 +139,7 @@ on that terminal; --yes skips that. Lines from a pipe or a file never ask.`,
 		}, says("Stop carrying group %s")),
 		groupControlCommand(site),
 		groupJunkCommand(site),
+		groupUnknownCommand(site),
 	)
 	return group
 }
@@ -148,7 +149,7 @@ func groupControlCommand(site *string) *cobra.Command {
 	var limit int
 	list := withJSONOutput(&cobra.Command{
 		Use:   "list",
-		Short: "Count and list pending group control messages, oldest first, and applied checkgroups serials",
+		Short: "Count and list pending group control messages, those for new groups last, and applied checkgroups serials",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			req := control.Request{Action: "controlmsg.list"}
@@ -158,7 +159,7 @@ func groupControlCommand(site *string) *cobra.Command {
 			return runStructuredCommand[admission.ControlList](cmd, *site, req)
 		},
 	})
-	list.Flags().IntVar(&limit, "limit", 0, "list at most this many, the oldest")
+	list.Flags().IntVar(&limit, "limit", 0, "list at most this many, the first")
 	command.AddCommand(list, controlKeyCommand(site))
 	var applied bool
 	approve := &cobra.Command{

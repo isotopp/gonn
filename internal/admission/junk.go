@@ -80,7 +80,11 @@ func decidedAgainst(list junklist.List, catalogue groups.Catalogue, command, gro
 //
 // Junk or rejected, any other article counts for the groups that the list does not
 // have. It does not come again, since history has it in both cases.
-func (a *Service) fileUnknown(ctx context.Context, transfer Transfer, parsed article.Parsed, raw []byte, active State) decision {
+//
+// newgroup is the message in the article that checkUncarried has for the review
+// list, or nil. One for a carried group is not listed: it has to name a carried
+// group in Newsgroups to say anything about it.
+func (a *Service) fileUnknown(ctx context.Context, transfer Transfer, parsed article.Parsed, raw []byte, active State, newgroup *checkedControl) decision {
 	unlisted := slices.DeleteFunc(slices.Clone(parsed.Newsgroups), active.JunkList.Match)
 	if len(unlisted) == 0 {
 		return rejected(errNoCarriedGroup)
@@ -89,7 +93,15 @@ func (a *Service) fileUnknown(ctx context.Context, transfer Transfer, parsed art
 		return rejected(errNoCarriedGroup)
 	}
 	decided := a.fileJunk(ctx, transfer, parsed, raw, active)
-	if a.unknown != nil && (decided.final || decided.disposition == counters.TransferJunked) {
+	if !decided.final && decided.disposition != counters.TransferJunked {
+		return decided
+	}
+	if newgroup != nil {
+		if _, carried := active.Groups.Lookup(newgroup.control.Scope); !carried {
+			a.takeGroupControl(context.WithoutCancel(ctx), *newgroup)
+		}
+	}
+	if a.unknown != nil {
 		parsed.Newsgroups = unlisted
 		a.unknown.Count(parsed, transfer.Peer)
 	}

@@ -119,7 +119,17 @@
 // names no carried group, but is a signed group control message, is checked
 // before it is decided on (checkUncarried). If it is genuine it is filed as any
 // other, and Finish applies it without a second check. If not, it is treated as
-// every article without a carried group is.
+// every article without a carried group is (fileUnknown), but a newgroup for a
+// group that is not carried also becomes pending, unless its signature is bad.
+//
+// # Proposals
+//
+// ListUnknownGroups lists the groups that gonn proposes to create or to junk:
+// those with a pending newgroup, and those that enough articles named. What to do
+// with each, and why, says proposals.Site.Propose. A group that comes to be
+// carried leaves the counts and the pending newgroups with the change of the
+// catalogue (dropCarried). The list and CountProposals look again whether a group
+// is carried or on the junk list, as an article on its way can bring one back.
 //
 // # Checking signatures
 //
@@ -156,7 +166,8 @@
 // listed. A newgroup keeps the description its body gives, if valid
 // (newgroupDescription), and approving it sets that description. Beyond
 // the limit (GONN_MAX_PENDING_CONTROLS) a control for a
-// new group is not listed, and a warning is logged at most once a minute;
+// new group is not listed, unless an entry is there that goes for it (yields), and
+// a warning is logged at most once a minute;
 // the article is filed and relayed all the same. A write error is logged
 // and leaves the article accepted. It changes the admission state only if it
 // is permanent: then the metadata database has failed. An older group file
