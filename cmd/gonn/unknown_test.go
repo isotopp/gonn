@@ -133,6 +133,10 @@ func TestUnknownReview(t *testing.T) {
 		"Return takes the defaults": {all, "\n\ny\n\n\n", []string{
 			createPlain, "group.unknown.create " + shownAs(approvedGroup) + " alt.approved moderated",
 			"group.unknown.junk hierarchy odd.group", "group.unknown.junk group de.odd"}, "4 of 4: de.odd\n  default: junk, since of a test\n"},
+		"the hierarchy, if it is not proposed": {all[:3], "h\ny\nl\nh\n", []string{
+			"group.unknown.junk hierarchy alt.plain", "group.unknown.junk hierarchy odd.group"},
+			"That is 2 of the 3 proposals, and every new group in alt that comes later.\nJunk all of alt? [y/N] "},
+		"the hierarchy, no": {all[:1], "h\n\nh\nn\nl\n", nil, ""},
 		"other answers": {all, "j\nc\nmaybe\nn\nl\nC\n", []string{
 			"group.unknown.junk group alt.plain", "group.unknown.create " + shownAs(approvedGroup) + " alt.approved unmoderated",
 			"group.unknown.create " + shownAs(keyGroup) + " de.odd"}, "h junk all of odd, l later, q quit [h]: "},
@@ -198,8 +202,10 @@ func TestUnknownReviewIsInterrupted(t *testing.T) {
 	if _, err := io.WriteString(typed, "c\n"); err != nil {
 		t.Fatal(err)
 	}
-	for len(c.requests()) == 0 {
-		time.Sleep(time.Millisecond)
+	for deadline := time.Now().Add(10 * time.Second); len(c.requests()) == 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the answer had no effect")
+		}
 	}
 	interrupt()
 	select {

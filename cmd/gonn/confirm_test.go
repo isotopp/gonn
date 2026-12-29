@@ -235,6 +235,8 @@ func TestConfirmation(t *testing.T) {
 		{"search disable, yes", []string{"search", "disable"}, "", "y\n",
 			"Switch search off and delete the header file with its 5000 rows", false, 0,
 			[]string{"search.status", "config.set search.enabled false"}},
+		{"an answer without its end is none", []string{"search", "disable"}, "", "y",
+			"Switch search off", false, 1, []string{"search.status"}},
 		{"search disable, no", []string{"search", "disable"}, "", "n\n",
 			"Switch search off", false, 1, []string{"search.status"}},
 		{"search disable --yes", []string{"search", "disable", "--yes"}, "", "n\n",
@@ -285,7 +287,8 @@ func TestConfirmation(t *testing.T) {
 			if tc.want == 1 && !strings.HasSuffix(stderr.String(), "gonn: not confirmed; nothing changed\n") {
 				t.Errorf("stderr = %q", stderr.String())
 			}
-			asked := terminal.asked.String()
+			// The end of the input ends the line of the question.
+			asked := strings.TrimSuffix(terminal.asked.String(), "\n")
 			switch {
 			case tc.prompt == "" && asked != "":
 				t.Errorf("asked %q, want no question", asked)

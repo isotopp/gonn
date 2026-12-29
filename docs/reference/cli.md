@@ -382,7 +382,7 @@ Return takes the default, in brackets. Each answer takes effect at once. `q`, Ct
 | `c` | `group unknown create` | gonn creates the group with the moderation and description of the `newgroup` that waits, and takes that off the review list. Otherwise the group is unmoderated and has no description |
 | `a` | `group unknown create --like` | The same for the group and all other proposals in its hierarchy. gonn shows the names and asks once. A group with nothing but approved articles is then moderated. Not in a hierarchy with a [key](site-directory.md#the-keys-of-control-messages) that is on |
 | `j` | `group unknown junk` | The group goes on [the junk list](#the-junk-list). A `newgroup` that waits for it is dismissed |
-| `h` | `group unknown junk --hierarchy` | The same for the whole hierarchy, such as `odd.*`, and for a group `odd` that the site does not carry. The review does not offer it in a hierarchy with a key that is on |
+| `h` | `group unknown junk --hierarchy` | The same for the whole hierarchy, such as `odd.*`, and for a group `odd` that the site does not carry. If that is not the default, the review says how many proposals it covers, and asks once more. It does not offer it in a hierarchy with a key that is on |
 | `l` | | Nothing. The group comes up the next time |
 
 If all articles of a group are approved and no `newgroup` waits, the group may be moderated. The review asks, and `create` does on a terminal. In a script, `create` then needs `--moderated` or `--moderated=false`.

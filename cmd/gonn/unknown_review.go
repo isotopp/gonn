@@ -1,11 +1,8 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"fmt"
-	"io"
-	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -13,9 +10,6 @@ import (
 	"gonn/internal/control"
 	"gonn/internal/proposals"
 )
-
-// errEnded ends a dialog: q, the end of the input, or an interrupt.
-var errEnded = errors.New("ended")
 
 func unknownReviewCommand(site *string) *cobra.Command {
 	return &cobra.Command{
@@ -42,81 +36,6 @@ Without a terminal, use "group unknown list", "create" and "junk".`,
 			}
 			return err
 		},
-	}
-}
-
-// dialog asks questions on a terminal. An error to write shows with the next
-// answer, which does not come either.
-type dialog struct {
-	ctx context.Context
-	tty io.ReadWriter
-}
-
-func newDialog(ctx context.Context, tty io.ReadWriter) dialog { return dialog{ctx, tty} }
-
-func (d dialog) say(format string, args ...any) { fmt.Fprintf(d.tty, format, args...) }
-
-// ask returns the answer to a question in lower case, or errEnded. The end of the
-// input is no answer, whatever was typed before it. The terminal does not
-// stop reading for an interrupt, so that is left behind: the command ends then.
-func (d dialog) ask(question string) (string, error) {
-	d.say("%s", question)
-	type read struct {
-		line string
-		err  error
-	}
-	done := make(chan read, 1)
-	go func() {
-		line, err := readLine(d.tty)
-		done <- read{line, err}
-	}()
-	select {
-	case <-d.ctx.Done():
-	case got := <-done:
-		if got.err == nil && d.ctx.Err() == nil {
-			return strings.ToLower(strings.TrimSpace(got.line)), nil
-		}
-	}
-	d.say("\n")
-	return "", errEnded
-}
-
-// readLine reads up to the end of a line, a byte at a time, so that nothing is
-// taken from the next answer. Of a line that is too long it returns the start.
-func readLine(r io.Reader) (string, error) {
-	var line []byte
-	b := make([]byte, 1)
-	for {
-		n, err := r.Read(b)
-		if n == 1 {
-			if b[0] == '\n' {
-				return string(line), nil
-			}
-			if len(line) < 256 {
-				line = append(line, b[0])
-			}
-		}
-		if err != nil {
-			return "", err
-		}
-	}
-}
-
-// moderated asks whether a group is moderated. There is no default.
-func (d dialog) moderated(name string) (bool, error) {
-	for {
-		answer, err := d.ask(fmt.Sprintf("All articles of %s are approved. Is it moderated? [y/n] ", name))
-		if err != nil {
-			return false, err
-		}
-		switch answer {
-		case "y", "yes":
-			return true, nil
-		case "n", "no":
-			return false, nil
-		case "q", "quit":
-			return false, errEnded
-		}
 	}
 }
 
@@ -200,7 +119,7 @@ func (r *review) decide(group admission.UnknownGroup) (done bool, err error) {
 		case answer == "j" || answer == "junk":
 			return r.do(junkRequest(false, group.Name))
 		case answer == "h" && !group.Key:
-			return r.do(junkRequest(true, group.Name))
+			return r.junkHierarchy(group, standard == "h")
 		case answer == "l" || answer == "later":
 			return true, nil
 		case answer == "q" || answer == "quit":
@@ -214,11 +133,33 @@ func (r *review) createLike(name string) (done bool, err error) {
 	if err != nil {
 		return r.refused(err)
 	}
-	answer, err := r.ask(likeQuestion(list) + "? [y/N] ")
-	if err != nil || answer != "y" && answer != "yes" {
+	if yes, err := r.yes(likeQuestion(list)); err != nil || !yes {
 		return false, err
 	}
 	return r.do(control.Request{Action: "group.unknown.create-like", Args: []string{admission.ChoiceOf(list.Groups), name}})
+}
+
+// junkHierarchy puts the hierarchy of a group on the junk list. If gonn did not
+// propose that, it asks first: one wrong key would decide against all of alt.*.
+func (r *review) junkHierarchy(group admission.UnknownGroup, proposed bool) (done bool, err error) {
+	if !proposed {
+		list, err := structuredReply[admission.UnknownGroups](r.cmd, r.site, control.Request{Action: "group.unknown.list"})
+		if err != nil {
+			return r.refused(err)
+		}
+		covered := 0
+		for _, other := range list.Groups {
+			if other.Hierarchy == group.Hierarchy && !other.Key {
+				covered++
+			}
+		}
+		yes, err := r.yes(fmt.Sprintf("That is %d of the %d proposals, and every new group in %s that comes later.\nJunk all of %[3]s",
+			covered, len(list.Groups), group.Hierarchy))
+		if err != nil || !yes {
+			return false, err
+		}
+	}
+	return r.do(junkRequest(true, group.Name))
 }
 
 // do sends a decision and shows what came of it.

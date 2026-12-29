@@ -320,7 +320,7 @@ func (s *daemon) reload() (string, error) {
 	storageReload.Commit()
 	groupsReload.Commit()
 	s.useJunkList(junkList) // After the groups lock is free, which it takes.
-	s.renewControlChecks() // It takes the groups lock too.
+	s.renewControlChecks()  // It takes the groups lock too.
 	s.publishPeerRegistry(registry)
 	s.warnJunkOff()
 	s.removeDroppedUserDatabases(before)
