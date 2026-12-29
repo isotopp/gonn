@@ -49,7 +49,7 @@ import (
 // # The daemon's mutex
 //
 // mu guards what the daemon owns: cfg, file, peers, readers, motd,
-// moderators, controlKeys and mail, and the order of the steps that change
+// moderators, controlKeys, controlCheckAnswer and mail, and the order of the steps that change
 // them. It is held by reload, config set, the motd, moderators, control key,
 // peer, peer user, subscription and reader account commands, the management
 // callbacks (managementLocked) and the certificate refresh, by stats while it
@@ -149,6 +149,8 @@ type daemon struct {
 	// controlKeys are the keys that sign group control messages, with the
 	// groups each is good for.
 	controlKeys controlkeys.Set
+	// controlCheckAnswer is what renewControlChecks last logged.
+	controlCheckAnswer string
 	// mail are the settings for submitting mail, from cfg and the files it
 	// names. submitter runs the submissions of mail check and of the
 	// reader service, without the mutex.
@@ -366,6 +368,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		Articles: cfg.Articles, Groups: catalogue, MaxPendingControls: settings.PendingControlLimit(), State: state,
 		Checkgroups: checkgroupsLimits, MaxPendingCheckgroupsBytes: settings.PendingCheckgroupsLimit(),
 	})
+	server.renewControlChecks()
 	server.certificate.Store(&certificate)
 	server.access = nntp.NewAccess(server.sessionSettings())
 	server.users = userdb.Open(filepath.Join(storageDir, usersDir))

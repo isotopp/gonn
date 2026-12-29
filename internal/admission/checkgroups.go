@@ -10,6 +10,7 @@ import (
 
 	"gonn/internal/article"
 	"gonn/internal/checkgroups"
+	"gonn/internal/controlkeys"
 	"gonn/internal/groups"
 	"gonn/internal/metadata"
 )
@@ -20,27 +21,29 @@ func isCheckgroups(parsed article.Parsed) bool {
 	return controlCommand(parsed) == "checkgroups"
 }
 
-// rememberCheckgroups makes an accepted checkgroups pending for its scope,
-// in place of a pending checkgroups for the same scope that is older: a
+// readCheckgroups reads a checkgroups as an entry for the review list, with the
+// names that a key must be good for. Its body is
+// the application/news-checkgroups entity, the whole body or inside
+// multipart/mixed, or the whole body without MIME structure (RFC 5537
+// §5.2.3). One that is not valid, has no scope, whose body exceeds the limits,
+// or whose multipart/mixed body holds no such entity is not read. Dropped
+// descriptions are logged, and so is a checkgroups that cannot be read, except
+// one over the limits.
+//
+// It is pending for its scope, in place of a pending checkgroups for the same scope that is older: a
 // lower serial when both have one, otherwise an earlier Date; one without
 // a serial never replaces one with a serial (RFC 5537 §5.2.3). One older
-// than the last checkgroups applied for the scope, by its serial or for
-// want of one, is not listed and is logged. Its body is
-// the application/news-checkgroups entity, the whole body or inside
-// multipart/mixed, or the whole body without MIME structure (§5.2.3). One
-// that is not valid, has no scope, whose body exceeds the limits, or whose
-// multipart/mixed body holds no such entity is not listed. It is listed
-// even when it would change nothing, so the operator sees each one; the
-// script then holds no change lines. Dropped descriptions are logged, and
-// so is a checkgroups that cannot be read, except one over the limits.
-func (a *Service) rememberCheckgroups(ctx context.Context, parsed article.Parsed, raw []byte) {
+// than the last checkgroups applied for the scope is not listed
+// (olderThanApplied).
+func (a *Service) readCheckgroups(parsed article.Parsed, raw []byte) (metadata.PendingControl, controlkeys.Names, bool) {
+	none := metadata.PendingControl{}
 	if !article.ValidMessageID(parsed.MessageID) {
-		return
+		return none, controlkeys.Names{}, false
 	}
 	body, found, err := article.Entity(parsed.Headers, articleBody(raw), "application/news-checkgroups")
 	if err != nil {
 		logUnreadCheckgroups(parsed.MessageID, err)
-		return
+		return none, controlkeys.Names{}, false
 	}
 	if !found {
 		body = articleBody(raw)
@@ -51,38 +54,44 @@ func (a *Service) rememberCheckgroups(ctx context.Context, parsed article.Parsed
 		if !errors.Is(err, checkgroups.ErrTooLarge) {
 			logUnreadCheckgroups(parsed.MessageID, err)
 		}
-		return
+		return none, controlkeys.Names{}, false
 	}
 	if message.InvalidDescriptions > 0 {
 		slog.Info("checkgroups descriptions not used", "message-id", parsed.MessageID,
 			"scope", message.Scope.String(), "count", message.InvalidDescriptions,
 			"reason", "they break the description rules")
 	}
-	sender := controlSender(parsed)
-	// The lock keeps an approval of the scope from falling between the
-	// check and the write.
-	a.groupsMu.Lock()
-	defer a.groupsMu.Unlock()
-	applied, err := a.controls.AppliedCheckgroupsSerial(context.WithoutCancel(ctx), message.Scope.String())
-	if err != nil {
-		slog.Warn("read the applied checkgroups serial, checkgroups not listed", "message-id", parsed.MessageID, "error", err)
-		return
+	names := controlkeys.Names{Scope: message.Scope}
+	for _, group := range message.Groups {
+		names.Groups = append(names.Groups, group.Name)
 	}
-	if checkgroups.OlderSerial(message.Serial, applied) {
-		serial := message.Serial
-		if serial == "" {
-			serial = "none"
-		}
-		slog.Info("checkgroups older than the applied one, not listed", "message-id", parsed.MessageID,
-			"scope", message.Scope.String(), "serial", serial, "applied-serial", applied)
-		return
-	}
-	a.putPendingControl(ctx, metadata.PendingControl{
-		Kind: "checkgroups", Scope: message.Scope.String(), MessageID: parsed.MessageID, Sender: sender,
+	return metadata.PendingControl{
+		Kind: "checkgroups", Scope: message.Scope.String(), MessageID: parsed.MessageID, Sender: controlSender(parsed),
 		Checkgroups: &metadata.PendingCheckgroups{
 			Serial: message.Serial, Posted: parsed.PostedAt, Skipped: message.Skipped, Groups: message.Groups,
 		},
-	}, "scope", message.Scope.String())
+	}, names, true
+}
+
+// olderThanApplied reports whether a checkgroups is older than the last one
+// applied for its scope, by its serial or for want of one, and logs it. It
+// also reports true if that cannot be found out. The caller holds groupsMu.
+func (a *Service) olderThanApplied(ctx context.Context, control metadata.PendingControl) bool {
+	applied, err := a.controls.AppliedCheckgroupsSerial(ctx, control.Scope)
+	if err != nil {
+		slog.Warn("read the applied checkgroups serial, checkgroups not listed", "message-id", control.MessageID, "error", err)
+		return true
+	}
+	serial := control.Checkgroups.Serial
+	if !checkgroups.OlderSerial(serial, applied) {
+		return false
+	}
+	if serial == "" {
+		serial = "none"
+	}
+	slog.Info("checkgroups older than the applied one, not listed", "message-id", control.MessageID,
+		"scope", control.Scope, "serial", serial, "applied-serial", applied)
+	return true
 }
 
 func logUnreadCheckgroups(id string, reason error) {
@@ -136,7 +145,7 @@ func (a *Service) CheckgroupsScript(ctx context.Context, args []string, binary s
 	catalogue := a.Groups()
 	return checkgroups.Script(checkgroups.ScriptInput{
 		Site: site, Binary: binary, MessageID: control.MessageID, Scope: scope, Serial: cg.Serial, Date: cg.Posted,
-		Sender: control.Sender, Skipped: cg.Skipped, New: checkgroups.NewCarriedSet(catalogue).NewHierarchies(scope),
+		Sender: control.Sender, Signature: listedSignature(control.Signature).String(), Skipped: cg.Skipped, New: checkgroups.NewCarriedSet(catalogue).NewHierarchies(scope),
 		Changes: checkgroups.Changes(catalogue, scope, cg.Groups),
 	}), nil
 }

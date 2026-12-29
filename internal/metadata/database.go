@@ -61,7 +61,8 @@ func Open(ctx context.Context, path string) (*Store, error) {
 }
 
 // OpenWithOptions opens or initializes the SQLite metadata file at path. A
-// file with an older schema is refused with an *OldSchemaError.
+// file with an older schema is migrated, or refused with an *OldSchemaError if
+// it still holds articles.
 func OpenWithOptions(ctx context.Context, path string, options Options) (*Store, error) {
 	path, err := filepath.Abs(path)
 	if err != nil {
@@ -70,7 +71,7 @@ func OpenWithOptions(ctx context.Context, path string, options Options) (*Store,
 	// Before SQLite opens the file, because that can change it.
 	if version, err := storedVersion(path); err != nil {
 		return nil, err
-	} else if version > 0 && version < schemaVersion {
+	} else if version > 0 && version < oldestSchema {
 		return nil, &OldSchemaError{Path: path, Version: version}
 	}
 	file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0600)

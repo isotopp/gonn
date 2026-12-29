@@ -86,15 +86,15 @@ func TestCheckgroupsFromFeedIsListed(t *testing.T) {
 	s.feedCheckgroups("<cg1@example.net>", "checkgroups local #1", "admin@example.net", "local.admin\tx\r\n")
 	s.feedCheckgroups("<fresh@example.net>", "checkgroups", "admin@example.net", "fresh.group\tx\r\n")
 	want := "pending: 2 of at most 10000\n" +
-		"<cg2@example.net>\tcheckgroups local #2\n" +
-		"<fresh@example.net>\tcheckgroups fresh (new to this site: fresh)\n"
+		"<cg2@example.net>\tcheckgroups local #2\tunsigned\n" +
+		"<fresh@example.net>\tcheckgroups fresh (new to this site: fresh)\tunsigned\n"
 	if got := s.pending(); got != want {
 		t.Fatalf("pending = %q, want %q", got, want)
 	}
 	s.feedCheckgroups("<cg3@example.net>", "checkgroups local #3", "admin@example.net", "local.admin\tx\r\n")
 	want = "pending: 2 of at most 10000\n" +
-		"<fresh@example.net>\tcheckgroups fresh (new to this site: fresh)\n" +
-		"<cg3@example.net>\tcheckgroups local #3\n"
+		"<fresh@example.net>\tcheckgroups fresh (new to this site: fresh)\tunsigned\n" +
+		"<cg3@example.net>\tcheckgroups local #3\tunsigned\n"
 	if got := s.pending(); got != want {
 		t.Fatalf("pending after a newer serial = %q, want %q", got, want)
 	}
@@ -126,7 +126,7 @@ func TestCheckgroupsScriptAppliesTheMessage(t *testing.T) {
 	script := s.command("group", "control", "checkgroups", "<cg@example.net>")
 	for _, want := range []string{
 		"set -eu\nSITE=${GONN_SITE:-'",
-		"# Scope: local\n", "# Serial: 7\n", "# Sender: Hierarchy Admin <admin@example.net>\n",
+		"# Scope: local\n", "# Serial: 7\n", "# Signature: unsigned\n", "# Sender: Hierarchy Admin <admin@example.net>\n",
 		"# Message-ID: <cg@example.net>\n", "# Skipped lines: 2 ",
 		"# Changes: 1 to add, 1 to remove, 1 to re-moderate, 2 to describe\n",
 		"\"$GONN\" group apply --site \"$SITE\" <<'EOF'\nadd local.new moderated A new group\nremove local.old\nmoderate local.mod false\n" +
@@ -181,7 +181,7 @@ func TestAppliedCheckgroupsSerialSurvivesRestart(t *testing.T) {
 		}
 	}
 	s.feedCheckgroups("<again@example.net>", "checkgroups local #7", "admin@example.net", "local.admin\tAdministration\r\n")
-	want := "pending: 1 of at most 10000\n<again@example.net>\tcheckgroups local #7\n" + applied
+	want := "pending: 1 of at most 10000\n<again@example.net>\tcheckgroups local #7\tunsigned\n" + applied
 	if got := s.pending(); got != want {
 		t.Fatalf("pending after the same serial = %q, want %q", got, want)
 	}
@@ -199,7 +199,7 @@ func TestAppliedCheckgroupsSerialSurvivesRestart(t *testing.T) {
 	}
 	s.command("group", "control", "ignore", "<again@example.net>")
 	s.feedCheckgroups("<cg5@example.net>", "checkgroups local #5", "admin@example.net", "local.admin\tAdministration\r\n")
-	if got, want := s.pending(), "pending: 1 of at most 10000\n<cg5@example.net>\tcheckgroups local #5\n"; got != want {
+	if got, want := s.pending(), "pending: 1 of at most 10000\n<cg5@example.net>\tcheckgroups local #5\tunsigned\n"; got != want {
 		t.Fatalf("pending after forgetting = %q, want %q", got, want)
 	}
 }
@@ -242,7 +242,7 @@ func TestCheckgroupsScriptCannotInjectCommands(t *testing.T) {
 		"EOF\tx\r\n" +
 		"local.d\t$(touch owned) `touch owned` (Moderated)\r\n"
 	s.feedCheckgroups(id, "checkgroups local", "$(touch owned) `touch owned`", body)
-	if got := s.pending(); !strings.Contains(got, id+"\tcheckgroups local\n") {
+	if got := s.pending(); !strings.Contains(got, id+"\tcheckgroups local\tunsigned\n") {
 		t.Fatalf("crafted checkgroups not listed: %q", got)
 	}
 	script := s.command("group", "control", "checkgroups", id)

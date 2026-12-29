@@ -11,10 +11,23 @@ import (
 	"os"
 )
 
-// schemaVersion is the version of schema. Up to version 14 the file also held
-// the articles, which package articles keeps now. There is no migration from
-// those versions, so Open refuses them.
-const schemaVersion = 15
+// schemaVersion is the version of schema. Open migrates a file with an older
+// one down to oldestSchema. Up to version 14 the file also held the articles,
+// which package articles keeps now. There is no migration from those versions,
+// so Open refuses them.
+const (
+	schemaVersion = 16
+	oldestSchema  = 15
+)
+
+// addSignatures brings a file from version 15 to 16. The entries that it has
+// were never checked, which the defaults say.
+const addSignatures = `
+ALTER TABLE pending_controls ADD COLUMN signature TEXT NOT NULL DEFAULT '';
+ALTER TABLE pending_controls ADD COLUMN signature_rank INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE pending_controls ADD COLUMN signature_key TEXT NOT NULL DEFAULT '';
+ALTER TABLE pending_controls ADD COLUMN signature_reason TEXT NOT NULL DEFAULT '';
+`
 
 // schema is the whole database.
 //
@@ -30,6 +43,12 @@ const schemaVersion = 15
 // followed by " moderated" for a moderated group, and by a TAB and the
 // description if it has one. groups_size is the length of groups in bytes, so
 // the size cap sums a small column rather than the lists.
+//
+// signature is the state that the check of the signature gave, empty for an
+// entry that was not checked. signature_rank is its worth: a control never
+// replaces one with a higher rank. signature_key is the fingerprint of the
+// key, if the signature is good, and signature_reason what else the operator
+// should know.
 //
 // group_creations has the creation time and creator of each carried group,
 // for NEWGROUPS and LIST ACTIVE.TIMES (RFC 3977 sections 7.3 and 7.6.4).
@@ -54,6 +73,10 @@ CREATE TABLE pending_controls (
 	skipped     INTEGER NOT NULL DEFAULT 0,
 	groups      TEXT,
 	groups_size INTEGER NOT NULL DEFAULT 0,
+	signature        TEXT NOT NULL DEFAULT '',
+	signature_rank   INTEGER NOT NULL DEFAULT 0,
+	signature_key    TEXT NOT NULL DEFAULT '',
+	signature_reason TEXT NOT NULL DEFAULT '',
 	UNIQUE (kind, scope)
 );
 CREATE INDEX pending_controls_by_received ON pending_controls (received, id);
@@ -78,8 +101,8 @@ type OldSchemaError struct {
 }
 
 func (e *OldSchemaError) Error() string {
-	return fmt.Sprintf("metadata database %q is from an older gonn: it has schema version %d, and this gonn needs %d",
-		e.Path, e.Version, schemaVersion)
+	return fmt.Sprintf("metadata database %q is from an older gonn: it has schema version %d, and this gonn needs at least %d",
+		e.Path, e.Version, oldestSchema)
 }
 
 // storedVersion returns the schema version in the header of the database file
@@ -126,15 +149,18 @@ func openSchema(ctx context.Context, db *sql.DB, path string) error {
 	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
+	statements := schema
 	switch {
 	case version == schemaVersion:
 		return nil
-	case version > 0 && version < schemaVersion:
+	case version == 15:
+		statements = addSignatures
+	case version > 0 && version < oldestSchema:
 		return &OldSchemaError{Path: path, Version: version}
 	case version != 0:
 		return fmt.Errorf("unsupported metadata schema version %d", version)
 	}
-	if _, err := tx.ExecContext(ctx, schema+fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {
+	if _, err := tx.ExecContext(ctx, statements+fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {
 		return err
 	}
 	return tx.Commit()

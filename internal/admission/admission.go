@@ -120,9 +120,12 @@ type Service struct {
 	fullWarned          time.Time
 	sizeWarned          time.Time
 
-	// settingsMu guards the published article settings.
+	// settingsMu guards the settings that the daemon publishes.
 	settingsMu sync.Mutex
 	articles   site.ArticleSettings
+	// controlChecks is how group control messages are checked, also guarded by
+	// settingsMu.
+	controlChecks ControlChecks
 	// expiryChanged wakes the expiry scheduler when PublishArticles
 	// changes the time of the daily run.
 	expiryChanged chan struct{}
@@ -163,6 +166,7 @@ func New(options Options) *Service {
 		pending:  make(map[string]struct{}),
 		articles: options.Articles, groups: options.Groups, maxPending: maxPending,
 		checkgroupsLimits: options.Checkgroups, maxCheckgroupsBytes: maxCheckgroupsBytes,
+		controlChecks: ControlChecks{Err: errNoControlChecker},
 		expiryChanged: make(chan struct{}, 1),
 		now:           now,
 	}
@@ -183,10 +187,12 @@ func (a *Service) PublishArticles(settings site.ArticleSettings) {
 	}
 }
 
-// Counters returns the inbound transfer counters and the admission state.
+// Counters returns the inbound transfer counters, the admission state, and
+// whether group control messages can be checked.
 func (a *Service) Counters() counters.Snapshot {
 	snapshot := a.inbound.Snapshot()
 	snapshot.Admission = a.state.Snapshot()
+	a.currentControlChecks().describe(&snapshot.ControlChecks)
 	return snapshot
 }
 
@@ -575,7 +581,8 @@ func (a *Service) Commit(ctx context.Context, active State, incoming Article) (C
 }
 
 // Finish queues an accepted, retained article for delivery and remembers
-// it when it is a group control message.
+// it when it is a group control message. That can take as long as a check of
+// its signature, which peers that get the article do not wait for.
 func (a *Service) Finish(ctx context.Context, incoming Article, committed Committed) {
 	if committed.Result != counters.TransferAccepted {
 		return
