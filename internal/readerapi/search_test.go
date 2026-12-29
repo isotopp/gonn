@@ -612,6 +612,7 @@ func TestSearchOptions(t *testing.T) {
 			s.expect(400, "bad_request", "GET", searchPath(options...), "", s.cookie)
 		}
 		s.expect(400, "bad_request", "GET", readerapi.Prefix+"search?subject=%zz", "", s.cookie)
+		s.settle() // Until then, only one group can be searched.
 		s.expect(200, "", "GET", searchPath("subject", "a b c d e f g h i j", "author", "a b c d e f g h i j", "count", "100"), "", s.cookie)
 	})
 }
