@@ -29,6 +29,7 @@ var askingPaths = []string{
 	"gonn group control key remove",
 	"gonn group junk enable",
 	"gonn group remove",
+	"gonn group unknown create",
 	"gonn peer inbound remove",
 	"gonn peer outbound remove",
 	"gonn peer purge",

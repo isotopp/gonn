@@ -32,7 +32,7 @@ The error goes to standard error after `gonn: `. A script can retry on 3, and tr
 
 ### Confirmations
 
-Commands that delete or discard something ask first when standard input is a terminal: `peer purge`, `peer remove`, `peer inbound remove`, `peer outbound remove`, `storage buffer drain`, `storage buffer remove`, `search disable`, `reader remove`, `group remove`, `group control key remove`, and `group apply` when its lines remove a group. `group control key import` asks too, after it has shown the key, and `group junk enable` when it has to make a buffer. The question says what goes, and ends in `[y/N]`:
+Commands that delete or discard something ask first when standard input is a terminal: `peer purge`, `peer remove`, `peer inbound remove`, `peer outbound remove`, `storage buffer drain`, `storage buffer remove`, `search disable`, `reader remove`, `group remove`, `group control key remove`, and `group apply` when its lines remove a group. `group control key import` asks too, after it has shown the key, and `group junk enable` when it has to make a buffer. `group unknown create --like` shows the groups that it creates and asks. The question says what goes, and ends in `[y/N]`:
 
 ```console
 $ gonn peer remove downstream.example.com
@@ -281,6 +281,10 @@ Carried groups and pending group control messages. See [chapter 7](../handbook/0
 | `group junk remove <pattern>...` | Take patterns off the junk list. |
 | `group junk list [--as-subscription] [--output json]` | List the patterns, one per line, or print them as [exclusions for a subscription](#the-junk-list). |
 | `group unknown list [--all] [--output json]` | List the [unknown groups](#unknown-groups) that gonn proposes, with the default decision and its reason. With `--all`, list all that it knows of. |
+| `group unknown review` | Go through the proposals on a terminal and [decide on each](#deciding-on-unknown-groups). Refuses without a terminal. |
+| `group unknown create <group>... [--moderated] [--yes]` | Create unknown groups, all or none, with the moderation and description of the `newgroup` that waits. `--moderated` or `--moderated=false` says the moderation for all of them. Without it, and if no `newgroup` waits, asks on a terminal about a group with nothing but approved articles. |
+| `group unknown create --like <group> [--yes]` | Create the group and all other proposals in its hierarchy, all or none. Shows them and asks first on a terminal. |
+| `group unknown junk <group>... [--hierarchy]` | Put unknown groups, or with `--hierarchy` their whole hierarchies, on [the junk list](#the-junk-list), and dismiss the `newgroup` messages that wait for them. |
 | `group junk enable [--size <size>] [--yes]` | Set `articles.junk` to `true`, and first make a buffer if [`junk`](#the-group-junk) has none. Says how much space that takes and asks first on a terminal. |
 | `group junk disable` | Set `articles.junk` to `false`. Keeps the buffer, and prints the commands that delete it. |
 
@@ -354,9 +358,44 @@ odd.group
 
 The hierarchy is the first part of the name. `--all` also lists the groups that are no proposals yet. A group that the site carries, however it came, and one on [the junk list](#the-junk-list) are not listed.
 
+### Deciding on unknown groups
+
+`group unknown review` shows each proposal as `group unknown list` does, and asks:
+
+```console
+$ gonn group unknown review
+
+1 of 2: alt.example.new
+  default: create, since a newgroup waits for review
+  newgroup: <ng@example.org> unmoderated, unsigned
+  description: An example
+c create, a create all like it, j junk, h junk all of alt, l later, q quit [c]:
+created alt.example.new
+```
+
+Return takes the default, in brackets. Each answer takes effect at once. `q`, Ctrl-D or Ctrl-C ends the review and keeps what was decided.
+
+| Answer | Command | What happens |
+|---|---|---|
+| `c` | `group unknown create` | gonn creates the group with the moderation and description of the `newgroup` that waits, and takes that off the review list. Otherwise the group is unmoderated and has no description |
+| `a` | `group unknown create --like` | The same for the group and all other proposals in its hierarchy. gonn shows the names and asks once. A group with nothing but approved articles is then moderated. Not in a hierarchy with a [key](site-directory.md#the-keys-of-control-messages) that is on |
+| `j` | `group unknown junk` | The group goes on [the junk list](#the-junk-list). A `newgroup` that waits for it is dismissed |
+| `h` | `group unknown junk --hierarchy` | The same for the whole hierarchy, such as `odd.*`, and for a group `odd` that the site does not carry. The review does not offer it in a hierarchy with a key that is on |
+| `l` | | Nothing. The group comes up the next time |
+
+If all articles of a group are approved and no `newgroup` waits, the group may be moderated. The review asks, and `create` does on a terminal. In a script, `create` then needs `--moderated` or `--moderated=false`.
+
+Each decision looks at what is true at that moment:
+
+- A group that the site carries meanwhile is named and left as it is.
+- `create` and `junk` also take a group that is no proposal. `create` refuses one that gonn has never seen, and one on the junk list: use `group add` for these.
+- If the groups or their `newgroup` messages have changed since the question, nothing is created. More articles are no change.
+
+`create` changes all the groups or none. Readers see the new groups at once. Articles that arrive from then on go to the new group. Those in `junk` stay there.
+
 ### Newgroups for new groups
 
-A `newgroup` for a group that the site does not carry goes on the review list, also if its article names no carried group, unless its signature is bad. `group control approve` creates the group, and `group control ignore` dismisses the message. If the group comes to be carried in another way, the message goes by itself, unless it has a good signature.
+A `newgroup` for a group that the site does not carry goes on the review list, also if its article names no carried group, unless its signature is bad. `group control approve` and `group unknown create` create the group. `group control ignore` and `group unknown junk` dismiss the message. If the group comes to be carried in another way, the message goes by itself, unless it has a good signature.
 
 Anybody can send such messages. So those without a good signature come after all others on the list. When the list is full, one of them goes for each new message about a carried group: first one for a hierarchy that the site does not carry, and of these the last that came. It also goes for a `newgroup` in a hierarchy that the site carries. Otherwise what waits stays, and the new message is not listed. So a flood of invented groups does not push out what came before it. A group that is not listed for that reason can still become a proposal by its articles.
 
@@ -377,7 +416,7 @@ unknown groups no longer counted: 12
 carried groups that match and stay as they are: 1, such as alt.example.good
 ```
 
-`add` and `remove` take one or more patterns, also with commas between them, and do all or nothing. A pattern with `!` is an exception, such as `'!alt.example.fine'`. The pattern with the most components counts. `*` covers every group that the site does not carry. Articles that are in `junk` already stay there until the buffer wraps.
+`add` and `remove` take one or more patterns, also with commas between them, and do all or nothing. A pattern with `!` is an exception, such as `'!alt.example.fine'`. The pattern with the most components counts. `*` covers every group that the site does not carry. Articles that are in `junk` already stay there until the buffer wraps. `add` also dismisses each `newgroup` that waits for a group that the list now has.
 
 `remove` takes the patterns as `list` shows them. Articles that arrive from then on count again for the groups.
 

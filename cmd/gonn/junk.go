@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 
@@ -169,7 +170,8 @@ func junkAddCommand(site *string) *cobra.Command {
 		Short: "Decide against unknown groups, by name or by hierarchy",
 		Long: `Add group patterns to the junk list, such as alt.example or alt.example.*.
 An article that names only groups on the list is rejected, also with junk on,
-and gonn does not propose the groups. A pattern with ! is an exception, such as
+and gonn does not propose the groups. A newgroup that waits for one of them is
+dismissed. A pattern with ! is an exception, such as
 '!alt.example.good'; the pattern with the most components counts.
 
 The list never affects a group that the site carries, and "group add" creates a
@@ -300,32 +302,54 @@ func (s *daemon) addJunk(args []string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return s.putOnJunkList(next, added)
+}
+
+// putOnJunkList requires the daemon's mutex. next is the junk list with the
+// patterns added. The newgroups that wait for its groups are dismissed, also if
+// nothing was added. If that fails, the list holds all the same.
+func (s *daemon) putOnJunkList(next junklist.List, added []string) (string, error) {
+	var out strings.Builder
 	if len(added) == 0 {
-		return "nothing to add, the junk list has that already\n", nil
+		out.WriteString("nothing to add, the junk list has that already\n")
+	} else if err := s.describeAdded(&out, next, added); err != nil {
+		return "", err
 	}
+	dismissed, err := s.admission.DismissJunked(context.Background())
+	if err != nil {
+		slog.Warn("dismiss the pending newgroups for groups on the junk list", "error", err)
+		fmt.Fprintf(&out, "the newgroups for these groups are still on the review list: %v\n", err)
+	} else if dismissed > 0 {
+		fmt.Fprintf(&out, "newgroups dismissed: %d\n", dismissed)
+	}
+	return out.String(), nil
+}
+
+// describeAdded requires the daemon's mutex. It saves the junk list next and
+// writes what the patterns added cover.
+func (s *daemon) describeAdded(out *strings.Builder, next junklist.List, added []string) error {
 	covered, _, err := junklist.List{}.Add(added)
 	if err != nil {
-		return "", err
+		return err
 	}
 	removed, err := s.saveJunkList(next)
 	if err != nil {
-		return "", err
+		return err
 	}
-	var out strings.Builder
 	for _, pattern := range added {
-		fmt.Fprintf(&out, "added %s\n", pattern)
+		fmt.Fprintf(out, "added %s\n", pattern)
 	}
 	if slices.Contains(added, "*") {
 		out.WriteString("* covers every group that the site does not carry; without exceptions, gonn proposes no group any more\n")
 	}
 	if removed > 0 {
-		fmt.Fprintf(&out, "unknown groups no longer counted: %d\n", removed)
+		fmt.Fprintf(out, "unknown groups no longer counted: %d\n", removed)
 	}
 	carried := slices.DeleteFunc(s.carriedGroups(), func(name string) bool { return !covered.Match(name) })
 	if len(carried) > 0 {
-		fmt.Fprintf(&out, "carried groups that match and stay as they are: %d, such as %s\n", len(carried), carried[0])
+		fmt.Fprintf(out, "carried groups that match and stay as they are: %d, such as %s\n", len(carried), carried[0])
 	}
-	return out.String(), nil
+	return nil
 }
 
 // removeJunk requires the daemon's mutex. It removes all patterns or none.
