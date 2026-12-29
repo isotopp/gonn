@@ -43,7 +43,9 @@ Each starts with a note to the operator. Fill in the values in angle brackets be
 
 | Page | Lists |
 |---|---|
-| [Commands](reference/cli.md) | Every `gonn` command and flag, exit codes, JSON output |
+| [Commands](reference/cli.md) | Every `gonn` command and flag, exit codes |
+| [JSON output](reference/json-output.md) | The fields that commands print with `--output json` |
+| [`checkgroups` messages](reference/checkgroups.md) | How gonn reads and lists them, and which of two is the newer one |
 | [`site.yaml`](reference/site-yaml.md) | Every site setting, its default, and how a change takes effect |
 | [Environment variables](reference/environment.md) | The variable for each setting, and the runtime settings in detail |
 | [`storage.yaml`](reference/storage-yaml.md) | Buffers, metabufs and storage rules |
@@ -94,7 +96,7 @@ Not planned, because other means do the job:
 
 **Everything in `docs/` is public.** Every gonn site serves it to anybody, without a login. Put no passwords, keys, real names, or addresses of your own here, and fill in the handouts in a copy somewhere else. `make check` fails for private keys, password verifiers, and for mail addresses, host names and IP addresses that could be somebody's. It cannot find everything, so read your change with this in mind. In examples, use names such as `news.example.net` and addresses such as `192.0.2.7`.
 
-Change the handbook and the reference in the same commit as the feature. State a fact in one place and link to it. Tests compare `cli.md`, `site-yaml.md`, `environment.md`, `log-messages.md`, the series and lines in `metrics.md`, and the replies and capabilities in `nntp-responses.md` with the code, as part of `make check`, and the [keys of the newsreader](reader/browser/11-keys.md) with the app, as part of `make web-test`; the other pages are checked by hand.
+Change the handbook and the reference in the same commit as the feature. State a fact in one place and link to it. Tests compare `cli.md`, the commands in `json-output.md`, `site-yaml.md`, `environment.md`, `log-messages.md`, the series and lines in `metrics.md`, and the replies and capabilities in `nntp-responses.md` with the code, as part of `make check`, and the [keys of the newsreader](reader/browser/11-keys.md) with the app, as part of `make web-test`; the other pages are checked by hand.
 
 The pages are read on GitHub and on the web, and `make check` fails for what does not work there:
 

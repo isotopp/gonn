@@ -132,7 +132,7 @@ Every call can get `500` and `503`, every one but the login `no_session` and `to
 
 The username and password are those of the reader account. The body has at most 16 KiB. The reply sets the session's cookie and has the same body as `GET /session`. A login always starts a new session.
 
-Failed logins count together with those on NNTP and in the peers' app, with the same waits and lockouts ([login failures](environment.md#login-failures)). An unknown username, a disabled account and a wrong password get the same reply, `401` `login_failed`, after the same time. An address that is locked out gets `429` `locked_out`. The log names the service `web-reader`.
+Failed logins count together with those on NNTP and in the peers' app, with the same waits and lockouts ([failed logins](../handbook/15-security.md#failed-logins-and-the-lockout)). An unknown username, a disabled account and a wrong password get the same reply, `401` `login_failed`, after the same time. An address that is locked out gets `429` `locked_out`. The log names the service `web-reader`.
 
 ### `GET /session`
 

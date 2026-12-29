@@ -1,0 +1,210 @@
+# JSON output
+
+The fields that commands print with `--output json`. The [command reference](cli.md) has the commands.
+
+With `--output json`, the commands on this page print one JSON document, indented, on standard output. The daemon sends the same data for both forms and `gonn` prints the text or the JSON from it, so the two cannot disagree. Field names are in snake case. Counts and sizes are numbers (sizes in bytes), durations are numbers of seconds, and points in time are RFC 3339 strings. A value that could not be read is `null`, with the error in a string field of the same name ending in `_error`; that field is left out when there is no error. A `gonn` facing a daemon started from an older binary fails with exit 1 and `the running site sent no data for <command>; it runs an older gonn than this one, so restart it with this binary`.
+
+## `gonn peer list`
+
+```json
+{
+  "peers": [
+    {
+      "name": "both",
+      "legacy": false,
+      "inbound": { "username": "both-in", "paused": true },
+      "outbound": { "address": "news.example.net:563", "username": "both-out", "paused": false, "connections": 4 },
+      "path_identities": ["news.example.net", "old.example.net"]
+    },
+    { "name": "idle", "legacy": false, "inbound": null, "outbound": null, "path_identities": ["idle"] },
+    {
+      "name": "inn",
+      "legacy": true,
+      "inbound": { "from": ["news.example.org", "192.0.2.0/28"], "paused": false },
+      "outbound": { "address": "news.example.org:119", "paused": false, "connections": 4 },
+      "path_identities": ["inn"]
+    }
+  ]
+}
+```
+
+`peers` is sorted by name; a direction without an agreement is `null`. `legacy` is `true` for a peer whose feeds run without TLS and login; its directions have no `username`, and `inbound.from` lists the host names, addresses and networks it connects from. `path_identities` are the names gonn looks for in `Path` before it queues an article for the peer: those set with `--path-identity`, or else the peer's name. `connections` is the largest number of connections to open to the peer, the default included. No password or verifier appears.
+
+## `gonn peer status`
+
+`gonn peer status <peer> --output json` is one peer's entry of that list, plus its outbound work:
+
+| Field | Meaning |
+|---|---|
+| `name`, `legacy`, `inbound`, `outbound`, `path_identities` | As in `peer list`. |
+| `outbound_queue_waiting` | Articles waiting in the peer's queue. |
+| `outbound_in_flight` | Articles being transferred to the peer now. |
+| `outbound_open_connections` | Connections open to the peer now. `outbound.connections` is the most there may be. |
+
+## `gonn stats`
+
+`gonn stats --output json` holds the same values as the text form ([metrics reference](metrics.md#gonn-stats)), in this shape. A *latency* is `{"count": <observations>, "p50_seconds": <number or null>, "p99_seconds": <number or null>}`, with `null` while nothing was observed; *by command* is an object with one latency each for `ihave`, `check` and `takethis`.
+
+| Field | Meaning |
+|---|---|
+| `listeners` | `nntp_implicit_tls`, `nntp_starttls`, `management_https`, `metrics_http`: each listener's address, `""` when it is not configured. |
+| `started`, `uptime_seconds` | When the daemon started, and for how many whole seconds it has run. |
+| `admission` | `state` (`running`, `disk_full`, `low_space`, `failed`), `reason` (`""` while running), and `failed`: a list of `{"store", "error"}`. |
+| `articles` | `accepted`, `accepted_bytes`, `refused`, `rejected`, `deferred`, and `junk`: the articles for [unknown groups](nntp-responses.md#articles-for-unknown-groups) that were kept. |
+| `offers_deferred` | `in_transfer`, `admission_stopped`, `store_error`: [offers of peers put off](metrics.md#deferred-offers), by reason. |
+| `transit_replies` | By command: the transit reply times. |
+| `reader_posts` | Latency of reader posts. |
+| `posts_over_limit` | `posts`, `moderated`: reader posts refused by each [post limit](site-yaml.md#post-limits). |
+| `posts_forwarded` | Reader posts [mailed to a moderator](nntp-responses.md#posts-to-moderated-groups). |
+| `posts_forward_failed` | Those that could not be mailed, by the step that failed: `prepare`, `wait`, `connect`, `tls`, `login`, `sender`, `recipient`, `message`. |
+| `control_checks` | The [check of control messages](metrics.md#control-messages): `ready`, `gnupg_version` (`""` if not ready), `reason` why not (`""` if ready), `messages`, the number checked for each state, and `applied` and `older`, the [genuine messages](cli.md#genuine-messages) that took effect, and those that did not because a newer one had (a `checkgroups` with an [older serial](checkgroups.md#applied-serials) is not checked, and counts nowhere), and `queue_full`, those that were not checked because too many others waited. |
+| `group_proposals` | The number of [unknown groups](cli.md#unknown-groups) that gonn proposes, or `null` with `group_proposals_error`. |
+| `web_reader` | The [web newsreader](metrics.md#web-reader-results): `requests` (`ok`, `refused`, `failed`, `aborted`), `running`, `over_limit` (`user`, `site`), `menu` (a latency), `sessions_active`, `databases_open`, and `calls`, a list of `{"call", "requests", "duration"}` with the same for each call; `duration` is a latency. |
+| `filing` | `batches`, `items`, `busy_seconds`, and `batch`, the latency of a batch. |
+| `spools` | A list of `{"name", "syncs", "sync_seconds", "sync"}` per buffer; `sync` is a latency. |
+| `sync_rounds`, `sync_round_waiting`, `sync_round` | Finished sync rounds, the reader posts waiting for a round that has not started, and the latency of a round. |
+| `databases` | A list of `{"database", "peer", "syncs", "sync"}`: `database` is `articles`, `metadata` or `queue`, and `peer` names a queue's peer and is left out for the others. |
+| `article_store` | `size_bytes`, `log_written_bytes`, `flush_written_bytes`, `compaction_written_bytes` and `compaction_debt_bytes`, as in the [article store's series](metrics.md#article-store). `size_bytes` and `compaction_debt_bytes` can be `null`, with `size_bytes_error` or `compaction_debt_bytes_error`. |
+| `legacy_peers` | A list per [legacy peer](cli.md#legacy-peers): `name`, `from`, where it connects from (`[]` if it does not feed you), and `outbound`, the address where gonn feeds it (`""` if it does not). |
+| `outbound` | A list per peer with an outbound agreement: `name`, `accepted`, `refused`, `deferred`, `not_queued`, `waiting` (`null` with `waiting_error` when the queue cannot be read), `open_connections`, and `round_trips`, by command. |
+| `storage.metabufs` | In configuration order: `name`, `members` (names), `articles` (`null` until the first count), `oldest` and `newest` (`{"arrived", "posted"}`, `null` when there is none), `current_member` (`null` when no member is active), `horizon` (history ID, 0 while nothing is overwritten), `horizon_arrived` (`null` when there is none). |
+| `storage.buffers` | Each buffer once, in the order the text shows them: `name`, `metabuf` (`""` for none), `state` (`active` or `retired`), `capacity_bytes` (file size), `used_bytes` of `data_bytes` (the data area; the text's fill is their ratio), `articles`, `oldest`, `newest`, `current`, `auto_remove`, `ready_for_removal`. |
+
+## `gonn storage buffer list`
+
+`gonn storage buffer list --output json` has the same rows as the text table:
+
+```json
+{
+  "metabufs": [
+    { "name": "default", "members": ["default", "old"] },
+    { "name": "idle", "members": [] }
+  ],
+  "buffers": [
+    { "name": "default", "metabuf": "default", "capacity_bytes": 1073741824, "state": "active", "auto_remove": false, "ready_for_removal": false, "retained_articles": 120 },
+    { "name": "old", "metabuf": "default", "capacity_bytes": 1073741824, "state": "retired", "auto_remove": true, "ready_for_removal": false, "retained_articles": 3 }
+  ]
+}
+```
+
+`metabufs` is in configuration order with its members in order, an empty metabuf included. `buffers` holds each member once, in the same order. `capacity_bytes` is the buffer's size. `state` is `active` or `retired`; `auto_remove` and `ready_for_removal` are only `true` for a retired buffer, and make up the text's write state. `retained_articles` is the count of articles the buffer still holds.
+
+`gonn storage buffer list <name> --output json` lists the articles the buffer retains:
+
+```json
+{
+  "buffer": "default",
+  "articles": [
+    { "message_id": "<a1@example.net>", "posted": "2026-11-29T12:34:56Z", "posting_cutoff": "2027-02-27T12:34:56Z" }
+  ]
+}
+```
+
+`posting_cutoff` is the posting time plus `articles.history-window`.
+
+## `gonn search status`
+
+`gonn search status --output json` has the values of the [text form](cli.md#gonn-search). A *latency* is that of [`gonn stats`](#gonn-stats).
+
+| Field | Meaning |
+|---|---|
+| `enabled` | Whether `search.enabled` is on. |
+| `state`, `reason` | `off`, `rebuilding`, `following`, `paused` or `failed`, and why it is paused or failed, or why the last file was deleted and is made again, else `""`. |
+| `complete` | Whether the file has all articles but the latest. |
+| `rows`, `size_bytes`, `segments` | The size of the file. |
+| `oldest_arrived`, `newest_arrived` | When the first and the last article in the file arrived, `null` in an empty file. |
+| `behind_articles`, `lag_seconds` | How far the file is behind, `null` while search is off. If they cannot be read they are `null` too, with `behind_articles_error` and `lag_seconds_error`. |
+| `damaged_blocks`, `missing_segments` | Parts of the file in which searches find nothing. |
+| `unreadable_articles` | Articles the file lacks because the disk failed to read them. |
+| `rebuild` | The new file while the file is made again, else `null`: `started`, `rows`, `size_bytes`, and `behind_articles`, the articles it has yet to look at. All other fields are about the file in use. |
+| `searches`, `threads` | `ok`, `failed`, `aborted`, and `duration`, the latency of those with the result `ok`. |
+
+## `gonn reader list`
+
+```json
+{
+  "readers": [
+    { "username": "alice", "enabled": true, "groups": "", "moderates": "" },
+    { "username": "bob", "enabled": false, "groups": "local.*,!local.review", "moderates": "", "posts_per_hour": 100, "moderated_posts_per_hour": 0 }
+  ]
+}
+```
+
+`readers` is sorted by username; `groups` is the account's group patterns and `moderates` those of the moderated groups it may approve posts for, as `nnrp/readers.yaml` has them. `posts_per_hour` and `moderated_posts_per_hour` are the account's own [post limits](site-yaml.md#post-limits), 0 for none; each is left out when the site's applies. No verifier, account ID or password appears.
+
+## `gonn group junk list`
+
+`gonn group junk list --output json` is `{"patterns": [...]}` in the order of the file, and with `--as-subscription` it is `{"subscription": "..."}`.
+
+## `gonn group unknown list`
+
+```json
+{
+  "proposal_count": 1,
+  "groups": [
+    {
+      "name": "alt.example.new", "proposal": true,
+      "articles": 4, "approved": 0, "authors": 3,
+      "first": "2026-12-20T09:14:02Z", "last": "2026-12-28T17:40:11Z",
+      "peers": ["upstream"], "message_id": "<a1@example.net>", "subject": "Hello",
+      "newgroup": {
+        "message_id": "<ng@example.org>", "received": "2026-12-21T10:00:00Z", "moderated": false,
+        "description": "An example", "signature": { "state": "unsigned" }
+      },
+      "default": "create", "reason": "a newgroup waits for review", "hierarchy": "alt",
+      "signed_hierarchy": false, "moderated": false, "maybe_moderated": false
+    }
+  ]
+}
+```
+
+`groups` is sorted by name. `proposal_count` is the number of proposals, which are all in `groups`; with `--all`, `groups` has others too, with `proposal` `false`. A group without articles has no `first`, `last`, `message_id` and `subject`. `or_more_authors` is `true` if there may be more than `authors`, and else left out. `newgroup` is the message that waits, if there is one; its `signature` is that of `group control list`. `default` is `create`, `junk` (this group only) or `junk_hierarchy`. `hierarchy` is the first part of the name, or the pattern of the key if `signed_hierarchy` is `true`. `similar` is a carried group with nearly the same name, if there is one. `moderated` is what the `newgroup` says. `maybe_moderated` is `true` if all articles are approved and no `newgroup` waits.
+
+## `gonn group list`
+
+```json
+{
+  "groups": [
+    { "name": "local.review", "moderated": true, "submission": "wrapped", "description": "Reviewed posts" },
+    { "name": "local.test", "moderated": false }
+  ]
+}
+```
+
+`groups` is sorted by name. `submission` is the [submission form](cli.md#submission-form) of a moderated group, `wrapped` or `plain`, and left out for an unmoderated one. `description` is left out for a group without one.
+
+## `gonn group control list`
+
+```json
+{
+  "pending_count": 2,
+  "pending_limit": 10000,
+  "pending": [
+    { "message_id": "<ng@example.org>", "command": "newgroup", "scope": "local.review", "moderated": true, "description": "Reviewed posts", "signature": { "state": "unsigned" } },
+    { "message_id": "<cg@example.org>", "command": "checkgroups", "scope": "de.comp", "moderated": false, "serial": "2026121401", "new_hierarchies": ["de.comp"], "signature": { "state": "unknown key", "reason": "no key C25D3AD3B88DA9C1" } }
+  ],
+  "applied_checkgroups": [
+    { "scope": "comp", "serial": "", "signed": "2026-12-01T20:00:02Z" },
+    { "scope": "de.rec", "serial": "2026120101" }
+  ]
+}
+```
+
+`pending_count` counts every pending message, also those `--limit` leaves out of `pending`. `scope` is the group of a `newgroup` or `rmgroup`. `description`, `serial` and `new_hierarchies` are left out when the message has none. `signature` has the [state](cli.md#signatures), the fingerprint of the `key` if the signature is good, and a `reason` if there is more to say. Serials are strings, since they may have any number of digits. `applied_checkgroups` is sorted by scope and holds the last [applied](checkgroups.md#applied-serials) `checkgroups` of each: its serial, `""` without one, and `signed`, when it was signed, left out if that is not known.
+
+## `gonn group control key list`
+
+```json
+{
+  "keys": [
+    { "fingerprint": "5BB05288BF55194F667DC2AE16262825", "key_id": "7536EAB5D3033C99", "type": "RSA 1024", "created": "1996-05-18T00:00:00Z", "user_ids": ["de.admin.news.announce"], "pattern": "de.*", "enabled": true }
+  ]
+}
+```
+
+`keys` is sorted by fingerprint. `pattern` is the list of group patterns the key is good for. In `user_ids`, characters that cannot be printed are replaced by `?`, and a long one is cut. `validity` is `"revoked"` or `"expired"`, and is left out for any other key. An expired key counts, a revoked one [does not](site-directory.md#the-keys-of-control-messages). It is what GnuPG last said, so it is also left out while GnuPG does not work.
+
+## See also
+
+- [Command reference](cli.md)
+- [Metrics reference](metrics.md), for what the values of `gonn stats` mean

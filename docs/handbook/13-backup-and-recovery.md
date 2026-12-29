@@ -230,7 +230,7 @@ After an OS crash or a power loss, the stores may disagree in these ways, and go
 | A metabuf's current member, turn or ring horizon older than its buffers | A stale current member hands off safely to the next member, and a lost ring horizon starts again at zero. Every article the article store knows stays retrievable. |
 | The ownership record of a reader post lost | Cannot happen for a post answered with `240`. An unconfirmed post may be lost entirely; its reader did not see it confirmed. |
 
-A restart starts with the [admission state](06-storage.md#full-and-failing-disks) `running`, also if a store had failed before it. If the cause remains, the state changes again within a round or at the next write.
+A restart starts with the [admission state](../reference/metrics.md#admission-state) `running`, also if a store had failed before it. If the cause remains, the state changes again within a round or at the next write.
 
 After the restart, check:
 

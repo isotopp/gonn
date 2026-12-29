@@ -63,7 +63,7 @@ The dots stand for lines left out here: the reader posts ([below](#posts-to-mode
 Read it from the top:
 
 - **Listeners.** An empty address means that listener is off. Peers and readers share the two NNTP listeners.
-- **Admission.** `running` is normal. Anything else means that gonn defers articles and posts; [chapter 17](17-troubleshooting.md#admission-paused-or-stopped) explains each state.
+- **Admission.** `running` is normal. Anything else means that gonn defers articles and posts; the [metrics reference](../reference/metrics.md#admission-state) explains each state, and [chapter 17](17-troubleshooting.md#admission-paused-or-stopped) says what to do.
 - **Articles.** `accepted` should rise steadily. `refused` (already known) is often larger than `accepted` with several upstreams; that is normal. `rejected` should be small. `junk` counts articles that name only [unknown groups](07-groups.md#unknown-groups); they are not in `accepted`. `deferred` should be zero. It counts articles that were sent and could not be filed.
 - **Deferred offers.** `in transfer` counts offers of an article that another peer was sending just then; that is normal with several upstreams. `admission stopped` rises while `admission:` is not `running`. `store error` should be zero: the article store could not be read.
 - **Filing.** `filing busy` against `uptime` shows how hard the writer works. Here 31 minutes in 26 hours is about 2 %. Near 100 % the writer is the bottleneck (chapter 14).

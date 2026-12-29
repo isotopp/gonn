@@ -96,7 +96,7 @@ Buffers are allocated in full when created: a 216 GiB buffer takes 216 GiB at on
 - the header file for searches, about 130 MB for each million articles, and a second one while gonn makes it again ([measurements](14-performance.md#the-header-file-for-searches)),
 - the [peers' queues](../reference/peer-files.md#the-queue), about 14 MB for each 100,000 waiting articles,
 - the next member you add, and the members you retire until they have emptied (see [Retiring a member](#retiring-a-member)),
-- the free-space margin `GONN_MIN_FREE` (1 GiB by default), below which gonn stops taking articles (see [Durability](#durability)).
+- the free-space margin `GONN_MIN_FREE` (1 GiB by default), below which gonn stops taking articles (see [Full and failing disks](#full-and-failing-disks)).
 
 **Choose the filesystem so that all of this takes less than 80 % of it.** Compaction needs the rest: it writes new tables before it deletes the old ones, and how much room that takes at its worst has not been measured. Since the buffers never grow, only the article store, the header file and the queues move the number. An [alert](11-monitoring.md#alerts) should tell you when it passes 80 %. Then delete a retired buffer, or enlarge the filesystem.
 
@@ -110,7 +110,7 @@ On a copy-on-write filesystem, preallocating a file does not set its blocks asid
 - **Btrfs.** `fallocate` reserves extents, but only for the first write to each block. Once the ring wraps, every overwrite is written to new space.
 - **Snapshots**, on either filesystem, keep the blocks that the ring has overwritten, so the storage grows by everything written between a snapshot and its deletion.
 
-So on ZFS or Btrfs, a successful `storage sync` does not mean the space is there. If the filesystem fills later, a buffer write fails with `ENOSPC`. gonn treats that as temporary: that filing is deferred, the peer offers the article again later, and the next filing tries again. The buffer is not marked failed. Because the article store is on the same filesystem as the buffers, the free-space check usually pauses admission first, once less than `GONN_MIN_FREE` is left (see [Durability](#durability)). That pause protects the article store, but while the buffers are still growing into the free space, it lasts until you make room.
+So on ZFS or Btrfs, a successful `storage sync` does not mean the space is there. If the filesystem fills later, a buffer write fails with `ENOSPC`. gonn treats that as temporary: that filing is deferred, the peer offers the article again later, and the next filing tries again. The buffer is not marked failed. Because the article store is on the same filesystem as the buffers, the free-space check usually pauses admission first, once less than `GONN_MIN_FREE` is left (see [Full and failing disks](#full-and-failing-disks)). That pause protects the article store, but while the buffers are still growing into the free space, it lasts until you make room.
 
 Give the storage a guarantee instead:
 
@@ -436,7 +436,14 @@ Each round syncs, in this order:
 
 A store without writes is skipped, so an idle site syncs nothing. A round runs every `GONN_SYNC_INTERVAL` (1 second), and early when one buffer has taken `GONN_SYNC_BYTES` (64 MiB) since its last sync; an early round syncs every store, not only that buffer. A clean shutdown ends with a final round.
 
-Replies to peers (`235`, `239`) do not wait for a round. **Reader posts do.** A post starts a round at once, and gonn answers `240` only after that round has finished, so a confirmed post survives even a power loss. Posts that arrive during a round share the next one. If the round fails to sync a buffer, the article store or `metadata.sqlite`, the reader gets `441 Posting temporarily unavailable`; the post stays filed and may still reach the disk in a later round. A failed peer queue does not refuse posts.
+Replies to peers (`235`, `239`) do not wait for a round. **Reader posts do.** A post starts a round at once, and gonn answers `240` only after that round has finished, so a confirmed post survives even a power loss. Posts that arrive during a round share the next one. If the round fails to sync a buffer, the article store or `metadata.sqlite`, the reader gets `441 Posting temporarily unavailable`; the post stays filed and may still reach the disk in a later round. A failed peer queue does not refuse the post: that peer gets it from another feed. All this holds for cancels and supersedes sent with `POST` too.
+
+Some work goes on beside this:
+
+- A round also copies the write-ahead log of `metadata.sqlite` into the database file (a checkpoint), so commits never wait for that. If rounds stall, a commit does it itself once the log reaches about 64 MiB.
+- A round also saves which queued articles are done, without syncing that to the disk.
+- The article store writes its tables in the background, apart from the rounds.
+- Each buffer syncs itself whenever it reserves the next stretch to write to ([below](#what-a-crash-or-power-loss-costs)), before it writes there.
 
 There is one short wait for everybody: while a round syncs the log of the article store, no new article is filed. That takes as long as the disk needs for one sync ([measurements](14-performance.md#what-the-sync-round-costs)).
 
@@ -476,18 +483,13 @@ On Linux a sync is `fdatasync`. On macOS the buffers, the article store and the 
 
 ### Full and failing disks
 
-gonn keeps an **admission state**, shown in the `admission:` line of `gonn stats` and as `gonn_admission_state`. In every state but `running`, gonn defers offers (`436` for `IHAVE`, `431` for `CHECK`) and refuses posts with `441 Posting temporarily unavailable`, so peers and readers try again later. Readers, the delivery of queued articles, and `gonn stats` keep working in every state. If more than one state applies, you see the worst: `failed`, then `disk_full`, then `low_space`.
+When the disk runs full, or the article store or `metadata.sqlite` fails, gonn defers offers and refuses posts, so that peers and readers try again later. Readers, the delivery of queued articles and `gonn stats` go on.
 
-| State | Cause | gonn's reaction | What to do |
-|---|---|---|---|
-| `running` | Normal | | |
-| `low_space` | A filesystem holding the article store, `metadata.sqlite` or a peer queue has less than `GONN_MIN_FREE` (default `1GiB`) free | Pauses admission; expiry keeps running | Free space or add it. Admission resumes by itself within a round. |
-| `disk_full` | The article store's filesystem has less than 10 MB free, or the store found no space for a write. Also if it cannot open a file because too many are open; the reason then says so | Pauses admission. The article being written waits, and its sender gets no reply until it is stored. Expiry keeps running as far as it can | Free space ([how](17-troubleshooting.md#admission-paused-or-stopped)). With 20 MB free the state ends by itself within a second, without a restart. |
-| `failed` | The article store or `metadata.sqlite` could not be synced for another reason than a full disk, a write to it failed with an I/O error or on a read-only filesystem, or it is damaged | Stops admission; expiry does not touch the article store | Check the disk and the kernel log, fix the cause, and restart gonn. Only a restart ends it. |
+The `admission:` line of `gonn stats` shows this as the **admission state**. `running` is normal. `low_space` and `disk_full` end by themselves when there is space again. `failed` ends only with a restart. The [metrics reference](../reference/metrics.md#admission-state) explains each state, and what each store does when it fails. Chapter 17, [Admission paused or stopped](17-troubleshooting.md#admission-paused-or-stopped), says what to do.
 
-A full disk loses no accepted article: what was being written waits for space, and other articles are deferred. If a queue finds no space for an article gonn has accepted, that peer does not get it from gonn ([chapter 17](17-troubleshooting.md#a-queue-does-not-take-articles)). The last 10 MB are kept for expiry and for the store's own work. An I/O error, also one of a sync, may have lost data that gonn believes written, so gonn stops writing to that store until a restart. A failed buffer takes no more writes and its filings are deferred; a failed peer queue stops queuing for that peer, and reader posts are still confirmed. Neither changes the state, but both show in the `admission:` line, for example `admission: running; failed: queue:news.example.org (…)`.
+**A full disk loses no accepted article:** what was being written waits for space, and other articles are deferred. If a queue finds no space for an article gonn has accepted, that peer does not get it from gonn ([chapter 17](17-troubleshooting.md#a-queue-does-not-take-articles)).
 
-`GONN_MIN_FREE` takes a size like `GONN_SYNC_BYTES`, and `0` turns that check off; `disk_full` still guards the last 10 MB. The buffers are not checked on their own, because they are preallocated; on ZFS and Btrfs, where they still take space, the check of the storage directory's filesystem sees it ([Copy-on-write filesystems](#copy-on-write-filesystems-zfs-and-btrfs)). Chapter 17, [Admission paused or stopped](17-troubleshooting.md#admission-paused-or-stopped), goes through each case.
+`GONN_MIN_FREE` (default `1GiB`) is the free space below which gonn pauses. It takes a size like `GONN_SYNC_BYTES`, and `0` turns that check off; `disk_full` still guards the last 10 MB. The [environment reference](../reference/environment.md#free-space) says what gonn measures.
 
 ## Checklist
 

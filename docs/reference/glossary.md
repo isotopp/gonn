@@ -26,7 +26,7 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **Reader account.** A login for reader mode, with group patterns that decide which groups it can see and post to.
 
-**Lockout.** A time, `GONN_LOGIN_LOCKOUT`, during which every login from an address that failed too often is refused. Names are never locked out.
+**Lockout.** A time, `GONN_LOGIN_LOCKOUT`, during which every login from an address that failed too often is refused ([chapter 15](../handbook/15-security.md#failed-logins-and-the-lockout)). Names are never locked out.
 
 ## Services
 
@@ -82,7 +82,7 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **Genuine message.** A `newgroup`, `rmgroup` or `checkgroups` with a good signature by a key of the site that is on and good for its groups. It takes effect without a review.
 
-**Checkgroups script.** The shell script that `gonn group control checkgroups` prints for a pending `checkgroups`. Run as edited, it brings the carried groups inside the message's scope in line with the message.
+**Checkgroups script.** The shell script that `gonn group control checkgroups` prints for a pending `checkgroups`. Run as edited, it brings the carried groups inside the message's scope in line with the message ([chapter 7](../handbook/07-groups.md#the-checkgroups-script)).
 
 **Cancel and supersede.** Requests to withdraw an article, or to withdraw it and replace it with a new one.
 
@@ -148,6 +148,6 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **Flush.** Writing buffered data to disk. gonn does it in sync rounds.
 
-**Sync round.** One pass that syncs every buffer written to since the last round, then the article store, then the metadata database, then every changed peer queue. It runs every second, early after 64 MiB written to one buffer, and at once for a reader post, which is confirmed only after its round. A power loss leaves the stores agreeing up to the last finished round.
+**Sync round.** One pass that writes all stores out to the disk together, about once a second, and at once for a reader post ([chapter 6](../handbook/06-storage.md#the-sync-round)).
 
-**Admission state.** Whether the site takes new articles and posts: `running`, paused for low free space (`low_space`) or a full disk (`disk_full`), or `failed` after the article store or the metadata database could no longer be trusted. Readers are served in every state.
+**Admission state.** Whether the site takes new articles and posts: `running`, `low_space`, `disk_full` or `failed` ([metrics reference](metrics.md#admission-state)). Readers are served in every state.

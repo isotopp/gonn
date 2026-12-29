@@ -101,21 +101,18 @@ Logins in transit mode, in reader mode and on management are defended in the sam
 
 The connection is closed after the greeting. A session stops counting against the two login limits once it logs in, so a few idle connections cannot fill the service, and peers and readers that log in still find room. The pool is shared, so a crowd of readers can crowd out peers; raise `GONN_MAX_SESSIONS` if your readers come near it. A session that has not logged in is closed at its login deadline (`login.deadline`, 20 seconds by default), and after three failed logins.
 
-**Repeated failures are slowed, then shut out.** gonn counts failed logins in memory, per source address (IPv6 by /64) and per login name, for NNTP transit, NNTP readers and the web together. So a lockout shuts an address out of all of them, whichever it failed on. It stops logins only: open NNTP sessions and web sessions go on:
+### Failed logins and the lockout
 
-| Setting | Default | Effect |
-|---|---|---|
-| `GONN_LOGIN_DELAY_AFTER` | `5` | After this many failures, each further attempt from that address or for that name waits before its password is checked: 1 second, doubling with each failure |
-| `GONN_LOGIN_MAX_DELAY` | `30s` | The longest wait |
-| `GONN_LOGIN_LOCKOUT_AFTER` | `20` | After this many failures, the address is locked out; `0` turns the lockout off |
-| `GONN_LOGIN_LOCKOUT` | `15m` | How long the lockout lasts |
-| `GONN_LOGIN_WINDOW` | `10m` | How long a count lasts after its latest failure |
+**Repeated failures are slowed, then shut out.** gonn counts failed logins in memory, per source address and per login name, for NNTP transit, NNTP readers and the web together. An IPv4 address counts on its own, an IPv6 address with the rest of its /64.
 
+- **The wait.** After 5 failures (`GONN_LOGIN_DELAY_AFTER`), each further attempt from that address or for that name waits before its password is checked: 1 second, then twice as long with each failure, up to 30 seconds (`GONN_LOGIN_MAX_DELAY`). If both the address and the name have a wait, the longer one applies.
+- **The lockout.** After 20 failures (`GONN_LOGIN_LOCKOUT_AFTER`; `0` turns it off), the address is locked out for 15 minutes (`GONN_LOGIN_LOCKOUT`), and then counting starts again from nothing. The lockout shuts the address out of all services, whichever it failed on. It stops logins only: open NNTP sessions and web sessions go on.
+- **The end of a count.** A count ends 10 minutes (`GONN_LOGIN_WINDOW`) after its latest failure.
 - A locked-out address gets `481` on NNTP, the same reply as a wrong password, and `429` with `Retry-After` on management. No password is checked.
 - A successful login clears the counts of its address and its name.
 - **Names are never locked out.** Anyone who knows a reader's or a peer's login name could otherwise keep that account locked out for good. A name only gets the growing wait, which makes every attempt on it, from any address, wait up to `GONN_LOGIN_MAX_DELAY`, but never refuses the real owner.
 - The wait takes no password-check slot. On NNTP it runs in full, even past the login deadline. Cutting it at the deadline would let a client skip the wait by sending its password just before the deadline; refusing a login whose wait does not fit would refuse every login for a name with ten or more failures, which is the name lockout gonn avoids. A session that waited past its deadline is closed after the reply unless it logged in, and it counts against the login limits above while it waits.
-- The counts are lost on restart, and at most 100,000 addresses and 100,000 names are counted.
+- The counts are lost on restart, and at most 100,000 addresses and 100,000 names are counted. When a table is full, the entry whose latest failure is oldest goes.
 
 **Shared addresses.** Readers behind one NAT or carrier-grade NAT share an address. One of them guessing, or a misconfigured newsreader retrying a wrong password, can lock out everyone behind that address for `GONN_LOGIN_LOCKOUT`. If many of your readers come from a few addresses, raise `GONN_LOGIN_LOCKOUT_AFTER`, shorten `GONN_LOGIN_LOCKOUT`, or turn the lockout off with `GONN_LOGIN_LOCKOUT_AFTER=0` and rely on the wait and on fail2ban. The same holds for peers sharing a cloud egress address.
 
@@ -133,7 +130,7 @@ Each failed login, a refused one included, logs one line:
 2026/12/14 15:07:23 WARN login failed service=management user="evil addr=192.0.2.1 \"x" addr=127.0.0.1
 ```
 
-`service` is `transit` for an NNTP session before `MODE READER`, `reader` after it, `management` for the peers' web app, or `web-reader` for the readers' web interface, and `addr` is the client's address. The name is cut to 64 bytes and quoted when it holds a blank, a quote, an equals sign or a control character, so a name cannot forge a field or a line. A lockout logs its start and its end once each, with the address as counted (an IPv6 address as its /64):
+`service` is `transit` for an NNTP session before `MODE READER`, `reader` after it, `management` for the peers' web app, or `web-reader` for the readers' web interface, and `addr` is the client's address, not its /64. The name is cut to 64 bytes and quoted when it holds a blank, a quote, an equals sign or a control character, so a name cannot forge a field or a line. A lockout logs its start and its end once each, with the address as counted (an IPv6 address as its /64):
 
 ```text
 2026/12/14 15:06:40 WARN login lockout started addr=127.0.0.1 until=2026-12-14T15:07:10.745+01:00
