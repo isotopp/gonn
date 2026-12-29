@@ -58,7 +58,7 @@ func TestAttachInboundNeedsAnActiveInboundAgreement(t *testing.T) {
 	flow := peerflow.New(registry(t, peer("feed", true, false), peer("sink", false, true), paused))
 
 	session := &closer{}
-	link := flow.AttachInbound("feed", peerflow.Login, session.close)
+	link := flow.AttachInbound("feed", session.close)
 	if link == nil {
 		t.Fatal("a peer with an inbound agreement got no link")
 	}
@@ -71,7 +71,7 @@ func TestAttachInboundNeedsAnActiveInboundAgreement(t *testing.T) {
 	}
 
 	for _, name := range []string{"unknown", "sink", "paused"} {
-		if flow.AttachInbound(name, peerflow.Login, (&closer{}).close) != nil {
+		if flow.AttachInbound(name, (&closer{}).close) != nil {
 			t.Errorf("peer %q got an inbound link", name)
 		}
 	}
@@ -83,7 +83,7 @@ func TestPublishClosesIdleInboundSessionsOfRetiredPeers(t *testing.T) {
 	links := map[string]*peerflow.InboundLink{}
 	for _, name := range []string{"gone", "paused", "kept", "lost"} {
 		sessions[name] = &closer{}
-		links[name] = flow.AttachInbound(name, peerflow.Login, sessions[name].close)
+		links[name] = flow.AttachInbound(name, sessions[name].close)
 	}
 	// A probe is not an article transfer, so it does not hold the session open.
 	if !flow.BeginInbound(links["paused"], false) {
@@ -108,7 +108,7 @@ func TestRetiredInboundSessionClosesWhenItsLastTransferEnds(t *testing.T) {
 	r := registry(t, peer("feed", true, false))
 	flow := peerflow.New(r)
 	session := &closer{}
-	link := flow.AttachInbound("feed", peerflow.Login, session.close)
+	link := flow.AttachInbound("feed", session.close)
 	for range 2 {
 		if !flow.BeginInbound(link, true) {
 			t.Fatal("transfer refused")
@@ -140,7 +140,7 @@ func TestRetiredInboundSessionClosesWhenItsLastTransferEnds(t *testing.T) {
 		t.Fatalf("session closed %d times after its last transfer, want 1", session.calls)
 	}
 
-	if flow.AttachInbound("feed", peerflow.Login, (&closer{}).close) == nil {
+	if flow.AttachInbound("feed", (&closer{}).close) == nil {
 		t.Fatal("a new session of the resumed peer got no link")
 	}
 }
@@ -148,7 +148,7 @@ func TestRetiredInboundSessionClosesWhenItsLastTransferEnds(t *testing.T) {
 func TestDetachedInboundSessionIsNotClosedByPublish(t *testing.T) {
 	flow := peerflow.New(registry(t, peer("feed", true, false)))
 	session := &closer{}
-	flow.DetachInbound(flow.AttachInbound("feed", peerflow.Login, session.close))
+	flow.DetachInbound(flow.AttachInbound("feed", session.close))
 
 	flow.Publish(registry(t))
 	if session.calls != 0 {
@@ -417,7 +417,7 @@ func TestBeginPurgeRejectsUnknownPeersAndASecondPurge(t *testing.T) {
 func TestPublishFencesConcurrentTransfers(t *testing.T) {
 	flow := peerflow.New(registry(t, peer("both", true, true)))
 	var closes atomic.Int32
-	in := flow.AttachInbound("both", peerflow.Login, func() { closes.Add(1) })
+	in := flow.AttachInbound("both", func() { closes.Add(1) })
 	out := flow.AttachOutbound(t.Context(), "both", peerflow.Login)
 
 	var published atomic.Bool
@@ -494,10 +494,19 @@ func legacy(t *testing.T, name string) peers.Peer {
 	}}
 }
 
+// attach registers an inbound session of either kind. The address of a legacy
+// one is always the peer's.
+func attach(flow *peerflow.Flow, name string, kind peerflow.Kind, close func()) *peerflow.InboundLink {
+	if kind == peerflow.Legacy {
+		return flow.AttachLegacyInbound(name, func() bool { return true }, close)
+	}
+	return flow.AttachInbound(name, close)
+}
+
 func TestALegacyPeerIsPausedLikeAnyOther(t *testing.T) {
 	flow := peerflow.New(registry(t, legacy(t, "inn")))
 	session := &closer{}
-	flow.AttachInbound("inn", peerflow.Legacy, session.close)
+	attach(flow, "inn", peerflow.Legacy, session.close)
 	worker := flow.AttachOutbound(t.Context(), "inn", peerflow.Legacy)
 	for _, direction := range []string{"inbound", "outbound", "all"} {
 		paused, err := flow.Pause([]string{"inn", direction}, true)
@@ -527,10 +536,10 @@ func TestLinksEndWhenThePeerChangesItsKind(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			flow := peerflow.New(registry(t, c.before))
 			session := &closer{}
-			if flow.AttachInbound("inn", c.new, session.close) != nil || flow.AttachOutbound(t.Context(), "inn", c.new) != nil {
+			if attach(flow, "inn", c.new, session.close) != nil || flow.AttachOutbound(t.Context(), "inn", c.new) != nil {
 				t.Fatal("a link attached under an agreement the peer does not have")
 			}
-			in, out := flow.AttachInbound("inn", c.old, session.close), flow.AttachOutbound(t.Context(), "inn", c.old)
+			in, out := attach(flow, "inn", c.old, session.close), flow.AttachOutbound(t.Context(), "inn", c.old)
 			if in == nil || out == nil {
 				t.Fatal("no link under the agreement the peer has")
 			}
@@ -553,12 +562,55 @@ func TestLinksEndWhenThePeerChangesItsKind(t *testing.T) {
 			}
 			flow.DetachInbound(in)
 			flow.DetachOutbound("inn", out)
-			if flow.AttachInbound("inn", c.old, session.close) != nil || flow.AttachOutbound(t.Context(), "inn", c.old) != nil {
+			if attach(flow, "inn", c.old, session.close) != nil || flow.AttachOutbound(t.Context(), "inn", c.old) != nil {
 				t.Error("a link of the old kind attached")
 			}
-			if flow.AttachInbound("inn", c.new, session.close) == nil || flow.AttachOutbound(t.Context(), "inn", c.new) == nil {
+			if attach(flow, "inn", c.new, session.close) == nil || flow.AttachOutbound(t.Context(), "inn", c.new) == nil {
 				t.Error("no link of the new kind attached")
 			}
 		})
+	}
+}
+
+// A change of a legacy peer's sources ends the sessions whose address they do
+// not cover, after a transfer in progress. Without such a change, an address
+// that is not the peer's any more, as after a change in the DNS, ends nothing.
+func TestLegacySessionsEndWithTheirSource(t *testing.T) {
+	before := legacy(t, "inn")
+	other, err := peers.ParseLegacySource("192.0.2.2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := legacy(t, "inn")
+	after.Legacy.From = []peers.LegacySource{other}
+	flow := peerflow.New(registry(t, before))
+
+	if flow.AttachLegacyInbound("inn", func() bool { return false }, func() {}) != nil {
+		t.Fatal("a session attached whose address is not the peer's any more")
+	}
+	covered := true
+	moved, busy, kept := &closer{}, &closer{}, &closer{}
+	flow.AttachLegacyInbound("inn", func() bool { return covered }, moved.close)
+	link := flow.AttachLegacyInbound("inn", func() bool { return covered }, busy.close)
+	flow.AttachLegacyInbound("inn", func() bool { return true }, kept.close)
+	if !flow.BeginInbound(link, true) {
+		t.Fatal("transfer refused")
+	}
+
+	covered = false
+	flow.Publish(registry(t, before, peer("new", true, false)))
+	if moved.calls != 0 || busy.calls != 0 {
+		t.Fatal("a session ended although the peer's sources are the same")
+	}
+	flow.Publish(registry(t, after))
+	if moved.calls != 1 || busy.calls != 0 || kept.calls != 0 {
+		t.Errorf("sessions closed: moved %d, busy %d, kept %d; want 1, 0, 0", moved.calls, busy.calls, kept.calls)
+	}
+	if flow.BeginInbound(link, false) {
+		t.Error("a session may go on from an address that is not the peer's any more")
+	}
+	flow.FinishInbound(link)
+	if busy.calls != 1 {
+		t.Errorf("the busy session was closed %d times after its transfer; want 1", busy.calls)
 	}
 }

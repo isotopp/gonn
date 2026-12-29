@@ -174,8 +174,9 @@ func TestLegacyPeer(t *testing.T) {
 		return controlTestCommand(t, binary, site, ok, append([]string{"peer"}, args...)...)
 	}
 
-	gonn(true, "legacy", "inbound", "set", "inn", "news.example.com", "192.0.2.0/28")
-	gonn(true, "legacy", "outbound", "set", "inn", "news.example.com")
+	// The daemon asks the DNS for the name, and nobody can have one in .invalid.
+	gonn(true, "legacy", "inbound", "set", "inn", "news.example.invalid", "192.0.2.0/28")
+	gonn(true, "legacy", "outbound", "set", "inn", "news.example.invalid")
 	gonn(true, "user", "add", "inn", "inn-admin", "--password-file", secretFile)
 	gonn(true, "subscription", "limit", "inn", "local.*")
 	if refused := gonn(false, "inbound", "set", "inn", "login", "--password-file", secretFile); !strings.Contains(refused, "gonn peer legacy inbound remove inn") {
@@ -186,11 +187,11 @@ func TestLegacyPeer(t *testing.T) {
 	}
 	gonn(true, "pause", "inn")
 	controlTestCommand(t, binary, site, true, "reload")
-	if list := gonn(true, "list"); list != "inn\tlegacy,inbound,outbound\tnews.example.com,192.0.2.0/28\n" {
+	if list := gonn(true, "list"); list != "inn\tlegacy,inbound,outbound\tnews.example.invalid,192.0.2.0/28\n" {
 		t.Errorf("peer list = %q", list)
 	}
 	status := gonn(true, "status", "inn")
-	for _, want := range []string{"inbound: paused (legacy, from news.example.com, 192.0.2.0/28)\n", "outbound: paused (news.example.com:119 legacy)\n"} {
+	for _, want := range []string{"inbound: paused (legacy, from news.example.invalid, 192.0.2.0/28)\n", "outbound: paused (news.example.invalid:119 legacy)\n"} {
 		if !strings.Contains(status, want) {
 			t.Errorf("peer status %q lacks %q", status, want)
 		}

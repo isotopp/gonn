@@ -507,7 +507,7 @@ func openControlStore(ctx context.Context, siteDir string, cfg site.Config, opti
 func (s *daemon) newNNTPService(ctx context.Context) *nntp.Service {
 	return nntp.New(ctx, nntp.Options{
 		ReaderMode: s.cfg.Reader.Enabled, Certificate: s.currentCertificate, Access: s.access, Readers: s.readerCore, Admission: s.admission,
-		Flow: s.flow, History: s.articles, Controls: s.controls, Storage: s.storage,
+		Flow: s.flow, LegacyPeer: s.addresses.Peer, History: s.articles, Controls: s.controls, Storage: s.storage,
 		SessionLimit: s.runtime.SessionLimit(), LoginSessionsPerAddress: s.runtime.LoginSessionsPerAddress(),
 		IngestLimit:   s.runtime.IngestLimit(),
 		LoginFailures: s.logins,

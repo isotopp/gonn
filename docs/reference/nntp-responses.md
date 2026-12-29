@@ -16,7 +16,7 @@ The status lines gonn sends, in which [mode](#modes), and why. Codes follow RFC 
 | `382` | `Continue with TLS negotiation` | `STARTTLS` accepted |
 | `580` | `Cannot initiate TLS` | Data was sent after `STARTTLS` before the handshake; the connection closes |
 | `502` | `TLS is already active` | `STARTTLS` on a TLS connection |
-| `483` | `Encryption required` | Any command but `CAPABILITIES`, `HELP`, `QUIT`, `STARTTLS` and `MODE READER` before TLS |
+| `483` | `Encryption required` | Any command but `CAPABILITIES`, `HELP`, `QUIT`, `STARTTLS` and `MODE READER` before TLS. A [legacy peer](#legacy-peers) may also feed. |
 | `381` | `Password required` | `AUTHINFO USER` |
 | `281` | `Authentication accepted` | `AUTHINFO PASS` succeeded |
 | `481` | `Authentication rejected` | Wrong password, unknown user, disabled reader, or an account of the other [mode](#modes). Each costs one password check, so the reply and its timing do not tell whether a user exists. Also, at once and without a password check, any login from an address that is locked out after repeated failures; the reply does not tell a lockout from a wrong password. The third failure closes the connection. |
@@ -39,7 +39,7 @@ The log remembers up to 1024 addresses a minute; refusals from further addresses
 
 ## Capabilities
 
-`CAPABILITIES` lists `VERSION 2` and what the session offers in its [mode](#modes) and state. "Before login" is after TLS.
+`CAPABILITIES` lists `VERSION 2` and what the session offers in its [mode](#modes) and state. "Before login" is after TLS. A [legacy peer](#legacy-peers) also gets `IHAVE` and `STREAMING` before TLS.
 
 | Capability | Transit mode | Reader mode | Meaning |
 |---|---|---|---|
@@ -97,7 +97,7 @@ Turning `reader.enabled` off ends the sessions in reader mode; those in transit 
 | `501` | `MODE STREAM takes no arguments` | `MODE STREAM` with an argument |
 | `501` | `Expected a Message-ID` | `CHECK`, `TAKETHIS` or `IHAVE` with a malformed argument ([Message-IDs](#message-ids)); the article after `TAKETHIS` is read and dropped, and the session goes on |
 | `403` | `Article temporarily unavailable` | `HEAD` or `STAT`: a local error while reading; try again |
-| `400` | `Inbound feed temporarily unavailable` | After login, the peer's inbound direction is paused or removed. The connection closes. When that happens during a session, gonn ends it after the transfers in progress; only a command sent during them gets this reply, and an idle session is closed without one. |
+| `400` | `Inbound feed temporarily unavailable` | After login, or at the first command for feeding from a [legacy peer](#legacy-peers), the peer's inbound direction is paused or removed. The connection closes. When that happens during a session, gonn ends it after the transfers in progress; only a command sent during them gets this reply, and an idle session is closed without one. |
 | `335` | `Send article` | `IHAVE` for an unknown article |
 | `435` | `Article not wanted` | `IHAVE` for a Message-ID in history: gonn has the article, had it, or [rejected it](#rejected-articles) |
 | `435` | `<message-id> Article not wanted` | `IHAVE` with a [Message-ID no article may have](#message-ids) |
@@ -112,6 +112,16 @@ Turning `reader.enabled` off ends the sessions in reader mode; those in transit 
 | `400` | `Article transfer temporarily unavailable` | `TAKETHIS` while admission is stopped ([admission state](metrics.md#admission-state)), or whose article could not be filed because of a local error, or whose [signature](#control-messages-for-groups-not-carried) could not be checked now; the connection closes and the peer retries |
 
 Before login, `MODE STREAM` and the reader commands transit does not offer (`ARTICLE`, `BODY`, `GROUP`, `HDR`, `LAST`, `LISTGROUP`, `NEWNEWS`, `NEXT`, `OVER`, `POST`) get `480`, so a client learns nothing before it logs in; after login they and other commands get `500`. Transit's `CAPABILITIES` does not list `HEAD` and `STAT`: every server has them.
+
+### Legacy peers
+
+On a STARTTLS listener, a session from the address of a [legacy peer](cli.md#legacy-peers) may use `MODE STREAM`, `CHECK`, `TAKETHIS` and `IHAVE` at once, without TLS and login. The replies are those that a peer gets after its login. All other commands answer as from any address before TLS, so `AUTHINFO`, `HEAD`, `STAT` and all commands for reading get `483`.
+
+- gonn looks at the address once, when the connection comes. On an implicit TLS listener it never does.
+- `STARTTLS` and `MODE READER` end this for the rest of the session. It then needs TLS and a login as from any address, and works as from any address.
+- The session does not count among those waiting for a login, and has no login deadline, until `STARTTLS` or `MODE READER`. If too many sessions wait then, these answer `400` with the text of the greeting for that, and the connection closes.
+- While the peer is paused, the commands for feeding answer `400` and the connection closes. `STARTTLS` and `MODE READER` work.
+- A pause, the removal of the peer, or new addresses for it that leave out this one end the session after the transfers in progress. A change in the DNS does not.
 
 ### Rejected articles
 
@@ -398,7 +408,7 @@ Where gonn's replies differ from those of INN 2.8.0 (prerelease), from a compari
 
 | Command or article | gonn | INN | Why |
 |---|---|---|---|
-| Most commands from a peer without TLS | `483` | Runs them; `innd` has no TLS for feeds | gonn needs TLS in both modes, so passwords and articles never cross the network in the clear |
+| Most commands from a peer without TLS | `483` | Runs them; `innd` has no TLS for feeds | gonn needs TLS in both modes, so passwords never cross the network in the clear, and articles only from a [legacy peer](#legacy-peers) |
 | A reader's login without `MODE READER` first | `481` | Accepted, when the address is not a peer's in `incoming.conf`: `innd` hands it to `nnrpd` | gonn tells peers from readers by the mode, not by the address, so a session is in transit mode until `MODE READER` ([modes](#modes)). This is by design, not from the comparison. |
 | Greeting | `201` | `200` | Nobody may post or send before login (RFC 3977 section 5.1.2). Clients should go by `CAPABILITIES`; `innfeed` accepts `201`. |
 | `MODE READER` before login | `201` | `200` | As the greeting. After login both answer `200`. |
