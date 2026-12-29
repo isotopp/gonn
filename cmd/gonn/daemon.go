@@ -49,7 +49,8 @@ import (
 // # The daemon's mutex
 //
 // mu guards what the daemon owns: cfg, file, peers, readers, motd,
-// moderators, controlKeys, controlCheckAnswer and mail, and the order of the steps that change
+// moderators, controlKeys, controlCheckAnswer, controlChecksReady and mail, and
+// the order of the steps that change
 // them. It is held by reload, config set, the motd, moderators, control key,
 // peer, peer user, subscription and reader account commands, the management
 // callbacks (managementLocked) and the certificate refresh, by stats while it
@@ -151,6 +152,8 @@ type daemon struct {
 	controlKeys controlkeys.Set
 	// controlCheckAnswer is what renewControlChecks last logged.
 	controlCheckAnswer string
+	// controlChecksReady is whether GnuPG worked then.
+	controlChecksReady bool
 	// mail are the settings for submitting mail, from cfg and the files it
 	// names. submitter runs the submissions of mail check and of the
 	// reader service, without the mutex.
@@ -379,8 +382,8 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		SyncNow: postSync(server.rounds), Submitter: server.submitter,
 	}, server.readerSettings())
 	server.logins = loginguard.New(settings.Login, time.Now, loginguard.LogEvent)
-	stopLoginSweep := sweepLoginFailures(ctx, server.logins)
-	defer stopLoginSweep()
+	defer every(ctx, loginSweepInterval, server.logins.Sweep)()
+	defer every(ctx, controlCheckRetry, server.retryControlChecks)()
 	server.nntp = server.newNNTPService(ctx)
 	defer server.nntp.Close()
 	server.management = management.New(management.Options{
@@ -477,26 +480,25 @@ func (s *daemon) newNNTPService(ctx context.Context) *nntp.Service {
 }
 
 // loginSweepInterval is how often the daemon sweeps its login failure
-// counter.
+// counter, so the end of a lockout is logged even if its address does not come
+// back, and expired counts are freed.
 const loginSweepInterval = time.Minute
 
-// sweepLoginFailures sweeps the login failure counter every
-// loginSweepInterval until ctx ends or the returned function is called, so
-// the end of a lockout is logged even if its address does not come back,
-// and expired counts are freed.
-func sweepLoginFailures(ctx context.Context, counter *loginguard.Counter) (stop func()) {
+// every calls do at each interval until ctx ends or the returned function is
+// called, which waits for a call that runs.
+func every(ctx context.Context, interval time.Duration, do func()) (stop func()) {
 	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		ticker := time.NewTicker(loginSweepInterval)
+		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				counter.Sweep()
+				do()
 			}
 		}
 	}()

@@ -16,6 +16,20 @@ import (
 // be done within control.Timeout.
 const controlCheckLimit = 3 * time.Second
 
+// controlCheckRetry is how often GnuPG is asked again while it does not work.
+const controlCheckRetry = time.Minute
+
+// retryControlChecks calls renewControlChecks if nothing could be checked when
+// it was last called. GnuPG may only have been slow, or somebody has installed it
+// since. Until it works, genuine messages for new groups are rejected.
+func (s *daemon) retryControlChecks() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.controlChecksReady {
+		s.renewControlChecks()
+	}
+}
+
 // renewControlChecks requires the daemon's mutex, or runs before the daemon
 // serves. It hands admission a checker for the signatures of group control
 // messages, with the keys and the program now set. It asks the program once
@@ -28,6 +42,7 @@ func (s *daemon) renewControlChecks() {
 	}
 	version, err := checker.Ready(context.Background())
 	s.admission.PublishControlChecks(admission.ControlChecks{Checker: checker, GnuPG: version, Err: err})
+	s.controlChecksReady = err == nil
 	answer := "GnuPG " + version
 	if err != nil {
 		answer = err.Error()

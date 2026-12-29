@@ -108,7 +108,7 @@ gonn checks two signed messages at a time, and eight more may wait. `gonn_contro
 WARN signatures of control messages cannot be checked at the moment message-id=<ng@example.org> reason="too many control messages wait for the check of their signature"
 ```
 
-`gonn_control_check_ready` is 0 if no message can have a good signature: `controls.gpg` is `off`, no key is on, or GnuPG 1.4 is not found. `control message check` in `gonn stats` gives the reason. gonn finds this out at the start, on `reload` and `config set`, and when a key changes. So after you install GnuPG, run `gonn reload`.
+`gonn_control_check_ready` is 0 if no message can have a good signature: `controls.gpg` is `off`, no key is on, or GnuPG 1.4 is not found. `control message check` in `gonn stats` gives the reason. gonn finds this out at the start, on `reload` and `config set`, and when a key changes. While it is 0, gonn looks again every minute, so it finds a GnuPG that you install later by itself.
 
 ### Web reader results
 
