@@ -10,6 +10,7 @@ behind articles: 12
 lag: 1m30s
 damaged blocks: 3
 missing segments: 1
+unreadable articles: 7
 rebuild: running
 rebuild started: 2026-12-29T12:30:00Z
 rebuild rows: 2000

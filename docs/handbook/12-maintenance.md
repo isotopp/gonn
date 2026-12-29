@@ -146,7 +146,7 @@ If it finds damage, gonn stops taking articles; see [A damaged article store](13
 gonn keeps the subject and author of each stored article in a file of its own, for the [searches](10-readers.md#searching) of the web newsreader. It is `storage/headers/`, and gonn makes it from the stored articles. You need not look after it, but you can look at it:
 
 ```console
-$ gonn search status --site /var/lib/gonn | head -n 13
+$ gonn search status --site /var/lib/gonn | head -n 14
 search: on
 state: following
 complete: yes
@@ -159,6 +159,7 @@ behind articles: 0
 lag: 0s
 damaged blocks: 0
 missing segments: 0
+unreadable articles: 0
 rebuild: none
 ```
 

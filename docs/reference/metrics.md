@@ -77,6 +77,7 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_search_behind_articles` | gauge | | Articles filed since the last one that the header file has, rejected ones included |
 | `gonn_search_lag_seconds` | gauge | | How long ago the first of those arrived, or 0 |
 | `gonn_search_damaged_blocks`, `gonn_search_missing_segments` | gauge | | Parts of the header file in which searches find nothing |
+| `gonn_search_unreadable_articles` | gauge | | Articles the header file lacks because the disk failed to read them |
 | `gonn_search_rebuild_running` | gauge | | 1 while a new header file is made beside the one in use, else 0. All `gonn_search_…` values above are those of the file in use |
 | `gonn_search_rebuild_rows`, `gonn_search_rebuild_size_bytes` | gauge | | Rows and length of the new file; absent if there is none |
 | `gonn_search_rebuild_behind_articles` | gauge | | Articles the new file has yet to look at, rejected ones included; absent if there is none |

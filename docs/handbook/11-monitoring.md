@@ -339,6 +339,9 @@ After that, most lines are warnings or errors about something that went wrong. T
 | `sweep overwritten articles` | Clearing wrapped articles from the index failed; it is retried. |
 | `the header file is damaged and is made again` | Searches had met damage, or gonn could not use the file. It repairs this by itself; if it happens again, check the disk. |
 | `the header file is damaged again, and is not made again before a day has passed, unless asked for` | gonn repaired the file less than 24 hours ago. Check the disk, then run `gonn search rebuild` (chapter 17). |
+| `the header file is from another version of gonn and is made again` | Normal after an upgrade or a downgrade. |
+| `the header file waits for an article that cannot be read`, `the header file leaves out articles that cannot be read` | The disk failed to read articles from a buffer. gonn tries for a minute, then goes on without them. Check the disk (chapter 17). |
+| `the header file is not tidied up, gonn tries again` | Old parts of the file could not be deleted or synced. Searches are not affected, but the space is not free. Logged once until it works again. |
 | `the header file waits for space`, `the header file cannot be written, gonn tries again` | New articles are not in searches until it goes on, with the reason. `the header file goes on` follows. |
 | `the new header file is given up, the old one stays in use`, `the header file cannot be made again now, the old one stays in use` | A rebuild stopped or did not begin, usually for lack of space, with the reason (chapter 17). |
 | `metrics token unavailable` | The token file is missing or empty, or group or others can read it. |

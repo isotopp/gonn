@@ -9,9 +9,9 @@ import (
 	"gonn/internal/threads"
 )
 
-// row makes the row of an article. ok is false if the article is gone or cannot
-// be read.
-func (f *Follower) row(article articles.FiledArticle) (row headerfile.Row, ok bool) {
+// row makes the row of an article. ok is false if it has none: the article is gone or
+// damaged, or the disk failed to read it, which is the error.
+func (f *Follower) row(article articles.FiledArticle) (row headerfile.Row, ok bool, err error) {
 	// Anybody can write an article. One that stopped gonn here would do so again
 	// at each start.
 	defer func() {
@@ -21,15 +21,10 @@ func (f *Follower) row(article articles.FiledArticle) (row headerfile.Row, ok bo
 		}
 	}()
 	raw, err := f.options.Read(article.Token)
-	if err != nil && !f.unread {
-		f.unread = true
-		f.log.Warn("the header file leaves out an article that cannot be read; others are not logged",
-			"message-id", article.MessageID, "error", err)
-	}
 	if err != nil || raw == nil {
-		return headerfile.Row{}, false
+		return headerfile.Row{}, false, err
 	}
-	return newRow(article, raw), true
+	return newRow(article, raw), true, nil
 }
 
 // newRow reads the header of an article as the menu of the web newsreader does.

@@ -12,6 +12,7 @@
   "lag_seconds": 90.4,
   "damaged_blocks": 3,
   "missing_segments": 1,
+  "unreadable_articles": 7,
   "rebuild": {
     "started": "2026-12-29T12:30:00Z",
     "rows": 2000,

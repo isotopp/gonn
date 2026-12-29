@@ -19,6 +19,7 @@ By default everything a gonn site needs is in one directory, given to every comm
 │   │   └── …                              its list of tables, options and lock
 │   ├── headers/                     0700  header file: the subject, author and date of each article, for searches
 │   │   ├── <number>.headers.v1      0600  a part of it, at most 64 MiB
+│   │   ├── unreadable               0600  how many articles it lacks because they could not be read
 │   │   ├── renewed                  0600  when gonn last made it again to give space back
 │   │   └── repaired                 0600  when gonn last made it again because it was damaged
 │   ├── headers.new/                 0700  the next header file, while gonn makes it again
