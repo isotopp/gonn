@@ -136,6 +136,7 @@ The operator runs the site, so he can see more of you than other readers can. Wh
 | Failed logins, with the username and the internet address, in the log | Yes | Yes |
 | Successful logins | No | When you logged in on each device, and when it was last used, without its address or kind |
 | Which groups you read, and which articles you read | No: your program keeps that on your computer | **Yes.** The site keeps your groups, and which articles you read, selected or kept for later. |
+| What you search for | No: the site does not write it down | Only if the site's web server writes it down. The operator says so. |
 | Your rules, the name and address you post with, your settings | No | Yes |
 | The address of somebody who only reads, and which address asked for which article | No | Only if the site's web server writes it down. The operator says so. |
 | Your password | No: the site keeps only a check of it | The same |

@@ -42,7 +42,7 @@ What you only looked at counts as read too: while you read, an article is marked
 | Read, answer by mail, see the source | [Reading](03-reading.md) |
 | Put an article aside | [Keeping for later](04-keeping-for-later.md) |
 | Never see an author again, or always see a subject | [Rules](05-rules.md) |
-| Find a thread or a group | [Finding](06-finding.md) |
+| Search for articles, or find a thread or a group | [Finding](06-finding.md) |
 | Come back after a holiday | [After a holiday](07-after-a-holiday.md) |
 | Write, and take back what you wrote | [Writing](08-writing.md) |
 | Use it without single keys, on a phone, or with a screen reader | [Without keys](09-without-keys.md) |
