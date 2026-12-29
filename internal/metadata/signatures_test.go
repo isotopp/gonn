@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -63,6 +64,38 @@ func TestSchema15IsMigrated(t *testing.T) {
 		if err := store.Close(); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// Version 16 was never released, but the operator's sites have it.
+func TestSchema16IsMigrated(t *testing.T) {
+	fresh, err := Open(t.Context(), filepath.Join(t.TempDir(), Filename))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fresh.Close()
+	path := filepath.Join(t.TempDir(), Filename)
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(t.Context(), strings.TrimSuffix(schema, addUnknownGroups)+
+		"INSERT INTO group_creations VALUES ('local.admin', 1, 'operator'); PRAGMA user_version = 16"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if got, want := columns(t, store), columns(t, fresh); got != want {
+		t.Errorf("migrated columns\n%s\nand those of a new file\n%s", got, want)
+	}
+	if groups, err := store.GroupCreations(t.Context()); err != nil || len(groups) != 1 {
+		t.Errorf("creations after the migration: %v, %v", groups, err)
 	}
 }
 

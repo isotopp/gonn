@@ -16,7 +16,7 @@ import (
 // which package articles keeps now. There is no migration from those versions,
 // so Open refuses them.
 const (
-	schemaVersion = 16
+	schemaVersion = 17
 	oldestSchema  = 15
 )
 
@@ -31,6 +31,26 @@ ALTER TABLE pending_controls ADD COLUMN signature_reason TEXT NOT NULL DEFAULT '
 ALTER TABLE pending_controls ADD COLUMN signed INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE applied_checkgroups ADD COLUMN signed INTEGER NOT NULL DEFAULT 0;
 ` + appliedGroupControls
+
+// addUnknownGroups brings a file from version 16 to 17.
+const addUnknownGroups = `
+CREATE TABLE unknown_groups (
+	name       TEXT PRIMARY KEY COLLATE BINARY,
+	articles   INTEGER NOT NULL,
+	approved   INTEGER NOT NULL,
+	first      INTEGER NOT NULL,
+	last       INTEGER NOT NULL,
+	authors    BLOB NOT NULL,
+	peers      TEXT NOT NULL,
+	subject    TEXT NOT NULL,
+	message_id TEXT NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE unknown_groups_key (
+	id  INTEGER PRIMARY KEY CHECK (id = 1),
+	key BLOB NOT NULL
+);
+`
 
 // schema is the whole database.
 //
@@ -66,6 +86,12 @@ ALTER TABLE applied_checkgroups ADD COLUMN signed INTEGER NOT NULL DEFAULT 0;
 // is empty and signed 0 if there was none. applied_group_controls has when the
 // newest newgroup or rmgroup applied for a group was signed. So a message that
 // is sent again changes nothing.
+//
+// unknown_groups has the groups that articles named and the site does not carry
+// (package unknowngroups). authors holds hashes of 4 bytes each, made with the
+// key in unknown_groups_key, and never a name or an address. The key is here so
+// that a backup has it with the hashes: with another key, every author would
+// count again. peers is a JSON array of names.
 const schema = `
 CREATE TABLE pending_controls (
 	id          INTEGER PRIMARY KEY,
@@ -101,7 +127,7 @@ CREATE TABLE applied_checkgroups (
 	serial TEXT NOT NULL,
 	signed INTEGER NOT NULL DEFAULT 0
 ) WITHOUT ROWID;
-` + appliedGroupControls
+` + appliedGroupControls + addUnknownGroups
 
 const appliedGroupControls = `
 CREATE TABLE applied_group_controls (
@@ -171,7 +197,9 @@ func openSchema(ctx context.Context, db *sql.DB, path string) error {
 	case version == schemaVersion:
 		return nil
 	case version == 15:
-		statements = addSignatures
+		statements = addSignatures + addUnknownGroups
+	case version == 16:
+		statements = addUnknownGroups
 	case version > 0 && version < oldestSchema:
 		return &OldSchemaError{Path: path, Version: version}
 	case version != 0:
