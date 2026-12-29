@@ -90,7 +90,7 @@ With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`
 | `posts_over_limit` | `posts`, `moderated`: reader posts refused by each [post limit](site-yaml.md#post-limits). |
 | `posts_forwarded` | Reader posts [mailed to a moderator](nntp-responses.md#posts-to-moderated-groups). |
 | `posts_forward_failed` | Those that could not be mailed, by the step that failed: `prepare`, `wait`, `connect`, `tls`, `login`, `sender`, `recipient`, `message`. |
-| `control_checks` | The [check of control messages](metrics.md#control-messages): `ready`, `gnupg_version` (`""` if not ready), `reason` why not (`""` if ready), `messages`, the number checked for each state, and `applied` and `older`, the [genuine messages](#genuine-messages) that took effect, and those that did not because a newer one had. |
+| `control_checks` | The [check of control messages](metrics.md#control-messages): `ready`, `gnupg_version` (`""` if not ready), `reason` why not (`""` if ready), `messages`, the number checked for each state, and `applied` and `older`, the [genuine messages](#genuine-messages) that took effect, and those that did not because a newer one had, and `queue_full`, those that were not checked because too many others waited. |
 | `web_reader` | The [web newsreader](metrics.md#web-reader-results): `requests` (`ok`, `refused`, `failed`, `aborted`), `running`, `over_limit` (`user`, `site`), `menu` (a latency), `sessions_active`, `databases_open`, and `calls`, a list of `{"call", "requests", "duration"}` with the same for each call; `duration` is a latency. |
 | `filing` | `batches`, `items`, `busy_seconds`, and `batch`, the latency of a batch. |
 | `spools` | A list of `{"name", "syncs", "sync_seconds", "sync"}` per buffer; `sync` is a latency. |
@@ -274,7 +274,7 @@ A `checkgroups` line's description is used under the same rules. One that breaks
 
 ### Signatures
 
-gonn checks the signature of a control message before it lists it. The article is accepted, filed and relayed whatever the check finds. A message with a good signature [takes effect at once](#genuine-messages). `group control list` shows one of these states for the others, with the reason or the key after a colon, and the [checkgroups script](#the-checkgroups-script) has it in its header:
+gonn checks the signature of a control message before it lists it. If the article names a carried group, it is accepted, filed and relayed whatever the check finds. If it names none, it is accepted only with a good signature, and otherwise [rejected](nntp-responses.md#control-messages-for-groups-not-carried) and not listed. A message with a good signature [takes effect at once](#genuine-messages). `group control list` shows one of these states for the others, with the reason or the key after a colon, and the [checkgroups script](#the-checkgroups-script) has it in its header:
 
 | State | Meaning |
 |---|---|
@@ -323,7 +323,7 @@ Groups outside the pattern of the key, and the control groups, are never changed
 
 ### Pending `checkgroups`
 
-A `checkgroups` control message (RFC 5537 §5.2.3, `Control: checkgroups [scope…] [#serial]`) from a feed is admitted like a `newgroup`: it must be in a carried group. It becomes pending for its scope:
+A `checkgroups` control message (RFC 5537 §5.2.3, `Control: checkgroups [scope…] [#serial]`) from a feed is admitted like a `newgroup`: it must be in a carried group or have a [good signature](#signatures). It becomes pending for its scope:
 
 - The scope is the hierarchies the Control header names, with `!<hierarchy>` excluding one. Without them, it is the top-level hierarchies of the listed groups. A group is inside the scope if its name equals a scope hierarchy or starts with it followed by a dot, and is not inside an excluded one. One entry is pending per scope; a header naming several hierarchies makes one entry for that set.
 - Between messages with [signatures](#signatures) of the same worth, a higher serial replaces the pending entry for the scope; an equal or lower one is ignored. Serials may have any number of digits and are compared as numbers, leading zeros aside. One without a serial never replaces one with a serial (RFC 5537 §5.2.3). When the pending entry has no serial, a later `Date` replaces it and an equal or earlier one is ignored.
