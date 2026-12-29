@@ -1,10 +1,14 @@
 package tests
 
 import (
+	"fmt"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"gonn/internal/metadata"
 )
 
 // A site gets the group junk without a restart. What is in it is not offered to
@@ -52,4 +56,36 @@ func TestJunkIsSwitchedOnAndNotRelayed(t *testing.T) {
 	}
 	controlTestCommand(t, binary, site, true, "config", "set", "articles.junk", "false")
 	offer("<off-again@example.net>", "sci.unknown", 437)
+}
+
+// What gonn counted for unknown groups is there after a restart, although the
+// table is written only once a minute.
+func TestUnknownGroupsAreCountedOverARestart(t *testing.T) {
+	t.Parallel()
+	binary := buildControlTestBinary(t)
+	site := shortControlTestDir(t)
+	initControlTestSite(t, binary, site)
+	for round := range 2 {
+		stop := sync.OnceFunc(startControlTestDaemon(t, binary, site))
+		t.Cleanup(stop)
+		if round == 0 {
+			configureIHAVEPeer(t, binary, site)
+		}
+		in, reader := dialIHAVEPeer(t, binary, site)
+		defer in.Close()
+		for i := range 2 {
+			id := fmt.Sprintf("<%d.%d@example.net>", round, i)
+			offerArticle(t, in, reader, id, ihaveArticle(id, "alt.unknown", time.Now(), "", "fixture\r\n"), 437)
+		}
+		stop()
+	}
+	store, err := metadata.Open(t.Context(), filepath.Join(site, "storage", metadata.Filename))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	list, err := store.UnknownGroups(t.Context())
+	if err != nil || len(list) != 1 || list[0].Name != "alt.unknown" || list[0].Articles != 4 || len(list[0].Authors) != 1 || list[0].MessageID != "<1.1@example.net>" {
+		t.Errorf("stored %+v, %v", list, err)
+	}
 }

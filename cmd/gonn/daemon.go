@@ -37,6 +37,7 @@ import (
 	"gonn/internal/storage"
 	"gonn/internal/submission"
 	"gonn/internal/syncround"
+	"gonn/internal/unknowngroups"
 	"gonn/internal/userdb"
 	"gonn/web"
 )
@@ -92,7 +93,8 @@ import (
 //     (loginguard.Counter), the post counter's lock (postlimit.Counter), the
 //     lock of the web readers' databases (userdb.Set), readerapi's counts
 //     of running requests, the lock of their sessions' counter
-//     (counters.WebReader), and the admission state's lock
+//     (counters.WebReader), the lock of the table of unknown groups
+//     (unknowngroups.Table), and the admission state's lock
 //     (admissionstate.Tracker), which is taken last of all.
 //
 // The article store may keep a filing waiting for as long as the disk is full.
@@ -375,12 +377,26 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	}
 	server.rounds = round.start(settings.Spool.SyncInterval, storageManager, history, controls, server.outbound, state, checkSpace)
 	defer round.stop()
+	unknown, err := unknowngroups.Open(ctx, controls, time.Now)
+	if err != nil {
+		if ctx.Err() != nil {
+			return unlessStopped(err)
+		}
+		// As with the creation times, that does not stop the start.
+		slog.Warn("read the counts of unknown groups, new ones are not saved until a restart", "error", err)
+	}
 	server.admission = admission.New(admission.Options{
 		Site: siteDir, History: history, Controls: controls, Storage: storageManager, Delivery: server.outbound,
 		Articles: cfg.Articles, Groups: catalogue, MaxPendingControls: settings.PendingControlLimit(), State: state,
 		Checkgroups: checkgroupsLimits, MaxPendingCheckgroupsBytes: settings.PendingCheckgroupsLimit(),
 		Stop: ctx.Done(), GroupsChanged: server.groupsChanged.signal,
+		Unknown: unknown,
 	})
+	// The last time is after the sessions have ended, and before the final
+	// sync round.
+	saveUnknown := func() { server.admission.SaveUnknownGroups(context.WithoutCancel(ctx)) }
+	defer saveUnknown()
+	defer every(ctx, unknownSaveInterval, saveUnknown)()
 	server.warnJunkOff()
 	server.renewControlChecks()
 	server.askGnuPG(ctx)
@@ -490,8 +506,8 @@ func closeArticleStore(store *articles.Store) {
 }
 
 // openControlStore opens metadata.sqlite, which holds the pending control
-// messages, the group creations and the applied checkgroups. The daemon owns
-// it and passes it to the subsystems that use it.
+// messages, the group creations, the applied checkgroups and the unknown
+// groups. The daemon owns it and passes it to the subsystems that use it.
 func openControlStore(ctx context.Context, siteDir string, cfg site.Config, options metadata.Options) (*metadata.Store, error) {
 	return metadata.OpenWithOptions(ctx, filepath.Join(sitefile.Path(siteDir, cfg.Paths.Storage), metadata.Filename), options)
 }
@@ -513,6 +529,10 @@ func (s *daemon) newNNTPService(ctx context.Context) *nntp.Service {
 // counter, so the end of a lockout is logged even if its address does not come
 // back, and expired counts are freed.
 const loginSweepInterval = time.Minute
+
+// unknownSaveInterval is how often the counts of unknown groups are written. A
+// crash loses what was counted since.
+const unknownSaveInterval = time.Minute
 
 // every calls do at each interval until ctx ends or the returned function is
 // called, which waits for a call that runs.

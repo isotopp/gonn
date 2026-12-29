@@ -1,6 +1,8 @@
 package admission_test
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -15,6 +17,7 @@ import (
 	"gonn/internal/counters"
 	"gonn/internal/groups"
 	"gonn/internal/storage"
+	"gonn/internal/unknowngroups"
 )
 
 // junkSite is a transferSite with a metabuf junk of 128 KiB.
@@ -282,4 +285,89 @@ func TestTheNameJunkIsReserved(t *testing.T) {
 	if err := old.service.State().JunkOff(); err != nil {
 		t.Errorf("junk after the group was removed: %v", err)
 	}
+}
+
+// countUnknown lets a site count unknown groups. It returns a function that lists the counted groups of a site, each
+// with its number of articles.
+func countUnknown(t *testing.T, o *admission.Options) func() string {
+	t.Helper()
+	table, err := unknowngroups.Open(t.Context(), o.Controls, o.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.Unknown = table
+	return func() string {
+		var list []string
+		for _, group := range table.Groups() {
+			list = append(list, fmt.Sprintf("%s:%d", group.Name, group.Articles))
+		}
+		return strings.Join(list, " ")
+	}
+}
+
+// Articles that name no carried group count for the groups they name, with junk
+// or without it, and once however many peers offer them.
+func TestUnknownGroupsAreCounted(t *testing.T) {
+	for _, junk := range []bool{true, false} {
+		t.Run(fmt.Sprintf("junk=%v", junk), func(t *testing.T) {
+			var counted func() string
+			s := newJunkSite(t, junkRules, func(o *admission.Options) {
+				o.Articles.Junk = junk
+				counted = countUnknown(t, o)
+			})
+			want := counters.TransferRejected
+			var filed []string
+			if junk {
+				want, filed = counters.TransferJunked, []string{"junk"}
+			}
+			s.send("alt.a,alt.b", "<1@x.example>", "", want, filed...)
+			s.send("alt.a", "<2@x.example>", "", want, filed...)
+			s.send("alt.a,"+transferGroup, "<3@x.example>", "", counters.TransferAccepted, transferGroup)
+			s.send("alt.a", "<4@x.example>", "Control: cancel <none@x.example>\r\n", want, filed...)
+			s.send("alt.a", "<5@x.example>", "Control: newgroup alt.a\r\n", want, filed...)
+			s.send("alt.a", "<6@x.example>", "Supersedes: <none@x.example>\r\n", want, filed...)
+			if got, _ := s.fileIn("alt.a", "<old@x.example>", s.date("Date", -91*24*time.Hour)); got != counters.TransferRejected {
+				t.Errorf("an old article: %v", got)
+			}
+			if got, _, _ := s.service.OfferTransfer(t.Context(), "<1@x.example>", false); got != counters.TransferRefused {
+				t.Errorf("a second offer: %v", got)
+			}
+			if got := counted(); got != "alt.a:2 alt.b:1" {
+				t.Errorf("counted %q", got)
+			}
+		})
+	}
+}
+
+// An article that is deferred comes again, and counts then.
+func TestADeferredArticleDoesNotCount(t *testing.T) {
+	var counted func() string
+	full := false
+	s := newJunkSite(t, junkRules, func(o *admission.Options) {
+		counted = countUnknown(t, o)
+		o.History = failingFiling{o.History, &full}
+	})
+	full = true
+	s.send("alt.a", "<1@x.example>", "", counters.TransferDeferred)
+	if got := counted(); got != "" {
+		t.Errorf("counted %q while the store fails", got)
+	}
+	full = false
+	s.send("alt.a", "<1@x.example>", "", counters.TransferJunked, "junk")
+	if got := counted(); got != "alt.a:1" {
+		t.Errorf("counted %q", got)
+	}
+}
+
+// failingFiling is an article store that files nothing while broken is set.
+type failingFiling struct {
+	admission.ArticleStore
+	broken *bool
+}
+
+func (f failingFiling) Record(ctx context.Context, article articles.Article, apply func(articles.Filing) error) error {
+	if *f.broken {
+		return errors.New("the store takes nothing")
+	}
+	return f.ArticleStore.Record(ctx, article, apply)
 }
