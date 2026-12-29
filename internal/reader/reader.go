@@ -156,5 +156,6 @@ func New(options Options, settings Settings) *Service {
 }
 
 // Searches is the limit of the searches at a time. It holds over all interfaces
-// for readers, each of which has places of its own. They begin each search with it, and it takes no other lock.
+// for readers, each of which has places of its own. They begin each search with
+// it, and it takes no other lock.
 func (s *Service) Searches() *searchlimit.Limit { return s.searches }

@@ -199,6 +199,8 @@ The debt is not known while the store writes its list of tables. If that takes l
 
 The header file holds the subjects and authors that searches read. [`gonn search status`](cli.md#gonn-search) shows the same values and says what the states mean; `gonn stats` does not have them.
 
+`gonn_searches_total` counts passes over the header file, not requests: one request can need several. It counts neither `XPAT` nor searches without the header file.
+
 | `result` | Meaning |
 |---|---|
 | `ok` | Answered, also if nothing was found |
