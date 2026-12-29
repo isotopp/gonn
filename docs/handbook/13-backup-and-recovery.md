@@ -30,7 +30,7 @@ The site directory has the settings, and the storage directory (`paths.storage`)
 | `storage/metadata.sqlite` | Group creation times, pending control messages, applied `checkgroups` serials | Yes; it is small |
 | `storage/users/*.sqlite` | One database for each web reader: groups, read articles, rules, the Message-IDs of their posts, settings, sessions, notes of posts | Yes, with [its own command](#the-readers-databases-while-running); shows what each person reads |
 | `storage/queues/` | Queued deliveries, one directory for each peer | Optional; without them, peers miss what was waiting for them ([below](#the-peers-queues-while-running)) |
-| `storage/headers/`, `storage/headers.new/` | The file that searches read | No; gonn makes it again from the articles |
+| `storage/headers/`, `storage/headers.new/` | The [header file](12-maintenance.md#the-header-file-for-searches) that searches read | No; gonn makes it again from the articles ([below](#the-header-file-after-a-restore)) |
 | `storage/*.cycbuff` | Article bodies | Your decision (below) |
 
 Also keep copies of files outside the site directory: the systemd unit and drop-ins, firewall rules, TLS hook scripts, and Prometheus configuration.
@@ -372,6 +372,14 @@ Everything else is back: groups, accounts, peers, subscriptions. History is empt
 ### Everything, from a snapshot or a stopped copy
 
 Stop gonn, put the whole site directory and the storage directory back as they were, fix ownership, and start. gonn recovers as after a power loss. Articles accepted after the backup are gone; peers may offer them again.
+
+### The header file after a restore
+
+Leave `storage/headers/` out when you restore. gonn makes it at the next start from the articles that are there, beside its other work, and until it is complete searches in the web newsreader cover [one group at a time](10-readers.md#searching). [Chapter 14](14-performance.md#the-header-file-for-searches) says how long that takes.
+
+If you restore only the article store, you need not delete the file. gonn compares the two at the start, and makes the file again if it is newer than the store.
+
+A copy of everything from one moment, as from a snapshot, may contain the file. It then fits, and gonn goes on with it.
 
 ### Moving a site to a new host
 

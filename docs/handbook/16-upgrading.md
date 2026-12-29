@@ -82,6 +82,17 @@ Read the commit log for anything else.
 
 ## Notes for particular upgrades
 
+### The header file for searches (2026-12-29)
+
+At the first start, gonn makes the new [header file](12-maintenance.md#the-header-file-for-searches) from all stored articles, beside its other work. Look at two things before you upgrade:
+
+- **Space:** about 130 MB for each million articles in the buffers. gonn does not check beforehand that this much is free. If less than [`GONN_MIN_FREE`](06-storage.md#full-and-failing-disks) is left, it stops making the file, but it also stops taking articles until you free space. `gonn search disable` deletes what there is of the file.
+- **Time:** one to two minutes for 5 million articles if the disk is fast, longer if not ([measurements](14-performance.md#the-header-file-for-searches)). gonn takes articles and serves readers meanwhile. `gonn search status` shows how far it is.
+
+If you do not want the file, set `GONN_SEARCH_ENABLED=false` in the unit or the container's environment before you start the new version. Or run `gonn search disable` afterwards.
+
+`examples/prometheus/alerts.yml` has a new rule, `GonnSearchBehind`.
+
 ### One NNTP listener pair (2026-12-20)
 
 Peers and readers now share one listener for implicit TLS and one for STARTTLS: a session starts in transit mode, and `MODE READER` switches it to reader mode ([chapter 5](05-configuration.md)). `site.yaml` becomes version 2, and gonn migrates it on the first start:

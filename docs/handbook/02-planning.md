@@ -61,6 +61,7 @@ Disk is the main cost. Plan for:
 
 - **Buffers.** Retention × daily volume, plus 20 % (chapter 6). Text-only feeds are modest; feeds with binaries are orders of magnitude larger. Ask your upstream what it sends per day. If you do not know your volume, start a site with a modest buffer, measure `gonn_accepted_bytes_total` for a week, then size properly.
 - **Metadata.** The article store, `articles.pebble`, grows with the number of articles in history (90 days by default), including those gonn rejected. Plan 100 MB for each million articles, and 1 GB more for its logs and the tables it is rewriting ([measurements](14-performance.md#size-of-the-article-store)).
+- **The file for searches.** About 130 MB for each million articles in the buffers, and twice that while gonn makes it again. Plan 300 MB for each million. It can be [switched off](12-maintenance.md#the-header-file-for-searches).
 - **Headroom** for one more buffer while you replace another (chapter 6).
 - **Spare room.** Keep the filesystem **below 80 % full, buffers included**. The article store rewrites its files in the background, and writes the new ones before it deletes the old. So choose the filesystem at least a quarter larger than everything on it.
 

@@ -83,6 +83,30 @@ An article whose body is still in a buffer takes more than one that only history
 
 gonn writes about 900 bytes to the article store for each article, with ten million articles in history: first to the log, then to a table, and again each time tables are merged (measured with the store alone, `developer/done/2026-12-16-article-store/reports/T-04.md`). In the run of a million articles on Linux, gonn wrote 3,001 bytes for each article in all, the 2 KiB body included. With SQLite it was 21,381.
 
+### The header file for searches
+
+Measured on the same Mac, 2026-12-29, while it also did other work. All articles were made up, since no real ones were at hand. Longer subjects and names make the file larger and searches slower.
+
+**Disk.** A row takes 92 to 133 bytes, depending on the length of the subject and the name. That is up to 0.66 GB for 5 million articles. Rows of articles that are gone stay for a while. During a rebuild there are two files.
+
+**Time and memory of a search** in 5 million rows, which is 663 MB, without the network and without looking up the hits in the article store. Load average 15:
+
+| Search | File in the file cache | Not in the cache |
+|---|---|---|
+| A frequent word, the newest 50 hits | 0.2 ms | |
+| Nothing found, so all is read | 34 ms | 136 ms |
+| A whole thread | 65 ms | 171 ms |
+
+The time grows with the number of rows. gonn has no index of words, because reading the whole file is fast enough. A search holds up to 1.3 MB of buffers, and at most [four run at a time](10-readers.md#searching).
+
+**Making the file.** gonn added 61,000 to 94,000 rows a second in a rebuild of a million articles, at load averages of 14 to 24, with the articles in the file cache. At that rate 5 million articles take one to one and a half minutes. Otherwise the disk decides, because gonn reads each article.
+
+**Cost for the feed.** Filing does not wait for the file. A million articles from four connections were filed at 70,100 a second (59,100–73,600) with the file and at 68,000 (55,100–73,900) without, medians and ranges of eight runs. The ranges are too wide to show a loss of a few percent. At this speed the file fell behind, by 12 seconds in 13, and caught up afterwards.
+
+**`XPAT`** reads the articles. In a group of 100,000 articles of 3 kB it took 0.33 to 0.40 s with the articles in the file cache, and 0.8 to 0.9 s without, at load averages of 17 to 22.
+
+**Not measured:** a slow disk, Linux, many searches at once, and searches beside a feed.
+
 ### Several connections to a peer
 
 Measured on the Mac from above on 2026-12-16, three runs each, in articles per second. The peer is the limit here, not gonn. The details are in `developer/done/2026-12-16-closeout/reports/T-02.md`:
