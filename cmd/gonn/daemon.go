@@ -371,10 +371,6 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	server.users = userdb.Open(filepath.Join(storageDir, usersDir))
 	defer server.users.Close()
 	server.removeUnknownUserDatabases()
-	server.readerCore = reader.New(reader.Options{
-		Admission: server.admission, Articles: history, Storage: storageManager,
-		SyncNow: postSync(server.rounds), Submitter: server.submitter,
-	}, server.readerSettings())
 	// It begins before anything is filed, and ends before the stores close.
 	server.headers = headerfollow.Start(ctx, headerfollow.Options{
 		Dir: filepath.Join(storageDir, headerfollow.Dirname), Enabled: cfg.Search.Enabled,
@@ -382,6 +378,10 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		Count: storageManager.CountedArticles,
 	})
 	defer server.headers.Stop()
+	server.readerCore = reader.New(reader.Options{
+		Admission: server.admission, Articles: history, Storage: storageManager,
+		SyncNow: postSync(server.rounds), Submitter: server.submitter, Headers: server.headers,
+	}, server.readerSettings())
 	server.logins = loginguard.New(settings.Login, time.Now, loginguard.LogEvent)
 	stopLoginSweep := sweepLoginFailures(ctx, server.logins)
 	defer stopLoginSweep()
