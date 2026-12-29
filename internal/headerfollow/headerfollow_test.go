@@ -36,6 +36,9 @@ type site struct {
 	counted, countedAt int64
 	counts             bool
 	low                string
+	slow               time.Duration // of each read
+	room               func() (int64, error)
+	moved              func()
 
 	dir  string
 	log  logText
@@ -125,6 +128,11 @@ func (s *site) count() (int64, int64, bool) {
 func (s *site) read(token spool.Token) ([]byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if slow := s.slow; slow > 0 {
+		s.mu.Unlock()
+		time.Sleep(slow)
+		s.mu.Lock()
+	}
 	switch text := s.texts[token.Position]; text {
 	case "":
 		return nil, nil
@@ -147,7 +155,7 @@ func (s *site) start(t *testing.T) *Follower {
 	t.Helper()
 	f := Start(t.Context(), Options{
 		Dir: s.dir, Enabled: true, Articles: s, Read: s.read, Paused: s.paused, File: s.file,
-		Count: s.count, MinGone: 100,
+		Count: s.count, MinGone: 100, Room: s.room, moved: s.moved,
 		Logger: slog.New(slog.NewTextHandler(&s.log, nil)),
 	})
 	t.Cleanup(f.Stop)
