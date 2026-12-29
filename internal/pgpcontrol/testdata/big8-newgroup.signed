@@ -1,0 +1,21 @@
+X-Signed-Headers: Subject,Control,Message-ID,Date,From,Sender
+Subject: cmsg newgroup comp.lang.go
+Control: newgroup comp.lang.go
+Message-ID: <cmsg-20231010200002$0960@isc.org>
+Date: Tue, 10 Oct 2023 13:00:02 -0700
+From: group-admin@isc.org
+Sender:
+
+The Last Call for Comments (LCC) on 2023-09-25 initiated a five-day
+period for final comments. Following this comment period, the Big-8
+Management Board voted to create the unmoderated newsgroup comp.lang.go.
+The vote was 2 in favour and 0 opposed. One member did not vote.
+
+For your newsgroups file:
+comp.lang.go		The Go programming language (Golang).
+
+CHARTER:
+
+comp.lang.go will be a unmoderated group where people interested in the
+Go programming language can share ideas and topics, help each other, and
+keep up with interesting projects.

@@ -2,6 +2,81 @@
 
 What changed in each release of gonn, newest first, for the people who run a site and the people who use one.
 
+## 2026-12-29: Signed control messages
+
+Epic: [signed control messages](developer/2026-12-29-signed-control-messages/) ([demo](developer/2026-12-29-signed-control-messages/demo.md)).
+
+### Security
+
+- **The signatures of `newgroup`, `rmgroup` and `checkgroups` are checked.** gonn logs forged messages and does not list them.
+- **Whoever holds a key that is on can add and remove the groups of its pattern on your site.** gonn comes with the keys of the Big 8 and of `de.*`. The one of `de.*` is weak by today's standards (RSA 1024 with MD5), and there is no other. See [The keys](docs/handbook/07-groups.md#the-keys).
+- The check needs GnuPG 1.4, which its authors no longer maintain. The container image has 1.4.23 with a correction for CVE-2025-68973. gonn passes it only a single signature of the right form. With `controls.gpg` set to `off`, gonn never runs it.
+
+### ⚠️ Action required
+
+1. **Take a backup before you upgrade.** `metadata.sqlite` goes to schema 16, which an older gonn refuses.
+2. **To check signatures on a site you have already,** install GnuPG 1.4 (the image has it) and run `gonn group control key defaults`. If you carry only a part of the Big 8 or of `de.*`, or have groups of your own there, narrow the patterns first: the first genuine `checkgroups` adds and removes groups. See [Carry only a part of a hierarchy](docs/handbook/07-groups.md#carry-only-a-part-of-a-hierarchy). New sites have the keys on.
+3. **Change programs that fetch cancels with `NEWNEWS`.** They must ask for `control.*` too.
+4. **Look at storage rules with `trash`.** One that sends `control.cancel` there also ends the relay of cancels.
+5. **Correct scripts that read `gonn group control list`.** The state of the signature is the new third field, and the description the fourth.
+6. If you use the alert rules, take the new [`alerts.yml`](docs/examples/prometheus/alerts.yml) with `GonnControlChecksOff`. Leave that alert out if you do not check signatures.
+
+### Features
+
+- **Genuine messages take effect at once,** also for groups that you do not carry yet. An old one that comes again does nothing. All others wait on the [review list](docs/handbook/07-groups.md#the-review-list), which shows what is known of the signature.
+- **`gonn group control key`** lists, imports, limits, switches and removes keys.
+- **Cancels and group control messages have groups of their own:** `control.cancel`, `control.newgroup`, `control.rmgroup` and `control.checkgroups`. They no longer appear in the groups they name, and you can [store them apart](docs/handbook/06-storage.md#control-messages). Peers get what they got before. Accounts that may read `*` see the four groups.
+- `gonn stats` and the metrics count the checks and say whether GnuPG works. See [Metrics](docs/reference/metrics.md).
+
+## 2026-12-29: Search for articles by subject and author
+
+Epic: [header search](developer/2026-12-29-header-search/) ([demo](developer/2026-12-29-header-search/demo.md)).
+
+### ⚠️ Action required
+
+1. **Check the free space before you upgrade.** At the first start, gonn makes a [header file](docs/handbook/12-maintenance.md#the-header-file-for-searches) for searches from all stored articles, in `storage/headers/`. It takes about 130 MB for each million articles, and twice that while gonn makes it again. gonn begins only if there is room for all of it above `GONN_MIN_FREE`, and takes articles meanwhile. If you do not want the file, set `GONN_SEARCH_ENABLED=false` first.
+2. If your reverse proxy logs requests to `/readers/`, its log now has the words that readers search for. The [example for Apache](docs/examples/proxy/apache.conf) leaves them out.
+3. If you use the alert rules, take the new [`alerts.yml`](docs/examples/prometheus/alerts.yml), which has `GonnSearchBehind`.
+
+### Features
+
+- **Readers can search all their groups by subject and author** in the web newsreader, with `Shift+S` or **Search**. Words are found inside other words, whatever their case and accents, and can be limited to groups and days. A hit opens the article, and from there the whole thread. The text of articles is not searched. See [Finding](docs/reader/browser/06-finding.md).
+- **Newsreaders can search on the server** with `XPAT`, one group at a time. See [Searching](docs/handbook/10-readers.md#searching).
+- **`gonn search status`, `enable`, `disable` and `rebuild`** look after the header file. gonn repairs it by itself, and it needs no backup. Without it, the web newsreader searches one group at a time. See [`gonn search`](docs/reference/cli.md#gonn-search).
+- An account can run one search at a time. The site runs four from the web and four with `XPAT`.
+- New metrics `gonn_search_…` and `gonn_searches_total`. See [Searches](docs/reference/metrics.md#searches).
+- The [reader API](docs/reference/reader-api.md) stays at `v1`. It gains `GET /search`, `GET /groups/{group}/articles/{number}/thread` and the error `group_needed`.
+
+## 2026-12-29: The version on the welcome page
+
+### Features
+
+- **The welcome page of the web listener shows the version of gonn.** The page needs no login, so everybody who reaches it can read the version. To hide it, set `web.show-version` to `false`, or use `GONN_WEB_SHOW_VERSION` or `--web.show-version`. See [the web service](docs/reference/site-yaml.md#web-service).
+
+## 2026-12-29: Names in legacy character sets
+
+### Features
+
+- **gonn no longer rejects articles for the character set of a name.** Until now it refused every article and post with a name in `From` that was encoded in another character set than UTF-8, ISO-8859-1 and US-ASCII, such as ISO-8859-15 or Windows-1252. The same held for `Approved` in moderated groups. Peers' articles with such names in raw bytes are now taken too. What was rejected is remembered and does not come again. See [Malformed headers](docs/reference/nntp-responses.md#malformed-headers).
+
+## 2026-12-29: Loose ends, part one
+
+Epic: [loose ends](developer/2026-12-29-loose-ends/).
+
+### ⚠️ Action required
+
+- **Replace old command paths in scripts, cron jobs and units.** `gonn operator …` and `gonn user …`, deprecated since v0.1.0, are gone and end with exit code 2. Use `gonn group` for `operator group`, `gonn group control` for `operator controlmsg`, `gonn storage expire` for `operator expire`, `gonn config` for `operator config`, and `gonn reader` for `user`. `gonn peer user` stays. If you kept a `checkgroups` script that uses the old paths, print it again with `gonn group control checkgroups`.
+
+### Features
+
+- **A pause ends with its agreement.** A peer that you pause, remove and set up again gets and sends articles at once, without `gonn peer resume`. Purge its queue before you remove the agreement, or what still waits goes out then. Changing an agreement keeps the pause, and pausing a direction that has no agreement is an error. See [Removing a peer](docs/handbook/08-peers.md#removing-a-peer).
+- **Articles that are too large or badly framed count as `rejected`,** so a peer that sends only those shows up in `gonn stats` and in `gonn_articles_total`.
+- **Offers that gonn puts off are counted,** in `gonn stats` and as `gonn_offers_deferred_total`, by reason: another peer is sending the article, admission is stopped, or the article store gave an error. The last should be zero. See [Deferred offers](docs/reference/metrics.md#deferred-offers).
+
+### Infrastructure and cleanup
+
+- Chapter 16 no longer explains upgrades from releases before v0.6.0, except the change to one NNTP listener pair.
+
 ## 2026-12-29: Moderators of `de.*`
 
 ### Features

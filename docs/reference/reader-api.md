@@ -17,6 +17,8 @@ All paths are below `/readers/api/v1`. Every call but the login needs a [session
 | [`GET /groups?all=1`](#get-groups) | All groups the account may see |
 | [`PUT /subscriptions`](#put-subscriptions) | Replace the list of subscribed groups |
 | [`GET /groups/{group}/menu`](#the-menu-of-a-group) | The unread threads of a group |
+| [`GET /search`](#get-search) | Find articles by subject and author, over all groups |
+| [`GET /groups/{group}/articles/{number}/thread`](#get-groupsgrouparticlesnumberthread) | The whole thread of an article, read parts included |
 | [`GET /groups/{group}/articles/{number}`](#get-groupsgrouparticlesnumber) | An article, decoded |
 | [`GET /articles/{message-id}`](#get-articlesmessage-id) | The same by its Message-ID |
 | [`GET /groups/{group}/articles/{number}/parts/{part}`](#get-groupsgrouparticlesnumberpartspart) | An attachment |
@@ -65,6 +67,8 @@ Any other change, such as another name, type or meaning of a field, gets a new v
 | Requests of a user at once, with those whose replies are still being sent | 32 | `429` `too_many_requests` |
 | Requests of all users at once | 64 | `503` `busy` |
 | The same, for a user who has a request running | 32 | `503` `busy` |
+| [Searches](#search) of a user at once, together with `XPAT` over NNTP | 1 | It waits up to 10 s, then `503` `busy` |
+| Searches of all users at once, together with `XPAT` | 4 | The same |
 | Size of a body | 1 MiB, unless the call says otherwise | `413` `too_large` |
 | Time to send a request | 15 s | The connection ends, or the reply is an error |
 | Time to take each 16 KiB of a reply | 15 s | The reply is cut off |
@@ -105,6 +109,7 @@ An error has one form. `code` stays the same within a [version](#versions). `tex
 | `409` | `changed` | Another device has [changed the subscriptions](#put-subscriptions) |
 | `409` | `too_many_rules` | The user has 1,000 [rules](#post-rules) already |
 | `409` | `key_used`, `unconfirmed` | A post [sent again](#sending-a-post-again) |
+| `409` | `group_needed` | A [search](#without-the-header-file) can cover only one group now |
 | `413` | `too_large` | The body is too large, or has more than the call takes |
 | `415` | `not_json` | The content type is missing or not JSON |
 | `429` | `post_limit` | The account has reached a limit of posts per hour |
@@ -113,7 +118,7 @@ An error has one form. `code` stays the same within a [version](#versions). `tex
 | `500` | `internal` | An error of the server, or the user's database is damaged. The log has the cause. |
 | `503` | `mail_failed` | The mail server for posts to moderators does not work now |
 | `503` | `unavailable` | When posting, such as on a full disk. At a login, no password check slot was free within `web.login-wait`. At any call, gonn is stopping. Try again after `Retry-After`. |
-| `503` | `busy` | The site has [too many requests at once](#limits) |
+| `503` | `busy` | The site has [too many requests at once](#limits), or a [search](#search) waited 10 s for others |
 
 Every call can get `500` and `503`, every one but the login `no_session` and `too_many_requests`, and every one with a body `bad_request`, `too_large` and `not_json`. The calls below name only what they add to this. After an error nothing is changed, with exceptions at [`POST /marks`](#post-marks) and [`POST /articles`](#sending-a-post-again).
 
@@ -180,7 +185,7 @@ A session works only here, and not for NNTP. A request with two cookies of this 
 |---|---|
 | `version` | Stands for these groups in this order. `PUT /subscriptions` needs it. |
 | `description` | Empty for a group without one. Bytes that are not UTF-8 become `U+FFFD`. |
-| `posting` | `open`: posts appear directly. `moderated`: gonn mails them to the moderators. `closed`: the group is moderated and gonn cannot mail posts, so only the moderators can post. |
+| `posting` | `open`: posts appear directly. `moderated`: gonn mails them to the moderators. `closed`: the group is moderated and gonn cannot mail posts, so only the moderators can post; or it is a [control group](../handbook/07-groups.md#the-control-groups), where nobody can. |
 | `unread` | How many article numbers of the group are not marked read. Numbers of articles that were cancelled count too, so it can be too high. It is never zero when something is unread. |
 
 With `all=1` the answer has every group the account may see, by name, with `subscribed` in place of `unread`, and no version:
@@ -288,7 +293,7 @@ and each article
 | `why` | Why it is selected or hidden, if the user did not mark it himself. `{"rule": 12}` names the rule. `{"answersOwn": true}` means that it [answers a post of the user](#replies-to-the-users-own-posts); it can have both. |
 | `hidden` | `true` for an article that a rule hides. Only with `show=hidden`; left out otherwise. |
 
-Threads follow `References`, and articles without them join by subject (RFC 5256). Articles that were cancelled, have expired or cannot be read are left out, also if that happens while the menu is made. The cancel of an article is an article in the group too, with the subject `cmsg cancel` and the Message-ID, and is in the menu like any other. Subjects are cut at 200 characters and names at 80, with `…` as the last one. Asking changes nothing.
+Threads follow `References`, and articles without them join by subject (RFC 5256). Articles that were cancelled, have expired or cannot be read are left out, also if that happens while the menu is made. The cancel of an article is an article too, with the subject `cmsg cancel` and the Message-ID, but it is in the group `control.cancel` and not in the menu of the article's group. Subjects are cut at 200 characters and names at 80, with `…` as the last one. Asking changes nothing.
 
 | Option | Meaning |
 |---|---|
@@ -303,6 +308,118 @@ Hidden articles count for `newest`, and those left out by the options are not in
 |---|---|---|
 | `400` | `bad_request` | An option is unknown, is there twice, or has an invalid value |
 | `404` | `not_found` | The group does not exist, or the account may not see it |
+
+## Search
+
+gonn keeps a [file with the subjects and authors](site-yaml.md#search) of all articles, the header file, and searches it. An article can be found about a second after it was filed. A user has one search at a time, on all his devices and over NNTP together. A call for a thread counts as one. Further ones wait. When the client closes the connection, its search ends, so an app should cancel a search that the user no longer wants.
+
+### `GET /search`
+
+For example `/search?subject=helm&count=2`:
+
+```json
+{
+  "hits": [
+    {
+      "group": "local.talk",
+      "number": 3,
+      "groups": [{"group": "local.talk", "number": 3}, {"group": "local.other", "number": 1}],
+      "messageId": "<answer@example.net>",
+      "subject": "Re: Fahrradhelm für Kinder",
+      "from": "T. Person",
+      "date": "2026-12-16T11:00:00Z",
+      "lines": 2,
+      "state": "unread"
+    },
+    {
+      "group": "local.talk",
+      "number": 2,
+      "groups": [{"group": "local.talk", "number": 2}],
+      "messageId": "<helmet@example.net>",
+      "subject": "Fahrradhelm für Kinder",
+      "from": "Jürgen",
+      "date": "2026-12-16T11:00:00Z",
+      "lines": 1,
+      "state": "read"
+    }
+  ],
+  "next": "ymIDaj2rCX86f6RtwmrXtg"
+}
+```
+
+The hits come in the order in which gonn filed the articles, the last one first. That is nearly the order of their `date`, but an article can arrive late.
+
+| Option | Meaning |
+|---|---|
+| `subject=red helmet` | Words that must be in the subject |
+| `author=anna` | Words that must be in the author's name or address |
+| `groups=comp.lang.*,!comp.lang.c` | The groups to search, as a pattern like that of a [rule](#get-rules), of at most 500 characters. Without it, all that the account may see. |
+| `first=2026-12-01` | Only articles whose `date` is on this day or later |
+| `last=2026-12-16` | Only articles whose `date` is on this day or earlier |
+| `count=20` | At most so many hits: 1 to 100. Without it 50. |
+| `page=…` | The page after another one: the `next` of its answer, with the same other options |
+
+All options may be left out, or be empty except for `count` and `page`, but one of `subject` and `author` must have a word. A list of all articles is what the [menu](#the-menu-of-a-group) is for.
+
+**Words.** An app can send what the user typed. Blanks separate words, and all words must be there, in any order. Quotes make a phrase: `"red helmet"` must be there as it is, with one blank or several. A quote always begins or ends a phrase and cannot be searched for, and the last phrase needs no closing quote. The curved quotes that phones write count too. Words match also inside words, whatever the case and accents: `helm` finds `Fahrradhelm`, and `gruße` finds `Grüße`, as `grusse` does. The headers are decoded before. Only subject and author are searched, not the text. Each of the two options has at most 500 bytes, and both together have at most 20 words.
+
+**Days** are days in UTC. An app whose user lives elsewhere adds the zone: `first=2026-12-16%2B01:00` begins at midnight an hour east. A plus sign is written `%2B`.
+
+| Field | Meaning |
+|---|---|
+| `group`, `number` | Where to open the article: in a group of the pattern `groups`, if possible one that the user subscribes to |
+| `groups` | All groups of the article that the account may see |
+| `subject`, `from`, `date`, `lines` | As in the [menu of a group](#the-menu-of-a-group) |
+| `state` | `unread`, `selected`, `later` or `read`, as the user marked it in `group`. [Rules](#rules) neither hide nor select anything here. |
+| `next` | The option `page` for the next page. `null` after the last one. It means nothing to a client, and works only for this account. |
+| `onlyGroup` | Only [without the header file](#without-the-header-file) |
+
+**Only `next` tells whether there is more.** Articles that were cancelled, have expired or cannot be read are left out, and others take their place. Only if gonn can read none of many is the answer `500` `internal`. If gonn meets thousands of those, a page can have fewer hits than `count`, or none, and still a `next`. Articles that arrive between two pages do not move the hits of the next one. A new search shows them.
+
+Groups that the account may not see are in no hit. A pattern that covers only such groups gets the same empty answer as one that covers none.
+
+| Status | `code` | Cause |
+|---|---|---|
+| `400` | `bad_request` | An option is unknown, is there twice, or has an invalid value; there is no word, or one with nothing but accents; or `page` is from a search with other options |
+| `409` | `group_needed` | See below |
+
+#### Without the header file
+
+The operator can [switch the file off](site-yaml.md#search). gonn also has none while it makes the first one of a site, or replaces one that it cannot use, which can take minutes. Meanwhile a search reads the articles themselves, and covers one group only. If `groups` covers more, the answer is `409` `group_needed`. An app can then ask the user for a group.
+
+Such an answer has the field `onlyGroup` with the name of the group. The hits are the same as with the file. gonn reads at most about 50,000 articles for a page, so in a large group pages with few hits are more common. A search that began so goes on so, and one that began with the file goes on in this way if it covers one group.
+
+### `GET /groups/{group}/articles/{number}/thread`
+
+```json
+{
+  "thread": {
+    "root": "<tea@example.net>",
+    "subject": "Re: Tea",
+    "articles": [
+      {"group": "local.talk", "number": 1, "messageId": "<tea@example.net>", "from": "Anna Sample", "date": "2026-12-16T11:00:00Z", "lines": 1, "depth": 0, "state": "read"},
+      {"group": "local.talk", "number": 3, "messageId": "<green@example.net>", "from": "Anna Sample", "date": "2026-12-16T11:02:00Z", "lines": 1, "depth": 1, "state": "read"},
+      {"group": "local.other", "number": 2, "messageId": "<moved@example.net>", "from": "Anna Sample", "date": "2026-12-16T11:03:00Z", "lines": 1, "depth": 2, "state": "unread"},
+      {"group": "local.talk", "number": 4, "messageId": "<black@example.net>", "from": "Anna Sample", "date": "2026-12-16T11:04:00Z", "lines": 1, "depth": 1, "state": "later"}
+    ]
+  },
+  "more": false
+}
+```
+
+`thread` has the form of a thread in a [menu](#the-menu-of-a-group), and `root`, `subject`, `startMissing`, `from`, `date`, `lines` and `depth` mean the same. These differ:
+
+| Field | Meaning |
+|---|---|
+| `group`, `number` | Of each article, as a thread can go over several groups: the group of the path if the article is there too, or else another one, if possible one that the user subscribes to |
+| `messageId` | The article's Message-ID |
+| `state` | `unread`, `selected`, `later` or `read`, as the user marked it in `group`. Rules do not count here, and hide nothing. |
+| `more` | `true` if the thread has more than 1,000 articles, or if gonn stopped looking for more after about 10 seconds, or at 5,000 articles. Then the answer has the article itself, those above it, and those nearest to them. Only a long thread whose articles nearly all arrived before the one that they answer takes so long. |
+| `onlyGroup` | Only [without the header file](#without-the-header-file). The answers below were then looked for only in this group, among the 5,000 numbers around the article. |
+
+The articles above are those that `References` names, or `In-Reply-To` without it, and what these name in turn. Below come all answers to any of them, and the answers to those. An answer to an article that is not here is found only if the article asked for, or one above it, names the missing one. Unlike in a menu, a common subject alone joins nothing. An article in no group that the account may see counts as one that is not here.
+
+It answers `404` `not_found` as [the call for the article](#get-groupsgrouparticlesnumber) does.
 
 ## Articles
 
@@ -480,7 +597,7 @@ gonn keeps a note of each post for 30 days in the user's database. After that, o
 {"messageId": "<lraeopevyfu5ximbuhghkmbudmo46lvx@news.example>"}
 ```
 
-Posts a cancel for an article that the account posted here, over the web or NNTP. The cancel is an ordinary control article in the groups of the original, with its `From` and the key to its `Cancel-Lock`, so that other sites accept it too. The reply is `204`. It counts for the limits per hour. Sent again, it gets the same reply, and there is still only one cancel.
+Posts a cancel for an article that the account posted here, over the web or NNTP. The cancel is an ordinary control article that names the groups of the original and is filed in `control.cancel`, with its `From` and the key to its `Cancel-Lock`, so that other sites accept it too. The reply is `204`. It counts for the limits per hour. Sent again, it gets the same reply, and there is still only one cancel.
 
 Besides `post_refused`, `post_limit` and `unavailable`, as for a post:
 

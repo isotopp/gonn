@@ -6,6 +6,8 @@ import marks from "../../../../internal/readerapi/testdata/marks.json";
 import marksRequest from "../../../../internal/readerapi/testdata/marks-request.json";
 import menu from "../../../../internal/readerapi/testdata/menu.json";
 import noSession from "../../../../internal/readerapi/testdata/error.json";
+import search from "../../../../internal/readerapi/testdata/search.json";
+import thread from "../../../../internal/readerapi/testdata/thread.json";
 import session from "../../../../internal/readerapi/testdata/session.json";
 import sessionRequest from "../../../../internal/readerapi/testdata/session-request.json";
 import settings from "../../../../internal/readerapi/testdata/settings.json";
@@ -49,6 +51,26 @@ const failure = async (promise: Promise<unknown>) => {
   expect(error).toBeInstanceOf(ApiError);
   return error as ApiError;
 };
+
+describe("a search", () => {
+  it("sends its options with each sign escaped, and gives back gonn's answers", async () => {
+    const { api, sent } = server(json(search), json(thread));
+    expect(await api.search({ subject: '"a b" & c', groups: "comp.*,!x", first: "2026-12-16+01:00", page: "p-_" })).toEqual(search);
+    expect(await api.thread("comp.lang.c++", 3)).toEqual(thread);
+    expect(sent.map(({ method, url }) => [method, url])).toEqual([
+      ["GET", "/readers/api/v1/search?subject=%22a%20b%22%20%26%20c&groups=comp.*%2C!x&first=2026-12-16%2B01%3A00&page=p-_"],
+      ["GET", "/readers/api/v1/groups/comp.lang.c%2B%2B/articles/3/thread"],
+    ]);
+  });
+
+  it("that was given up is no lost connection", async () => {
+    const control = new AbortController();
+    const api = createApi({ fetch: (_, init) => new Promise((_, reject) => init!.signal!.addEventListener("abort", () => reject(new DOMException("", "AbortError")))) });
+    const answer = failure(api.search({ subject: "a" }, control.signal));
+    control.abort();
+    expect(await answer).toMatchObject({ code: "replaced", offline: false, passing: false });
+  });
+});
 
 describe("the calls", () => {
   it("send what the reference says and return gonn's answers", async () => {

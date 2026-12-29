@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"gonn/internal/articletext"
 	"gonn/internal/withdrawal"
 )
 
@@ -93,7 +94,7 @@ func CompletePost(raw []byte, identity string, now time.Time) (Proto, error) {
 		added = append(added, [2]string{"Date", date})
 	}
 
-	parsed, err := parseHeaders(headers)
+	parsed, err := parseHeaders(headers, articletext.ParseAddresses)
 	if err != nil {
 		return Proto{}, err
 	}

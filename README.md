@@ -1,6 +1,6 @@
 # gonn
 
-gonn is a Usenet news server in the INN tradition, in one executable. It exchanges articles with peers over NNTP, stores them in cyclic buffers, serves them to newsreaders, and lets peers manage their own feeds over HTTPS. It runs on Linux and macOS.
+gonn is a Usenet news server in the INN tradition, in one executable. It exchanges articles with peers over NNTP, stores them in cyclic buffers, serves them to newsreaders, creates and removes groups by signed control messages, and lets peers manage their own feeds over HTTPS. It runs on Linux and macOS.
 
 ## Quick start
 

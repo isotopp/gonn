@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -156,11 +157,17 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		return s.readers.List(), true, nil
+	case "controlkey.list":
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.controlKeys.List().At(time.Now(), s.checks.keys), true, nil
 	case "group.list":
 		return s.admission.ListGroups(), true, nil
 	case "controlmsg.list":
 		list, err := s.admission.ListControls(ctx, req.Args)
 		return list, true, err
+	case "search.status":
+		return s.searchStatus(ctx), true, nil
 	default:
 		return nil, false, nil
 	}
@@ -198,9 +205,21 @@ func changesReaderPostPolicy(action string) bool {
 	}
 }
 
+// renewsControlChecks identifies the control operations that can change the keys
+// of control messages or the program that checks their signatures. The others
+// must not wait for the daemon's mutex, which askGnuPG takes.
+func renewsControlChecks(action string) bool {
+	return action == "reload" || action == "config.set" || strings.HasPrefix(action, "controlkey.")
+}
+
 // handle runs a control action. Actions on state a subsystem owns run
 // without the daemon's mutex; handleLocked runs the rest under it.
 func (s *daemon) handle(ctx context.Context, req control.Request) (string, error) {
+	if renewsControlChecks(req.Action) {
+		// Runs last, without the mutex and the post lock, but before the reply:
+		// what the operator asks next has the answer.
+		defer s.askGnuPG(ctx)
+	}
 	if changesReaderPostPolicy(req.Action) {
 		release, err := s.readerCore.HoldPosts(ctx, func() error {
 			_, err := s.articles.State()
@@ -281,6 +300,8 @@ func (s *daemon) handle(ctx context.Context, req control.Request) (string, error
 		return s.admission.CheckgroupsScript(ctx, req.Args, binary)
 	case "mail.check":
 		return s.checkMail(ctx, req.Args)
+	case "search.rebuild":
+		return s.rebuildHeaders()
 	case "peer.purge":
 		return s.purgePeer(req.Args)
 	case "peer.remove":
@@ -307,6 +328,8 @@ func (s *daemon) handleLocked(req control.Request) (string, error) {
 		return s.setConfig(req.Args)
 	case "moderators.show", "moderators.address", "moderators.set", "moderators.clear":
 		return s.moderatorsAction(req.Action, req.Args)
+	case "controlkey.import", "controlkey.pattern", "controlkey.enable", "controlkey.disable", "controlkey.remove", "controlkey.defaults":
+		return s.controlKeyAction(req.Action, req.Args)
 	case "motd.show", "motd.set", "motd.clear":
 		return s.motdAction(req.Action, req.Args)
 	case "user.add", "user.rotate", "user.groups", "user.moderates", "user.limit", "user.enable", "user.disable", "user.remove":

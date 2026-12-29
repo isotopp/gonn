@@ -43,8 +43,10 @@ Commands other than `gonn serve` ignore these variables, except `GONN_SITE`.
 | `GONN_WEB_ADDRESS` | `web.address` | live | Management HTTPS listener. |
 | `GONN_WEB_PEERS` | `web.peers` | live | Offer the peers' subscription app and API at `/peers/`. |
 | `GONN_WEB_READERS` | `web.readers` | live | Offer the newsreader at `/readers/`. |
+| `GONN_WEB_SHOW_VERSION` | `web.show-version` | live | Show the version of gonn on the welcome page at `/`, which needs no login. |
 | `GONN_WEB_LOGIN_WAIT` | `web.login-wait` | live | How long a web login waits for a password check slot before it gets `503`. |
 | `GONN_WEB_TRUSTED_PROXIES` | `web.trusted-proxies` | live | Reverse proxies whose `X-Forwarded-For` header gives the client's address, as addresses and networks separated by commas. Empty for none. |
+| `GONN_SEARCH_ENABLED` | `search.enabled` | live | Keep a file of all subjects and authors, for searches. `false` deletes it. |
 | `GONN_METRICS_TOKEN_FILE` | `metrics.token-file` | live | File holding the bearer token for `/metrics` on the management listener. |
 | `GONN_METRICS_ENABLED` | `metrics.enabled` | live | Serve metrics over plain HTTP, without authentication. |
 | `GONN_METRICS_ADDRESS` | `metrics.address` | live | Plain HTTP metrics listener. |
@@ -62,6 +64,7 @@ Commands other than `gonn serve` ignore these variables, except `GONN_SITE`.
 | `GONN_MAIL_FROM` | `mail.from` | live | This site's own mail address, also the envelope sender of every mail. |
 | `GONN_MAIL_TIMEOUT` | `mail.timeout` | live | Time limit for submitting one mail. |
 | `GONN_MAIL_CA_FILE` | `mail.ca-file` | live | PEM certificates to trust for the mail server in place of the system's. |
+| `GONN_CONTROLS_GPG` | `controls.gpg` | live | GnuPG 1.4, which checks the signatures of control messages, as a name in `PATH` or a path; `off` to check none. |
 
 The [`site.yaml` reference](site-yaml.md#keys) gives each key's type, default and rules; a variable or flag takes the same values. A boolean flag alone means `true`: `gonn serve --reader.enabled`. The combined result is checked as `site.yaml` is, so `GONN_WEB_ENABLED=true` with no management address anywhere stops the daemon with `web.address is required when web is enabled`.
 
@@ -212,7 +215,7 @@ INFO login lockout ended addr=2001:db8:1:2::/64
 | `GONN_CHECKGROUPS_MAX_LINES` | `controls.checkgroups-max-lines` | restart | `20000` | Most lines in a `checkgroups` body that is listed. A positive integer. |
 | `GONN_MAX_PENDING_CHECKGROUPS_BYTES` | `controls.max-pending-checkgroups-bytes` | restart | `64MiB` | Most bytes of group lists stored for all pending `checkgroups` together. A size. |
 
-A feed's `newgroup` or `rmgroup` that would change the catalogue becomes pending in `metadata.sqlite`, one entry per command and group: a newer one replaces the older. A `checkgroups` becomes pending once per scope, replacing an older one by its serial or `Date`, unless a newer one was applied ([CLI reference](cli.md#pending-checkgroups)). Once `GONN_MAX_PENDING_CONTROLS` entries are pending, a control message for a new command and group is not listed; one that replaces a pending entry still is. The article is filed and relayed either way. While the list is full, gonn logs at most one warning a minute:
+A feed's `newgroup` or `rmgroup` that would change the catalogue, and is not [genuine](cli.md#genuine-messages), becomes pending in `metadata.sqlite`, one entry per command and group: a newer one replaces the older. A `checkgroups` becomes pending once per scope, replacing an older one by its serial or `Date`, unless a newer one was applied ([CLI reference](cli.md#pending-checkgroups)). Once `GONN_MAX_PENDING_CONTROLS` entries are pending, a control message for a new command and group is not listed; one that replaces a pending entry still is. The article is filed and relayed either way. While the list is full, gonn logs at most one warning a minute:
 
 ```text
 WARN pending control list full, control messages are not listed limit=10000 message-id=<flood@example.net> command=newgroup group=alt.flood

@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"gonn/internal/articletext"
 	"gonn/internal/groups"
 )
 
@@ -147,7 +148,7 @@ func addresses(headers textproto.MIMEHeader, name string) []*netmail.Address {
 	if len(values) != 1 {
 		return nil
 	}
-	list, err := netmail.ParseAddressList(values[0])
+	list, err := articletext.ParseAddresses(values[0])
 	if err != nil || len(list) == 0 {
 		return nil
 	}

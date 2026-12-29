@@ -6,8 +6,8 @@
 // settings and the carried catalogue, adds the site and a Path diagnostic
 // to Path (RFC 5537 section 3.2.1), stores it and records it in history
 // (applying a cancel or supersedes it carries), queues it for delivery,
-// and keeps newgroup, rmgroup and checkgroups control messages for the
-// operator's review. Once the reader session has checked the reader, it
+// applies genuine newgroup, rmgroup and checkgroups control messages, and
+// keeps the others for the operator's review. Once the reader session has checked the reader, it
 // checks a reader's post (CheckPost) and files it (FilePost), or leaves it
 // to the session to mail it to a moderator. It also runs the daily expiry,
 // on demand (Expire) and on the schedule of the article settings
@@ -43,27 +43,98 @@
 // over with PublishArticles whenever its configuration changes; a change
 // of the expiry time reschedules the daily run. The Service owns the
 // carried catalogue, with the group file it is saved in, and the pending
-// control messages, which the metadata store keeps: accepting a control
-// message makes it pending without the daemon, with one write to the
-// store and none to the group file, and the daemon changes the catalogue
-// through SetGroup, DescribeGroup, RemoveGroup, ApplyGroups, ReviewControl
-// and a groups reload. Each checks and saves under the groups lock in one step. So admission never
-// takes the daemon's mutex.
+// control messages, which the metadata store keeps. Accepting a control
+// message takes no part of the daemon: a genuine one changes the catalogue and
+// writes the group file, and any other becomes pending with one write to the
+// store. The daemon changes the catalogue through SetGroup, DescribeGroup,
+// RemoveGroup, ApplyGroups, ReviewControl and a groups reload. Each change
+// checks and saves under the groups lock in one step. So admission never takes
+// the daemon's mutex.
 //
 // # Creation times
 //
 // The metadata store keeps when each carried group was added and by
 // whom. Each change of the catalogue records it after the group file is
 // saved: the creator operator for a command, a group apply and a groups
-// reload, and the Sender, else the From, of an approved newgroup. A
+// reload, and the Sender, else the From, of an approved newgroup and of a
+// genuine control message. A
 // reload keeps the times of the groups that stay. The group file stays
 // the catalogue: a failed write is logged, and TimeCarriedGroups at the
 // next start times a group without a row with the creator gonn.
 //
+// # Control groups
+//
+// A cancel, newgroup, rmgroup or checkgroups is filed in the control group of
+// its command (groups.ControlGroup) and not in the groups it names. Those
+// still decide whether it is accepted and which peers get it. The catalogue
+// need not name the control groups, and no command or control message changes
+// them.
+//
+// # Genuine control messages
+//
+// A message that is genuine by the keys (controlkeys.Verdict.Genuine) takes
+// effect at once (applyGenuine), with the code of an approval by hand or of
+// group apply. The keys are asked again under the groups lock, which
+// PublishControlChecks takes too, so a key that was switched off has no effect
+// once the command has its answer.
+//
+// The metadata store remembers when the last message applied for each group,
+// and for each scope, was signed. A message is applied only if it was signed
+// later than the last one that decided about its groups, so the order of
+// arrival does not matter, and a replay changes nothing; genuineChange has the
+// rules. An approval by hand sets the same memory if the message had a good
+// signature. Other commands do not: they are no message of the hierarchy.
+//
+// The group file is written first, and then the memory. If the first fails,
+// nothing has changed, and the message becomes pending. If the second fails,
+// that is logged, history alone holds back a replay, and the older pending
+// messages stay.
+//
+// Where in doubt, a genuine message becomes pending, with the reason: if the
+// serial of the last checkgroups cannot be read, or if the body says something
+// else without the MIME headers that the signature leaves out
+// (readCoveredControl). The real messages do not sign those, so anyone on the
+// way could have written them.
+//
+// # Messages for groups that nobody carries
+//
+// A newgroup usually names only the group that it creates. So an article that
+// names no carried group, but is a signed group control message, is checked
+// before it is decided on (checkUncarried). If it is genuine it is filed as any
+// other, and Finish applies it without a second check. If not, it is rejected as
+// every article without a carried group is.
+//
+// # Checking signatures
+//
+// The signature of a message is checked in the filing path before the reply, so that the message has taken effect, is on the
+// list, or has been logged as forged, once the peer has its answer. A check
+// takes a few milliseconds, and at most the time limit of the program. What
+// needs no program is found first, with no place in the queue
+// (ControlChecker.Look): no signature, a malformed one, or a key that the site
+// does not have. Two checks run
+// at a time for the whole site and eight wait (checkQueue), as strangers can
+// send as many messages as they like. Whoever checks or waits holds no lock of
+// the Service, but keeps the reservation of the Message-ID. A streaming session
+// has one message there at a time and gives back its ingest worker meanwhile
+// (Transfer.Apart). What waits is therefore the reply to the message, the replies
+// after it in the same session, and that session's other control messages.
+//
+// A message that finds the queue full is deferred if it names no carried group,
+// and is still wanted. One that names a carried group is filed already: it
+// becomes pending as one that cannot be checked. The same happens when the daemon
+// stops (Options.Stop), to those that wait then or come later, so that a program
+// that hangs does not hold up the stop.
+//
+// If the program cannot run, a message for no carried group is deferred for five
+// minutes. If it does not get to its end, the message may be the reason, and is
+// deferred once (checkUncarried).
+//
 // # Pending control messages
 //
+// The state of the signature is stored with the entry (controlkeys.State).
+//
 // One newgroup and one rmgroup are pending per group: a newer one replaces
-// the older. One checkgroups is pending per scope; its script records its
+// the older, unless the older has a better signature (controlkeys.State.Rank). One checkgroups is pending per scope; its script records its
 // serial once applied, and a later one for the scope that is older is not
 // listed. A newgroup keeps the description its body gives, if valid
 // (newgroupDescription), and approving it sets that description. Beyond
@@ -79,19 +150,22 @@
 //
 // The groups lock guards the catalogue. It is held while the group file
 // is written, while a control message is made pending or reviewed, so
-// that it is judged against the catalogue it would change, and from
+// that it is judged against the catalogue it would change (but not while its
+// signature is checked, so it is judged before and after), and from
 // PrepareGroupsReload to the reload's Commit or Discard, so that a control
 // message accepted during a reload is judged against the reloaded
 // catalogue, as the daemon's mutex ensured before the package split. The
-// settings lock guards the article settings. State reads the catalogue
+// settings lock guards the article settings and the checker of control
+// messages. State reads the catalogue
 // and the settings under both, as one snapshot. No other lock is taken
 // while the settings lock is held. The reservation lock guards the
 // Message-IDs being transferred, and is never held with another lock.
 //
-// Lock order: the daemon's mutex (when a caller holds it: PublishArticles
-// and the groups reload), the groups lock, then storage's lock (a reload
+// Lock order: the daemon's mutex (when a caller holds it: PublishArticles,
+// PublishControlChecks and the groups reload), the groups lock, then storage's lock (a reload
 // prepares the groups before storage, and publishes the article settings
-// while it holds both). The settings lock comes after all of these.
+// while it holds both). The settings lock comes after all of these;
+// PublishControlChecks takes it under the groups lock.
 // Storage, the article store and the metadata store are otherwise called with
 // no lock of the Service held, apart from the pending control messages and the
 // groups' creation times, which are written and read in the metadata store

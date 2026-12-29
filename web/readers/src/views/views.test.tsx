@@ -2,8 +2,9 @@
 import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Api, Article } from "../logic/api";
+import { ApiError, type Api, type Article, type Hit } from "../logic/api";
 import { fakeSite, key, offline, settled, testApp } from "../logic/testing";
+import { texts } from "../logic/texts";
 import { AppView } from "./app";
 
 let root: HTMLElement | undefined;
@@ -202,6 +203,80 @@ describe("finding", () => {
     await act(async () => { field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
     await wait();
     expect(app.state.place).toEqual({ screen: "group", group: "de.café" });
+  });
+});
+
+describe("the search over all groups", () => {
+  const bad = '<img src=x onerror=boom()><script>boom()</script>';
+  const hit = (group: string, number: number, more: Partial<Hit> = {}): Hit => ({
+    group, number, groups: [{ group, number }], messageId: `<${group}${number}@x>`, subject: `Helmet ${number}`, from: "Anna", date: "2026-12-16T11:00:00Z", lines: 2, state: "unread", ...more,
+  });
+  const found = { ...fakeSite({ a: [1, 1, 1] }).site, search: async () => ({ hits: [hit("a", 3), hit("a", 2, { state: "read", groups: [{ group: "a", number: 2 }, { group: "b", number: 7 }] }), hit("a", 1, { subject: bad, from: bad })], next: "p" }) };
+  const enter = async (field: HTMLElement, text: string) => {
+    (field as HTMLInputElement).value = text;
+    await act(async () => { field.dispatchEvent(new InputEvent("input", { bubbles: true })); await settled(); });
+  };
+
+  it("has a name for each field and region, and leads from the fields to the rows and to an article", async () => {
+    const { app, api, one, press, wait } = await show(found, "#/group/a");
+    await act(async () => { one("#header button:nth-of-type(2)").click(); await settled(); });
+    expect([document.title, document.activeElement, (one("#search-groups") as HTMLInputElement).value]).toEqual(["Search · gonn", one("#search-subject"), "a"]);
+    root!.querySelectorAll<HTMLInputElement>(".search input").forEach((field) => expect(field.labels?.[0]?.textContent).toBeTruthy());
+    expect(one("form").getAttribute("role")).toBe("search");
+    expect(one("#search-subject").getAttribute("aria-describedby")!.split(" ").every((id) => one(`#${id}`))).toBe(true);
+    act(() => one(".search-all").click());
+    expect([(one("#search-groups") as HTMLInputElement).value, document.activeElement]).toEqual(["", one("#search-subject")]);
+    await enter(one("#search-subject"), "helmet");
+    expect(api.search).not.toHaveBeenCalled();
+    await act(async () => { one("form").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); await settled(); });
+    expect(one("#search-status").textContent).toBe("3 articles found so far. There may be more.");
+    expect(document.activeElement?.getAttribute("aria-label")).toMatch(/^unread, Helmet 3, Anna, a, /);
+    await press("ArrowDown");
+    expect(document.activeElement?.getAttribute("aria-label")).toMatch(/^read, Helmet 2, Anna, a, b, /);
+    expect(one(".is-current").className).toBe("thread hit is-read is-current");
+    await act(async () => { root!.querySelectorAll<HTMLElement>(".hit")[0]!.click(); await settled(); });
+    expect([document.activeElement?.id, one("#title").textContent, document.title]).toEqual(["article", "a", "a · gonn"]);
+    await act(async () => app.run("back"));
+    await wait();
+    expect(document.activeElement?.getAttribute("aria-label")).toMatch(/^read, Helmet 3/);
+  });
+
+  it("shows the headers of strangers as text", async () => {
+    const { one } = await show(found, "#/search?subject=helmet");
+    expect(root!.querySelectorAll("#hits img, #hits script, #hits [onerror]")).toHaveLength(0);
+    expect(root!.querySelectorAll<HTMLElement>(".hit")[2]!.querySelector(".thread-subject")!.textContent).toBe(bad);
+    expect(one("#hits")).not.toBeNull();
+  });
+
+  it("puts the focus on the field for a group when gonn needs one", async () => {
+    const { one } = await show({ ...found, search: async () => { throw new ApiError(409, "group_needed", ""); } }, "#/search?subject=helmet");
+    expect(document.activeElement).toBe(one("#search-groups"));
+    expect([one("[role=alert] .error").textContent, one("#search-groups").getAttribute("aria-invalid"), one("#search-groups").getAttribute("aria-describedby")])
+      .toEqual([texts.groupNeeded, "true", "search-problem"]);
+  });
+
+  it("says that nothing was found, and what was searched", async () => {
+    const { one } = await show({ ...found, search: async () => ({ hits: [], next: null, onlyGroup: "a" }) }, "#/search?subject=helmet&groups=a");
+    expect(one("#search-status").textContent).toBe(`${texts.noHits} ${texts.onlyGroup("a")}`);
+    expect([root!.querySelector("#hits"), root!.querySelector(".page-actions"), document.activeElement]).toEqual([null, null, one("[data-home]")]);
+  });
+
+  it("folds its fields in a narrow window, and says what is in them", async () => {
+    const { app, one } = await show(found, "#/search?subject=helmet&groups=a&first=2026-12-01");
+    act(() => app.setNarrow(true));
+    await act(async () => undefined);
+    expect([root!.querySelector("#search-author"), one(".search-fold").textContent, one(".search-fold").getAttribute("aria-expanded")]).toEqual([null, "▸ in a · from 2026-12-01", "false"]);
+    await act(async () => one(".search-fold").click());
+    expect(one("#search-author")).not.toBeNull();
+  });
+
+  it("shows the whole thread with the articles of other groups named", async () => {
+    const article = (group: string, number: number, depth: number) => ({ ...hit(group, number), depth });
+    const { one, press } = await show({ ...found, thread: async () => ({ more: false, thread: { root: "<r>", subject: "Helmet", startMissing: true, articles: [article("a", 3, 0), article("b", 7, 9)] } }) }, "#/search?subject=helmet");
+    await press("t");
+    expect([one("#title").textContent, one("h2").textContent, one("[role=status]:not(#caps):not(#connection)").textContent]).toEqual(["Whole thread", "Helmet", "2 articles. The first one is not here."]);
+    expect(document.activeElement?.getAttribute("aria-label")).toMatch(/^unread, Anna, 2 lines, /);
+    expect([...root!.querySelectorAll(".article-row-title")].map((row) => [row.className, row.textContent])).toEqual([["article-row-title is-depth-0", "Anna2 lines"], ["article-row-title is-depth-6", "Anna2 linesb"]]);
   });
 });
 

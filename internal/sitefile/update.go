@@ -29,8 +29,9 @@ func UpdateYAML(path string, value any) error {
 // the first:
 //
 //   - A mapping key present in both keeps its key node, with its comments
-//     and position. A key only in value is appended in value's order; a key
-//     only in the file is dropped with its comments.
+//     and position. A key only in value is appended in value's order, with its
+//     comments if value is a *yaml.Node; a key only in the file is dropped with
+//     its comments.
 //   - A scalar whose value and tag did not change is kept as written. A
 //     changed scalar takes the new value, tag and style and keeps its
 //     comments.
@@ -87,14 +88,18 @@ func mergeYAML(data []byte, value any) ([]byte, error) {
 		return nil, errors.New("the file holds more than one YAML document")
 	}
 
-	var next yaml.Node
-	if err := next.Encode(value); err != nil {
-		return nil, err
+	// Encode would drop the comments of a node.
+	next, isNode := value.(*yaml.Node)
+	if !isNode {
+		next = new(yaml.Node)
+		if err := next.Encode(value); err != nil {
+			return nil, err
+		}
 	}
 	if len(document.Content) == 0 {
-		document.Content = []*yaml.Node{&next}
+		document.Content = []*yaml.Node{next}
 	} else {
-		document.Content[0] = mergeNode(document.Content[0], &next)
+		document.Content[0] = mergeNode(document.Content[0], next)
 	}
 	return MarshalYAML(&document)
 }
@@ -111,6 +116,11 @@ func mergeNode(old, next *yaml.Node) *yaml.Node {
 			old.Value, old.Tag, old.Style = next.Value, next.Tag, next.Style
 		}
 	case yaml.MappingNode:
+		if len(old.Content) == 0 {
+			// {} can only be written in this style, so it says nothing about
+			// what the operator wants for the entries.
+			old.Style = next.Style
+		}
 		old.Content = mergeMapping(old.Content, next.Content)
 	case yaml.SequenceNode:
 		old.Content = mergeSequence(old.Content, next.Content)

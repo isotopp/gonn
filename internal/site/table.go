@@ -88,7 +88,7 @@ type Setting struct {
 	Reload bool
 
 	// place is the setting's field in Config: a *Text for a runtime
-	// setting, else a typed field, an *int for a count, a *time.Duration
+	// setting and controls.gpg, else a typed field, an *int for a count, a *time.Duration
 	// for a duration, a *bool for a boolean and a *string for a string or
 	// an address.
 	place func(*Config) any
@@ -152,12 +152,18 @@ var siteTable = []Setting{
 	{Key: "web.readers", Env: "GONN_WEB_READERS", Kind: Bool, Default: "false", Reload: true,
 		Description: "Offer the newsreader and its API at /readers/.",
 		place:       func(c *Config) any { return &c.Web.Readers }},
+	{Key: "web.show-version", Env: "GONN_WEB_SHOW_VERSION", Kind: Bool, Default: "true", Reload: true,
+		Description: "Show the version of gonn on the welcome page at /, which needs no login.",
+		place:       func(c *Config) any { return &c.Web.ShowVersion }},
 	{Key: "web.login-wait", Env: "GONN_WEB_LOGIN_WAIT", Kind: Duration, Default: "20s", Reload: true,
 		Description: "How long a web login waits for a password check slot before it gets 503.",
 		place:       func(c *Config) any { return &c.Web.LoginWait }},
 	{Key: "web.trusted-proxies", Env: "GONN_WEB_TRUSTED_PROXIES", Kind: String, Reload: true,
 		Description: "Reverse proxies whose X-Forwarded-For gives the client's address, as addresses and networks separated by commas; empty for none.",
 		place:       func(c *Config) any { return &c.Web.TrustedProxies }, check: checkProxies},
+	{Key: "search.enabled", Env: "GONN_SEARCH_ENABLED", Kind: Bool, Default: "true", Reload: true,
+		Description: "Keep a file of all subjects and authors, for searches; false deletes it.",
+		place:       func(c *Config) any { return &c.Search.Enabled }},
 	{Key: "metrics.token-file", Env: "GONN_METRICS_TOKEN_FILE", Kind: String, Reload: true,
 		Description: "File holding the bearer token for /metrics on the management listener; empty for none.",
 		place:       func(c *Config) any { return &c.Metrics.TokenFile }},
@@ -209,6 +215,9 @@ var siteTable = []Setting{
 	{Key: "mail.ca-file", Env: "GONN_MAIL_CA_FILE", Kind: String, Reload: true,
 		Description: "PEM certificates to trust for the mail server in place of the system's; empty for the system's.",
 		place:       func(c *Config) any { return &c.Mail.CAFile }},
+	{Key: "controls.gpg", Env: "GONN_CONTROLS_GPG", Kind: String, Default: defaultGPG, Reload: true,
+		Description: "GnuPG 1.4, which checks the signatures of control messages, as a name in PATH or a path; off to check none.",
+		place:       func(c *Config) any { return &c.Controls.GPG }, check: checkGPG},
 }
 
 // runtimeTable lists the runtime settings, in the order of the
@@ -715,8 +724,8 @@ func (cfg *Config) validateRuntime() error {
 	return nil
 }
 
-// Text is a runtime setting's value as site.yaml holds it, before the
-// settings table parses it. Empty means not set.
+// Text is a setting's value as site.yaml holds it, before the settings table
+// parses it. Empty means not set.
 type Text string
 
 // UnmarshalYAML takes any single value.

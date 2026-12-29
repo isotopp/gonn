@@ -6,6 +6,8 @@ By default everything a gonn site needs is in one directory, given to every comm
 /var/lib/gonn/                       0700  daemon user
 ├── site.yaml                        0600  site settings
 ├── groups.yaml                      0600  carried groups
+├── control-keys.gpg                 0600  keys that sign control messages
+├── control-keys.yaml                0600  the groups of each key, and whether it is on
 ├── storage.yaml                     0600  buffers, metabufs, and rules, once storage has changed
 ├── storage-proposed.yaml            0600  staged storage changes
 ├── tls/                             0700
@@ -17,7 +19,13 @@ By default everything a gonn site needs is in one directory, given to every comm
 │   │   ├── *.log                    0600  write-ahead log
 │   │   ├── *.sst                    0600  tables
 │   │   └── …                              its list of tables, options and lock
-│   ├── metadata.sqlite              0600  pending controls, applied checkgroups, creation times of groups
+│   ├── headers/                     0700  header file: the subject, author and date of each article, for searches
+│   │   ├── <number>.headers.v1      0600  a part of it, at most 64 MiB
+│   │   ├── unreadable               0600  how many articles it lacks because they could not be read
+│   │   ├── renewed                  0600  when gonn last made it again to give space back
+│   │   └── repaired                 0600  when gonn last made it again because it was damaged
+│   ├── headers.new/                 0700  the next header file, while gonn makes it again
+│   ├── metadata.sqlite              0600  pending and applied controls, creation times of groups
 │   ├── metadata.sqlite-wal          0600  SQLite write-ahead log
 │   ├── metadata.sqlite-shm          0600  SQLite shared memory
 │   ├── queues/                      0700  queues of the peers, once needed
@@ -52,6 +60,8 @@ By default everything a gonn site needs is in one directory, given to every comm
 | `site.yaml` | `init` | `config set` | Yes, then `reload`. Comments survive the next save. See [`site.yaml` reference](site-yaml.md). |
 | `site.yaml.v1` | `serve` or `config set`, when they migrate a version 1 `site.yaml` | Never; an existing one is kept | The original of a migrated `site.yaml`, for [going back](../handbook/16-upgrading.md#going-back). Delete it when you no longer need it. |
 | `groups.yaml` | First `group` change | `group`, `group control approve`, and the daemon when it moves a `pending:` list out | Yes, then `reload`. Each entry under `groups:` has `name`, `moderated`, for a moderated group an optional `submission: plain` ([submission form](cli.md#submission-form); without it, submissions are wrapped), and an optional `description` ([rules](cli.md#group-descriptions)). gonn refuses the file, at start and on `reload`, if a description breaks the rules, a form is unknown, or an unmoderated group has one. A `pending:` list, which older versions kept here, moves to `metadata.sqlite` on start and on `reload`. |
+| `control-keys.yaml` | `init`; `group control key defaults` or `import` | `group control key` commands | Yes, then `reload`. See [the keys of control messages](#the-keys-of-control-messages). |
+| `control-keys.gpg` | With `control-keys.yaml` | `group control key` commands | No; use the commands. |
 | `nnrp/readers.yaml` | First `reader add` | `reader` commands; the daemon when an account has no `account-id` | Possible, but use the commands. Each entry under `users:` has `username`, `account-id`, `verifier` and the optional keys `groups`, `moderates`, `disabled`, `login-mark`, `posts-per-hour` and `moderated-posts-per-hour`. `account-id` ties an account to its posts and its [database](#the-readers-databases), so leave it as it is; gonn adds a missing one. `login-mark` changes with each `reader disable` and so ends the sessions from before; if you set `disabled` by hand, change it too. Verifiers must be Argon2id. `moderates` holds the patterns of the moderated groups an account may approve posts for, in the syntax of `groups`; absent means none. `posts-per-hour` and `moderated-posts-per-hour` are an account's own [post limits](site-yaml.md#post-limits), absent when the site's apply. |
 | `nnrp/motd.txt` | `motd set` | `motd set`; `motd clear` removes it | Yes, then `reload`. See [the message of the day](#the-message-of-the-day). |
 | `nnrp/moderators` | `moderators set` | `moderators set`; `moderators clear` removes it | Yes, then `reload`. See [the moderators list](#the-moderators-list). |
@@ -60,6 +70,7 @@ By default everything a gonn site needs is in one directory, given to every comm
 | `tls/cert.pem`, `tls/key.pem` | `init`, unless `--tls-cert` and `--tls-key` point elsewhere | You or your ACME hook | Replace, then `reload`. |
 | `storage/*.cycbuff` | `init` (`default`; `--storage` puts the directory elsewhere), `storage sync` | The daemon | Never. |
 | `storage/articles.pebble/` | First `serve` | The daemon | Never, and delete no file in it. Copy the whole directory, and only while gonn is stopped or from a snapshot ([chapter 13](../handbook/13-backup-and-recovery.md#the-article-store-after-a-brief-stop)). Without it, every stored article is lost to readers. |
+| `storage/headers/` | The first `serve` with [`search.enabled`](site-yaml.md#search) on | The daemon, from the stored articles; deleted when `search.enabled` is off | Never. gonn makes it again if it is missing or damaged, so it needs no backup. A new file is made in `headers.new/` and then renamed; for a moment the old one is `headers.old/`, and what gonn is deleting is `headers.removing/`. The next start cleans up after a crash. It shows who wrote what and when, as the buffers do. |
 | `storage/metadata.sqlite*` | First `serve` | The daemon | Never. Back up with `sqlite3 .backup` (chapter 13). One from an older gonn [stops the start](#a-metadata-database-from-an-older-gonn). |
 | `storage/queues/<peer>/` | The first article queued for the peer | The daemon; deleted by `peer remove` | Never while gonn runs. You may read the files. See [the queue](peer-files.md#the-queue). |
 | `storage/users/<account-id>.sqlite*` | The reader's first web login | The daemon; deleted [with the account](#the-readers-databases) | Never. Back up with `sqlite3 .backup` (chapter 13). |
@@ -85,7 +96,7 @@ Leave the buffers (*.cycbuff). New articles overwrite the old ones, which can no
 Article numbers begin at 1 again. Posts waiting for peers and control messages waiting for review are lost.
 ```
 
-It lists the files that exist, with `-wal` and `-shm` files after a kill. Groups, accounts, peers, subscriptions and settings stay. Peers may offer old articles again, and gonn takes those within the history window as new. Newsreaders must forget what they have read of the site, as the numbers begin again. To keep the old articles, go on with the older gonn.
+It lists the files that exist, with `-wal` and `-shm` files after a kill. Groups, accounts, peers, subscriptions and settings stay. Peers may offer old articles again, and gonn takes those within the history window as new. Newsreaders must forget what they have read of the site, as the numbers begin again. Readers cannot cancel posts they made before. To keep the old articles, go on with the older gonn. Otherwise let it run until `waiting` in `gonn stats` is 0 for every peer, and review the pending control messages, before you stop it and delete the files. Move them away instead if you may want to go back.
 
 ## The message of the day
 
@@ -127,6 +138,24 @@ The file is UTF-8 without control characters other than TAB and line ends, at mo
 
 Without the file, as after `gonn moderators clear`, there is no list, and `LIST MODERATORS` answers `503`; a file without entries is an empty list.
 
+## The keys of control messages
+
+`control-keys.gpg` holds the public keys that sign `newgroup`, `rmgroup` and `checkgroups` messages, in the form that GnuPG 1.4 reads as a keyring. `control-keys.yaml` says for each fingerprint which groups the key is good for, and whether it is on:
+
+```yaml
+keys:
+  # de.admin.news.announce
+  5BB05288BF55194F667DC2AE16262825:
+    pattern: de.*
+    enabled: true
+```
+
+`pattern` is a list of [group patterns](../handbook/07-groups.md#group-patterns) that selects at least one group; `*` alone, for all groups, is refused. Both keys are required. The comment has the user IDs in the key, which gonn does not read back.
+
+A message signed with a key that is on changes the groups in `pattern` [without asking](cli.md#genuine-messages). The age of a key does not matter, nor does an expiry date in it: a key counts until you switch it off or remove it. gonn logs a warning for each message signed with a key past its expiry date. Only a key that its owner has revoked does not count, past its expiry date or not, once the revocation is in the key you import. The same goes for a revoked subkey. `gonn group control key list` [names both](cli.md#gonn-group).
+
+A key in `control-keys.gpg` without an entry does not count, and goes with the next change. An entry without its key, or a file that gonn cannot read, fails the start, or the `reload`, which then changes nothing. Without `control-keys.yaml` the site has no keys, as with a site from an older gonn: run `gonn group control key defaults`.
+
 ## The readers' databases
 
 `storage/users/` holds one SQLite database for each web reader, with their groups, read and marked articles, rules, the Message-IDs of their newest 2,000 posts, settings (at most 64 KiB), sessions, and a note of each post over the web for 30 days (its Message-ID and a hash of what was sent, not the text). Its name is the account's `account-id`, so a new account with an old name starts empty. Only the daemon uses the files. It opens one when its reader needs it, closes it after ten minutes without use, and keeps at most 64 open.
@@ -163,6 +192,7 @@ The certificate from `init` is world-readable (`0644`); it is public anyway. If 
 |---|---|
 | Each buffer | Its configured capacity, allocated up front |
 | `articles.pebble` | About 42 MB for each million articles of which only history is left, and up to 100 MB for each million whose bodies are in the buffers ([measurements](../handbook/14-performance.md#size-of-the-article-store)). Rejected articles count too. Its logs and the tables it is rewriting take some hundred MB more at times |
+| `storage/headers/` | About 130 MB for each million articles. Space comes back by the 64 MiB, as the oldest articles are overwritten. An old article in a buffer that never wraps keeps all that came after it. So if the file has more than twice as many rows as there are articles, and at least 500,000 too many, gonn makes it again, at most once in 24 hours. While the file is made again there are two; [gonn needs room for both](cli.md#a-second-header-file). If it lacks that and makes the file again only to be smaller, it deletes the old one first, provided that the new one then fits |
 | `metadata.sqlite` | Grows with the groups and the pending control messages; small |
 | `storage/queues/<peer>/` | Grows with the waiting articles; space comes back by the [segment](peer-files.md#the-queue), when all of it is done |
 | `storage/users/*.sqlite` | Usually well below a megabyte for each web reader |

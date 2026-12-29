@@ -20,6 +20,9 @@ articles accepted bytes: 4410983317
 articles refused: 2290118
 articles rejected: 1203
 articles deferred: 0
+offers deferred in transfer: 5210
+offers deferred admission stopped: 0
+offers deferred store error: 0
 transit ihave reply p50: 1.62ms
 transit ihave reply p99: 9.1ms
 transit check reply p50: 61.2µs
@@ -60,12 +63,14 @@ Read it from the top:
 
 - **Listeners.** An empty address means that listener is off. Peers and readers share the two NNTP listeners.
 - **Admission.** `running` is normal. Anything else means that gonn defers articles and posts; [chapter 17](17-troubleshooting.md#admission-paused-or-stopped) explains each state.
-- **Articles.** `accepted` should rise steadily. `refused` (already known) is often larger than `accepted` with several upstreams; that is normal. `rejected` should be small. `deferred` should be zero. It counts articles that were sent and could not be filed, not offers that gonn put off while admission was stopped, so watch `admission:` as well.
+- **Articles.** `accepted` should rise steadily. `refused` (already known) is often larger than `accepted` with several upstreams; that is normal. `rejected` should be small. `deferred` should be zero. It counts articles that were sent and could not be filed.
+- **Deferred offers.** `in transfer` counts offers of an article that another peer was sending just then; that is normal with several upstreams. `admission stopped` rises while `admission:` is not `running`. `store error` should be zero: the article store could not be read.
 - **Filing.** `filing busy` against `uptime` shows how hard the writer works. Here 31 minutes in 26 hours is about 2 %. Near 100 % the writer is the bottleneck (chapter 14).
 - **Latency.** The `p50` and `p99` lines are the median and the slowest percent since start, estimated from histogram buckets. `transit ... reply` is how long upstream peers wait for an answer once they have sent an article (or a `CHECK`); it grows when the writer or the disk falls behind. A `takethis` p99 far above its p50 points at slow syncs or a busy writer: compare `filing batch` and `spool ... sync`.
 - **Spool.** Sync time divided by syncs is the cost of one flush. Here about 4 ms; the p99 shows how slow the slow ones are.
 - **Outbound.** For each downstream, `waiting` should stay small. A growing `waiting` with a still `accepted` means the peer is not taking articles. The round trips are the network distance plus the downstream's own reply time; here about 24 ms. A streaming peer shows `none` for `ihave`, an `IHAVE` peer for `check` and `takethis`. `open connections` is the number open now; the other lines are sums over all connections to the peer.
 - **Reader posts.** The lines that start with `reader` count posts over a [post limit](10-readers.md#post-limits) and posts mailed to moderators ([below](#posts-to-moderators)).
+- **Control messages.** `control message check` should be `ready` ([chapter 5](05-configuration.md#gnupg-for-signed-control-messages)). The lines after it count [what gonn found](../reference/metrics.md#control-messages).
 - **Web interface.** The lines that start with `web reader` count its requests ([below](#the-web-interface-for-readers)).
 
 Reader posts are not included in the `articles` lines, except that one with a known Message-ID counts as `refused`; they are counted in `filing batch items`. See the [metrics reference](../reference/metrics.md) for every line.
@@ -142,6 +147,27 @@ article store compaction debt bytes: 0
 
 The [metrics reference](../reference/metrics.md#article-store) has the details.
 
+### Searches
+
+`gonn stats` has nothing about searches. `gonn search status` shows the [header file](12-maintenance.md#the-header-file-for-searches) and what it was asked:
+
+```console
+$ gonn search status --site /var/lib/gonn | grep -E '^(state|lag|damaged|searches|search p)'
+state: following
+lag: 0s
+damaged blocks: 0
+searches ok: 2
+searches failed: 0
+searches aborted: 0
+search p50: 500µs
+search p99: 4.94ms
+```
+
+- **`lag`** is how far the file is behind the feed, normally about a second. Until it catches up, searches miss the articles that arrived since. When peers send at full speed, filing comes first, and the lag grows for a while.
+- **`failed`** should stay zero. Each is a search that could not read the file.
+- `aborted` is normal: the reader left, or typed another search.
+- The searches of `XPAT` are not counted. They do not use the file.
+
 ## Prometheus
 
 The same counters are available in Prometheus format, from two places. Use either or both.
@@ -184,7 +210,8 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | Duplicates offered | `rate(gonn_articles_total{decision="refused"}[5m])` | Any level; grows with the number of upstreams |
 | Unwanted transfers | `rate(gonn_articles_total{decision="rejected"}[1h])` | Small next to accepted |
 | Admission stopped | `gonn_admission_state{state="running"}` | 1 |
-| Problems filing | `rate(gonn_articles_total{decision="deferred"}[5m])` | Zero; offers put off while admission is stopped show only in `gonn_admission_state` |
+| Problems filing | `rate(gonn_articles_total{decision="deferred"}[5m])` | Zero |
+| Offers put off | `rate(gonn_offers_deferred_total{reason!="in_transfer"}[5m])` | Zero; `admission_stopped` goes with `gonn_admission_state`, `store_error` means the article store cannot be read |
 | Volume | `rate(gonn_accepted_bytes_total[1d]) * 86400` | Bytes per day, for buffer sizing (chapter 6) |
 | Writer load | `rate(gonn_filing_busy_seconds_total[5m])` | Well below 1 |
 | Batching | `rate(gonn_filing_items_total[5m]) / rate(gonn_filing_batches_total[5m])` | Rises with load; 1 when idle |
@@ -204,10 +231,14 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | Downstream round trip | `histogram_quantile(0.5, sum by (peer, command, le) (rate(gonn_outbound_round_trip_seconds_bucket[5m])))` | Near the network round trip to the peer |
 | Posts that did not reach a moderator | `sum by (step) (increase(gonn_posts_forward_failed_total[1h]))` | Zero |
 | Posts over a limit | `sum by (limit) (increase(gonn_posts_over_limit_total[1h]))` | Zero or a few |
+| Check of control messages | `gonn_control_check_ready` | 1, unless you switched it off |
+| Control messages not checked | `increase(gonn_control_messages_queue_full_total[1h])` | Zero; otherwise somebody sends very many, or GnuPG hangs |
 | Web interface errors | `sum by (call) (increase(gonn_web_reader_requests_total{result="failed"}[1h]))` | Zero |
 | Web interface over a limit | `sum by (limit) (increase(gonn_web_reader_over_limit_total[1h]))` | Zero or a few |
 | Refused web logins | `increase(gonn_web_reader_requests_total{call="POST /session",result="refused"}[1h])` | A few; many mean that somebody guesses passwords, or a proxy that is not [trusted](05-configuration.md#behind-a-reverse-proxy) |
 | Time for a menu | `histogram_quantile(0.99, rate(gonn_web_reader_request_duration_seconds_bucket{call="GET /groups/{group}/menu"}[1h]))` | Well below a second |
+| Searches behind the feed | `gonn_search_lag_seconds` | About a second; more while a large backlog arrives. While the file is made for the first time, it is the age of the article that gonn has reached |
+| Damage in the header file | `gonn_search_damaged_blocks + gonn_search_missing_segments` | Zero |
 | Restarts | `changes(gonn_start_time_seconds[1d])` | Zero, or your planned restarts |
 
 ## Alerts
@@ -231,7 +262,9 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | `GonnArticlesNotQueued` | Accepted articles were not queued for a peer in the last 15 minutes | Disk full or failing, or the queue's files cannot be opened ([chapter 17](17-troubleshooting.md#a-queue-does-not-take-articles)) |
 | `GonnPeerRefusesEverything` | A peer refuses every offer for two hours | Peer has another feed for everything you send |
 | `GonnModeratorMailFailing` | A post could not be mailed to a moderator in the last hour | Mail server down, password changed, no address for a group (chapter 17) |
+| `GonnControlChecksOff` | gonn cannot check signatures of control messages for an hour. Remove the rule if you set `controls.gpg` to `off`. | GnuPG 1.4 missing, or no key switched on ([chapter 5](05-configuration.md#gnupg-for-signed-control-messages)) |
 | `GonnWebReaderFailing` | The web interface answered a reader with an error of the server in the last hour | Damaged user database, disk full or failing (chapter 17) |
+| `GonnSearchBehind` | The header file has been more than 10 minutes behind the feed for 15 minutes, and is not being made for the first time | Disk too full or failing; a feed at full speed for long ([chapter 17](17-troubleshooting.md#searches-fail-or-find-too-little)) |
 | `GonnCertificateExpiring` | Certificate expires within 14 days | Renewal hook not running (chapter 4) |
 | `GonnListenerDown` | NNTP probe fails for 5 minutes | Listener off, firewall, certificate invalid |
 
@@ -279,7 +312,7 @@ At startup gonn logs its runtime settings, where each setting comes from ([chapt
 gonn ready
 ```
 
-After that, most lines are warnings or errors about something that went wrong. The `INFO` lines report changes of state, the daily expiry run, refused connections, unapproved articles, control messages not listed, and each post mailed to a moderator. Messages worth an alert or a look:
+After that, most lines are warnings or errors about something that went wrong. The `INFO` lines report changes of state, the daily expiry run, refused connections, unapproved articles, control messages that took effect or were not listed, and each post mailed to a moderator. Messages worth an alert or a look:
 
 | Message | Meaning |
 |---|---|
@@ -308,11 +341,25 @@ After that, most lines are warnings or errors about something that went wrong. T
 | `outbound queue without a peer, it is kept` | There is a queue, but no peer of that name ([reference](../reference/peer-files.md#the-queue)). |
 | `cannot forward retained article` | A stored article could not be prepared for delivery and was skipped. |
 | `sweep overwritten articles` | Clearing wrapped articles from the index failed; it is retried. |
+| `the header file is damaged and is made again` | Searches had met damage, or gonn could not use the file. It repairs this by itself; if it happens again, check the disk. |
+| `the header file is damaged again, and is not made again before a day has passed, unless asked for` | gonn repaired the file less than 24 hours ago. Check the disk, then run `gonn search rebuild` (chapter 17). |
+| `the header file is from another version of gonn and is made again` | Normal after an upgrade or a downgrade. |
+| `the header file waits for an article that cannot be read`, `the header file leaves out articles that cannot be read` | The disk failed to read articles from a buffer. gonn tries for a minute, then goes on without them. Check the disk (chapter 17). |
+| `the header file is not tidied up, gonn tries again` | Old parts of the file could not be deleted or synced. Searches are not affected, but the space is not free. Logged once until it works again. |
+| `the header file waits for space`, `the header file cannot be written, gonn tries again` | New articles are not in searches until it goes on, with the reason. `the header file goes on` follows. |
+| `the new header file is given up, the old one stays in use`, `the header file cannot be made again now, the old one stays in use` | A rebuild stopped or did not begin, usually for lack of space, with the reason (chapter 17). |
 | `metrics token unavailable` | The token file is missing or empty, or group or others can read it. |
 | `login failed` | A failed login, with the service, the name and the client's address; also a login refused by a lockout. Feed these to fail2ban (chapter 15). |
 | `login lockout started`, `login lockout ended` | An address was locked out after repeated failed logins, and when that ended (chapter 15). |
 | `connection refused` | A connection got a `400` greeting because the service was full (`Too many connections`) or too many sessions had not logged in, with the service, the address and the reason. At most one line per address per minute and service. |
 | `plain metrics listener is not on loopback` | `metrics.address` exposes the unauthenticated metrics listener; logged at start, on `reload` and on `config set`. |
+| `signatures of control messages are not checked` | gonn cannot find any control message genuine, for the reason given. Logged at the start and when it changes ([reference](../reference/metrics.md#control-messages)). |
+| `genuine group control message applied` | A signed message changed your catalogue; the line lists the groups. As a warning, with `it removed many groups`: look whether that is right ([chapter 7](07-groups.md#signed-messages-take-effect-at-once)). |
+| `genuine group control message not applied, left for review` | It waits for you, for the reason given ([chapter 7](07-groups.md#the-review-list)). |
+| `genuine group control message not applied, a newer one was` | An old message came again. Nothing to do. |
+| `group control message signed with a key past its expiry date` | It took effect all the same. Look for a new key ([chapter 7](07-groups.md#the-keys)). |
+| `signatures of control messages cannot be checked at the moment` | Too many came at once, or GnuPG failed ([reference](../reference/metrics.md#control-messages)). |
+| `group control message with a bad signature, not listed` | A forged or damaged control message. Nothing to do. |
 | `pending control list full`, `pending checkgroups exceed their size cap` | New control messages are not being listed for review, at most once a minute (chapter 7). |
 | `management listener stopped` | The HTTPS listener failed. |
 | `http: TLS handshake error from ...` | A client spoke plain HTTP or bad TLS to the management listener. Usually harmless. |

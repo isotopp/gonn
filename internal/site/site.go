@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"gonn/internal/article"
+	"gonn/internal/controlkeys"
 	"gonn/internal/moderators"
 	"gonn/internal/sitefile"
 	"gonn/internal/spool"
@@ -47,6 +48,7 @@ type Config struct {
 	Transit          TransitSettings `yaml:"transit,omitempty"`
 	Reader           ReaderSettings  `yaml:"reader"`
 	Web              WebSettings     `yaml:"web"`
+	Search           SearchSettings  `yaml:"search"`
 	Metrics          MetricsSettings `yaml:"metrics"`
 	Articles         ArticleSettings `yaml:"articles"`
 	TLS              TLSSettings     `yaml:"tls"`
@@ -111,9 +113,12 @@ type MetadataSettings struct {
 	ArticleCache Text `yaml:"article-cache,omitempty"`
 }
 
-// ControlSettings are the runtime settings that bound the control messages
-// pending review.
+// ControlSettings are the program that checks the signatures of control
+// messages, and the runtime settings that bound those pending review.
 type ControlSettings struct {
+	// GPG is a setting of the site configuration, which reload applies;
+	// Program returns the value in use.
+	GPG                        Text `yaml:"gpg,omitempty"`
 	MaxPending                 Text `yaml:"max-pending,omitempty"`
 	CheckgroupsMaxBytes        Text `yaml:"checkgroups-max-bytes,omitempty"`
 	CheckgroupsMaxLines        Text `yaml:"checkgroups-max-lines,omitempty"`
@@ -187,6 +192,9 @@ type WebSettings struct {
 	// without the key is read with it on.
 	Peers   bool `yaml:"peers"`
 	Readers bool `yaml:"readers"`
+	// ShowVersion puts the version of gonn on the welcome page, which needs no
+	// login. It is on by default, as Peers is.
+	ShowVersion bool `yaml:"show-version"`
 	// LoginWait is how long a login waits for a hashing slot
 	// before it gets 503. Zero selects DefaultLoginWait; LoginWaitTime
 	// returns the value in use.
@@ -194,6 +202,12 @@ type WebSettings struct {
 	// TrustedProxies are the reverse proxies whose X-Forwarded-For header
 	// gives a client's address, as ParseProxies reads them.
 	TrustedProxies string `yaml:"trusted-proxies,omitempty"`
+}
+
+// SearchSettings switch the header file, which searches read. It is on by
+// default, so a site.yaml without the key is read with it on.
+type SearchSettings struct {
+	Enabled bool `yaml:"enabled"`
 }
 
 // MetricsSettings expose counters in the Prometheus text format. TokenFile
@@ -218,8 +232,8 @@ type TLSSettings struct {
 // to the site. Changing them requires a restart.
 type DataPaths struct {
 	// Storage is the directory of all data: the buffers, the article store,
-	// the metadata database, the queues of the peers and the databases of the
-	// web readers.
+	// the metadata database, the header file, the queues of the peers and the
+	// databases of the web readers.
 	Storage string `yaml:"storage"`
 	Peers   string `yaml:"peers"`
 	// NNRP is the directory of the reader service: accounts, message of
@@ -234,7 +248,8 @@ func defaultConfig() Config {
 		PathIdentity: "gonn",
 		NNTP:         NNTPSettings{Enabled: true, Implicit: "127.0.0.1:1563", StartTLS: "127.0.0.1:1119"},
 		Reader:       ReaderSettings{PostsPerHour: DefaultPostsPerHour, ModeratedPostsPerHour: DefaultModeratedPostsPerHour},
-		Web:          WebSettings{Address: "127.0.0.1:8443", Peers: true},
+		Search:       SearchSettings{Enabled: true},
+		Web:          WebSettings{Address: "127.0.0.1:8443", Peers: true, ShowVersion: true},
 		Metrics:      MetricsSettings{Address: "127.0.0.1:9564"},
 		Articles:     DefaultArticleSettings(),
 		TLS:          TLSSettings{Certificate: "tls/cert.pem", Key: "tls/key.pem"},
@@ -245,7 +260,8 @@ func defaultConfig() Config {
 // Init creates a site in the directory site: the TLS certificate, unless
 // cert and key name existing files, the storage directory with a default
 // cycbuff, the peers and nnrp directories, the moderators list of INN's
-// sample, and site.yaml last, which shows the settings it leaves out as
+// sample, the keys that sign the control messages of the Big 8 and of de.*,
+// and site.yaml last, which shows the settings it leaves out as
 // commented-out defaults. The storage directory is storage, which counts
 // from the current directory and may exist if it is empty, or "storage" in
 // the site if that is "". Init fails if the site already exists, and
@@ -358,6 +374,17 @@ func Init(site, storage, cert, key string) (err error) {
 	}
 	// Removed with the nnrp directory if init fails.
 	if err := sitefile.ReplaceFile(sitefile.Path(site, filepath.Join(cfg.Paths.NNRP, moderators.File)), []byte(moderators.Default)); err != nil {
+		return err
+	}
+
+	for _, name := range []string{controlkeys.KeyringFile, controlkeys.SettingsFile} {
+		file := sitefile.Path(site, name)
+		if _, err := os.Lstat(file); err == nil {
+			return fmt.Errorf("%s is there already", file)
+		}
+		created = append(created, file)
+	}
+	if _, _, err := (controlkeys.Set{}).InstallDefaults(site); err != nil {
 		return err
 	}
 
@@ -490,7 +517,8 @@ func loadSiteFile(site string) (siteFile, *yaml.Node, error) {
 	file := siteFile{name: sitefile.Path(site, File), cfg: Config{
 		PathIdentity: "gonn", Articles: DefaultArticleSettings(),
 		Reader: ReaderSettings{PostsPerHour: DefaultPostsPerHour, ModeratedPostsPerHour: DefaultModeratedPostsPerHour},
-		Web:    WebSettings{Peers: true},
+		Search: SearchSettings{Enabled: true},
+		Web:    WebSettings{Peers: true, ShowVersion: true},
 	}}
 	filename := file.name
 	data, err := os.ReadFile(filename)
@@ -587,6 +615,11 @@ func (cfg Config) Validate() error {
 	}
 	if err := cfg.Mail.validate(); err != nil {
 		return err
+	}
+	if cfg.Controls.GPG != "" {
+		if err := checkGPG("controls.gpg", string(cfg.Controls.GPG)); err != nil {
+			return err
+		}
 	}
 	if err := cfg.validateRuntime(); err != nil {
 		return err

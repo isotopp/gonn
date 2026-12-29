@@ -55,7 +55,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: ticket, job: gonn, instance: junk}
             exp_annotations:
-              description: "Upstreams send groups that are not carried, or old articles."
+              description: "Upstreams send groups that are not carried, or articles that are old or too large."
               summary: "gonn on junk rejects many transferred articles"
       - eval_time: 60m
         alertname: GonnDeferring
@@ -241,6 +241,25 @@ tests:
               description: "Readers got 441. Run gonn mail check and look for 'post not sent to the moderator' in the log."
       - {eval_time: 100m, alertname: GonnModeratorMailFailing}
 
+  # GnuPG is missing for over an hour, then installed. A short gap at an
+  # upgrade is no reason for an alert.
+  - interval: 1m
+    input_series:
+      - series: 'gonn_control_check_ready{job="gonn",instance="h"}'
+        values: '0x90 1x30'
+      - series: 'gonn_control_check_ready{job="gonn",instance="short"}'
+        values: '1x10 0x30 1x80'
+    alert_rule_test:
+      - {eval_time: 30m, alertname: GonnControlChecksOff}
+      - eval_time: 80m
+        alertname: GonnControlChecksOff
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: gonn, instance: h}
+            exp_annotations:
+              summary: "gonn on h cannot check the signatures of control messages"
+              description: "Signed messages that create and remove groups have no effect. Run gonn stats and read the line control message check."
+      - {eval_time: 100m, alertname: GonnControlChecksOff}
+
   # Two calls of the web interface fail once, for a reader with a damaged
   # database. Refused requests alone are no reason for an alert.
   - interval: 1m
@@ -261,6 +280,36 @@ tests:
               description: "Look for 'user database failed', 'reader request failed', 'local post' and 'post not sent to the moderator' in the log."
       - {eval_time: 100m, alertname: GonnWebReaderFailing}
 
+  # The header file stops on one site. On the others it is made again, catches up
+  # after a burst, or is switched off, which has no lag.
+  - interval: 1m
+    input_series:
+      - series: 'gonn_search_lag_seconds{job="gonn",instance="stuck"}'
+        values: '0x9 0+60x110'
+      - series: 'gonn_search_state{job="gonn",instance="stuck",state="failed"}'
+        values: '1x120'
+      - series: 'gonn_search_state{job="gonn",instance="stuck",state="rebuilding"}'
+        values: '0x120'
+      - series: 'gonn_search_lag_seconds{job="gonn",instance="rebuild"}'
+        values: '2000000-10000x120'
+      - series: 'gonn_search_state{job="gonn",instance="rebuild",state="rebuilding"}'
+        values: '1x120'
+      - series: 'gonn_search_lag_seconds{job="gonn",instance="burst"}'
+        values: '1x9 900x10 1x100'
+      - series: 'gonn_search_state{job="gonn",instance="burst",state="rebuilding"}'
+        values: '0x120'
+      - series: 'gonn_search_state{job="gonn",instance="off",state="rebuilding"}'
+        values: '0x120'
+    alert_rule_test:
+      - {eval_time: 20m, alertname: GonnSearchBehind}
+      - eval_time: 60m
+        alertname: GonnSearchBehind
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: gonn, instance: stuck}
+            exp_annotations:
+              summary: "searches on stuck miss the articles of the last 50m 0s"
+              description: "The header file is behind the feed. gonn search status shows its state and the reason."
+
   # A healthy site fires nothing.
   - interval: 1m
     input_series:
@@ -280,6 +329,8 @@ tests:
         values: '0+60x180'
       - series: 'gonn_spool_sync_seconds_total{job="gonn",instance="ok",buffer="main"}'
         values: '0+0.3x180'
+      - series: 'gonn_control_check_ready{job="gonn",instance="ok"}'
+        values: '1x180'
     alert_rule_test:
       - {eval_time: 179m, alertname: GonnDown}
       - {eval_time: 179m, alertname: GonnRestarted}
@@ -289,3 +340,4 @@ tests:
       - {eval_time: 179m, alertname: GonnWriterSaturated}
       - {eval_time: 179m, alertname: GonnSlowSync}
       - {eval_time: 179m, alertname: GonnCompactionBehind}
+      - {eval_time: 179m, alertname: GonnControlChecksOff}

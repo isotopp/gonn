@@ -18,6 +18,7 @@ import (
 	"gonn/internal/articles"
 	"gonn/internal/counters"
 	"gonn/internal/handbooks"
+	"gonn/internal/headerfollow"
 	"gonn/internal/loginguard"
 	"gonn/internal/metadata"
 	"gonn/internal/outbound"
@@ -66,6 +67,9 @@ type Options struct {
 	// SyncRounds, when set, is the daemon's sync round, whose counts
 	// gonn stats and the metrics report.
 	SyncRounds *syncround.Runner
+	// Search, when set, keeps the header file, whose state and searches the
+	// metrics report.
+	Search *headerfollow.Follower
 	// LoginFailures counts failed logins, shared with the NNTP services.
 	// Nil selects a counter of the service's own with the default
 	// thresholds.
@@ -85,6 +89,8 @@ type Options struct {
 	// Handbooks are the books at /handbooks/. Their pages are made when the
 	// listener opens for the first time.
 	Handbooks []handbooks.Handbook
+	// Version is the release of gonn, for the welcome page.
+	Version string
 }
 
 // Daemon is the daemon state the management handlers read and change. It
@@ -112,6 +118,7 @@ type Service struct {
 	storage     *storage.Manager
 	outbound    *outbound.Service
 	syncRounds  *syncround.Runner
+	search      *headerfollow.Follower
 
 	management *managementEndpoint
 	// webMux has the routes of the HTTPS listener for the settings in use.
@@ -134,6 +141,8 @@ type Service struct {
 	peersApp, readersApp web.App
 	// handbooks are for the page at /.
 	handbooks []handbooks.Handbook
+	// version is for the welcome page.
+	version string
 	// handbookPages makes the pages of the handbooks at its first call, and
 	// returns the same ones after that.
 	handbookPages func() (map[string]handbooks.File, error)
@@ -161,12 +170,13 @@ func New(options Options) *Service {
 		site: options.Site, certificate: options.Certificate, locked: options.Locked, started: options.Started,
 		admission: options.Admission, history: options.History, controls: options.Controls, storage: options.Storage, outbound: options.Outbound,
 		syncRounds: options.SyncRounds,
+		search:     options.Search,
 		stopping:   stopping,
 		logins:     weblogin.New(failures, stopping),
 		verify:     verify,
 		users:      options.Users,
 		peersApp:   options.PeersApp, readersApp: options.ReadersApp,
-		handbooks: options.Handbooks,
+		handbooks: options.Handbooks, version: options.Version,
 		handbookPages: sync.OnceValues(func() (map[string]handbooks.File, error) {
 			return handbooks.Render(options.Handbooks, stylesheet)
 		}),

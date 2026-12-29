@@ -29,7 +29,7 @@ The article store is damaged, usually by a failing disk. gonn changed nothing. S
 Another program holds the article store, usually a second gonn on a site directory with the same `paths.storage`. Find it with `fuser -v /var/lib/gonn/storage/articles.pebble/LOCK`, and stop it.
 
 **`gonn serve` fails with `metadata database ".../storage/metadata.sqlite" is from an older gonn`**
-This gonn cannot use the stored articles of the older one. Follow chapter 16, [The article store](16-upgrading.md#the-article-store-2026-12-17).
+This gonn cannot use the stored articles of the older one. It lists the files to delete, for a start with an empty history. Read [what is lost](../reference/site-directory.md#a-metadata-database-from-an-older-gonn) first.
 
 **`gonn serve` fails with `open metadata database ...`** and `unable to open database file (14)` or `disk I/O error (4618)`, or it logs `start waits for space to open the article store`
 The disk is full. Free some megabytes ([below](#admission-paused-or-stopped)).
@@ -84,15 +84,54 @@ Compare `articles accepted`, `refused`, `rejected`, and `deferred`.
 
 | Reason | Fix |
 |---|---|
-| `article has no carried newsgroup` | Add the groups to the catalogue (chapter 7), or ask the upstream to send only what you carry (chapter 9). A new site carries nothing. |
+| `article has no carried newsgroup` | Add the groups to the catalogue (chapter 7), or ask the upstream to send only what you carry (chapter 9). A new site carries nothing. For control messages, see [below](#control-messages-do-not-do-what-you-expect). |
 | `no Approved header for moderated group <name>` | You carry the group as moderated, and the article has no approval. If one peer sends many, tell its administrator that the site lets unapproved articles through. If the group is not moderated any more, run `gonn group moderate <name> false`. gonn logs one of these per peer per minute, with the group and the Message-ID. |
 | `article is older than the posting cutoff` | The article is older than `articles.history-window`. Usually a backlog; nothing to do. |
 | `article date is more than 24 hours in the future` | Its `Injection-Date`, or `Date` without it, is more than a day ahead of your clock. If many articles are rejected, check your server's clock at once: what a wrong clock rejects stays refused after you correct it. Otherwise the clock where the article was posted is wrong; nothing to do. |
-| `article exceeds the size limit` | Larger than `articles.max-bytes`. Raise it if you want large articles. gonn does not count these as `rejected`; the peer sees the reply. |
+| `article exceeds the size limit` | Larger than `articles.max-bytes`. Raise it if you want large articles. |
 | `invalid Path tail` | The last entry of `Path` has a dot or another character that is not allowed there, usually from old posting software ([chapter 8](08-peers.md#what-the-two-do-differently)). Nothing to do. |
 | `invalid ... header`, `malformed article headers`, `malformed article header name`, `article Message-ID differs from offer` | Malformed article from the peer, for example a control byte in a header, or a blank before a field's colon (`Path : x`) ([malformed headers](../reference/nntp-responses.md#malformed-headers)). Tell its administrator. |
 
-**`deferred`.** gonn could not file the article and told the peer to retry. First look at the `admission:` line of `gonn stats`: anything but `running` defers offers (these are not counted, so `deferred` can stay at 0), and [Admission paused or stopped](#admission-paused-or-stopped) explains each state. Otherwise the journal shows `article transfer deferred` with the error. The usual cause is a failed buffer (`failed: cycbuff:<name>` in the `admission:` line).
+**`deferred`.** gonn could not file the article and told the peer to retry. First look at the `admission:` line of `gonn stats`: anything but `running` defers offers (these count as `offers deferred admission stopped`, so `articles deferred` can stay at 0), and [Admission paused or stopped](#admission-paused-or-stopped) explains each state. Otherwise the journal shows `article transfer deferred` with the error. The usual cause is a failed buffer (`failed: cycbuff:<name>` in the `admission:` line). If `offers deferred store error` rises, gonn cannot read its article store: check the disk.
+
+## Control messages do not do what you expect
+
+First see whether gonn can check signatures, and what it did:
+
+```sh
+gonn stats --site /var/lib/gonn | grep 'control message'
+gonn group control key list --site /var/lib/gonn
+gonn group control list --site /var/lib/gonn
+journalctl -u gonn --since '1 week ago' | grep 'group control message'
+```
+
+**An expected group did not come.**
+
+1. `control message check: not ready` gives its reason: [install GnuPG 1.4](05-configuration.md#gnupg-for-signed-control-messages), or switch a key on.
+2. The message is on the review list: it [waits](07-groups.md#the-review-list), for the reason in the third field.
+3. The log says `a newer one was`: a newer message for the group or its hierarchy had taken effect before, and says otherwise.
+4. There is no trace of it. Then it did not arrive, or gonn rejected it, because it names no carried group and was not genuine. gonn does not log that. Look whether you have a key for the hierarchy, whether it is on, and whether its pattern selects the group. If so, ask your upstream whether [it sends you](09-subscriptions.md#asking-an-upstream-to-change-your-feed) control messages for groups you do not carry yet.
+
+A rejected message does not come again after you have fixed the cause. Add the group with `gonn group add`, or wait for the next `checkgroups`.
+
+**A group is gone, or came back.** The log line `genuine group control message applied` names the message and the groups. Add the group again, and its articles are back, if you do it [soon enough](07-groups.md#what-removing-a-group-does). To prevent it next time, [change the pattern of the key](07-groups.md#carry-only-a-part-of-a-hierarchy).
+
+**A signed message waits as `cannot be checked`.** The reason follows. If GnuPG was missing, install it; gonn does not check the message again, so approve it yourself or ignore it. The same goes for `gonn stopped before the check`. If too many messages came at once, look in the log for who sends them.
+
+**A message waits because `the signature leaves out` a header.** The message says something else with that header than without it, and anyone on the way can have written it. The list shows the reading with the header. Compare it with the article, and approve the message only if both say what you want.
+
+**`not applied, left for review` because of `groups.yaml`.** Run `gonn reload`, which loads your edits or says what is wrong with them. Then approve the message, or run its script.
+
+**A counter in `gonn stats` rises:**
+
+| Counter | Meaning |
+|---|---|
+| `good signature` | Normal. `genuine control messages applied` counts those that took effect. |
+| `unsigned` | Normal |
+| `unknown key` | A hierarchy you have no key for, [a new key](07-groups.md#the-keys), or a forger |
+| `key switched off`, `wrong hierarchy` | What you set for the key |
+| `bad signature` | Forged or damaged messages, or a revoked key. If all from one hierarchy fail, look at its key: `gonn group control key list` ends its line with `revoked` if it is. |
+| `cannot be checked`, `not checked, queue full` | GnuPG fails or is too slow, or very many messages came. The log has the reason. |
 
 ## A downstream does not receive articles
 
@@ -235,6 +274,38 @@ An error has a `code` beside its status; the [reader API reference](../reference
 | `403` `no_post_identity` | The reader has not set a name and address for posts yet. |
 | New articles look read, or old ones unread | The article store (`storage/articles.pebble`) or the reader's database was replaced by a copy or began empty. gonn knows read articles by their numbers. |
 | A group shows unread articles, but its menu is empty | The unread articles are gone, or [rules](../reference/reader-api.md#hidden-articles) hide them. Marking the group read ends it. |
+
+## Searches fail or find too little
+
+Readers search by subject and author only; a word from the text of an article is never found ([chapter 10](10-readers.md#searching)). If something else is wrong, start with:
+
+```sh
+gonn search status --site /var/lib/gonn
+```
+
+| What you see | Cause and fix |
+|---|---|
+| `403 Too many searches at once; try again later` in a newsreader, `503` `busy` for a search on the web | The search waited 10 seconds for others. An account has one at a time, and the site four in the web newsreader and four with `XPAT`. Try again. If it stays, an account may be sending `XPAT` all the time, or its program takes the results very slowly: that blocks only the other searches of the same account. |
+| The web newsreader says "The server can search only one group at a time now", or a program gets `409` `group_needed` | There is no complete header file: `complete: no`. Search is off, or gonn is making the file. The reader can name one group meanwhile. |
+| `state: rebuilding` | gonn is making the file, and there is no other. A reason says why the last one was deleted, for instance that it was from another version of gonn, which is no damage. Wait; `behind articles` goes down. |
+| `state: paused; reason: low free space: ...` | The disk is too full. With `complete: yes`, searches still work, but miss the newest articles. [Free space](#admission-paused-or-stopped); gonn goes on by itself. |
+| `state: paused; reason: there is no room for the header file: ...` | gonn has no complete file, and what is missing would take space that it needs for articles. It goes on taking them. Free as much as the reason says, and gonn begins by itself. |
+| `state: paused; reason: there was no room for the header file, and gonn tries again at ...` | The disk filled up while gonn made the file, so gonn deleted what there was of it. When you have freed space, wait, or run `gonn search rebuild` to begin at once. |
+| `state: failed; reason: ...` | The file could not be read or written. gonn tries again every minute. Correct what the reason names, often an owner, a mode or a failing disk. If that does not help, run `gonn search rebuild`: it makes a new file, whatever is wrong with the old one. |
+| `damaged blocks` or `missing segments` above 0 | Searches skip these parts and find the rest. gonn makes the file again by itself, at most once in 24 hours, and tries again after an hour if there was no room. If it happens twice, check the disk. To repair it at once, run `gonn search rebuild`. |
+| `unreadable articles` above 0 | The disk failed to read these articles from the buffers for a minute, so searches do not find them. Check the disk. When it works again, run `gonn search rebuild`. |
+| `lag` of minutes in the state `following` | Peers send faster than gonn follows. It catches up by itself. |
+| An old article is missing, although the file is complete | Its body has been overwritten, or it was cancelled. |
+
+**`gonn search rebuild` fails for lack of room:**
+
+```text
+gonn: there is no room for a second header file: it needs 173 MiB, and gonn can write 100 MiB before it takes no more articles; gonn search disable deletes the old file, and gonn search enable then makes a new one
+```
+
+The old file stays in use while the new one is made, so there must be room for both. Free some space, or do what the message says. Then searches on the web cover one group at a time until the new file is complete.
+
+**The log says `the new header file is given up, the old one stays in use`.** The space ran short during a rebuild, the new file could not be written, or it lacks more articles that cannot be read than the old one; the line has the reason. A rebuild that you asked for is not tried again. Free space and run the command once more.
 
 ## Logins are refused or slow
 

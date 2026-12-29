@@ -22,7 +22,9 @@ The plain listener has no authentication. Anyone who can reach it reads every se
 - each peer queue's sync times (`gonn_database_sync_duration_seconds{database="queue"}`), and the site's own sync rounds;
 - the size of the article store and what it writes, and so how much history the site keeps and how fast it files;
 - the article and byte counts, the admission state and failed stores, and the buffer names;
-- how much the web newsreader is used (`gonn_web_reader_…`), without the name of a user or a group.
+- whether gonn can check the signatures of control messages, and how many it found unsigned, forged and so on;
+- how much the web newsreader is used (`gonn_web_reader_…`), without the name of a user or a group;
+- how many articles the site has, how far back they go, and how many searches there are (`gonn_search…`), without what was searched for.
 
 Keep it on loopback, or on a network only the scraper can reach. While it is bound to anything else, gonn logs once at start, once on each `reload` and once on each `config set`:
 
@@ -40,12 +42,17 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_admission_state` | gauge | `state` | One series for each admission state, `running`, `disk_full`, `low_space` and `failed`; the current one is 1, the others 0. See [Admission state](#admission-state) |
 | `gonn_store_failed` | gauge | `store` | 1 for each store that failed permanently since the start (`articles`, `metadata`, `cycbuff:<name>`, `queue:<peer>`); absent for the others |
 | `gonn_articles_total` | counter | `decision` | Transit articles by decision: `accepted`, `refused`, `rejected`, `deferred` |
+| `gonn_offers_deferred_total` | counter | `reason` | Offers of peers that gonn put off: `in_transfer`, `admission_stopped`, `store_error`. See [Deferred offers](#deferred-offers) |
 | `gonn_accepted_bytes_total` | counter | | Bytes of accepted transit articles |
 | `gonn_transit_reply_duration_seconds` | histogram | `command` | Time to answer `ihave`, `check` and `takethis` from transit peers; see [Latency histograms](#latency-histograms) |
 | `gonn_reader_post_duration_seconds` | histogram | | Time to answer reader posts, the sync round included; see [Latency histograms](#latency-histograms) |
 | `gonn_posts_over_limit_total` | counter | `limit` | Reader posts refused because the account reached a [post limit](site-yaml.md#post-limits): `posts` for all posts, `moderated` for posts forwarded to moderators. A refused post counts for one of them. |
 | `gonn_posts_forwarded_total` | counter | | Reader posts [mailed to the moderator](nntp-responses.md#posts-to-moderated-groups) of a moderated group |
 | `gonn_posts_forward_failed_total` | counter | `step` | Reader posts that could not be mailed to the moderator, by the step that failed: `prepare` (mail is off, or no address for the group), `wait`, `connect`, `tls`, `login`, `sender`, `recipient` or `message`, as [`gonn mail check`](cli.md#gonn-mail) names them |
+| `gonn_control_check_ready` | gauge | | 1 if gonn can check the signatures of group control messages, else 0; see [Control messages](#control-messages) |
+| `gonn_control_messages_checked_total` | counter | `state` | Group control messages checked, by the [state](#control-messages) found |
+| `gonn_control_messages_genuine_total` | counter | `result` | Those with a good signature that took effect (`applied`), and those that did not because a newer message had (`older`), without a `checkgroups` with an [older serial](cli.md#applied-serials), which is not checked; see [genuine messages](cli.md#genuine-messages) |
+| `gonn_control_messages_queue_full_total` | counter | | Group control messages not checked, because [too many others waited](#control-messages) for that |
 | `gonn_web_reader_requests_total` | counter | `call`, `result` | Requests of the [web newsreader](reader-api.md), by call and [result](#web-reader-results) |
 | `gonn_web_reader_request_duration_seconds` | histogram | `call` | Time to answer those with the result `ok`; see [Latency histograms](#latency-histograms). A call has no series before its first answer. |
 | `gonn_web_reader_requests_running` | gauge | | Requests that gonn works on now, at most 64. Logins, and requests whose body is still arriving or whose reply is being sent, are not in it. |
@@ -66,6 +73,21 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_article_store_size_bytes` | gauge | | Length of all files of the article store; see [Article store](#article-store) |
 | `gonn_article_store_written_bytes_total` | counter | `source` | Bytes the article store wrote to its files, by what wrote them: `log`, `flush` or `compaction` |
 | `gonn_article_store_compaction_debt_bytes` | gauge | | Estimate of the bytes that compactions still have to rewrite |
+| `gonn_search_state` | gauge | `state` | One series for each state of the [header file](#searches), `off`, `rebuilding`, `following`, `paused` and `failed`; the current one is 1, the others 0 |
+| `gonn_search_complete` | gauge | | 1 if the header file has all articles but the latest, else 0 |
+| `gonn_search_rows` | gauge | | Rows of the header file, one for each article |
+| `gonn_search_size_bytes` | gauge | | Length of the header file |
+| `gonn_search_segments` | gauge | | Its segments |
+| `gonn_search_oldest_arrival_seconds`, `gonn_search_newest_arrival_seconds` | gauge | | Arrival of the first and the last article in it, Unix seconds; absent for an empty file |
+| `gonn_search_behind_articles` | gauge | | Articles filed since the last one that the header file has, rejected ones included |
+| `gonn_search_lag_seconds` | gauge | | How long ago the first of those arrived, or 0 |
+| `gonn_search_damaged_blocks`, `gonn_search_missing_segments` | gauge | | Parts of the header file in which searches find nothing |
+| `gonn_search_unreadable_articles` | gauge | | Articles the header file lacks because the disk failed to read them |
+| `gonn_search_rebuild_running` | gauge | | 1 while a new header file is made beside the one in use, else 0. All `gonn_search_…` values above are those of the file in use |
+| `gonn_search_rebuild_rows`, `gonn_search_rebuild_size_bytes` | gauge | | Rows and length of the new file; absent if there is none |
+| `gonn_search_rebuild_behind_articles` | gauge | | Articles the new file has yet to look at, rejected ones included; absent if there is none |
+| `gonn_searches_total` | counter | `kind`, `result` | Searches (`kind="search"`) and thread lookups (`kind="thread"`) in the header file, by [result](#searches) |
+| `gonn_search_duration_seconds` | histogram | `kind` | Time of those with the result `ok`; see [Latency histograms](#latency-histograms) |
 | `gonn_outbound_replies_total` | counter | `peer`, `result` | Replies from each outbound peer: `accepted`, `refused`, `deferred` |
 | `gonn_outbound_not_queued_total` | counter | `peer` | Accepted articles for the peer that its queue did not take: the queue could not be opened, had failed, or the append failed. The peer does not get them from gonn. |
 | `gonn_outbound_waiting` | gauge | `peer` | Articles waiting in the peer's queue, not counting transfers in progress. It can include [some that will not be sent](peer-files.md#the-queue) |
@@ -78,10 +100,46 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 |---|---|---|
 | `accepted` | `235`, `239` | Stored |
 | `refused` | `435`, `438`, some `437` and `439` | Already known, [rejected before](nntp-responses.md#rejected-articles), or offered with a [Message-ID no article may have](nntp-responses.md#message-ids), counted when the offer is declined; or transferred with a `Path` that already names this site ([Path](nntp-responses.md#path)) |
-| `rejected` | `437`, `439` | Transferred but not taken: no carried group, too old, dated more than 24 hours ahead, not [approved](nntp-responses.md#approval) for a moderated group, a [malformed](nntp-responses.md#malformed-headers) header, a Message-ID mismatch, or too large for the buffer. An article refused while gonn reads it, because it is over `articles.max-bytes` or badly framed, is not counted, although the peer gets the same `437` or `439`. Most such articles are offered [only once](nntp-responses.md#rejected-articles): later offers count as `refused`. |
-| `deferred` | `436` after the transfer, `400` to `TAKETHIS` | Transferred but not taken now; the sender should retry. A storage error or a failed commit. An offer that gonn defers is not counted: `431`, `436` before the transfer, `400` to `TAKETHIS` while [admission is stopped](#admission-state), and `439` for an article in transfer from another peer. |
+| `rejected` | `437`, `439` | Transferred but not taken: no carried group, too old, dated more than 24 hours ahead, not [approved](nntp-responses.md#approval) for a moderated group, a [malformed](nntp-responses.md#malformed-headers) header, a Message-ID mismatch, too large for the buffer, over `articles.max-bytes`, or badly framed. An article of the last two kinds counts here, and only here, also if its `TAKETHIS` names a Message-ID that gonn knows or would defer. Most rejected articles are offered [only once](nntp-responses.md#rejected-articles): later offers count as `refused`. |
+| `deferred` | `436` after the transfer, `400` to `TAKETHIS` | Transferred but not taken now; the sender should retry. A storage error, a failed commit, or a control message whose [signature cannot be checked now](nntp-responses.md#control-messages-for-groups-not-carried). Offers that gonn puts off are counted [on their own](#deferred-offers). |
 
-**Reader posts are not counted in `gonn_articles_total` or `gonn_accepted_bytes_total`.** They do appear in `gonn_filing_items_total`. A reader post refused as a duplicate Message-ID is counted as `refused`, but not one for a moderator.
+A transferred article counts at most once.
+
+**Reader posts are not counted in `gonn_articles_total`, `gonn_offers_deferred_total` or `gonn_accepted_bytes_total`.** They do appear in `gonn_filing_items_total`. A reader post refused as a duplicate Message-ID is counted as `refused`, but not one for a moderator.
+
+### Deferred offers
+
+`gonn_offers_deferred_total` counts each offer that gonn puts off, with `CHECK`, `IHAVE` or `TAKETHIS`. It counts offers, not articles: a peer that asks again counts again.
+
+| `reason` | Replies to `CHECK`, `IHAVE`, `TAKETHIS` | Meaning |
+|---|---|---|
+| `in_transfer` | `431`, `436`, `439` | Another session is sending the article just now. Normal with several upstreams. |
+| `admission_stopped` | `431`, `436`, `400` | gonn takes no articles: the [admission state](#admission-state) is not `running` |
+| `store_error` | `431`, `436`, `400` | The article store could not say whether gonn has the article. Should be zero. |
+
+`TAKETHIS` sends the article together with the offer. If gonn puts the offer off, it does not look at the article, and counts the offer here and nothing in `gonn_articles_total`. An article that is too large or badly framed is `rejected` instead.
+
+### Control messages
+
+gonn checks the signature of each `newgroup`, `rmgroup` and `checkgroups` that would change something, and of those that would not if they have one. Unsigned messages without an effect, and a `checkgroups` with an [old serial](cli.md#applied-serials), are not checked or counted. Of the messages that name no carried group, only signed ones are, and only if a key that is on is good for their groups; the genuine ones are accepted, and the others rejected and [not listed](nntp-responses.md#control-messages-for-groups-not-carried). The [review list](cli.md#signatures) has the same words, with spaces.
+
+| `state` | Meaning |
+|---|---|
+| `good_signature` | Signed with a key of the site that is on and is for all the groups the message is about. It [takes effect](cli.md#genuine-messages) unless a newer one did, or something is wrong: then it is on the review list |
+| `key_switched_off` | A good signature, but its key is off |
+| `wrong_hierarchy` | A good signature, but its key is not for all these groups |
+| `unknown_key` | Signed with a key that the site does not have |
+| `cannot_be_checked` | Signed, but GnuPG is missing, failed or took more than 3 seconds, gonn stopped before the check, or the signature leaves out `Message-ID` or `Date` |
+| `unsigned` | Without a signature |
+| `bad_signature` | Forged or damaged, or by a revoked key. Logged, and not on the list |
+
+gonn checks two signed messages at a time, and eight more may wait. A malformed signature, or one by a key that the site does not have, needs no GnuPG and does not wait. `gonn_control_messages_queue_full_total` counts those that came when the queue was full, which are not in the states above. A peer is asked to send such a message again if it names no carried group, which counts as `deferred`, once for each try. One that names a carried group is accepted and on the review list as `cannot be checked`. If the number rises, someone sends very many control messages, or GnuPG hangs. gonn then logs, at most once a minute:
+
+```text
+WARN signatures of control messages cannot be checked at the moment message-id=<ng@example.org> reason="too many control messages wait for the check of their signature"
+```
+
+`gonn_control_check_ready` is 0 if no message can have a good signature: `controls.gpg` is `off`, no key is on, or GnuPG 1.4 is not found. `control message check` in `gonn stats` gives the reason. gonn finds this out at the start, on `reload`, when `config set` changes `controls.gpg`, and when a key changes. While it is 0, gonn looks again every minute, so it finds a GnuPG that you install later by itself.
 
 ### Web reader results
 
@@ -115,6 +173,7 @@ Each histogram has the usual `_bucket`, `_sum` and `_count` series. The buckets 
 | `…{command="takethis"}` | The end of the article | Its reply, including the wait for a free ingest worker and behind earlier replies |
 | `gonn_reader_post_duration_seconds` | The end of the article | The `240` or `441` reply. A `240` waits for a sync round, so this includes the round, and the reverse lookup of the reader's address (at most 1 s). The `340` reply to `POST` itself is not timed, and neither are posts to moderated groups that go to the moderator, mailed or not, since the time is the mail server's. |
 | `gonn_web_reader_request_duration_seconds` | The end of the request, its body included | The beginning of the reply. The time to send it depends on the client's line and is not included. The time of a login includes the wait after failed logins, and for a password check slot. |
+| `gonn_search_duration_seconds` | | One look through the header file. Looking up the hits in the article store is not included. |
 | `gonn_filing_batch_duration_seconds` | | One commit of the filing writer, with the articles it files together |
 | `gonn_spool_sync_duration_seconds` | | One data sync of a buffer |
 | `gonn_sync_round_duration_seconds` | The start of a sync round | Its end, every store synced |
@@ -162,6 +221,27 @@ Use a long range. The log grows with each article, but flushes and compactions f
 `gonn_article_store_compaction_debt_bytes` stands for the compactions that are waiting. The store does not count those; it estimates how many bytes compactions have to rewrite until its tables are in order. The value goes up with each flush and down with each compaction, and a small store or an idle one need not reach zero. A value that grows for hours means that compactions do not keep up with filing, usually because the disk is too slow.
 
 The debt is not known while the store writes its list of tables. If that takes longer than half a second, because the disk is slow or full or has failed, the series is absent from that scrape, and `gonn stats` shows `unknown` with the reason. The size is treated the same way if the directory cannot be read. Reading these values does not hold up filing.
+
+### Searches
+
+The header file holds the subjects and authors that searches read. [`gonn search status`](cli.md#gonn-search) shows the same values and says what the states mean; `gonn stats` does not have them.
+
+`gonn_searches_total` counts passes over the header file, not requests: one request can need several. It counts neither `XPAT` nor searches without the header file.
+
+| `result` | Meaning |
+|---|---|
+| `ok` | Answered, also if nothing was found |
+| `failed` | The file could not be read |
+| `aborted` | The search ended before it had the answer, because the client went away or its time was up |
+
+A request of a client can take more than one search. A search that finds no header file is not counted, and neither is one without a word to look for, or NNTP's `XPAT`, which does not use the file.
+
+`gonn_search_behind_articles` and `gonn_search_lag_seconds` are absent while search is off, and when the article store cannot be asked. In normal use the lag is about a second, also while the file is made again, since the old one stays in use. **In the state `rebuilding` there is no complete file yet, and the lag is the age of the article that gonn has reached**, which can be weeks, so an alert should leave that state out:
+
+```promql
+gonn_search_lag_seconds > 600
+  unless on (job, instance) gonn_search_state{state="rebuilding"} == 1
+```
 
 ### Admission state
 
@@ -212,6 +292,9 @@ articles accepted bytes: 578
 articles refused: 1
 articles rejected: 2
 articles deferred: 0
+offers deferred in transfer: 0
+offers deferred admission stopped: 0
+offers deferred store error: 0
 transit ihave reply p50: 412µs
 transit ihave reply p99: 1.96ms
 transit check reply p50: none
@@ -296,6 +379,7 @@ storage default capacity bytes: 1073741824
 | `uptime` | now − `gonn_start_time_seconds` |
 | `admission` | `gonn_admission_state`, `gonn_store_failed`. The state, then `; reason: <reason>` unless running, then `; failed: <store> (<error>), …` for each failed store. For example `admission: failed; reason: article store failed; failed: articles (write …: input/output error)`. The reason is `metadata database failed` for `metadata.sqlite`. |
 | `articles accepted`, `refused`, `rejected`, `deferred` | `gonn_articles_total` |
+| `offers deferred in transfer`, `admission stopped`, `store error` | `gonn_offers_deferred_total` |
 | `articles accepted bytes` | `gonn_accepted_bytes_total` |
 | `transit <command> reply p50`, `p99` | `gonn_transit_reply_duration_seconds` |
 | `reader post p50`, `p99` | `gonn_reader_post_duration_seconds` |

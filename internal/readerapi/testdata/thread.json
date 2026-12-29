@@ -1,0 +1,13 @@
+{
+  "thread": {
+    "root": "<tea@example.net>",
+    "subject": "Re: Tea",
+    "articles": [
+      {"group": "local.talk", "number": 1, "messageId": "<tea@example.net>", "from": "Anna Sample", "date": "2026-12-16T11:00:00Z", "lines": 1, "depth": 0, "state": "read"},
+      {"group": "local.talk", "number": 3, "messageId": "<green@example.net>", "from": "Anna Sample", "date": "2026-12-16T11:02:00Z", "lines": 1, "depth": 1, "state": "read"},
+      {"group": "local.other", "number": 2, "messageId": "<moved@example.net>", "from": "Anna Sample", "date": "2026-12-16T11:03:00Z", "lines": 1, "depth": 2, "state": "unread"},
+      {"group": "local.talk", "number": 4, "messageId": "<black@example.net>", "from": "Anna Sample", "date": "2026-12-16T11:04:00Z", "lines": 1, "depth": 1, "state": "later"}
+    ]
+  },
+  "more": false
+}

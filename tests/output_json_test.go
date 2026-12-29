@@ -39,8 +39,9 @@ func goldenOutput(t *testing.T, name, got string) {
 // volatileStats names the stats lines whose values change from run to run:
 // listener ports, the uptime, latencies, sync counts and times, and the
 // reference count, which the counting pass fills in later. The article store's
-// size and writes depend on how its log is laid out.
-var volatileStats = regexp.MustCompile(`(?m)^(NNTP (?:implicit TLS|STARTTLS)|management HTTPS|metrics HTTP|uptime|.* p50|.* p99|.* syncs|.* sync time|sync rounds|filing busy|filing batches|filing batch items|article store .*|storage .*articles): .*$`)
+// size and writes depend on how its log is laid out, and the check of control
+// messages on whether gpg1 is installed.
+var volatileStats = regexp.MustCompile(`(?m)^(NNTP (?:implicit TLS|STARTTLS)|management HTTPS|metrics HTTP|uptime|.* p50|.* p99|.* syncs|.* sync time|sync rounds|control message check|filing busy|filing batches|filing batch items|article store .*|storage .*articles): .*$`)
 
 // maskStats replaces the values of the volatile stats lines with "*".
 func maskStats(stats string) string {
@@ -315,11 +316,13 @@ type statsJSON struct {
 		Failed []json.RawMessage `json:"failed"`
 	} `json:"admission"`
 	Articles      json.RawMessage `json:"articles"`
+	Offers        json.RawMessage `json:"offers_deferred"`
 	Transit       json.RawMessage `json:"transit_replies"`
 	ReaderPosts   json.RawMessage `json:"reader_posts"`
 	OverLimit     json.RawMessage `json:"posts_over_limit"`
 	Forwarded     json.RawMessage `json:"posts_forwarded"`
 	ForwardFailed json.RawMessage `json:"posts_forward_failed"`
+	ControlChecks json.RawMessage `json:"control_checks"`
 	WebReader     json.RawMessage `json:"web_reader"`
 	Filing        json.RawMessage `json:"filing"`
 	Spools        json.RawMessage `json:"spools"`

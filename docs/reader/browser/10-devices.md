@@ -22,7 +22,7 @@ Choose **Log out**, at the top right, or under **More** on a phone. If something
 
 **Stay logged in** keeps both. **Log out and lose it** logs out.
 
-Log out on a device that others use too. Otherwise the next person reads with your account.
+Log out on a device that others use too. Otherwise the next person reads with your account. Your [searches](06-finding.md#your-searches-stay-in-the-browsers-history) stay in the browser's history even then.
 
 ## A lost device
 

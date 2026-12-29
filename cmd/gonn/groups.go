@@ -137,6 +137,7 @@ on that terminal; --yes skips that. Lines from a pipe or a file never ask.`,
 				return runControlCommand(cmd, *site, control.Request{Action: "group.remove", Args: args})
 			},
 		}, says("Stop carrying group %s")),
+		groupControlCommand(site),
 	)
 	return group
 }
@@ -157,7 +158,7 @@ func groupControlCommand(site *string) *cobra.Command {
 		},
 	})
 	list.Flags().IntVar(&limit, "limit", 0, "list at most this many, the oldest")
-	command.AddCommand(list)
+	command.AddCommand(list, controlKeyCommand(site))
 	var applied bool
 	approve := &cobra.Command{
 		Use:   "approve <message-id>",
@@ -199,12 +200,13 @@ replace the site directory and the gonn binary the script uses.`,
 	command.AddCommand(&cobra.Command{
 		Use:   "forget <scope>...",
 		Short: "Forget the applied checkgroups serial of a scope",
-		Long: `Forget the serial of the last checkgroups applied for a scope, so that
-one with a smaller serial, or none, is listed again. Use it after applying
+		Long: `Forget the serial of the last checkgroups applied for a scope, and when it
+was signed, so that one with a smaller serial, or none, is listed again, and
+a genuine one takes effect whenever it was signed. Use it after applying
 a checkgroups with a wrong, too large serial, or when a hierarchy's
 maintainer starts again at a smaller number. It changes no group.
 Give the scope as "group control list" shows it on its "applied
-checkgroups" line, without the serial. Quote an excluded hierarchy, such
+checkgroups" line, without the serial and the time. Quote an excluded hierarchy, such
 as '!de.alt', in the shell.`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
