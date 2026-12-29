@@ -1,6 +1,6 @@
 # NNTP responses reference
 
-The status lines gonn sends, in which [mode](#modes), and why. Codes follow RFC 3977 (NNTP), RFC 4642 (STARTTLS), RFC 4643 (AUTHINFO), and RFC 4644 (streaming); `XHDR` and `XOVER` follow RFC 2980, and the newer `LIST` keywords RFC 6048. Handbook chapters 8, 10, and 17 explain what to do about them. [Differences from INN](#differences-from-inn) is at the end.
+The status lines gonn sends, in which [mode](#modes), and why. Codes follow RFC 3977 (NNTP), RFC 4642 (STARTTLS), RFC 4643 (AUTHINFO), and RFC 4644 (streaming); `XHDR`, `XOVER` and `XPAT` follow RFC 2980, and the newer `LIST` keywords RFC 6048. Handbook chapters 8, 10, and 17 explain what to do about them. [Differences from INN](#differences-from-inn) is at the end.
 
 ## Both modes
 
@@ -67,7 +67,7 @@ The log remembers up to 1024 addresses a minute; refusals from further addresses
 | `MODERATORS` | The address templates for posts to moderated groups (RFC 6048 section 2.4; [below](#reader)) |
 | `MOTD` | The message of the day (RFC 6048 section 2.5; [below](#reader)) |
 
-`ACTIVE`, `ACTIVE.TIMES`, `COUNTS` and `NEWSGROUPS` take a wildmat and list only the groups the account may see. `XHDR` and `XOVER` work too, but have no capability of their own. See also what gonn does [not provide](#not-provided).
+`ACTIVE`, `ACTIVE.TIMES`, `COUNTS` and `NEWSGROUPS` take a wildmat and list only the groups the account may see. `XHDR`, `XOVER` and `XPAT` work too, but have no capability of their own. See also what gonn does [not provide](#not-provided).
 
 ## Modes
 
@@ -204,11 +204,12 @@ Nothing is filed or relayed.
 | `231` | `List of new newsgroups follows` | `NEWGROUPS` |
 | `211` | `<count> <low> <high> <group>` | `GROUP`, `LISTGROUP` |
 | `411` | `No such newsgroup` | Group not carried or not visible to the account |
-| `412` | `No newsgroup selected` | Numbered command, `NEXT`, `LAST`, `OVER`, `XOVER`, `LISTGROUP` without a group, or `HDR` or `XHDR` without a Message-ID, without a current group |
+| `412` | `No newsgroup selected` | Numbered command, `NEXT`, `LAST`, `OVER`, `XOVER`, `LISTGROUP` without a group, or `HDR`, `XHDR` or `XPAT` without a Message-ID, without a current group |
 | `224` | `Overview information follows` | `OVER`, `XOVER` |
 | `225` | `Headers follow` | `HDR`: one line per article, the number (`0` by Message-ID), a space and the field's contents: the first occurrence of the header, unfolded, each TAB a space, empty if the header is missing; or `:bytes` or `:lines` as `OVER` gives them. Any header works. |
 | `221` | `Headers follow` | `XHDR`: as `HDR`, but a line by Message-ID starts with the Message-ID, and an article without the header has no line |
-| `503` | `HDR not permitted on <field>`, `XHDR not permitted on <field>` | A metadata item other than `:bytes` and `:lines` |
+| `221` | `Headers follow` | `XPAT`: the lines of `XHDR` whose value matches the [pattern](#patterns-of-xpat). There may be none, also when the range has no articles. |
+| `503` | `HDR not permitted on <field>`, `XHDR not permitted on <field>`, `XPAT not permitted on <field>` | A metadata item other than `:bytes` and `:lines` |
 | `503` | `Overview by Message-ID unavailable` | `OVER` or `XOVER` with a Message-ID |
 | `503` | `No message of the day` | `LIST MOTD` when no message is set |
 | `503` | `No moderators list` | `LIST MODERATORS` when no list is set |
@@ -221,13 +222,14 @@ Nothing is filed or relayed.
 | `220`, `221`, `222`, `223` | `... Article follows`, `Headers follow`, `Body follows`, `Article exists` | `ARTICLE`, `HEAD`, `BODY`, `STAT` |
 | `430` | `No article with that Message-ID` | Unknown, unavailable, or not in a visible group |
 | `403` | `Article temporarily unavailable`, `Article list temporarily unavailable`, `Group temporarily unavailable`, `Group list temporarily unavailable`, `Overview temporarily unavailable`, `Headers temporarily unavailable` | A local error while reading, also in `NEXT`, `LAST`, `NEWGROUPS`, `NEWNEWS` and `LIST ACTIVE.TIMES`; try again. The current article stays. |
+| `403` | `Too many searches at once; try again later` | `XPAT` waited 10 seconds for [other searches](#patterns-of-xpat). The session goes on. |
 | `340` | `Send article` | `POST` |
 | `240` | `Article received <message-id>` | Post accepted; the ID is the one published |
 | `240` | `Article sent to the moderator for approval <message-id>` | The mail server took the post for the moderator. It is not published yet; see [posts to moderated groups](#posts-to-moderated-groups) |
 | `441` | `Posting failed: <reason>` | Post refused; see [reasons for refusing a post](#reasons-for-refusing-a-post) |
 | `441` | `Posting failed: posts per hour are limited to <n>; the next is possible at <date> <time> UTC` | The account reached its [post limit](site-yaml.md#post-limits). For the limit of posts forwarded to moderators, the text starts with `posts to moderated groups per hour`. |
 | `441` | `Posting temporarily unavailable` | A local error while filing, admission is stopped ([admission state](metrics.md#admission-state)), or the sync round the post waits for failed to sync a buffer, the article store or `metadata.sqlite`; try again. The post may still have been filed. |
-| `501` | `Unknown LIST keyword`, `Invalid wildmat`, `Invalid group arguments`, `Invalid article range`, `Expected a field name`, `Expected MSGID or RANGE`, `LIST MODERATORS takes no argument`, `LIST MOTD takes no argument`, `Unexpected overview format argument` (`LIST OVERVIEW.FMT` with an argument), `DATE takes no arguments`, `NEXT takes no arguments`, `LAST takes no arguments`, `POST takes no arguments`, `Expected MODE READER`, `Expected an article number or Message-ID`, `Invalid date or time` | Syntax errors |
+| `501` | `Unknown LIST keyword`, `Invalid wildmat`, `Invalid group arguments`, `Invalid article range`, `Expected a field name`, `Expected a field name, a range or Message-ID, and a pattern` (`XPAT`), `Expected MSGID or RANGE`, `LIST MODERATORS takes no argument`, `LIST MOTD takes no argument`, `Unexpected overview format argument` (`LIST OVERVIEW.FMT` with an argument), `DATE takes no arguments`, `NEXT takes no arguments`, `LAST takes no arguments`, `POST takes no arguments`, `Expected MODE READER`, `Expected an article number or Message-ID`, `Invalid date or time` | Syntax errors |
 
 `NEWGROUPS date time [GMT]` lists, in `LIST ACTIVE` format, the groups the account may see that were created at or after the date and time. The date has 8 digits (`yyyymmdd`) or 6 (`yymmdd`, in the current century if `yy` is not after the current year, else in the previous one), the time 6 (`hhmmss`, seconds up to 60). With `GMT` the time is UTC, without it the server's local time. Any other argument gets `501 Invalid date or time`. An empty list is a valid answer.
 
@@ -242,6 +244,20 @@ The whole list must reach the client within 30 seconds, as for the other command
 `LIST ACTIVE.TIMES [wildmat]` gives, for each group the account may see, its name, its creation time in seconds since 1970, and its creator, separated by single spaces. The creator is `operator` for a group added by command, `group apply`, a checkgroups script or a reload; the address of the `Sender`, else the `From`, of an approved `newgroup`; and `gonn` for a group carried before creation times were recorded, or added to `groups.yaml` while the daemon was stopped. Both commands leave out a group without a creation time.
 
 `LIST COUNTS [wildmat]` (RFC 6048 §2.2) gives, for each group the account may see, its name, its high and low water marks and its article count as `GROUP` reports them, and its `LIST ACTIVE` status, separated by single spaces. An empty group has a low water mark one above its high water mark and a count of `0`.
+
+### Patterns of `XPAT`
+
+`XPAT <field> <range or Message-ID> <pattern> [<pattern> ...]` (RFC 2980 section 2.9) takes the fields of `HDR`, and patterns as INN does:
+
+- `*` stands for any text, `?` for one character, `[a-z]` for one of a set, `[^a-z]` for one that is not in it. A backslash takes the special meaning from the next character, but not inside a set.
+- The pattern must match the whole value, and upper and lower case differ. To find `foo` anywhere, send `*[Ff][Oo][Oo]*`.
+- Several patterns are one, with a single blank between them. They are not alternatives, and commas and `!` have no special meaning.
+- A pattern with a set that does not end, or with a backslash at its end, matches nothing.
+- The command line, and with it the pattern, is limited to 512 bytes.
+
+gonn compares the pattern in UTF-8 with the value as it is and, if that does not match, with the decoded one (RFC 2047). The line in the reply has the value as it is.
+
+Each account has one search over a range at a time, and the site four. Others wait up to 10 seconds, then get `403`. A search that takes longer than 30 seconds, the wait included, ends with the connection, as any command that reads.
 
 ### Reasons for refusing a post
 
@@ -329,7 +345,6 @@ These commands are not offered, so `CAPABILITIES` and `HELP` do not list them. T
 | `LIST SUBSCRIPTIONS` | RFC 6048 section 2.6 | `501` | |
 | `COMPRESS DEFLATE` | RFC 8054 | `500` | |
 | `XGTITLE` | RFC 2980 section 2.4 | `500` | `LIST NEWSGROUPS` |
-| `XPAT` | RFC 2980 section 2.9 | `500` | `HDR` or `OVER` |
 | `AUTHINFO SASL` | RFC 4643 section 2.4 | `501` before login | `AUTHINFO USER` |
 
 The `LIST` keywords get `501 Unknown LIST keyword`, the code RFC 3977 section 7.6.1 gives for a keyword the server does not recognise. `503` is for one it recognises but has no data for, such as `LIST MOTD` without a message or `LIST MODERATORS` without a list.
@@ -373,6 +388,8 @@ Where gonn's replies differ from those of INN 2.8.0 (prerelease), from a compari
 | `HDR :bytes` or `:lines` by Message-ID | `225` | `503` | As above. `XHDR` gives the value, INN an empty list. |
 | `XOVER` without articles in the range | `420` | `224`, no lines | RFC 2980 section 2.8. `OVER` answers `423`. |
 | `XHDR` without articles in the range | `420` | `221`, no lines | RFC 2980 section 2.6. `HDR` answers `423`. |
+| `XPAT` with an encoded header | Matches the value as it is or decoded | Only as it is | A reader searches for what the newsreader shows. This row and the next are from INN's source, not from the comparison. |
+| `XPAT` in `CAPABILITIES` | Not listed | Listed | RFC 3977 has no label for it, and `HELP` lists it, as `XHDR` and `XOVER` |
 | `TAKETHIS` whose article has another Message-ID | `439`, stores nothing | `239`, stores it under the article's own ID | The history must agree with what was offered |
 | Article whose [`Path`](#path) names the receiving site | `437`, `439` | Accepts it | It has been here before |
 | Article whose `Path` ends in an entry with a dot, such as `!host.example` | `437 Article rejected: invalid Path tail`, `439` | Accepts it | RFC 5536 section 3.1.5 allows no dot in the tail entry |

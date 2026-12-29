@@ -1,6 +1,9 @@
 package nntp
 
-import "net"
+import (
+	"net"
+	"time"
+)
 
 // Serve starts a session on conn as a listener does for a connection it
 // accepted, on an implicit TLS listener when implicit is set. The package
@@ -21,4 +24,22 @@ func CommandWords(reader bool) []string {
 		words = append(words, entry.name)
 	}
 	return words
+}
+
+// SetSearchWait sets how long an XPAT command waits for others.
+func (s *Service) SetSearchWait(wait time.Duration) {
+	s.searches.mu.Lock()
+	defer s.searches.mu.Unlock()
+	s.searches.wait = wait
+}
+
+// Searches returns how many XPAT commands run or wait.
+func (s *Service) Searches() int {
+	s.searches.mu.Lock()
+	defer s.searches.mu.Unlock()
+	count := 0
+	for _, account := range s.searches.accounts {
+		count += account.searches
+	}
+	return count
 }

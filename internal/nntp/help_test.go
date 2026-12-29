@@ -92,7 +92,7 @@ func TestHELPInEachState(t *testing.T) {
 		{readerMode, map[sessionState][]string{
 			plainState: plain, encryptedState: encrypted,
 			loggedInState: append(slices.Clone(always), "MODE READER",
-				"ARTICLE", "BODY", "DATE", "GROUP", "HDR", "HEAD", "LAST", "LIST", "LISTGROUP", "NEWGROUPS", "NEWNEWS", "NEXT", "OVER", "POST", "STAT", "XHDR", "XOVER"),
+				"ARTICLE", "BODY", "DATE", "GROUP", "HDR", "HEAD", "LAST", "LIST", "LISTGROUP", "NEWGROUPS", "NEWNEWS", "NEXT", "OVER", "POST", "STAT", "XHDR", "XOVER", "XPAT"),
 		}},
 	} {
 		for state, name := range sessionStates {
