@@ -29,6 +29,7 @@ func (s *Service) counters() counters.Snapshot {
 		snapshot.Spools = append(snapshot.Spools, counters.Spool{Name: name, Syncs: buffer.SyncStats()})
 	}
 	slices.SortFunc(snapshot.Spools, func(a, b counters.Spool) int { return strings.Compare(a.Name, b.Name) })
+	snapshot.LegacyPeers = LegacyPeers(registry)
 	for _, peer := range registry.Entries() {
 		if !peer.HasOutbound() {
 			continue
@@ -200,6 +201,15 @@ func prometheusText(c counters.Snapshot) string {
 		histogram("gonn_database_sync_duration_seconds", labels, database.Durations)
 	}
 	out.WriteString(articleStoreSeries(c.ArticleStore))
+	metric("gonn_legacy_peer", "gauge", "Feeds without TLS and login, each at 1, by peer and direction.")
+	for _, peer := range c.LegacyPeers {
+		if len(peer.From) > 0 {
+			fmt.Fprintf(&out, "gonn_legacy_peer{peer=%s,direction=\"inbound\"} 1\n", promLabel(peer.Name))
+		}
+		if peer.Outbound != "" {
+			fmt.Fprintf(&out, "gonn_legacy_peer{peer=%s,direction=\"outbound\"} 1\n", promLabel(peer.Name))
+		}
+	}
 	metric("gonn_outbound_replies_total", "counter", "Downstream replies to offered articles, by peer and result.")
 	for _, peer := range c.Peers {
 		for _, r := range []struct {

@@ -6,8 +6,29 @@ import (
 	"slices"
 	"strings"
 
+	"gonn/internal/counters"
 	"gonn/internal/peers"
 )
+
+// LegacyPeers lists the legacy peers of the registry with their addresses.
+func LegacyPeers(registry peers.Registry) []counters.LegacyPeer {
+	var legacy []counters.LegacyPeer
+	for _, peer := range registry.Entries() {
+		if peer.Legacy == nil {
+			continue
+		}
+		directions := DirectionsOf(peer)
+		entry := counters.LegacyPeer{Name: peer.Name}
+		if directions.Inbound != nil {
+			entry.From = directions.Inbound.From
+		}
+		if directions.Outbound != nil {
+			entry.Outbound = directions.Outbound.Address
+		}
+		legacy = append(legacy, entry)
+	}
+	return legacy
+}
 
 // refuseLogin refuses an NNTP login for a legacy peer.
 func refuseLogin(peer peers.Peer) error {
