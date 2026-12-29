@@ -4,7 +4,7 @@ What changed in each release of gonn, newest first, for the people who run a sit
 
 ## v0.7.0 (2026-12-29)
 
-Epics: [header search](developer/done/2026-12-29-header-search/) ([demo](developer/done/2026-12-29-header-search/demo.md)), [signed control messages](developer/done/2026-12-29-signed-control-messages/) ([demo](developer/done/2026-12-29-signed-control-messages/demo.md)), [unknown groups](developer/done/2026-12-29-unknown-groups/) ([demo](developer/done/2026-12-29-unknown-groups/demo.md)), [legacy feeds](developer/done/2026-12-29-legacy-feeds/) ([demo](developer/done/2026-12-29-legacy-feeds/demo.md)), [loose ends](developer/done/2026-12-29-loose-ends/).
+Epics: [header search](developer/done/2026-12-29-header-search/) ([demo](developer/done/2026-12-29-header-search/demo.md)), [signed control messages](developer/done/2026-12-29-signed-control-messages/) ([demo](developer/done/2026-12-29-signed-control-messages/demo.md)), [unknown groups](developer/done/2026-12-29-unknown-groups/) ([demo](developer/done/2026-12-29-unknown-groups/demo.md)), [legacy feeds](developer/done/2026-12-29-legacy-feeds/) ([demo](developer/done/2026-12-29-legacy-feeds/demo.md)), [loose ends](developer/done/2026-12-29-loose-ends/) ([demo](developer/done/2026-12-29-loose-ends/demo.md)).
 
 Readers can search. Signed control messages keep your groups up to date. gonn tells you which groups you are missing, and feeds with INN servers that have neither TLS nor logins.
 
