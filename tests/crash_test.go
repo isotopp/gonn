@@ -133,6 +133,17 @@ func TestSIGKILLLosesNoAcknowledgedArticle(t *testing.T) {
 			t.Cleanup(stop)
 		}
 	}
+	// The queue also has articles that were filed but not acknowledged before the
+	// first kill. There can be more than the fixture's channel holds.
+	go func() {
+		for {
+			select {
+			case <-fixture.events:
+			case <-t.Context().Done():
+				return
+			}
+		}
+	}()
 	waitDownstreamQueueEmpty(t, site)
 	if refused == 0 {
 		t.Error("the downstream was offered nothing again; want what it had answered before the kill")
