@@ -4,7 +4,7 @@ Each peer has a directory `peers/<peer>/` (under `paths.peers`), private to the 
 
 ## `identity.yaml`
 
-The peer's agreements and logins. Written by `gonn peer inbound|outbound set|remove`, `peer pause|resume`, and `peer user`. It must be a regular file without group or other permissions, or gonn refuses to load it. Unknown keys are errors.
+The peer's agreements and logins. Written by `gonn peer inbound|outbound set|remove`, `peer legacy inbound|outbound set|remove`, `peer pause|resume`, and `peer user`. It must be a regular file without group or other permissions, or gonn refuses to load it. Unknown keys are errors.
 
 ```yaml
 inbound:
@@ -40,13 +40,42 @@ path-identities:
 | `outbound.tls-name` | Name to verify in the peer's certificate. Absent: the host in `address`. | `--tls-name` |
 | `outbound.queue-window` | How long queued articles wait, as a Go duration. Absent: `168h` (7 days). | Hand edit, then `reload` |
 | `outbound.connections` | Largest number of connections to open to the peer, 1 to 16. Absent: 4. | `--connections` |
+| `legacy` | Feeds without TLS and login, in place of `inbound` and `outbound`; see [below](#a-legacy-peer) | `peer legacy` |
 | `inbound-paused`, `outbound-paused` | Direction paused. Ignored without the direction's agreement; gonn drops it when it next writes the file. | `peer pause`, `peer resume`; removing the agreement clears it |
 | `management-users` | Subscription-only logins | `peer user` |
-| `path-identities` | The names the peer puts in `Path`, lowercase. gonn does not queue an article for the peer when one of them is in its `Path`. Absent: the peer's name is its only identity. | `--path-identity` of `peer inbound set` or `peer outbound set` |
+| `path-identities` | The names the peer puts in `Path`, lowercase. gonn does not queue an article for the peer when one of them is in its `Path`. Absent: the peer's name is its only identity. | `--path-identity` of `peer inbound set`, `peer outbound set` and the `peer legacy` set commands |
 
-A peer with neither `inbound` nor `outbound` is listed as `inactive`. An empty file (`{}`) is valid.
+A peer with neither `inbound`, `outbound` nor `legacy` is listed as `inactive`. An empty file (`{}`) is valid.
 
-Validation on load: usernames 1–255 printable ASCII without spaces or `:`, unique across all peers' inbound and management logins; the outbound address has a host and a port 1–65535; `tls-mode` is `implicit` or `starttls`; `queue-window` is not negative; `connections` is 1–16; each Path identity is one or more dot-separated parts of letters, digits, `-` and `_`. Error messages never include the file's contents, because it holds passwords.
+Validation on load: usernames 1–255 printable ASCII without spaces or `:`, unique across all peers' inbound and management logins; the outbound address has a host and a port 1–65535; `tls-mode` is `implicit` or `starttls`; `queue-window` is not negative; `connections` is 1–16; each Path identity is one or more dot-separated parts of letters, digits, `-` and `_`. Error messages never include passwords.
+
+### A legacy peer
+
+A peer whose feeds run without TLS and login has `legacy` in place of `inbound` and `outbound`. With both, gonn refuses to load the file.
+
+```yaml
+legacy:
+  from:
+    - news.example.org
+    - 192.0.2.0/28
+    - 2001:db8:1:2::/64
+  outbound:
+    host: news.example.org
+    port: 119
+    queue-window: 48h
+    connections: 8
+```
+
+| Key | Meaning | Set by |
+|---|---|---|
+| `legacy.from` | The host names, addresses and networks the peer connects from. Absent: the peer may not feed you. | `peer legacy inbound set` |
+| `legacy.outbound` | Where to feed the peer. Absent: you do not feed it. | `peer legacy outbound set` |
+| `legacy.outbound.host` | Host name or address to connect to; an IPv6 address without brackets | `peer legacy outbound set` |
+| `legacy.outbound.port` | Port to connect to. Absent: 119. | `peer legacy outbound set` |
+| `legacy.outbound.queue-window` | As `outbound.queue-window` | Hand edit, then `reload` |
+| `legacy.outbound.connections` | As `outbound.connections` | `--connections` |
+
+gonn checks these on load by the same rules as [the commands](cli.md#legacy-peers): no network wider than a /24 for IPv4 or a /64 for IPv6, no loopback or unspecified address, and no overlap between two peers. `legacy` needs `from` or `outbound`.
 
 ## `allowed.yaml` and `requested.yaml`
 
@@ -105,7 +134,7 @@ $ head -n 2 /var/lib/gonn/storage/queues/downstream.example.com/1797529010265056
 - Removing the outbound agreement leaves the queue in place.
 - `peer remove` deletes the queue. If it cannot, the peer is removed all the same, and the error names the file that is left.
 
-A queue can be without a peer, for example when someone deletes the peer's directory by hand. At the start gonn logs `outbound queue without a peer, it is kept` for each, with its directory, and deletes nothing. If the peer's directory comes back, gonn uses the queue again after a `reload` or a restart. A new peer, made with `peer inbound set` or `peer outbound set`, starts with an empty queue: gonn deletes one left under its name and logs `deleted the queue left by an earlier peer`. If it cannot delete it, the command fails and the peer is not made.
+A queue can be without a peer, for example when someone deletes the peer's directory by hand. At the start gonn logs `outbound queue without a peer, it is kept` for each, with its directory, and deletes nothing. If the peer's directory comes back, gonn uses the queue again after a `reload` or a restart. A new peer, made with one of the `set` commands, starts with an empty queue: gonn deletes one left under its name and logs `deleted the queue left by an earlier peer`. If it cannot delete it, the command fails and the peer is not made.
 
 Do not edit the files while gonn runs. The queue survives restarts; back it up only if you want to keep a backlog across a restore ([chapter 13](../handbook/13-backup-and-recovery.md#the-peers-queues-while-running)).
 

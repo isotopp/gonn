@@ -155,3 +155,49 @@ func TestRejectedPeerChangesLeaveActiveAgreement(t *testing.T) {
 		t.Fatalf("removing outbound affected the inbound agreement: %q", list)
 	}
 }
+
+// A legacy peer through the daemon: set, shown, paused, kept by a reload and
+// removed, with a web account, and no login beside it.
+func TestLegacyPeer(t *testing.T) {
+	t.Parallel()
+	binary := buildControlTestBinary(t)
+	site := shortControlTestDir(t)
+	initControlTestSite(t, binary, site)
+	stop := startControlTestDaemon(t, binary, site)
+	defer stop()
+	secretFile := filepath.Join(t.TempDir(), "password")
+	if err := os.WriteFile(secretFile, []byte("fixture-secret\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	gonn := func(ok bool, args ...string) string {
+		t.Helper()
+		return controlTestCommand(t, binary, site, ok, append([]string{"peer"}, args...)...)
+	}
+
+	gonn(true, "legacy", "inbound", "set", "inn", "news.example.com", "192.0.2.0/28")
+	gonn(true, "legacy", "outbound", "set", "inn", "news.example.com")
+	gonn(true, "user", "add", "inn", "inn-admin", "--password-file", secretFile)
+	gonn(true, "subscription", "limit", "inn", "local.*")
+	if refused := gonn(false, "inbound", "set", "inn", "login", "--password-file", secretFile); !strings.Contains(refused, "gonn peer legacy inbound remove inn") {
+		t.Errorf("a login for a legacy peer was refused with %q", refused)
+	}
+	if refused := gonn(false, "legacy", "inbound", "set", "other", "192.0.2.7"); !strings.Contains(refused, "overlaps") {
+		t.Errorf("an address of another peer was refused with %q", refused)
+	}
+	gonn(true, "pause", "inn")
+	controlTestCommand(t, binary, site, true, "reload")
+	if list := gonn(true, "list"); list != "inn\tlegacy,inbound,outbound\tnews.example.com,192.0.2.0/28\n" {
+		t.Errorf("peer list = %q", list)
+	}
+	status := gonn(true, "status", "inn")
+	for _, want := range []string{"inbound: paused (legacy, from news.example.com, 192.0.2.0/28)\n", "outbound: paused (news.example.com:119 legacy)\n"} {
+		if !strings.Contains(status, want) {
+			t.Errorf("peer status %q lacks %q", status, want)
+		}
+	}
+	gonn(true, "legacy", "inbound", "remove", "inn")
+	gonn(true, "remove", "inn")
+	if list := gonn(true, "list"); list != "" {
+		t.Errorf("after the removal, peer list = %q", list)
+	}
+}

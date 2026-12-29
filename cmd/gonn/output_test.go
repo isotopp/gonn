@@ -78,6 +78,7 @@ func TestOutputFormatsTheStructuredReply(t *testing.T) {
   "peers": [
     {
       "name": "down",
+      "legacy": false,
       "inbound": null,
       "outbound": {
         "address": "news.example.org:563",
@@ -91,6 +92,7 @@ func TestOutputFormatsTheStructuredReply(t *testing.T) {
     },
     {
       "name": "idle",
+      "legacy": false,
       "inbound": null,
       "outbound": null,
       "path_identities": [

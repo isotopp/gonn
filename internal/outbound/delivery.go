@@ -153,6 +153,8 @@ func (s *Service) Run(ctx context.Context, now func() time.Time, ticks <-chan ti
 		}
 		at := now()
 		for _, peer := range registry.Entries() {
+			// A legacy peer has no Outbound: its queue waits, as nothing can
+			// deliver to it yet.
 			if peer.Outbound == nil || peer.OutboundPaused || active[peer.Name] {
 				continue
 			}

@@ -60,8 +60,8 @@ func New(registry peers.Registry) *Flow {
 }
 
 // AttachInbound registers an inbound session of the named peer, which close
-// interrupts. It returns nil when the peer has no inbound agreement or its
-// inbound traffic is paused.
+// interrupts. It returns nil when the peer has no inbound agreement with a
+// login or its inbound traffic is paused.
 func (f *Flow) AttachInbound(name string, close func()) *InboundLink {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -112,8 +112,9 @@ func (f *Flow) FinishInbound(link *InboundLink) {
 
 // AttachOutbound registers the delivery worker of the named peer, with a
 // context derived from ctx that ends when the link retires or detaches. It
-// returns nil when the peer has no outbound agreement, its outbound traffic
-// is paused, a purge is in progress, or the peer already has a worker.
+// returns nil when the peer has no outbound agreement with a login, its
+// outbound traffic is paused, a purge is in progress, or the peer already has
+// a worker.
 func (f *Flow) AttachOutbound(ctx context.Context, name string) *OutboundLink {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -259,13 +260,13 @@ func (f *Flow) Pause(args []string, pause bool) (peers.Peer, error) {
 	switch direction {
 	case "all":
 		peer.InboundPaused, peer.OutboundPaused = pause, pause
-		agreed = peer.Inbound != nil || peer.Outbound != nil
+		agreed = peer.HasInbound() || peer.HasOutbound()
 	case "inbound":
 		peer.InboundPaused = pause
-		agreed = peer.Inbound != nil
+		agreed = peer.HasInbound()
 	case "outbound":
 		peer.OutboundPaused = pause
-		agreed = peer.Outbound != nil
+		agreed = peer.HasOutbound()
 	default:
 		return peers.Peer{}, fmt.Errorf("unknown peer direction %q", direction)
 	}
