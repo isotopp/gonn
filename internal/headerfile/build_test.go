@@ -20,7 +20,7 @@ import (
 	"gonn/internal/threads"
 )
 
-// BenchmarkBuild makes the blocks for the articles of a site: it asks the
+// BenchmarkBuild makes the header file for the articles of a site: it asks the
 // article store for the new arrivals and their numbers, reads each article from
 // its buffer, and decodes and folds its header. A buffer and a store are filled
 // first, with 20,000 articles or GONN_BENCH_ARTICLES; 300,000 take 1 GB.
@@ -53,14 +53,13 @@ func BenchmarkBuild(b *testing.B) {
 	for _, readers := range benchNumbers(b, "GONN_BENCH_READERS", "4") {
 		b.Run(fmt.Sprintf("articles=%d/readers=%d", count, readers), func(b *testing.B) {
 			var finding, reading, adding time.Duration
-			var size int
+			var size int64
 			for b.Loop() {
 				if os.Getenv("GONN_BENCH_COLD") != "" {
 					if err := dropFileCache(path); err != nil {
 						b.Fatal(err)
 					}
 				}
-				size = 0
 				began := time.Now()
 				rows, tokens := benchArrivals(b, store, count)
 				finding += time.Since(began)
@@ -82,13 +81,19 @@ func BenchmarkBuild(b *testing.B) {
 				wait.Wait()
 				reading += time.Since(began)
 				began = time.Now()
-				w := newBlockWriter(BlockSize)
+				file, err := Open(filepath.Join(b.TempDir(), "headers"), Options{})
+				if err != nil {
+					b.Fatal(err)
+				}
 				for _, row := range rows {
-					if !w.add(row) {
-						size += len(w.finish())
-						w.add(row)
+					if err := file.Append(row); err != nil {
+						b.Fatal(err)
 					}
 				}
+				if err := file.Close(); err != nil {
+					b.Fatal(err)
+				}
+				size = file.Stats().Bytes
 				adding += time.Since(began)
 			}
 			n := float64(count) * float64(b.N)

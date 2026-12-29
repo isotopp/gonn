@@ -16,7 +16,7 @@ A file is a sequence of blocks of 256 KiB, each with about 2,000 rows. The code 
 
 | Part of a block | Holds | Bytes per row |
 |---|---|---|
-| Header | Magic, CRC-32C of the rest, number of rows, ends of the parts | 0.01 |
+| Header | Magic, CRC-32C of the rest, number of rows, ends of the parts; since T-02 also the number of rows before the block in its segment | 0.01 |
 | Columns | For each row: history ID (8), hash of the Message-ID (8) and of the parent's (8), arrival (4) and date (4) in seconds, and where its groups, subject and author begin (4 each) | 44 |
 | Names | Each group that the rows name, once | 2.6 |
 | Groups | For each row and group: the place of the name, and the number, as varints | 3.9 |
@@ -127,7 +127,7 @@ For each row, one goroutine needs 2.7 µs to find the article in the store, 6.2 
 go test -mod=vendor -run '^$' -bench 'Search|Thread' -benchtime 20x ./internal/headerfile
 
 # the tables above: a minute each, and 2.2 GB in GONN_BENCH_DIR
-export GONN_BENCH_DIR=/var/tmp/headers GONN_BENCH_ROWS=1000000,5000000,10000000 GONN_BENCH_READERS=1,4,8
+export GONN_BENCH_DIR=/var/tmp/headers GONN_BENCH_ROWS=1000000,5000000,10000000
 mkdir -p $GONN_BENCH_DIR
 go test -mod=vendor -run '^$' -bench 'Search|Thread' -benchtime 20x ./internal/headerfile
 GONN_BENCH_COLD=1 go test -mod=vendor -run '^$' -bench Search -benchtime 5x ./internal/headerfile
@@ -137,4 +137,4 @@ GONN_BENCH_ARTICLES=300000 GONN_BENCH_READERS=1,4,8 \
 	go test -mod=vendor -run '^$' -bench Build -benchtime 3x ./internal/headerfile
 ```
 
-`GONN_BENCH_DIR` keeps the files between runs. Delete them after a change of the format. The trials of searching row by row, of the checksum alone and of other block sizes are not in the repository; they ran at load averages of 12 to 20.
+Since T-02 the benchmark runs the real search, which always has four goroutines; the columns for one and eight are from the sketch of T-01. `GONN_BENCH_DIR` keeps the files between runs. Delete them after a change of the format. The trials of searching row by row, of the checksum alone and of other block sizes are not in the repository; they ran at load averages of 12 to 20.
