@@ -32,6 +32,12 @@ WORKDIR /src
 RUN wget -q https://gnupg.org/ftp/gcrypt/gnupg/gnupg-1.4.23.tar.bz2 && \
     echo 'c9462f17e651b6507848c08c430c791287cd75491f8b5a8b50c6ed46b12678ba  gnupg-1.4.23.tar.bz2' | sha256sum -c && \
     tar -xjf gnupg-1.4.23.tar.bz2 --strip-components=1
+# CVE-2025-68973: this loop counts each byte twice, and can so write behind the
+# buffer. 1.4.23 is the last release of 1.4. gonn does not get GnuPG there, as
+# it makes the armor itself, but the program reads what strangers send.
+RUN loop='for(; n < size \&\& afx->buffer_pos < afx->buffer_len;' && \
+    sed -i "s/$loop n++ )/$loop )/" g10/armor.c && \
+    grep -A1 "for(; n < size && afx->buffer_pos < afx->buffer_len; )" g10/armor.c | grep -qF 'buf[n++] ='
 ARG TARGETARCH
 # zig is a C compiler for all architectures with a static musl, so this stage
 # needs no emulator either. configure looks for a linker by name, hence LD.
