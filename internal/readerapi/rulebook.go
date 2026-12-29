@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"gonn/internal/articletext"
 	"gonn/internal/groups"
 	"gonn/internal/reader"
 	"gonn/internal/threads"
@@ -60,7 +61,7 @@ func firstCharacters(text string, limit int) string {
 // authorValue returns the address a rule for an author is about, or an empty
 // text if value has none. value can be a whole From field.
 func authorValue(value string) string {
-	_, address := splitAuthor(value)
+	_, address := articletext.SplitAuthor(value)
 	if at := strings.LastIndexByte(address, '@'); at < 1 || at == len(address)-1 ||
 		len(address) > maxRuleAddress || strings.ContainsFunc(address, func(r rune) bool { return r <= ' ' || r == 0x7f }) {
 		return ""
