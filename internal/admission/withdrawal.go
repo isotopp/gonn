@@ -55,12 +55,12 @@ func applyWithdrawal(filing articles.Filing, active storage.Snapshot, incoming a
 			return nil
 		}
 		if err != nil {
-			slog.Warn("read withdrawal target", "message_id", id, "error", err)
+			slog.Warn("read withdrawal target", "message-id", id, "error", err)
 			return nil
 		}
 		target, err := article.Parse(raw)
 		if err != nil {
-			slog.Warn("parse withdrawal target", "message_id", id, "error", err)
+			slog.Warn("parse withdrawal target", "message-id", id, "error", err)
 			return nil
 		}
 		locks := target.Headers.Values("Cancel-Lock")

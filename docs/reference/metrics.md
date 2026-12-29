@@ -318,6 +318,18 @@ reader posts forward failed login: 0
 reader posts forward failed sender: 0
 reader posts forward failed recipient: 0
 reader posts forward failed message: 0
+control message check: ready; GnuPG 1.4.23
+control messages good signature: 0
+control messages key switched off: 0
+control messages wrong hierarchy: 0
+control messages unknown key: 0
+control messages cannot be checked: 0
+control messages unsigned: 0
+control messages bad signature: 0
+genuine control messages applied: 0
+genuine control messages older than the last one applied: 0
+control messages not checked, queue full: 0
+group proposals: 0
 web reader requests ok: 214
 web reader requests refused: 3
 web reader requests failed: 0
@@ -382,7 +394,7 @@ storage default capacity bytes: 1073741824
 | listener lines | Bound addresses; empty when off |
 | `uptime` | now − `gonn_start_time_seconds` |
 | `admission` | `gonn_admission_state`, `gonn_store_failed`. The state, then `; reason: <reason>` unless running, then `; failed: <store> (<error>), …` for each failed store. For example `admission: failed; reason: article store failed; failed: articles (write …: input/output error)`. The reason is `metadata database failed` for `metadata.sqlite`. |
-| `articles accepted`, `refused`, `rejected`, `deferred` | `gonn_articles_total` |
+| `articles accepted`, `refused`, `rejected`, `deferred`, `junk` | `gonn_articles_total` |
 | `offers deferred in transfer`, `admission stopped`, `store error` | `gonn_offers_deferred_total` |
 | `articles accepted bytes` | `gonn_accepted_bytes_total` |
 | `transit <command> reply p50`, `p99` | `gonn_transit_reply_duration_seconds` |
@@ -390,6 +402,11 @@ storage default capacity bytes: 1073741824
 | `reader posts over limit`, `reader moderated posts over limit` | `gonn_posts_over_limit_total` |
 | `reader posts forwarded` | `gonn_posts_forwarded_total` |
 | `reader posts forward failed <step>` | `gonn_posts_forward_failed_total` |
+| `control message check` | `gonn_control_check_ready`. `ready` and the version of GnuPG, or `not ready` and the reason. |
+| `control messages good signature`, `key switched off`, `wrong hierarchy`, `unknown key`, `cannot be checked`, `unsigned`, `bad signature` | `gonn_control_messages_checked_total` |
+| `genuine control messages applied`, `older than the last one applied` | `gonn_control_messages_genuine_total` |
+| `control messages not checked, queue full` | `gonn_control_messages_queue_full_total` |
+| `group proposals` | `gonn_group_proposals`; `unknown` and the reason if they cannot be counted |
 | `web reader requests ok`, `refused`, `failed`, `aborted` | `gonn_web_reader_requests_total`, over all calls |
 | `web reader requests running` | `gonn_web_reader_requests_running` |
 | `web reader requests over user limit`, `over site limit` | `gonn_web_reader_over_limit_total` |

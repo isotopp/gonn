@@ -2,19 +2,21 @@ package nntp_test
 
 import (
 	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
+	"gonn/internal/docsource"
 	"gonn/internal/doctable"
 )
 
-// The reference doc that TestTheReferenceDocDescribesEveryCapability checks
-// against what sessions advertise.
+// The reference doc that the tests here check against what sessions advertise
+// and against the replies in the source.
 const responsesDoc = "../../docs/reference/nntp-responses.md"
 
-// What the test reads of nntp-responses.md, in tables only (see doctable):
+// What the tests read of nntp-responses.md, in tables only (see doctable):
 //
 //   - the table with the columns "Capability", "Transit mode", "Reader
 //     mode" and "Meaning". The first code span of Capability is the
@@ -23,6 +25,10 @@ const responsesDoc = "../../docs/reference/nntp-responses.md"
 //     docStates. A session in transit mode after STARTTLS is not checked.
 //   - the table with the columns "`LIST` keyword" and "Gives". The first
 //     code span of the first column is the keyword.
+//   - the tables with the columns "Code", "Text" and "When". The code spans of
+//     Code are the codes, those of Text the texts, with <placeholders>. With
+//     several codes, each has the text at its place; with one, it has them all.
+//     Which mode sends a reply is not checked.
 
 // docStates are the session states that a cell of the mode columns stands
 // for.
@@ -117,4 +123,72 @@ func TestTheReferenceDocDescribesEveryCapability(t *testing.T) {
 	if t.Failed() {
 		t.Log("the comment above docStates in docs_test.go says what this test reads of the doc")
 	}
+}
+
+// nntp-responses.md has exactly the replies that the source of this package can
+// send.
+func TestTheReferenceDocHasEveryReply(t *testing.T) {
+	source, _, err := docsource.Load(false, "gonn/internal/nntp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	replies, err := source.Replies()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tables, err := doctable.Read(responsesDoc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	described := make([]bool, len(replies))
+	for _, table := range tables {
+		code, text, when := table.Column("Code"), table.Column("Text"), table.Column("When")
+		if code < 0 || text < 0 || when < 0 {
+			continue
+		}
+		for _, row := range table.Rows {
+			where := responsesDoc + ":" + strconv.Itoa(row.Line)
+			codes, texts := doctable.Code(row.Cells[code]), doctable.Code(row.Cells[text])
+			if len(texts) == 0 || len(codes) != 1 && len(codes) != len(texts) {
+				t.Errorf("%s: %d codes and %d texts", where, len(codes), len(texts))
+				continue
+			}
+			if row.Cells[when] == "" {
+				t.Errorf("%s: %s has no description", where, row.Cells[text])
+			}
+			for i, text := range texts {
+				code := codes[0]
+				if len(codes) > 1 {
+					code = codes[i]
+				}
+				sent := false
+				for n, reply := range replies {
+					if reply.Code == code && replyText(reply.Text).MatchString(text) {
+						described[n], sent = true, true
+					}
+				}
+				if !sent {
+					t.Errorf("%s: gonn does not send %s %q", where, code, text)
+				}
+			}
+		}
+	}
+	for n, reply := range replies {
+		if !described[n] {
+			t.Errorf("%s lacks the reply %s %q (%s)", responsesDoc, reply.Code, reply.Text, strings.Join(reply.Places, ", "))
+		}
+	}
+	if t.Failed() {
+		t.Log("the comment above docStates in docs_test.go says what this test reads of the doc")
+	}
+}
+
+// replyText returns a pattern for how the page writes the text of a reply. If all
+// of the text comes at run time, the page has only placeholders.
+func replyText(text string) *regexp.Regexp {
+	run := ".+"
+	if strings.Trim(text, docsource.Unknown+" ") == "" {
+		run = "<[^>]+>"
+	}
+	return regexp.MustCompile("^" + strings.ReplaceAll(regexp.QuoteMeta(text), docsource.Unknown, run) + "$")
 }
