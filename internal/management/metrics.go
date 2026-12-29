@@ -17,8 +17,15 @@ import (
 	"gonn/internal/submission"
 )
 
+// proposalsWait is how long counters waits for the number of proposals.
+const proposalsWait = 2 * time.Second
+
 func (s *Service) counters() counters.Snapshot {
 	snapshot := s.admission.Counters()
+	// It reads the metadata database, which must not hold up the other figures.
+	ctx, cancel := context.WithTimeout(context.Background(), proposalsWait)
+	defer cancel()
+	snapshot.Proposals, snapshot.ProposalsErr = s.admission.CountProposals(ctx)
 	snapshot.Started = s.started
 	snapshot.Filings = s.history.FilingStats()
 	snapshot.ArticleStore = s.history.DiskStats()
@@ -144,6 +151,10 @@ func prometheusText(c counters.Snapshot) string {
 	fmt.Fprintf(&out, "gonn_control_messages_genuine_total{result=\"older\"} %d\n", c.ControlChecks.Older)
 	metric("gonn_control_messages_queue_full_total", "counter", "Group control messages not checked, because too many others waited for that.")
 	fmt.Fprintf(&out, "gonn_control_messages_queue_full_total %d\n", c.ControlChecks.QueueFull)
+	metric("gonn_group_proposals", "gauge", "Groups that the site does not carry and gonn proposes. Absent if they cannot be counted.")
+	if c.ProposalsErr == nil {
+		fmt.Fprintf(&out, "gonn_group_proposals %d\n", c.Proposals)
+	}
 	web := c.WebReader
 	metric("gonn_web_reader_requests_total", "counter", "Requests of the web newsreader, by call and result.")
 	for _, call := range web.Calls {

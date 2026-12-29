@@ -113,7 +113,7 @@ func TestControlListData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := list.Text(), "pending: 2 of at most 100, listing the oldest 1\n"+
+	if got, want := list.Text(), "pending: 2 of at most 100, listing the first 1\n"+
 		"<news@example.net>\tcheckgroups news #3 (new to this site: news)\tnot checked\napplied checkgroups comp #10\n"; got != want {
 		t.Errorf("text = %q, want %q", got, want)
 	}

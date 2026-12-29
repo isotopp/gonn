@@ -551,6 +551,27 @@ func TestCanCover(t *testing.T) {
 	}
 }
 
+func TestPatternFor(t *testing.T) {
+	t.Parallel()
+	site, set := newSite(t)
+	off, _, err := set.SetEnabled(site, deKey, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pattern, on := set.PatternFor("de.test")
+	if want := set.keys[deKey].Pattern; !on || pattern != want {
+		t.Errorf("%q, %v; want %q", pattern, on, want)
+	}
+	for _, keys := range []Set{off, {}} {
+		if pattern, on := keys.PatternFor("de.test"); on {
+			t.Errorf("a key that is not on gives %q", pattern)
+		}
+	}
+	if pattern, on := set.PatternFor("alt.test"); on {
+		t.Errorf("alt.test has the key for %q", pattern)
+	}
+}
+
 // A signature by a key that the site does not have, and what is wrong with an
 // article itself, show without the program. The others need it, also if the key
 // is off, for the list says so only of a good signature.

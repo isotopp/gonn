@@ -47,6 +47,9 @@ type PendingControl struct {
 	// Signature is what the check of the message found. It is the zero
 	// Signature for one that was not checked.
 	Signature Signature
+	// Yields says how readily the entry gives way when the list is full. An
+	// entry goes for any new one that yields less. One with 0 never goes.
+	Yields int
 }
 
 // Signature is the result of the check of a control message's signature.
@@ -97,6 +100,9 @@ const (
 	// of all pending checkgroups past their cap, so it is not stored, even
 	// in place of an entry.
 	PendingSizeFull
+	// PendingMadeRoom: the list was full, and the control is pending in place
+	// of an entry that yields more.
+	PendingMadeRoom
 )
 
 // putPendingControl replaces an entry with a lower signature rank, and never
@@ -108,8 +114,8 @@ const (
 // counts its own size in place of the old one's.
 const putPendingControl = `
 INSERT INTO pending_controls (kind, scope, message_id, moderated, received, serial, posted, sender, skipped, groups, groups_size, description,
-	signature, signature_rank, signature_key, signature_reason, signed)
-SELECT ?1, ?2, ?3, ?4, ?5, ?7, ?8, ?9, ?10, ?11, ?12, ?14, ?15, ?16, ?17, ?18, ?19
+	signature, signature_rank, signature_key, signature_reason, signed, yields)
+SELECT ?1, ?2, ?3, ?4, ?5, ?7, ?8, ?9, ?10, ?11, ?12, ?14, ?15, ?16, ?17, ?18, ?19, ?20
 WHERE (EXISTS (SELECT 1 FROM pending_controls WHERE kind = ?1 AND scope = ?2)
 		OR (SELECT count(*) FROM pending_controls) < ?6)
 	AND (?11 IS NULL OR ?12 + (SELECT coalesce(sum(groups_size), 0) FROM pending_controls
@@ -119,7 +125,8 @@ ON CONFLICT (kind, scope) DO UPDATE SET
 	serial = excluded.serial, posted = excluded.posted, sender = excluded.sender, skipped = excluded.skipped,
 	groups = excluded.groups, groups_size = excluded.groups_size, description = excluded.description,
 	signature = excluded.signature, signature_rank = excluded.signature_rank,
-	signature_key = excluded.signature_key, signature_reason = excluded.signature_reason, signed = excluded.signed
+	signature_key = excluded.signature_key, signature_reason = excluded.signature_reason, signed = excluded.signed,
+	yields = excluded.yields
 WHERE excluded.signature_rank > pending_controls.signature_rank
 	OR excluded.signature_rank = pending_controls.signature_rank AND (excluded.groups IS NULL OR CASE
 	WHEN excluded.serial IS NOT NULL AND pending_controls.serial IS NOT NULL THEN
@@ -150,7 +157,7 @@ func pendingControlArgs(control PendingControl, limit, maxCheckgroupsBytes int64
 	args := []any{control.Kind, control.Scope, control.MessageID, control.Moderated, control.Received.UnixNano(), limit,
 		nil, unixNano(control.Posted), control.Sender, 0, nil, 0, maxCheckgroupsBytes, control.Description,
 		control.Signature.State, control.Signature.Rank, control.Signature.Key, control.Signature.Reason,
-		unixNano(control.Signed)}
+		unixNano(control.Signed), control.Yields}
 	if cg := control.Checkgroups; cg != nil {
 		if cg.Serial != "" {
 			args[6] = cg.Serial
@@ -177,7 +184,7 @@ func pendingControlArgs(control PendingControl, limit, maxCheckgroupsBytes int64
 // checkgroups replaces it only when newer (a higher serial when both have one, never without a serial over
 // one with a serial, otherwise a later Date).
 // Without one, it is stored only while fewer than limit entries are
-// pending. A checkgroups is stored only while the group lists of all
+// pending, or if makeRoom finds an entry that yields more. A checkgroups is stored only while the group lists of all
 // pending checkgroups stay within maxCheckgroupsBytes. It is one
 // statement, whatever the number pending: an indexed upsert, whose limit
 // checks count the entries and sum their list sizes.
@@ -220,7 +227,37 @@ func (s *Store) PutPendingControl(ctx context.Context, control PendingControl, l
 	if exists {
 		return PendingSuperseded, nil
 	}
+	if makes, err := s.makeRoom(ctx, args, control.Yields, limit); err != nil || makes {
+		return PendingMadeRoom, err
+	}
 	return PendingFull, nil
+}
+
+// makeRoom stores the control that args are for in a full list. It removes the
+// entry that yields most, if that yields more than the control, and of several
+// the one that came to the list last: so a flood takes its own places, and not
+// those of what waited before. An entry that a newer control replaced keeps its
+// place. A list above a limit that was lowered has to lose more than one. If
+// they are not enough, nothing changes.
+func (s *Store) makeRoom(ctx context.Context, args []any, yields, limit int) (bool, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `
+DELETE FROM pending_controls WHERE id IN (SELECT id FROM pending_controls WHERE yields > ?1
+	ORDER BY yields DESC, id DESC LIMIT max(0, (SELECT count(*) FROM pending_controls) - ?2 + 1))`, yields, limit); err != nil {
+		return false, err
+	}
+	result, err := tx.ExecContext(ctx, putPendingControl, args...)
+	if err != nil {
+		return false, err
+	}
+	if stored, err := result.RowsAffected(); err != nil || stored == 0 {
+		return false, err
+	}
+	return true, tx.Commit()
 }
 
 // ImportPendingControls makes every control pending in one transaction,
@@ -241,7 +278,7 @@ func (s *Store) ImportPendingControls(ctx context.Context, controls []PendingCon
 }
 
 const pendingControlColumns = "kind, scope, message_id, moderated, received, serial, posted, sender, skipped, " +
-	"description, signature, signature_rank, signature_key, signature_reason, signed, groups IS NOT NULL"
+	"description, signature, signature_rank, signature_key, signature_reason, signed, yields, groups IS NOT NULL"
 
 // scanPendingControl reads the columns pendingControlColumns names, and
 // then any more the caller passes in extra.
@@ -253,7 +290,8 @@ func scanPendingControl(scan func(...any) error, extra ...any) (PendingControl, 
 	var checkgroups bool
 	if err := scan(append([]any{&control.Kind, &control.Scope, &control.MessageID, &control.Moderated, &received,
 		&serial, &posted, &control.Sender, &skipped, &control.Description,
-		&control.Signature.State, &control.Signature.Rank, &control.Signature.Key, &control.Signature.Reason, &signed, &checkgroups}, extra...)...); err != nil {
+		&control.Signature.State, &control.Signature.Rank, &control.Signature.Key, &control.Signature.Reason, &signed,
+		&control.Yields, &checkgroups}, extra...)...); err != nil {
 		return PendingControl{}, err
 	}
 	control.Received, control.Posted, control.Signed = time.Unix(0, received), fromUnixNano(posted), fromUnixNano(signed)
@@ -263,13 +301,22 @@ func scanPendingControl(scan func(...any) error, extra ...any) (PendingControl, 
 	return control, nil
 }
 
-// PendingControls lists the pending controls, oldest first. A positive
-// limit lists only that many.
+// PendingControls lists the pending controls: those that yield last come first,
+// and of these the oldest. A positive limit lists only that many.
 func (s *Store) PendingControls(ctx context.Context, limit int) ([]PendingControl, error) {
 	if limit <= 0 {
 		limit = -1
 	}
-	rows, err := s.db.QueryContext(ctx, "SELECT "+pendingControlColumns+" FROM pending_controls ORDER BY received, id LIMIT ?", limit)
+	return s.pendingControls(ctx, "ORDER BY yields, received, id LIMIT ?", limit)
+}
+
+// PendingNewgroups lists the pending controls that are a newgroup.
+func (s *Store) PendingNewgroups(ctx context.Context) ([]PendingControl, error) {
+	return s.pendingControls(ctx, "WHERE kind = 'newgroup'")
+}
+
+func (s *Store) pendingControls(ctx context.Context, which string, args ...any) ([]PendingControl, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT "+pendingControlColumns+" FROM pending_controls "+which, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -283,6 +330,36 @@ func (s *Store) PendingControls(ctx context.Context, limit int) ([]PendingContro
 		controls = append(controls, control)
 	}
 	return controls, rows.Err()
+}
+
+// PendingNewgroupNames returns the groups with a pending newgroup.
+func (s *Store) PendingNewgroupNames(ctx context.Context) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT scope FROM pending_controls WHERE kind = 'newgroup'")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var names []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		names = append(names, name)
+	}
+	return names, rows.Err()
+}
+
+// DeleteYieldingNewgroups removes the pending newgroups for the groups that
+// yield to other entries.
+func (s *Store) DeleteYieldingNewgroups(ctx context.Context, groups []string) error {
+	names, err := jsonNames(groups)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, "DELETE FROM pending_controls WHERE kind = 'newgroup' AND yields > 0 "+
+		"AND scope IN (SELECT value FROM json_each(?))", names)
+	return err
 }
 
 // CountPendingControls returns the number of pending controls.

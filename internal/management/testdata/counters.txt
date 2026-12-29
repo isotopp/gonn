@@ -39,6 +39,7 @@ control messages bad signature: 0
 genuine control messages applied: 3
 genuine control messages older than the last one applied: 1
 control messages not checked, queue full: 4
+group proposals: 7
 web reader requests ok: 2
 web reader requests refused: 7
 web reader requests failed: 1

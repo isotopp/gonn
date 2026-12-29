@@ -53,6 +53,7 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_control_messages_checked_total` | counter | `state` | Group control messages checked, by the [state](#control-messages) found |
 | `gonn_control_messages_genuine_total` | counter | `result` | Those with a good signature that took effect (`applied`), and those that did not because a newer message had (`older`), without a `checkgroups` with an [older serial](cli.md#applied-serials), which is not checked; see [genuine messages](cli.md#genuine-messages) |
 | `gonn_control_messages_queue_full_total` | counter | | Group control messages not checked, because [too many others waited](#control-messages) for that |
+| `gonn_group_proposals` | gauge | | [Unknown groups](cli.md#unknown-groups) that gonn proposes. Absent from a scrape if they cannot be counted |
 | `gonn_web_reader_requests_total` | counter | `call`, `result` | Requests of the [web newsreader](reader-api.md), by call and [result](#web-reader-results) |
 | `gonn_web_reader_request_duration_seconds` | histogram | `call` | Time to answer those with the result `ok`; see [Latency histograms](#latency-histograms). A call has no series before its first answer. |
 | `gonn_web_reader_requests_running` | gauge | | Requests that gonn works on now, at most 64. Logins, and requests whose body is still arriving or whose reply is being sent, are not in it. |
@@ -122,7 +123,7 @@ A transferred article counts at most once.
 
 ### Control messages
 
-gonn checks the signature of each `newgroup`, `rmgroup` and `checkgroups` that would change something, and of those that would not if they have one. Unsigned messages without an effect, and a `checkgroups` with an [old serial](cli.md#applied-serials), are not checked or counted. Of the messages that name no carried group, only signed ones are, and only if a key that is on is good for their groups; the genuine ones are accepted, and the others rejected and [not listed](nntp-responses.md#control-messages-for-groups-not-carried). The [review list](cli.md#signatures) has the same words, with spaces.
+gonn checks the signature of each `newgroup`, `rmgroup` and `checkgroups` that would change something, and of those that would not if they have one. Unsigned messages without an effect, and a `checkgroups` with an [old serial](cli.md#applied-serials), are not checked or counted. Of the messages that name no carried group, only signed ones are, and only if a key that is on is good for their groups; the genuine ones are accepted, and the others [treated as articles for unknown groups](nntp-responses.md#control-messages-for-groups-not-carried). A `newgroup` can be on the review list without being counted here. The [review list](cli.md#signatures) has the same words, with spaces.
 
 | `state` | Meaning |
 |---|---|

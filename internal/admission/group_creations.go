@@ -16,9 +16,14 @@ import (
 // groups without one get now and the creator gonn, and groups no longer
 // carried lose theirs. With a new metadata store, this times every carried
 // group at that start. A group added to the file while the daemon was stopped
-// is timed the same way.
+// is timed the same way, and a newgroup that waits for it is dropped as in
+// dropCarried.
 func TimeCarriedGroups(ctx context.Context, controls *metadata.Store, catalogue groups.Catalogue, now time.Time) error {
-	return controls.ReconcileGroupCreations(ctx, groupNames(catalogue), metadata.CreatorGonn, now)
+	names := groupNames(catalogue)
+	if err := controls.DeleteYieldingNewgroups(ctx, names); err != nil {
+		return err
+	}
+	return controls.ReconcileGroupCreations(ctx, names, metadata.CreatorGonn, now)
 }
 
 func groupNames(catalogue groups.Catalogue) []string {
@@ -39,13 +44,15 @@ func controlSender(parsed article.Parsed) string {
 	return strings.TrimSpace(parsed.Headers.Get("From"))
 }
 
-// recordGroupChanges records the creation of the groups added, at now and
-// by creator, and forgets the groups removed. It runs after the group
+// recordGroupChanges takes the groups added off the proposals (dropCarried),
+// records their creation, at now and by creator, and forgets the groups
+// removed. It runs after the group
 // file is saved, which is the catalogue: a failed write is logged, and
 // the next start times a group left without a row with the creator gonn
 // and drops a stale row. A Service without a store records nothing. The
 // caller holds groupsMu.
 func (a *Service) recordGroupChanges(added, removed []string, creator string) {
+	a.dropCarried(added)
 	if len(added) == 0 && len(removed) == 0 || a.controls == nil {
 		return
 	}

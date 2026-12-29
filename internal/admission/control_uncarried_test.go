@@ -137,25 +137,30 @@ func TestGenuineMessagesForUncarriedGroupsAreFiled(t *testing.T) {
 }
 
 // Any other message is rejected as every article without a carried group: with
-// the same answer and entry in history, and without a line in the log.
+// the same answer and entry in history, and without a line in the log. A newgroup
+// for a new group goes on the review list, unless it is forged.
 func TestOtherMessagesForUncarriedGroupsAreRejected(t *testing.T) {
 	for name, test := range map[string]struct {
 		headers string // after the date
 		verdict controlkeys.Verdict
 		checks  int
+		listed  string // the signature on the review list
 	}{
-		"forged":            {"Control: newgroup comp.new\r\n" + signatureHeader, forged, 1},
-		"unknown key":       {"Control: newgroup comp.new\r\n" + signatureHeader, unknown, 1},
-		"key off":           {"Control: newgroup comp.new\r\n" + signatureHeader, keyOff, 1},
-		"wrong hierarchy":   {"Control: newgroup comp.new\r\n" + signatureHeader, otherKey, 1},
-		"cannot be checked": {"Control: newgroup comp.new\r\n" + signatureHeader, unchecked, 1},
-		"unsigned":          {"Control: newgroup comp.new\r\n", genuine, 0},
-		"no key for it":     {"Control: newgroup local.new\r\n" + signatureHeader, genuine, 0},
-		"cancel":            {"Control: cancel <x@example.net>\r\n" + signatureHeader, genuine, 0},
-		"no group":          {"Control: newgroup\r\n" + signatureHeader, genuine, 0},
-		"control group":     {"Control: newgroup control.cancel\r\n" + signatureHeader, genuine, 0},
-		"no list":           {"Control: checkgroups comp #x\r\n" + signatureHeader, genuine, 0},
-		"no control":        {signatureHeader, genuine, 0},
+		"forged":            {"Control: newgroup comp.new\r\n" + signatureHeader, forged, 1, ""},
+		"unknown key":       {"Control: newgroup comp.new\r\n" + signatureHeader, unknown, 1, "unknown key: no key C25D3AD3B88DA9C1"},
+		"key off":           {"Control: newgroup comp.new\r\n" + signatureHeader, keyOff, 1, "key switched off: key K is switched off"},
+		"wrong hierarchy":   {"Control: newgroup comp.new\r\n" + signatureHeader, otherKey, 1, "wrong hierarchy: key K is only for comp.*"},
+		"cannot be checked": {"Control: newgroup comp.new\r\n" + signatureHeader, unchecked, 1, "cannot be checked: the program took longer than 3s"},
+		"unsigned":          {"Control: newgroup comp.new\r\n", genuine, 0, "unsigned"},
+		"no key for it":     {"Control: newgroup local.new\r\n" + signatureHeader, genuine, 0, "cannot be checked: no key that is on is for this group"},
+		"carried group":     {"Control: newgroup " + transferGroup + " moderated\r\n", genuine, 0, ""},
+		"rmgroup":           {"Control: rmgroup comp.new\r\n", genuine, 0, ""},
+		"checkgroups":       {"Control: checkgroups comp\r\n", genuine, 0, ""},
+		"cancel":            {"Control: cancel <x@example.net>\r\n" + signatureHeader, genuine, 0, ""},
+		"no group":          {"Control: newgroup\r\n" + signatureHeader, genuine, 0, ""},
+		"control group":     {"Control: newgroup control.cancel\r\n" + signatureHeader, genuine, 0, ""},
+		"no list":           {"Control: checkgroups comp #x\r\n" + signatureHeader, genuine, 0, ""},
+		"no control":        {signatureHeader, genuine, 0, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			logged := captureLog(t)
@@ -172,8 +177,13 @@ func TestOtherMessagesForUncarriedGroupsAreRejected(t *testing.T) {
 			if checker.checks() != test.checks {
 				t.Errorf("%d checks, want %d", checker.checks(), test.checks)
 			}
-			if list, err := s.service.ListControls(t.Context(), nil); err != nil || list.Count != 0 {
-				t.Errorf("the review list has %+v, %v", list, err)
+			list, err := s.service.ListControls(t.Context(), nil)
+			var listed string
+			for _, control := range list.Pending {
+				listed += control.Signature.String()
+			}
+			if err != nil || listed != test.listed {
+				t.Errorf("the review list has %q, %v; want %q", listed, err, test.listed)
 			}
 			if text := logged.data.String(); text != "" {
 				t.Errorf("logged %s", text)

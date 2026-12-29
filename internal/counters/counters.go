@@ -331,9 +331,13 @@ type Snapshot struct {
 	// ControlChecks says whether the signatures of group control messages can
 	// be checked, and counts the messages checked.
 	ControlChecks ControlChecks
-	Filings       articles.FilingStats
-	Spools        []Spool
-	Peers         []Peer
+	// Proposals is the number of unknown groups that gonn proposes, unless
+	// ProposalsErr is set.
+	Proposals    int
+	ProposalsErr error
+	Filings      articles.FilingStats
+	Spools       []Spool
+	Peers        []Peer
 	// SyncRounds counts the finished sync rounds, and SyncRoundDurations
 	// times each whole round. SyncRoundWaiting is the number of reader
 	// posts waiting for a round that has not started yet.

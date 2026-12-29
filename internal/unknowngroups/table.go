@@ -160,7 +160,7 @@ func (t *Table) Count(parsed article.Parsed, peer string) {
 		authors[i] = t.hash(name, author)
 	}
 	approved := parsed.Approved()
-	subject := cleanSubject(articletext.DecodeField("Subject", cut(parsed.Headers.Get("Subject"), maxRawSubject)))
+	subject := OneLine(articletext.DecodeField("Subject", cut(parsed.Headers.Get("Subject"), maxRawSubject)), maxSubject)
 	id := strings.Clone(parsed.MessageID)
 	now := t.now()
 
@@ -211,10 +211,23 @@ func (t *Table) Groups() []Group {
 			Name: group.Name, Articles: group.Articles, Approved: group.Approved, Authors: len(group.Authors),
 			First: group.First, Last: group.Last, Peers: slices.Clone(group.Peers),
 			// Again, since it can come from the database.
-			Subject: cleanSubject(group.Subject), MessageID: group.MessageID, Proposal: proposals[group.Name],
+			Subject: OneLine(group.Subject, maxSubject), MessageID: group.MessageID, Proposal: proposals[group.Name],
 		}
 	}
 	return list
+}
+
+// Proposals returns the names of the groups that are proposals, in no order.
+func (t *Table) Proposals() []string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	var names []string
+	for _, group := range t.order {
+		if group.proposal() {
+			names = append(names, group.Name)
+		}
+	}
+	return names
 }
 
 // Remove takes groups out of the table. One that articles still name comes back.
@@ -347,9 +360,9 @@ func cut(text string, size int) []byte {
 	return []byte(text[:min(len(text), size)])
 }
 
-// cleanSubject returns text as one line that is safe to show on a terminal, with
-// at most maxSubject bytes.
-func cleanSubject(text string) string {
+// OneLine returns text of a stranger as one line that is safe to show on a
+// terminal, with at most size bytes.
+func OneLine(text string, size int) string {
 	var clean strings.Builder
 	for _, r := range text { // A broken character comes as U+FFFD.
 		switch {
@@ -358,7 +371,7 @@ func cleanSubject(text string) string {
 		case unicode.IsControl(r), unicode.Is(unicode.Bidi_Control, r):
 			continue
 		}
-		if clean.Len()+utf8.RuneLen(r) > maxSubject {
+		if clean.Len()+utf8.RuneLen(r) > size {
 			break
 		}
 		clean.WriteRune(r)

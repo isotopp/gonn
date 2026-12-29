@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -416,5 +417,74 @@ func TestPendingNewgroupKeepsItsSender(t *testing.T) {
 	listed, err := store.PendingControls(ctx, 0)
 	if err != nil || len(listed) != 1 || listed[0].Sender != control.Sender {
 		t.Fatalf("listed = %+v, %v", listed, err)
+	}
+}
+
+// In a full list an entry goes only for one that yields less: first those that
+// yield most, and of these the one that came last.
+func TestAFullListMakesRoom(t *testing.T) {
+	ctx := t.Context()
+	db, err := Open(ctx, filepath.Join(t.TempDir(), "metadata.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	at := time.Unix(1740123000, 0)
+	put := func(name string, yields, limit int, want PendingResult, list ...string) {
+		t.Helper()
+		at = at.Add(time.Second)
+		control := pendingControl("newgroup", name, "<"+name+at.Format("-150405@")+"example.net>", at)
+		control.Yields = yields
+		if got, err := db.PutPendingControl(ctx, control, limit, DefaultMaxPendingCheckgroupsBytes); err != nil || got != want {
+			t.Fatalf("put %s = %v, %v; want %v", name, got, err, want)
+		}
+		controls, err := db.PendingControls(ctx, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, control := range controls {
+			names = append(names, control.Scope)
+		}
+		if !slices.Equal(names, list) {
+			t.Fatalf("after %s the list is %q; want %q", name, names, list)
+		}
+	}
+	put("far1", 2, 4, PendingStored, "far1")
+	put("far2", 2, 4, PendingStored, "far1", "far2")
+	put("near1", 1, 4, PendingStored, "near1", "far1", "far2")
+	put("own1", 0, 4, PendingStored, "own1", "near1", "far1", "far2")
+	put("far3", 2, 4, PendingFull, "own1", "near1", "far1", "far2")
+	put("far1", 2, 4, PendingStored, "own1", "near1", "far2", "far1") // Still the first that came.
+	put("near2", 1, 4, PendingMadeRoom, "own1", "near1", "near2", "far1")
+	put("own2", 0, 4, PendingMadeRoom, "own1", "own2", "near1", "near2")
+	put("near3", 1, 4, PendingFull, "own1", "own2", "near1", "near2")
+	put("own3", 0, 2, PendingFull, "own1", "own2", "near1", "near2") // Two are not enough.
+	put("own3", 0, 3, PendingMadeRoom, "own1", "own2", "own3")
+	put("own4", 0, 3, PendingFull, "own1", "own2", "own3")
+}
+
+func TestDeleteYieldingNewgroups(t *testing.T) {
+	ctx := t.Context()
+	db, err := Open(ctx, filepath.Join(t.TempDir(), "metadata.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for i, yields := range []int{0, 1, 2, 1} {
+		control := pendingControl("newgroup", fmt.Sprintf("local.g%d", i), fmt.Sprintf("<g%d@example.net>", i), time.Unix(1740123000, 0))
+		control.Yields = yields
+		if _, err := db.PutPendingControl(ctx, control, 9, DefaultMaxPendingCheckgroupsBytes); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.DeleteYieldingNewgroups(ctx, []string{"local.g0", "local.g1", "local.g2", "local.none"}); err != nil {
+		t.Fatal(err)
+	}
+	if names, err := db.PendingNewgroupNames(ctx); err != nil || !slices.Equal(names, []string{"local.g0", "local.g3"}) {
+		t.Errorf("left are %q, %v", names, err)
+	}
+	if list, err := db.PendingNewgroups(ctx); err != nil || len(list) != 2 || list[1].Scope != "local.g3" || list[1].Yields != 1 {
+		t.Errorf("left are %+v, %v", list, err)
 	}
 }

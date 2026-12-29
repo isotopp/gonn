@@ -170,9 +170,10 @@ func TestControlsAreListedWithoutWritingTheGroupFile(t *testing.T) {
 		s.accept(id, fmt.Sprintf("newgroup local.g%d", i))
 		fmt.Fprintf(&want, "%s\tnewgroup local.g%d\tnot checked\n", id, i)
 	}
+	// One for a carried group comes before those for others.
 	s.accept("<remove@example.net>", "rmgroup local.carried")
-	want.WriteString("<remove@example.net>\trmgroup local.carried\tnot checked\n")
-	if listed := s.list(); listed != "pending: 21 of at most 100\n"+want.String() {
+	const remove = "<remove@example.net>\trmgroup local.carried\tnot checked\n"
+	if listed := s.list(); listed != "pending: 21 of at most 100\n"+remove+want.String() {
 		t.Fatalf("listed:\n%s", listed)
 	}
 	if after := s.groupFile(); after != before {
@@ -187,8 +188,8 @@ func TestControlsAreListedWithoutWritingTheGroupFile(t *testing.T) {
 		!strings.HasPrefix(listed, "pending: 21 of at most 100\n") {
 		t.Fatalf("listed after a replacement:\n%s", listed)
 	}
-	if listed := s.list("2"); listed != "pending: 21 of at most 100, listing the oldest 2\n"+
-		"<new1@example.net>\tnewgroup local.g1\tnot checked\n<new2@example.net>\tnewgroup local.g2\tnot checked\n" {
+	if listed := s.list("2"); listed != "pending: 21 of at most 100, listing the first 2\n"+
+		remove+"<new1@example.net>\tnewgroup local.g1\tnot checked\n" {
 		t.Fatalf("listed with a limit:\n%s", listed)
 	}
 	for _, bad := range [][]string{{"0"}, {"-1"}, {"many"}, {"1", "2"}} {

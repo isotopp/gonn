@@ -281,3 +281,53 @@ func TestGroupJunkListCommands(t *testing.T) {
 	controlTestCommand(t, binary, site, true, "group", "add", "news.any")
 	offer("news.any", 235)
 }
+
+// From an article and a newgroup of strangers to the list, the number in the
+// stats, and a group that is added by hand.
+func TestGroupUnknownList(t *testing.T) {
+	t.Parallel()
+	binary := buildControlTestBinary(t)
+	site := shortControlTestDir(t)
+	initControlTestSite(t, binary, site)
+	stop := sync.OnceFunc(startControlTestDaemon(t, binary, site))
+	t.Cleanup(func() { stop() })
+	configureIHAVEPeer(t, binary, site)
+	gonn := func(args ...string) string {
+		t.Helper()
+		return controlTestCommand(t, binary, site, true, args...)
+	}
+	wantCount := func(want int) {
+		t.Helper()
+		if got := gonn("stats"); !strings.Contains(got, fmt.Sprintf("\ngroup proposals: %d\n", want)) {
+			t.Errorf("the stats do not have %d proposals:\n%s", want, got)
+		}
+	}
+	gonn("config", "set", "articles.junk", "false")
+	in, reader := dialIHAVEPeer(t, binary, site)
+	offerArticle(t, in, reader, "<new@example.net>", ihaveArticle("<new@example.net>", "alt.new", time.Now(), "Control: newgroup alt.new moderated\r\n", "fixture\r\n"), 437)
+	offerArticle(t, in, reader, "<by@example.net>", ihaveArticle("<by@example.net>", "alt.new", time.Now(), "Control: newgroup alt.by moderated\r\n", "fixture\r\n"), 437)
+	offerArticle(t, in, reader, "<de@example.net>", ihaveArticle("<de@example.net>", "de.new", time.Now(), "", "fixture\r\n"), 437)
+
+	const alt = "\n  default: create, since a newgroup waits for review\n  newgroup: "
+	const want = "proposals: 2\nalt.by" + alt + "<by@example.net> moderated, unsigned\nalt.new" + alt + "<new@example.net> moderated, unsigned\n"
+	if got := gonn("group", "unknown", "list"); got != want {
+		t.Errorf("listed\n%swant\n%s", got, want)
+	}
+	if got := gonn("group", "unknown", "list", "--all"); !strings.HasPrefix(got, want+"de.new (no proposal yet)\n  default: junk, since the key for de.") {
+		t.Errorf("listed with --all\n%s", got)
+	}
+	wantCount(2)
+
+	gonn("group", "add", "alt.new")
+	if got := gonn("group", "unknown", "list", "--output", "json"); !strings.Contains(got, `"proposal_count": 1,`) || strings.Contains(got, "alt.new") {
+		t.Errorf("after an add\n%s", got)
+	}
+	gonn("group", "control", "approve", "<by@example.net>")
+	if got := gonn("group", "list"); !strings.Contains(got, "alt.by\tmoderated (wrapped)\n") {
+		t.Errorf("after the approval\n%s", got)
+	}
+	if got := gonn("group", "unknown", "list"); got != "proposals: 0\n" {
+		t.Errorf("in the end\n%s", got)
+	}
+	wantCount(0)
+}

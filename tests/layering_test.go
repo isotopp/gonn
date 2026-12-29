@@ -72,6 +72,7 @@ var layers = []layer{
 		"internal/peers",
 		"internal/pgpcontrol",
 		"internal/postlimit",
+		"internal/proposals",
 		"internal/searchlimit",
 		"internal/sitefile",
 		"internal/spool",
