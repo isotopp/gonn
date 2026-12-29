@@ -221,6 +221,30 @@ func TestABrokenHeaderFileStopsNothing(t *testing.T) {
 	}
 }
 
+// The first file must not take the space that gonn needs to take articles.
+func TestTheFirstHeaderFileNeedsRoom(t *testing.T) {
+	t.Parallel()
+	s := newAdmissionSite(t)
+	s.control("search", "disable")
+	s.stream("before", headerFileArticles)
+	setFaults(t, s.site, "space articles 1074790400") // 1 MiB above GONN_MIN_FREE.
+	s.waitRounds(3)
+	s.control("search", "enable")
+	status := s.waitSearch("paused")
+	if !strings.Contains(status.Reason, "there is no room for the header file: it needs 2 MiB, and gonn can write 1 MiB") ||
+		status.Complete || status.Rows != 0 || status.SizeBytes != 0 {
+		t.Fatalf("without room the status is %+v", status)
+	}
+	s.waitRounds(3)
+	expectAdmission(t, s, "running")
+	s.stream("beside", 10)
+	setFaults(t, s.site, "space articles "+plentySpace)
+	if status := s.waitSearch("following"); !status.Complete || status.Rows < headerFileArticles+10 {
+		t.Fatalf("with room the status is %+v", status)
+	}
+	expectAdmission(t, s, "running")
+}
+
 func TestTheHeaderFileWaitsWhileSpaceIsLow(t *testing.T) {
 	t.Parallel()
 	s := newAdmissionSite(t)

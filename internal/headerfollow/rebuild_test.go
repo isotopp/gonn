@@ -495,7 +495,7 @@ func TestWithoutRoomForTwoFiles(t *testing.T) {
 		s.logged(t, tookOver, 1)
 
 		mu.Lock()
-		room = 0
+		room = margin // For one file, and not for two.
 		mu.Unlock()
 		s.overwrite(2, 400)
 		pass(tendEvery + lookEvery)
