@@ -551,7 +551,7 @@ func TestSearchesWait(t *testing.T) {
 		s.article("<a@x>", "local.talk", "tea", "")
 		s.settle()
 		limit := s.core.Searches()
-		end, err := limit.Begin(t.Context(), accountID)
+		other, err := limit.Begin(t.Context(), searchlimit.XPAT, accountID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -565,7 +565,7 @@ func TestSearchesWait(t *testing.T) {
 		if waited := time.Since(began); waited != 2*searchlimit.Wait {
 			t.Errorf("two searches gave up after %v", waited)
 		}
-		time.AfterFunc(5*time.Second, end)
+		time.AfterFunc(5*time.Second, other.End)
 		if got := s.search("subject", "tea"); got.ids() != "a" {
 			t.Errorf("after waiting: %+v", got)
 		}

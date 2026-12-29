@@ -1,6 +1,7 @@
 // Package searchlimit keeps the searches of readers from slowing down the feeds
 // and other readers. XPAT and the web newsreader share one Limit, so an account
-// that uses both has no more than one that uses one of them.
+// that uses both has no more than one that uses one of them. But each has places
+// of its own, so neither can take all from the other.
 package searchlimit
 
 import (
@@ -11,9 +12,8 @@ import (
 )
 
 const (
-	// MaxSearches is how many searches run at a time over the site. An NNTP
-	// client that reads its result slowly keeps one busy, so there are more
-	// than the processors need.
+	// MaxSearches is how many searches of each Interface run at a time over the
+	// site.
 	MaxSearches = 4
 	// Wait is how long a search waits for others. One of 100,000 articles takes
 	// less than a second, so nearly all get their turn. It leaves most of the
@@ -24,11 +24,20 @@ const (
 // ErrTooMany means that a search waited too long for others.
 var ErrTooMany = errors.New("too many searches at once")
 
+// Interface is where a search comes from.
+type Interface int
+
+const (
+	XPAT Interface = iota
+	Web
+	interfaces // How many there are.
+)
+
 // Limit gives each account one search at a time, however many sessions and
-// interfaces it uses, and all accounts together MaxSearches. Use New to create
-// one.
+// interfaces it uses, and all accounts together MaxSearches on each Interface.
+// Use New to create one.
 type Limit struct {
-	running chan struct{}
+	running [interfaces]chan struct{}
 
 	mu       sync.Mutex
 	wait     time.Duration
@@ -42,7 +51,11 @@ type accountSearches struct {
 
 // New returns a Limit without searches.
 func New() *Limit {
-	return &Limit{running: make(chan struct{}, MaxSearches), wait: Wait, accounts: make(map[string]*accountSearches)}
+	l := &Limit{wait: Wait, accounts: make(map[string]*accountSearches)}
+	for i := range l.running {
+		l.running[i] = make(chan struct{}, MaxSearches)
+	}
+	return l
 }
 
 // SetWait sets how long a search that begins to wait after the call waits for
@@ -64,11 +77,20 @@ func (l *Limit) Searches() int {
 	return count
 }
 
-// Begin waits until the account may search. It returns the function that ends
-// the search, ErrTooMany when that takes too long, or the error of ctx when it
-// ends first. The searches of one account wait for each other first, so they
-// take one place among those of the others.
-func (l *Limit) Begin(ctx context.Context, account string) (end func(), err error) {
+// Search is a search that Begin let run. It is for one goroutine.
+type Search struct {
+	limit   *Limit
+	account string
+	own     *accountSearches
+	places  chan struct{}
+	paused  bool
+}
+
+// Begin waits until the account may search. The caller calls End after the
+// search. The error is ErrTooMany when the wait takes too long, or that of ctx
+// when it ends first. The searches of one account wait for each other first, so
+// they take one place among those of the others.
+func (l *Limit) Begin(ctx context.Context, from Interface, account string) (*Search, error) {
 	l.mu.Lock()
 	wait, own := l.wait, l.accounts[account]
 	if own == nil {
@@ -77,30 +99,57 @@ func (l *Limit) Begin(ctx context.Context, account string) (end func(), err erro
 	}
 	own.searches++
 	l.mu.Unlock()
-	leave := func() {
-		l.mu.Lock()
-		defer l.mu.Unlock()
-		if own.searches--; own.searches == 0 {
-			delete(l.accounts, account)
-		}
-	}
+	s := &Search{limit: l, account: account, own: own, places: l.running[from]}
 
 	waiting, cancel := context.WithTimeoutCause(ctx, wait, ErrTooMany)
 	defer cancel()
 	if err := TakePlace(waiting, own.running); err != nil {
-		leave()
+		s.leave()
 		return nil, err
 	}
-	if err := TakePlace(waiting, l.running); err != nil {
+	if err := TakePlace(waiting, s.places); err != nil {
 		<-own.running
-		leave()
+		s.leave()
 		return nil, err
 	}
-	return func() {
-		<-l.running
-		<-own.running
-		leave()
-	}, nil
+	return s, nil
+}
+
+// Pause gives the place back while the search waits for its client. The account
+// still cannot begin another one.
+func (s *Search) Pause() {
+	if !s.paused {
+		<-s.places
+		s.paused = true
+	}
+}
+
+// Resume waits for a place again after Pause. It returns the error of ctx if
+// that ends first, and the search stays paused then.
+func (s *Search) Resume(ctx context.Context) error {
+	if !s.paused {
+		return nil
+	}
+	if err := TakePlace(ctx, s.places); err != nil {
+		return err
+	}
+	s.paused = false
+	return nil
+}
+
+// End ends the search, also a paused one. It is called once.
+func (s *Search) End() {
+	s.Pause()
+	<-s.own.running
+	s.leave()
+}
+
+func (s *Search) leave() {
+	s.limit.mu.Lock()
+	defer s.limit.mu.Unlock()
+	if s.own.searches--; s.own.searches == 0 {
+		delete(s.limit.accounts, s.account)
+	}
 }
 
 // TakePlace takes one of the places, which reading from the channel gives

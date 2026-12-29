@@ -219,13 +219,14 @@ Readers can search for articles by subject and author, in two ways:
 
 gonn makes the header file by itself. A new article can be found about a second after it was filed. `gonn search status` shows the file, and [chapter 12](12-maintenance.md#the-header-file-for-searches) says how to look after it, and how to do without it.
 
-**Limits.** Searches in the web newsreader and `XPAT` over a range share them, so that they do not slow the feeds:
+**Limits.** Searches in the web newsreader and `XPAT` over a range have these, so that they do not slow the feeds:
 
-- One search at a time for each account, over all its devices and programs, and four for the site. A request for a whole thread in the web newsreader counts as one.
+- One search at a time for each account, over all its devices and programs. A request for a whole thread in the web newsreader counts as one.
+- For the site four in the web newsreader, and four with `XPAT`. So programs cannot keep the web newsreader from searching, nor the other way round.
 - Others wait up to 10 seconds. Then the web newsreader gets `503` `busy`, and a program `403 Too many searches at once; try again later`. Its session goes on.
 - An `XPAT` that takes longer than 30 seconds, the wait included, ends with the connection.
 
-These numbers are fixed. A program that takes the results slowly keeps its search running until it has them all, and so one of the four places. `XPAT` for a single Message-ID has no limit.
+These numbers are fixed. A program that takes the results slowly keeps its own account from searching again, but none of the four places: gonn collects some results and gives the place to others while it sends them. `XPAT` for a single Message-ID does not wait for others.
 
 ## Message of the day
 

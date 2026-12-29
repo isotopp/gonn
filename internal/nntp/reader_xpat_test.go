@@ -1,10 +1,13 @@
 package nntp_test
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
 	"time"
+
+	"gonn/internal/searchlimit"
 )
 
 const (
@@ -203,6 +206,48 @@ func TestReaderXPATRunsOnceForAnAccount(t *testing.T) {
 	expectLines(t, first.block(), "2 Re: about Foo and  bar")
 	second.expectLine(xpatFollows)
 	expectLines(t, second.block(), "2 Re: about Foo and  bar")
+	s.waitForSearches(0)
+}
+
+// A client that does not read its result keeps no place from other accounts,
+// neither at the first lines nor at later ones.
+func TestReaderXPATLeavesItsPlaceToOthersWhileItWrites(t *testing.T) {
+	s := newTestSite(t, siteOptions{})
+	// The lines of these are more than one write.
+	const count = 200
+	for i := range count {
+		s.fileRaw(fmt.Sprintf("<%d@example.net>", i), strings.Replace(feedArticle(fmt.Sprintf("<%d@example.net>", i), carriedGroup, "x\r\n"),
+			"Subject: Fixture", "Subject: "+strings.Repeat("long ", 180)+"Fixture", 1))
+	}
+	c := s.reader()
+	c.do("GROUP "+carriedGroup, 211)
+	c.write("XPAT Subject 1- *\r\n")
+	limit := s.service.SearchLimit()
+	limit.SetWait(sessionWait)
+	othersSearch := func() {
+		t.Helper()
+		var others []*searchlimit.Search
+		for i := range searchlimit.MaxSearches {
+			ctx, cancel := context.WithTimeout(t.Context(), closeWait)
+			defer cancel()
+			search, err := limit.Begin(ctx, searchlimit.XPAT, fmt.Sprint("other", i))
+			if err != nil {
+				t.Fatalf("search %d of other accounts: %v", i, err)
+			}
+			others = append(others, search)
+		}
+		for _, search := range others {
+			search.End()
+		}
+	}
+	s.waitForSearches(1)
+	othersSearch()
+	c.expectLine(xpatFollows)
+	c.line()
+	othersSearch()
+	if lines := c.block(); len(lines) != count-1 {
+		t.Errorf("%d more lines", len(lines))
+	}
 	s.waitForSearches(0)
 }
 

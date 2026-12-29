@@ -146,11 +146,14 @@ func (s *service) getSearch(c *call, _ none) (searchAnswer, error) {
 // beginSearch waits until the account may search, as XPAT does. The caller calls
 // end after the search.
 func (s *service) beginSearch(c *call) (end func(), err error) {
-	end, err = s.readers.Searches().Begin(c.Context(), c.Identity.AccountID())
+	search, err := s.readers.Searches().Begin(c.Context(), searchlimit.Web, c.Identity.AccountID())
 	if errors.Is(err, searchlimit.ErrTooMany) {
 		return nil, errSearchesBusy
 	}
-	return end, err
+	if err != nil {
+		return nil, err
+	}
+	return search.End, nil
 }
 
 // searchOptions are the options in the query of a search.

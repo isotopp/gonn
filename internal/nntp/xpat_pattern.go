@@ -1,6 +1,7 @@
 package nntp
 
 import (
+	"context"
 	"strings"
 	"unicode/utf8"
 )
@@ -103,8 +104,10 @@ func nextCharacter(text string) (rune, int) {
 // match reports whether the whole text matches. When a character does not
 // fit, it goes back to the last star only: an earlier one could not find
 // anything more. So the time is at most the length of the text times that
-// of the pattern, whatever the pattern is.
-func (p xpatPattern) match(text string) bool {
+// of the pattern, whatever the pattern is. It is false too when ctx ends first.
+func (p xpatPattern) match(ctx context.Context, text string) bool {
+	const lookEvery = 1024 // Times that it goes back.
+	back := 0
 	at, next := 0, 0      // In the text and in the pattern.
 	star, resume := -1, 0 // The last star, and where the text after it began.
 	for at < len(text) {
@@ -120,6 +123,9 @@ func (p xpatPattern) match(text string) bool {
 			continue
 		}
 		if star < 0 {
+			return false
+		}
+		if back++; back%lookEvery == 0 && ctx.Err() != nil {
 			return false
 		}
 		// The star takes one more character.

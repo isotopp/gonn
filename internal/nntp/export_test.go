@@ -3,6 +3,8 @@ package nntp
 import (
 	"net"
 	"time"
+
+	"gonn/internal/searchlimit"
 )
 
 // Serve starts a session on conn as a listener does for a connection it
@@ -31,3 +33,6 @@ func (s *Service) SetSearchWait(wait time.Duration) { s.searches.SetWait(wait) }
 
 // Searches returns how many XPAT commands run or wait.
 func (s *Service) Searches() int { return s.searches.Searches() }
+
+// SearchLimit returns the limit that the XPAT commands share with the web.
+func (s *Service) SearchLimit() *searchlimit.Limit { return s.searches }
