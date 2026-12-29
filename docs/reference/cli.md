@@ -429,7 +429,7 @@ $ gonn group junk list --as-subscription
 !alt.example.*,!sci.odd,alt.example.good
 ```
 
-The line works in `gonn peer subscription` at a peer that runs gonn, and in the `newsfeeds` file of INN. Carried groups that match are named at the end, or the peer would stop sending them. So are exceptions. Leave out those that you do not want from this peer.
+The line works in `gonn peer subscription` at a peer that runs gonn, and in the `newsfeeds` file of INN. Carried groups that an exclusion covers are named at the end, or the peer would stop sending them. So are exceptions. Leave out those that you do not want from this peer.
 
 The list is in [`junk-groups.txt`](site-directory.md#the-junk-list). If somebody changed the file since gonn read it, `add` and `remove` change nothing and ask for a `gonn reload`.
 

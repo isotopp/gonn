@@ -404,7 +404,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		Stop: ctx.Done(), GroupsChanged: server.groupsChanged.signal,
 		Unknown: unknown,
 	})
-	server.admission.PublishJunkList(junkList)
+	server.useJunkList(junkList)
 	// The last time is after the sessions have ended, and before the final
 	// sync round.
 	saveUnknown := func() { server.admission.SaveUnknownGroups(context.WithoutCancel(ctx)) }

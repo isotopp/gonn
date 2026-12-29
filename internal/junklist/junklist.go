@@ -292,8 +292,10 @@ func (l List) widerMatch(name string) bool {
 
 // Subscription returns the list as the end of a subscription at a peer that
 // sends articles to this site: what the list has is excluded, and its exceptions
-// are not. The carried groups that match are named after that, because the peer
-// does not know that they are carried.
+// are not. The carried groups that it excludes are named after that, because the
+// peer does not know that they are carried. A carried group that is on the list
+// by its own name alone is not in the line: neither its exclusion, nor the name,
+// which would ask for the group.
 //
 // In gonn the pattern with the most components counts, wherever it is, and in the
 // newsfeeds file of INN the last one that matches. So the terms go from the least
@@ -329,5 +331,10 @@ func (l List) Subscription(carried []string) string {
 		}
 		out = append(out, term.text)
 	}
-	return strings.Join(append(out, matched...), ",")
+	for _, name := range matched {
+		if _, by := l.match(name); by != name || l.widerMatch(name) {
+			out = append(out, name)
+		}
+	}
+	return strings.Join(out, ",")
 }

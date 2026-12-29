@@ -269,14 +269,40 @@ func TestGroupJunkListCommands(t *testing.T) {
 	if data, err := os.ReadFile(path); err != nil || string(data) != "# mine\nalt.spam.*\n" {
 		t.Errorf("file %q, %v", data, err)
 	}
+
+	// What is on the list by hand dismisses the newgroups that wait, as add does.
+	newgroups := func(want string) {
+		t.Helper()
+		got := ""
+		for line := range strings.Lines(controlTestCommand(t, binary, site, true, "group", "control", "list")) {
+			if _, name, ok := strings.Cut(line, "\tnewgroup "); ok {
+				name, _, _ = strings.Cut(name, "\t")
+				got += name + " "
+			}
+		}
+		if got != want {
+			t.Errorf("newgroups wait for %q; want %q", got, want)
+		}
+	}
+	for _, name := range []string{"odd.a", "odd.b", "odd.c"} {
+		number++
+		id := fmt.Sprintf("<%d@example.net>", number)
+		offerArticle(t, in, reader, id, ihaveArticle(id, name, time.Now(), "Control: newgroup "+name+"\r\n", "fixture\r\n"), 235)
+	}
+	newgroups("odd.a odd.b odd.c ")
+	writeFile(t, path, "# mine\nalt.spam.*\nodd.a\n")
+	gonn("reloaded site configuration\n", "reload")
+	newgroups("odd.b odd.c ")
 	stop()
+	writeFile(t, path, "# mine\nalt.spam.*\nodd.a\nodd.b\n")
 
 	stop = sync.OnceFunc(startControlTestDaemon(t, binary, site))
+	newgroups("odd.c ")
 	in.Close()
 	in, reader = dialIHAVEPeer(t, binary, site)
 	offer("alt.spam.a", 437)
 	gonn("added *\n* covers every group that the site does not carry; without exceptions, gonn proposes no group any more\n"+
-		"unknown groups no longer counted: 3\ncarried groups that match and stay as they are: 1, such as alt.spam.carried\n", "group", "junk", "add", "*")
+		"unknown groups no longer counted: 3\ncarried groups that match and stay as they are: 1, such as alt.spam.carried\nnewgroups dismissed: 1\n", "group", "junk", "add", "*")
 	offer("news.any", 437)
 	controlTestCommand(t, binary, site, true, "group", "add", "news.any")
 	offer("news.any", 235)
