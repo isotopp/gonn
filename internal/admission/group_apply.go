@@ -167,6 +167,10 @@ func parseGroupChanges(text string, catalogue groups.Catalogue) ([]groupChange, 
 			fail(number, "invalid newsgroup name %q", change.name)
 			continue
 		}
+		if err := checkChangeable(change.name); err != nil {
+			fail(number, "%v", err)
+			continue
+		}
 		if err := groups.CheckDescription(change.description); err != nil {
 			fail(number, "group %q: %v", change.name, err)
 			continue

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
-	"strings"
 
 	"gonn/internal/article"
 	"gonn/internal/checkgroups"
@@ -18,13 +17,7 @@ import (
 // isCheckgroups reports whether the article's one Control header is a
 // checkgroups.
 func isCheckgroups(parsed article.Parsed) bool {
-	values := parsed.Headers.Values("Control")
-	if len(values) != 1 {
-		return false
-	}
-	command, _, _ := strings.Cut(strings.TrimLeft(values[0], " \t"), " ")
-	command, _, _ = strings.Cut(command, "\t")
-	return strings.EqualFold(command, "checkgroups")
+	return controlCommand(parsed) == "checkgroups"
 }
 
 // rememberCheckgroups makes an accepted checkgroups pending for its scope,

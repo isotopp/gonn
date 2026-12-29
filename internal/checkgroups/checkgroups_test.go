@@ -242,6 +242,24 @@ func TestChanges(t *testing.T) {
 	}
 }
 
+// A checkgroups changes no control group, whether or not the catalogue or the
+// message names one. Other groups in that hierarchy are like any.
+func TestChangesLeaveControlGroupsAlone(t *testing.T) {
+	carried, err := groups.NewCatalogue([]groups.Group{group("control.cancel", false), group("control.newgroup", false), group("control.old", false)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope, err := checkgroups.ParseScope("control")
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := []groups.Group{described("control.newgroup", true, "x"), group("control.rmgroup", false)}
+	want := []checkgroups.Change{{Command: "remove", Name: "control.old"}}
+	if got := checkgroups.Changes(carried, scope, listed); !reflect.DeepEqual(got, want) {
+		t.Errorf("changes %+v; want %+v", got, want)
+	}
+}
+
 // A scope hierarchy is new to the site when no carried group is in it.
 func TestNewHierarchies(t *testing.T) {
 	carried, err := groups.NewCatalogue([]groups.Group{group("comp.lang.go", false), group("de", false)})

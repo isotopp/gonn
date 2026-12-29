@@ -60,6 +60,14 @@
 // the catalogue: a failed write is logged, and TimeCarriedGroups at the
 // next start times a group without a row with the creator gonn.
 //
+// # Control groups
+//
+// A cancel, newgroup, rmgroup or checkgroups is filed in the control group of
+// its command (groups.ControlGroup) and not in the groups it names. Those
+// still decide whether it is accepted and which peers get it. The catalogue
+// need not name the control groups, and no command or control message changes
+// them.
+//
 // # Pending control messages
 //
 // One newgroup and one rmgroup are pending per group: a newer one replaces

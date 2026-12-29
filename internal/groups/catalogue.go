@@ -17,8 +17,10 @@ type Group struct {
 	Description string     `yaml:"description,omitempty"`
 }
 
-// Catalogue is an immutable snapshot of the site's carried groups. Its zero
-// value represents a site with no carried groups.
+// Catalogue is an immutable snapshot of the site's carried groups, as
+// groups.yaml names them. The control groups, which every site has, are only
+// in what Readable and ReadableEntries return. The zero Catalogue represents
+// a site with no carried groups.
 type Catalogue struct {
 	groups map[string]Group
 }
