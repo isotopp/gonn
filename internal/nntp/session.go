@@ -67,6 +67,9 @@ type nntpSession struct {
 	// loggedIn stops the session from counting as one that has not
 	// logged in, if it does. It may be called more than once.
 	loggedIn func()
+	// leavePeer stops the session from counting as one of its legacy peer,
+	// if it does. It may be called more than once.
+	leavePeer func()
 }
 
 // serveSession serves a session on conn, accepted by the listener whose
@@ -92,12 +95,14 @@ func (s *Service) serveSession(listener context.Context, conn net.Conn, implicit
 		legacy:    legacy.peer,
 		inbound:   legacy.link,
 		loggedIn:  loggedIn,
+		leavePeer: legacy.leave,
 	}
 	defer func() {
 		if session.inbound != nil {
 			s.flow.DetachInbound(session.inbound)
 		}
 		session.loggedIn()
+		session.leavePeer()
 	}()
 	if err := conn.SetDeadline(session.loginBy); err != nil {
 		return

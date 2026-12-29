@@ -415,7 +415,11 @@ func (s *testSite) dialFrom(remote net.Addr, implicit bool) *client {
 
 func (c *client) handshake() {
 	c.t.Helper()
-	secured := tls.Client(c.raw, &tls.Config{ServerName: "localhost", RootCAs: fixtures.roots, MinVersion: tls.VersionTLS12})
+	secured := tls.Client(c.raw, &tls.Config{
+		ServerName: "localhost", RootCAs: fixtures.roots, MinVersion: tls.VersionTLS12,
+		// The clock of a synctest bubble is not in the certificate's time.
+		Time: func() time.Time { return fixtures.certificate.Leaf.NotBefore.Add(time.Hour) },
+	})
 	if err := secured.Handshake(); err != nil {
 		c.t.Fatal(err)
 	}

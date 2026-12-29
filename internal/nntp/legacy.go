@@ -8,15 +8,18 @@ import (
 )
 
 // legacyFeed is the legacy peer that a new connection is from. The zero value
-// is a connection from anybody else. link is nil if the peer is paused.
+// is a connection from anybody else. link is nil if the peer is paused. leave
+// stops the session from counting as one of the peer.
 type legacyFeed struct {
-	peer string
-	link *peerflow.InboundLink
+	peer  string
+	link  *peerflow.InboundLink
+	leave func()
 }
 
-// legacyFeed finds out whether conn is from a legacy peer. On an implicit TLS
-// listener nobody is, whatever the address.
-func (s *Service) legacyFeed(conn net.Conn, implicit bool) legacyFeed {
+// attachLegacy finds out whether conn is from a legacy peer, and registers the
+// session with the peer flow if so. On an implicit TLS listener nobody is,
+// whatever the address.
+func (s *Service) attachLegacy(conn net.Conn, implicit bool) legacyFeed {
 	if implicit || s.legacyPeer == nil {
 		return legacyFeed{}
 	}
@@ -43,17 +46,22 @@ func (s *nntpSession) feedsByAddress() bool {
 
 // leaveLegacy makes the session of a legacy peer one of anybody, for good: it
 // waits for a login from now on, with a login deadline of its own. Transfers
-// in progress are finished first. If too many sessions wait already, it returns
-// the reason, and the session must end.
+// in progress are finished first, while a pause can still end the session. If
+// too many sessions wait already, it returns the reason, and the session must
+// end. The session of a paused peer has waited for a login from the start, and
+// keeps its deadline.
 func (s *nntpSession) leaveLegacy() (refusal string) {
 	if s.legacy == "" {
 		return ""
 	}
 	s.drainPipeline()
-	if s.inbound != nil {
-		s.service.flow.DetachInbound(s.inbound)
+	s.legacy = ""
+	s.leavePeer()
+	if s.inbound == nil {
+		return ""
 	}
-	s.legacy, s.inbound = "", nil
+	s.service.flow.DetachInbound(s.inbound)
+	s.inbound = nil
 	loggedIn, refusal := s.service.logins.admit(s.conn.RemoteAddr())
 	if refusal != "" {
 		s.service.refusalLog.refused(s.conn.RemoteAddr(), refusal)
