@@ -66,6 +66,7 @@ var layers = []layer{
 		"internal/pebblefs",
 		"internal/peerqueue",
 		"internal/peers",
+		"internal/pgpcontrol",
 		"internal/postlimit",
 		"internal/sitefile",
 		"internal/spool",
