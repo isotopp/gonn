@@ -1,41 +1,11 @@
 package tests
 
 import (
-	"bytes"
-	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 )
-
-// An old command path still changes the running site, and says on
-// standard error, apart from its output, where the command moved (US-06).
-func TestOldCommandPathStillWorks(t *testing.T) {
-	t.Parallel()
-	binary := buildControlTestBinary(t)
-	site := shortControlTestDir(t)
-	initControlTestSite(t, binary, site)
-	stop := startControlTestDaemon(t, binary, site)
-	defer stop()
-
-	ctx, cancel := context.WithTimeout(context.Background(), daemonGuard())
-	defer cancel()
-	var stdout, stderr bytes.Buffer
-	cmd := exec.CommandContext(ctx, binary, "--site", site, "operator", "group", "add", "local.old", "--moderated")
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	if err := cmd.Run(); err != nil {
-		t.Fatalf("gonn operator group add: %v\n%s%s", err, stdout.String(), stderr.String())
-	}
-	want := "gonn: gonn operator group add is deprecated and goes in the next release; use gonn group add\n"
-	if stderr.String() != want {
-		t.Errorf("stderr = %q, want %q", stderr.String(), want)
-	}
-	if list := controlTestCommand(t, binary, site, true, "group", "list"); list != "local.old\tmoderated (wrapped)\n" {
-		t.Errorf("group list = %q after the old path added local.old", list)
-	}
-}
 
 func TestManageCarriedGroups(t *testing.T) {
 	t.Parallel()

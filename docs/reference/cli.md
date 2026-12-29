@@ -445,24 +445,6 @@ A failure exits 1 and starts with the step that failed:
 
 `out of time` after the step means that `mail.timeout` ran out there. A server that expects TLS from the first byte, as on port 465, gives `connect to the mail server: out of time`.
 
-## Deprecated paths
-
-These paths still work and do what their new path does, but print one line to standard error naming the new path. They are hidden from `--help` and go in the next release. Update scripts that use them.
-
-| Old path | New path |
-|---|---|
-| `operator group …` (including `apply`) | `group …` |
-| `operator controlmsg …` (including `checkgroups`) | `group control …` |
-| `operator expire` | `storage expire` |
-| `operator config …` | `config …` |
-| `user …` | `reader …` |
-
-The notice reads, for example:
-
-```text
-gonn: gonn operator group add is deprecated and goes in the next release; use gonn group add
-```
-
 ## Not provided
 
 There is no command to import readers, to cancel a reader's post, to back up a site, or to set a log level. The [documentation index](../README.md#what-gonn-does-not-have) lists what else is missing, with what to do instead.

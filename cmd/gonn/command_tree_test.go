@@ -7,7 +7,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -18,114 +17,43 @@ import (
 	"gonn/internal/sitefile"
 )
 
-// movedPaths is the old → new command mapping of US-06, written out here
-// as the independent source the command tree is checked against.
-var movedPaths = map[string]string{
-	"gonn operator group":      "gonn group",
-	"gonn operator controlmsg": "gonn group control",
-	"gonn operator expire":     "gonn storage expire",
-	"gonn operator config":     "gonn config",
-	"gonn user":                "gonn reader",
-}
-
-// Every runnable command under an old path sends the control request its
-// new path sends, and says once on standard error where it moved and that
-// it goes in the next release. The new path says nothing on standard error.
-func TestOldPathsRunTheirNewPathAndWarn(t *testing.T) {
+// The paths of before the operator-interface epic are unknown commands, with
+// and without --help, and send the daemon nothing.
+func TestOldPathsAreRefused(t *testing.T) {
 	site := shortControlTestDir(t)
-	requests := fakeControlSocket(t, site)
-
-	covered := map[string]bool{}
-	for _, old := range runnablePaths(command(), true) {
-		newPath, prefix := movedPath(old.CommandPath())
-		if newPath == "" {
-			t.Errorf("%s is hidden but is not a moved path", old.CommandPath())
-			continue
+	requests := replyingSocket(t, site, control.Response{Output: "ok\n"})
+	for _, path := range []string{
+		"operator", "operator group list", "operator group apply", "operator controlmsg list",
+		"operator expire", "operator config show", "user", "user list", "user remove alice",
+	} {
+		args := strings.Fields(path)
+		for _, args := range [][]string{args, append(args, "--help")} {
+			code, stdout, stderr := runGonn(t, site, args...)
+			if want := `unknown command "` + args[0] + `" for "gonn"`; code != 2 || stdout != "" || !strings.Contains(stderr, want) {
+				t.Errorf("gonn %v: exit %d, stdout %q, stderr %q; want exit 2 and %q", args, code, stdout, stderr, want)
+			}
 		}
-		covered[prefix] = true
-		t.Run(old.CommandPath(), func(t *testing.T) {
-			args := sampleArgs(old)
-			oldRequest, oldStderr := runSample(t, site, requests, append(strings.Fields(old.CommandPath())[1:], args...))
-			newRequest, newStderr := runSample(t, site, requests, append(strings.Fields(newPath)[1:], args...))
-			if !bytes.Equal(oldRequest, newRequest) {
-				t.Errorf("%s sent %s, %s sent %s", old.CommandPath(), oldRequest, newPath, newRequest)
-			}
-			if newStderr != "" {
-				t.Errorf("%s wrote %q to stderr", newPath, newStderr)
-			}
-			want := "gonn: " + old.CommandPath() + " is deprecated and goes in the next release; use " + newPath + "\n"
-			if oldStderr != want {
-				t.Errorf("%s stderr = %q, want %q", old.CommandPath(), oldStderr, want)
-			}
-		})
 	}
-	for prefix := range movedPaths {
-		if !covered[prefix] {
-			t.Errorf("no runnable command under %s", prefix)
-		}
+	if n := requests.Load(); n != 0 {
+		t.Errorf("%d requests reached the daemon", n)
 	}
 }
 
-// --help lists only the new paths: neither operator nor user, and no
-// visible command sits under a moved prefix.
-func TestHelpListsOnlyNewPaths(t *testing.T) {
-	root := command()
-	var help bytes.Buffer
-	root.SetOut(&help)
-	root.SetArgs([]string{"--help"})
-	if err := root.Execute(); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"group", "config", "reader", "storage"} {
-		if !strings.Contains(help.String(), "\n  "+name+" ") {
-			t.Errorf("--help does not list %s:\n%s", name, help.String())
-		}
-	}
-	for _, name := range []string{"operator", "user"} {
-		if strings.Contains(help.String(), "\n  "+name+" ") {
-			t.Errorf("--help lists %s:\n%s", name, help.String())
-		}
-	}
-	visible := runnablePaths(command(), false)
-	for _, c := range visible {
-		if newPath, _ := movedPath(c.CommandPath()); newPath != "" {
-			t.Errorf("%s is visible in --help", c.CommandPath())
-		}
-	}
-	for _, path := range []string{"gonn group apply", "gonn group control checkgroups", "gonn storage expire", "gonn config set", "gonn reader add"} {
-		if !slices.ContainsFunc(visible, func(c *cobra.Command) bool { return c.CommandPath() == path }) {
-			t.Errorf("%s is not a visible command", path)
-		}
-	}
-}
-
-func movedPath(path string) (newPath, prefix string) {
-	for old, moved := range movedPaths {
-		if path == old || strings.HasPrefix(path, old+" ") {
-			return moved + strings.TrimPrefix(path, old), old
-		}
-	}
-	return "", ""
-}
-
-// runnablePaths walks the tree and returns the runnable commands that sit
-// at or below a hidden command (hidden true), or that are visible all the
-// way down (hidden false).
-func runnablePaths(root *cobra.Command, hidden bool) []*cobra.Command {
+// runnablePaths walks the tree and returns its runnable commands.
+func runnablePaths(root *cobra.Command) []*cobra.Command {
 	var found []*cobra.Command
-	var walk func(*cobra.Command, bool)
-	walk = func(c *cobra.Command, underHidden bool) {
-		underHidden = underHidden || c.Hidden
-		if c.Runnable() && underHidden == hidden {
+	var walk func(*cobra.Command)
+	walk = func(c *cobra.Command) {
+		if c.Runnable() {
 			found = append(found, c)
 		}
 		for _, child := range c.Commands() {
 			if child.Name() != "help" {
-				walk(child, underHidden)
+				walk(child)
 			}
 		}
 	}
-	walk(root, false)
+	walk(root)
 	return found
 }
 
