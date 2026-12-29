@@ -346,10 +346,12 @@ type ScriptInput struct {
 	MessageID    string
 	Scope        Scope
 	// Serial is empty without a serial number.
-	Serial  string
-	Date    time.Time
-	Sender  string
-	Skipped int
+	Serial string
+	Date   time.Time
+	Sender string
+	// Signature says what the check of the signature found.
+	Signature string
+	Skipped   int
 	// New lists the scope hierarchies the site carries no group in.
 	New     []string
 	Changes []Change
@@ -416,6 +418,7 @@ func Script(in ScriptInput) string {
 	comment(&s, "Serial", serial)
 	comment(&s, "Date", date)
 	comment(&s, "Sender", in.Sender)
+	comment(&s, "Signature", in.Signature)
 	comment(&s, "Message-ID", in.MessageID)
 	comment(&s, "Skipped lines", fmt.Sprintf("%d (invalid group names, repeats, or groups outside the scope)", in.Skipped))
 	if len(in.New) > 0 {

@@ -70,8 +70,15 @@
 //
 // # Pending control messages
 //
+// The signature of a message that would be listed is checked first, in the
+// filing path before the reply, so that the message is on the list, or has been
+// logged as forged, once the peer has its answer. A check takes a few
+// milliseconds, and at most the time limit of the program; the session waits,
+// but holds no lock of the Service. The state is stored with the entry
+// (controlkeys.State).
+//
 // One newgroup and one rmgroup are pending per group: a newer one replaces
-// the older. One checkgroups is pending per scope; its script records its
+// the older, unless the older has a better signature (controlkeys.State.Rank). One checkgroups is pending per scope; its script records its
 // serial once applied, and a later one for the scope that is older is not
 // listed. A newgroup keeps the description its body gives, if valid
 // (newgroupDescription), and approving it sets that description. Beyond
@@ -87,11 +94,13 @@
 //
 // The groups lock guards the catalogue. It is held while the group file
 // is written, while a control message is made pending or reviewed, so
-// that it is judged against the catalogue it would change, and from
+// that it is judged against the catalogue it would change (but not while its
+// signature is checked, so it is judged before and after), and from
 // PrepareGroupsReload to the reload's Commit or Discard, so that a control
 // message accepted during a reload is judged against the reloaded
 // catalogue, as the daemon's mutex ensured before the package split. The
-// settings lock guards the article settings. State reads the catalogue
+// settings lock guards the article settings and the checker of control
+// messages. State reads the catalogue
 // and the settings under both, as one snapshot. No other lock is taken
 // while the settings lock is held. The reservation lock guards the
 // Message-IDs being transferred, and is never held with another lock.

@@ -190,6 +190,7 @@ func (s *daemon) controlKeyAction(action string, args []string) (string, error) 
 	}
 	// Also after an error, next is what the settings file has.
 	s.controlKeys = next
+	s.renewControlChecks()
 	if err != nil {
 		return "", err
 	}
@@ -203,6 +204,7 @@ func (s *daemon) installDefaultControlKeys() (string, error) {
 		return "", err
 	}
 	s.controlKeys = next
+	s.renewControlChecks()
 	var out strings.Builder
 	for _, key := range defaults {
 		done := "kept"

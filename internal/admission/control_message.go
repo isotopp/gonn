@@ -15,6 +15,7 @@ import (
 
 	"gonn/internal/article"
 	"gonn/internal/checkgroups"
+	"gonn/internal/controlkeys"
 	"gonn/internal/groups"
 	"gonn/internal/metadata"
 	"gonn/internal/sitefile"
@@ -370,46 +371,101 @@ func (a *Service) RemoveGroup(args []string) (string, error) {
 }
 
 // rememberGroupControl runs only after ordinary admission has succeeded.
-// A control that would change the catalogue becomes pending, in place of
-// a pending control of the same command for the same group, while the
-// list has room. A newgroup changes the catalogue when the group is not
-// carried, or its moderation or its description differs; it is stored
-// with the description newgroupDescription finds. A newgroup or rmgroup for
-// a control group is never pending. A checkgroups becomes pending for its
-// scope, as rememberCheckgroups decides. A write error leaves acceptance
-// and downstream relay intact, and is logged.
+// A control that would change the catalogue has its signature checked and
+// becomes pending, while the list has room, in place of a pending control of
+// the same command for the same group or scope, unless that one has a better
+// signature. One with a bad signature is logged and not listed. A write
+// error leaves acceptance and downstream relay intact, and is logged.
+//
+// The check runs without a lock, since it takes as long as the program does.
+// So whether the control still matters is asked again afterwards. All of this
+// goes on when the session ends: the article is already filed, and will not
+// come again.
 func (a *Service) rememberGroupControl(ctx context.Context, parsed article.Parsed, raw []byte) {
-	if isCheckgroups(parsed) {
-		a.rememberCheckgroups(ctx, parsed, raw)
+	control, names, ok := a.readGroupControl(parsed, raw)
+	if !ok {
 		return
+	}
+	ctx = context.WithoutCancel(ctx)
+	a.groupsMu.Lock()
+	matters := a.matters(ctx, control)
+	a.groupsMu.Unlock()
+	if !matters {
+		return
+	}
+	verdict, checked := a.checkControl(ctx, raw, names)
+	if checked {
+		state := verdict.State()
+		if state == controlkeys.BadSignature {
+			slog.Warn("group control message with a bad signature, not listed", "message-id", control.MessageID,
+				"command", control.Kind, scopeKey(control), control.Scope, "reason", verdict.Reason)
+			return
+		}
+		control.Signature = metadata.Signature{State: string(state), Rank: state.Rank(), Key: verdict.Fingerprint, Reason: verdict.Reason}
+		if state == controlkeys.Unsigned {
+			control.Signature.Reason = "" // It would say the same again.
+		}
+	}
+	a.groupsMu.Lock()
+	defer a.groupsMu.Unlock()
+	if a.matters(ctx, control) {
+		a.putPendingControl(ctx, control)
+	}
+}
+
+// readGroupControl reads the group control message of an article as an entry
+// for the review list, with the names that a key must be good for. It takes no
+// lock. A newgroup has the description that newgroupDescription finds. A
+// newgroup or rmgroup for a control group is none.
+func (a *Service) readGroupControl(parsed article.Parsed, raw []byte) (metadata.PendingControl, controlkeys.Names, bool) {
+	if isCheckgroups(parsed) {
+		return a.readCheckgroups(parsed, raw)
 	}
 	message, ok := groupControlFromArticle(parsed)
 	if !ok || groups.IsControlGroup(message.Group) {
-		return
+		return metadata.PendingControl{}, controlkeys.Names{}, false
 	}
 	description := ""
 	if message.Command == "newgroup" {
 		description = newgroupDescription(parsed, articleBody(raw), message)
 	}
-	a.groupsMu.Lock()
-	defer a.groupsMu.Unlock()
-	current, exists := a.groups.Lookup(message.Group)
-	if message.Command == "newgroup" && exists && current.Moderated == message.Moderated &&
-		(description == "" || description == current.Description) ||
-		message.Command == "rmgroup" && !exists {
-		return
-	}
-	a.putPendingControl(ctx, metadata.PendingControl{
+	return metadata.PendingControl{
 		Kind: message.Command, Scope: message.Group, MessageID: message.MessageID, Moderated: message.Moderated,
 		Description: description, Sender: controlSender(parsed),
-	}, "group", message.Group)
+	}, controlkeys.Names{Groups: []string{message.Group}}, true
+}
+
+// matters reports whether a control is of interest to the operator. A
+// newgroup is when the group is not carried, or its moderation or its
+// description differs, and an rmgroup when the group is carried. A checkgroups
+// is unless it is older than the one applied, even when it would change
+// nothing, so the operator sees each one; its script then holds no change
+// lines. The caller holds groupsMu.
+func (a *Service) matters(ctx context.Context, control metadata.PendingControl) bool {
+	if control.Checkgroups != nil {
+		return !a.olderThanApplied(ctx, control)
+	}
+	current, carried := a.groups.Lookup(control.Scope)
+	if control.Kind == "rmgroup" {
+		return carried
+	}
+	return !carried || current.Moderated != control.Moderated ||
+		control.Description != "" && control.Description != current.Description
+}
+
+// scopeKey names what a control applies to in the log.
+func scopeKey(control metadata.PendingControl) string {
+	if control.Checkgroups != nil {
+		return "scope"
+	}
+	return "group"
 }
 
 // putPendingControl stores a pending control, received now, and logs a
-// failed write and, at most once a minute each, a full list and a full
-// checkgroups size cap. scopeKey and
-// scope name the control's scope in the log. The caller holds groupsMu.
-func (a *Service) putPendingControl(ctx context.Context, control metadata.PendingControl, scopeKey, scope string) {
+// failed write, one that gives way to a better signature and, at most once a
+// minute each, a full list and a full checkgroups size cap. The caller holds
+// groupsMu.
+func (a *Service) putPendingControl(ctx context.Context, control metadata.PendingControl) {
 	if !a.state.WritesStores() {
 		slog.Warn("save pending group control after article acceptance", "message-id", control.MessageID,
 			"error", a.state.Snapshot().Reason)
@@ -417,22 +473,24 @@ func (a *Service) putPendingControl(ctx context.Context, control metadata.Pendin
 	}
 	now := a.now()
 	control.Received = now
-	// The session may end before the write; the article is already filed.
-	result, err := a.controls.PutPendingControl(context.WithoutCancel(ctx), control, a.maxPending, a.maxCheckgroupsBytes)
+	result, err := a.controls.PutPendingControl(ctx, control, a.maxPending, a.maxCheckgroupsBytes)
 	a.state.ControlWrite(err)
 	if err != nil {
 		slog.Warn("save pending group control after article acceptance", "message-id", control.MessageID, "error", err)
 		return
 	}
 	switch {
+	case result == metadata.PendingOutranked:
+		slog.Info("group control message not listed, one with a better signature waits", "message-id", control.MessageID,
+			"command", control.Kind, scopeKey(control), control.Scope, "signature", controlkeys.State(control.Signature.State))
 	case result == metadata.PendingFull && (a.fullWarned.IsZero() || now.Sub(a.fullWarned) >= time.Minute):
 		a.fullWarned = now
 		slog.Warn("pending control list full, control messages are not listed", "limit", a.maxPending,
-			"message-id", control.MessageID, "command", control.Kind, scopeKey, scope)
+			"message-id", control.MessageID, "command", control.Kind, scopeKey(control), control.Scope)
 	case result == metadata.PendingSizeFull && (a.sizeWarned.IsZero() || now.Sub(a.sizeWarned) >= time.Minute):
 		a.sizeWarned = now
 		slog.Warn("pending checkgroups exceed their size cap, checkgroups are not listed",
-			"cap-bytes", a.maxCheckgroupsBytes, "message-id", control.MessageID, scopeKey, scope)
+			"cap-bytes", a.maxCheckgroupsBytes, "message-id", control.MessageID, scopeKey(control), control.Scope)
 	}
 }
 
@@ -476,6 +534,34 @@ type ListedControl struct {
 	// NewHierarchies are the scope hierarchies of a checkgroups in which
 	// the site carries no group.
 	NewHierarchies []string `json:"new_hierarchies,omitempty"`
+	// Signature is what the check of the signature found.
+	Signature ListedSignature `json:"signature"`
+}
+
+// ListedSignature is what the check of a pending control's signature found.
+type ListedSignature struct {
+	// State is that of controlkeys.State, or "not checked".
+	State string `json:"state"`
+	// Key is the fingerprint of the key of a good signature.
+	Key string `json:"key,omitempty"`
+	// Reason is what else the operator should know.
+	Reason string `json:"reason,omitempty"`
+}
+
+func listedSignature(signature metadata.Signature) ListedSignature {
+	return ListedSignature{State: controlkeys.State(signature.State).String(), Key: signature.Key, Reason: signature.Reason}
+}
+
+// String is the state, with the reason or else the key after a colon.
+func (s ListedSignature) String() string {
+	switch {
+	case s.Reason != "":
+		return s.State + ": " + s.Reason
+	case s.Key != "":
+		return s.State + ": key " + s.Key
+	default:
+		return s.State
+	}
 }
 
 // ListedSerial is the serial of the last checkgroups applied for a scope.
@@ -485,8 +571,10 @@ type ListedSerial struct {
 }
 
 // Text lists the pending controls, one per line, after a line with their
-// number and the limit, a newgroup with its description as a further
-// TAB-separated field. The applied serials follow, one per line.
+// number and the limit. The signature is a TAB-separated field after the
+// command, and the description of a newgroup another one after it: a stranger
+// writes the description, so it must not be able to pass for the signature.
+// The applied serials follow, one per line.
 func (l ControlList) Text() string {
 	var output strings.Builder
 	fmt.Fprintf(&output, "pending: %d of at most %d", l.Count, l.Limit)
@@ -499,14 +587,15 @@ func (l ControlList) Text() string {
 		if control.Moderated {
 			output.WriteString(" moderated")
 		}
-		if control.Description != "" {
-			output.WriteString("\t" + control.Description)
-		}
 		if control.Serial != "" {
 			output.WriteString(" #" + control.Serial)
 		}
 		if len(control.NewHierarchies) > 0 {
 			output.WriteString(" (new to this site: " + strings.Join(control.NewHierarchies, " ") + ")")
+		}
+		output.WriteString("\t" + control.Signature.String())
+		if control.Description != "" {
+			output.WriteString("\t" + control.Description)
 		}
 		output.WriteByte('\n')
 	}
@@ -548,7 +637,7 @@ func (a *Service) ListControls(ctx context.Context, args []string) (ControlList,
 	var carried *checkgroups.CarriedSet
 	for _, control := range controls {
 		listed := ListedControl{MessageID: control.MessageID, Command: control.Kind, Scope: control.Scope,
-			Moderated: control.Moderated, Description: control.Description}
+			Moderated: control.Moderated, Description: control.Description, Signature: listedSignature(control.Signature)}
 		if cg := control.Checkgroups; cg != nil {
 			if carried == nil {
 				set := checkgroups.NewCarriedSet(a.Groups())

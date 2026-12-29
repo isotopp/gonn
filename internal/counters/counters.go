@@ -12,6 +12,7 @@ import (
 
 	"gonn/internal/admissionstate"
 	"gonn/internal/articles"
+	"gonn/internal/controlkeys"
 	"gonn/internal/latency"
 	"gonn/internal/postlimit"
 	"gonn/internal/spool"
@@ -75,6 +76,17 @@ type Inbound struct {
 	// those that could not be, by submission.Steps.
 	forwarded     atomic.Int64
 	forwardFailed [len(submission.Steps)]atomic.Int64
+	// controlChecks counts the checked group control messages, by
+	// controlkeys.States.
+	controlChecks [len(controlkeys.States)]atomic.Int64
+}
+
+// ControlChecked counts a group control message whose signature was checked,
+// by the state found.
+func (c *Inbound) ControlChecked(state controlkeys.State) {
+	if i := slices.Index(controlkeys.States[:], state); i >= 0 {
+		c.controlChecks[i].Add(1)
+	}
 }
 
 // PostOverLimit counts a reader post refused because its account reached
@@ -137,6 +149,9 @@ func (c *Inbound) Snapshot() Snapshot {
 	}
 	for i := range s.ForwardFailed {
 		s.ForwardFailed[i] = c.forwardFailed[i].Load()
+	}
+	for i := range s.ControlChecks.States {
+		s.ControlChecks.States[i] = c.controlChecks[i].Load()
 	}
 	for kind := range postlimit.Kinds {
 		s.PostsOverLimit[kind] = c.postsOverLimit[kind].Load()
@@ -240,6 +255,9 @@ type Snapshot struct {
 	// ForwardFailed those that could not be, indexed as submission.Steps.
 	Forwarded     int64
 	ForwardFailed [len(submission.Steps)]int64
+	// ControlChecks says whether the signatures of group control messages can
+	// be checked, and counts the messages checked.
+	ControlChecks ControlChecks
 	Filings       articles.FilingStats
 	Spools        []Spool
 	Peers         []Peer
@@ -258,6 +276,18 @@ type Snapshot struct {
 	ArticleStore articles.DiskStats
 	// Admission is the admission state, with the stores that failed.
 	Admission admissionstate.Snapshot
+}
+
+// ControlChecks is the state of the check of group control messages.
+type ControlChecks struct {
+	// Ready reports whether a message can be found genuine. Then GnuPG is the
+	// version of the program, and otherwise Reason says why not.
+	Ready  bool
+	GnuPG  string
+	Reason string
+	// States counts the checked messages by what was found, indexed as
+	// controlkeys.States.
+	States [len(controlkeys.States)]int64
 }
 
 // Database is one database's sync statistics: Database is "articles",
