@@ -29,7 +29,7 @@ The article store is damaged, usually by a failing disk. gonn changed nothing. S
 Another program holds the article store, usually a second gonn on a site directory with the same `paths.storage`. Find it with `fuser -v /var/lib/gonn/storage/articles.pebble/LOCK`, and stop it.
 
 **`gonn serve` fails with `metadata database ".../storage/metadata.sqlite" is from an older gonn`**
-This gonn cannot use the stored articles of the older one. Follow chapter 16, [The article store](16-upgrading.md#the-article-store-2026-12-17).
+This gonn cannot use the stored articles of the older one. It lists the files to delete, for a start with an empty history. Read [what is lost](../reference/site-directory.md#a-metadata-database-from-an-older-gonn) first.
 
 **`gonn serve` fails with `open metadata database ...`** and `unable to open database file (14)` or `disk I/O error (4618)`, or it logs `start waits for space to open the article store`
 The disk is full. Free some megabytes ([below](#admission-paused-or-stopped)).

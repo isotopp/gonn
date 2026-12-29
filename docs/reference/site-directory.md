@@ -85,7 +85,7 @@ Leave the buffers (*.cycbuff). New articles overwrite the old ones, which can no
 Article numbers begin at 1 again. Posts waiting for peers and control messages waiting for review are lost.
 ```
 
-It lists the files that exist, with `-wal` and `-shm` files after a kill. Groups, accounts, peers, subscriptions and settings stay. Peers may offer old articles again, and gonn takes those within the history window as new. Newsreaders must forget what they have read of the site, as the numbers begin again. To keep the old articles, go on with the older gonn.
+It lists the files that exist, with `-wal` and `-shm` files after a kill. Groups, accounts, peers, subscriptions and settings stay. Peers may offer old articles again, and gonn takes those within the history window as new. Newsreaders must forget what they have read of the site, as the numbers begin again. Readers cannot cancel posts they made before. To keep the old articles, go on with the older gonn. Otherwise let it run until `waiting` in `gonn stats` is 0 for every peer, and review the pending control messages, before you stop it and delete the files. Move them away instead if you may want to go back.
 
 ## The message of the day
 
