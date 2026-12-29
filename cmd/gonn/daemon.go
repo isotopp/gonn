@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -426,6 +427,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	listeners.commit()
 	defer server.management.Close()
 	server.warnExposedMetrics()
+	warnLegacyPeers(registry)
 	stopOutbound := server.outbound.Start(ctx)
 	defer stopOutbound()
 	stopCertificateChecks := server.watchCertificate(ctx, certificateChecks)
@@ -499,6 +501,15 @@ func closeArticleStore(store *articles.Store) {
 // it and passes it to the subsystems that use it.
 func openControlStore(ctx context.Context, siteDir string, cfg site.Config, options metadata.Options) (*metadata.Store, error) {
 	return metadata.OpenWithOptions(ctx, filepath.Join(sitefile.Path(siteDir, cfg.Paths.Storage), metadata.Filename), options)
+}
+
+// warnLegacyPeers names each peer whose feeds run without TLS and login. It is
+// logged at each start, so that nobody forgets one.
+func warnLegacyPeers(registry peers.Registry) {
+	for _, peer := range management.LegacyPeers(registry) {
+		slog.Warn("legacy peer: its feeds run without TLS and login", "peer", peer.Name,
+			"inbound-from", strings.Join(peer.From, ","), "outbound", peer.Outbound)
+	}
 }
 
 // newNNTPService requires the daemon's mutex, or runs before the daemon

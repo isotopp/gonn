@@ -88,7 +88,7 @@ func (l *lockedLog) has(text string) bool {
 }
 
 // The daemon looks up the names of legacy peers at start, after a command and
-// at reload. It is not parallel, as it changes the resolver and the log of the
+// at reload. At start it warns of each legacy peer, and gonn stats lists it. It is not parallel, as it changes the resolver and the log of the
 // process.
 func TestDaemonLooksUpLegacyPeers(t *testing.T) {
 	dns := &answeringDNS{}
@@ -120,6 +120,10 @@ func TestDaemonLooksUpLegacyPeers(t *testing.T) {
 	stop = startCertificateTestDaemon(t, site, nil)
 	defer func() { stop() }()
 	expect("start", "peer=inn host=one.example addresses=192.0.2.2\n")
+	expect("start", `level=WARN msg="legacy peer: its feeds run without TLS and login" peer=inn inbound-from=one.example outbound=""`+"\n")
+	if stats := controlTestCommand(t, binary, site, true, "stats"); !strings.Contains(stats, "\nlegacy peer inn inbound: from one.example\n") {
+		t.Errorf("gonn stats has no line for the legacy peer:\n%s", stats)
+	}
 
 	dns.set(3)
 	controlTestCommand(t, binary, site, true, "reload")
