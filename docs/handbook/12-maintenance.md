@@ -76,13 +76,22 @@ A replacement that cannot be loaded logs `TLS certificate refresh failed`, and t
 
 ## Control messages
 
-`newgroup`, `rmgroup` and `checkgroups` messages that could change your catalogue wait for you in `metadata.sqlite`:
+Control messages with a good signature change your catalogue [by themselves](07-groups.md#signed-messages-take-effect-at-once). The others that could change it wait for you:
 
 ```sh
 gonn group control list --site /var/lib/gonn
 ```
 
-Review the list weekly (chapter 7). Approve or ignore each `newgroup` and `rmgroup`. For a `checkgroups`, print its script with `gonn group control checkgroups`, read and edit it, and run it, or ignore the entry. The first line of the list counts the entries against `GONN_MAX_PENDING_CONTROLS`; an empty list prints `pending: 0 of at most 10000`. Lines that start with `applied checkgroups` are serials gonn remembers, not work for you. If the journal shows `pending control list full` or `pending checkgroups exceed their size cap`, new messages are not being listed: clear the list. gonn does not verify PGP signatures, so check that a message comes from the hierarchy's usual administrator before you act on it.
+Review the list weekly ([chapter 7](07-groups.md#the-review-list) says why a message waits). Approve or ignore each `newgroup` and `rmgroup`. For a `checkgroups`, print its script with `gonn group control checkgroups`, read and edit it, and run it, or ignore the entry. The first line of the list counts the entries against `GONN_MAX_PENDING_CONTROLS`; an empty list prints `pending: 0 of at most 10000`. Lines that start with `applied checkgroups` are what gonn remembers, not work for you. If the journal shows `pending control list full` or `pending checkgroups exceed their size cap`, new messages are not being listed: clear the list. Before you act on a message without a good signature, check that it comes from the hierarchy's usual administrator.
+
+See what changed by itself since last week, and that the check works:
+
+```sh
+journalctl -u gonn --since '1 week ago' | grep 'genuine group control message'
+gonn stats --site /var/lib/gonn | grep 'control message check'
+```
+
+Look twice at a line that says `it removed many groups`. Also look at the warning `signed with a key past its expiry date`: the hierarchy may have [a new key](07-groups.md#the-keys).
 
 Also look for `login failed` and `login lockout started` lines in the journal (chapter 15). A steady stream from one address is someone guessing; fail2ban can block it.
 
