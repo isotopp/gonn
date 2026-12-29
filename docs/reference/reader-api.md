@@ -311,7 +311,7 @@ Hidden articles count for `newest`, and those left out by the options are not in
 
 ## Search
 
-gonn keeps a [file with the subjects and authors](site-yaml.md) of all articles, the header file, and searches it. An article can be found about a second after it was filed. A user has one search at a time, on all his devices and over NNTP together. A call for a thread counts as one. Further ones wait. When the client closes the connection, its search ends, so an app should cancel a search that the user no longer wants.
+gonn keeps a [file with the subjects and authors](site-yaml.md#search) of all articles, the header file, and searches it. An article can be found about a second after it was filed. A user has one search at a time, on all his devices and over NNTP together. A call for a thread counts as one. Further ones wait. When the client closes the connection, its search ends, so an app should cancel a search that the user no longer wants.
 
 ### `GET /search`
 
@@ -385,7 +385,7 @@ Groups that the account may not see are in no hit. A pattern that covers only su
 
 #### Without the header file
 
-The operator can [switch the file off](site-yaml.md), and after some kinds of damage gonn makes it again, which takes minutes. Meanwhile a search reads the articles themselves, and covers one group only. If `groups` covers more, the answer is `409` `group_needed`. An app can then ask the user for a group.
+The operator can [switch the file off](site-yaml.md#search). gonn also has none while it makes the first one of a site, or replaces one that it cannot use, which can take minutes. Meanwhile a search reads the articles themselves, and covers one group only. If `groups` covers more, the answer is `409` `group_needed`. An app can then ask the user for a group.
 
 Such an answer has the field `onlyGroup` with the name of the group. The hits are the same as with the file. gonn reads at most about 50,000 articles for a page, so in a large group pages with few hits are more common. A search that began so goes on so, and one that began with the file goes on in this way if it covers one group.
 

@@ -141,6 +141,48 @@ article store ok, checked in 105ms
 
 If it finds damage, gonn stops taking articles; see [A damaged article store](13-backup-and-recovery.md#a-damaged-article-store) and [A damaged metadata database](13-backup-and-recovery.md#a-damaged-metadata-database).
 
+## The header file for searches
+
+gonn keeps the subject and author of each stored article in a file of its own, for the [searches](10-readers.md#searching) of the web newsreader. It is `storage/headers/`, and gonn makes it from the stored articles. You need not look after it, but you can look at it:
+
+```console
+$ gonn search status --site /var/lib/gonn | head -n 13
+search: on
+state: following
+complete: yes
+rows: 505000
+size bytes: 47448064
+segments: 1
+oldest arrived: 2026-12-29T19:19:41Z
+newest arrived: 2026-12-29T19:19:56Z
+behind articles: 0
+lag: 0s
+damaged blocks: 0
+missing segments: 0
+rebuild: none
+```
+
+`following` and `complete: yes` are normal. The [CLI reference](../reference/cli.md#gonn-search) explains each line, and [chapter 17](17-troubleshooting.md#searches-fail-or-find-too-little) what to do about the other states.
+
+**What gonn repairs by itself.** After a crash it adds the rows that are missing. If the file is damaged, gone, or newer than the article store, gonn makes it again and logs a warning. For damage it does so at most once in 24 hours, so that a bad disk does not keep it busy. It also makes the file again when most of its rows are about articles that are gone.
+
+**Make it again yourself** if `damaged blocks` or `missing segments` stay above 0:
+
+```console
+$ gonn search rebuild --site /var/lib/gonn
+gonn makes the header file again; gonn search status shows how far it is
+```
+
+Searches use the old file until the new one is complete. So for a while both are on the disk, and [there must be room for both](../reference/cli.md#a-second-header-file). A restart of gonn ends the rebuild; the old file stays, and you have to ask again.
+
+**Do without it** if you need the space, or offer no web newsreader. This deletes the file at once:
+
+```sh
+gonn search disable --site /var/lib/gonn
+```
+
+The web newsreader can then search only one group at a time, and reads its articles, which is slower. `XPAT` does not change. `gonn search enable` makes the file again, beside other work. Look at the free space first: gonn does not, and if the file takes the disk below [`GONN_MIN_FREE`](06-storage.md#full-and-failing-disks), gonn stops taking articles.
+
 ## Accounts and logins
 
 Monthly:

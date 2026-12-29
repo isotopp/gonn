@@ -217,7 +217,7 @@ The client's address counts for [failed logins](environment.md#login-failures) o
 
 | Key | Type | Default | Change | Meaning |
 |---|---|---|---|---|
-| `search.enabled` | boolean | `true` | live | Keep a file of all subjects and authors in [`storage/headers/`](site-directory.md#files), for searches. gonn writes it beside its other work, a second or so after each article is filed. `false` deletes it; when it is turned on again, gonn makes it from the stored articles. |
+| `search.enabled` | boolean | `true` | live | Keep a file of all subjects and authors in [`storage/headers/`](site-directory.md#files), for searches. gonn writes it beside its other work, a second or so after each article is filed. `false` deletes it; when it is turned on again, gonn makes it from the stored articles. [`gonn search enable` and `disable`](cli.md#gonn-search) set it too, and `gonn search status` shows the file. See [chapter 12](../handbook/12-maintenance.md#the-header-file-for-searches). |
 
 ### Metrics
 

@@ -78,10 +78,11 @@ The handbook says what to do instead. What is planned is in [`developer/future-w
 - A tool for moderators. They read mail, and post with their own software or the small program in the [handout](handouts/moderators/approving.md#posting-the-approved-article).
 - A load test on a disk of your choice: it always creates its site under `/tmp` ([chapter 14](handbook/14-performance.md#measuring-your-hardware)).
 - A Grafana dashboard ([chapter 11](handbook/11-monitoring.md#dashboards) suggests a layout).
-- A changelog ([chapter 16](handbook/16-upgrading.md#before-you-upgrade)).
 
 Not planned, because other means do the job:
 
+- a search in the text of articles: searches cover [subject and author](handbook/10-readers.md#searching);
+- an index for these searches: gonn reads a compact file from end to end, which is [fast enough](handbook/14-performance.md#the-header-file-for-searches);
 - a backup command, or one to recreate an empty buffer ([chapter 13](handbook/13-backup-and-recovery.md));
 - an import of `active` files ([chapter 7](handbook/07-groups.md#building-the-catalogue));
 - buffers on different filesystems ([chapter 6](handbook/06-storage.md#disk-space));

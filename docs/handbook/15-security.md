@@ -45,6 +45,8 @@ gonn creates everything in the site directory private to the daemon user (direct
 | Mail password file (`mail.password-file`) | Password for the mail server, **in plain text** | Refuses to start, reload or change a setting while `mail.server` is set, unless it is a regular file closed to group and others |
 | Metrics token file | Bearer token | Refuses to start or reload if it is not a regular file closed to group and others; answers `503` while it is missing or if it becomes readable |
 
+**The header file** in `storage/headers/` has the author, subject, date and groups of every stored article. It shows who wrote what and when, as the buffers do, and nothing that is not in the articles. Only the daemon user and root can read it. Readers get at it only through searches, and see only what is in their own groups ([below](#searches)).
+
 Keep the site directory `0700` and owned by the daemon user. If the TLS key lives outside the site directory, as with the hooks in chapter 4, it must still be owned by the daemon user with mode `0600`.
 
 Passwords for peers' inbound logins, management logins, and readers are stored as Argon2id verifiers. Outbound peer passwords and the mail password must be usable, so they are stored as given. Treat backups as secret (chapter 13).
@@ -222,14 +224,22 @@ You run the server, so you can see more of your readers than they may think. The
 | The address a post came from | The article, for the whole world | Everybody who posts | As long as the article exists anywhere |
 | Failed logins with name and address; refused connections with the address; posts to moderators and posts over a limit with the account | The log | Everybody | As long as you keep the log |
 
-**gonn does not record** successful logins, the address of somebody who only reads, or what is read with a newsreader: there the program on the reader's computer keeps the list. It does not log requests of the web interface either. But:
+**gonn does not record** what a reader searches for, successful logins, the address of somebody who only reads, or what is read with a newsreader: there the program on the reader's computer keeps the list. It does not log requests of the web interface either. But:
 
-- **A reverse proxy does.** The access log of Apache or nginx has a line for each request, with the client's address, the group and the number of the article. That is a record of who read what and when, in more detail than gonn's own. The [example for Apache](../examples/proxy/apache.conf) leaves `/readers/` out of its log. If you log it, keep the log for a few days only and tell your readers.
+- **A reverse proxy does.** The access log of Apache or nginx has a line for each request, with the client's address, the group and the number of the article, and for a search the words. That is a record of who read and looked for what and when, in more detail than gonn's own. The [example for Apache](../examples/proxy/apache.conf) leaves `/readers/` out of its log. If you log it, keep the log for a few days only and tell your readers.
 - **Backups** keep all of this for as long as you keep them, also after an account is removed.
 - **You can act as any reader**, by setting a new password. The reader notices only that the old one does not work.
 - gonn cannot hide any of this from you. None of it is encrypted on the disk, so whoever can read the storage directory or a backup of it sees it too.
 
 Look into a reader's database only when you must, for example to repair it. No `gonn` command and no metric shows its contents.
+
+## Searches
+
+A [search](10-readers.md#searching) finds articles in the groups that the account may see, and no others. The same holds for a whole thread. If an article is also in a group that is hidden from the account, the answer does not name that group. An answer does not say that something hidden was left out.
+
+One small trace remains: the header file is one file for all groups, so a search takes a little longer if more was filed in hidden groups. Somebody who measures many searches could learn that there is traffic, but not in which group, from whom or about what.
+
+gonn logs no search terms and shows none in its metrics. They are in the address of the request, so a [reverse proxy](#what-you-can-see-of-a-reader) that logs `/readers/` does log them.
 
 ## Cancels and withdrawals
 

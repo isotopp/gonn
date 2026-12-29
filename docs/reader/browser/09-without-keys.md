@@ -16,6 +16,7 @@ In a window as narrow as a phone, the app changes its layout:
 - The rows of the menu have no labels, and take two lines, large enough for a finger. Tap a row to select it.
 - **More**, at the top right, has what **Keys**, **Settings** and **Log out** have at a desk.
 - The button to go on is at the bottom, under your thumb.
+- **Search articles**, below your groups, [searches all groups](06-finding.md#articles-in-all-groups).
 - `⋯` on a row has the rest: read one article, mark it read, keep it for later, make a rule.
 
 ## Turning single keys off
