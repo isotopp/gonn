@@ -29,7 +29,7 @@ flowchart TB
 |---|---|---|---|
 | 🟢 [T-01: Measure the header file](#t-01) | US-05 | none | `1059d94f` |
 | 🟢 [T-02: The header file](#t-02) | US-01, US-05 | [T-01](#t-01) | `b131044b` |
-| 🟢 [T-03: The file follows the article store](#t-03) | US-05 | [T-02](#t-02) | `272799eb`, `6516e6fa` |
+| 🟢 [T-03: The file follows the article store](#t-03) | US-05 | [T-02](#t-02) | `272799eb`, `6516e6fa`, `bf654c1f` |
 | 🟢 [T-04: Commands and metrics](#t-04) | US-04 | [T-03](#t-03) | `5ff897c4` |
 | 🟢 [T-05: Search in the reader API](#t-05) | US-01, US-02 | [T-03](#t-03) | `de1a377e` |
 | 🟢 [T-06: Search in the newsreader](#t-06) | US-01, US-02 | [T-05](#t-05) | `3e30286f` |
