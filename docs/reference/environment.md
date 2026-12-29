@@ -45,6 +45,7 @@ Commands other than `gonn serve` ignore these variables, except `GONN_SITE`.
 | `GONN_WEB_READERS` | `web.readers` | live | Offer the newsreader at `/readers/`. |
 | `GONN_WEB_LOGIN_WAIT` | `web.login-wait` | live | How long a web login waits for a password check slot before it gets `503`. |
 | `GONN_WEB_TRUSTED_PROXIES` | `web.trusted-proxies` | live | Reverse proxies whose `X-Forwarded-For` header gives the client's address, as addresses and networks separated by commas. Empty for none. |
+| `GONN_SEARCH_ENABLED` | `search.enabled` | live | Keep a file of all subjects and authors, for searches. `false` deletes it. |
 | `GONN_METRICS_TOKEN_FILE` | `metrics.token-file` | live | File holding the bearer token for `/metrics` on the management listener. |
 | `GONN_METRICS_ENABLED` | `metrics.enabled` | live | Serve metrics over plain HTTP, without authentication. |
 | `GONN_METRICS_ADDRESS` | `metrics.address` | live | Plain HTTP metrics listener. |
