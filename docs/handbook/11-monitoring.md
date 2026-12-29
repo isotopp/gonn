@@ -20,6 +20,7 @@ articles accepted bytes: 4410983317
 articles refused: 2290118
 articles rejected: 1203
 articles deferred: 0
+articles junk: 0
 offers deferred in transfer: 5210
 offers deferred admission stopped: 0
 offers deferred store error: 0
