@@ -51,7 +51,7 @@ Plan which listeners face the network:
 
 **Peers and readers use the same two ports.** A session starts in transit mode, for peers, and a newsreader switches it to reader mode with `MODE READER`, as with INN. So one host name and the standard ports serve both. Readers are off until you turn on `reader.enabled` (chapter 10).
 
-NNTP requires TLS. Offer implicit TLS (563) to everyone, and STARTTLS (119) for peers and newsreaders that need it.
+NNTP requires TLS. Offer implicit TLS (563) to everyone, and STARTTLS (119) for peers and newsreaders that need it. The one exception are the feeds of [legacy peers](08-peers.md#legacy-peers), whom you allow one by one; they use port 119.
 
 ## Hardware
 

@@ -17,7 +17,7 @@ The operator gives you:
 Two kinds of login work:
 
 - **A management login**, which the operator made for this purpose. It can see and change your choice of groups, and nothing else.
-- **The login of your news server**, if you also feed the site. It is the one that your server sends with `AUTHINFO`.
+- **The login of your news server**, if you also feed the site. It is the one that your server sends with `AUTHINFO`. If your server feeds the site without a login, ask for a management login.
 
 Give a management login to colleagues, and to programs. The login of your news server lets its owner send news in your name. Ask the operator if you have only that one.
 
@@ -39,6 +39,7 @@ This handbook is about the choice of groups. For the articles themselves, the op
 
 - [Peering request](../handouts/peers/peering-request.md): what two sites tell each other before news flows.
 - [Peering from INN](../handouts/peers/inn-peer.md): the steps on an INN site, with stunnel.
+- [Peering from INN without TLS](../handouts/peers/inn-legacy-peer.md): fewer steps, for sites that cannot run stunnel, and what you give up. Ask the operator first.
 - [NNTP responses](../reference/nntp-responses.md): what the site answers when your server offers it articles.
 - [Ending a peering](../handouts/peers/depeering.md): the order of steps on both sides.
 - [Glossary](../reference/glossary.md): the terms.

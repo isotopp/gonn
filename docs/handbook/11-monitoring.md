@@ -258,7 +258,7 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | `GonnCompactionBehind` | The article store's compaction debt is over 1 GB, and higher than three hours ago, for an hour | Disk too slow for the feed, or too full (chapter 14) |
 | `GonnDiskFilling` | The filesystem is more than 80 % full for 30 minutes. Needs the node exporter; set `mountpoint` to your own | Long queues, a feed that has grown, too large a buffer (chapter 6) |
 | `GonnOutboundBacklog` | More than 10,000 waiting for a peer for 30 minutes | Peer down or slow |
-| `GonnOutboundStuck` | Articles waiting and nothing delivered for 30 minutes | Peer refuses login, TLS name or CA wrong, peer paused |
+| `GonnOutboundStuck` | Articles waiting and nothing delivered for 30 minutes | Peer refuses login, TLS name or CA wrong, peer paused, or a legacy peer that does not know your address |
 | `GonnArticlesNotQueued` | Accepted articles were not queued for a peer in the last 15 minutes | Disk full or failing, or the queue's files cannot be opened ([chapter 17](17-troubleshooting.md#a-queue-does-not-take-articles)) |
 | `GonnPeerRefusesEverything` | A peer refuses every offer for two hours | Peer has another feed for everything you send |
 | `GonnModeratorMailFailing` | A post could not be mailed to a moderator in the last hour | Mail server down, password changed, no address for a group (chapter 17) |
@@ -328,6 +328,9 @@ After that, most lines are warnings or errors about something that went wrong. T
 | `post not sent to the moderator` | A reader's post to a moderated group could not be mailed, with the account, the group, the Message-ID, the step and the error. The reader got a `441` ([chapter 17](17-troubleshooting.md#posts-to-moderated-groups-fail)). |
 | `post limit reached` | An account is over its post limit, with the limit and the time of its next post. At most one line per account per minute. |
 | `outbound connection failed`, `outbound connection restored` | gonn could not connect to a peer, verify its TLS certificate or log in, with the peer, the address and the error; and when a connection worked again. The same failure is logged once an hour (chapter 8). |
+| `legacy peer: its feeds run without TLS and login` | One line at each start for every [legacy peer](08-peers.md#legacy-peers), as a reminder. If you did not make it one, somebody else did. |
+| `lookup of a legacy peer's host failed`, `a legacy peer's host has no address any more`, `legacy peers share an address`, `ignored addresses that a legacy peer cannot have` | The DNS gives no usable address for a legacy peer, so it cannot feed you, or soon will not ([chapter 8](08-peers.md#host-names-addresses-and-networks)). |
+| `a legacy peer's host has new addresses` | From now on these addresses may feed you as that peer. The line also comes after you have entered the name. |
 | `additional outbound connection failed` | gonn could not open a further connection to a peer beside the open ones, with their number and the error. Delivery goes on. The same failure is logged once an hour. If the peer refused it, `--connections` with the number the peer allows stops it (chapter 8). |
 | `user database failed` | The database of a web reader cannot be used, with the account, the file and the error. At most one line per account per minute. That reader gets errors, the others do not ([chapter 13](13-backup-and-recovery.md#a-damaged-user-database)). |
 | `reader request failed` | A call of the web interface failed for another reason, with the call and the error. |

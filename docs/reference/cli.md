@@ -555,7 +555,7 @@ Peer names: 1 to 128 lowercase letters, digits, `.`, `-`, `_`, starting with a l
 
 ### Legacy peers
 
-The feeds of a legacy peer run without TLS and without a login, in both directions. gonn knows the peer by its address. Anyone on the way can read and change such a feed, so use a login and TLS where the peer can.
+The feeds of a legacy peer run without TLS and without a login, in both directions. gonn knows the peer by its address. Anyone on the way can read and change such a feed, so use a login and TLS where the peer can. [Chapter 8](../handbook/08-peers.md#legacy-peers) has the steps, also for INN.
 
 - The peer connects from host names, addresses or networks. A network is at most a /24 for IPv4 and a /64 for IPv6, and is written with its first address. Loopback and unspecified addresses and `localhost` are refused.
 - From these addresses, a session on a STARTTLS listener may feed at once. It may not read or log in without TLS. See [what it may do](nntp-responses.md#legacy-peers).
