@@ -24,7 +24,7 @@ var (
 
 // newgroupsSite is a reader site on the NEWGROUPS clock whose groups have
 // creation times. The carried group was added by an approved newgroup
-// whose Sender has a display name.
+// whose Sender has a display name in legacy character sets.
 func newgroupsSite(t *testing.T) *testSite {
 	t.Helper()
 	s := newTestSite(t, siteOptions{now: func() time.Time { return newgroupsNow }})
@@ -34,7 +34,7 @@ func newgroupsSite(t *testing.T) *testSite {
 		creator string
 		at      time.Time
 	}{
-		{carriedGroup, "Hierarchy Admin <admin@example.net>", carriedCreated},
+		{carriedGroup, "Hierarchy J\xfcrgen =?windows-1252?Q?=80?= <admin@example.net>", carriedCreated},
 		{emptyGroup, "operator", emptyCreated},
 		{hiddenGroup, "operator", emptyCreated},
 		{moderatedGroup, "gonn", moderatedCreated},

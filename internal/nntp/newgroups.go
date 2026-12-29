@@ -4,12 +4,12 @@ import (
 	"bufio"
 	"context"
 	"fmt"
-	"net/mail"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
 
+	"gonn/internal/articletext"
 	"gonn/internal/metadata"
 	"gonn/internal/nntpwire"
 	"gonn/internal/reader"
@@ -129,8 +129,8 @@ func (s *nntpSession) listActiveTimes(ctx context.Context, view *reader.View, ar
 // control characters.
 func activeTimesCreator(creation metadata.GroupCreation) string {
 	creator := creation.Creator
-	if address, err := mail.ParseAddress(creator); err == nil {
-		creator = address.Address
+	if list, err := articletext.ParseRawAddresses(creator); err == nil && len(list) == 1 {
+		creator = list[0].Address
 	}
 	creator = strings.Map(func(r rune) rune {
 		if unicode.IsSpace(r) || unicode.IsControl(r) {

@@ -193,6 +193,8 @@ The reason reads `malformed article headers`, or `malformed article header name`
 
 Nothing is filed or relayed.
 
+Names in `From` and `Approved` may be encoded in any character set (RFC 2047). In an article from a peer they may also be in raw bytes of a legacy one, such as Latin-1. RFC 5536 section 2.2 does not allow that, but old newsreaders write it. gonn keeps and relays such an article as it came. In a post, raw names must be UTF-8.
+
 ## Reader
 
 | Code | Text | When |
