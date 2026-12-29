@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"gonn/internal/articles/articlestest"
 )
 
 // Whether signatures can be checked is in the log at the start and after a
@@ -94,24 +96,33 @@ func startSignedSite(t *testing.T, program string, carried ...string) (s *contro
 	}
 	conn, reader := dialIHAVEPeer(t, s.binary, s.site)
 	t.Cleanup(func() { _ = conn.Close() })
-	messageID := regexp.MustCompile(`(?m)^Message-ID: (<.*>)\r$`)
 	return s, func(name string, change ...string) string {
 		t.Helper()
-		data, err := os.ReadFile(filepath.Join("..", "internal", "pgpcontrol", "testdata", name+".article"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		raw := strings.NewReplacer(append(change, "\n", "\r\n")...).Replace(string(data))
-		id := messageID.FindStringSubmatch(raw)
-		if id == nil {
-			t.Fatalf("%s has no Message-ID", name)
-		}
+		id, raw := signedMessage(t, name, change...)
 		if err := conn.SetDeadline(time.Now().Add(daemonGuard())); err != nil {
 			t.Fatal(err)
 		}
-		offerArticle(t, conn, reader, id[1], raw, 235)
-		return id[1]
+		offerArticle(t, conn, reader, id, raw, 235)
+		return id
 	}
+}
+
+var messageIDLine = regexp.MustCompile(`(?m)^Message-ID: (<.*>)\r$`)
+
+// signedMessage returns one of the real messages, with the replacements given,
+// and its Message-ID.
+func signedMessage(t *testing.T, name string, change ...string) (id, raw string) {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "internal", "pgpcontrol", "testdata", name+".article"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw = strings.NewReplacer(append(change, "\n", "\r\n")...).Replace(string(data))
+	found := messageIDLine.FindStringSubmatch(raw)
+	if found == nil {
+		t.Fatalf("%s has no Message-ID", name)
+	}
+	return found[1], raw
 }
 
 // Real control messages of de.* and the Big 8 pass through a daemon with the
@@ -254,5 +265,61 @@ func TestRealCheckgroupsTakesEffect(t *testing.T) {
 	}
 	if got, want := byHand.pending(), s.pending(); got != want {
 		t.Fatalf("list after the script\n%s\nand after the genuine message\n%s", got, want)
+	}
+}
+
+// The real newgroup of comp.lang.go names only the group that it creates. A
+// site that carries nothing of comp.* takes it from its feed, creates the group,
+// files the message in control.newgroup and passes it on to its peer. With
+// another Message-ID, or signed with a key that the site does not have, it is
+// rejected as every article for a group that is not carried.
+func TestRealNewgroupForAGroupNobodyCarries(t *testing.T) {
+	t.Parallel()
+	program := realGnuPG(t)
+	downstream := newDownstreamFixture(t, false, nil)
+	s, send := startSignedSite(t, program)
+	setDownstream(t, s.binary, s.site, downstream.address, "--tls-ca", downstream.ca)
+	subscribeDownstream(t, s.binary, s.site)
+	const line = "comp.lang.go\tunmoderated\tThe Go programming language (Golang).\n"
+
+	conn, reader := dialIHAVEPeer(t, s.binary, s.site)
+	defer conn.Close()
+	reject := func(name string, change ...string) {
+		t.Helper()
+		id, raw := signedMessage(t, name, change...)
+		if got := tryArticle(t, conn, reader, id, raw); got != "437 Article rejected: article has no carried newsgroup\r\n" {
+			t.Fatalf("%s: %q", id, got)
+		}
+		sendNNTPCommand(t, conn, reader, "CHECK "+id, 438)
+	}
+	reject("big8-newgroup-old-key")
+	reject("big8-newgroup", "$0960@isc.org>", "$0961@isc.org>")
+	if got := s.command("group", "list"); strings.Contains(got, "comp.") {
+		t.Fatalf("a rejected message took effect:\n%s", got)
+	}
+
+	id := send("big8-newgroup")
+	if got := s.command("group", "list"); !strings.Contains("\n"+got, "\n"+line) {
+		t.Fatalf("the group is not carried:\n%s", got)
+	}
+	if got := s.pending(); !strings.HasPrefix(got, "pending: 0 of ") {
+		t.Fatalf("a message is listed:\n%s", got)
+	}
+	_, raw := signedMessage(t, "big8-newgroup")
+	delivered := downstream.receive(t)
+	if delivered.kind != "article" || delivered.id != id || string(delivered.raw) != relayedArticle(raw, defaultPathIdentity) {
+		t.Fatalf("the peer got %s %s:\n%s", delivered.kind, delivered.id, delivered.raw)
+	}
+	stats := s.command("stats")
+	for _, want := range []string{"articles accepted: 1\n", "articles rejected: 2\n", "genuine control messages applied: 1\n",
+		"control messages good signature: 1\n", "control messages unknown key: 1\n", "control messages bad signature: 1\n"} {
+		if !strings.Contains(stats, "\n"+want) {
+			t.Errorf("stats lack %q:\n%s", want, stats)
+		}
+	}
+	s.stopDaemon()
+	_, stored := articlestest.Lookup(t, openArticles(t, s.site).Store, id)
+	if stored == nil || len(stored.Memberships) != 1 || stored.Memberships[0].Group != "control.newgroup" {
+		t.Fatalf("filed as %+v", stored)
 	}
 }
