@@ -39,6 +39,8 @@ type site struct {
 	slow               time.Duration // of each read
 	room               func() (int64, error)
 	moved              func()
+	removeAll          func(string) error
+	syncDirectory      func(string) error
 
 	dir  string
 	log  logText
@@ -156,6 +158,7 @@ func (s *site) start(t *testing.T) *Follower {
 	f := Start(t.Context(), Options{
 		Dir: s.dir, Enabled: true, Articles: s, Read: s.read, Paused: s.paused, File: s.file,
 		Count: s.count, MinGone: 100, Room: s.room, moved: s.moved,
+		removeAll: s.removeAll, syncDirectory: s.syncDirectory,
 		Logger: slog.New(slog.NewTextHandler(&s.log, nil)),
 	})
 	t.Cleanup(f.Stop)
@@ -274,9 +277,12 @@ func TestItLeavesOutWhatItCannotRead(t *testing.T) {
 		delete(s.texts, 3)
 		s.texts[4], s.texts[5], s.texts[6] = "unreadable", "unreadable", "hostile"
 		f := s.start(t)
+		pass(patience + unreadEvery)
 		has(t, f, 1, 7, 8)
-		expectState(t, f, Following, "")
-		s.logged(t, "cannot be read", 1)
+		if stats := expectState(t, f, Following, ""); stats.Unreadable != 2 {
+			t.Errorf("%d articles count as unreadable; want 2", stats.Unreadable)
+		}
+		s.logged(t, "leaves out articles that cannot be read", 1)
 		s.logged(t, "<6@example.net>", 1)
 	})
 }
