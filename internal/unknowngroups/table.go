@@ -306,13 +306,18 @@ func (t *Table) unsaved() (changed []metadata.UnknownGroup, gone []string) {
 }
 
 // add puts a new group into the table. If that is full, the first in the order
-// goes, which can be the new one. It requires t.mu, but not in Open.
+// goes for it, unless that is a proposal. So a flood of names that each came
+// twice cannot keep new groups out. It requires t.mu, but not in Open.
 func (t *Table) add(group *entry) {
+	if len(t.order) >= MaxGroups {
+		first := t.order[0]
+		if first.proposal() {
+			return
+		}
+		t.drop(first)
+	}
 	t.groups[group.Name] = group
 	heap.Push(&t.order, group)
-	if len(t.order) > MaxGroups {
-		t.drop(t.order[0])
-	}
 }
 
 // drop takes a group out of the table. It requires t.mu.

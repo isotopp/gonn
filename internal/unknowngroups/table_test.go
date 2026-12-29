@@ -279,6 +279,25 @@ func TestAFloodOfInventedNames(t *testing.T) {
 	}
 }
 
+// A table full of names that each came twice does not keep a new group out.
+func TestANewGroupGetsIntoAFullTable(t *testing.T) {
+	s := newSite(t, metadata.Options{})
+	const each = 20 // groups of one article
+	for i := 0; i < unknowngroups.MaxGroups; i += each {
+		names := make([]string, each)
+		for j := range names {
+			names[j] = fmt.Sprintf("spam.g%d", i+j)
+		}
+		for range 2 {
+			s.count(strings.Join(names, ","), "a@example.net", "")
+		}
+	}
+	s.propose("real.new")
+	if !s.group("real.new").Proposal {
+		t.Error("the new group is no proposal")
+	}
+}
+
 // Even if there is nothing but proposals, no other name pushes one out.
 func TestProposalsStayInAFullTable(t *testing.T) {
 	s := newSite(t, metadata.Options{})
