@@ -54,6 +54,9 @@ func TestSchema15IsMigrated(t *testing.T) {
 		if serial, err := store.AppliedCheckgroupsSerial(t.Context(), "comp"); err != nil || serial != "3" {
 			t.Fatalf("applied serial %q, %v", serial, err)
 		}
+		if names, scopes, err := store.ControlsNotBefore(t.Context(), time.Unix(0, 1)); err != nil || len(names)+len(scopes) != 0 {
+			t.Fatalf("times after the migration: %v, %v, %v", names, scopes, err)
+		}
 		if got, want := columns(t, store), columns(t, fresh); got != want {
 			t.Fatalf("migrated columns\n%s\nand those of a new file\n%s", got, want)
 		}
@@ -63,12 +66,13 @@ func TestSchema15IsMigrated(t *testing.T) {
 	}
 }
 
-// columns lists the columns of pending_controls with what defines them.
+// columns lists the columns of all tables with what defines them.
 func columns(t *testing.T, store *Store) string {
 	t.Helper()
 	var list string
-	err := store.db.QueryRowContext(t.Context(), `SELECT group_concat(name || ' ' || type || ' ' || "notnull" || ' ' || coalesce(dflt_value, 'none'), ', ')
-FROM pragma_table_info('pending_controls')`).Scan(&list)
+	err := store.db.QueryRowContext(t.Context(), `SELECT group_concat(line, char(10)) FROM (
+SELECT m.name || ': ' || group_concat(c.name || ' ' || c.type || ' ' || c."notnull" || ' ' || c.pk || ' ' || coalesce(c.dflt_value, 'none'), ', ') AS line
+FROM sqlite_schema m, pragma_table_info(m.name) c WHERE m.type = 'table' GROUP BY m.name ORDER BY m.name)`).Scan(&list)
 	if err != nil {
 		t.Fatal(err)
 	}

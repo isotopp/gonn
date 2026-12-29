@@ -24,6 +24,8 @@ type fakeChecker struct {
 	names    []controlkeys.Names
 	articles []string
 	during   func()
+	// again, if set, answers Again, which otherwise finds the same.
+	again func(controlkeys.Verdict, controlkeys.Names) controlkeys.Verdict
 }
 
 func (c *fakeChecker) Check(_ context.Context, article []byte, names controlkeys.Names) controlkeys.Verdict {
@@ -34,6 +36,13 @@ func (c *fakeChecker) Check(_ context.Context, article []byte, names controlkeys
 	}
 	verdict := c.verdicts[0]
 	c.verdicts = c.verdicts[1:]
+	return verdict
+}
+
+func (c *fakeChecker) Again(verdict controlkeys.Verdict, names controlkeys.Names) controlkeys.Verdict {
+	if c.again != nil {
+		return c.again(verdict, names)
+	}
 	return verdict
 }
 
@@ -82,8 +91,9 @@ func TestControlListSaysWhatTheSignatureIs(t *testing.T) {
 			`{"state":"cannot be checked","reason":"the program took longer than 3s"}`},
 		{"key off", keyOff, controlkeys.KeySwitchedOff, "key switched off: key K is switched off",
 			`{"state":"key switched off","key":"` + checkedKey + `","reason":"key K is switched off"}`},
-		{"good", genuine, controlkeys.GoodSignature, "good signature: key " + checkedKey,
-			`{"state":"good signature","key":"` + checkedKey + `"}`},
+		{"good, from another time", genuine, controlkeys.GoodSignature,
+			"good signature: key " + checkedKey + ", but not applied: it was signed at 0001-01-01T00:00:00Z, longer ago than articles.history-window",
+			`{"state":"good signature","key":"` + checkedKey + `","reason":"key ` + checkedKey + `, but not applied: it was signed at 0001-01-01T00:00:00Z, longer ago than articles.history-window"}`},
 		{"bad", forged, controlkeys.BadSignature, "", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -232,6 +242,10 @@ func (contextChecker) Check(ctx context.Context, _ []byte, _ controlkeys.Names) 
 		return unchecked
 	}
 	return unsigned
+}
+
+func (contextChecker) Again(verdict controlkeys.Verdict, _ controlkeys.Names) controlkeys.Verdict {
+	return verdict
 }
 
 // A checkgroups script says what the signature is before the change lines.

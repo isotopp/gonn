@@ -90,7 +90,7 @@ With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`
 | `posts_over_limit` | `posts`, `moderated`: reader posts refused by each [post limit](site-yaml.md#post-limits). |
 | `posts_forwarded` | Reader posts [mailed to a moderator](nntp-responses.md#posts-to-moderated-groups). |
 | `posts_forward_failed` | Those that could not be mailed, by the step that failed: `prepare`, `wait`, `connect`, `tls`, `login`, `sender`, `recipient`, `message`. |
-| `control_checks` | The [check of control messages](metrics.md#control-messages): `ready`, `gnupg_version` (`""` if not ready), `reason` why not (`""` if ready), and `messages`, the number checked for each state. |
+| `control_checks` | The [check of control messages](metrics.md#control-messages): `ready`, `gnupg_version` (`""` if not ready), `reason` why not (`""` if ready), `messages`, the number checked for each state, and `applied` and `older`, the [genuine messages](#genuine-messages) that took effect, and those that did not because a newer one had. |
 | `web_reader` | The [web newsreader](metrics.md#web-reader-results): `requests` (`ok`, `refused`, `failed`, `aborted`), `running`, `over_limit` (`user`, `site`), `menu` (a latency), `sessions_active`, `databases_open`, and `calls`, a list of `{"call", "requests", "duration"}` with the same for each call; `duration` is a latency. |
 | `filing` | `batches`, `items`, `busy_seconds`, and `batch`, the latency of a batch. |
 | `spools` | A list of `{"name", "syncs", "sync_seconds", "sync"}` per buffer; `sync` is a latency. |
@@ -168,12 +168,13 @@ With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`
     { "message_id": "<cg@example.org>", "command": "checkgroups", "scope": "de.comp", "moderated": false, "serial": "2026121401", "new_hierarchies": ["de.comp"], "signature": { "state": "unknown key", "reason": "no key C25D3AD3B88DA9C1" } }
   ],
   "applied_checkgroups": [
+    { "scope": "comp", "serial": "", "signed": "2026-12-01T20:00:02Z" },
     { "scope": "de.rec", "serial": "2026120101" }
   ]
 }
 ```
 
-`pending_count` counts every pending message, also those `--limit` leaves out of `pending`. `scope` is the group of a `newgroup` or `rmgroup`. `description`, `serial` and `new_hierarchies` are left out when the message has none. `signature` has the [state](#signatures), the fingerprint of the `key` if the signature is good, and a `reason` if there is more to say. Serials are strings, since they may have any number of digits. `applied_checkgroups` is sorted by scope and holds the serial of the last [applied](#applied-serials) `checkgroups` of each.
+`pending_count` counts every pending message, also those `--limit` leaves out of `pending`. `scope` is the group of a `newgroup` or `rmgroup`. `description`, `serial` and `new_hierarchies` are left out when the message has none. `signature` has the [state](#signatures), the fingerprint of the `key` if the signature is good, and a `reason` if there is more to say. Serials are strings, since they may have any number of digits. `applied_checkgroups` is sorted by scope and holds the last [applied](#applied-serials) `checkgroups` of each: its serial, `""` without one, and `signed`, when it was signed, left out if that is not known.
 
 `gonn group control key list --output json`:
 
@@ -221,11 +222,11 @@ Carried groups and pending group control messages. See [chapter 7](../handbook/0
 | `group moderate <name> <true\|false> [--submission <wrapped\|plain>]` | Change a group's moderation state, and with `--submission` the [submission form](#submission-form) of a moderated group. The description stays. |
 | `group remove <name> [--yes]` | Stop carrying a group. Asks first on a terminal ([confirmations](#confirmations)). |
 | `group apply [--yes]` | Apply many changes from stdin with one write to `groups.yaml`. One change per line: `add <name> [moderated\|moderated:plain\|moderated:wrapped\|unmoderated] [<description>]`, `remove <name>`, `moderate <name> true\|false`, `moderate <name> true plain\|wrapped` or `describe <name> [<description>]`; see [descriptions](#group-descriptions) and the [submission form](#submission-form). Blank lines and text from `#` to the end of a line are ignored, except inside a description and on a `describe` line, which takes no comment; each group may appear on one line only, or on one `moderate` and one `describe` line. Every line is checked against the catalogue first; if any fails, nothing changes and every failing line is named with its line number. Prints the number of changes by kind. A batch must fit one control request (8 MiB). A batch that removes a group asks first on the controlling terminal, naming the groups ([confirmations](#confirmations)). |
-| `group control list [--limit <n>] [--output json]` | Print a count line, `pending: <n> of at most <limit>` (with `, listing the oldest <n>` when `--limit` cuts the list), then the pending proposals, oldest first, one per line: Message-ID, a tab, the command, the group, and `moderated` for a moderated `newgroup`, a tab, the state of its [signature](#signatures), then a tab and the description a `newgroup` brings, if it brings one ([from control messages](#descriptions-from-control-messages)). A `checkgroups` line has its scope in place of the group, then `#<serial>` if it has one, and `(new to this site: <hierarchies>)` when the site carries no group in one of its scope hierarchies. Then one line `applied checkgroups <scope> #<serial>` per scope with an [applied serial](#applied-serials), whatever the `--limit`. At most one is pending per command and group, or per scope for `checkgroups`; a newer one replaces the older, unless that has a [better signature](#signatures). The limit is `GONN_MAX_PENDING_CONTROLS` ([environment](environment.md#control-messages)). |
+| `group control list [--limit <n>] [--output json]` | Print a count line, `pending: <n> of at most <limit>` (with `, listing the oldest <n>` when `--limit` cuts the list), then the pending proposals, oldest first, one per line: Message-ID, a tab, the command, the group, and `moderated` for a moderated `newgroup`, a tab, the state of its [signature](#signatures), then a tab and the description a `newgroup` brings, if it brings one ([from control messages](#descriptions-from-control-messages)). A `checkgroups` line has its scope in place of the group, then `#<serial>` if it has one, and `(new to this site: <hierarchies>)` when the site carries no group in one of its scope hierarchies. Then one line `applied checkgroups <scope> #<serial> signed <time>` per scope with an [applied](#applied-serials) `checkgroups`, without the serial or the time that is not known, whatever the `--limit`. At most one is pending per command and group, or per scope for `checkgroups`; a newer one replaces the older, unless that has a [better signature](#signatures). The limit is `GONN_MAX_PENDING_CONTROLS` ([environment](environment.md#control-messages)). |
 | `group control approve [--applied] <message-id>` | Apply a `newgroup` or `rmgroup` proposal to the catalogue and dismiss it. An approved `newgroup` sets the group's moderation and, if it brings one, its description, also for a group already carried; without one, a carried group keeps its description. A group that stays moderated keeps its [submission form](#submission-form). A `checkgroups` is refused: its [script](#the-checkgroups-script) makes the changes. With `--applied`, which the script uses as its last command, record the serial of a `checkgroups` as [applied](#applied-serials) and dismiss it, **changing no group**. |
 | `group control ignore <message-id>` | Dismiss a proposal. Records no serial for a `checkgroups`. |
 | `group control checkgroups <message-id>` | Print the [checkgroups script](#the-checkgroups-script) for a pending `checkgroups` to stdout. Changes nothing. |
-| `group control forget <scope>...` | Forget the [applied serial](#applied-serials) of a scope and print it. Changes no group. The scope is the one `group control list` shows, its hierarchies in any order; quote `'!de.alt'` in the shell. Fails if no serial is recorded for exactly that scope. |
+| `group control forget <scope>...` | Forget the [applied](#applied-serials) `checkgroups` of a scope, its serial and when it was signed, and print them. Changes no group. The scope is the one `group control list` shows, its hierarchies in any order; quote `'!de.alt'` in the shell. Fails if nothing is recorded for exactly that scope. |
 | `group control key list [--output json]` | List the [keys](site-directory.md#the-keys-of-control-messages) that sign control messages, one per line, separated by tabs: fingerprint, `on` or `off`, group patterns, type, date and user IDs. |
 | `group control key import <file> --pattern <patterns> [--yes]` | Add the public key in the file, or in standard input for `-`, for the groups in `<patterns>`, and switch it on. Shows the key and asks first on a terminal. Refuses a file with a secret key, no key or several keys, a key that is there already, and patterns that select nothing or are `*`. |
 | `group control key pattern <key> <patterns>` | Change the groups a key is good for. In these commands, `<key>` is the fingerprint, or at least eight digits from its start or end. |
@@ -273,11 +274,11 @@ A `checkgroups` line's description is used under the same rules. One that breaks
 
 ### Signatures
 
-gonn checks the signature of a control message before it lists it. The article is accepted, filed and relayed whatever the check finds. `group control list` shows one of these states, with the reason or the key after a colon, and the [checkgroups script](#the-checkgroups-script) has it in its header:
+gonn checks the signature of a control message before it lists it. The article is accepted, filed and relayed whatever the check finds. A message with a good signature [takes effect at once](#genuine-messages). `group control list` shows one of these states for the others, with the reason or the key after a colon, and the [checkgroups script](#the-checkgroups-script) has it in its header:
 
 | State | Meaning |
 |---|---|
-| `good signature` | Signed with a [key](site-directory.md#the-keys-of-control-messages) that is on, for groups that the key is good for |
+| `good signature` | Signed with a [key](site-directory.md#the-keys-of-control-messages) that is on, for groups that the key is good for. It [could not be applied](#genuine-messages), and the reason says why |
 | `key switched off`, `wrong hierarchy` | A good signature, but the key is off, or is not for all the groups. For a `checkgroups` it must be good for the whole scope |
 | `unknown key` | The site does not have the key |
 | `cannot be checked` | The signature could not be judged; the reason says why |
@@ -287,6 +288,38 @@ gonn checks the signature of a control message before it lists it. The article i
 A message with a bad signature is not listed. gonn logs `group control message with a bad signature, not listed`.
 
 At most one message waits for each command and group, or scope. A newer one takes the place only if its signature is as good or better, in the order of the table: `unknown key` and `cannot be checked` count the same, and so do `unsigned` and `not checked`. A better signature always takes the place, also from a `checkgroups` with a higher serial. So a stranger cannot push out a signed message. gonn logs `group control message not listed, one with a better signature waits`.
+
+### Genuine messages
+
+A message with a good signature takes effect before the peer has its reply, as if you had approved it. A `newgroup` creates the group or changes its moderation and description, an `rmgroup` removes it, and a `checkgroups` makes the changes that [its script](#the-checkgroups-script) would make, **removals included**. `groups.yaml` is written once. New groups get the message's `Sender`, else its `From`, as their creator. gonn asks the keys once more right before the change, so a message has no effect if its key was switched off meanwhile.
+
+gonn logs one line for each message, with up to 20 names in each list, and only their number if there are more. The line is a warning if a `checkgroups` removes 10 groups or more, or more than half of those carried in its scope:
+
+```text
+INFO genuine group control message applied command=newgroup group=de.comp.test added=de.comp.test message-id=<ng@example.org> key=5BB05288BF55194F667DC2AE16262825
+WARN genuine group control message applied, it removed many groups command=checkgroups scope=de added=3 changed=de.test removed=41 message-id=<cg@example.org> key=5BB05288BF55194F667DC2AE16262825
+```
+
+**Older messages have no effect.** gonn remembers when the last message applied was signed, for each group and for each scope. The time is the one in the signature, not the `Date`. A message that changed nothing counts too, and so does a signed one that you approved.
+
+| Message | Has no effect if |
+|---|---|
+| `newgroup`, `rmgroup` | another one for the group, or a `checkgroups` whose scope has the group, was signed at the same time or later |
+| `checkgroups` | one for the same scope was signed at the same time or later, or has a higher [serial](#applied-serials), or has one while this has none |
+| `checkgroups`, for single groups | a `newgroup`, an `rmgroup`, or a `checkgroups` of another scope with the group, was signed at the same time or later. The other groups are brought in line |
+
+So the order in which messages arrive does not matter. gonn logs `genuine group control message not applied, a newer one was`. Your own `group` commands are not remembered: the next, newer message can undo them, but an old one that comes again cannot.
+
+A message that takes effect also takes away the pending ones for the same group or scope that are older, and those that would change nothing any more. Its log line names them as `no-longer-pending`.
+
+A genuine message is left for review, with the reason, if
+
+- it was signed more than 24 hours ahead, as it would hold back all others until then;
+- it was signed longer ago than `articles.history-window`, although its article has a newer date;
+- it is a `checkgroups` that lists no group;
+- `groups.yaml` cannot be written, or has changes that you have not loaded with `gonn reload` yet.
+
+Groups outside the pattern of the key, and the control groups, are never changed.
 
 ### Pending `checkgroups`
 
@@ -303,13 +336,13 @@ A `checkgroups` control message (RFC 5537 §5.2.3, `Control: checkgroups [scope�
 
 ### Applied serials
 
-When a `checkgroups` with a serial is recorded as applied (`group control approve --applied`, the last command of its script), gonn records the scope and the serial in `metadata.sqlite`. A later `checkgroups` for the same scope with a smaller serial, or without one, is not listed (RFC 5537 §5.2.3). gonn files and relays the article and logs, with `serial=none` for one without a serial:
+When a `checkgroups` with a serial is recorded as applied (`group control approve --applied`, the last command of its script), gonn records the scope and the serial in `metadata.sqlite`, and when the message was signed if it had a good signature. It does the same when a [genuine](#genuine-messages) one takes effect. A later `checkgroups` for the same scope with a smaller serial, or without one, is not listed (RFC 5537 §5.2.3). gonn files and relays the article and logs, with `serial=none` for one without a serial:
 
 ```text
 INFO checkgroups older than the applied one, not listed message-id=<cg-old@example.net> scope=de.comp serial=2026110101 applied-serial=2026120101
 ```
 
-One with an equal or larger serial is listed under the rules above. The scope must be the same set of hierarchies and exclusions: a serial applied for `de` does not hold back a `checkgroups` for `de.comp`. `group control ignore` records nothing, and neither does `--applied` for a `checkgroups` without a serial. `group control list` shows the recorded serials.
+One with an equal or larger serial is listed under the rules above. The scope must be the same set of hierarchies and exclusions: a serial applied for `de` does not hold back a `checkgroups` for `de.comp`. `group control ignore` records nothing, and neither does `--applied` for a `checkgroups` without a serial and a good signature. `group control list` shows the recorded serials.
 
 Applying a `checkgroups` with a larger serial replaces the recorded one. If you applied one with a wrong, too large serial, or a hierarchy's maintainer starts again at a smaller number, the hierarchy's messages are not listed any more, and the `INFO` line is the only sign. `group control forget` removes the serial:
 

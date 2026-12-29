@@ -79,6 +79,20 @@ type Inbound struct {
 	// controlChecks counts the checked group control messages, by
 	// controlkeys.States.
 	controlChecks [len(controlkeys.States)]atomic.Int64
+	// controlsApplied counts the genuine ones that took effect, and
+	// controlsOlder those that came after a newer one.
+	controlsApplied, controlsOlder atomic.Int64
+}
+
+// ControlApplied counts a genuine group control message that took effect.
+func (c *Inbound) ControlApplied() {
+	c.controlsApplied.Add(1)
+}
+
+// ControlOlder counts a genuine group control message that was not applied,
+// because it is not newer than the last one.
+func (c *Inbound) ControlOlder() {
+	c.controlsOlder.Add(1)
 }
 
 // ControlChecked counts a group control message whose signature was checked,
@@ -150,6 +164,7 @@ func (c *Inbound) Snapshot() Snapshot {
 	for i := range s.ForwardFailed {
 		s.ForwardFailed[i] = c.forwardFailed[i].Load()
 	}
+	s.ControlChecks.Applied, s.ControlChecks.Older = c.controlsApplied.Load(), c.controlsOlder.Load()
 	for i := range s.ControlChecks.States {
 		s.ControlChecks.States[i] = c.controlChecks[i].Load()
 	}
@@ -288,6 +303,9 @@ type ControlChecks struct {
 	// States counts the checked messages by what was found, indexed as
 	// controlkeys.States.
 	States [len(controlkeys.States)]int64
+	// Applied counts the genuine messages that took effect, and Older those
+	// that did not, because they are not newer than the last one applied.
+	Applied, Older int64
 }
 
 // Database is one database's sync statistics: Database is "articles",

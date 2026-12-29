@@ -36,6 +36,12 @@ type PendingControl struct {
 	Sender string
 	// Received orders the list: the oldest is listed first.
 	Received time.Time
+	// Posted is the article's Date. It is the zero time in an entry that an
+	// older gonn listed, unless it is a checkgroups.
+	Posted time.Time
+	// Signed is when the message was signed, if the signature is good, and
+	// else the zero time.
+	Signed time.Time
 	// Checkgroups is what a checkgroups proposes, and nil for other kinds.
 	Checkgroups *PendingCheckgroups
 	// Signature is what the check of the message found. It is the zero
@@ -61,8 +67,6 @@ type PendingCheckgroups struct {
 	// Serial is the serial number of the Control header, decimal digits
 	// of any length, or empty without one.
 	Serial string
-	// Posted is the article's Date.
-	Posted time.Time
 	// Skipped is the number of body lines not used.
 	Skipped int
 	// Groups are the groups it lists inside its scope, with their
@@ -104,8 +108,8 @@ const (
 // counts its own size in place of the old one's.
 const putPendingControl = `
 INSERT INTO pending_controls (kind, scope, message_id, moderated, received, serial, posted, sender, skipped, groups, groups_size, description,
-	signature, signature_rank, signature_key, signature_reason)
-SELECT ?1, ?2, ?3, ?4, ?5, ?7, ?8, ?9, ?10, ?11, ?12, ?14, ?15, ?16, ?17, ?18
+	signature, signature_rank, signature_key, signature_reason, signed)
+SELECT ?1, ?2, ?3, ?4, ?5, ?7, ?8, ?9, ?10, ?11, ?12, ?14, ?15, ?16, ?17, ?18, ?19
 WHERE (EXISTS (SELECT 1 FROM pending_controls WHERE kind = ?1 AND scope = ?2)
 		OR (SELECT count(*) FROM pending_controls) < ?6)
 	AND (?11 IS NULL OR ?12 + (SELECT coalesce(sum(groups_size), 0) FROM pending_controls
@@ -115,7 +119,7 @@ ON CONFLICT (kind, scope) DO UPDATE SET
 	serial = excluded.serial, posted = excluded.posted, sender = excluded.sender, skipped = excluded.skipped,
 	groups = excluded.groups, groups_size = excluded.groups_size, description = excluded.description,
 	signature = excluded.signature, signature_rank = excluded.signature_rank,
-	signature_key = excluded.signature_key, signature_reason = excluded.signature_reason
+	signature_key = excluded.signature_key, signature_reason = excluded.signature_reason, signed = excluded.signed
 WHERE excluded.signature_rank > pending_controls.signature_rank
 	OR excluded.signature_rank = pending_controls.signature_rank AND (excluded.groups IS NULL OR CASE
 	WHEN excluded.serial IS NOT NULL AND pending_controls.serial IS NOT NULL THEN
@@ -126,10 +130,27 @@ WHERE excluded.signature_rank > pending_controls.signature_rank
 	ELSE excluded.posted > pending_controls.posted END)
 ON CONFLICT DO NOTHING`
 
+// unixNano is the column value of a time, 0 for the zero time.
+func unixNano(at time.Time) int64 {
+	if at.IsZero() {
+		return 0
+	}
+	return at.UnixNano()
+}
+
+// fromUnixNano is the time of a column value.
+func fromUnixNano(column int64) time.Time {
+	if column == 0 {
+		return time.Time{}
+	}
+	return time.Unix(0, column)
+}
+
 func pendingControlArgs(control PendingControl, limit, maxCheckgroupsBytes int64) []any {
 	args := []any{control.Kind, control.Scope, control.MessageID, control.Moderated, control.Received.UnixNano(), limit,
-		nil, int64(0), control.Sender, 0, nil, 0, maxCheckgroupsBytes, control.Description,
-		control.Signature.State, control.Signature.Rank, control.Signature.Key, control.Signature.Reason}
+		nil, unixNano(control.Posted), control.Sender, 0, nil, 0, maxCheckgroupsBytes, control.Description,
+		control.Signature.State, control.Signature.Rank, control.Signature.Key, control.Signature.Reason,
+		unixNano(control.Signed)}
 	if cg := control.Checkgroups; cg != nil {
 		if cg.Serial != "" {
 			args[6] = cg.Serial
@@ -145,7 +166,7 @@ func pendingControlArgs(control PendingControl, limit, maxCheckgroupsBytes int64
 			}
 			encoded.WriteByte('\n')
 		}
-		args[7], args[9], args[10], args[11] = cg.Posted.UnixNano(), cg.Skipped, encoded.String(), encoded.Len()
+		args[9], args[10], args[11] = cg.Skipped, encoded.String(), encoded.Len()
 	}
 	return args
 }
@@ -220,24 +241,24 @@ func (s *Store) ImportPendingControls(ctx context.Context, controls []PendingCon
 }
 
 const pendingControlColumns = "kind, scope, message_id, moderated, received, serial, posted, sender, skipped, " +
-	"description, signature, signature_rank, signature_key, signature_reason, groups IS NOT NULL"
+	"description, signature, signature_rank, signature_key, signature_reason, signed, groups IS NOT NULL"
 
 // scanPendingControl reads the columns pendingControlColumns names, and
 // then any more the caller passes in extra.
 func scanPendingControl(scan func(...any) error, extra ...any) (PendingControl, error) {
 	var control PendingControl
-	var received, posted int64
+	var received, posted, signed int64
 	var serial sql.NullString
 	var skipped int
 	var checkgroups bool
 	if err := scan(append([]any{&control.Kind, &control.Scope, &control.MessageID, &control.Moderated, &received,
 		&serial, &posted, &control.Sender, &skipped, &control.Description,
-		&control.Signature.State, &control.Signature.Rank, &control.Signature.Key, &control.Signature.Reason, &checkgroups}, extra...)...); err != nil {
+		&control.Signature.State, &control.Signature.Rank, &control.Signature.Key, &control.Signature.Reason, &signed, &checkgroups}, extra...)...); err != nil {
 		return PendingControl{}, err
 	}
-	control.Received = time.Unix(0, received)
+	control.Received, control.Posted, control.Signed = time.Unix(0, received), fromUnixNano(posted), fromUnixNano(signed)
 	if checkgroups {
-		control.Checkgroups = &PendingCheckgroups{Serial: serial.String, Posted: time.Unix(0, posted), Skipped: skipped}
+		control.Checkgroups = &PendingCheckgroups{Serial: serial.String, Skipped: skipped}
 	}
 	return control, nil
 }
