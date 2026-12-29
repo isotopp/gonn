@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"time"
 
 	"gonn/internal/article"
 	"gonn/internal/counters"
 	"gonn/internal/groups"
+	"gonn/internal/junklist"
 )
 
 var (
@@ -32,6 +34,36 @@ func (s State) JunkOff() error {
 	return s.Storage.JunkOff()
 }
 
+// PublishJunkList replaces the junk list, and takes the groups that it has out of
+// the counts. It returns the number of these. An article that is being decided on
+// can still count for such a group.
+func (a *Service) PublishJunkList(list junklist.List) (removed int) {
+	a.settingsMu.Lock()
+	a.junkList = list
+	a.settingsMu.Unlock()
+	if a.unknown == nil {
+		return 0
+	}
+	return a.unknown.RemoveMatching(list.Match)
+}
+
+// currentJunkList is the junk list as it is now. It takes the settings lock.
+func (a *Service) currentJunkList() junklist.List {
+	a.settingsMu.Lock()
+	defer a.settingsMu.Unlock()
+	return a.junkList
+}
+
+// decidedAgainst reports whether the junk list has a group that a message would
+// create. It never has a carried one.
+func decidedAgainst(list junklist.List, catalogue groups.Catalogue, command, group string) bool {
+	if command != "newgroup" || !list.Match(group) {
+		return false
+	}
+	_, carried := catalogue.Lookup(group)
+	return !carried
+}
+
 // fileUnknown decides on an article of a peer that names no carried group and is
 // no genuine control message. It is filed in groups.Junk alone if that is on,
 // and else rejected. Every such article comes here once it has passed all other
@@ -43,11 +75,22 @@ func (s State) JunkOff() error {
 // Nobody asked for these articles, so trouble with their buffer is no reason to
 // defer them, which ends a streaming connection. They are rejected then.
 //
-// Junk or rejected, the article counts for the groups it names. It does not come
-// again, since history has it in both cases.
+// The junk list comes first: an article is rejected, and does not count, if the
+// list has all its groups or if it is a newgroup for one of the list.
+//
+// Junk or rejected, any other article counts for the groups that the list does not
+// have. It does not come again, since history has it in both cases.
 func (a *Service) fileUnknown(ctx context.Context, transfer Transfer, parsed article.Parsed, raw []byte, active State) decision {
+	unlisted := slices.DeleteFunc(slices.Clone(parsed.Newsgroups), active.JunkList.Match)
+	if len(unlisted) == 0 {
+		return rejected(errNoCarriedGroup)
+	}
+	if message, ok := groupControlFromArticle(parsed); ok && decidedAgainst(active.JunkList, active.Groups, message.Command, message.Group) {
+		return rejected(errNoCarriedGroup)
+	}
 	decided := a.fileJunk(ctx, transfer, parsed, raw, active)
 	if a.unknown != nil && (decided.final || decided.disposition == counters.TransferJunked) {
+		parsed.Newsgroups = unlisted
 		a.unknown.Count(parsed, transfer.Peer)
 	}
 	return decided

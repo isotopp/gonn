@@ -82,6 +82,11 @@
 // changes only a table in memory, with a lock of its own that is held for a
 // moment. SaveUnknownGroups writes it.
 //
+// The junk list (junklist.List) has the groups that the operator decided against.
+// An article that names only such groups is rejected and does not count, and
+// neither does the list let in a newgroup for one that is not genuine. The daemon
+// hands it over with PublishJunkList.
+//
 // # Genuine control messages
 //
 // A message that is genuine by the keys (controlkeys.Verdict.Genuine) takes
@@ -167,8 +172,8 @@
 // PrepareGroupsReload to the reload's Commit or Discard, so that a control
 // message accepted during a reload is judged against the reloaded
 // catalogue, as the daemon's mutex ensured before the package split. The
-// settings lock guards the article settings and the checker of control
-// messages. State reads the catalogue
+// settings lock guards the article settings, the junk list and the checker of
+// control messages. State reads the catalogue
 // and the settings under both, as one snapshot. No other lock is taken
 // while the settings lock is held. The reservation lock guards the
 // Message-IDs being transferred, and is never held with another lock.
