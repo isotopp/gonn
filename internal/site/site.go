@@ -48,6 +48,7 @@ type Config struct {
 	Transit          TransitSettings `yaml:"transit,omitempty"`
 	Reader           ReaderSettings  `yaml:"reader"`
 	Web              WebSettings     `yaml:"web"`
+	Search           SearchSettings  `yaml:"search"`
 	Metrics          MetricsSettings `yaml:"metrics"`
 	Articles         ArticleSettings `yaml:"articles"`
 	TLS              TLSSettings     `yaml:"tls"`
@@ -203,6 +204,12 @@ type WebSettings struct {
 	TrustedProxies string `yaml:"trusted-proxies,omitempty"`
 }
 
+// SearchSettings switch the header file, which searches read. It is on by
+// default, so a site.yaml without the key is read with it on.
+type SearchSettings struct {
+	Enabled bool `yaml:"enabled"`
+}
+
 // MetricsSettings expose counters in the Prometheus text format. TokenFile
 // enables GET /metrics on the management HTTPS listener for requests that
 // present its token as a bearer token. Enabled starts a separate listener
@@ -225,8 +232,8 @@ type TLSSettings struct {
 // to the site. Changing them requires a restart.
 type DataPaths struct {
 	// Storage is the directory of all data: the buffers, the article store,
-	// the metadata database, the queues of the peers and the databases of the
-	// web readers.
+	// the metadata database, the header file, the queues of the peers and the
+	// databases of the web readers.
 	Storage string `yaml:"storage"`
 	Peers   string `yaml:"peers"`
 	// NNRP is the directory of the reader service: accounts, message of
@@ -241,6 +248,7 @@ func defaultConfig() Config {
 		PathIdentity: "gonn",
 		NNTP:         NNTPSettings{Enabled: true, Implicit: "127.0.0.1:1563", StartTLS: "127.0.0.1:1119"},
 		Reader:       ReaderSettings{PostsPerHour: DefaultPostsPerHour, ModeratedPostsPerHour: DefaultModeratedPostsPerHour},
+		Search:       SearchSettings{Enabled: true},
 		Web:          WebSettings{Address: "127.0.0.1:8443", Peers: true, ShowVersion: true},
 		Metrics:      MetricsSettings{Address: "127.0.0.1:9564"},
 		Articles:     DefaultArticleSettings(),
@@ -509,6 +517,7 @@ func loadSiteFile(site string) (siteFile, *yaml.Node, error) {
 	file := siteFile{name: sitefile.Path(site, File), cfg: Config{
 		PathIdentity: "gonn", Articles: DefaultArticleSettings(),
 		Reader: ReaderSettings{PostsPerHour: DefaultPostsPerHour, ModeratedPostsPerHour: DefaultModeratedPostsPerHour},
+		Search: SearchSettings{Enabled: true},
 		Web:    WebSettings{Peers: true, ShowVersion: true},
 	}}
 	filename := file.name

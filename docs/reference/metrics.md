@@ -23,7 +23,8 @@ The plain listener has no authentication. Anyone who can reach it reads every se
 - the size of the article store and what it writes, and so how much history the site keeps and how fast it files;
 - the article and byte counts, the admission state and failed stores, and the buffer names;
 - whether gonn can check the signatures of control messages, and how many it found unsigned, forged and so on;
-- how much the web newsreader is used (`gonn_web_reader_…`), without the name of a user or a group.
+- how much the web newsreader is used (`gonn_web_reader_…`), without the name of a user or a group;
+- how many articles the site has, how far back they go, and how many searches there are (`gonn_search…`), without what was searched for.
 
 Keep it on loopback, or on a network only the scraper can reach. While it is bound to anything else, gonn logs once at start, once on each `reload` and once on each `config set`:
 
@@ -72,6 +73,21 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_article_store_size_bytes` | gauge | | Length of all files of the article store; see [Article store](#article-store) |
 | `gonn_article_store_written_bytes_total` | counter | `source` | Bytes the article store wrote to its files, by what wrote them: `log`, `flush` or `compaction` |
 | `gonn_article_store_compaction_debt_bytes` | gauge | | Estimate of the bytes that compactions still have to rewrite |
+| `gonn_search_state` | gauge | `state` | One series for each state of the [header file](#searches), `off`, `rebuilding`, `following`, `paused` and `failed`; the current one is 1, the others 0 |
+| `gonn_search_complete` | gauge | | 1 if the header file has all articles but the latest, else 0 |
+| `gonn_search_rows` | gauge | | Rows of the header file, one for each article |
+| `gonn_search_size_bytes` | gauge | | Length of the header file |
+| `gonn_search_segments` | gauge | | Its segments |
+| `gonn_search_oldest_arrival_seconds`, `gonn_search_newest_arrival_seconds` | gauge | | Arrival of the first and the last article in it, Unix seconds; absent for an empty file |
+| `gonn_search_behind_articles` | gauge | | Articles filed since the last one that the header file has, rejected ones included |
+| `gonn_search_lag_seconds` | gauge | | How long ago the first of those arrived, or 0 |
+| `gonn_search_damaged_blocks`, `gonn_search_missing_segments` | gauge | | Parts of the header file in which searches find nothing |
+| `gonn_search_unreadable_articles` | gauge | | Articles the header file lacks because the disk failed to read them |
+| `gonn_search_rebuild_running` | gauge | | 1 while a new header file is made beside the one in use, else 0. All `gonn_search_…` values above are those of the file in use |
+| `gonn_search_rebuild_rows`, `gonn_search_rebuild_size_bytes` | gauge | | Rows and length of the new file; absent if there is none |
+| `gonn_search_rebuild_behind_articles` | gauge | | Articles the new file has yet to look at, rejected ones included; absent if there is none |
+| `gonn_searches_total` | counter | `kind`, `result` | Searches (`kind="search"`) and thread lookups (`kind="thread"`) in the header file, by [result](#searches) |
+| `gonn_search_duration_seconds` | histogram | `kind` | Time of those with the result `ok`; see [Latency histograms](#latency-histograms) |
 | `gonn_outbound_replies_total` | counter | `peer`, `result` | Replies from each outbound peer: `accepted`, `refused`, `deferred` |
 | `gonn_outbound_not_queued_total` | counter | `peer` | Accepted articles for the peer that its queue did not take: the queue could not be opened, had failed, or the append failed. The peer does not get them from gonn. |
 | `gonn_outbound_waiting` | gauge | `peer` | Articles waiting in the peer's queue, not counting transfers in progress. It can include [some that will not be sent](peer-files.md#the-queue) |
@@ -157,6 +173,7 @@ Each histogram has the usual `_bucket`, `_sum` and `_count` series. The buckets 
 | `…{command="takethis"}` | The end of the article | Its reply, including the wait for a free ingest worker and behind earlier replies |
 | `gonn_reader_post_duration_seconds` | The end of the article | The `240` or `441` reply. A `240` waits for a sync round, so this includes the round, and the reverse lookup of the reader's address (at most 1 s). The `340` reply to `POST` itself is not timed, and neither are posts to moderated groups that go to the moderator, mailed or not, since the time is the mail server's. |
 | `gonn_web_reader_request_duration_seconds` | The end of the request, its body included | The beginning of the reply. The time to send it depends on the client's line and is not included. The time of a login includes the wait after failed logins, and for a password check slot. |
+| `gonn_search_duration_seconds` | | One look through the header file. Looking up the hits in the article store is not included. |
 | `gonn_filing_batch_duration_seconds` | | One commit of the filing writer, with the articles it files together |
 | `gonn_spool_sync_duration_seconds` | | One data sync of a buffer |
 | `gonn_sync_round_duration_seconds` | The start of a sync round | Its end, every store synced |
@@ -204,6 +221,27 @@ Use a long range. The log grows with each article, but flushes and compactions f
 `gonn_article_store_compaction_debt_bytes` stands for the compactions that are waiting. The store does not count those; it estimates how many bytes compactions have to rewrite until its tables are in order. The value goes up with each flush and down with each compaction, and a small store or an idle one need not reach zero. A value that grows for hours means that compactions do not keep up with filing, usually because the disk is too slow.
 
 The debt is not known while the store writes its list of tables. If that takes longer than half a second, because the disk is slow or full or has failed, the series is absent from that scrape, and `gonn stats` shows `unknown` with the reason. The size is treated the same way if the directory cannot be read. Reading these values does not hold up filing.
+
+### Searches
+
+The header file holds the subjects and authors that searches read. [`gonn search status`](cli.md#gonn-search) shows the same values and says what the states mean; `gonn stats` does not have them.
+
+`gonn_searches_total` counts passes over the header file, not requests: one request can need several. It counts neither `XPAT` nor searches without the header file.
+
+| `result` | Meaning |
+|---|---|
+| `ok` | Answered, also if nothing was found |
+| `failed` | The file could not be read |
+| `aborted` | The search ended before it had the answer, because the client went away or its time was up |
+
+A request of a client can take more than one search. A search that finds no header file is not counted, and neither is one without a word to look for, or NNTP's `XPAT`, which does not use the file.
+
+`gonn_search_behind_articles` and `gonn_search_lag_seconds` are absent while search is off, and when the article store cannot be asked. In normal use the lag is about a second, also while the file is made again, since the old one stays in use. **In the state `rebuilding` there is no complete file yet, and the lag is the age of the article that gonn has reached**, which can be weeks, so an alert should leave that state out:
+
+```promql
+gonn_search_lag_seconds > 600
+  unless on (job, instance) gonn_search_state{state="rebuilding"} == 1
+```
 
 ### Admission state
 

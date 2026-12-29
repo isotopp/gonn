@@ -109,10 +109,16 @@ func TestStatsTextMatchesTheGoldenCopy(t *testing.T) {
 	t.Cleanup(func() { time.Local = local })
 	manager := goldenStatsManager(t)
 	golden(t, "stats-pending.txt", roundTrip(t, manager.Stats(t.Context())).Text())
+	if _, _, counted := manager.CountedArticles(); counted {
+		t.Error("the articles are counted before the first count")
+	}
 	if err := manager.countReferences(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	golden(t, "stats-counted.txt", roundTrip(t, manager.Stats(t.Context())).Text())
+	if count, last, counted := manager.CountedArticles(); count != 2 || last != 2 || !counted {
+		t.Errorf("%d articles are counted at the history ID %d, %v; want 2 at 2", count, last, counted)
+	}
 }
 
 // A figure that could not be read prints as unknown with its error, as

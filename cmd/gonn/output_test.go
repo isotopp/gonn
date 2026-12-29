@@ -18,7 +18,7 @@ import (
 // the source the command tree is checked against (US-09).
 var jsonCommands = []string{
 	"gonn group control key list", "gonn group control list", "gonn group list", "gonn peer list", "gonn peer status",
-	"gonn reader list", "gonn stats", "gonn storage buffer list",
+	"gonn reader list", "gonn search status", "gonn stats", "gonn storage buffer list",
 }
 
 // replyingSocket answers every control request for site with resp and

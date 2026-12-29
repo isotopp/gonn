@@ -280,6 +280,36 @@ tests:
               description: "Look for 'user database failed', 'reader request failed', 'local post' and 'post not sent to the moderator' in the log."
       - {eval_time: 100m, alertname: GonnWebReaderFailing}
 
+  # The header file stops on one site. On the others it is made again, catches up
+  # after a burst, or is switched off, which has no lag.
+  - interval: 1m
+    input_series:
+      - series: 'gonn_search_lag_seconds{job="gonn",instance="stuck"}'
+        values: '0x9 0+60x110'
+      - series: 'gonn_search_state{job="gonn",instance="stuck",state="failed"}'
+        values: '1x120'
+      - series: 'gonn_search_state{job="gonn",instance="stuck",state="rebuilding"}'
+        values: '0x120'
+      - series: 'gonn_search_lag_seconds{job="gonn",instance="rebuild"}'
+        values: '2000000-10000x120'
+      - series: 'gonn_search_state{job="gonn",instance="rebuild",state="rebuilding"}'
+        values: '1x120'
+      - series: 'gonn_search_lag_seconds{job="gonn",instance="burst"}'
+        values: '1x9 900x10 1x100'
+      - series: 'gonn_search_state{job="gonn",instance="burst",state="rebuilding"}'
+        values: '0x120'
+      - series: 'gonn_search_state{job="gonn",instance="off",state="rebuilding"}'
+        values: '0x120'
+    alert_rule_test:
+      - {eval_time: 20m, alertname: GonnSearchBehind}
+      - eval_time: 60m
+        alertname: GonnSearchBehind
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: gonn, instance: stuck}
+            exp_annotations:
+              summary: "searches on stuck miss the articles of the last 50m 0s"
+              description: "The header file is behind the feed. gonn search status shows its state and the reason."
+
   # A healthy site fires nothing.
   - interval: 1m
     input_series:

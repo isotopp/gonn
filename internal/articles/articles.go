@@ -84,6 +84,25 @@ type Arrival struct {
 	Groups    []string
 }
 
+// FiledArticle is an article that can still be retrieved as far as the
+// metadata tells, with its numbers, in Newsgroups order. The spool may have
+// overwritten its record since.
+type FiledArticle struct {
+	HistoryID   int64
+	MessageID   string
+	Token       spool.Token
+	ArrivedAt   time.Time
+	Memberships []GroupMembership
+}
+
+// FiledPage is a page of the articles in filing order.
+type FiledPage struct {
+	Articles []FiledArticle
+	// Through is the history ID after which the next page begins. Last is the
+	// newest one there is. They are the same after the last page.
+	Through, Last int64
+}
+
 // GroupArticle maps a number in one carried group to its exact Message-ID.
 type GroupArticle struct {
 	Number    int64

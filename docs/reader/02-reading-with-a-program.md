@@ -63,6 +63,22 @@ tin then also writes a `Sender` header with your name as a user of the computer,
 
 At the start, tin may say `Your server does not have Xref: in its XOVER information.` That is no error: tin then asks for that header in another way.
 
+## Searching on the server
+
+A program can let the site search for an article, so that it need not load all headers of a group first. It uses the command `XPAT`. The site looks for it in the headers, such as subject and author, **in one group at a time**. It does not search the text of articles.
+
+In Thunderbird:
+
+1. Right-click the group and choose **Search Messages…**, or choose it from **Edit**, **Find**.
+2. Tick **Run search on server**.
+3. Search for a word in **Subject** or **From**.
+
+These names are also those of Thunderbird 162. We took them from the program, and did not try the search with this site.
+
+The site answers `403 Too many searches at once; try again later` when a search waited ten seconds for others. You can run one at a time, and those in the browser count too. Wait a moment, and search again.
+
+The [newsreader in the browser](browser/06-finding.md#articles-in-all-groups) searches all groups at once.
+
 ## Other programs
 
 Look for settings named "NNTP server", "SSL" or "TLS", and "authentication" or "login", and enter the values above.

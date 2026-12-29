@@ -6,6 +6,8 @@ Status: research of 2026-12-29, set aside by the operator for later. There are n
 
 **Own readers have their limits already (operator, 2026-12-29):** `articles.crosspost-limit`, `reader.posts-per-hour` and `reader.moderated-posts-per-hour`. So the checks of crossposts and of posting frequency are for articles from peers.
 
+**`Supersedes` with a valid cancel lock does not count (operator, 2026-12-29):** if a limit for it is built, an article whose `Cancel-Key` fits the `Cancel-Lock` of the article it replaces is left out. If that article is not here, there is no lock to check. gonn then does as INN: it puts the Message-ID of the replaced article into history, so that it is refused if it comes later, and does not count the replacement.
+
 How far to trust this: the sources were read, and nothing was run. The defaults of Cleanfeed's counters and limits were checked in its source a second time. Rows and sections marked "judgement" are opinions.
 
 ## Cleanfeed

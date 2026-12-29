@@ -24,6 +24,8 @@ import { itemsOf, titleOf, placed, type Popup, type PopupAt, type PopupItem } fr
 import { refKey, Shelf, type ArticleRef, type Slot } from "./shelf";
 import * as rules from "./rules";
 import type { Draft } from "./rules";
+import * as searching from "./search";
+import type { Asked, Searching } from "./search";
 import { SubscriptionQueue } from "./subscriptions";
 import { texts } from "./texts";
 import { takeBack, undoable, withMarks, type Action, type Change } from "./undo";
@@ -86,6 +88,8 @@ export interface State {
   readonly later: Later | undefined;
   /** Why they are not here, or not the present ones. */
   readonly laterProblem: string;
+  /** The search over all groups, and what it found. */
+  readonly searching: Searching;
   /** All groups of the account, once they were asked for. */
   readonly all: readonly KnownGroup[] | undefined;
   readonly filter: string;
@@ -103,9 +107,10 @@ export interface Ports {
   /**
    * The part of the address behind the path, with its #. `write` makes a new
    * entry of the history; `remember` keeps a value with the present one, and
-   * `recall` gives it back after the page was loaded again.
+   * `recall` gives it back after the page was loaded again. `replace` changes
+   * the present entry, and `back` leaves it for the one before.
    */
-  readonly address: { read(): string; write(hash: string): void; remember(state: unknown): void; recall(): unknown };
+  readonly address: { read(): string; write(hash: string): void; replace(hash: string): void; back(): void; remember(state: unknown): void; recall(): unknown };
   /** Opens an address of gonn in a new tab. */
   open(url: string): void;
   /** Opens a mailto: address in the mail program. */
@@ -145,6 +150,8 @@ export interface Mine {
   ruleTurn: number;
   /** The open group, if its menu is to be loaded again once its marks are in. */
   stale: string | undefined;
+  /** What is asked for the search, to give it up. */
+  asked: Asked;
   /** Settings that gonn does not have yet. */
   unsaved: Settings;
   saving: Promise<void> | undefined;
@@ -182,6 +189,7 @@ const initial: State = {
   awaiting: undefined,
   later: undefined,
   laterProblem: "",
+  searching: searching.notSearching,
   all: undefined,
   filter: "",
   message: undefined,
@@ -190,6 +198,8 @@ const initial: State = {
 
 /** More rows than this in the list of all groups help nobody. */
 export const shownGroups = 200;
+/** So many steps back are known. */
+const trailLength = 50;
 const messageTime = 8_000;
 /** How long a message stays after the pointer or the focus has left it, at most. */
 const messageRest = 2_000;
@@ -249,7 +259,7 @@ export class App {
         possible: () => this.state.phase === "in" && !this.state.offline,
         articles: () => {
           const { place, visit, later } = this.state;
-          return place.screen === "later" ? later?.articles.slice(later.at ?? 0, (later.at ?? 0) + 10) ?? [] : visit ? articlesAhead(visit).map((number) => this.refOf(number)) : [];
+          return place.screen === "search" ? searching.articlesAhead(this) : place.screen === "later" ? later?.articles.slice(later.at ?? 0, (later.at ?? 0) + 10) ?? [] : visit ? articlesAhead(visit).map((number) => this.refOf(number)) : [];
         },
         group: () => {
           const { place, visit } = this.state;
@@ -264,13 +274,19 @@ export class App {
         refused: (error) => this.say(texts.subscriptionFailed(error.code === "not_found" ? texts.groupGone : message(error))),
         sessionEnded: (error) => void this.sessionEnded(error),
       }),
-      left: new Map(), actions: [], last: new Map(), answered: new Set(), cleared: new Set(), finished: new Map(), subjects: new Map(), ruleTurn: 0, draftLost: false, stale: undefined, unsaved: {}, saving: undefined,
+      left: new Map(), actions: [], last: new Map(), answered: new Set(), cleared: new Set(), finished: new Map(), subjects: new Map(), ruleTurn: 0, draftLost: false, stale: undefined, asked: {}, unsaved: {}, saving: undefined,
     };
   }
 
   get screen(): ScreenName {
     const { place, writing } = this.state;
-    return writing?.open ? "write" : place.screen !== "group" && place.screen !== "later" ? place.screen : this.shown ? "article" : place.screen === "later" ? "later" : "menu";
+    if (writing?.open) {
+      return "write";
+    }
+    if (place.screen !== "group" && place.screen !== "later" && place.screen !== "search") {
+      return place.screen;
+    }
+    return this.shown ? "article" : place.screen === "group" ? "menu" : place.screen === "search" && place.thread ? "thread" : place.screen;
   }
 
   /** The article on the screen. */
@@ -282,6 +298,9 @@ export class App {
     if (place.screen === "later") {
       const article = later?.at === undefined ? undefined : later.articles[later.at];
       return article && this.withCharset({ group: article.group, number: article.number });
+    }
+    if (place.screen === "search") {
+      return place.open && this.withCharset(place.open);
     }
     const number = visit && reading.currentArticle(visit);
     return number === undefined ? undefined : this.refOf(number);
@@ -395,6 +414,7 @@ export class App {
   private renew(): boolean {
     const lost = this.unsent || this.hasDraft || !this.mine.outbox.empty;
     write.forgetDraft(this);
+    searching.stop(this);
     this.mine.line.end();
     this.mine = this.newLogin();
     this.mine.line.away = this.away;
@@ -404,6 +424,7 @@ export class App {
     this.probeWait = 0;
     this.returned = 0;
     this.state = { ...initial, caps: this.state.caps, narrow: this.state.narrow };
+    this.trail = [];
     this.ports.address.write(hashOf(initial.place));
     return lost;
   }
@@ -466,16 +487,40 @@ export class App {
   // ---------- places ----------
 
   /** Goes where the reader wants. What he passed over in the open group is marked then. */
-  go(place: Place): void {
+  go(place: Place, instead = false): void {
     write.closeWriting(this);
     if (!samePlace(place, this.state.place)) {
       const told = this.leaveMenu();
-      this.move(place);
+      this.move(place, instead);
       told?.();
     }
   }
 
-  private move(place: Place): void {
+  /** The addresses below the present one in the browser's history, as far as this page wrote them. */
+  private trail: readonly string[] = [];
+
+  /** Makes a new entry of the history. */
+  private newEntry(hash: string): void {
+    this.trail = [...this.trail.slice(1 - trailLength), this.ports.address.read()];
+    this.ports.address.write(hash);
+  }
+
+  /**
+   * Goes back to the place that the reader came from. The browser does it if
+   * it can, so that its own back button does not lead here again.
+   */
+  goBack(place: Place): void {
+    const before = this.trail.at(-1);
+    if (before !== undefined && samePlace(placeOf(before), place)) {
+      write.closeWriting(this);
+      this.ports.address.back();
+    } else {
+      this.go(place);
+    }
+  }
+
+  /** `instead` leaves no entry of the present place in the history. */
+  private move(place: Place, instead = false): void {
     if (samePlace(place, this.state.place)) {
       return;
     }
@@ -483,14 +528,20 @@ export class App {
       this.closeMotd();
     }
     this.set({ place });
-    this.ports.address.write(hashOf(place));
+    if (instead) {
+      this.ports.address.replace(hashOf(place));
+    } else {
+      this.newEntry(hashOf(place));
+    }
     this.arrived();
   }
 
   /** The address was changed, by the browser's back button or by hand. */
   addressChanged(): void {
     write.closeWriting(this);
-    const place = placeOf(this.ports.address.read());
+    const hash = this.ports.address.read();
+    this.trail = this.trail.at(-1) === hash ? this.trail.slice(0, -1) : [];
+    const place = placeOf(hash);
     if (!samePlace(place, this.state.place)) {
       const told = this.leaveMenu();
       this.set({ place });
@@ -505,7 +556,13 @@ export class App {
       return;
     }
     this.set({ cursor: undefined });
+    if (this.state.place.screen !== "search") {
+      searching.stop(this);
+    }
     switch (this.state.place.screen) {
+      case "search":
+        searching.arriveSearch(this, this.state.place, login);
+        break;
       case "groups":
         if (login !== "fresh") {
           void this.refreshGroups();
@@ -583,6 +640,12 @@ export class App {
     if (this.screen === "menu" && this.singleKeys && this.pressLabel(key, press.repeat)) {
       return true;
     }
+    if (focus === "filter" && this.screen === "search") {
+      // Enter sends the form, and Escape without a row leaves it.
+      if (key === "Enter" || searching.toRows(this) || key !== "Escape") {
+        return key !== "Enter";
+      }
+    }
     const command = commandOf(this.screen, key, this.singleKeys, this.state.narrow);
     if (!command) {
       return false;
@@ -653,6 +716,8 @@ export class App {
         return void this.logout();
       case "laterList":
         return this.go({ screen: "later" });
+      case "search":
+        return searching.startSearch(this);
       case "rules":
         return this.go({ screen: "rules" });
       case "catchUp":
@@ -671,6 +736,9 @@ export class App {
     }
     if (this.screen === "later") {
       return this.runInLater(command);
+    }
+    if (this.screen === "search" || this.screen === "thread") {
+      return searching.runInSearch(this, command);
     }
     if (this.screen === "menu" || this.screen === "article") {
       return this.runInGroup(command);
@@ -740,6 +808,8 @@ export class App {
       case "next":
         if (this.inLater) {
           later.advanceLater(this);
+        } else if (this.inSearch) {
+          searching.advance(this, 1);
         } else if (queue) {
           this.advanceTo(queue.at + 1);
         }
@@ -747,6 +817,8 @@ export class App {
       case "previous":
         if (this.inLater) {
           later.previousLater(this);
+        } else if (this.inSearch) {
+          searching.advance(this, -1);
         } else if (queue) {
           this.goBackward();
         }
@@ -785,6 +857,9 @@ export class App {
         return true;
       case "answered":
         this.showAnswered();
+        return true;
+      case "thread":
+        searching.openThread(this);
         return true;
       case "older":
         void this.loadOlder();
@@ -947,6 +1022,9 @@ export class App {
   /** Keeps the page of the menu and the article on the screen with the history entry, when they change. */
   private rememberPlace(): void {
     const { visit, place, phase } = this.state;
+    if (phase === "in" && place.screen === "search") {
+      return this.rememberHits(place);
+    }
     if (phase !== "in" || place.screen !== "group" || visit?.menu.group !== place.group) {
       return;
     }
@@ -956,6 +1034,20 @@ export class App {
     }
     this.remembered = { starts: visit.starts, seen: visit.seen, open: visit.open, reading: visit.reading };
     this.ports.address.remember(recallOf(visit) ?? null);
+  }
+
+  private rememberedHits = "";
+
+  /** Keeps the row of the cursor among the hits. */
+  private rememberHits(place: Place): void {
+    const { address } = this.ports;
+    const recall = searching.recallOf(this);
+    const now = JSON.stringify([hashOf(place), recall]);
+    // The place changes a moment before the address does.
+    if (recall && now !== this.rememberedHits && samePlace(placeOf(address.read()), place)) {
+      this.rememberedHits = now;
+      address.remember(recall);
+    }
   }
 
   /** Rules that were made on another device have no name here yet. */
@@ -1302,7 +1394,11 @@ export class App {
     if (this.inLater) {
       return later.advanceLater(this, true);
     }
-    if (peeks.length === 0) {
+    const hit = this.inSearch ? searching.rowsOf(this)[searching.atOf(this)] : undefined;
+    if (hit) {
+      return searching.keepRow(this, later.keyOf(hit)); // It stays on the screen, like one that is only looked at.
+    }
+    if (peeks.length === 0 && !this.inSearch) {
       this.advanceTo(visit!.reading!.at + 1, "later");
       return this.say(texts.kept(1), true);
     }
@@ -1332,6 +1428,12 @@ export class App {
     return this.state.place.screen === "later" && this.state.peeks.length === 0 && this.state.later?.at !== undefined;
   }
 
+  /** Whether an article that a search found, or one of its thread, is on the screen. */
+  private get inSearch(): boolean {
+    const { place, peeks } = this.state;
+    return place.screen === "search" && peeks.length === 0 && place.open !== undefined;
+  }
+
   /** Looks at an article on the way. Nothing is marked, and "back" leads back. */
   peek(ref: ArticleRef): void {
     this.set({ peeks: [...this.state.peeks, ref] });
@@ -1347,6 +1449,8 @@ export class App {
       }
     } else if (this.inLater) {
       later.closeLater(this);
+    } else if (this.inSearch) {
+      searching.goUp(this);
     } else if (visit) {
       this.set({ visit: reading.stopReading(visit) });
     }
@@ -1359,6 +1463,12 @@ export class App {
     const ref = this.shown!;
     this.set({ openQuotes: new Set(), older: undefined });
     const slot = await this.mine.shelf.load(ref);
+    if (this.inSearch) {
+      if (slot.status === "ready" && refKey(this.shown!) === refKey(ref)) {
+        searching.wasOpened(this);
+      }
+      return;
+    }
     if (skip && slot.status === "gone" && this.state.peeks.length === 0 && !this.inLater && this.shown && refKey(this.shown) === refKey(ref)) {
       this.advanceTo(this.state.visit!.reading!.at + 1, "gone");
       this.say(texts.skippedGone(1), this.state.message?.undo);
@@ -1465,6 +1575,9 @@ export class App {
       case "all":
       case "rules":
         return texts.myGroups;
+      case "search":
+      case "thread":
+        return searching.goText(this);
       case "catchUp":
         return this.state.catchUp.busy !== undefined ? texts.catchUpBusy(this.state.catchUp.busy) : this.decided > 0 ? texts.catchUpDo(this.decided) : texts.myGroups;
       case "later": {
@@ -1478,6 +1591,9 @@ export class App {
       case "article": {
         if (this.inLater && !more) {
           return this.state.later!.at! + 1 < this.state.later!.articles.length ? texts.nextArticle : this.backText;
+        }
+        if (this.inSearch && !more) {
+          return searching.hasNext(this) ? texts.nextArticle : this.backText;
         }
         const { at, queue, then } = visit?.reading ?? { at: 0, queue: [], then: "menu" };
         return more ? texts.readOn : peeks.length > 0 ? this.backText : at + 1 >= queue.length && then === "menu" ? texts.backToMenu
@@ -1505,8 +1621,8 @@ export class App {
   /** What "back" leads to. */
   get backText(): string {
     const { peeks, visit, place, later } = this.state;
-    const listed = place.screen === "later" ? later?.at !== undefined : visit?.reading;
-    return peeks.length > (listed ? 0 : 1) ? texts.backToArticle : place.screen === "later" ? texts.backToList : texts.backToMenu;
+    const listed = place.screen === "later" ? later?.at !== undefined : place.screen === "search" ? place.open : visit?.reading;
+    return peeks.length > (listed ? 0 : 1) ? texts.backToArticle : place.screen === "search" ? searching.backText(this) : place.screen === "later" ? texts.backToList : texts.backToMenu;
   }
 
   private get leavingText(): string {
@@ -1523,6 +1639,9 @@ export class App {
       case "all":
       case "rules":
         return this.go({ screen: "groups" });
+      case "search":
+      case "thread":
+        return searching.goOn(this);
       case "catchUp":
         return this.state.catchUp.busy !== undefined ? undefined : this.decided > 0 ? void catchup.doAll(this, this.catchUpGroups) : this.go({ screen: "groups" });
       case "later": {
@@ -1554,7 +1673,7 @@ export class App {
           case undefined:
             return;
         }
-        return peeks.length > 0 ? this.backToMenu() : this.inLater ? later.advanceLater(this) : this.advanceTo(visit!.reading!.at + 1);
+        return peeks.length > 0 ? this.backToMenu() : this.inLater ? later.advanceLater(this) : this.inSearch ? searching.advance(this, 1) : this.advanceTo(visit!.reading!.at + 1);
     }
   }
 
@@ -1714,6 +1833,7 @@ export class App {
     }
     const { group } = batch;
     this.mine.finished.delete(group);
+    searching.follow(this, group, batch.marks);
     this.mine.outbox.push(batch, urgent);
     this.mine.ahead.drop([group]);
     const unread = this.unreadIn(group);
@@ -1730,6 +1850,7 @@ export class App {
       const batch = changedMarks(group, before, after);
       if (batch) {
         this.mine.finished.delete(group);
+        searching.follow(this, group, batch.marks);
         this.mine.outbox.push(batch);
         this.mine.ahead.drop([group]);
         const last = this.mine.last.get(group);
@@ -1907,6 +2028,9 @@ export class App {
     if (place.screen === "later" && (this.state.laterProblem || !this.state.later)) {
       void later.loadLater(this);
     }
+    if (place.screen === "search") {
+      searching.tryAgain(this);
+    }
     this.announce(texts.connectionBack);
   }
 
@@ -1996,7 +2120,7 @@ export class App {
     }
     if (there) {
       if (!samePlace(there, this.state.place)) {
-        this.ports.address.write(hashOf(there));
+        this.newEntry(hashOf(there));
       }
       this.set({ place: there, visit: undefined, menuProblem: "", peeks: [], awaiting: undefined, ...(list ? { later: list } : {}) });
       if (there.screen === "group") {
@@ -2012,7 +2136,7 @@ export class App {
       this.mine.finished.delete(name);
       const place: Place = { screen: "group", group: name };
       if (!samePlace(place, this.state.place)) {
-        this.ports.address.write(hashOf(place));
+        this.newEntry(hashOf(place));
       }
       this.set({ place, visit, asking: undefined, menuProblem: "", peeks: [], awaiting: undefined, cursor: undefined, charset: this.state.visit?.menu === before.menu ? this.state.charset : "" });
       const now = { ...visit, marks: known };

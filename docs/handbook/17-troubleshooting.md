@@ -275,6 +275,38 @@ An error has a `code` beside its status; the [reader API reference](../reference
 | New articles look read, or old ones unread | The article store (`storage/articles.pebble`) or the reader's database was replaced by a copy or began empty. gonn knows read articles by their numbers. |
 | A group shows unread articles, but its menu is empty | The unread articles are gone, or [rules](../reference/reader-api.md#hidden-articles) hide them. Marking the group read ends it. |
 
+## Searches fail or find too little
+
+Readers search by subject and author only; a word from the text of an article is never found ([chapter 10](10-readers.md#searching)). If something else is wrong, start with:
+
+```sh
+gonn search status --site /var/lib/gonn
+```
+
+| What you see | Cause and fix |
+|---|---|
+| `403 Too many searches at once; try again later` in a newsreader, `503` `busy` for a search on the web | The search waited 10 seconds for others. An account has one at a time, and the site four in the web newsreader and four with `XPAT`. Try again. If it stays, an account may be sending `XPAT` all the time, or its program takes the results very slowly: that blocks only the other searches of the same account. |
+| The web newsreader says "The server can search only one group at a time now", or a program gets `409` `group_needed` | There is no complete header file: `complete: no`. Search is off, or gonn is making the file. The reader can name one group meanwhile. |
+| `state: rebuilding` | gonn is making the file, and there is no other. A reason says why the last one was deleted, for instance that it was from another version of gonn, which is no damage. Wait; `behind articles` goes down. |
+| `state: paused; reason: low free space: ...` | The disk is too full. With `complete: yes`, searches still work, but miss the newest articles. [Free space](#admission-paused-or-stopped); gonn goes on by itself. |
+| `state: paused; reason: there is no room for the header file: ...` | gonn has no complete file, and what is missing would take space that it needs for articles. It goes on taking them. Free as much as the reason says, and gonn begins by itself. |
+| `state: paused; reason: there was no room for the header file, and gonn tries again at ...` | The disk filled up while gonn made the file, so gonn deleted what there was of it. When you have freed space, wait, or run `gonn search rebuild` to begin at once. |
+| `state: failed; reason: ...` | The file could not be read or written. gonn tries again every minute. Correct what the reason names, often an owner, a mode or a failing disk. If that does not help, run `gonn search rebuild`: it makes a new file, whatever is wrong with the old one. |
+| `damaged blocks` or `missing segments` above 0 | Searches skip these parts and find the rest. gonn makes the file again by itself, at most once in 24 hours, and tries again after an hour if there was no room. If it happens twice, check the disk. To repair it at once, run `gonn search rebuild`. |
+| `unreadable articles` above 0 | The disk failed to read these articles from the buffers for a minute, so searches do not find them. Check the disk. When it works again, run `gonn search rebuild`. |
+| `lag` of minutes in the state `following` | Peers send faster than gonn follows. It catches up by itself. |
+| An old article is missing, although the file is complete | Its body has been overwritten, or it was cancelled. |
+
+**`gonn search rebuild` fails for lack of room:**
+
+```text
+gonn: there is no room for a second header file: it needs 173 MiB, and gonn can write 100 MiB before it takes no more articles; gonn search disable deletes the old file, and gonn search enable then makes a new one
+```
+
+The old file stays in use while the new one is made, so there must be room for both. Free some space, or do what the message says. Then searches on the web cover one group at a time until the new file is complete.
+
+**The log says `the new header file is given up, the old one stays in use`.** The space ran short during a rebuild, the new file could not be written, or it lacks more articles that cannot be read than the old one; the line has the reason. A rebuild that you asked for is not tried again. Free space and run the command once more.
+
 ## Logins are refused or slow
 
 Peers or readers report `481` with the right password, logins that take seconds, or `400` greetings. Look in the journal:

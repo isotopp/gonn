@@ -1,0 +1,24 @@
+search: on
+state: paused; reason: low free space
+complete: yes
+rows: 5000
+size bytes: 524288
+segments: 2
+oldest arrived: 2026-12-01T06:00:00Z
+newest arrived: 2026-12-29T12:00:00Z
+behind articles: 12
+lag: 1m30s
+damaged blocks: 3
+missing segments: 1
+unreadable articles: 7
+rebuild: none
+searches ok: 2
+searches failed: 1
+searches aborted: 4
+search p50: 35ms
+search p99: 49.7ms
+thread lookups ok: 0
+thread lookups failed: 0
+thread lookups aborted: 0
+thread lookup p50: none
+thread lookup p99: none

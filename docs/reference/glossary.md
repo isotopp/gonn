@@ -8,7 +8,7 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **Site directory.** The directory that holds a site's settings, and by default also its data, in the storage directory. Every command takes it as `--site`, else from `GONN_SITE`, else the current directory.
 
-**Storage directory.** The directory that holds all data of a site: buffers, article store, databases, and the queues of the peers. It is `storage` in the site directory, or where `gonn init --storage` put it (`paths.storage`).
+**Storage directory.** The directory that holds all data of a site: buffers, article store, header file, databases, and the queues of the peers. It is `storage` in the site directory, or where `gonn init --storage` put it (`paths.storage`).
 
 **Daemon user.** The unprivileged operating-system user that runs `gonn serve` and owns the site directory. Administrative commands run as this user.
 
@@ -100,7 +100,7 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **Outbound queue.** The list of Message-IDs waiting to be sent to one downstream peer, kept for that peer's queue window (seven days by default).
 
-**Segment.** One file of an outbound queue, with a line for each article queued in up to an hour. gonn sends the newest segment first, and deletes a segment when every article in it is done.
+**Segment.** One of the files that a longer list is split into, so that its oldest part can be deleted. There are two kinds. A segment of an *outbound queue* has a line for each article queued in up to an hour; gonn sends the newest segment first, and deletes a segment when every article in it is done. A segment of the *header file*, which searches read, has a row for each of about 500,000 articles in up to 64 MiB; gonn deletes it when all of its articles are gone.
 
 **Group pattern.** A comma-separated list of exact names (`comp.lang.go`), hierarchies (`comp.*`), and the catch-all `*`. A leading `!` excludes. The most specific match wins; on a tie, exclusion wins.
 
@@ -125,6 +125,8 @@ Terms used in the operators handbook and in gonn's commands and messages.
 **Ready for removal.** A retired buffer that no article refers to any more. `storage buffer remove`, `remove --automatic`, and `cleanup` delete only such buffers.
 
 **Article store.** The directory `storage/articles.pebble`: history, article numbers, post ownership, where each article is stored, and the current member of each metabuf.
+
+**Header file.** The directory `storage/headers/`: subject, author, date and groups of each stored article, which the searches of the web newsreader read. gonn makes it from the articles, and can make it again at any time.
 
 **Metadata database.** `storage/metadata.sqlite`: pending controls, the last applied control messages, and the creation times of groups.
 

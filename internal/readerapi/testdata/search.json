@@ -1,0 +1,27 @@
+{
+  "hits": [
+    {
+      "group": "local.talk",
+      "number": 3,
+      "groups": [{"group": "local.talk", "number": 3}, {"group": "local.other", "number": 1}],
+      "messageId": "<answer@example.net>",
+      "subject": "Re: Fahrradhelm für Kinder",
+      "from": "T. Person",
+      "date": "2026-12-16T11:00:00Z",
+      "lines": 2,
+      "state": "unread"
+    },
+    {
+      "group": "local.talk",
+      "number": 2,
+      "groups": [{"group": "local.talk", "number": 2}],
+      "messageId": "<helmet@example.net>",
+      "subject": "Fahrradhelm für Kinder",
+      "from": "Jürgen",
+      "date": "2026-12-16T11:00:00Z",
+      "lines": 1,
+      "state": "read"
+    }
+  ],
+  "next": "ymIDaj2rCX86f6RtwmrXtg"
+}

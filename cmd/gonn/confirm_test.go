@@ -33,6 +33,7 @@ var askingPaths = []string{
 	"gonn peer purge",
 	"gonn peer remove",
 	"gonn reader remove",
+	"gonn search disable",
 	"gonn storage buffer drain",
 	"gonn storage buffer remove",
 }
@@ -80,8 +81,8 @@ func (f *fakeTerminal) open(_ *cobra.Command, controlling bool) (io.ReadWriter, 
 // terminal either.
 func noTerminal(*cobra.Command, bool) (io.ReadWriter, func(), bool) { return nil, nil, false }
 
-// recordingControl answers peer.status and storage.buffer.list with data
-// only, as the daemon does, and anything else with ok, and records each
+// recordingControl answers peer.status, search.status and storage.buffer.list with
+// data only, as the daemon does, and anything else with ok, and records each
 // action with its arguments.
 func recordingControl(t *testing.T, site string) func() []string {
 	t.Helper()
@@ -117,6 +118,9 @@ func recordingControl(t *testing.T, site string) func() []string {
 					resp.Output = ""
 					resp.Data = json.RawMessage(`{"keys":[{"fingerprint":"5BB05288BF55194F667DC2AE16262825","key_id":"7536EAB5D3033C99",` +
 						`"type":"RSA 1024","created":"1996-05-18T00:00:00Z","user_ids":["de.admin"],"pattern":"de.*","enabled":true}]}`)
+				case "search.status":
+					resp.Output = ""
+					resp.Data = json.RawMessage(`{"enabled":true,"state":"following","rows":5000}`)
 				case "storage.buffer.list":
 					// As the daemon answers since T-15: data only, no text.
 					resp.Output = ""
@@ -203,6 +207,17 @@ func TestConfirmation(t *testing.T) {
 			"remove 2 groups: local.old, local.older", true, 1, nil},
 		{"group apply without removals", []string{"group", "apply"}, "add local.new\n", "n\n",
 			"", false, 0, []string{"group.apply add local.new\n"}},
+		{"search disable, yes", []string{"search", "disable"}, "", "y\n",
+			"Switch search off and delete the header file with its 5000 rows", false, 0,
+			[]string{"search.status", "config.set search.enabled false"}},
+		{"search disable, no", []string{"search", "disable"}, "", "n\n",
+			"Switch search off", false, 1, []string{"search.status"}},
+		{"search disable --yes", []string{"search", "disable", "--yes"}, "", "n\n",
+			"", false, 0, []string{"config.set search.enabled false"}},
+		{"search enable", []string{"search", "enable"}, "", "n\n",
+			"", false, 0, []string{"config.set search.enabled true"}},
+		{"search rebuild", []string{"search", "rebuild"}, "", "n\n",
+			"", false, 0, []string{"search.rebuild"}},
 		{"--yes on a terminal", []string{"peer", "remove", "down", "--yes"}, "", "n\n",
 			"", false, 0, []string{"peer.remove down"}},
 		{"group apply --yes", []string{"group", "apply", "--yes"}, applyBatch, "n\n",
