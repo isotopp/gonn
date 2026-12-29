@@ -175,6 +175,9 @@ type siteOptions struct {
 	posts *postlimit.Counter
 	// state is the admission state; nil selects one that admits posts.
 	state *admissionstate.Tracker
+	// lookupError, if it returns an error, is that of admission's history
+	// lookups; nil selects lookups that work.
+	lookupError func() error
 	// sessionLimit and loginsPerAddress are the service's SessionLimit
 	// and LoginSessionsPerAddress; zero selects 32.
 	sessionLimit, loginsPerAddress int
@@ -214,10 +217,14 @@ func newTestSite(t *testing.T, options siteOptions) *testSite {
 	limits := site.DefaultArticleSettings()
 	limits.MaxBytes = maxArticleBytes
 	delivery := &recordedDelivery{}
+	var filing admission.ArticleStore = history
+	if options.lookupError != nil {
+		filing = failingLookups{history, options.lookupError}
+	}
 	s := &testSite{
 		t: t, history: history, controls: controls, delivery: delivery, flow: peerflow.New(fixtures.registry),
 		admission: admission.New(admission.Options{
-			Site: dir, History: history, Controls: controls, Storage: manager, Delivery: delivery, Articles: limits, Groups: catalogue,
+			Site: dir, History: filing, Controls: controls, Storage: manager, Delivery: delivery, Articles: limits, Groups: catalogue,
 			Now: options.now, State: options.state,
 		}),
 		settings: reader.Settings{
@@ -291,6 +298,20 @@ func (s *testSite) stored(id string) bool {
 	s.t.Helper()
 	_, article := articlestest.Lookup(s.t, s.history, id)
 	return article != nil
+}
+
+// failingLookups is an article store whose history lookups for offers fail
+// while err returns an error.
+type failingLookups struct {
+	*articles.Store
+	err func() error
+}
+
+func (s failingLookups) KnownForOffer(ctx context.Context, id string, now time.Time) (bool, error) {
+	if err := s.err(); err != nil {
+		return false, err
+	}
+	return s.Store.KnownForOffer(ctx, id, now)
 }
 
 // recordedDelivery stands in for outbound delivery: it records the

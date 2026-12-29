@@ -153,9 +153,11 @@ func (a *Service) FilePost(ctx context.Context, post CheckedPost) (Article, Comm
 		why := a.state.Snapshot()
 		return Article{}, deferPost, fmt.Errorf("admission is %s: %s", why.State, why.Reason)
 	}
-	disposition, release := a.Offer(ctx, parsed.MessageID, true)
+	// A post is no peer's offer, so its deferral is not counted as one.
+	disposition, release, _ := a.offer(ctx, parsed.MessageID, true)
 	switch disposition {
 	case counters.TransferRefused:
+		a.inbound.Record(counters.TransferRefused, 0)
 		return Article{}, reject, errPostKnown
 	case counters.TransferDeferred:
 		return Article{}, deferPost, errors.New("Message-ID cannot currently be reserved")
