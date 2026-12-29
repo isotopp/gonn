@@ -298,23 +298,72 @@ func TestANewGroupGetsIntoAFullTable(t *testing.T) {
 	}
 }
 
-// Even if there is nothing but proposals, no other name pushes one out.
-func TestProposalsStayInAFullTable(t *testing.T) {
-	s := newSite(t, metadata.Options{})
+// proposals makes this many proposals, each with some articles.
+func (s *site) proposals(prefix string, number, articles int) {
+	s.t.Helper()
 	const each = 20 // groups of one article
-	for i := 0; i < unknowngroups.MaxGroups; i += each {
+	for i := 0; i < number; i += each {
 		names := make([]string, each)
 		for j := range names {
-			names[j] = fmt.Sprintf("real.g%d", i+j)
+			names[j] = fmt.Sprintf("%s.g%d", prefix, i+j)
 		}
-		s.propose(strings.Join(names, ","))
+		for a := range articles {
+			s.count(strings.Join(names, ","), fmt.Sprintf("a%d@example.net", a%2), "")
+		}
 	}
-	before := s.names()
-	for i := range 50 {
-		s.count(fmt.Sprintf("spam.g%d", i), "a@example.net", "")
+}
+
+// However many proposals a flood makes, a new group can still become one. It
+// takes the place of the proposal with the fewest articles, and of these the one
+// that is quiet for longest. Other names push out no proposal.
+func TestProposalsDoNotFillTheTable(t *testing.T) {
+	s := newSite(t, metadata.Options{})
+	s.proposals("real", 20, 4)
+	s.proposals("spam", unknowngroups.MaxGroups+unknowngroups.MaxProposals, 3)
+	// The flood came 20 at a time. The oldest that are left are the block first.
+	const first = unknowngroups.MaxGroups + 20
+	check := func(when string, oldest int, more ...string) {
+		t.Helper()
+		proposed := map[string]bool{}
+		for _, name := range s.table.Proposals() {
+			proposed[name] = true
+		}
+		count := func(prefix string, from int) (n int) {
+			for i := range 20 {
+				if proposed[fmt.Sprintf("%s.g%d", prefix, from+i)] {
+					n++
+				}
+			}
+			return n
+		}
+		got := []int{len(proposed), count("real", 0), count("spam", first-20), count("spam", first), count("spam", first+20)}
+		if want := []int{unknowngroups.MaxProposals, 20, 0, oldest, 20}; !slices.Equal(got, want) {
+			t.Errorf("%s: %d proposals, with %d, %d, %d and %d of some blocks; want %d", when, got[0], got[1], got[2], got[3], got[4], want)
+		}
+		for _, name := range more {
+			if !proposed[name] {
+				t.Errorf("%s: %s is no proposal", when, name)
+			}
+		}
 	}
-	if got := s.names(); !slices.Equal(got, before) {
-		t.Errorf("the proposals changed: %d before, %d after", len(before), len(got))
+	check("after the flood", 20)
+	for i := range 2 * unknowngroups.MaxGroups {
+		s.count(fmt.Sprintf("other.g%d", i), "a@example.net", "")
+	}
+	check("after other names", 20)
+	s.propose("real.new")
+	check("after a new proposal", 19, "real.new")
+	s.restart()
+	check("after a restart", 19, "real.new")
+}
+
+// Also if every proposal of the flood has more articles than a new one.
+func TestANewGroupBecomesAProposalAmongLargerOnes(t *testing.T) {
+	s := newSite(t, metadata.Options{})
+	s.proposals("spam", unknowngroups.MaxProposals, 4)
+	s.propose("real.new")
+	if !s.group("real.new").Proposal {
+		t.Error("the new group is no proposal")
 	}
 }
 
@@ -457,6 +506,22 @@ func flooded(b *testing.B, articles int) (*site, []article.Parsed) {
 // Each article invents a name, and the table is full.
 func BenchmarkCountInventedNames(b *testing.B) {
 	s, fresh := flooded(b, 50_000)
+	b.ReportAllocs()
+	i := 0
+	for b.Loop() {
+		s.table.Count(fresh[i%len(fresh)], "peer")
+		i++
+	}
+}
+
+// Each article makes a proposal, and the table has as many as it can.
+func BenchmarkCountNewProposals(b *testing.B) {
+	s := newSite(b, metadata.Options{})
+	s.proposals("alt.full", unknowngroups.MaxProposals, 3)
+	fresh := make([]article.Parsed, 60_000)
+	for i := range fresh {
+		fresh[i] = parse(b, fmt.Sprintf("spam.g%d", i/3), "<1@x.example>", fmt.Sprintf("a%d@example.net", i%2), "")
+	}
 	b.ReportAllocs()
 	i := 0
 	for b.Loop() {

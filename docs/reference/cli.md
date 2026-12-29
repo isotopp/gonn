@@ -358,6 +358,8 @@ odd.group
 
 The hierarchy is the first part of the name. `--all` also lists the groups that are no proposals yet. A group that the site carries, however it came, and one on [the junk list](#the-junk-list) are not listed.
 
+gonn counts at most 10,000 groups, of which at most 9,000 are proposals. When all places are taken, a new group takes the place of the one with the fewest articles, and of these the one that was quiet for longest: a group that is no proposal, or, for a new proposal, a proposal. So there is always room for a new group, and a name that is no proposal never pushes one out. A group without an article for 90 days goes too.
+
 ### Deciding on unknown groups
 
 `group unknown review` shows each proposal as `group unknown list` does, and asks:
