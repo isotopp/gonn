@@ -14,6 +14,7 @@ import (
 	"io"
 	"math/big"
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -183,6 +184,8 @@ type siteOptions struct {
 	sessionLimit, loginsPerAddress int
 	// junk gives the site the group junk, with a buffer of its own.
 	junk bool
+	// legacyPeer is the service's LegacyPeer; nil selects none.
+	legacyPeer func(netip.Addr) (string, bool)
 }
 
 // maxArticleBytes is the article size limit of the test sites.
@@ -265,6 +268,7 @@ func newTestSite(t *testing.T, options siteOptions) *testSite {
 	}
 	s.service = nntp.New(context.Background(), nntp.Options{
 		Access: s.sessions, Readers: s.access, Admission: s.admission, Flow: s.flow, History: history, Controls: controls, Storage: manager,
+		LegacyPeer:   options.legacyPeer,
 		Certificate:  func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return &fixtures.certificate, nil },
 		SessionLimit: sessionLimit, LoginSessionsPerAddress: loginsPerAddress, IngestLimit: 4,
 		LoginFailures: failures, ReaderMode: true,
@@ -390,7 +394,24 @@ type client struct {
 // session is on an implicit TLS listener and the client handshakes first.
 func (s *testSite) dial(implicit bool) *client {
 	s.t.Helper()
+	return s.dialFrom(nil, implicit)
+}
+
+// addressedConn is a connection from an address of the test's choice.
+type addressedConn struct {
+	net.Conn
+	remote net.Addr
+}
+
+func (c addressedConn) RemoteAddr() net.Addr { return c.remote }
+
+// dialFrom is dial from the remote address; nil is that of the pipe.
+func (s *testSite) dialFrom(remote net.Addr, implicit bool) *client {
+	s.t.Helper()
 	server, conn := net.Pipe()
+	if remote != nil {
+		server = addressedConn{server, remote}
+	}
 	s.t.Cleanup(func() { _ = conn.Close() })
 	if err := conn.SetDeadline(time.Now().Add(sessionWait)); err != nil {
 		s.t.Fatal(err)
@@ -406,7 +427,11 @@ func (s *testSite) dial(implicit bool) *client {
 
 func (c *client) handshake() {
 	c.t.Helper()
-	secured := tls.Client(c.raw, &tls.Config{ServerName: "localhost", RootCAs: fixtures.roots, MinVersion: tls.VersionTLS12})
+	secured := tls.Client(c.raw, &tls.Config{
+		ServerName: "localhost", RootCAs: fixtures.roots, MinVersion: tls.VersionTLS12,
+		// The clock of a synctest bubble is not in the certificate's time.
+		Time: func() time.Time { return fixtures.certificate.Leaf.NotBefore.Add(time.Hour) },
+	})
 	if err := secured.Handshake(); err != nil {
 		c.t.Fatal(err)
 	}

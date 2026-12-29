@@ -32,7 +32,7 @@ The error goes to standard error after `gonn: `. A script can retry on 3, and tr
 
 ### Confirmations
 
-Commands that delete or discard something ask first when standard input is a terminal: `peer purge`, `peer remove`, `peer inbound remove`, `peer outbound remove`, `storage buffer drain`, `storage buffer remove`, `search disable`, `reader remove`, `group remove`, `group control key remove`, and `group apply` when its lines remove a group. `group control key import` asks too, after it has shown the key, and `group junk enable` when it has to make a buffer. `group unknown create --like` shows the groups that it creates and asks. The question says what goes, and ends in `[y/N]`:
+Commands that delete or discard something ask first when standard input is a terminal: `peer purge`, `peer remove`, `peer inbound remove`, `peer outbound remove`, `peer legacy inbound remove`, `peer legacy outbound remove`, `storage buffer drain`, `storage buffer remove`, `search disable`, `reader remove`, `group remove`, `group control key remove`, and `group apply` when its lines remove a group. `group control key import` asks too, after it has shown the key, and `group junk enable` when it has to make a buffer. `group unknown create --like` shows the groups that it creates and asks. The question says what goes, and ends in `[y/N]`:
 
 ```console
 $ gonn peer remove downstream.example.com
@@ -57,22 +57,30 @@ With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`
   "peers": [
     {
       "name": "both",
+      "legacy": false,
       "inbound": { "username": "both-in", "paused": true },
       "outbound": { "address": "news.example.net:563", "username": "both-out", "paused": false, "connections": 4 },
       "path_identities": ["news.example.net", "old.example.net"]
     },
-    { "name": "idle", "inbound": null, "outbound": null, "path_identities": ["idle"] }
+    { "name": "idle", "legacy": false, "inbound": null, "outbound": null, "path_identities": ["idle"] },
+    {
+      "name": "inn",
+      "legacy": true,
+      "inbound": { "from": ["news.example.org", "192.0.2.0/28"], "paused": false },
+      "outbound": { "address": "news.example.org:119", "paused": false, "connections": 4 },
+      "path_identities": ["inn"]
+    }
   ]
 }
 ```
 
-`peers` is sorted by name; a direction without an agreement is `null`. `path_identities` are the names gonn looks for in `Path` before it queues an article for the peer: those set with `--path-identity`, or else the peer's name. `connections` is the largest number of connections to open to the peer, the default included. No password or verifier appears.
+`peers` is sorted by name; a direction without an agreement is `null`. `legacy` is `true` for a peer whose feeds run without TLS and login; its directions have no `username`, and `inbound.from` lists the host names, addresses and networks it connects from. `path_identities` are the names gonn looks for in `Path` before it queues an article for the peer: those set with `--path-identity`, or else the peer's name. `connections` is the largest number of connections to open to the peer, the default included. No password or verifier appears.
 
 `gonn peer status <peer> --output json` is one peer's entry of that list, plus its outbound work:
 
 | Field | Meaning |
 |---|---|
-| `name`, `inbound`, `outbound`, `path_identities` | As in `peer list`. |
+| `name`, `legacy`, `inbound`, `outbound`, `path_identities` | As in `peer list`. |
 | `outbound_queue_waiting` | Articles waiting in the peer's queue. |
 | `outbound_in_flight` | Articles being transferred to the peer now. |
 | `outbound_open_connections` | Connections open to the peer now. `outbound.connections` is the most there may be. |
@@ -99,6 +107,7 @@ With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`
 | `sync_rounds`, `sync_round_waiting`, `sync_round` | Finished sync rounds, the reader posts waiting for a round that has not started, and the latency of a round. |
 | `databases` | A list of `{"database", "peer", "syncs", "sync"}`: `database` is `articles`, `metadata` or `queue`, and `peer` names a queue's peer and is left out for the others. |
 | `article_store` | `size_bytes`, `log_written_bytes`, `flush_written_bytes`, `compaction_written_bytes` and `compaction_debt_bytes`, as in the [article store's series](metrics.md#article-store). `size_bytes` and `compaction_debt_bytes` can be `null`, with `size_bytes_error` or `compaction_debt_bytes_error`. |
+| `legacy_peers` | A list per [legacy peer](#legacy-peers): `name`, `from`, where it connects from (`[]` if it does not feed you), and `outbound`, the address where gonn feeds it (`""` if it does not). |
 | `outbound` | A list per peer with an outbound agreement: `name`, `accepted`, `refused`, `deferred`, `not_queued`, `waiting` (`null` with `waiting_error` when the queue cannot be read), `open_connections`, and `round_trips`, by command. |
 | `storage.metabufs` | In configuration order: `name`, `members` (names), `articles` (`null` until the first count), `oldest` and `newest` (`{"arrived", "posted"}`, `null` when there is none), `current_member` (`null` when no member is active), `horizon` (history ID, 0 while nothing is overwritten), `horizon_arrived` (`null` when there is none). |
 | `storage.buffers` | Each buffer once, in the order the text shows them: `name`, `metabuf` (`""` for none), `state` (`active` or `retired`), `capacity_bytes` (file size), `used_bytes` of `data_bytes` (the data area; the text's fill is their ratio), `articles`, `oldest`, `newest`, `current`, `auto_remove`, `ready_for_removal`. |
@@ -702,12 +711,16 @@ See [chapter 8](../handbook/08-peers.md) and [chapter 9](../handbook/09-subscrip
 
 | Command | Does |
 |---|---|
-| `peer list [--output json]` | List peers: name, then `inbound`, `outbound`, `inbound,outbound`, or `inactive`. The JSON form also has each peer's Path identities. |
-| `peer status <peer> [--output json]` | The peer's Path identities, each direction's state and login, the open outbound connections and the largest number of them, queue size, transfers in progress. |
+| `peer list [--output json]` | List peers: name, then `inbound`, `outbound`, `inbound,outbound`, or `inactive`. A legacy peer has `legacy,` before that and, if it feeds you, a third column with the hosts, addresses and networks it connects from. The JSON form also has each peer's Path identities. |
+| `peer status <peer> [--output json]` | The peer's Path identities, each direction's state and login, or `legacy` and the addresses, the open outbound connections and the largest number of them, queue size, transfers in progress. |
 | `peer inbound set <peer> <username> [--password-file <file>] [--path-identity <name>]…` | Create the inbound agreement, or replace its login. `--path-identity` as for `peer outbound set`. |
 | `peer inbound remove <peer> [--yes]` | Remove the inbound agreement, and its pause. Asks first on a terminal. |
 | `peer outbound set <peer> <host:port> <username> [--password-file <file>] [--tls-mode implicit\|starttls] [--tls-ca <file>] [--tls-name <name>] [--connections <n>] [--path-identity <name>]…` | Create the outbound agreement, or change it. With only the peer and at least one option, as in `peer outbound set <peer> --connections 8`, the address, username and password stay as they are. TLS options left out keep their values; an empty value clears one. `--connections` is the largest number of connections to open to the peer, 1 to 16; a new agreement has 4, and leaving it out keeps the number. `--tls-ca` is relative to the site directory unless absolute. `--path-identity`, repeatable, replaces the peer's Path identities, lowercased; an empty value clears them, and leaving it out keeps them. |
 | `peer outbound remove <peer> [--yes]` | Remove the outbound agreement, and its pause. Asks first on a terminal. |
+| `peer legacy inbound set <peer> <host\|address\|network>... [--path-identity <name>]…` | Make the peer [legacy](#legacy-peers) and set where it connects from, in place of what was set before. `--path-identity` as for `peer outbound set`. |
+| `peer legacy inbound remove <peer> [--yes]` | Remove the legacy inbound feed, and its pause. Asks first on a terminal. |
+| `peer legacy outbound set <peer> <host[:port]> [--connections <n>] [--path-identity <name>]…` | Make the peer legacy and set where to feed it, on port 119 if none is given. With only the peer and at least one option, the host and port stay as they are. The options are as for `peer outbound set`. |
+| `peer legacy outbound remove <peer> [--yes]` | Remove the legacy outbound feed, and its pause. The queue is kept. Asks first on a terminal. |
 | `peer pause <peer> [inbound\|outbound\|all]` | Pause one direction, or both (the default), until `peer resume` or until the agreement is removed. Changing the agreement keeps the pause. An error for a direction without an agreement. |
 | `peer resume <peer> [inbound\|outbound\|all]` | Resume. |
 | `peer purge <peer> [--yes]` | Discard every article waiting for the peer, and keep the peer. Asks first on a terminal, with the count. |
@@ -721,6 +734,19 @@ See [chapter 8](../handbook/08-peers.md) and [chapter 9](../handbook/09-subscrip
 | `peer user remove <peer> <username>` | Delete a management login. |
 
 Peer names: 1 to 128 lowercase letters, digits, `.`, `-`, `_`, starting with a letter or digit. A peer's Path identities are the names it puts in `Path`, such as INN's `pathhost`; without any, its name is its only one. gonn does not queue an article for a peer whose identity is in the article's `Path`, compared without case, except in the tail entry or after `.POSTED` (RFC 5537 section 3.6). Usernames: 1 to 255 printable ASCII characters without spaces or `:`, unique across all peers' inbound and management logins.
+
+### Legacy peers
+
+The feeds of a legacy peer run without TLS and without a login, in both directions. gonn knows the peer by its address. Anyone on the way can read and change such a feed, so use a login and TLS where the peer can. [Chapter 8](../handbook/08-peers.md#legacy-peers) has the steps, also for INN.
+
+- The peer connects from host names, addresses or networks. A network is at most a /24 for IPv4 and a /64 for IPv6, and is written with its first address. Loopback, unspecified, multicast, link-local and broadcast addresses and `localhost` are refused.
+- From these addresses, a session on a STARTTLS listener may feed at once. It may not read or log in without TLS. See [what it may do](nntp-responses.md#legacy-peers).
+- An address belongs to one peer. An entry that overlaps one of another legacy peer is refused. If the DNS gives a name an address that is set for another peer, as an address or in a network, it stays with that peer. If it gives one address to names of two peers, it lets in neither. gonn logs a warning for both.
+- A DNS answer with more than 32 addresses counts as a failed lookup.
+- A peer has either logins for its feeds or legacy feeds. The commands refuse to mix them, and name the command that removes what is in the way. `peer inbound remove` and `peer outbound remove` do not remove a legacy feed. Without legacy feeds, a peer is no longer legacy.
+- gonn never sends a login to a legacy peer, and ignores an offer of `STARTTLS`. If the peer asks for a login (`480`) or TLS (`483`), or takes no feed from your address (`502`), gonn logs `outbound connection failed` with that reason, keeps the articles in the queue and tries again.
+- gonn logs `legacy peer: its feeds run without TLS and login` for each of them at start. [`gonn stats`](metrics.md#gonn-stats) and the series `gonn_legacy_peer` list them.
+- A legacy peer can have management logins (`peer user`). They need HTTPS and a password as for any peer, and cannot feed.
 
 ## `gonn reader`
 

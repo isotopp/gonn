@@ -78,6 +78,10 @@ article store log written bytes: 300
 article store flush written bytes: 200
 article store compaction written bytes: 1000
 article store compaction debt bytes: 70
+legacy peer both.example inbound: from news.example.org, 192.0.2.0/28
+legacy peer both.example outbound: news.example.org:119
+legacy peer sender.example inbound: from 192.0.2.17
+legacy peer taker.example outbound: [2001:db8::1]:8119
 outbound down.example accepted: 7
 outbound down.example refused: 1
 outbound down.example deferred: 2

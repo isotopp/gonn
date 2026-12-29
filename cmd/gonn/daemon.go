@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -24,6 +25,7 @@ import (
 	"gonn/internal/handbooks"
 	"gonn/internal/headerfollow"
 	"gonn/internal/junklist"
+	"gonn/internal/legacyaddr"
 	"gonn/internal/loginguard"
 	"gonn/internal/management"
 	"gonn/internal/metadata"
@@ -97,7 +99,8 @@ import (
 //     lock of the web readers' databases (userdb.Set), readerapi's counts
 //     of running requests, the lock of their sessions' counter
 //     (counters.WebReader), the lock of the table of unknown groups
-//     (unknowngroups.Table), and the admission state's lock
+//     (unknowngroups.Table), the lock of the legacy peers' addresses
+//     (legacyaddr.Book), and the admission state's lock
 //     (admissionstate.Tracker), which is taken last of all.
 //
 // The article store may keep a filing waiting for as long as the disk is full.
@@ -193,6 +196,8 @@ type daemon struct {
 	management *management.Service
 	flow       *peerflow.Flow
 	rounds     *syncround.Runner
+	// addresses says which legacy peer an address belongs to.
+	addresses *legacyaddr.Book
 
 	// headers keeps the header file, which searches read.
 	headers *headerfollow.Follower
@@ -435,6 +440,8 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	server.logins = loginguard.New(settings.Login, time.Now, loginguard.LogEvent)
 	defer every(ctx, loginSweepInterval, server.logins.Sweep)()
 	defer every(ctx, controlCheckRetry, func() { server.retryControlChecks(ctx) })()
+	server.addresses = legacyaddr.Start(ctx, registry, net.DefaultResolver)
+	defer server.addresses.Stop()
 	server.nntp = server.newNNTPService(ctx)
 	defer server.nntp.Close()
 	server.management = management.New(management.Options{
@@ -452,6 +459,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	listeners.commit()
 	defer server.management.Close()
 	server.warnExposedMetrics()
+	warnLegacyPeers(registry)
 	stopOutbound := server.outbound.Start(ctx)
 	defer stopOutbound()
 	stopCertificateChecks := server.watchCertificate(ctx, certificateChecks)
@@ -527,13 +535,22 @@ func openControlStore(ctx context.Context, siteDir string, cfg site.Config, opti
 	return metadata.OpenWithOptions(ctx, filepath.Join(sitefile.Path(siteDir, cfg.Paths.Storage), metadata.Filename), options)
 }
 
+// warnLegacyPeers names each peer whose feeds run without TLS and login. It is
+// logged at each start, so that nobody forgets one.
+func warnLegacyPeers(registry peers.Registry) {
+	for _, peer := range management.LegacyPeers(registry) {
+		slog.Warn("legacy peer: its feeds run without TLS and login", "peer", peer.Name,
+			"inbound-from", strings.Join(peer.From, ","), "outbound", peer.Outbound)
+	}
+}
+
 // newNNTPService requires the daemon's mutex, or runs before the daemon
 // serves. Reader mode starts as reader.enabled says, and publishSettings
 // changes it.
 func (s *daemon) newNNTPService(ctx context.Context) *nntp.Service {
 	return nntp.New(ctx, nntp.Options{
 		ReaderMode: s.cfg.Reader.Enabled, Certificate: s.currentCertificate, Access: s.access, Readers: s.readerCore, Admission: s.admission,
-		Flow: s.flow, History: s.articles, Controls: s.controls, Storage: s.storage,
+		Flow: s.flow, LegacyPeer: s.addresses.Peer, History: s.articles, Controls: s.controls, Storage: s.storage,
 		SessionLimit: s.runtime.SessionLimit(), LoginSessionsPerAddress: s.runtime.LoginSessionsPerAddress(),
 		IngestLimit:   s.runtime.IngestLimit(),
 		LoginFailures: s.logins,

@@ -35,7 +35,7 @@ Commands other than `gonn serve` ignore these variables, except `GONN_SITE`.
 | `GONN_MAIL_COMPLAINTS_TO` | `mail-complaints-to` | live | Abuse address added to `Injection-Info` on local posts. Empty for none. |
 | `GONN_NNTP_ENABLED` | `nntp.enabled` | live | Accept NNTP connections from peers and readers. |
 | `GONN_NNTP_IMPLICIT_TLS` | `nntp.implicit-tls` | live | NNTP listener with implicit TLS, for peers and readers. Empty for none. |
-| `GONN_NNTP_STARTTLS` | `nntp.starttls` | live | NNTP listener with mandatory STARTTLS, for peers and readers. Empty for none. |
+| `GONN_NNTP_STARTTLS` | `nntp.starttls` | live | NNTP listener with mandatory STARTTLS, for peers and readers, and for [legacy peers](cli.md#legacy-peers) without TLS. Empty for none. |
 | `GONN_READER_ENABLED` | `reader.enabled` | live | Let `MODE READER` switch an NNTP session to reader mode, for newsreaders. |
 | `GONN_READER_POSTS_PER_HOUR` | `reader.posts-per-hour` | live | Most posts of one reader account in an hour. `0` for no limit. |
 | `GONN_READER_MODERATED_POSTS_PER_HOUR` | `reader.moderated-posts-per-hour` | live | Most posts of one reader account forwarded to moderators in an hour. `0` for no limit. |
@@ -81,7 +81,7 @@ The [`site.yaml` reference](site-yaml.md#keys) gives each key's type, default an
 |---|---|---|---|---|
 | `GONN_THREADS` | `concurrency.threads` | restart | CPU count, or the container's CPU limit | OS threads running Go code (`GOMAXPROCS`). Also the base for the default of `GONN_INGEST_WORKERS` and of [`GONN_ARTICLE_CACHE`](#memory-of-the-article-store). |
 | `GONN_INGEST_WORKERS` | `concurrency.ingest-workers` | restart | 8 × `GONN_THREADS` | Articles being filed at once, across all transit sessions. |
-| `GONN_MAX_SESSIONS` | `concurrency.max-sessions` | restart | `256` | Concurrent NNTP sessions, of peers and readers together: one pool for both modes. Sessions that have not logged in yet may use at most half of them (at least one). A further connection gets the greeting `400 Too many connections` and is closed; see [NNTP responses](nntp-responses.md). |
+| `GONN_MAX_SESSIONS` | `concurrency.max-sessions` | restart | `256` | Concurrent NNTP sessions, of peers and readers together: one pool for both modes. Sessions that have not logged in yet may use at most half of them (at least one), and each [legacy peer](cli.md#legacy-peers) a quarter (at least one). A further connection gets the greeting `400 Too many connections` and is closed; see [NNTP responses](nntp-responses.md). |
 | `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS` | `login.max-sessions-per-address` | restart | `8` | Concurrent NNTP sessions from one address that have not logged in yet, in either mode. IPv6 addresses count by their /64. A further connection from that address gets a `400` greeting and is closed. A session stops counting here, and against the half of `GONN_MAX_SESSIONS`, once it has logged in. |
 | `GONN_WRITE_BATCH` | `concurrency.write-batch` | restart | `256` | Most concurrent article filings that share one commit. |
 | `GONN_OUTBOUND_WINDOW` | `transit.outbound-window` | restart | `256` | Most `CHECK` commands awaiting a reply on each streaming connection to a downstream. A connection carries at most this many articles per round trip, and each holds its article in memory until answered. |

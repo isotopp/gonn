@@ -15,7 +15,7 @@ This chapter explains where gonn keeps its configuration, how to change it on a 
 | `nnrp/readers.yaml` | Reader accounts, their group patterns and limits, password verifiers | `gonn reader ...` (chapter 10) |
 | `nnrp/moderators` | The mail addresses for posts to moderated groups | `gonn moderators ...` (chapter 10) |
 | `nnrp/motd.txt` | The message of the day | `gonn motd ...` (chapter 10) |
-| `peers/<peer>/identity.yaml` | A peer's credentials, outbound address and TLS settings, queue window, number of outbound connections | `gonn peer inbound set`, `gonn peer outbound set` (chapter 8) |
+| `peers/<peer>/identity.yaml` | A peer's credentials, or the addresses of a [legacy peer](08-peers.md#legacy-peers), outbound address and TLS settings, queue window, number of outbound connections | `gonn peer inbound set`, `gonn peer outbound set`, `gonn peer legacy ...` (chapter 8) |
 | `peers/<peer>/allowed.yaml`, `requested.yaml`, `effective.yaml` | A peer's subscription | `gonn peer subscription ...` (chapter 9) |
 | Environment variables `GONN_*` and `serve` flags | Any `site.yaml` setting outside `paths`, for one run; they beat `site.yaml` | The service manager; read at start |
 
@@ -168,7 +168,7 @@ The management listener has a switch for each of its web apps. `web.peers` offer
 
 `/` is a welcome page that offers the apps that are on, and the handbooks. At its end it shows the version of gonn; `gonn config set web.show-version false` takes that away. **The handbooks need no login and have no switch:** whoever reaches the listener can read this documentation at `/handbooks/operator/`, the [handbook for peers](../peer/README.md) at `/handbooks/peer/`, and the [handbook for readers](../reader/README.md) at `/handbooks/reader/`. They are the same on every site and show nothing of yours. [Chapter 15](15-security.md#network-exposure) says how to keep them from the public all the same.
 
-The conventional NNTP ports are 563 for implicit TLS and 119 for STARTTLS. On Linux, ports below 1024 need `CAP_NET_BIND_SERVICE` (chapter 3). Peers and readers use the same ports, so a site needs only these two.
+The conventional NNTP ports are 563 for implicit TLS and 119 for STARTTLS. On Linux, ports below 1024 need `CAP_NET_BIND_SERVICE` (chapter 3). Peers and readers use the same ports, so a site needs only these two. A [legacy peer](08-peers.md#legacy-peers), which feeds without TLS, needs `nntp.starttls`: gonn looks at addresses only there.
 
 ### Behind a reverse proxy
 

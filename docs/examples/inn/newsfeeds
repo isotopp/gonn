@@ -1,0 +1,10 @@
+# For /etc/news/newsfeeds of an INN that sends a legacy feed to gonn: without
+# TLS and without a login. Add these entries to those you have.
+#
+# The name at the start is gonn's path-identity. INN sends no article whose
+# Path has it already.
+ourside.example.com:comp.*,sci.*,local.test:Tm:innfeed!
+
+# Most installations have this entry. Keep yours, and add this one only if
+# there is none.
+innfeed!:!*:Tc,Wnm*:/usr/lib/news/bin/innfeed

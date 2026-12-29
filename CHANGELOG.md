@@ -2,6 +2,20 @@
 
 What changed in each release of gonn, newest first, for the people who run a site and the people who use one.
 
+## 2026-12-29: Legacy feeds
+
+Epic: [legacy feeds](developer/2026-12-29-legacy-feeds/) ([demo](developer/2026-12-29-legacy-feeds/demo.md)).
+
+### Security
+
+- **A peer can now feed you, or be fed, without TLS and without a login, if you mark it as legacy.** No peer is one unless you say so. Anybody on the way can read and change the articles of such a feed, and whoever has the peer's address can feed you. Read [what it costs](docs/handbook/08-peers.md#what-a-legacy-peer-costs) first. For INN, stunnel is still the better way.
+- Nothing else goes by address. Readers, the web and every password need TLS as before, also from the address of a legacy peer.
+
+### Features
+
+- **`gonn peer legacy`** sets up a feed with an INN that has nothing but `incoming.conf`, `newsfeeds` and `innfeed.conf`, in one direction or both. The other side is known by host names, addresses or small networks. See [Legacy peers](docs/handbook/08-peers.md#legacy-peers), the [handout for the INN administrator](docs/handouts/peers/inn-legacy-peer.md) and the [example files](docs/examples/inn/).
+- `gonn peer list`, `gonn peer status`, `gonn stats` and the metric `gonn_legacy_peer` show which feeds are legacy, and gonn warns of each at the start.
+
 ## 2026-12-29: Signed control messages
 
 Epic: [signed control messages](developer/2026-12-29-signed-control-messages/) ([demo](developer/2026-12-29-signed-control-messages/demo.md)).

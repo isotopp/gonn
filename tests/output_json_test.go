@@ -118,6 +118,7 @@ func decodeOne(t *testing.T, output string, v any) {
 
 type peerDirectionsJSON struct {
 	Name    string `json:"name"`
+	Legacy  bool   `json:"legacy"`
 	Inbound *struct {
 		Username string `json:"username"`
 		Paused   bool   `json:"paused"`
@@ -142,10 +143,10 @@ func TestJSONOutput(t *testing.T) {
 	}
 	decodeOne(t, controlTestCommand(t, binary, site, true, "peer", "list", "--output", "json"), &list)
 	want := `{"peers":[` +
-		`{"name":"both","inbound":{"username":"both-in","paused":true},"outbound":{"address":"news.example.net:563","username":"both-out","paused":false,"connections":4},` +
+		`{"name":"both","legacy":false,"inbound":{"username":"both-in","paused":true},"outbound":{"address":"news.example.net:563","username":"both-out","paused":false,"connections":4},` +
 		`"path_identities":["news.example.net","old.example.net"]},` +
-		`{"name":"down","inbound":null,"outbound":{"address":"news.example.org:563","username":"down-login","paused":false,"connections":4},"path_identities":["down"]},` +
-		`{"name":"up","inbound":{"username":"up-login","paused":false},"outbound":null,"path_identities":["up"]}]}`
+		`{"name":"down","legacy":false,"inbound":null,"outbound":{"address":"news.example.org:563","username":"down-login","paused":false,"connections":4},"path_identities":["down"]},` +
+		`{"name":"up","legacy":false,"inbound":{"username":"up-login","paused":false},"outbound":null,"path_identities":["up"]}]}`
 	if got, _ := json.Marshal(list); string(got) != want {
 		t.Errorf("peer list JSON = %s\nwant %s", got, want)
 	}
@@ -192,6 +193,9 @@ func TestJSONOutput(t *testing.T) {
 	}
 	if !reflect.DeepEqual(outbound, []string{"both", "down"}) {
 		t.Errorf("stats JSON outbound peers %v, want both and down", outbound)
+	}
+	if string(stats.LegacyPeers) != "[]" {
+		t.Errorf("stats JSON legacy peers %s, want an empty list", stats.LegacyPeers)
 	}
 	info, err := os.Stat(filepath.Join(site, "storage", "default.cycbuff"))
 	if err != nil {
@@ -332,6 +336,7 @@ type statsJSON struct {
 	SyncRound     json.RawMessage `json:"sync_round"`
 	Databases     json.RawMessage `json:"databases"`
 	ArticleStore  json.RawMessage `json:"article_store"`
+	LegacyPeers   json.RawMessage `json:"legacy_peers"`
 	Outbound      []struct {
 		Name       string          `json:"name"`
 		Accepted   int64           `json:"accepted"`

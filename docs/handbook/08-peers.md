@@ -5,9 +5,9 @@ A **peer** is another news site you exchange articles with. A peering has two di
 - **Inbound**: the peer connects to you and offers articles. You give it a login.
 - **Outbound**: you connect to the peer and offer articles. It gives you a login.
 
-**The side that accepts the connections creates the login.** A peer that only feeds you is inbound-only (an upstream), and one you only feed is outbound-only (a downstream). Most peerings go both ways and need both.
+**The side that accepts the connections creates the login.** The exception is a [legacy peer](#legacy-peers), whose feeds have neither login nor TLS. A peer that only feeds you is inbound-only (an upstream), and one you only feed is outbound-only (a downstream). Most peerings go both ways and need both.
 
-This chapter has four recipes, step by step. In all of them your site is `ourside.example.com`, running gonn, and the peer is `theirside.example.com`, running gonn or INN:
+This chapter has six recipes, step by step. In all of them your site is `ourside.example.com`, running gonn, and the peer is `theirside.example.com`, running gonn or INN:
 
 | Recipe | Who connects | The peer runs |
 |---|---|---|
@@ -15,8 +15,12 @@ This chapter has four recipes, step by step. In all of them your site is `oursid
 | [B: we feed them](#recipe-b-ourside-feeds-theirside) | ourside → theirside | gonn |
 | [C: INN feeds us](#recipe-c-inn-feeds-ourside) | theirside → ourside, through stunnel | INN |
 | [D: we feed INN](#recipe-d-ourside-feeds-inn) | ourside → theirside, through stunnel | INN |
+| [E: INN feeds us, not encrypted](#recipe-e-inn-feeds-ourside-without-tls) | theirside → ourside | INN |
+| [F: we feed INN, not encrypted](#recipe-f-ourside-feeds-inn-without-tls) | ourside → theirside | INN |
 
-Each step says on which side it runs. Steps for theirside are what you send its administrator; for INN, the [INN peer handout](../handouts/peers/inn-peer.md) has them on one page. Both sites have certificates from a public CA, ideally from Let's Encrypt (chapter 4). After the recipes come the details of an outbound agreement, the control of a running feed, and removing a peer. Chapter 9 covers which groups flow in each direction.
+**With INN, take C and D if you can.** E and F need less work on the INN side, but anybody on the way can read and change the articles. [Legacy peers](#legacy-peers) says what else they cost.
+
+Each step says on which side it runs. Steps for theirside are what you send its administrator; for INN, the [INN peer handout](../handouts/peers/inn-peer.md) has those of C and D on one page, and the [handout for legacy feeds](../handouts/peers/inn-legacy-peer.md) those of E and F. In A to D, both sites have certificates from a public CA, ideally from Let's Encrypt (chapter 4). After the recipes come the details of an outbound agreement, the control of a running feed, and removing a peer. Chapter 9 covers which groups flow in each direction.
 
 ## Before you start
 
@@ -157,7 +161,7 @@ Articles accepted before step 3 are not queued for the new peer, so they are not
 
 ## Peering with INN
 
-INN's `innd` and `innfeed` have no TLS for feeds, and gonn takes and sends feeds only over TLS. stunnel on the INN host closes the gap, one service for each direction:
+INN's `innd` and `innfeed` have no TLS for feeds, and gonn takes and sends feeds only over TLS, except for a [legacy peer](#legacy-peers). stunnel on the INN host closes the gap, one service for each direction:
 
 ```text
 ourside.example.com (gonn)                theirside.example.com (INN)
@@ -359,6 +363,217 @@ Run [the stunnel setup](#on-theirside-set-up-stunnel) once, then recipe C and re
 
 The [NNTP responses reference](../reference/nntp-responses.md#differences-from-inn) compares the replies, for readers too.
 
+## Legacy peers
+
+A **legacy peer** feeds you, or gets its feed from you, without TLS and without a login. gonn knows it by its address, and it knows you by yours. This is how INN sites have always fed each other.
+
+Use it only if the other side can do neither TLS nor a login, for example because nobody there can run stunnel. Otherwise take the recipes A to D.
+
+### What a legacy peer costs
+
+- **Everybody on the way can read the articles, and change, drop or add some.** gonn cannot notice. The exception is a [signed control message](07-groups.md#control-messages), whose signature gonn checks.
+- **Whoever has the address is the peer.** That can be another user of the same host, any host behind the same router with NAT, or a later owner of the address. If you give a host name, it is also whoever controls that name in the DNS.
+- **Groups that are not public must not go there.** gonn cannot know which these are. Leave them out of the peer's [limit](09-subscriptions.md).
+
+What it does not change:
+
+- Only the feed goes by address. Readers and the web always need TLS and a login, also from the address of a legacy peer.
+- No password crosses an unencrypted connection. gonn sends none to a legacy peer, and refuses one from it.
+- The peer can still choose its groups in the web app, with a [management login](09-subscriptions.md#letting-the-peer-manage-its-own-request) over HTTPS.
+
+The mark is for the whole peer: its feeds are legacy in both directions, or in neither. One with a login is never let in by its address.
+
+### Before a legacy feed
+
+1. **Agree on the hosts.** Each side needs the host names or the fixed addresses from which the other connects. That can be another address than the one it listens on. If a host has IPv4 and IPv6, the other side needs both.
+2. **Open the STARTTLS listener**, if the peer feeds you. Legacy peers use the same port as everybody else, 119, never the one for implicit TLS ([chapter 3](03-installing.md#open-the-nntp-service-to-the-network)):
+
+   ```sh
+   gonn config set --site /var/lib/gonn nntp.starttls '[::]:119'
+   ```
+
+3. **Let the peer through the firewall.** If port 119 serves nobody else, open it to the peer's addresses only, and to everybody just port 563:
+
+   ```sh
+   nft add rule inet filter input ip saddr <theirside's address> tcp dport 119 accept
+   ```
+
+4. **Make sure that gonn sees the real addresses.** Before gonn there must be no proxy, and no container network that hides them ([chapter 18](18-containers.md#legacy-peers-and-the-network)). [The check in recipe E](#recipe-e-inn-feeds-ourside-without-tls) shows it.
+
+The recipes are for INN. The files for its side are also in [`docs/examples/inn/`](../examples/inn/), and the [handout for legacy feeds](../handouts/peers/inn-legacy-peer.md) has its steps on one page. The paths and the [names](#names-on-both-sides) are those of [Peering with INN](#peering-with-inn).
+
+### Recipe E: INN feeds ourside without TLS
+
+**1. On ourside: say where theirside connects from.**
+
+```sh
+gonn peer legacy inbound set --site /var/lib/gonn theirside.example.com theirside.example.com
+```
+
+The first name is the peer, named after its Path identity. After it come one or more [host names, addresses or networks](#host-names-addresses-and-networks). If INN's `pathhost` is not the peer's name, add `--path-identity <pathhost>`.
+
+**2. On theirside: check that ourside knows the address.** On the host that runs INN:
+
+```console
+$ printf 'CAPABILITIES\r\nQUIT\r\n' | nc ourside.example.com 119
+201 gonn ready
+101 Capability list follows
+VERSION 2
+STARTTLS
+IHAVE
+STREAMING
+.
+205 Connection closing
+```
+
+`IHAVE` and `STREAMING` are there only if gonn takes the address for a legacy peer's. Without them, see [below](#when-a-legacy-feed-does-not-work).
+
+**3. On theirside: add ourside to `/etc/news/newsfeeds`:**
+
+```text
+ourside.example.com:comp.*,sci.*,local.test:Tm:innfeed!
+```
+
+Most INN installations have an entry for innfeed already. Keep it, and add this one only if there is none:
+
+```text
+innfeed!:!*:Tc,Wnm*:/usr/lib/news/bin/innfeed
+```
+
+**4. On theirside: add ourside to `/etc/news/innfeed.conf`**, without `username` and `password`:
+
+```text
+peer ourside.example.com {
+    ip-name: ourside.example.com
+    port-number: 119
+}
+```
+
+**5. On theirside: check the files and load them.**
+
+```sh
+inncheck
+ctlinnd reload newsfeeds 'add ourside.example.com'
+ctlinnd flush innfeed!
+```
+
+**6. Check the feed.** Post an article to `local.test` on theirside. On ourside, `gonn stats --site /var/lib/gonn | grep '^articles'` shows it accepted. On theirside, `/var/log/news/innfeed.status` shows the peer and its connection.
+
+### Recipe F: ourside feeds INN without TLS
+
+**1. On theirside: add ourside to `/etc/news/incoming.conf`**, without `password`:
+
+```text
+peer ourside {
+    hostname: "ourside.example.com"
+    patterns: "comp.*,sci.*,local.test"
+}
+```
+
+`hostname` is the host that ourside connects from. It can also be an address, or several of either with commas between them. If the entry has a password, INN asks gonn for it, and nothing is transferred.
+
+**2. On theirside: load it.**
+
+```sh
+inncheck
+ctlinnd reload incoming.conf 'add ourside.example.com'
+```
+
+innd's port, 119, must be open to ourside.
+
+**3. On ourside: create the feed and choose the groups.**
+
+```sh
+gonn peer legacy outbound set --site /var/lib/gonn theirside.example.com theirside.example.com
+gonn peer subscription limit --site /var/lib/gonn theirside.example.com 'comp.*,sci.*,local.test'
+gonn peer subscription request --site /var/lib/gonn theirside.example.com 'comp.*,sci.*,local.test'
+```
+
+The second name is the host to connect to. Another port than 119 goes after it, as in `theirside.example.com:1119`. `--connections` and `--path-identity` mean the same as [for other peers](#options).
+
+**4. Check the feed.** Post an article to `local.test` on ourside, and see it counted as in [recipe B](#recipe-b-ourside-feeds-theirside), step 4.
+
+### Host names, addresses and networks
+
+| Entry | Example | Limits |
+|---|---|---|
+| Host name | `news.example.org` | gonn takes all its IPv4 and IPv6 addresses. Not `localhost`. |
+| Address | `192.0.2.25`, `2001:db8:25::25` | Not a loopback, link-local, multicast or broadcast address |
+| Network | `192.0.2.0/28`, `2001:db8:25::/64` | Written with its first address. At most a /24 for IPv4 and a /64 for IPv6 |
+
+`peer legacy inbound set` replaces the whole list, so give all entries each time. Two legacy peers cannot have the same address: gonn refuses an entry that overlaps another peer's.
+
+**An address is the safer choice** if it does not change, as the DNS then has no say in who may feed you. A host name saves work if it does change:
+
+- gonn looks a name up when you enter it, at the start, on `gonn reload`, and every 15 minutes. So after a move it can take 15 minutes until gonn knows the new address; `gonn reload` is faster.
+- If the lookup fails, the last answer holds for a day. After that the name stands for no address, and the peer cannot feed you until the DNS works again.
+- If the names of two legacy peers lead to the same address, it belongs to neither of them, and gonn logs `legacy peers share an address`. If one of them has the address as an address or network, it keeps it, and the name of the other does not get it.
+- An answer with more than 32 IPv4 or 32 IPv6 addresses counts as a failed lookup.
+- gonn never asks which name belongs to an address, so reverse DNS does not matter.
+
+gonn connects to the address that the DNS gives at that moment. INN does not follow a change at once. If your address changes, theirside must load `incoming.conf` again, and flush innfeed.
+
+### See which peers are legacy
+
+```console
+$ gonn peer list --site /var/lib/gonn
+downstream.example.com	outbound
+theirside.example.com	legacy,inbound,outbound	theirside.example.com
+$ gonn peer status --site /var/lib/gonn theirside.example.com
+theirside.example.com
+path identities: theirside.example.com
+inbound: active (legacy, from theirside.example.com)
+outbound: active (theirside.example.com:119 legacy)
+outbound connections: 0 open, at most 4
+outbound queue: 0 waiting
+outbound in flight: 0
+```
+
+`gonn stats` has a line `legacy peer <peer>` for each direction, and the metric `gonn_legacy_peer` is 1 for it. At each start gonn warns of every such peer:
+
+```text
+WARN legacy peer: its feeds run without TLS and login peer=theirside.example.com inbound-from=theirside.example.com outbound=theirside.example.com:119
+```
+
+### When a legacy feed does not work
+
+theirside to ourside:
+
+| What theirside sees | Cause |
+|---|---|
+| No connection to port 119 | `nntp.starttls` is still on loopback, or a firewall is in the way |
+| `483 Encryption required` | gonn does not know the address. theirside connects from another one than you entered, perhaps from its IPv6 address; the DNS has not answered yet; or something hides the address. Look for `lookup of a legacy peer's host failed` and `legacy peers share an address` in gonn's log. Also: innfeed sends a login. Take it out of `innfeed.conf`. |
+| `400 Inbound feed temporarily unavailable` | You have paused the peer |
+| `400 Too many connections of this peer` | It has a quarter of `GONN_MAX_SESSIONS` open, 64 of 256 |
+| Nothing is wrong any more, and still nothing comes | innfeed waits longer after each failure: half a minute at first, then twice as long each time, up to an hour (`max-reconnect-time` in `innfeed.conf`). It keeps the articles meanwhile. `ctlinnd flush innfeed!` starts a new one, which tries at once. |
+
+ourside to theirside: the articles wait in the queue, and gonn tries again every two seconds. `outbound connection failed` in its log has the reason:
+
+| Error in the log | Cause |
+|---|---|
+| `status 480` … `the peer wants a login, which a legacy feed never sends` | There is a `password` in ourside's entry in `incoming.conf`. theirside must take it out and load the file again. |
+| `status 483` … `the peer wants TLS` | theirside takes feeds only over TLS. Make it [a normal peer](#change-a-legacy-peer-to-a-normal-one). |
+| `status 502` … `the peer takes no feed from the address of this site` | No entry in `incoming.conf` has your address. Compare it with the one from which your server really connects, IPv4 and IPv6, and let theirside load the file again. |
+| `connection refused`, `i/o timeout` | innd is not running, it listens on another port, or a firewall is in the way |
+
+### Change a legacy peer to a normal one
+
+Once the other side has TLS and a login, change the peer. Prepare the logins as in recipes A to D, then on ourside:
+
+```sh
+gonn peer legacy inbound remove --site /var/lib/gonn theirside.example.com --yes
+gonn peer legacy outbound remove --site /var/lib/gonn theirside.example.com --yes
+gonn peer inbound set --site /var/lib/gonn theirside.example.com theirside --password-file theirside-inbound.pw
+gonn peer outbound set --site /var/lib/gonn theirside.example.com theirside.example.com:563 ourside \
+    --password-file theirside-outbound.pw
+```
+
+Leave out the direction you do not have. The subscription and the waiting articles stay. Articles that arrive between `legacy outbound remove` and `outbound set` are not queued for the peer, so run the commands one right after the other.
+
+The way back is the same with the commands exchanged: `peer inbound remove` and `peer outbound remove`, then the `legacy` ones. gonn refuses to mix the two kinds, and names what to remove first.
+
+To end the feed altogether, remove both directions, or the whole peer with [`gonn peer remove`](#removing-a-peer). theirside takes ourside out of its three files and loads them as in the recipes.
+
 ## Details of an agreement
 
 ### Options
@@ -381,11 +596,11 @@ The [NNTP responses reference](../reference/nntp-responses.md#differences-from-i
 gonn peer outbound set --site /var/lib/gonn theirside.example.com --connections 8
 ```
 
-gonn always uses TLS for outbound feeds and verifies the peer's certificate before it sends the password. There is no plain-text mode. The outbound password is stored in plain text in the peer's `identity.yaml`, because gonn must send it. The file and its directory are readable only by the daemon user.
+gonn uses TLS for every feed that has a login, and verifies the peer's certificate before it sends the password. There is no plain-text mode for these. A feed without TLS is that of a [legacy peer](#legacy-peers), and has no password. The outbound password is stored in plain text in the peer's `identity.yaml`, because gonn must send it. The file and its directory are readable only by the daemon user.
 
 ### What gonn expects of a peer
 
-A peer's session stays in transit mode: it never sends `MODE READER`. gonn's NNTP service requires TLS, also on the STARTTLS port: a peer that sends commands before `STARTTLS` gets `483 Encryption required`. After TLS, the peer must log in with `AUTHINFO USER` and `AUTHINFO PASS` within 20 seconds (`login.deadline`). Three failed logins close the connection.
+A peer's session stays in transit mode: it never sends `MODE READER`. gonn's NNTP service requires TLS, also on the STARTTLS port: a peer that sends commands before `STARTTLS` gets `483 Encryption required`, unless it is a [legacy peer](#legacy-peers). After TLS, the peer must log in with `AUTHINFO USER` and `AUTHINFO PASS` within 20 seconds (`login.deadline`). Three failed logins close the connection.
 
 Once logged in, the peer can use `IHAVE` or streaming (`MODE STREAM`, `CHECK`, `TAKETHIS`). Transit mode offers no reading commands; a logged-in peer that tries `GROUP` gets `500 Command unavailable`. `MODE READER` after a peer login gets `502 Already logged in as a peer`, and the connection closes. An idle session is closed after three minutes.
 
@@ -430,7 +645,7 @@ WARN additional outbound connection failed peer=theirside.example.com address=th
 
 gonn retries every two seconds, but logs the same failure only once an hour, and a different one at most once a minute. The limits hold for each of the two messages. After you change the outbound agreement, the next failure is logged at once. A peer that takes the login but then breaks off or defers every article is not logged; it shows as a waiting count that grows while `accepted` stays still.
 
-To find the cause of a stuck feed, test the connection by hand from the gonn host:
+To find the cause of a stuck feed, test the connection by hand from the gonn host. For a legacy peer, see [its own table](#when-a-legacy-feed-does-not-work).
 
 ```sh
 openssl s_client -connect theirside.example.com:563 -servername theirside.example.com -verify_return_error </dev/null
@@ -473,7 +688,7 @@ downstream.example.com	outbound
 theirside.example.com	inbound,outbound
 ```
 
-A peer with neither direction is listed as `inactive`.
+A peer with neither direction is listed as `inactive`. A [legacy peer](#see-which-peers-are-legacy) has `legacy` before its directions, and a third column with where it connects from.
 
 ### Pausing and resuming
 
@@ -567,6 +782,7 @@ An INN peer removes ourside from `newsfeeds`, `innfeed.conf` and `incoming.conf`
 ## Checklist
 
 - [ ] `path-identity` set on both sides; each peer named after the other's Path identity
+- [ ] A legacy peer only where the other side can do no better, and no group in its limit that is not public
 - [ ] Both certificates from a public CA, renewed automatically; on an INN peer, stunnel restarted by the renewal hook
 - [ ] Each login created by the side that accepts it, and its password sent apart from the other details
 - [ ] Each outbound subscription's limit and request set; `peer subscription show` lists the groups you expect
@@ -577,6 +793,6 @@ An INN peer removes ourside from `newsfeeds`, `innfeed.conf` and `incoming.conf`
 ## See also
 
 - [Subscriptions and unsubscriptions](09-subscriptions.md)
-- [Peering request handout](../handouts/peers/peering-request.md), [INN peer handout](../handouts/peers/inn-peer.md) and [depeering handout](../handouts/peers/depeering.md)
+- [Peering request handout](../handouts/peers/peering-request.md), [INN peer handout](../handouts/peers/inn-peer.md), [handout for legacy feeds](../handouts/peers/inn-legacy-peer.md) and [depeering handout](../handouts/peers/depeering.md)
 - [Peer files reference](../reference/peer-files.md)
 - [Monitoring](11-monitoring.md), for alerting on stuck queues

@@ -18,6 +18,8 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **Peer.** Another news site with an inbound feed agreement, an outbound feed agreement, or both. An *upstream* sends articles to this site; a *downstream* receives them from it.
 
+**Legacy peer.** A peer whose feeds run without TLS and without a login, and which gonn knows by its address. For sites that can do neither ([chapter 8](../handbook/08-peers.md#legacy-peers)).
+
 **Peer login**, also *inbound login*. The username and password for a peer's inbound feed. It authenticates the peer's transit sessions and can manage that peer's subscription.
 
 **Management login**, also *peer-management account*. A dedicated login tied to one peer that can only view and change that peer's subscription, through the API or web app.
@@ -30,7 +32,7 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **NNTP service.** The one NNTP service of a site, with one listener for implicit TLS (`nntp.implicit-tls`) and one for STARTTLS (`nntp.starttls`). Peers and newsreaders use the same ports. Each session is in one of two modes.
 
-**Transit, transit mode.** The server-to-server service: receiving articles from upstream peers and sending them to downstream peers over NNTP. Every NNTP session starts in transit mode, and a login in it is checked against the peer logins.
+**Transit, transit mode.** The server-to-server service: receiving articles from upstream peers and sending them to downstream peers over NNTP. Every NNTP session starts in transit mode, and a login in it is checked against the peer logins. A legacy peer has no login.
 
 **Reader mode (NNRP).** The mode newsreaders use to list groups, browse overview, fetch articles, and post. `MODE READER` switches a session to it, while `reader.enabled` is on, and nothing switches it back. A login in it is checked against the reader accounts.
 
@@ -38,7 +40,7 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **Implicit TLS.** A listener that starts TLS as soon as the connection opens, conventionally port 563 for NNTP.
 
-**STARTTLS.** A listener that starts in plain text and requires the client to upgrade with the `STARTTLS` command before anything else, conventionally port 119.
+**STARTTLS.** A listener that starts in plain text and requires the client to upgrade with the `STARTTLS` command before anything else, conventionally port 119. Only a legacy peer may feed on it without.
 
 ## Articles
 

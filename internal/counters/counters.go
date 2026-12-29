@@ -338,6 +338,8 @@ type Snapshot struct {
 	Filings      articles.FilingStats
 	Spools       []Spool
 	Peers        []Peer
+	// LegacyPeers are the peers whose feeds run without TLS and login.
+	LegacyPeers []LegacyPeer
 	// SyncRounds counts the finished sync rounds, and SyncRoundDurations
 	// times each whole round. SyncRoundWaiting is the number of reader
 	// posts waiting for a round that has not started yet.
@@ -386,6 +388,15 @@ type Database struct {
 type Spool struct {
 	Name  string
 	Syncs spool.SyncStats
+}
+
+// LegacyPeer is a peer known by its address. From is where it connects from,
+// empty if it may not feed this site, and Outbound the address it is fed at,
+// empty if it is not.
+type LegacyPeer struct {
+	Name     string
+	From     []string
+	Outbound string
 }
 
 // Peer is one downstream's reply counts, waiting deliveries and open

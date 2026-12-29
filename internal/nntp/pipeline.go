@@ -147,7 +147,7 @@ func (s *nntpSession) pipelineCheck(args string) (bool, error) {
 		return false, nil
 	}
 	if !s.service.flow.BeginInbound(s.inbound, false) {
-		s.queueReply(nntpReply{code: 400, text: "Inbound feed temporarily unavailable", close: true})
+		s.queueReply(nntpReply{code: 400, text: feedUnavailable, close: true})
 		return true, nil
 	}
 	disposition, _ := s.service.admission.Offer(s.service.ctx, id, false)
@@ -175,7 +175,7 @@ func (s *nntpSession) pipelineTake(args string) (bool, error) {
 	}
 	flow := s.service.flow
 	if !flow.BeginInbound(s.inbound, true) {
-		s.queueReply(nntpReply{code: 400, text: "Inbound feed temporarily unavailable", close: true})
+		s.queueReply(nntpReply{code: 400, text: feedUnavailable, close: true})
 		return true, nil
 	}
 	admission := s.service.admission

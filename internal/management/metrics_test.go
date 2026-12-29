@@ -51,6 +51,11 @@ func latencyFixture() counters.Snapshot {
 			{Name: "GET /groups/{group}/menu", Requests: [4]int64{2, 1, 0, 7}, Duration: observed(30*time.Millisecond, 30*time.Millisecond)},
 		},
 	}
+	c.LegacyPeers = []counters.LegacyPeer{
+		{Name: "both.example", From: []string{"news.example.org", "192.0.2.0/28"}, Outbound: "news.example.org:119"},
+		{Name: "sender.example", From: []string{"192.0.2.17"}},
+		{Name: "taker.example", Outbound: "[2001:db8::1]:8119"},
+	}
 	c.SyncRounds = 3
 	c.SyncRoundWaiting = 2
 	c.SyncRoundDurations = observed(2*time.Millisecond, 2*time.Millisecond, 40*time.Millisecond)
@@ -179,6 +184,11 @@ func TestPrometheusTextHasHistograms(t *testing.T) {
 		`gonn_spool_sync_duration_seconds_bucket{buffer="default",le="0.005"} 1` + "\n",
 		`gonn_outbound_round_trip_seconds_bucket{peer="down.example",command="check",le="0.001"} 1` + "\n",
 		`gonn_outbound_round_trip_seconds_count{peer="down.example",command="takethis"} 0` + "\n",
+		"# TYPE gonn_legacy_peer gauge\n" +
+			`gonn_legacy_peer{peer="both.example",direction="inbound"} 1` + "\n" +
+			`gonn_legacy_peer{peer="both.example",direction="outbound"} 1` + "\n" +
+			`gonn_legacy_peer{peer="sender.example",direction="inbound"} 1` + "\n" +
+			`gonn_legacy_peer{peer="taker.example",direction="outbound"} 1` + "\n# ",
 		"# TYPE gonn_outbound_connections gauge\n",
 		`gonn_outbound_connections{peer="down.example"} 3` + "\n",
 		`gonn_outbound_connections{peer="idle.example"} 0` + "\n",

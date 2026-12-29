@@ -32,6 +32,9 @@ type outboundClient struct {
 	reader     *bufio.Reader
 	writer     *bufio.Writer
 	stopCancel func() bool
+	// answered is whether the downstream has answered an offer, so takes the
+	// feed. It belongs to the goroutine that offers.
+	answered bool
 
 	// A streaming session reads replies on its own goroutine, so commands
 	// can be written while earlier replies are still arriving.
@@ -46,22 +49,54 @@ func dialOutbound(ctx context.Context, site string, agreement peers.Outbound) (*
 	if err != nil {
 		return nil, err
 	}
-	rawConn, err := (&net.Dialer{Timeout: outboundConnectTimeout}).DialContext(ctx, "tcp", agreement.Address)
+	client, err := connectOutbound(ctx, agreement.Address)
 	if err != nil {
 		return nil, err
-	}
-	client := &outboundClient{
-		closed:     make(chan struct{}),
-		conn:       rawConn,
-		reader:     bufio.NewReaderSize(rawConn, nntpwire.BufferSize),
-		writer:     bufio.NewWriter(rawConn),
-		stopCancel: context.AfterFunc(ctx, func() { _ = rawConn.Close() }),
 	}
 	if err := client.login(ctx, tlsConfig, agreement); err != nil {
 		client.close()
 		return nil, err
 	}
 	return client, nil
+}
+
+// dialLegacy opens a session with a legacy peer, without TLS and a login. What
+// the peer offers or asks for makes no difference.
+func dialLegacy(ctx context.Context, agreement peers.LegacyOutbound) (*outboundClient, error) {
+	client, err := connectOutbound(ctx, agreement.DialAddress())
+	if dnsError, found := errors.AsType[*net.DNSError](err); found {
+		// The log names the host as the operator does. The resolver may share
+		// its error with others, so this is a copy.
+		shown := *dnsError
+		shown.Name = agreement.Host
+		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: &shown}
+	}
+	if err != nil {
+		return nil, err
+	}
+	err = client.conn.SetDeadline(time.Now().Add(outboundLoginTimeout))
+	if err == nil {
+		err = client.greeting()
+	}
+	if err != nil {
+		client.close()
+		return nil, err
+	}
+	return client, nil
+}
+
+func connectOutbound(ctx context.Context, address string) (*outboundClient, error) {
+	rawConn, err := (&net.Dialer{Timeout: outboundConnectTimeout}).DialContext(ctx, "tcp", address)
+	if err != nil {
+		return nil, err
+	}
+	return &outboundClient{
+		closed:     make(chan struct{}),
+		conn:       rawConn,
+		reader:     bufio.NewReaderSize(rawConn, nntpwire.BufferSize),
+		writer:     bufio.NewWriter(rawConn),
+		stopCancel: context.AfterFunc(ctx, func() { _ = rawConn.Close() }),
+	}, nil
 }
 
 func outboundTLSConfig(site string, agreement peers.Outbound) (*tls.Config, error) {
@@ -128,12 +163,17 @@ func (c *outboundClient) greeting() error {
 		return err
 	}
 	if code != 200 && code != 201 {
-		return fmt.Errorf("downstream greeting refused (status %d)", code)
+		return &statusError{"downstream greeting refused", code}
 	}
 	return nil
 }
 
+// authenticate sends the login, and only over TLS: no password crosses an
+// unencrypted connection, whatever the caller did.
 func (c *outboundClient) authenticate(agreement peers.Outbound) error {
+	if _, secured := c.conn.(*tls.Conn); !secured {
+		return errors.New("no login on a connection without TLS")
+	}
 	if err := c.command("AUTHINFO USER " + agreement.Username); err != nil {
 		return err
 	}
@@ -167,6 +207,7 @@ func (c *outboundClient) offerIHAVE(id string, prepare func() ([]byte, error)) (
 	if err != nil {
 		return counters.DeliveryDeferred, err
 	}
+	c.answered = c.answered || code == 335 || code == 435 || code == 436
 	switch code {
 	case 435:
 		return counters.DeliveryRefused, nil
@@ -186,7 +227,7 @@ func (c *outboundClient) offerIHAVE(id string, prepare func() ([]byte, error)) (
 			return counters.DeliveryDeferred, err
 		}
 	default:
-		return counters.DeliveryDeferred, fmt.Errorf("unexpected downstream IHAVE response (status %d)", code)
+		return counters.DeliveryDeferred, &statusError{"unexpected downstream IHAVE response", code}
 	}
 	code, _, err = c.response()
 	if err != nil {
@@ -200,7 +241,7 @@ func (c *outboundClient) offerIHAVE(id string, prepare func() ([]byte, error)) (
 	case 436:
 		return counters.DeliveryDeferred, nil
 	default:
-		return counters.DeliveryDeferred, fmt.Errorf("unexpected downstream transfer response (status %d)", code)
+		return counters.DeliveryDeferred, &statusError{"unexpected downstream transfer response", code}
 	}
 }
 

@@ -383,6 +383,14 @@ func (s *daemon) handleLocked(req control.Request) (string, error) {
 		return s.savePeer(management.PeerWithoutDirection(s.peers, req.Args, true))
 	case "peer.outbound.remove":
 		return s.savePeer(management.PeerWithoutDirection(s.peers, req.Args, false))
+	case "peer.legacy.inbound.set":
+		return s.savePeer(management.LegacyInboundPeer(s.peers, req.Args))
+	case "peer.legacy.outbound.set":
+		return s.savePeer(management.LegacyOutboundPeer(s.peers, req.Args))
+	case "peer.legacy.inbound.remove":
+		return s.savePeer(management.PeerWithoutLegacyDirection(s.peers, req.Args, true))
+	case "peer.legacy.outbound.remove":
+		return s.savePeer(management.PeerWithoutLegacyDirection(s.peers, req.Args, false))
 	case "peer.user.add":
 		return s.savePeer(management.PeerWithUser(s.peers, req.Args, true))
 	case "peer.user.rotate":

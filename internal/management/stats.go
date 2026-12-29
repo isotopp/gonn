@@ -42,6 +42,7 @@ type Counters struct {
 	SyncRound      Latency            `json:"sync_round"`
 	Databases      []DatabaseSyncs    `json:"databases"`
 	ArticleStore   ArticleStoreStats  `json:"article_store"`
+	LegacyPeers    []LegacyPeer       `json:"legacy_peers"`
 	Outbound       []OutboundCounters `json:"outbound"`
 }
 
@@ -192,6 +193,15 @@ type DatabaseSyncs struct {
 	Sync     Latency `json:"sync"`
 }
 
+// LegacyPeer is a peer whose feeds run without TLS and login: where it
+// connects from, and the address it is fed at. A direction without a feed is
+// empty.
+type LegacyPeer struct {
+	Name     string   `json:"name"`
+	From     []string `json:"from"`
+	Outbound string   `json:"outbound"`
+}
+
 // OutboundCounters is one downstream's replies, waiting deliveries, open
 // connections and round trips.
 type OutboundCounters struct {
@@ -243,6 +253,7 @@ func countersOf(c counters.Snapshot, now time.Time) Counters {
 		SyncRound:    latencyOf(c.SyncRoundDurations),
 		Databases:    []DatabaseSyncs{},
 		ArticleStore: articleStoreStats(c.ArticleStore),
+		LegacyPeers:  []LegacyPeer{},
 		Outbound:     []OutboundCounters{},
 	}
 	if c.ProposalsErr != nil {
@@ -270,6 +281,9 @@ func countersOf(c counters.Snapshot, now time.Time) Counters {
 			Database: database.Database, Peer: database.Peer,
 			Syncs: database.Syncs, Sync: latencyOf(database.Durations),
 		})
+	}
+	for _, peer := range c.LegacyPeers {
+		out.LegacyPeers = append(out.LegacyPeers, LegacyPeer{Name: peer.Name, From: append([]string{}, peer.From...), Outbound: peer.Outbound})
 	}
 	for _, peer := range c.Peers {
 		outbound := OutboundCounters{
@@ -402,6 +416,14 @@ func (c Counters) Text() string {
 		percentiles(name+" sync", database.Sync)
 	}
 	out.WriteString(c.ArticleStore.text())
+	for _, peer := range c.LegacyPeers {
+		if len(peer.From) > 0 {
+			fmt.Fprintf(&out, "legacy peer %s inbound: from %s\n", peer.Name, strings.Join(peer.From, ", "))
+		}
+		if peer.Outbound != "" {
+			fmt.Fprintf(&out, "legacy peer %s outbound: %s\n", peer.Name, peer.Outbound)
+		}
+	}
 	for _, peer := range c.Outbound {
 		fmt.Fprintf(&out, "outbound %s accepted: %d\noutbound %s refused: %d\noutbound %s deferred: %d\n",
 			peer.Name, peer.Accepted, peer.Name, peer.Refused, peer.Name, peer.Deferred)

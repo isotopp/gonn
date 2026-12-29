@@ -8,16 +8,17 @@ This chapter describes who can reach what on a gonn site, with which credential,
 |---|---|---|---|
 | Control socket `run/control.sock` | Local users who can open it | File permissions | Everything: configuration, accounts, peers, storage, expiry |
 | NNTP listeners, transit mode | Peers | Inbound username and password (per peer) | Offer articles. Nothing else. |
+| STARTTLS listener, without TLS | [Legacy peers](#legacy-peers) | Their address | Offer articles. Nothing else. |
 | NNTP listeners, reader mode (after `MODE READER`, while `reader.enabled` is on) | Readers | Reader username and password | Read allowed groups; post to allowed groups, and so send mail to the moderators of moderated ones; cancel own posts |
 | Management HTTPS `/peers/` | Peers' staff | Inbound login or dedicated management login | Read the peer's subscription; change its request |
 | Management HTTPS `/readers/`, if `web.readers` is on | Readers | Reader username and password, then a session cookie | As in reader mode, and keep their own groups, marks, rules and settings |
 | Management HTTPS `/` and `/handbooks/` | Anyone who can reach it | None | Read the welcome page and this documentation |
 | Management HTTPS `/metrics` | Prometheus | Bearer token from `metrics.token-file` | Read counters |
 | Metrics HTTP | Anyone who can reach it | None | Read counters |
-| Outbound connections | gonn, to peers | Outbound password per peer, stored in plain text | Offer articles to the peer |
+| Outbound connections | gonn, to peers | Outbound password per peer, stored in plain text; none for a legacy peer | Offer articles to the peer |
 | Outbound mail | gonn, to the mail server in `mail.server` | Password in `mail.password-file`, in plain text | Send mail as `mail.from`, to the addresses in the moderators list |
 
-Every network service except metrics HTTP requires TLS 1.2 or later, and every NNTP command except `CAPABILITIES`, `HELP`, `STARTTLS`, `MODE READER` and `QUIT` requires TLS. Every command that reads, offers, or posts an article also requires a login. A login works only where the table says: a peer login not for reading, a reader login not for transit or a peer's subscription. On NNTP the session's mode decides which accounts a login is checked against, and `MODE READER` must come before the login. Two kinds work in two places. A reader login is good for NNTP and the web interface. The inbound login also manages the peer's subscription; give the peer a dedicated management login if its staff should not have the feed password (chapter 9).
+Every network service except metrics HTTP requires TLS 1.2 or later, and every NNTP command except `CAPABILITIES`, `HELP`, `STARTTLS`, `MODE READER` and `QUIT` requires TLS. Every command that reads, offers, or posts an article also requires a login. The exception to both are the commands with which a [legacy peer](#legacy-peers) offers its articles. A login works only where the table says: a peer login not for reading, a reader login not for transit or a peer's subscription. On NNTP the session's mode decides which accounts a login is checked against, and `MODE READER` must come before the login. Two kinds work in two places. A reader login is good for NNTP and the web interface. The inbound login also manages the peer's subscription; give the peer a dedicated management login if its staff should not have the feed password (chapter 9).
 
 ## The control socket
 
@@ -64,7 +65,19 @@ Passwords for peers' inbound logins, management logins, and readers are stored a
 
   For a Prometheus on another host, use the token endpoint on the management listener (chapter 11).
 
-Peers are identified by their login, not by their address. gonn has no list of addresses to admit or refuse, as INN's `incoming.conf` has: in the cloud, peers share egress addresses, move between them, and sit behind NAT, so an address says little about who connects. A firewall rule by address is still a useful extra layer where your peers' addresses are stable. Client certificates for peers (mutual TLS) would be a stronger check; gonn does not have them.
+Peers are identified by their login, not by their address: in the cloud, peers share egress addresses, move between them, and sit behind NAT, so an address says little about who connects. gonn has no list of addresses that restricts peers with a login. Only [legacy peers](#legacy-peers) are known by address, as in INN's `incoming.conf`. A firewall rule by address is still a useful extra layer where your peers' addresses are stable. Client certificates for peers (mutual TLS) would be a stronger check; gonn does not have them.
+
+### Legacy peers
+
+The feeds of a [legacy peer](08-peers.md#legacy-peers) have neither TLS nor a login. gonn has them because many INN sites can do no better. Each one is a door that only an address keeps:
+
+- **Anybody on the way can read, change, drop and add articles**, in both directions. What is filed from such a feed has the peer's name in `Path`, but is no proof that the peer sent it. Your other peers get it from you.
+- **Anybody who sends from the address can feed you**: other users of that host, others behind its NAT, a later owner of the address, and for a host name whoever controls the DNS. An answer from a forged DNS also counts. Prefer fixed addresses, and small networks to large ones.
+- **Such a feed can do no more than a peer with a login**: offer articles. They go through the same checks. A group control message takes effect by itself only with a good signature, as from every peer. An `Approved` header is as easy to forge as from any peer.
+- **Never by address or without TLS**: readers, the web, and every password. From the address of a legacy peer, `AUTHINFO` without TLS gets `483`, as from any other. gonn sends no login to a legacy peer, also when it asks for one.
+- **Its sessions do not count among those waiting for a login**, and the limit for one address does not hold them back, unless you have paused the peer. Instead, all sessions of one legacy peer together may take a quarter of `GONN_MAX_SESSIONS`, so it cannot shut out the others.
+
+Give such a peer no group that is not public. Let only its address through the firewall to port 119, if the port serves nobody else. `gonn peer list` shows which peers are legacy, and gonn warns of each at the start.
 
 ## Logins
 
@@ -82,6 +95,7 @@ Logins in transit mode, in reader mode and on management are defended in the sam
 | Limit | Default | A further connection gets |
 |---|---|---|
 | All sessions | `GONN_MAX_SESSIONS`, 256 | `400 Too many connections` |
+| Sessions of one [legacy peer](#legacy-peers) before TLS | a quarter of `GONN_MAX_SESSIONS`, 64 | `400 Too many connections of this peer` |
 | Sessions that have not logged in | half of `GONN_MAX_SESSIONS` | `400 Too many sessions waiting for login` |
 | Sessions that have not logged in, from one address (IPv6: one /64) | `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS`, 8 | `400 Too many sessions waiting for login from your address` |
 
@@ -201,7 +215,7 @@ The peers' app and the readers' interface have the same web address. Articles ar
 
 ## Outbound TLS
 
-gonn verifies every peer's certificate before it sends a password, against the system's CAs or the peer's `--tls-ca` file, and the name in the address or `--tls-name`. There is no way to turn verification off. For a peer with a self-signed certificate, put that certificate in its `--tls-ca` file.
+A feed to a [legacy peer](#legacy-peers) has no TLS and no password. For all others, gonn verifies the peer's certificate before it sends the password, against the system's CAs or the peer's `--tls-ca` file, and the name in the address or `--tls-name`. There is no way to turn verification off. For a peer with a self-signed certificate, put that certificate in its `--tls-ca` file.
 
 The same holds for the mail server: gonn requires `STARTTLS` and verifies the certificate and the name before it sends the password or a mail. `mail.ca-file` names a private CA.
 
@@ -309,6 +323,7 @@ gonn refuses articles whose header block could be read in two ways (the [malform
 - [ ] fail2ban watching the `login failed` lines, with shared NAT addresses in `ignoreip`
 - [ ] `web.trusted-proxies` set, if the web listener is behind a reverse proxy, to that proxy alone
 - [ ] Readers told [what you can see](#what-you-can-see-of-a-reader), and `/readers/` left out of the proxy's access log
+- [ ] `gonn peer list` shows `legacy` only for peers that can do no better, and none of them gets a group that is not public
 - [ ] Firewall: NNTP limited to peers, and readers' networks, where possible
 - [ ] Every peer and person has an own login; only moderators have `moderates` patterns in `gonn reader list`
 - [ ] Keys that sign control messages: only those you want in `gonn group control key list`, with patterns that leave out your own groups

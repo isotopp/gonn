@@ -214,7 +214,7 @@ gonn peer list --site /var/lib/gonn
 gonn peer user list --site /var/lib/gonn downstream.example.com
 ```
 
-Disable reader accounts nobody uses, and remove management logins for people who have left. Quarterly, rotate:
+Disable reader accounts nobody uses, and remove management logins for people who have left. Look at the peers marked `legacy`: do the addresses still belong to them, and can they still do no better ([chapter 8](08-peers.md#legacy-peers))? Quarterly, rotate:
 
 - inbound peer passwords, agreed with each peer (`gonn peer inbound set`);
 - management logins (`gonn peer user rotate`);

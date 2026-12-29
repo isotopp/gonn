@@ -1,6 +1,7 @@
 package nntp
 
 import (
+	"cmp"
 	"errors"
 	"log/slog"
 	"strings"
@@ -86,14 +87,15 @@ func (s *nntpSession) receiveIHAVE(id string, release func()) (counters.Transfer
 	return disposition, read, err
 }
 
-// transfer is where the session's articles come from: its peer, with the
-// Path identities and the site's own identity of the current settings. A
-// peer removed since the login is known by its name only.
+// transfer is where the session's articles come from: its peer, by login or by
+// address, with the Path identities and the site's own identity of the
+// current settings. A peer removed since then is known by its name only.
 func (s *nntpSession) transfer() admission.Transfer {
 	settings := s.service.access.current()
-	identities := []string{s.identity.Peer}
-	if peer, found := settings.Registry.Lookup(s.identity.Peer); found {
+	name := cmp.Or(s.identity.Peer, s.legacy)
+	identities := []string{name}
+	if peer, found := settings.Registry.Lookup(name); found {
 		identities = peer.Identities()
 	}
-	return admission.Transfer{Peer: s.identity.Peer, Identities: identities, PathIdentity: settings.PathIdentity}
+	return admission.Transfer{Peer: name, Identities: identities, PathIdentity: settings.PathIdentity}
 }

@@ -20,7 +20,8 @@ const (
 )
 
 // connectionLog logs outbound connections that fail to connect, verify TLS
-// or log in, and the first one that works again:
+// or log in, or whose peer refuses a legacy feed, and the first one that works
+// again:
 //
 //	WARN outbound connection failed peer=<peer> address=<address> error=<error>
 //	INFO outbound connection restored peer=<peer> address=<address>
@@ -39,7 +40,7 @@ type connectionLog struct {
 }
 
 type connectionFailure struct {
-	agreement peers.Outbound
+	agreement agreement
 	cause     string
 	logged    time.Time
 }
@@ -48,7 +49,7 @@ type connectionFailure struct {
 // last such failure was logged too recently.
 func (l *connectionLog) failed(peer peers.Peer, err error, at time.Time) {
 	if l.due(&l.failing, peer, err, at) {
-		slog.Warn("outbound connection failed", "peer", peer.Name, "address", peer.Outbound.Address, "error", err)
+		slog.Warn("outbound connection failed", "peer", peer.Name, "address", addressOf(peer), "error", err)
 	}
 }
 
@@ -56,7 +57,7 @@ func (l *connectionLog) failed(peer peers.Peer, err error, at time.Time) {
 // work, unless the last such failure was logged too recently.
 func (l *connectionLog) additionalFailed(peer peers.Peer, open int, err error, at time.Time) {
 	if l.due(&l.additional, peer, err, at) {
-		slog.Warn("additional outbound connection failed", "peer", peer.Name, "address", peer.Outbound.Address, "open", open, "error", err)
+		slog.Warn("additional outbound connection failed", "peer", peer.Name, "address", addressOf(peer), "open", open, "error", err)
 	}
 }
 
@@ -64,7 +65,7 @@ func (l *connectionLog) additionalFailed(peer peers.Peer, open int, err error, a
 // failure under a changed agreement is due at once: the operator is watching
 // whether the change helped.
 func (l *connectionLog) due(failures *map[string]connectionFailure, peer peers.Peer, err error, at time.Time) bool {
-	failure := connectionFailure{agreement: *peer.Outbound, cause: connectionCause(err), logged: at}
+	failure := connectionFailure{agreement: agreementOf(peer), cause: connectionCause(err), logged: at}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	last, found := (*failures)[peer.Name]
@@ -91,12 +92,12 @@ func (l *connectionLog) succeeded(peer peers.Peer, open int) {
 	l.mu.Lock()
 	_, found := l.failing[peer.Name]
 	delete(l.failing, peer.Name)
-	if open >= peer.Outbound.ConnectionLimit() {
+	if open >= agreementOf(peer).ConnectionLimit() {
 		delete(l.additional, peer.Name)
 	}
 	l.mu.Unlock()
 	if found {
-		slog.Info("outbound connection restored", "peer", peer.Name, "address", peer.Outbound.Address)
+		slog.Info("outbound connection restored", "peer", peer.Name, "address", addressOf(peer))
 	}
 }
 

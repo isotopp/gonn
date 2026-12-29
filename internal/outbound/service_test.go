@@ -29,11 +29,11 @@ func TestPublishGatesWorkerAttach(t *testing.T) {
 	s := New(Options{QueueRoot: t.TempDir(), Flow: flow, Settings: Settings{Registry: registry}})
 	t.Cleanup(func() { _ = s.Close() })
 
-	if link := s.attach(t.Context(), "down"); link != nil {
+	if link := s.attach(t.Context(), "down", peerflow.Login); link != nil {
 		t.Fatal("a worker attached while transit is disabled")
 	}
 	s.Publish(Settings{Registry: registry, TransitEnabled: true})
-	link := s.attach(t.Context(), "down")
+	link := s.attach(t.Context(), "down", peerflow.Login)
 	if link == nil {
 		t.Fatal("no worker attached after transit was enabled")
 	}
@@ -46,7 +46,7 @@ func TestPublishGatesWorkerAttach(t *testing.T) {
 	if s.isCurrent(registry.Entries()[0]) {
 		t.Fatal("a worker stays current after transit was disabled")
 	}
-	if link := s.attach(t.Context(), "down"); link != nil {
+	if link := s.attach(t.Context(), "down", peerflow.Login); link != nil {
 		t.Fatal("a worker attached after transit was disabled")
 	}
 }

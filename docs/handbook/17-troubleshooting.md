@@ -69,8 +69,8 @@ The `run/` directory, or the directory of `paths.control-socket`, has the wrong 
 
 1. **Is the peer connecting?** gonn does not log connections. Ask the peer, or check with `ss -tn state established '( sport = :563 )'` (Linux).
 2. **Is its inbound direction active?** `gonn peer status <peer>` shows `inbound: paused` or `disabled`. A paused peer gets `400 Inbound feed temporarily unavailable` after logging in. Resume it.
-3. **Does its login work?** A wrong password gets `481 Authentication rejected`; the peer's logs show it. Reset it with `gonn peer inbound set` and send the new one.
-4. **TLS.** A peer connecting in plain text to the STARTTLS port without sending `STARTTLS` gets `483 Encryption required`. A peer using implicit TLS on the STARTTLS port, or the reverse, fails the handshake. Confirm which port expects which (`gonn stats`).
+3. **Does its login work?** A legacy peer has none; go on with step 4. A wrong password gets `481 Authentication rejected`; the peer's logs show it. Reset it with `gonn peer inbound set` and send the new one.
+4. **TLS.** A peer connecting in plain text to the STARTTLS port without sending `STARTTLS` gets `483 Encryption required`. So does a [legacy peer](08-peers.md#when-a-legacy-feed-does-not-work) whose address gonn does not know. A peer using implicit TLS on the STARTTLS port, or the reverse, fails the handshake. Confirm which port expects which (`gonn stats`).
 5. **Session limit.** The peer gets `400 Too many connections` when `GONN_MAX_SESSIONS` transit sessions are open, and `400 Too many sessions waiting for login` or `... from your address` when too many connections have not logged in yet. Each is closed after the greeting, and gonn logs `connection refused` with the address and reason, at most once per address per minute. See [Logins are refused or slow](#logins-are-refused-or-slow).
 6. **Lockout.** If the peer's address failed too many logins, every login from it gets `481` for `GONN_LOGIN_LOCKOUT`, even with the right password. The journal shows `login lockout started addr=<address>`.
 
@@ -160,6 +160,7 @@ A rejected message does not come again after you have fixed the cause. Add the g
 | `outbound: paused` | Resume with `gonn peer resume <peer> outbound`. |
 | `outbound: disabled` | No outbound agreement. Create one (chapter 8). |
 | `waiting` grows, `accepted` and `refused` do not move | gonn cannot connect, log in, or verify TLS. Look for `outbound connection failed` in the log, which gives the reason; it is repeated once an hour. Test by hand with `openssl s_client` (chapter 8), check the address, TLS mode, `--tls-name`, `--tls-ca`, and the password, and ask the peer what its logs show. |
+| The same with a [legacy peer](08-peers.md#when-a-legacy-feed-does-not-work) | The log has the reason too: the peer wants a login (`480`) or TLS (`483`), or does not know your address (`502`). The articles wait until that is corrected. |
 | `waiting` stays 0, nothing sent | Nothing matches the subscription. `gonn peer subscription show <peer>`: both limit and request must select the groups. A new peer selects nothing. |
 | `refused` rises, `accepted` does not | The peer already has the articles, or does not carry the groups. |
 | `deferred` rises | The peer asks to retry later; usually its storage. |

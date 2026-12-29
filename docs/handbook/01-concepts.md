@@ -16,7 +16,7 @@ A running site offers up to three services. Each can be switched on or off, and 
 
 | Service | Who uses it | Protocol | Default |
 |---|---|---|---|
-| NNTP | Other news servers (peers) and people with a newsreader | NNTP over TLS: implicit TLS or mandatory STARTTLS, `AUTHINFO USER/PASS` | On, loopback only (ports 1563 and 1119); reader mode off |
+| NNTP | Other news servers (peers) and people with a newsreader | NNTP over TLS: implicit TLS or mandatory STARTTLS, `AUTHINFO USER/PASS`. [Legacy peers](08-peers.md#legacy-peers) feed without both | On, loopback only (ports 1563 and 1119); reader mode off |
 | Management | Peer administrators, readers through a web interface, anybody who reads this handbook, Prometheus | HTTPS: a welcome page, a web app for peers, JSON interfaces for peers and for readers, the handbooks, `/metrics` | Off (port 8443) |
 | Metrics | Prometheus on a trusted network | Plain HTTP, no authentication | Off (port 9564) |
 

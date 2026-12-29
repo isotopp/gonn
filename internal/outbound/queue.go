@@ -155,7 +155,7 @@ func (q *queues) close() error {
 func (s *Service) Enqueue(source string, parsed article.Parsed, token spool.Token, at time.Time) {
 	entry := peerqueue.Entry{QueuedAt: at, Token: token, MessageID: parsed.MessageID}
 	for _, peer := range s.current().Registry.Entries() {
-		if peer.Outbound == nil || peer.Name == source || parsed.PathNames(peer.Identities()) ||
+		if !peer.HasOutbound() || peer.Name == source || parsed.PathNames(peer.Identities()) ||
 			!peer.Subscription.Effective.MatchAny(parsed.Newsgroups) {
 			continue
 		}

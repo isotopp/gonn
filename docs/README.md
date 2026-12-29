@@ -9,7 +9,7 @@ gonn is a Usenet news server. These pages are for the people who run a gonn site
 | [Handbook for readers](reader/README.md) | The people with a reader account | What news is, how to read and write it with a program or in the browser, and what a post shows |
 | [Handouts](#handouts) | Peers, readers and moderators | Short documents the operator fills in and sends |
 | [Reference](#reference) | Anyone who looks up a detail | Every command, setting, file, metric and reply |
-| [Examples](#examples) | The operator | Files to copy: systemd, Podman, TLS renewal, a reverse proxy, Prometheus |
+| [Examples](#examples) | The operator | Files to copy: systemd, Podman, TLS renewal, a reverse proxy, INN, Prometheus |
 
 ## Where to start
 
@@ -18,7 +18,7 @@ gonn is a Usenet news server. These pages are for the people who run a gonn site
 | Try gonn on one machine | The [quick start](../README.md#quick-start), then [Concepts](handbook/01-concepts.md) |
 | Set up a site that exchanges news | Handbook chapters [1](handbook/01-concepts.md) to [8](handbook/08-peers.md), in order |
 | Run the site in a container | [Running in a container](handbook/18-containers.md) |
-| Add or remove a peer | [Adding peers](handbook/08-peers.md), step by step for a gonn or INN peer; with INN, [Peering with INN](handbook/08-peers.md#peering-with-inn) |
+| Add or remove a peer | [Adding peers](handbook/08-peers.md), step by step for a gonn or INN peer; with INN, [Peering with INN](handbook/08-peers.md#peering-with-inn), or without TLS as a [legacy peer](handbook/08-peers.md#legacy-peers) |
 | Change which groups flow | [Newsgroups](handbook/07-groups.md) for what you carry, [Subscriptions](handbook/09-subscriptions.md) for what a peer gets |
 | Give people accounts | [Reader accounts](handbook/10-readers.md) |
 | Offer the web interface for readers | [The web interface](handbook/10-readers.md#the-web-interface-for-readers), and [a reverse proxy](handbook/05-configuration.md#behind-a-reverse-proxy) before it |
@@ -35,7 +35,7 @@ Each starts with a note to the operator. Fill in the values in angle brackets be
 
 | Send to | Handout |
 |---|---|
-| A peer's administrator | [Peering request](handouts/peers/peering-request.md), [Peering from INN](handouts/peers/inn-peer.md), [Your news feed](handouts/peers/feed-subscription.md), [Ending a peering](handouts/peers/depeering.md) |
+| A peer's administrator | [Peering request](handouts/peers/peering-request.md), [Peering from INN](handouts/peers/inn-peer.md), [the same without TLS](handouts/peers/inn-legacy-peer.md), [Your news feed](handouts/peers/feed-subscription.md), [Ending a peering](handouts/peers/depeering.md) |
 | A reader | [Getting started](handouts/readers/getting-started.md), which leads to the [handbook for readers](reader/README.md) |
 | A moderator | [Approving posts](handouts/moderators/approving.md) |
 
@@ -63,6 +63,7 @@ Each starts with a note to the operator. Fill in the values in angle brackets be
 | [`examples/quadlet/`](examples/quadlet/) | The unit for a container in Podman ([chapter 18](handbook/18-containers.md)) |
 | [`examples/tls/`](examples/tls/) | Hooks that install a renewed certificate, for certbot and Apache `mod_md` |
 | [`examples/proxy/`](examples/proxy/) | A virtual host for Apache as a reverse proxy before the web listener |
+| [`examples/inn/`](examples/inn/) | The entries for an INN that exchanges a feed without TLS with gonn ([chapter 8](handbook/08-peers.md#legacy-peers)) |
 | [`examples/prometheus/`](examples/prometheus/) | Scrape configuration, alert rules with their tests, and a blackbox probe |
 
 ## What gonn does not have
@@ -86,7 +87,7 @@ Not planned, because other means do the job:
 - an import of `active` files ([chapter 7](handbook/07-groups.md#building-the-catalogue));
 - buffers on different filesystems ([chapter 6](handbook/06-storage.md#disk-space));
 - a setting for the log level or format ([chapter 11](handbook/11-monitoring.md#logs));
-- a list of addresses that may connect as peers ([chapter 15](handbook/15-security.md#network-exposure)).
+- a list of addresses that restricts peers with a login: use the firewall ([chapter 15](handbook/15-security.md#network-exposure)). Only [legacy peers](handbook/08-peers.md#legacy-peers), which have no login, are known by address.
 
 ## Changing these pages
 

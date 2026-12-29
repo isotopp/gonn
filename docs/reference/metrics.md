@@ -16,7 +16,7 @@ The token file is relative to the site directory unless absolute. It is read on 
 
 The plain listener has no authentication. Anyone who can reach it reads every series below, including:
 
-- the name of every outbound peer, as the `peer` label;
+- the name of every outbound peer and every [legacy peer](cli.md#legacy-peers), as the `peer` label, and which feeds run without TLS and login (`gonn_legacy_peer`);
 - each peer's queue depth (`gonn_outbound_waiting`) and open connections (`gonn_outbound_connections`), and so when a peer is down or slow;
 - each peer's reply counts (`gonn_outbound_replies_total`) and round-trip times (`gonn_outbound_round_trip_seconds`);
 - each peer queue's sync times (`gonn_database_sync_duration_seconds{database="queue"}`), and the site's own sync rounds;
@@ -89,10 +89,11 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_search_rebuild_behind_articles` | gauge | | Articles the new file has yet to look at, rejected ones included; absent if there is none |
 | `gonn_searches_total` | counter | `kind`, `result` | Searches (`kind="search"`) and thread lookups (`kind="thread"`) in the header file, by [result](#searches) |
 | `gonn_search_duration_seconds` | histogram | `kind` | Time of those with the result `ok`; see [Latency histograms](#latency-histograms) |
+| `gonn_legacy_peer` | gauge | `peer`, `direction` | 1 for each feed that runs without TLS and login (`inbound`, `outbound`), whether it is paused or not. Absent for other peers. See [legacy peers](cli.md#legacy-peers) |
 | `gonn_outbound_replies_total` | counter | `peer`, `result` | Replies from each outbound peer: `accepted`, `refused`, `deferred` |
 | `gonn_outbound_not_queued_total` | counter | `peer` | Accepted articles for the peer that its queue did not take: the queue could not be opened, had failed, or the append failed. The peer does not get them from gonn. |
 | `gonn_outbound_waiting` | gauge | `peer` | Articles waiting in the peer's queue, not counting transfers in progress. It can include [some that will not be sent](peer-files.md#the-queue) |
-| `gonn_outbound_connections` | gauge | `peer` | Connections to the peer that are open and logged in; 0 for a peer with none |
+| `gonn_outbound_connections` | gauge | `peer` | Connections to the peer that are open and logged in, or for a [legacy peer](cli.md#legacy-peers) open and greeted; 0 for a peer with none |
 | `gonn_outbound_round_trip_seconds` | histogram | `peer`, `command` | Time from sending `ihave`, `check` or `takethis` to a downstream to its reply |
 
 ### Decisions
@@ -409,6 +410,7 @@ storage default capacity bytes: 1073741824
 | `article store size bytes` | `gonn_article_store_size_bytes` |
 | `article store log written bytes`, `flush written bytes`, `compaction written bytes` | `gonn_article_store_written_bytes_total` |
 | `article store compaction debt bytes` | `gonn_article_store_compaction_debt_bytes` |
+| `legacy peer <peer> inbound`, `legacy peer <peer> outbound` | `gonn_legacy_peer`. The line also has where the peer connects from (`from …`), or the address where gonn feeds it. Only for [legacy peers](cli.md#legacy-peers). |
 | `outbound <peer> accepted`, `refused`, `deferred` | `gonn_outbound_replies_total` |
 | `outbound <peer> not queued` | `gonn_outbound_not_queued_total` |
 | `outbound <peer> waiting` | `gonn_outbound_waiting` |

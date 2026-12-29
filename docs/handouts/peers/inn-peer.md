@@ -4,7 +4,7 @@
 
 ---
 
-We run gonn at `ourside.example.com`. gonn exchanges articles with its peers only over TLS, and `innd` and `innfeed` have none for feeds, so stunnel on your INN host carries both directions:
+We run gonn at `ourside.example.com`. We exchange articles with you over TLS, and `innd` and `innfeed` have none for feeds, so stunnel on your INN host carries both directions:
 
 ```text
 ourside.example.com (gonn)                theirside.example.com (INN)
