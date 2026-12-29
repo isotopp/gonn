@@ -159,7 +159,7 @@ func DirectionsOf(peer peers.Peer) PeerDirections {
 			directions.Inbound.From = append(directions.Inbound.From, source.String())
 		}
 	}
-	if peer.Legacy != nil && peer.Legacy.Outbound != nil {
+	if peer.HasLegacyOutbound() {
 		directions.Outbound = &OutboundDirection{Address: peer.Legacy.Outbound.Address(),
 			Paused: peer.OutboundPaused, Connections: peer.Legacy.Outbound.ConnectionLimit()}
 	}
@@ -352,12 +352,12 @@ func PeerWithoutDirection(registry peers.Registry, args []string, inbound bool) 
 	}
 	if inbound {
 		if peer.HasLegacyInbound() {
-			return peers.Peer{}, fmt.Errorf("the inbound feed of peer %q is legacy; remove it with gonn peer legacy inbound remove %[1]s", peer.Name)
+			return peers.Peer{}, fmt.Errorf("the inbound feed of peer %q is legacy; remove it with %s", peer.Name, removals(peer.Name, "legacy ", true, false))
 		}
 		peer.Inbound = nil
 	} else {
-		if peer.Legacy != nil && peer.Legacy.Outbound != nil {
-			return peers.Peer{}, fmt.Errorf("the outbound feed of peer %q is legacy; remove it with gonn peer legacy outbound remove %[1]s", peer.Name)
+		if peer.HasLegacyOutbound() {
+			return peers.Peer{}, fmt.Errorf("the outbound feed of peer %q is legacy; remove it with %s", peer.Name, removals(peer.Name, "legacy ", false, true))
 		}
 		peer.Outbound = nil
 	}

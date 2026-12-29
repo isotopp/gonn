@@ -140,7 +140,7 @@ func (s *Service) PeerCounters(name string) counters.Peer {
 }
 
 // OpenConnections is the number of connections open to the named peer that
-// are logged in. It is 0 for a peer without a delivery worker.
+// are logged in, or for a legacy peer that have had its greeting. It is 0 for a peer without a delivery worker.
 func (s *Service) OpenConnections(name string) int {
 	return s.stats.ForPeer(name).Connections()
 }

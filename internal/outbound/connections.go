@@ -162,8 +162,9 @@ func (d *peerDelivery) run() error {
 	}
 }
 
-// open is the number of connections that are logged in. It changes only in
-// handle, when a connection reports, and in closeIdle; both publish it.
+// open is the number of connections whose session has started, for a peer with
+// a login once that is accepted. It changes only in handle, when a connection
+// reports, and in closeIdle; both publish it.
 func (d *peerDelivery) open() int {
 	n := 0
 	for _, c := range d.connections {
@@ -245,7 +246,7 @@ func (d *peerDelivery) readQueue() error {
 		return err
 	}
 	at := d.now()
-	entries, err := queue.Take(at, at.Add(-d.agreement.QueueRetention()), outboundDeliveryBatch)
+	entries, err := queue.Take(at, queueCutoff(d.peer, at), outboundDeliveryBatch)
 	if err != nil {
 		return err
 	}
@@ -417,7 +418,7 @@ func (d *peerDelivery) legacyRefusal(err error) error {
 	if !isLegacy(d.agreement) {
 		return nil
 	}
-	return legacyRefusal(err)
+	return explainRefusal(err)
 }
 
 // offerBatch does the work of deliverBatch.
