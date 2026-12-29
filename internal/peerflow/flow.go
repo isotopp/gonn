@@ -239,7 +239,7 @@ func (f *Flow) Remove(name string) <-chan struct{} {
 
 // Pause returns the peer named by args with its pause state set for the
 // direction args name ("all" when omitted). The caller saves and publishes
-// it.
+// it; the registry drops the pause of a direction without an agreement.
 func (f *Flow) Pause(args []string, pause bool) (peers.Peer, error) {
 	if len(args) < 1 || len(args) > 2 {
 		return peers.Peer{}, errors.New("expected a peer name and optional direction")

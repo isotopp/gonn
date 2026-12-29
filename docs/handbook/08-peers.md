@@ -489,7 +489,7 @@ gonn peer resume --site /var/lib/gonn theirside.example.com
 - **Inbound pause**: open sessions finish the transfers in progress and close. New logins get `400 Inbound feed temporarily unavailable`. Peers treat this as temporary and retry later.
 - **Outbound pause**: gonn stops sending after transfers in progress finish. New articles are still queued, so nothing is lost while the pause lasts less than the queue window.
 
-The pause state is saved in `identity.yaml` and survives a restart.
+The pause state is saved in `identity.yaml` and survives a restart. It belongs to the agreement: it stays when you change the agreement, for example its password, and ends when you [remove it](#removing-a-peer). A direction without an agreement cannot be paused; `peer pause` accepts it, but has no effect on it.
 
 ### Discarding queued articles
 
@@ -539,7 +539,7 @@ gonn peer outbound remove --site /var/lib/gonn theirside.example.com
 gonn peer inbound remove --site /var/lib/gonn theirside.example.com
 ```
 
-Removing the inbound agreement closes the peer's sessions after their transfers finish and rejects its login. Removing the outbound agreement stops delivery. Neither deletes the queue or the subscription: if you add the outbound agreement again, the old subscription applies and queued articles still inside the window are sent. Purge first if you do not want that. A pause outlasts the removal too: if the direction was paused, the new agreement starts paused, and `gonn peer resume` starts it. On a terminal, both ask first.
+Removing the inbound agreement closes the peer's sessions after their transfers finish and rejects its login. Removing the outbound agreement stops delivery. Neither deletes the queue or the subscription: if you add the outbound agreement again, the old subscription applies and queued articles still inside the window are sent. Purge first if you do not want that. A pause ends with the agreement of its direction: if you add the agreement again, the feed starts at once, without `gonn peer resume`. The other direction stays as it is. On a terminal, both ask first.
 
 A peer with neither direction stays in `peer list` as `inactive`, with its directory. Its dedicated management logins (chapter 9) still work until you remove them or the peer.
 

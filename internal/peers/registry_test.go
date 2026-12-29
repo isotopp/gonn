@@ -241,6 +241,62 @@ func TestWithPeerReplacesOrAddsOnePeer(t *testing.T) {
 	}
 }
 
+// A pause belongs to the agreement of its direction: it stays when the
+// agreement changes, and ends when the agreement is removed, also when
+// management users, Path identities and a subscription keep the peer.
+func TestAPauseEndsWithItsAgreement(t *testing.T) {
+	paused := validPeer("feed")
+	paused.InboundPaused, paused.OutboundPaused = true, true
+	paused.Subscription = peers.Subscription{Allowed: "comp.*", Requested: "comp.*"}
+
+	for _, c := range []struct {
+		name              string
+		change            func(*peers.Peer)
+		inbound, outbound bool
+	}{
+		{"new inbound login", func(p *peers.Peer) {
+			p.Inbound = &peers.Inbound{Username: "feed-new", Verifier: verifiers()["management-secret"]}
+		}, true, true},
+		{"new outbound agreement", func(p *peers.Peer) {
+			p.Outbound = &peers.Outbound{Address: "new.example.net:119", Username: "new", Password: "new", Connections: 8}
+		}, true, true},
+		{"no inbound", func(p *peers.Peer) { p.Inbound = nil }, false, true},
+		{"no outbound", func(p *peers.Peer) { p.Outbound = nil }, true, false},
+		{"neither", func(p *peers.Peer) { p.Inbound, p.Outbound = nil, nil }, false, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			check := func(when string, registry peers.Registry) {
+				t.Helper()
+				got, found := registry.Lookup("feed")
+				if !found || got.InboundPaused != c.inbound || got.OutboundPaused != c.outbound {
+					t.Errorf("%s: found %v, inbound paused %v, outbound paused %v; want %v, %v",
+						when, found, got.InboundPaused, got.OutboundPaused, c.inbound, c.outbound)
+				}
+				if len(got.ManagementUsers) != 1 || len(got.PathIdentities) != 1 || got.Subscription.Allowed != "comp.*" {
+					t.Errorf("%s: the rest of the peer changed: %+v", when, got)
+				}
+			}
+			registry := mustRegistry(t, paused)
+			peer, _ := registry.Lookup("feed")
+			c.change(&peer)
+			changed, err := registry.WithPeer(peer)
+			if err != nil {
+				t.Fatal(err)
+			}
+			check("after the change", changed)
+
+			peer, _ = changed.Lookup("feed")
+			whole := validPeer("feed")
+			peer.Inbound, peer.Outbound = whole.Inbound, whole.Outbound
+			again, err := changed.WithPeer(peer)
+			if err != nil {
+				t.Fatal(err)
+			}
+			check("with both agreements again", again)
+		})
+	}
+}
+
 func TestAuthenticateInboundNamesThePeer(t *testing.T) {
 	registry := mustRegistry(t, validPeer("first"), validPeer("second"))
 	if id, ok := registry.AuthenticateInbound("second-in", "inbound-secret"); !ok || id != (peers.FeedIdentity{Peer: "second", Username: "second-in"}) {
