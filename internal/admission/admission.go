@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"gonn/internal/admissionstate"
@@ -21,6 +22,7 @@ import (
 	"gonn/internal/spool"
 	"gonn/internal/storage"
 	"gonn/internal/submission"
+	"gonn/internal/unknowngroups"
 )
 
 // Delivery is what admission needs from outbound delivery:
@@ -94,6 +96,9 @@ type Options struct {
 	// under the groups lock, so it must neither wait nor call the Service. The
 	// commands do not call it: their callers know of the change.
 	GroupsChanged func()
+	// Unknown counts the articles that name no carried group. Nil counts
+	// nothing.
+	Unknown *unknowngroups.Table
 }
 
 // Service files articles: it checks offers against history, stores
@@ -121,6 +126,11 @@ type Service struct {
 	// junkWarned is when an article that the junk buffer did not take was last
 	// logged; mu guards it.
 	junkWarned time.Time
+
+	// unknown is Options.Unknown, which has a lock of its own. unknownFailed
+	// says that the last SaveUnknownGroups failed.
+	unknown       *unknowngroups.Table
+	unknownFailed atomic.Bool
 
 	// checks bounds the checks of signatures.
 	checks checkQueue
@@ -186,6 +196,7 @@ func New(options Options) *Service {
 	return &Service{
 		site: options.Site, history: options.History, controls: options.Controls, storage: options.Storage, delivery: options.Delivery, state: state,
 		pending: make(map[string]struct{}), checkFailed: make(map[string]time.Time), checks: newCheckQueue(options.Stop), groupsChanged: options.GroupsChanged,
+		unknown:  options.Unknown,
 		articles: options.Articles, groups: options.Groups, maxPending: maxPending,
 		checkgroupsLimits: options.Checkgroups, maxCheckgroupsBytes: maxCheckgroupsBytes,
 		controlChecks: ControlChecks{Err: errNoControlChecker},

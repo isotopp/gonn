@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"gonn/internal/article"
+	"gonn/internal/counters"
 	"gonn/internal/groups"
 )
 
@@ -41,7 +42,19 @@ func (s State) JunkOff() error {
 //
 // Nobody asked for these articles, so trouble with their buffer is no reason to
 // defer them, which ends a streaming connection. They are rejected then.
+//
+// Junk or rejected, the article counts for the groups it names. It does not come
+// again, since history has it in both cases.
 func (a *Service) fileUnknown(ctx context.Context, transfer Transfer, parsed article.Parsed, raw []byte, active State) decision {
+	decided := a.fileJunk(ctx, transfer, parsed, raw, active)
+	if a.unknown != nil && (decided.final || decided.disposition == counters.TransferJunked) {
+		a.unknown.Count(parsed, transfer.Peer)
+	}
+	return decided
+}
+
+// fileJunk files an article for fileUnknown, or rejects it.
+func (a *Service) fileJunk(ctx context.Context, transfer Transfer, parsed article.Parsed, raw []byte, active State) decision {
 	reject := rejected(errNoCarriedGroup)
 	if active.JunkOff() != nil {
 		return reject
@@ -59,6 +72,24 @@ func (a *Service) fileUnknown(ctx context.Context, transfer Transfer, parsed art
 		return reject
 	}
 	return decision{disposition: committed.Result, err: err}
+}
+
+// SaveUnknownGroups writes the counts of the unknown groups to the metadata
+// database. The daemon calls it now and then, and when it stops. A failure is
+// logged once, until it works again; the counts stay in memory until then.
+func (a *Service) SaveUnknownGroups(ctx context.Context) {
+	if a.unknown == nil || !a.state.WritesStores() {
+		return
+	}
+	err := a.unknown.Save(ctx)
+	a.state.ControlWrite(err)
+	if failed := err != nil; a.unknownFailed.Swap(failed) != failed {
+		if failed {
+			slog.Warn("write the counts of unknown groups", "error", err)
+		} else {
+			slog.Info("the counts of unknown groups are written again")
+		}
+	}
 }
 
 // warnJunk logs now and then that the junk buffer did not take an article.

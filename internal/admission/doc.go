@@ -77,6 +77,11 @@
 // checks. For the rest of the site it counts as rejected: it is not relayed, and
 // its Control or Supersedes has an effect only on articles in junk.
 //
+// With junk or without it, the groups of such an article are counted
+// (unknowngroups.Table), so that the operator can see which are missing. That
+// changes only a table in memory, with a lock of its own that is held for a
+// moment. SaveUnknownGroups writes it.
+//
 // # Genuine control messages
 //
 // A message that is genuine by the keys (controlkeys.Verdict.Genuine) takes
