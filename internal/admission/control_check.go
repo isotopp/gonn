@@ -131,8 +131,8 @@ func signed(parsed article.Parsed) bool {
 }
 
 // checkControl checks the signature of a group control message that is about
-// names, and counts what it finds. All checks go through here. One that needs
-// the program runs inside apart (Transfer.Apart) and waits for its turn. The
+// names, and counts what it finds. All checks that need the program go through
+// here. The program runs inside apart (Transfer.Apart) and waits for its turn. The
 // error is errNoControlChecker, errChecksBusy, errChecksStop or that of ctx.
 // The last two end the wait but not a check that runs: that has a time limit of
 // its own. The caller holds no lock, as this can take several times that limit.

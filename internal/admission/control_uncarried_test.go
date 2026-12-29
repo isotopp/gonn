@@ -192,6 +192,28 @@ func TestOtherMessagesForUncarriedGroupsAreRejected(t *testing.T) {
 	}
 }
 
+// knownAtOnce is a checker that needs no program to see that it lacks the key.
+type knownAtOnce struct{ gateChecker }
+
+func (*knownAtOnce) Look([]byte) (controlkeys.Verdict, bool) { return unknown, true }
+
+// A signed message counts by its signature also if the program is not needed, but
+// only if a key that is on is for its groups.
+func TestAnUnknownKeyIsCountedWithoutTheProgram(t *testing.T) {
+	s := newTransferSite(t)
+	s.checkedBy(&knownAtOnce{gateChecker{uncovered: "local.new"}})
+	for _, group := range []string{"comp.new", "local.new"} {
+		headers := s.date("Date", 0) + "Control: newgroup " + group + "\r\n" + signatureHeader
+		if got, err := s.fileIn(group, "<"+group+"@example.net>", headers); got != counters.TransferRejected {
+			t.Fatalf("%s: %v, %v", group, got, err)
+		}
+	}
+	states := s.service.Counters().ControlChecks.States
+	if got := states[slices.Index(controlkeys.States[:], controlkeys.UnknownKey)]; got != 1 {
+		t.Errorf("%d messages with an unknown key, want 1: %v", got, states)
+	}
+}
+
 // The program does not run for an article that is rejected anyway.
 func TestCheapChecksComeBeforeTheProgram(t *testing.T) {
 	s := newTransferSite(t)
