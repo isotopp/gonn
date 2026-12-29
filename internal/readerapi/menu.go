@@ -368,10 +368,7 @@ func menuThreads(rows []numberedRow, here map[string]bool, marks userdb.Marks, r
 			Number: row.number, MessageID: row.MessageID, References: strings.Join(row.References, " "), Subject: row.Subject, Date: row.Date,
 		}
 	}
-	marked := make(map[int64]string, len(marks.Marked))
-	for _, mark := range marks.Marked {
-		marked[mark.Number] = string(mark.State)
-	}
+	marked := markedStates(marks)
 	list = []menuThread{}
 	resort := false // The oldest article of a thread may be gone from it.
 	for _, thread := range threads.Build(given) {
@@ -383,12 +380,7 @@ func menuThreads(rows []numberedRow, here map[string]bool, marks userdb.Marks, r
 		allHidden := true
 		for i, entry := range thread.Articles {
 			row := byNumber[entry.Number]
-			state := marked[entry.Number]
-			if inRanges(marks.Read, entry.Number) {
-				state = "read"
-			} else if state == "" {
-				state = "unread"
-			}
+			state := stateOf(marks.Read, marked, entry.Number)
 			article := menuArticle{Number: entry.Number, From: row.From, Date: row.Date, Lines: row.Lines, Depth: entry.Depth}
 			article.State, article.Hidden, article.Why = rules.judge(row, ofThread, state)
 			articles[i] = article
@@ -437,6 +429,24 @@ func menuThreads(rows []numberedRow, here map[string]bool, marks userdb.Marks, r
 		sortThreads(list)
 	}
 	return list, hiddenThreads, hidden
+}
+
+// markedStates returns the marks of a group by article number.
+func markedStates(marks userdb.Marks) map[int64]string {
+	marked := make(map[int64]string, len(marks.Marked))
+	for _, mark := range marks.Marked {
+		marked[mark.Number] = string(mark.State)
+	}
+	return marked
+}
+
+// stateOf returns the state of an article that the user's marks say, before
+// any rule.
+func stateOf(read []userdb.Range, marked map[int64]string, number int64) string {
+	if inRanges(read, number) {
+		return "read"
+	}
+	return cmp.Or(marked[number], "unread")
 }
 
 // dropHidden takes the hidden articles out of those of a thread, which are in
