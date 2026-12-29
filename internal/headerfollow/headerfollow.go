@@ -1,0 +1,605 @@
+// Package headerfollow keeps the header file (package headerfile) in step with
+// the article store. A Follower reads what was filed, some time after it was,
+// and adds a row for each article. Filing knows nothing of it and never waits
+// for it.
+//
+// The file can be lost at any time, because the articles have all that is in it.
+// So a start, a crash, a damaged file and a first start are the same work, which
+// only begins at another place: the Follower goes on after the last row it finds.
+package headerfollow
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"math"
+	"os"
+	"path/filepath"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"gonn/internal/admissionstate"
+	"gonn/internal/articles"
+	"gonn/internal/headerfile"
+	"gonn/internal/spool"
+)
+
+// Dirname is the name of the header file's directory in a site's storage
+// directory.
+const Dirname = "headers"
+
+const (
+	// lookEvery is how often the Follower looks for new articles once it has
+	// them all. One look at an idle store takes some microseconds, and filing
+	// need not wake anybody.
+	lookEvery = time.Second
+	// pageSize is how many articles are read at a time. It takes some
+	// milliseconds, so the Follower can give way in between.
+	pageSize = 500
+	// busyRate is how many articles a second are filed on a busy site. The
+	// Follower then rests as long as it works. On a quiet one it goes on.
+	busyRate = 100
+	// longestRest is for a page that took long because of the disk.
+	longestRest = time.Second
+
+	// tendEvery is how often the file is synced and its oldest segments are
+	// deleted. What was not synced before a crash is made again.
+	tendEvery = time.Minute
+	// spaceRetry and failureRetry are how long the Follower waits after an error.
+	spaceRetry   = 10 * time.Second
+	failureRetry = time.Minute
+	// repairEvery limits how often a damaged file is made again, or a bad disk
+	// would keep gonn at it.
+	repairEvery = 24 * time.Hour
+
+	// repairedFile has the time of the last repair. It is in the directory of
+	// the segments.
+	repairedFile = "repaired"
+	// removing ends the name of a directory that is being deleted. Without it, a
+	// crash could leave a file that lacks only its oldest segments, which nothing
+	// would show.
+	removing = ".removing"
+)
+
+// ErrOff means that there is no header file now: it is switched off, or about to
+// be made.
+var ErrOff = errors.New("there is no header file")
+
+// State is what a Follower does.
+type State int32
+
+const (
+	// Off means that the file is switched off and deleted.
+	Off State = iota
+	// Rebuilding means that the file is not complete yet: articles from before
+	// it was opened are still being added, the oldest first. After an ordinary
+	// start that takes less than a second.
+	Rebuilding
+	// Following means that the file has all articles but the latest.
+	Following
+	// Paused means that the disk is too full. The file can be searched.
+	Paused
+	// Failed means that the last try failed, and that there will be another.
+	Failed
+)
+
+// States lists every state, in the order of their values.
+var States = []State{Off, Rebuilding, Following, Paused, Failed}
+
+func (s State) String() string {
+	switch s {
+	case Off:
+		return "off"
+	case Rebuilding:
+		return "rebuilding"
+	case Following:
+		return "following"
+	case Paused:
+		return "paused"
+	case Failed:
+		return "failed"
+	}
+	return "unknown"
+}
+
+// ArticleStore is what a Follower needs from the article store.
+type ArticleStore interface {
+	FiledAfter(ctx context.Context, after int64, limit int) (articles.FiledPage, error)
+	LastID(ctx context.Context) (int64, error)
+	OldestArticle(ctx context.Context) (int64, error)
+}
+
+var _ ArticleStore = (*articles.Store)(nil)
+
+// Options say what a Follower follows.
+type Options struct {
+	// Dir is the directory of the file. The Follower deletes it and makes it
+	// again.
+	Dir     string
+	Enabled bool
+	// Articles has the articles, and Read reads one, or returns nil if it is
+	// gone.
+	Articles ArticleStore
+	Read     func(spool.Token) ([]byte, error)
+	// Paused returns why the disk is too full to write, or nothing.
+	Paused func() string
+	// Logger is the default logger if nil. File is for tests.
+	Logger *slog.Logger
+	File   headerfile.Options
+}
+
+// Follower keeps a header file complete. Its methods may be called at the same
+// time, and none waits for the file's disk except Stop.
+type Follower struct {
+	options Options
+	log     *slog.Logger
+	wake    chan struct{}
+	stop    func()
+
+	// position is the history ID up to which the articles are in the file, or
+	// have no row.
+	position atomic.Int64
+
+	mu      sync.Mutex
+	enabled bool
+	rebuild bool // asked for
+	file    *headerfile.File
+	state   State
+	reason  string
+	// complete is whether all articles have been in the file since it was opened.
+	complete bool
+
+	// The rest belongs to the goroutine. It alone changes file.
+
+	// before is the newest history ID from before the start, as long as the file
+	// was not opened yet. See open.
+	before int64
+	// opened is when the file was opened, with had rows.
+	opened   time.Time
+	had      int
+	tended   time.Time
+	repaired time.Time // or zero
+	refused  bool      // to repair the file again so soon, which is logged once
+	unread   bool      // an article could not be read, which is logged once
+	// seen is the newest history ID at the last page, and seenAt its time.
+	seen   int64
+	seenAt time.Time
+}
+
+// Start starts a Follower. It must be called before anything is filed. Whatever is
+// wrong with the file shows in Stats and in the log, and not here.
+func Start(ctx context.Context, options Options) *Follower {
+	f := &Follower{options: options, log: options.Logger, wake: make(chan struct{}, 1), enabled: options.Enabled}
+	if f.log == nil {
+		f.log = slog.Default()
+	}
+	if options.Enabled {
+		f.state = Rebuilding
+	}
+	var err error
+	if f.before, err = options.Articles.LastID(ctx); err != nil {
+		f.before = math.MaxInt64
+		f.log.Warn("the header file cannot be compared with the article store", "error", err)
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		f.run(ctx)
+	}()
+	f.stop = func() {
+		cancel()
+		<-done
+	}
+	return f
+}
+
+// Stop ends the work and closes the file.
+func (f *Follower) Stop() { f.stop() }
+
+// SetEnabled switches the file on or off. Off deletes it.
+func (f *Follower) SetEnabled(enabled bool) {
+	f.mu.Lock()
+	changed := f.enabled != enabled
+	f.enabled = enabled
+	f.mu.Unlock()
+	if changed {
+		f.hurry()
+	}
+}
+
+// Rebuild makes the file again from the articles, beside other work. The old one
+// is deleted first. It returns ErrOff if the file is switched off.
+func (f *Follower) Rebuild() error {
+	f.mu.Lock()
+	enabled := f.enabled
+	f.rebuild = enabled
+	f.mu.Unlock()
+	if !enabled {
+		return ErrOff
+	}
+	f.hurry()
+	return nil
+}
+
+func (f *Follower) hurry() {
+	select {
+	case f.wake <- struct{}{}:
+	default:
+	}
+}
+
+// Search searches the file, as headerfile.File.Search does. The newest articles
+// are missing unless the file is Complete. Without a file it returns ErrOff.
+func (f *Follower) Search(ctx context.Context, query headerfile.Query) ([]headerfile.Hit, error) {
+	return ask(f, func(file *headerfile.File) ([]headerfile.Hit, error) { return file.Search(ctx, query) })
+}
+
+// Thread is headerfile.File.Thread, with the limits of Search.
+func (f *Follower) Thread(ctx context.Context, messageIDs []string, limit int) ([]headerfile.Hit, error) {
+	return ask(f, func(file *headerfile.File) ([]headerfile.Hit, error) { return file.Thread(ctx, messageIDs, limit) })
+}
+
+func ask(f *Follower, question func(*headerfile.File) ([]headerfile.Hit, error)) ([]headerfile.Hit, error) {
+	f.mu.Lock()
+	file := f.file
+	f.mu.Unlock()
+	if file == nil {
+		return nil, ErrOff
+	}
+	hits, err := question(file)
+	if errors.Is(err, headerfile.ErrClosed) {
+		return nil, ErrOff
+	}
+	return hits, err
+}
+
+// State returns what the Follower does, and why if it is Paused or Failed. It
+// asks no disk.
+func (f *Follower) State() (state State, reason string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.state, f.reason
+}
+
+// Complete reports whether there is a file that has all articles but the latest. It
+// may be Paused or Failed since. A search can rely on it only then.
+func (f *Follower) Complete() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.file != nil && f.complete
+}
+
+// Stats says what the file has and how far it is behind.
+type Stats struct {
+	Enabled bool
+	State   State
+	// Reason is why the state is Paused or Failed.
+	Reason string
+	// File is zero without a file.
+	File headerfile.Stats
+	// Behind is how many articles were filed since the last one that was looked
+	// at. Rejected ones count too, as they have a history ID. Lag is how long ago
+	// the first of the others arrived. Both are 0 if there is none, and while the
+	// file is switched off.
+	Behind int64
+	Lag    time.Duration
+}
+
+// Stats returns the numbers of now. It asks the article store for Behind and Lag,
+// and returns the rest also with an error.
+func (f *Follower) Stats(ctx context.Context) (Stats, error) {
+	f.mu.Lock()
+	stats, file := Stats{Enabled: f.enabled, State: f.state, Reason: f.reason}, f.file
+	f.mu.Unlock()
+	if file != nil {
+		stats.File = file.Stats()
+	}
+	if !stats.Enabled {
+		return stats, nil
+	}
+	for after := f.position.Load(); ; {
+		page, err := f.options.Articles.FiledAfter(ctx, after, 100)
+		if err != nil {
+			return stats, err
+		}
+		if len(page.Articles) > 0 {
+			stats.Behind = page.Last - after
+			stats.Lag = max(time.Since(page.Articles[0].ArrivedAt), 0)
+			return stats, nil
+		}
+		if after = page.Through; after >= page.Last {
+			return stats, nil
+		}
+	}
+}
+
+func (f *Follower) run(ctx context.Context) {
+	defer func() {
+		if f.file == nil {
+			return
+		}
+		if err := f.file.Close(); err != nil {
+			f.log.Warn("close the header file", "error", err)
+		}
+	}()
+	timer := time.NewTimer(0)
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-timer.C:
+		case <-f.wake:
+		}
+		wait, err := f.step(ctx)
+		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			wait = f.failed(err)
+		}
+		timer.Reset(wait)
+	}
+}
+
+// step does a small part of the work, and returns how long to wait before the next.
+func (f *Follower) step(ctx context.Context) (time.Duration, error) {
+	f.mu.Lock()
+	enabled, rebuild := f.enabled, f.rebuild
+	f.mu.Unlock()
+	if !enabled {
+		if err := f.discard(); err != nil {
+			return 0, err
+		}
+		f.enter(Off, "")
+		return time.Hour, nil // Until something wakes it.
+	}
+	if rebuild {
+		if err := f.discard(); err != nil {
+			return 0, err
+		}
+		f.mu.Lock()
+		f.rebuild = false
+		f.mu.Unlock()
+		f.repaired = time.Time{}
+		f.log.Info("the header file is made again, as asked")
+	}
+	if f.file != nil && time.Since(f.tended) >= tendEvery {
+		// Also on a full disk, since it gives space back.
+		if err := f.tend(ctx); err != nil {
+			return 0, err
+		}
+	}
+	if why := f.options.Paused(); why != "" {
+		f.enter(Paused, why)
+		return lookEvery, nil
+	}
+	if f.file == nil {
+		if err := f.open(); err != nil {
+			return 0, err
+		}
+	}
+	if stats := f.file.Stats(); stats.DamagedBlocks+stats.MissingSegments > 0 {
+		why := fmt.Sprintf("%d damaged blocks and %d missing segments", stats.DamagedBlocks, stats.MissingSegments)
+		if f.mayRepair(why) {
+			return 0, f.repair(why)
+		}
+		// Searches still find the rest.
+	}
+	return f.follow(ctx)
+}
+
+// open opens the file and finds the place to go on.
+func (f *Follower) open() error {
+	if err := os.RemoveAll(f.options.Dir + removing); err != nil {
+		return err
+	}
+	if text, err := os.ReadFile(filepath.Join(f.options.Dir, repairedFile)); err == nil {
+		// Without a readable time the file can be repaired.
+		_ = f.repaired.UnmarshalText(text)
+	}
+	file, err := headerfile.Open(f.options.Dir, f.options.File)
+	if err != nil {
+		return err
+	}
+	stats := file.Stats()
+	before := f.before
+	f.before = math.MaxInt64
+	if stats.Last > before {
+		// A power loss can take back the last articles of the store, and leave
+		// their rows here. Their IDs are given out again, so the rows would stand
+		// for other articles. This happens at most once a start, and is no damage
+		// that could come back.
+		f.log.Warn("the header file is newer than the article store and is made again", "file", stats.Last, "store", before)
+		_ = file.Close()
+		if err := f.discard(); err != nil {
+			f.before = before
+			return err
+		}
+		if file, err = headerfile.Open(f.options.Dir, f.options.File); err != nil {
+			return err
+		}
+		stats = file.Stats()
+	}
+	f.position.Store(stats.Last)
+	f.opened, f.had, f.tended = time.Now(), stats.Rows, time.Time{}
+	f.mu.Lock()
+	f.file = file
+	f.mu.Unlock()
+	f.enter(Rebuilding, "")
+	return nil
+}
+
+// follow adds the next page of articles.
+func (f *Follower) follow(ctx context.Context) (time.Duration, error) {
+	began := time.Now()
+	page, err := f.options.Articles.FiledAfter(ctx, f.position.Load(), pageSize)
+	if err != nil {
+		return 0, storeError{err}
+	}
+	for _, article := range page.Articles {
+		if err := ctx.Err(); err != nil {
+			return 0, err
+		}
+		if row, ok := f.row(article); ok {
+			if err := f.file.Append(row); err != nil {
+				return 0, err
+			}
+		}
+		f.position.Store(article.HistoryID)
+	}
+	f.position.Store(page.Through)
+	filed, since := page.Last-f.seen, began.Sub(f.seenAt)
+	f.seen, f.seenAt = page.Last, began
+	if page.Through < page.Last {
+		if f.Complete() {
+			f.enter(Following, "")
+		} else {
+			f.enter(Rebuilding, "")
+		}
+		return rest(time.Since(began), filed, since), nil
+	}
+	f.mu.Lock()
+	first := !f.complete
+	f.complete = true
+	f.mu.Unlock()
+	if first {
+		rows := f.file.Stats().Rows
+		f.log.Info("the header file is complete", "rows", rows, "added", rows-f.had, "took", time.Since(f.opened).Round(time.Millisecond))
+	}
+	f.enter(Following, "")
+	return lookEvery, nil
+}
+
+// rest returns how long to do nothing after a page that took this long, if
+// filed articles were filed since the page before.
+func rest(took time.Duration, filed int64, since time.Duration) time.Duration {
+	if float64(filed) <= busyRate*since.Seconds() {
+		return 0
+	}
+	return min(took, longestRest)
+}
+
+// tend syncs the file and deletes the segments whose articles are all gone.
+func (f *Follower) tend(ctx context.Context) error {
+	// Somebody may have deleted the directory. The open segment would not show it.
+	if _, err := os.Stat(f.options.Dir); err != nil {
+		return err
+	}
+	oldest, err := f.options.Articles.OldestArticle(ctx)
+	if err != nil {
+		return storeError{err}
+	}
+	if err := f.file.DeleteBefore(oldest); err != nil {
+		return err
+	}
+	if err := f.file.Sync(); err != nil {
+		return err
+	}
+	f.tended = time.Now()
+	return nil
+}
+
+// storeError is an error of the article store. Whatever it says, it says nothing of
+// the header file.
+type storeError struct{ err error }
+
+func (e storeError) Error() string { return "article store: " + e.err.Error() }
+func (e storeError) Unwrap() error { return e.err }
+
+// failed decides what to do after an error, and returns how long to wait.
+func (f *Follower) failed(err error) time.Duration {
+	var store storeError
+	lost := !errors.As(err, &store) &&
+		(errors.Is(err, headerfile.ErrFormat) || errors.Is(err, headerfile.ErrOrder) || errors.Is(err, fs.ErrNotExist))
+	switch {
+	case lost && f.mayRepair(err.Error()):
+		if err = f.repair(err.Error()); err == nil {
+			return 0
+		}
+	case admissionstate.Classify(err) == admissionstate.Temporary:
+		f.enter(Paused, err.Error())
+		return spaceRetry
+	}
+	f.enter(Failed, err.Error())
+	return failureRetry
+}
+
+// mayRepair reports whether the file may be made again now.
+func (f *Follower) mayRepair(why string) bool {
+	if since := time.Since(f.repaired); since < 0 || since >= repairEvery {
+		return true
+	}
+	if !f.refused {
+		f.refused = true
+		f.log.Warn("the header file is damaged again, and is not made again before a day has passed, unless asked for",
+			"why", why, "repaired", f.repaired)
+	}
+	return false
+}
+
+// repair makes the file again because it is damaged.
+func (f *Follower) repair(why string) error {
+	f.log.Warn("the header file is damaged and is made again", "why", why)
+	if err := f.discard(); err != nil {
+		return err
+	}
+	f.repaired = time.Now()
+	if err := f.open(); err != nil {
+		return err
+	}
+	// If this fails, the time is known until the next start.
+	if text, err := f.repaired.MarshalText(); err == nil {
+		_ = os.WriteFile(filepath.Join(f.options.Dir, repairedFile), text, 0o600)
+	}
+	return nil
+}
+
+// discard closes the file and deletes it.
+func (f *Follower) discard() error {
+	f.mu.Lock()
+	file := f.file
+	f.file, f.complete = nil, false
+	f.mu.Unlock()
+	if file != nil {
+		_ = file.Close() // It goes anyway.
+	}
+	f.position.Store(0)
+	f.refused = false
+	gone := f.options.Dir + removing
+	if err := os.RemoveAll(gone); err != nil {
+		return err
+	}
+	if err := os.Rename(f.options.Dir, gone); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	return os.RemoveAll(gone)
+}
+
+// enter sets the state, and logs when the work stops for a reason and when it goes
+// on.
+func (f *Follower) enter(state State, reason string) {
+	f.mu.Lock()
+	from := f.state
+	f.state, f.reason = state, reason
+	f.mu.Unlock()
+	stopped := from == Paused || from == Failed
+	switch {
+	case state == from:
+	case state == Paused:
+		f.log.Warn("the header file waits for space", "why", reason)
+	case state == Failed:
+		f.log.Warn("the header file cannot be written, gonn tries again", "error", reason)
+	case state == Off:
+		f.log.Info("the header file is switched off and deleted")
+	case stopped:
+		f.log.Info("the header file goes on")
+	}
+}
