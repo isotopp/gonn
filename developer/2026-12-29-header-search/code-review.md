@@ -38,3 +38,18 @@ The first header file could also stop the feed on a disk that is nearly full. Th
 - Disk errors were simulated. No test ran on a failing disk or after a real power loss.
 
 `make check` and `make web-test` pass on the merged result, `452837b5`.
+
+## Load against main
+
+`tests/load-compare.sh` on 2026-12-29, three runs of each by turns on a machine at least 90 % idle, `0eae273f` (main) against `7c18b1c4` (this branch with main merged in). Medians:
+
+| Load | main | This branch |
+|---|---|---|
+| Ingest, empty history, articles/s | 79,865 | 80,415 |
+| Ingest, 10 million entries of history | 81,029 | 82,169 |
+| Relayed, articles/s | 40,409 | 40,376 |
+| Accepted while relaying, articles/s | 57,037 | 54,564 |
+| CPU time while relaying | 13.8 s | 14.5 s |
+| Articles of 64 KB, articles/s | 8,266 | 8,278 |
+
+Writing the header file costs about 5 % of CPU time and slows nothing down that a site would notice.
