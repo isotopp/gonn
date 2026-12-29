@@ -6,6 +6,8 @@ Status: research of 2026-12-29, set aside by the operator for later. There are n
 
 **Own readers have their limits already (operator, 2026-12-29):** `articles.crosspost-limit`, `reader.posts-per-hour` and `reader.moderated-posts-per-hour`. So the checks of crossposts and of posting frequency are for articles from peers.
 
+**`Supersedes` with a valid cancel lock does not count (operator, 2026-12-29):** if a limit for it is built, an article whose `Cancel-Key` fits the `Cancel-Lock` of the article it replaces is left out.
+
 How far to trust this: the sources were read, and nothing was run. The defaults of Cleanfeed's counters and limits were checked in its source a second time. Rows and sections marked "judgement" are opinions.
 
 ## Cleanfeed
@@ -109,6 +111,7 @@ Seen on one server from 28 November to 29 December 2026: pasdenom.info daily, ab
 - Whether the filter rejects from the start, or only reports until the operator switches it on.
 - What happens to a rejected article: gone as today, or kept for a while to look at.
 - Whether posts of the site's own readers go through the checks of content, such as repeated bodies and binaries.
+- Whether a `Supersedes` counts if the article it replaces is not here, so that there is no lock to check its key against.
 - Whether NoCeM belongs to this epic, and whose lists gonn trusts by default, if any.
 - Whether spam counts for the proposals of the unknown-groups epic (branch `epic/unknown-groups`), or is filtered before.
 
