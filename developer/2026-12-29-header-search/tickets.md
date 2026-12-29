@@ -31,7 +31,7 @@ flowchart TB
 |---|---|---|---|
 | 🟢 [T-01: Measure the header file](#t-01) | US-05 | none | `1059d94f` |
 | 🟢 [T-02: The header file](#t-02) | US-01, US-05 | [T-01](#t-01) | `b131044b` |
-| 🟢 [T-03: The file follows the article store](#t-03) | US-05 | [T-02](#t-02) | `272799eb` |
+| 🟢 [T-03: The file follows the article store](#t-03) | US-05 | [T-02](#t-02) | `272799eb`, `6516e6fa` |
 | 🟢 [T-04: Commands and metrics](#t-04) | US-04 | [T-03](#t-03) | `5ff897c4` |
 | 🟢 [T-05: Search in the reader API](#t-05) | US-01, US-02 | [T-03](#t-03) | `de1a377e` |
 | 🔶 [T-06: Search in the newsreader](#t-06) | US-01, US-02 | [T-05](#t-05) | |
@@ -77,6 +77,7 @@ Evidence: package tests, also with a torn end and a damaged segment; the benchma
 
 - A worker in the daemon reads new arrivals from the article store in order, decodes their headers and appends rows. Filing does not know about it.
 - It goes on where it stopped, so a start after a crash and a rebuild are the same work from another place. It slows down when the feed is busy, and stops when space is low.
+- A rebuild makes a new file while searches use the old one, and then puts it in its place (the operator, 2026-12-29).
 - A setting switches it, on by default. A failure of the file never fails filing or the start of gonn.
 
 Evidence: daemon tests for following, restart and a deleted file; `make load` and `make relay-load` against the baseline.
