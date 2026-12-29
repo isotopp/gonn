@@ -432,3 +432,100 @@ func (s *Store) ArrivalsSince(ctx context.Context, since time.Time, before int64
 	}
 	return arrivals, next, nil
 }
+
+// lastID returns the newest history ID, or 0 if there is none.
+func (v view) lastID() (int64, error) {
+	value, found, err := v.get([]byte(lastIDKey))
+	if err != nil || !found {
+		return 0, err
+	}
+	return decodeNumber(value)
+}
+
+// LastID returns the newest history ID, or 0 if there is none. Rejected
+// articles have one too.
+func (s *Store) LastID(ctx context.Context) (last int64, err error) {
+	err = s.read(ctx, func(v view) error {
+		last, err = v.lastID()
+		return err
+	})
+	return last, err
+}
+
+// FiledAfter returns a page of the articles with a history ID above after, in
+// filing order. It reads up to limit of them and leaves out those that are
+// withdrawn, so a page can be empty although more follow.
+//
+// Who goes on at FiledPage.Through misses no article, because history IDs become
+// visible in rising order: only the writer gives them out, it commits one batch
+// before it begins the next, and a batch becomes visible as a whole. An ID whose
+// filing failed is never used. After a commit that the writer has left behind,
+// because the disk failed or gonn stops, it commits no other.
+//
+// A power loss can take back the articles of the last moments. Their IDs are
+// then given out again.
+func (s *Store) FiledAfter(ctx context.Context, after int64, limit int) (page FiledPage, err error) {
+	after = max(after, 0)
+	page.Through = after
+	if limit <= 0 {
+		return page, nil
+	}
+	first := max(after+1, s.lowest.of(articlePrefix, ""))
+	err = s.read(ctx, func(v view) error {
+		if page.Last, err = v.lastID(); err != nil {
+			return err
+		}
+		read := 0
+		if first <= page.Last {
+			err = v.walk(keyRange{articleKey(first), articleKey(page.Last + 1)}, false, func(key, value []byte) (bool, error) {
+				row, err := decodeArticle(value)
+				if err != nil {
+					return false, err
+				}
+				if page.Through, err = articleID(key); err != nil {
+					return false, err
+				}
+				if !row.withdrawn {
+					page.Articles = append(page.Articles, FiledArticle{
+						HistoryID: page.Through, MessageID: row.messageID, Token: row.token,
+						ArrivedAt: row.arrived, Memberships: row.groups,
+					})
+				}
+				read++
+				return read < limit, nil
+			})
+		}
+		if err == nil && read < limit {
+			page.Through = max(after, page.Last)
+		}
+		return err
+	})
+	if err != nil {
+		return FiledPage{}, err
+	}
+	return page, nil
+}
+
+// OldestArticle returns a history ID that no article with a body is below: that
+// of the oldest one, or if there is none, the one that the next article gets at
+// the earliest. The oldest can be withdrawn, or overwritten a moment ago: the wrap
+// sweep and expiry remove it later.
+func (s *Store) OldestArticle(ctx context.Context) (oldest int64, err error) {
+	lowest := s.lowest.of(articlePrefix, "")
+	err = s.read(ctx, func(v view) error {
+		last, err := v.lastID()
+		if err != nil {
+			return err
+		}
+		oldest = last + 1
+		return v.walk(keyRange{articleKey(lowest), articleKey(last + 1)}, false, func(key, _ []byte) (bool, error) {
+			oldest, err = articleID(key)
+			return false, err
+		})
+	})
+	if err != nil {
+		return 0, err
+	}
+	s.lowest.set(articlePrefix, "", oldest)
+	return oldest, nil
+}
