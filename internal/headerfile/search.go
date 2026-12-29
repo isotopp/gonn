@@ -8,6 +8,7 @@ import (
 	"math"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -100,6 +101,37 @@ func (q *Query) compile() (*query, error) {
 		c.parent = HashOf(q.Parent)
 	}
 	return c, nil
+}
+
+// Matcher returns a function that reports whether the texts and the date of a
+// Row match, as Search would find it, for a caller that has no file. It looks
+// at no other field of the Query. The error can be ErrEmptyWord.
+func (q Query) Matcher() (func(Row) bool, error) {
+	c, err := q.compile()
+	if err != nil {
+		return nil, err
+	}
+	return func(row Row) bool {
+		if posted := seconds(row.Posted); posted < c.from || uint64(posted) >= c.to {
+			return false
+		}
+		subject := Fold(row.Subject, maxSubject)
+		for _, word := range c.subject {
+			if !strings.Contains(subject, string(word)) {
+				return false
+			}
+		}
+		if len(c.author) == 0 {
+			return true
+		}
+		name, address := Fold(row.Name, maxName), Fold(row.Address, maxAddress)
+		for _, word := range c.author {
+			if !strings.Contains(name, string(word)) && !strings.Contains(address, string(word)) {
+				return false
+			}
+		}
+		return true
+	}, nil
 }
 
 // cover says for one goroutine of a search which groups the search covers. It

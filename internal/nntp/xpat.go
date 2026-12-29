@@ -16,6 +16,7 @@ import (
 	"gonn/internal/articletext"
 	"gonn/internal/nntpwire"
 	"gonn/internal/reader"
+	"gonn/internal/searchlimit"
 )
 
 const (
@@ -58,8 +59,8 @@ func (s *nntpSession) readerSearch(ctx context.Context, view *reader.View, comma
 		return s.reply(412, "No newsgroup selected")
 	}
 	return s.whileConnected(ctx, func(ctx context.Context) error {
-		end, err := s.service.searches.begin(ctx, s.readerIdentity.AccountID())
-		if errors.Is(err, errTooManySearches) {
+		end, err := s.service.searches.Begin(ctx, s.readerIdentity.AccountID())
+		if errors.Is(err, searchlimit.ErrTooMany) {
 			return s.reply(403, "Too many searches at once; try again later")
 		}
 		if err != nil {
@@ -100,7 +101,7 @@ func (s *nntpSession) searchRange(ctx context.Context, group reader.Group, numbe
 	output := bufio.NewWriter(s.conn)
 	batch := make([]articles.GroupArticle, 0, searchBatch)
 	writeBatch := func() error {
-		lines, err := s.service.searches.read(ctx, group, batch, search)
+		lines, err := s.service.readBatch(ctx, group, batch, search)
 		if err != nil {
 			return err
 		}
@@ -137,17 +138,17 @@ func (s *nntpSession) searchRange(ctx context.Context, group reader.Group, numbe
 	}
 }
 
-// read returns the lines of the entries, empty for one that does not match
+// readBatch returns the lines of the entries, empty for one that does not match
 // or has gone. It reads the articles with searchReaders goroutines.
-func (l *searchLimit) read(ctx context.Context, group reader.Group, entries []articles.GroupArticle, search fieldSearch) ([]string, error) {
+func (s *Service) readBatch(ctx context.Context, group reader.Group, entries []articles.GroupArticle, search fieldSearch) ([]string, error) {
 	lines := make([]string, len(entries))
 	ctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
 	readPart := func(first int) error {
-		if err := takePlace(ctx, l.reading); err != nil {
+		if err := searchlimit.TakePlace(ctx, s.searchReading); err != nil {
 			return err
 		}
-		defer func() { <-l.reading }()
+		defer func() { <-s.searchReading }()
 		for i := first; i < min(first+searchPart, len(entries)); i++ {
 			if ctx.Err() != nil {
 				return context.Cause(ctx)
