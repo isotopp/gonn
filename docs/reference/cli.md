@@ -216,7 +216,7 @@ Carried groups and pending group control messages. See [chapter 7](../handbook/0
 
 | Command | Does |
 |---|---|
-| `group add <name> [--moderated] [--submission <wrapped\|plain>] [--description <text>]` | Carry a group, with the description `LIST NEWSGROUPS` shows. `--submission` sets the [submission form](#submission-form) of a moderated group; default `wrapped`. |
+| `group add <name> [--moderated] [--submission <wrapped\|plain>] [--description <text>]` | Carry a group, with the description `LIST NEWSGROUPS` shows. This and the other `group` commands refuse a [control group](../handbook/07-groups.md#the-control-groups): `control.cancel is a control group, which every site has; it cannot be added, changed or removed`. `--submission` sets the [submission form](#submission-form) of a moderated group; default `wrapped`. |
 | `group describe <name> <text>` | Set a carried group's description; an empty text (`''`) clears it. |
 | `group list [--output json]` | List carried groups: name, then `moderated (wrapped)`, `moderated (plain)` or `unmoderated`, then the description if it has one, separated by TABs. The word in parentheses is the [submission form](#submission-form). |
 | `group moderate <name> <true\|false> [--submission <wrapped\|plain>]` | Change a group's moderation state, and with `--submission` the [submission form](#submission-form) of a moderated group. The description stays. |

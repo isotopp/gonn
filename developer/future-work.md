@@ -28,12 +28,11 @@ Small, kept on the list without a date:
 
 Larger, each an epic or more:
 
-- **PGP support.** Probably three epics, on one vendored OpenPGP library and a store for keys:
+- **PGP support.** Probably two epics, on one vendored OpenPGP library:
   - sign the articles readers post here;
-  - verify signed articles in general, optional; PGP Moose signatures on approved articles may belong here;
-  - verify signed control messages (`X-PGP-Sig`, as INN's `pgpverify` does); one that checks out skips the approval queue.
+  - verify signed articles in general, optional; PGP Moose signatures on approved articles may belong here.
 
-  Questions: where keys come from and who trusts them; which signature formats are still in use (some hierarchies signed with old MD5-based keys, which current GnuPG rejects); which library is pure Go and maintained.
+  The signatures of control messages are checked since 2026-12-29, with GnuPG 1.4 as a program and a store for public keys. Questions: where the keys of other signers come from and who trusts them; which signature formats are in use; which library is pure Go and maintained.
 - **Review: failure and operations.** Disk full, a corrupt SQLite file, and restore: does the code do what the handbook says?
 - **Review: privacy and retention.** What logs, reader accounts and posting identities keep, and for how long.
 - **Full-text search in articles**, for the web newsreader. Demand [G-07](done/2026-12-16-web-newsreader/gonn-demands.md#g-07--full-text-search) has what is known; the index's size and speed must be measured first.
@@ -63,7 +62,6 @@ From the list of what gonn does not have in [`docs/README.md`](../docs/README.md
 
 From the closeout epic:
 
-- **Control messages in the groups they name.** gonn files a cancel in the group it was posted to, where readers see it. INN files it only in `control.cancel`, and RFC 5537 section 3.7 advises against the named groups. Decide whether readers should still see them there, and what feeds that select by group would then get.
 - **Proposals from the review of `docs/`**, with reasons in [`docs-review.md`](done/2026-12-16-closeout/docs-review.md#proposals-for-the-operator): a page with the log messages, removing the notes on old releases and the deprecated command paths, one home for each repeated explanation, splitting `cli.md`, shortening chapter 14, and tests for the metrics table and the reply texts.
 - **Counters.** Count articles that are refused while they are read (too large, badly framed) as `rejected`, and count deferred offers. Today neither shows in the metrics.
 - **A pause outlives its agreement.** A peer that is paused, removed and set up again starts paused and gets nothing. Removing the agreement could clear the pause.

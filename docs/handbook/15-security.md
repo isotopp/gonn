@@ -259,9 +259,15 @@ gonn does not check that the `From` of a post is the reader's own address. Mail 
 
 ## Control messages
 
-`newgroup`, `rmgroup` and `checkgroups` never change the catalogue by themselves; they wait for your review (chapter 7). gonn does not check PGP signatures on them. Anyone can send one, with any sender. Verify it by other means before you approve it or run its script.
+Anyone can send a control message, with any sender. What proves one is its signature, and **whoever holds a key that is on can add and remove the groups its pattern selects, without asking you** ([chapter 7](07-groups.md#control-messages)). They can do no more: other groups, and articles, are out of their reach, and an `rmgroup` does not delete articles at once ([chapter 7](07-groups.md#what-removing-a-group-does)). Verify any other message by other means before you approve it or run its script.
 
-A feed cannot use control messages to fill your disk or slow the site. The review list lives in `metadata.sqlite`, each message costs one indexed write, a newer message for the same group or scope replaces the older, and the list is capped (`GONN_MAX_PENDING_CONTROLS`, and `GONN_MAX_PENDING_CHECKGROUPS_BYTES` for the group lists of `checkgroups`). Past the cap, messages are still filed and relayed but not listed, and gonn logs a warning at most once a minute. Feeds never write `groups.yaml`.
+**The signature of `de.*` is weak.** Its key is an RSA key of 1024 bits from 1996, and it signs with MD5. Both have been too weak for new signatures for many years. It stops the ordinary forger, who only writes a false sender, but not an attacker with much money or computing power. If that is not enough for you, [switch the key off](07-groups.md#carry-only-a-part-of-a-hierarchy) and decide on `de.*` yourself. The key of the Big 8 has 4096 bits.
+
+**Only import a key whose fingerprint you have compared** ([chapter 7](07-groups.md#the-keys)), and give it the narrowest pattern that does. Whoever can write to `control-keys.yaml` and `control-keys.gpg` in the site directory decides which keys count.
+
+**GnuPG 1.4 is old software** that its authors no longer update. gonn runs it only to check signatures: with public keys alone, on data that gonn has taken apart and put together again, and with a time limit. Use it for nothing else. With `controls.gpg` set to `off`, gonn never runs it.
+
+A feed cannot use control messages to fill your disk or slow the site. The review list lives in `metadata.sqlite`, each message costs one indexed write, a newer message for the same group or scope replaces the older, and the list is capped (`GONN_MAX_PENDING_CONTROLS`, and `GONN_MAX_PENDING_CHECKGROUPS_BYTES` for the group lists of `checkgroups`). Past the cap, messages are still filed and relayed but not listed, and gonn logs a warning at most once a minute. Only genuine messages write `groups.yaml`. gonn runs at most two checks of signatures at a time, so a flood of signed messages does not stop the feed.
 
 ## Crossposts on transit
 
@@ -283,6 +289,7 @@ gonn refuses articles whose header block could be read in two ways (the [malform
 - [ ] Readers told [what you can see](#what-you-can-see-of-a-reader), and `/readers/` left out of the proxy's access log
 - [ ] Firewall: NNTP limited to peers, and readers' networks, where possible
 - [ ] Every peer and person has an own login; only moderators have `moderates` patterns in `gonn reader list`
+- [ ] Keys that sign control messages: only those you want in `gonn group control key list`, with patterns that leave out your own groups
 - [ ] Backups encrypted
 - [ ] systemd hardening kept
 

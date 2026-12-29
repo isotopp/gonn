@@ -56,6 +56,12 @@ Commands that change accounts print nothing on success.
 
 **Without `--groups`, the account sees nothing.** The login succeeds, but every group is hidden and every post is refused. Use `'*'` for full access.
 
+`'*'` also shows the four [control groups](07-groups.md#the-control-groups), such as `control.cancel`, with status `n`: nobody can post there. To hide them, add `!control.*`:
+
+```sh
+gonn reader groups --site /var/lib/gonn alice '*,!control.*'
+```
+
 Change the patterns at any time; open sessions use the new patterns from their next command:
 
 ```sh
@@ -134,6 +140,8 @@ NEWNEWS comp.*,!comp.lang.* 20261214 120000 GMT
 <a1@example.net>
 .
 ```
+
+**Cancels and group control messages are listed only for the control groups they are filed in,** not for the groups they name. A program that shall copy them too needs `control.*` in its account's pattern and in the command, as in `NEWNEWS comp.*,control.* …`.
 
 A crosspost is listed once. Only groups the account may see count, and only articles that can still be fetched are listed. The program should take the time from `DATE` before it asks, keep it for the next run, and ask from a little earlier than that: an article can be filed some moments after it arrived. It then meets a few Message-IDs twice and must skip those it has.
 
@@ -281,7 +289,7 @@ Accepted posts are numbered in their groups, stored, and relayed to peers whose 
 
 ### Cancel and supersede
 
-A reader can withdraw or replace their own post from a newsreader by posting a cancel (`Control: cancel <message-id>`) or a replacement (`Supersedes: <message-id>`). gonn accepts the request only from the account that wrote the original, within `articles.owner-withdrawal-window` (default 30 days) of the original post. It adds the key matching its lock, removes the original locally, and relays the request so other sites that honour Cancel-Lock do the same. Other accounts get `441 Posting failed: target has no active ownership for this account`.
+A reader can withdraw or replace their own post from a newsreader by posting a cancel (`Control: cancel <message-id>`) or a replacement (`Supersedes: <message-id>`). gonn accepts the request only from the account that wrote the original, within `articles.owner-withdrawal-window` (default 30 days) of the original post. It adds the key matching its lock, removes the original locally, and relays the request so other sites that honour Cancel-Lock do the same. The cancel itself is filed in `control.cancel`, so a reader sees it only if the account's pattern selects that group. Other accounts get `441 Posting failed: target has no active ownership for this account`.
 
 Change the window for new posts:
 

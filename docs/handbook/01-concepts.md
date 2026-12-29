@@ -44,8 +44,8 @@ flowchart LR
 ```
 
 1. **Offer.** An upstream peer offers an article by its Message-ID. gonn answers whether it wants it. It refuses an article it already knows, and defers one that another peer is sending at that moment. It cannot judge more than that: an offer has only the Message-ID.
-2. **Admission.** gonn reads the article and checks its headers. It rejects an article for no carried group, one that is too old or too large, and one whose `Path` already names the site. It adds its own name to the `Path` of an article it accepts. A reader's post goes through the same checks, plus the reader's posting rules, and gets `.POSTED` in its `Path`.
-3. **Filing.** gonn chooses a storage destination with the first matching **storage rule**. It writes the body to the current **buffer** of that **metabuf**. In the **article store** it records the Message-ID in **history**, where the body is, and an article number in each carried group the article names.
+2. **Admission.** gonn reads the article and checks its headers. It rejects an article for no carried group (except a [signed control message](07-groups.md#control-messages)), one that is too old or too large, and one whose `Path` already names the site. It adds its own name to the `Path` of an article it accepts. A reader's post goes through the same checks, plus the reader's posting rules, and gets `.POSTED` in its `Path`.
+3. **Filing.** gonn chooses a storage destination with the first matching **storage rule**. It writes the body to the current **buffer** of that **metabuf**. In the **article store** it records the Message-ID in **history**, where the body is, and an article number in each carried group the article names. Cancels and the messages that create and remove groups go into the [control groups](07-groups.md#the-control-groups) instead.
 4. **Queueing.** For every downstream peer whose **effective subscription** matches at least one of the article's groups, gonn adds the Message-ID to that peer's **outbound queue**. This decision is made once, at arrival.
 5. **Delivery.** gonn connects to each downstream peer that has work waiting, over several connections if there is much of it, and sends queued articles, the most recent part of the queue first. It sends the article as stored and never sends an article back to a site already in its `Path`.
 6. **Reading.** Readers see the groups their account allows, browse overview, and fetch article bodies from the buffers.
@@ -108,6 +108,8 @@ After `gonn init` and a first start, a site directory looks like this:
 │   ├── default.cycbuff       1 GiB article buffer
 │   ├── articles.pebble/      article store: history, article numbers, post ownership
 │   └── metadata.sqlite       control messages waiting for review, creation times of groups
+├── control-keys.yaml         the keys that sign control messages, and their groups
+├── control-keys.gpg          the keys themselves
 ├── peers/                    one directory per peer
 ├── nnrp/                     reader accounts, message of the day
 │   └── moderators            where posts to moderated groups go

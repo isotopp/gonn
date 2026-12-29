@@ -70,7 +70,6 @@ Each starts with a note to the operator. Fill in the values in angle brackets be
 The handbook says what to do instead. What is planned is in [`developer/future-work.md`](../developer/future-work.md).
 
 - Commands to list or end single web sessions ([chapter 10](handbook/10-readers.md#web-sessions)).
-- PGP checks of `newgroup`, `rmgroup` and `checkgroups` control messages ([chapter 7](handbook/07-groups.md#the-review-list)).
 - A check that an `Approved` header is genuine ([chapter 15](handbook/15-security.md#moderated-groups)).
 - Client certificates for peers ([chapter 15](handbook/15-security.md#network-exposure)).
 - A command to create many reader accounts ([chapter 10](handbook/10-readers.md#many-accounts-at-once) has a shell loop).

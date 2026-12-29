@@ -28,7 +28,7 @@ The site directory has the settings, and the storage directory (`paths.storage`)
 | Path | What | Back up? |
 |---|---|---|
 | `storage/articles.pebble` | The article store: history, article numbers, where each article is, post ownership, each metabuf's current member and ring horizon | Worth it, also without the buffers: it saves their articles when only the store is damaged ([below](#a-damaged-article-store)). Needs a [snapshot or a stop](#the-article-store-after-a-brief-stop) |
-| `storage/metadata.sqlite` | Group creation times, pending control messages, applied `checkgroups` serials | Yes; it is small |
+| `storage/metadata.sqlite` | Group creation times, pending control messages, which control messages were applied last | Yes; it is small |
 | `storage/users/*.sqlite` | One database for each web reader: groups, read articles, rules, the Message-IDs of their posts, settings, sessions, notes of posts | Yes, with [its own command](#the-readers-databases-while-running); shows what each person reads |
 | `storage/queues/` | Queued deliveries, one directory for each peer | Optional; without them, peers miss what was waiting for them ([below](#the-peers-queues-while-running)) |
 | `storage/*.cycbuff` | Article bodies | Your decision (below) |
@@ -304,7 +304,7 @@ Up to ten lines with the damaged places follow. A running daemon finds damage wh
 2. Copy your latest backup of the database to `storage/metadata.sqlite`, owned by `gonn`, mode `0600`. Without a backup, leave the file out: gonn creates an empty one.
 3. Start gonn.
 
-No article is lost, whether you have a backup or not. With an empty database, the control messages waiting for review are gone, and so are the serials of applied `checkgroups`. All groups count as created at this start, by `gonn`, so `NEWGROUPS` reports them all as new to newsreaders.
+No article is lost, whether you have a backup or not. With an empty database, the control messages waiting for review are gone, and gonn no longer knows which were applied last, so an old genuine message within `articles.history-window` could take effect again. All groups count as created at this start, by `gonn`, so `NEWGROUPS` reports them all as new to newsreaders.
 
 ### If one of the two is missing
 

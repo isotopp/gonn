@@ -52,7 +52,7 @@ What it needs:
 | Open files | Up to about 1,000. The systemd unit in `docs/examples` allows gonn 65,536 |
 | Speed | SSD or NVMe. gonn files no articles while it syncs the log, about once a second |
 
-Beside it is `storage/metadata.sqlite`, the **metadata database**. It is small and changes rarely. It holds the creation time and creator of each carried group, which `NEWGROUPS` and `LIST ACTIVE.TIMES` give readers, the control messages waiting for review, and the serials of applied `checkgroups` (chapter 7).
+Beside it is `storage/metadata.sqlite`, the **metadata database**. It is small and changes rarely. It holds the creation time and creator of each carried group, which `NEWGROUPS` and `LIST ACTIVE.TIMES` give readers, the control messages waiting for review, and which control messages were applied last (chapter 7).
 
 ## Sizing storage
 
@@ -139,6 +139,20 @@ The destination `trash` accepts an article and records its Message-ID in history
 Use trash for articles a peer sends you that you have no use for, when you would rather accept and forget them than reject them. History refuses the same article next time, as it does for a rejected one; the difference is that the peer sees it accepted.
 
 If you do not want a hierarchy at all, do not carry it (chapter 7), and ask the upstream not to send it: that alone saves the transfer. If you relay a hierarchy to downstream peers, you must store it, at least in a small metabuf.
+
+### Control messages
+
+Cancels and the messages that create and remove groups are filed in the [control groups](07-groups.md#the-control-groups), but your rules store them as before: by the groups they name. Only a rule whose pattern names a control group, such as `control.cancel` or `control.*`, goes by the control group. The pattern `*` does not name one.
+
+To keep cancels in a small buffer of their own, put such a rule before the others. The first of yours may be `default`:
+
+```sh
+gonn storage buffer add --site /var/lib/gonn cancels --size 1GiB
+gonn storage rule set --site /var/lib/gonn cancels --groups control.cancel --to cancels --before default
+gonn storage sync --site /var/lib/gonn
+```
+
+**Do not send `control.cancel` to `trash` if you have readers or feed peers.** gonn would still act on the cancels of peers, but no longer relay them, and it would refuse those of your readers.
 
 ### An example layout
 

@@ -84,7 +84,7 @@ Compare `articles accepted`, `refused`, `rejected`, and `deferred`.
 
 | Reason | Fix |
 |---|---|
-| `article has no carried newsgroup` | Add the groups to the catalogue (chapter 7), or ask the upstream to send only what you carry (chapter 9). A new site carries nothing. |
+| `article has no carried newsgroup` | Add the groups to the catalogue (chapter 7), or ask the upstream to send only what you carry (chapter 9). A new site carries nothing. For control messages, see [below](#control-messages-do-not-do-what-you-expect). |
 | `no Approved header for moderated group <name>` | You carry the group as moderated, and the article has no approval. If one peer sends many, tell its administrator that the site lets unapproved articles through. If the group is not moderated any more, run `gonn group moderate <name> false`. gonn logs one of these per peer per minute, with the group and the Message-ID. |
 | `article is older than the posting cutoff` | The article is older than `articles.history-window`. Usually a backlog; nothing to do. |
 | `article date is more than 24 hours in the future` | Its `Injection-Date`, or `Date` without it, is more than a day ahead of your clock. If many articles are rejected, check your server's clock at once: what a wrong clock rejects stays refused after you correct it. Otherwise the clock where the article was posted is wrong; nothing to do. |
@@ -93,6 +93,43 @@ Compare `articles accepted`, `refused`, `rejected`, and `deferred`.
 | `invalid ... header`, `malformed article headers`, `malformed article header name`, `article Message-ID differs from offer` | Malformed article from the peer, for example a control byte in a header, or a blank before a field's colon (`Path : x`) ([malformed headers](../reference/nntp-responses.md#malformed-headers)). Tell its administrator. |
 
 **`deferred`.** gonn could not file the article and told the peer to retry. First look at the `admission:` line of `gonn stats`: anything but `running` defers offers (these are not counted, so `deferred` can stay at 0), and [Admission paused or stopped](#admission-paused-or-stopped) explains each state. Otherwise the journal shows `article transfer deferred` with the error. The usual cause is a failed buffer (`failed: cycbuff:<name>` in the `admission:` line).
+
+## Control messages do not do what you expect
+
+First see whether gonn can check signatures, and what it did:
+
+```sh
+gonn stats --site /var/lib/gonn | grep 'control message'
+gonn group control key list --site /var/lib/gonn
+gonn group control list --site /var/lib/gonn
+journalctl -u gonn --since '1 week ago' | grep 'group control message'
+```
+
+**An expected group did not come.**
+
+1. `control message check: not ready` gives its reason: [install GnuPG 1.4](05-configuration.md#gnupg-for-signed-control-messages), or switch a key on.
+2. The message is on the review list: it [waits](07-groups.md#the-review-list), for the reason in the third field.
+3. The log says `a newer one was`: a newer message for the group or its hierarchy had taken effect before, and says otherwise.
+4. There is no trace of it. Then it did not arrive, or gonn rejected it, because it names no carried group and was not genuine. gonn does not log that. Look whether you have a key for the hierarchy, whether it is on, and whether its pattern selects the group. If so, ask your upstream whether [it sends you](09-subscriptions.md#asking-an-upstream-to-change-your-feed) control messages for groups you do not carry yet.
+
+A rejected message does not come again after you have fixed the cause. Add the group with `gonn group add`, or wait for the next `checkgroups`.
+
+**A group is gone, or came back.** The log line `genuine group control message applied` names the message and the groups. Add the group again, and its articles are back, if you do it [soon enough](07-groups.md#what-removing-a-group-does). To prevent it next time, [change the pattern of the key](07-groups.md#carry-only-a-part-of-a-hierarchy).
+
+**A signed message waits as `cannot be checked`.** The reason follows. If GnuPG was missing, install it; gonn does not check the message again, so approve it yourself or ignore it. If too many messages came at once, look in the log for who sends them.
+
+**`not applied, left for review` because of `groups.yaml`.** Run `gonn reload`, which loads your edits or says what is wrong with them. Then approve the message, or run its script.
+
+**A counter in `gonn stats` rises:**
+
+| Counter | Meaning |
+|---|---|
+| `good signature` | Normal. `genuine control messages applied` counts those that took effect. |
+| `unsigned` | Normal |
+| `unknown key` | A hierarchy you have no key for, [a new key](07-groups.md#the-keys), or a forger |
+| `key switched off`, `wrong hierarchy` | What you set for the key |
+| `bad signature` | Forged or damaged messages, or a revoked key. If all from one hierarchy fail, look at its key. |
+| `cannot be checked`, `not checked, queue full` | GnuPG fails or is too slow, or very many messages came. The log has the reason. |
 
 ## A downstream does not receive articles
 
