@@ -357,22 +357,13 @@ type ScriptInput struct {
 	Changes []Change
 }
 
-// Script writes the POSIX shell script that applies the changes with one
-// group apply command and then dismisses the pending entry. Every value on
-// a command line is single-quoted. The changes go in a heredoc with a
-// quoted delimiter, so nothing in it expands; each of its lines starts
-// with a change keyword and a validated group name, and a description
-// holds no line end, so none can end it early. group apply's request is
-// JSON, which cannot carry a description that is not UTF-8, and group
-// apply reads a "#" where a description starts as a comment. So such a
-// description is left out (an add goes without it, a describe is
-// dropped) and a header line names its groups. Text from the message
-// (the sender) appears only in comments, with control characters
-// replaced.
-func Script(in ScriptInput) string {
-	var changes []Change
-	var leftOut []string
-	for _, change := range in.Changes {
+// Applicable returns the changes as group apply takes them, and the groups whose
+// description it leaves out. group apply's request is JSON, which cannot carry
+// a description that is not UTF-8, and group apply reads a "#" where a
+// description starts as a comment. An add goes without such a description, and
+// a describe is dropped.
+func Applicable(all []Change) (changes []Change, leftOut []string) {
+	for _, change := range all {
 		if change.Description != "" && (!utf8.ValidString(change.Description) || change.Description[0] == '#') {
 			leftOut = append(leftOut, change.Name)
 			if change.Command == "describe" {
@@ -382,6 +373,20 @@ func Script(in ScriptInput) string {
 		}
 		changes = append(changes, change)
 	}
+	return changes, leftOut
+}
+
+// Script writes the POSIX shell script that applies the changes with one
+// group apply command and then dismisses the pending entry. Every value on
+// a command line is single-quoted. The changes go in a heredoc with a
+// quoted delimiter, so nothing in it expands; each of its lines starts
+// with a change keyword and a validated group name, and a description
+// holds no line end, so none can end it early. A header line names the
+// groups whose description is left out (Applicable). Text from the message
+// (the sender) appears only in comments, with control characters
+// replaced.
+func Script(in ScriptInput) string {
+	changes, leftOut := Applicable(in.Changes)
 	var adds, removes, moderates, describes int
 	for _, change := range changes {
 		switch change.Command {
