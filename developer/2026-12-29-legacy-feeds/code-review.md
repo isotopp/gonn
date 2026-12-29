@@ -30,3 +30,18 @@ No way was found by which an address gives more than feeding, and none by which 
 - That the outgoing feed asks for the name as written has a test for the name, and none with real search domains.
 - If a peer is paused in the middle of a `TAKETHIS`, the article is stored, but the connection closes before the reply. That is so for every peer, and was before.
 - Not tried: port 119 itself, IPv6 between two hosts, INN 2.6 and 2.7, and which container networks keep the address of the client.
+
+## Load
+
+`tests/load-compare.sh` on 2026-12-29, three runs of each by turns on a machine about 90 % idle: `0c5b6d39` (main), `86784a8f` (legacy feeds) and `e594608f` (unknown groups with legacy feeds). Medians:
+
+| | main | legacy feeds | and unknown groups |
+|---|---|---|---|
+| Ingest, 2 KB, articles/s | 85,857 | 86,001 | 85,133 |
+| The same with 10 million entries of history | 81,565 | 82,501 | 81,354 |
+| Relayed, articles/s | 40,850 | 40,763 | 40,100 |
+| Accepted while relaying | 59,579 | 58,643 | 58,713 |
+| CPU time while relaying | 14.5 s | 14.5 s | 14.6 s |
+| Ingest, 64 KB, articles/s | 8,438 | 8,255 | 8,364 |
+
+All within 2 %, which is what single runs differ by.
