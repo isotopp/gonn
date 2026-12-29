@@ -19,7 +19,8 @@ flowchart TB
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
   class T01,T02,T03,T04 done
-  class T05,T06,T07 todo
+  class T05 inflight
+  class T06,T07 todo
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
@@ -30,7 +31,7 @@ flowchart TB
 | 🟢 [T-02: Switch junk on and off](#t-02) | US-01 | [T-01](#t-01) | `c98149ad` |
 | 🟢 [T-03: Count the unknown groups](#t-03) | US-02 | [T-01](#t-01) | `bbfe25f1` |
 | 🟢 [T-04: The junk list](#t-04) | US-04 | [T-03](#t-03) | `418e2927` |
-| 🟥 [T-05: The list of proposals](#t-05) | US-02, US-03 | [T-04](#t-04) | |
+| 🔶 [T-05: The list of proposals](#t-05) | US-02, US-03 | [T-04](#t-04) | |
 | 🟥 [T-06: Decide](#t-06) | US-03 | [T-05](#t-05) | |
 | 🟥 [T-07: Documentation](#t-07) | US-05 | [T-02](#t-02), [T-06](#t-06) | |
 
