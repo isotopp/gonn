@@ -19,6 +19,7 @@ By default everything a gonn site needs is in one directory, given to every comm
 │   │   └── …                              its list of tables, options and lock
 │   ├── headers/                     0700  header file: the subject, author and date of each article, for searches
 │   │   ├── <number>.headers.v1      0600  a part of it, at most 64 MiB
+│   │   ├── renewed                  0600  when gonn last made it again to give space back
 │   │   └── repaired                 0600  when gonn last made it again because it was damaged
 │   ├── metadata.sqlite              0600  pending controls, applied checkgroups, creation times of groups
 │   ├── metadata.sqlite-wal          0600  SQLite write-ahead log
@@ -167,7 +168,7 @@ The certificate from `init` is world-readable (`0644`); it is public anyway. If 
 |---|---|
 | Each buffer | Its configured capacity, allocated up front |
 | `articles.pebble` | About 42 MB for each million articles of which only history is left, and up to 100 MB for each million whose bodies are in the buffers ([measurements](../handbook/14-performance.md#size-of-the-article-store)). Rejected articles count too. Its logs and the tables it is rewriting take some hundred MB more at times |
-| `storage/headers/` | About 130 MB for each million articles. Space comes back by the 64 MiB, as the oldest articles are overwritten |
+| `storage/headers/` | About 130 MB for each million articles. Space comes back by the 64 MiB, as the oldest articles are overwritten. An old article in a buffer that never wraps keeps all that came after it. So if the file has more than twice as many rows as there are articles, and at least 500,000 too many, gonn makes it again, at most once in 24 hours. Until that is done, it lacks the newest articles |
 | `metadata.sqlite` | Grows with the groups and the pending control messages; small |
 | `storage/queues/<peer>/` | Grows with the waiting articles; space comes back by the [segment](peer-files.md#the-queue), when all of it is done |
 | `storage/users/*.sqlite` | Usually well below a megabyte for each web reader |

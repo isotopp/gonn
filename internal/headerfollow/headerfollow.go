@@ -58,10 +58,17 @@ const (
 	// repairEvery limits how often a damaged file is made again, or a bad disk
 	// would keep gonn at it.
 	repairEvery = 24 * time.Hour
+	// renewEvery limits how often the file is made again only to be smaller, and
+	// minGone is how many rows for articles that are gone make it worth it: about
+	// a segment.
+	renewEvery = 24 * time.Hour
+	minGone    = 500_000
 
-	// repairedFile has the time of the last repair. It is in the directory of
-	// the segments.
+	// repairedFile and renewedFile have the time when the file was last made again
+	// because it was damaged, and to be smaller. They are in the directory of the
+	// segments.
 	repairedFile = "repaired"
+	renewedFile  = "renewed"
 	// removing ends the name of a directory that is being deleted. Without it, a
 	// crash could leave a file that lacks only its oldest segments, which nothing
 	// would show.
@@ -130,9 +137,15 @@ type Options struct {
 	Read     func(spool.Token) ([]byte, error)
 	// Paused returns why the disk is too full to write, or nothing.
 	Paused func() string
-	// Logger is the default logger if nil. File is for tests.
-	Logger *slog.Logger
-	File   headerfile.Options
+	// Count returns how many articles there were when they were last counted, and
+	// the newest history ID of that time, or false if they were not counted yet.
+	// It is asked once a minute, so it must not count them itself.
+	Count func() (count, last int64, counted bool)
+	// Logger is the default logger if nil. File and MinGone are for tests, and
+	// MinGone is minGone if 0.
+	Logger  *slog.Logger
+	File    headerfile.Options
+	MinGone int64
 }
 
 // Follower keeps a header file complete. Its methods may be called at the same
@@ -165,9 +178,10 @@ type Follower struct {
 	opened   time.Time
 	had      int
 	tended   time.Time
-	repaired time.Time // or zero
-	refused  bool      // to repair the file again so soon, which is logged once
-	unread   bool      // an article could not be read, which is logged once
+	repaired time.Time // or zero, as renewed
+	renewed  time.Time
+	refused  bool // to repair the file again so soon, which is logged once
+	unread   bool // an article could not be read, which is logged once
 	// seen is the newest history ID at the last page, and seenAt its time.
 	seen   int64
 	seenAt time.Time
@@ -179,6 +193,9 @@ func Start(ctx context.Context, options Options) *Follower {
 	f := &Follower{options: options, log: options.Logger, wake: make(chan struct{}, 1), enabled: options.Enabled}
 	if f.log == nil {
 		f.log = slog.Default()
+	}
+	if f.options.MinGone == 0 {
+		f.options.MinGone = minGone
 	}
 	if options.Enabled {
 		f.state = Rebuilding
@@ -402,10 +419,8 @@ func (f *Follower) open() error {
 	if err := os.RemoveAll(f.options.Dir + removing); err != nil {
 		return err
 	}
-	if text, err := os.ReadFile(filepath.Join(f.options.Dir, repairedFile)); err == nil {
-		// Without a readable time the file can be repaired.
-		_ = f.repaired.UnmarshalText(text)
-	}
+	f.recall(repairedFile, &f.repaired)
+	f.recall(renewedFile, &f.renewed)
 	file, err := headerfile.Open(f.options.Dir, f.options.File)
 	if err != nil {
 		return err
@@ -489,7 +504,8 @@ func rest(took time.Duration, filed int64, since time.Duration) time.Duration {
 	return min(time.Duration(times*float64(took)), longestRest)
 }
 
-// tend syncs the file and deletes the segments whose articles are all gone.
+// tend syncs the file and deletes the segments whose articles are all gone. If that
+// leaves too many rows, it makes the file again.
 func (f *Follower) tend(ctx context.Context) error {
 	// Somebody may have deleted the directory. The open segment would not show it.
 	if _, err := os.Stat(f.options.Dir); err != nil {
@@ -506,7 +522,37 @@ func (f *Follower) tend(ctx context.Context) error {
 		return err
 	}
 	f.tended = time.Now()
-	return nil
+	return f.shrink(ctx)
+}
+
+// shrink makes the file again if most of its rows are for articles that are gone.
+// Segments go only from the oldest end, so an old article in a buffer that never
+// wraps keeps the rows of all that came after it to the other buffers.
+func (f *Follower) shrink(ctx context.Context) error {
+	if since := time.Since(f.renewed); !f.Complete() || f.options.Paused() != "" || since >= 0 && since < renewEvery {
+		return nil
+	}
+	count, last, counted := f.options.Count()
+	if !counted {
+		return nil
+	}
+	newest, err := f.options.Articles.LastID(ctx)
+	if err != nil {
+		return storeError{err}
+	}
+	// What was filed since the count may all be there.
+	present := count + max(newest-last, 0)
+	rows := int64(f.file.Stats().Rows)
+	if rows <= 2*present || rows-present < f.options.MinGone {
+		return nil
+	}
+	f.log.Info("most of the header file is about articles that are gone, so it is made again to give the space back",
+		"rows", rows, "articles", present)
+	if err := f.discard(); err != nil {
+		return err
+	}
+	f.renewed = time.Now()
+	return f.reopen()
 }
 
 // storeError is an error of the article store. Whatever it says, it says nothing of
@@ -554,17 +600,40 @@ func (f *Follower) repair(why string) error {
 		return err
 	}
 	f.repaired = time.Now()
+	return f.reopen()
+}
+
+// reopen opens a new file after discard, and saves the times that discard deleted
+// with the old one.
+func (f *Follower) reopen() error {
 	if err := f.open(); err != nil {
 		return err
 	}
-	// If this fails, the time is known until the next start.
-	if text, err := f.repaired.MarshalText(); err == nil {
-		_ = os.WriteFile(filepath.Join(f.options.Dir, repairedFile), text, 0o600)
-	}
+	f.remember(repairedFile, f.repaired)
+	f.remember(renewedFile, f.renewed)
 	return nil
 }
 
-// discard closes the file and deletes it.
+// remember saves a time beside the segments. If this fails, it is known until the
+// next start.
+func (f *Follower) remember(name string, at time.Time) {
+	if at.IsZero() {
+		return
+	}
+	if text, err := at.MarshalText(); err == nil {
+		_ = os.WriteFile(filepath.Join(f.options.Dir, name), text, 0o600)
+	}
+}
+
+// recall reads a time that remember saved. Without a readable one, at stays.
+func (f *Follower) recall(name string, at *time.Time) {
+	if text, err := os.ReadFile(filepath.Join(f.options.Dir, name)); err == nil {
+		_ = at.UnmarshalText(text)
+	}
+}
+
+// discard closes the file and deletes it. The next one has only rows for articles
+// that are there, so it may be made smaller at any time.
 func (f *Follower) discard() error {
 	f.mu.Lock()
 	file := f.file
@@ -574,7 +643,7 @@ func (f *Follower) discard() error {
 		_ = file.Close() // It goes anyway.
 	}
 	f.position.Store(0)
-	f.refused = false
+	f.refused, f.renewed = false, time.Time{}
 	gone := f.options.Dir + removing
 	if err := os.RemoveAll(gone); err != nil {
 		return err

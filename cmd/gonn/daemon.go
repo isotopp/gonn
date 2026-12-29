@@ -379,6 +379,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	server.headers = headerfollow.Start(ctx, headerfollow.Options{
 		Dir: filepath.Join(storageDir, headerfollow.Dirname), Enabled: cfg.Search.Enabled,
 		Articles: history, Read: storageManager.ReadArticle, Paused: func() string { return lacksSpace(state) },
+		Count: storageManager.CountedArticles,
 	})
 	defer server.headers.Stop()
 	server.logins = loginguard.New(settings.Login, time.Now, loginguard.LogEvent)

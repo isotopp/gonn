@@ -31,11 +31,33 @@ type site struct {
 	texts  map[int64]string // without those that are withdrawn
 	filed  map[int64]time.Time
 	fails  error // of each call
-	low    string
+	// counted is what the last count of the articles found, at the history ID
+	// countedAt. Without counts there was none yet.
+	counted, countedAt int64
+	counts             bool
+	low                string
 
 	dir  string
-	log  bytes.Buffer
+	log  logText
 	file headerfile.Options
+}
+
+// logText is a log that a test reads while the Follower may write.
+type logText struct {
+	mu   sync.Mutex
+	text bytes.Buffer
+}
+
+func (l *logText) Write(line []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.text.Write(line)
+}
+
+func (l *logText) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.text.String()
 }
 
 func newSite(t *testing.T) *site {
@@ -94,6 +116,12 @@ func (s *site) OldestArticle(context.Context) (int64, error) {
 	return s.oldest, s.fails
 }
 
+func (s *site) count() (int64, int64, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.counted, s.countedAt, s.counts
+}
+
 func (s *site) read(token spool.Token) ([]byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -119,6 +147,7 @@ func (s *site) start(t *testing.T) *Follower {
 	t.Helper()
 	f := Start(t.Context(), Options{
 		Dir: s.dir, Enabled: true, Articles: s, Read: s.read, Paused: s.paused, File: s.file,
+		Count: s.count, MinGone: 100,
 		Logger: slog.New(slog.NewTextHandler(&s.log, nil)),
 	})
 	t.Cleanup(f.Stop)
@@ -353,6 +382,153 @@ func TestItDeletesWhatIsGone(t *testing.T) {
 		if stats.File.Segments >= segments/2 || stats.File.Rows < 101 {
 			t.Fatalf("of %d segments %d are left, with %d rows", segments, stats.File.Segments, stats.File.Rows)
 		}
+	})
+}
+
+// overwrite removes the articles from first to last, as a buffer that wraps does,
+// and counts the rest.
+func (s *site) overwrite(first, last int64) {
+	s.change(func() {
+		for id := first; id <= last; id++ {
+			delete(s.filed, id)
+			delete(s.texts, id)
+		}
+		s.counted, s.countedAt, s.counts = int64(len(s.filed)), s.last, true
+	})
+}
+
+const madeSmaller = "most of the header file is about articles that are gone"
+
+// The first article is in a buffer that never wraps, and keeps all segments.
+func TestItGivesBackTheSpaceThatASlowBufferHolds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := newSite(t)
+		s.add(400)
+		f := s.start(t)
+		before := expectState(t, f, Following, "").File
+
+		// Half of the rows, and less, may be for articles that are gone.
+		s.overwrite(2, 201)
+		pass(tendEvery + lookEvery)
+		if rows := expectState(t, f, Following, "").File.Rows; rows != 400 {
+			t.Fatalf("with half of the articles there are %d rows", rows)
+		}
+		s.logged(t, madeSmaller, 0)
+
+		s.overwrite(202, 301)
+		pass(tendEvery + lookEvery)
+		has(t, f, append([]int64{1}, from(302, 400)...)...)
+		after := expectState(t, f, Following, "").File
+		if after.Rows != 100 || after.Bytes > before.Bytes/2 || !f.Complete() {
+			t.Fatalf("the file had %+v and has %+v", before, after)
+		}
+		s.logged(t, "level=INFO msg=\""+madeSmaller, 1)
+		s.logged(t, "rows=400 articles=100", 1)
+
+		// Not again on this day, also after a start.
+		s.add(400)
+		pass(lookEvery)
+		s.overwrite(302, 800)
+		pass(time.Hour)
+		s.logged(t, madeSmaller, 1)
+		f.Stop()
+		f = s.start(t)
+		pass(time.Hour)
+		if rows := expectState(t, f, Following, "").File.Rows; rows < 400 { // The last block was only in memory.
+			t.Fatalf("on the same day %d of 500 rows are left", rows)
+		}
+		s.logged(t, madeSmaller, 1)
+		pass(renewEvery)
+		has(t, f, 1)
+		s.logged(t, madeSmaller, 2)
+		s.logged(t, "level=WARN", 0)
+	})
+}
+
+func TestItKeepsAFileThatNeedNotBeSmaller(t *testing.T) {
+	for name, test := range map[string]struct {
+		articles int
+		change   func(s *site)
+	}{
+		// 99 of 100 rows are for articles that are gone, but that is little.
+		"a small site": {100, func(s *site) { s.overwrite(2, 100) }},
+		"not counted":  {400, func(s *site) { s.overwrite(2, 400); s.change(func() { s.counts = false }) }},
+		// The count is from before the articles were filed.
+		"an old count": {400, func(s *site) { s.change(func() { s.counted, s.countedAt, s.counts = 10, 10, true }) }},
+		"low space":    {400, func(s *site) { s.overwrite(2, 400); s.change(func() { s.low = "low free space" }) }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				s := newSite(t)
+				s.add(test.articles)
+				f := s.start(t)
+				test.change(s)
+				pass(time.Hour)
+				if stats, err := f.Stats(t.Context()); err != nil || stats.File.Rows < test.articles/2 {
+					t.Errorf("the file has %d rows, %v", stats.File.Rows, err)
+				}
+				s.logged(t, madeSmaller, 0)
+			})
+		})
+	}
+}
+
+// Until the file is complete, its rows cannot be compared with the articles.
+func TestItIsCompleteBeforeItIsMadeSmaller(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := newSite(t)
+		s.add(400)
+		s.start(t).Stop()
+		s.add(2 * pageSize)
+		s.overwrite(2, s.last)
+		f := s.start(t)
+		pass(tendEvery + lookEvery)
+		has(t, f, 1)
+		before, _, found := strings.Cut(s.log.String(), madeSmaller)
+		if complete := strings.Count(before, "the header file is complete"); !found || complete != 2 {
+			t.Errorf("it was complete %d times before; want 2, one for each start:\n%s", complete, s.log.String())
+		}
+	})
+}
+
+// Each has its own day, and making the file smaller does not forget a repair.
+func TestARepairAndASmallerFileDoNotBlockEachOther(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := newSite(t)
+		s.add(1000)
+		f := s.start(t)
+		spoil := func() {
+			t.Helper()
+			damage(t, s)
+			if _, err := f.Search(t.Context(), headerfile.Query{Subject: []string{"article"}, Limit: 2000}); err != nil {
+				t.Fatal(err)
+			}
+			pass(lookEvery)
+		}
+		spoil()
+		s.logged(t, "is damaged and is made again", 1)
+		s.overwrite(2, 700)
+		pass(tendEvery + lookEvery)
+		s.logged(t, madeSmaller, 1)
+
+		// The repair is still known, also after a start.
+		f.Stop()
+		f = s.start(t)
+		spoil()
+		s.logged(t, "is damaged and is made again", 1)
+		s.logged(t, "damaged again", 1)
+
+		// A rebuild begins both anew.
+		if err := f.Rebuild(); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		s.add(400)
+		pass(lookEvery)
+		s.overwrite(701, 1400)
+		pass(tendEvery + lookEvery)
+		has(t, f, 1)
+		s.logged(t, madeSmaller, 2)
 	})
 }
 
