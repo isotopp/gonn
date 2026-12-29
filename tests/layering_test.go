@@ -77,6 +77,7 @@ var layers = []layer{
 		"internal/submission",
 		"internal/syncround",
 		"internal/threads",
+		"internal/unknowngroups",
 		"internal/userdb",
 		"internal/walsync",
 		"internal/weblogin",
