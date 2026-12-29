@@ -211,7 +211,7 @@ func TestItFollowsAndGoesOnAfterAStart(t *testing.T) {
 		s.add(1200) // More than two pages.
 		f := s.start(t)
 		has(t, f, from(1, 1200)...)
-		if stats := expectState(t, f, Following, ""); stats.File.Rows != 1200 || stats.Behind != 0 || stats.Lag != 0 || !f.Complete() {
+		if stats := expectState(t, f, Following, ""); stats.File.Rows != 1200 || stats.Behind != 0 || stats.Lag != 0 || !f.Complete() || !stats.Complete {
 			t.Fatalf("the numbers are %+v", stats)
 		}
 		s.add(5)
@@ -273,6 +273,52 @@ func TestItLeavesOutWhatItCannotRead(t *testing.T) {
 	})
 }
 
+// Searches and thread lookups are counted apart, by how they end. One that asks
+// nothing of the file does not count.
+func TestItCountsAndTimesSearches(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := newSite(t)
+		s.add(100)
+		f := s.start(t)
+		query := headerfile.Query{Subject: []string{"article"}, Limit: 5}
+		gone, cancel := context.WithCancel(t.Context())
+		cancel()
+		for _, ctx := range []context.Context{t.Context(), t.Context(), gone} {
+			_, _ = f.Search(ctx, query)
+		}
+		if _, err := f.Search(t.Context(), headerfile.Query{Subject: []string{""}, Limit: 5}); !errors.Is(err, headerfile.ErrEmptyWord) {
+			t.Fatalf("a search for an empty word: %v", err)
+		}
+		if _, err := f.Thread(t.Context(), []string{"<1@example.net>"}, 5); err != nil {
+			t.Fatal(err)
+		}
+		slow := errors.New("broken")
+		if _, err := f.ask(t.Context(), &f.threads, func(*headerfile.File) ([]headerfile.Hit, error) {
+			time.Sleep(time.Second)
+			return nil, slow
+		}); !errors.Is(err, slow) {
+			t.Fatal(err)
+		}
+		if _, err := f.ask(t.Context(), &f.threads, func(*headerfile.File) ([]headerfile.Hit, error) {
+			time.Sleep(time.Second)
+			return nil, nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		f.SetEnabled(false)
+		synctest.Wait()
+		_, _ = f.Search(t.Context(), query) // ErrOff
+
+		stats := expectState(t, f, Off, "")
+		if q := stats.Searches; q.Answered.Count != 2 || q.Aborted != 1 || q.Failed != 0 {
+			t.Errorf("the searches are %+v", q)
+		}
+		if q := stats.Threads; q.Answered.Count != 2 || q.Answered.Sum != time.Second || q.Aborted != 0 || q.Failed != 1 {
+			t.Errorf("the thread lookups are %+v", q)
+		}
+	})
+}
+
 func TestItSwitchesOffAndOn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s := newSite(t)
@@ -281,7 +327,7 @@ func TestItSwitchesOffAndOn(t *testing.T) {
 		f.SetEnabled(false)
 		synctest.Wait()
 		stats := expectState(t, f, Off, "")
-		if stats.Enabled || stats.File != (headerfile.Stats{}) || stats.Behind != 0 || f.Complete() {
+		if stats.Enabled || stats.File != (headerfile.Stats{}) || stats.Behind != 0 || f.Complete() || stats.Complete {
 			t.Fatalf("switched off, the numbers are %+v", stats)
 		}
 		if files, err := os.ReadDir(filepath.Dir(s.dir)); err != nil || len(files) != 0 {
