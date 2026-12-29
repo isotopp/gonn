@@ -42,13 +42,52 @@ const (
 	minLegacyBits6 = 64
 )
 
-// Address returns the host and port to connect to.
-func (o LegacyOutbound) Address() string {
+// Address returns the host and port to connect to, as an operator reads them.
+func (o LegacyOutbound) Address() string { return o.address(o.Host) }
+
+// DialAddress is Address with the host as LookupName gives it.
+func (o LegacyOutbound) DialAddress() string { return o.address(LookupName(o.Host)) }
+
+func (o LegacyOutbound) address(host string) string {
 	port := o.Port
 	if port == 0 {
 		port = DefaultLegacyPort
 	}
-	return net.JoinHostPort(o.Host, strconv.Itoa(port))
+	return net.JoinHostPort(host, strconv.Itoa(port))
+}
+
+// LookupName returns the host of a legacy peer as the resolver must get it.
+// With a dot at the end, the resolver does not try the name below its search
+// domains, where a wildcard could make another host the peer, with no
+// certificate to tell. A name of one part is meant to be found there, and an
+// address stays as it is.
+func LookupName(host string) string {
+	if _, err := netip.ParseAddr(host); err == nil || !strings.Contains(host, ".") || strings.HasSuffix(host, ".") {
+		return host
+	}
+	return host + "."
+}
+
+var broadcast = netip.AddrFrom4([4]byte{255, 255, 255, 255})
+
+// UnusableLegacyAddress says why no legacy peer can connect from the address,
+// or returns "" if one can. Private addresses are fine, as peers in one network
+// have them.
+func UnusableLegacyAddress(addr netip.Addr) string {
+	addr = addr.Unmap()
+	switch {
+	case addr.IsLoopback():
+		return "a loopback address"
+	case addr.IsUnspecified():
+		return "the unspecified address"
+	case addr.IsMulticast():
+		return "a multicast address"
+	case addr.IsLinkLocalUnicast():
+		return "a link-local address"
+	case addr == broadcast:
+		return "the broadcast address"
+	}
+	return ""
 }
 
 // QueueRetention and ConnectionLimit are as for an Outbound.
@@ -78,6 +117,7 @@ func ParseLegacyAddress(text string) (host string, port int, err error) {
 
 var (
 	errLegacyHost = errors.New("the host of an outbound legacy feed must be a host name or an address")
+	errLegacyZone = errors.New("the zone of an IPv6 address must be the name of a network interface")
 	errLegacyPort = errors.New("the port of an outbound legacy feed must be in the range 1–65535")
 )
 
@@ -120,10 +160,13 @@ func ParseLegacySource(text string) (LegacySource, error) {
 		return refuse(fmt.Sprintf("is too wide: a network may be at most a /%d for IPv4 and a /%d for IPv6", minLegacyBits4, minLegacyBits6))
 	case network != network.Masked():
 		return refuse(fmt.Sprintf("is not the start of its network: use %s, or the address alone", network.Masked()))
-	case addr.IsLoopback():
-		return refuse("is a loopback address")
-	case addr.IsUnspecified():
-		return refuse("has the unspecified address")
+	case network.Contains(broadcast):
+		addr = broadcast
+	}
+	// All other ranges that no peer can have are wider than a network may be,
+	// or begin with the network, so its first address stands for the rest.
+	if reason := UnusableLegacyAddress(addr); reason != "" {
+		return refuse("has " + reason)
 	}
 	return LegacySource{network: network}, nil
 }
@@ -209,6 +252,15 @@ func validHostName(name string) bool {
 	return strings.Trim(last, "0123456789") != ""
 }
 
+// validZone reports whether the zone of an address, if it has one, looks like
+// the name or number of a network interface. netip takes any text there, and
+// the address is shown on terminals.
+func validZone(zone string) bool {
+	return !strings.ContainsFunc(zone, func(ch rune) bool {
+		return !(ch >= 'A' && ch <= 'Z') && !alphanumeric(ch) && !strings.ContainsRune(".-_", ch)
+	})
+}
+
 func (l *Legacy) clone() *Legacy {
 	if l == nil {
 		return nil
@@ -238,7 +290,11 @@ func validateLegacy(p Peer) error {
 	if out == nil {
 		return nil
 	}
-	if _, err := netip.ParseAddr(out.Host); err != nil && !validHostName(strings.TrimSuffix(out.Host, ".")) {
+	if addr, err := netip.ParseAddr(out.Host); err == nil {
+		if !validZone(addr.Zone()) {
+			return errLegacyZone
+		}
+	} else if !validHostName(strings.TrimSuffix(out.Host, ".")) {
 		return errLegacyHost
 	}
 	if out.Port < 0 || out.Port > 65535 {

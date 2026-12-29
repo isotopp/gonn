@@ -18,7 +18,8 @@ type Settings struct {
 	// must not name.
 	PathIdentity string
 	// LoginDeadline is how long a session may take from its accept to a
-	// successful login. Zero selects site.DefaultLoginDeadline.
+	// successful login. For one of a legacy peer that feeds, it begins with
+	// STARTTLS or MODE READER. Zero selects site.DefaultLoginDeadline.
 	LoginDeadline time.Duration
 }
 
@@ -47,7 +48,8 @@ func (a *Access) current() Settings {
 	return a.settings
 }
 
-// loginDeadline is the login deadline for a session accepted now.
+// loginDeadline is the login deadline for a session that is accepted now, or
+// that stops being one of a legacy peer (leaveLegacy).
 func (a *Access) loginDeadline() time.Duration {
 	if deadline := a.current().LoginDeadline; deadline > 0 {
 		return deadline

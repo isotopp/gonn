@@ -92,7 +92,7 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_outbound_replies_total` | counter | `peer`, `result` | Replies from each outbound peer: `accepted`, `refused`, `deferred` |
 | `gonn_outbound_not_queued_total` | counter | `peer` | Accepted articles for the peer that its queue did not take: the queue could not be opened, had failed, or the append failed. The peer does not get them from gonn. |
 | `gonn_outbound_waiting` | gauge | `peer` | Articles waiting in the peer's queue, not counting transfers in progress. It can include [some that will not be sent](peer-files.md#the-queue) |
-| `gonn_outbound_connections` | gauge | `peer` | Connections to the peer that are open and logged in; 0 for a peer with none |
+| `gonn_outbound_connections` | gauge | `peer` | Connections to the peer that are open and logged in, or for a [legacy peer](cli.md#legacy-peers) open and greeted; 0 for a peer with none |
 | `gonn_outbound_round_trip_seconds` | histogram | `peer`, `command` | Time from sending `ihave`, `check` or `takethis` to a downstream to its reply |
 
 ### Decisions

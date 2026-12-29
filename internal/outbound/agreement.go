@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"gonn/internal/peerflow"
 	"gonn/internal/peers"
@@ -12,10 +11,7 @@ import (
 
 // agreement is a peers.Outbound or a peers.LegacyOutbound. Two compare equal
 // if the peer's agreement has not changed, in its kind or otherwise.
-type agreement interface {
-	ConnectionLimit() int
-	QueueRetention() time.Duration
-}
+type agreement interface{ ConnectionLimit() int }
 
 // agreementOf returns the agreement under which this site feeds the peer, or
 // nil without one.
@@ -23,7 +19,7 @@ func agreementOf(peer peers.Peer) agreement {
 	switch {
 	case peer.Outbound != nil:
 		return *peer.Outbound
-	case peer.Legacy != nil && peer.Legacy.Outbound != nil:
+	case peer.HasLegacyOutbound():
 		return *peer.Legacy.Outbound
 	}
 	return nil
@@ -73,11 +69,11 @@ type statusError struct {
 
 func (e *statusError) Error() string { return fmt.Sprintf("%s (status %d)", e.what, e.code) }
 
-// legacyRefusal says what a refusal means for a legacy feed. It returns nil if
+// explainRefusal says what a refusal means for a legacy feed. It returns nil if
 // err is no refusal of the feed as such. A peer that wants a login or TLS can
 // say so in reply to the first article, when the session has long started, so
 // the refusal then counts as a failed connection as well.
-func legacyRefusal(err error) error {
+func explainRefusal(err error) error {
 	status, found := errors.AsType[*statusError](err)
 	if !found {
 		return nil

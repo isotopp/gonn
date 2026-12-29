@@ -88,8 +88,8 @@ func (l *lockedLog) has(text string) bool {
 }
 
 // The daemon looks up the names of legacy peers at start, after a command and
-// at reload. At start it warns of each legacy peer, and gonn stats lists it. It is not parallel, as it changes the resolver and the log of the
-// process.
+// at reload. At start it warns of each legacy peer, and gonn stats lists it. The
+// test is not parallel, as it changes the resolver and the log of the process.
 func TestDaemonLooksUpLegacyPeers(t *testing.T) {
 	dns := &answeringDNS{}
 	dns.set(1)

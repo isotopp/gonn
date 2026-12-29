@@ -10,6 +10,7 @@ The status lines gonn sends, in which [mode](#modes), and why. Codes follow RFC 
 | `400` | `Too many connections` | Greeting: the service already has `concurrency.max-sessions` (`GONN_MAX_SESSIONS`) sessions; the connection closes at once (RFC 3977 section 5.1) |
 | `400` | `Too many sessions waiting for login` | Greeting: half of `GONN_MAX_SESSIONS` sessions on the service have not logged in yet; the connection closes |
 | `400` | `Too many sessions waiting for login from your address` | Greeting: `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS` sessions from this address (IPv6: its /64) on the service have not logged in yet; the connection closes |
+| `400` | `Too many connections of this peer` | Greeting: the [legacy peer](#legacy-peers) that the address belongs to has a quarter of `GONN_MAX_SESSIONS` sessions; the connection closes |
 | `101` | `Capability list follows` | `CAPABILITIES` |
 | `100` | `Help text follows` | `HELP`: one line per command the session can run now, with its arguments, in UTF-8. Before TLS that is `CAPABILITIES`, `HELP`, `QUIT` and `STARTTLS`; after TLS `AUTHINFO` and the commands that need no login are added and `STARTTLS` goes; after login, every command of the mode but `AUTHINFO` and `STARTTLS`. `MODE READER` is listed wherever it works: in reader mode, and in transit mode before login while `reader.enabled` is on. `HELP` with arguments gets `501`. |
 | `205` | `Connection closing` | `QUIT` |
@@ -120,7 +121,8 @@ On a STARTTLS listener, a session from the address of a [legacy peer](cli.md#leg
 - gonn looks at the address once, when the connection comes. On an implicit TLS listener it never does.
 - `STARTTLS` and `MODE READER` end this for the rest of the session. It then needs TLS and a login as from any address, and works as from any address.
 - The session does not count among those waiting for a login, and has no login deadline, until `STARTTLS` or `MODE READER`. If too many sessions wait then, these answer `400` with the text of the greeting for that, and the connection closes.
-- While the peer is paused, the commands for feeding answer `400` and the connection closes. `STARTTLS` and `MODE READER` work.
+- All sessions of one legacy peer together may be at most a quarter of `GONN_MAX_SESSIONS` (at least one). A further one gets the greeting `400 Too many connections of this peer`. A session counts until it ends, or until `STARTTLS` or `MODE READER`.
+- While the peer is paused, the commands for feeding answer `400` and the connection closes. `STARTTLS` and `MODE READER` work. Its sessions then count among those waiting for a login, and have the login deadline from the start.
 - A pause, the removal of the peer, or new addresses for it that leave out this one end the session after the transfers in progress. A change in the DNS does not.
 
 ### Rejected articles

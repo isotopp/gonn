@@ -14,8 +14,8 @@
 // which guarded peer flow before the package split.
 //
 // Lock order: the daemon's mutex (when a caller holds it), then the Flow's
-// lock. A link's close function and its context's cancel run under the
-// Flow's lock and must not take either. Nothing in this package takes the
+// lock. A link's close function, the covered function of a legacy link and a
+// context's cancel run under the Flow's lock and must not take either. Nothing in this package takes the
 // daemon's mutex.
 package peerflow
 
@@ -56,7 +56,7 @@ func hasInbound(peer peers.Peer, kind Kind) bool {
 
 func hasOutbound(peer peers.Peer, kind Kind) bool {
 	if kind == Legacy {
-		return peer.Legacy != nil && peer.Legacy.Outbound != nil
+		return peer.HasLegacyOutbound()
 	}
 	return peer.Outbound != nil
 }

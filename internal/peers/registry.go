@@ -56,7 +56,13 @@ func (p Peer) HasLegacyInbound() bool {
 // HasOutbound reports whether this site has an agreement to feed the peer,
 // with a login or as a legacy peer.
 func (p Peer) HasOutbound() bool {
-	return p.Outbound != nil || p.Legacy != nil && p.Legacy.Outbound != nil
+	return p.Outbound != nil || p.HasLegacyOutbound()
+}
+
+// HasLegacyOutbound reports whether this site feeds the peer without TLS and a
+// login.
+func (p Peer) HasLegacyOutbound() bool {
+	return p.Legacy != nil && p.Legacy.Outbound != nil
 }
 
 // QueueRetention returns how long articles wait for the peer. Without an
@@ -65,7 +71,7 @@ func (p Peer) QueueRetention() time.Duration {
 	switch {
 	case p.Outbound != nil:
 		return p.Outbound.QueueRetention()
-	case p.Legacy != nil && p.Legacy.Outbound != nil:
+	case p.HasLegacyOutbound():
 		return p.Legacy.Outbound.QueueRetention()
 	}
 	return DefaultQueueWindow
@@ -174,10 +180,9 @@ type Registry struct {
 
 // NewRegistry returns a registry of the entries, or an error when one is
 // invalid, a name is used twice, or two legacy peers have an address in
-// common. Every registry is made here, so this is
-// where a pause ends with its agreement: a direction without one is not
-// paused in the registry, whatever its entry says, and starts unpaused when
-// it is set up again.
+// common. Every registry is made here, so this is where a pause ends with its
+// agreement: a direction without one is not paused in the registry, whatever
+// its entry says, and starts unpaused when it is set up again.
 func NewRegistry(entries []Peer) (Registry, error) {
 	registry := Registry{
 		peers:      make(map[string]Peer, len(entries)),

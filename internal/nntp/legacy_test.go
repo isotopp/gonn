@@ -1,10 +1,12 @@
 package nntp_test
 
 import (
+	"bufio"
 	"net"
 	"net/netip"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"gonn/internal/legacyaddr"
@@ -194,12 +196,13 @@ func TestLegacyPeerMayOnlyFeed(t *testing.T) {
 					_ = wait()
 					wait = c.writeAsync(".\r\n") // The session reads the article.
 				}
-				got, want := code(c), state.allowed[word]
-				if want == 0 {
+				got := code(c)
+				want, allowed := state.allowed[word]
+				if !allowed {
 					want = state.refused
 				}
 				// 500 is for what the mode does not have at all.
-				if got != want && !(state.refused == 480 && got == 500) {
+				if got != want && !(state.refused == 480 && got == 500 && !allowed) {
 					t.Errorf("%s answers %d, want %d", word, got, want)
 				}
 				_ = c.raw.Close()
@@ -294,7 +297,7 @@ func TestLegacyMODEREADERWhileReaderModeIsOff(t *testing.T) {
 // takes such a place.
 func TestLegacySessionsLeaveTheLoginPlacesToOthers(t *testing.T) {
 	const refusal = "400 Too many sessions waiting for login from your address"
-	s := newLegacySite(t, siteOptions{loginsPerAddress: 1, sessionLimit: 6})
+	s := newLegacySite(t, siteOptions{loginsPerAddress: 1, sessionLimit: 16})
 	reader, starter, feeder := s.legacy(), s.legacy(), s.legacy()
 	waiting := s.dialFrom(legacyAddress, true)
 
@@ -333,21 +336,163 @@ func TestLegacySessionsLeaveTheLoginPlacesToOthers(t *testing.T) {
 func TestLegacySessionsCountAsSessions(t *testing.T) {
 	s := newLegacySite(t, siteOptions{sessionLimit: 2})
 	s.legacy()
-	s.legacy()
+	s.dialFrom(foreignAddress, false)
 	s.dialRefused("Too many connections")
+}
+
+// refusedFrom checks that a connection from the address is refused.
+func (s legacySite) refusedFrom(remote net.Addr, reason string) {
+	s.t.Helper()
+	server, conn := net.Pipe()
+	s.t.Cleanup(func() { _ = conn.Close() })
+	if err := conn.SetDeadline(time.Now().Add(sessionWait)); err != nil {
+		s.t.Fatal(err)
+	}
+	s.service.Serve(addressedConn{server, remote}, false)
+	c := &client{t: s.t, raw: conn, conn: conn, r: bufio.NewReader(conn)}
+	c.expectLine("400 " + reason)
+	c.expectClosed()
+}
+
+// A legacy peer has a quarter of the sessions, from all its addresses
+// together, and others still get in. A place is free again when a session ends,
+// however it does, and when it is one of anybody.
+func TestLegacyPeerHasAShareOfTheSessions(t *testing.T) {
+	const refusal = "Too many connections of this peer"
+	inBubble(t, func(t *testing.T) {
+		s := newLegacySite(t, siteOptions{sessionLimit: 8})
+		first, second := s.legacy(), s.dialFrom(tcpAddress("192.0.2.2"), false)
+		full := func(when string) {
+			t.Helper()
+			t.Log(when)
+			synctest.Wait()
+			s.refusedFrom(tcpAddress("192.0.2.3"), refusal)
+			s.dialFrom(foreignAddress, false).do("QUIT", 205)
+			synctest.Wait()
+		}
+		full("two sessions")
+
+		first.do("QUIT", 205)
+		synctest.Wait()
+		first = s.legacy()
+		full("one ended")
+		_ = first.raw.Close()
+		synctest.Wait()
+		first = s.legacy()
+		full("one was cut off")
+
+		first.startTLS()
+		first.login(feedUser, feedSecret, 281)
+		reading := s.legacy()
+		full("one has TLS and a login")
+		reading.do("MODE READER", 201)
+		third := s.legacy()
+		full("one is in reader mode")
+		first.do("QUIT", 205)
+		reading.do("QUIT", 205)
+		full("those that left gave back no second place")
+
+		s.publish(legacyRegistry(t, true, "192.0.2.0/28"))
+		second.expectClosed()
+		third.expectClosed()
+		s.publish(legacyRegistry(t, false, "192.0.2.0/28"))
+		synctest.Wait()
+		s.legacy()
+		s.legacy()
+		full("a pause ended them")
+	})
+}
+
+// The sessions of a paused legacy peer wait for a login, as those of anybody,
+// and have the same limits.
+func TestSessionsOfAPausedLegacyPeerWaitForALogin(t *testing.T) {
+	const perAddress, total = "Too many sessions waiting for login from your address", "Too many sessions waiting for login"
+	inBubble(t, func(t *testing.T) {
+		s := newLegacySite(t, siteOptions{sessionLimit: 16, loginsPerAddress: 1})
+		s.publish(legacyRegistry(t, true, "192.0.2.0/28"))
+		c := s.legacy()
+		s.refusedFrom(legacyAddress, perAddress)
+		c.do("MODE READER", 201) // Still waits, in the same place.
+		s.refusedFrom(legacyAddress, perAddress)
+		c.startTLS()
+		c.login(readerUser, readerSecret, 281)
+		c = s.legacy()
+		c.exchange("MODE STREAM", "400 Inbound feed temporarily unavailable")
+		synctest.Wait()
+		c = s.legacy()
+		c.startTLS()
+		s.refusedFrom(legacyAddress, perAddress)
+		c.do("QUIT", 205)
+		synctest.Wait()
+		s.legacy()
+	})
+	inBubble(t, func(t *testing.T) {
+		s := newLegacySite(t, siteOptions{sessionLimit: 4})
+		s.publish(legacyRegistry(t, true, "192.0.2.0/28"))
+		s.legacy()
+		s.dialFrom(foreignAddress, false)
+		s.refusedFrom(legacyAddress, total)
+		s.refusedFrom(foreignAddress, total)
+	})
+}
+
+// inBubble runs a test in a synctest bubble, where time passes only while all
+// sessions wait.
+func inBubble(t *testing.T, test func(*testing.T)) {
+	t.Helper()
+	synctest.Test(t, test)
 }
 
 // The login deadline is not for a legacy peer that feeds, but it begins when
 // the session leaves the state.
 func TestLegacySessionGetsALoginDeadlineWhenItLeaves(t *testing.T) {
-	s := newLegacySite(t, siteOptions{})
-	const deadline = 200 * time.Millisecond
-	s.sessions.Publish(nntp.Settings{Registry: legacyRegistry(t, false, "192.0.2.0/28"), PathIdentity: pathIdentity, LoginDeadline: deadline})
-	c := s.legacy()
-	time.Sleep(deadline + 50*time.Millisecond)
-	c.do("MODE STREAM", 203)
-	c.do("MODE READER", 201)
-	c.expectClosed()
+	inBubble(t, func(t *testing.T) {
+		s := newLegacySite(t, siteOptions{})
+		const deadline = 5 * time.Second
+		s.sessions.Publish(nntp.Settings{Registry: legacyRegistry(t, false, "192.0.2.0/28"), PathIdentity: pathIdentity, LoginDeadline: deadline})
+		c := s.legacy()
+		time.Sleep(deadline + time.Second)
+		c.do("MODE STREAM", 203)
+		c.do("MODE READER", 201)
+		// The deadline from the start of the session is over.
+		time.Sleep(deadline - time.Second)
+		c.do("DATE", 483)
+		time.Sleep(time.Second - time.Nanosecond)
+		c.do("DATE", 483)
+		time.Sleep(time.Nanosecond)
+		synctest.Wait()
+		c.expectClosed()
+	})
+}
+
+// While a transfer runs, MODE READER waits for it as the peer's: a pause or the
+// removal of the peer still ends the session, and not before the article is in.
+func TestLegacySessionLeavesAfterItsTransfers(t *testing.T) {
+	for name, next := range map[string]func(*testing.T) peers.Registry{
+		"paused":  func(t *testing.T) peers.Registry { return legacyRegistry(t, true, "192.0.2.0/28") },
+		"removed": func(t *testing.T) peers.Registry { return legacyRegistry(t, false) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			inBubble(t, func(t *testing.T) {
+				hold := make(chan struct{})
+				s := newLegacySite(t, siteOptions{lookupError: func() error { <-hold; return nil }})
+				c := s.legacy()
+				const id = "<pipelined@example.net>"
+				c.write("TAKETHIS " + id + "\r\n" + wire(feedArticle(id, carriedGroup, "body\r\n")) + "MODE READER\r\n")
+				synctest.Wait() // The transfer is held, and MODE READER waits.
+				s.publish(next(t))
+				synctest.Wait()
+				if s.filed(id) {
+					t.Fatal("the transfer was not held")
+				}
+				close(hold)
+				c.expectClosed()
+				if want := []string{legacyPeer + " " + id}; !slices.Equal(s.delivery.list(), want) {
+					t.Errorf("queued %q, want %q", s.delivery.list(), want)
+				}
+			})
+		})
+	}
 }
 
 // A paused legacy peer gets the reply that one with a login gets after its

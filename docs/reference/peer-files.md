@@ -70,12 +70,12 @@ legacy:
 |---|---|---|
 | `legacy.from` | The host names, addresses and networks the peer connects from. Absent: the peer may not feed you. | `peer legacy inbound set` |
 | `legacy.outbound` | Where to feed the peer. Absent: you do not feed it. | `peer legacy outbound set` |
-| `legacy.outbound.host` | Host name or address to connect to; an IPv6 address without brackets | `peer legacy outbound set` |
+| `legacy.outbound.host` | Host name or address to connect to; an IPv6 address without brackets. Its zone may have letters, digits, `.`, `-` and `_`. | `peer legacy outbound set` |
 | `legacy.outbound.port` | Port to connect to. Absent: 119. | `peer legacy outbound set` |
 | `legacy.outbound.queue-window` | As `outbound.queue-window` | Hand edit, then `reload` |
 | `legacy.outbound.connections` | As `outbound.connections` | `--connections` |
 
-gonn checks these on load by the same rules as [the commands](cli.md#legacy-peers): no network wider than a /24 for IPv4 or a /64 for IPv6, no loopback or unspecified address, and no overlap between two peers. `legacy` needs `from` or `outbound`.
+gonn checks these on load by the same rules as [the commands](cli.md#legacy-peers): no network wider than a /24 for IPv4 or a /64 for IPv6, no loopback, unspecified, multicast, link-local or broadcast address, and no overlap between two peers. `legacy` needs `from` or `outbound`.
 
 ## `allowed.yaml` and `requested.yaml`
 

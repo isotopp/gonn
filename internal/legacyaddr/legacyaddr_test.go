@@ -416,12 +416,12 @@ func TestSharedAddresses(t *testing.T) {
 		f.owner("192.0.2.1", "") // of two names
 		f.owner("192.0.2.2", "a")
 		f.owner("192.0.2.3", "b")
-		f.owner("198.51.100.5", "") // of a name and a network
-		f.owner("::ffff:198.51.100.5", "")
+		f.owner("198.51.100.5", "net") // of a name and a network
+		f.owner("::ffff:198.51.100.5", "net")
 		f.owner("198.51.100.6", "net") // of one peer only
 		f.owner("198.51.100.7", "net")
 		f.logged(1, "WARN", "share", "address=192.0.2.1", "peers=a,b")
-		f.logged(1, "WARN", "share", "address=198.51.100.5", "peers=b,net")
+		f.logged(1, "WARN", "share", "address=198.51.100.5", "peers=b,net", "peer=net")
 		f.logged(2, "WARN", "share")
 
 		f.dns.set("b.example", "192.0.2.3")
@@ -429,6 +429,44 @@ func TestSharedAddresses(t *testing.T) {
 		f.owner("192.0.2.1", "a")
 		f.owner("198.51.100.5", "net")
 		f.logged(2, "INFO", "no longer share")
+	})
+}
+
+// What the operator has set for a peer stays with it, whatever the names of
+// others say, also when several names say it.
+func TestNamesDoNotTakeAnAddressThatIsSet(t *testing.T) {
+	run(t, func(d *fakeDNS) {
+		d.set("a.example", "198.51.100.5")
+		d.set("b.example", "198.51.100.5", "2001:db8::7")
+	}, []string{"a a.example", "b b.example", "set 198.51.100.5 2001:db8::/64"}, func(f *fixture) {
+		f.owner("198.51.100.5", "set")
+		f.owner("2001:db8::7", "set")
+		f.pass(2 * refreshInterval)
+		f.logged(1, "WARN", "share", "address=198.51.100.5", "peers=a,b,set", "peer=set")
+		f.logged(1, "WARN", "share", "address=2001:db8::7", "peers=b,set", "peer=set")
+		// Without the entry, the names share the address.
+		f.book.Publish(registry(f.T, "a a.example", "b b.example"))
+		f.owner("198.51.100.5", "")
+		f.owner("2001:db8::7", "b")
+		f.logged(1, "WARN", "share", "none of them", "address=198.51.100.5")
+	})
+}
+
+// An answer with too many addresses is a failure, and the log has their number.
+func TestAnswerWithTooManyAddresses(t *testing.T) {
+	many := make([]string, maxAddresses+1)
+	for i := range many {
+		many[i] = fmt.Sprintf("192.0.2.%d", i+1)
+	}
+	run(t, func(d *fakeDNS) { d.set("a.example", many[1:]...) }, []string{"a a.example"}, func(f *fixture) {
+		f.owner("192.0.2.33", "a")
+		f.dns.set("a.example", "198.51.100.1")
+		f.pass(refreshInterval)
+		f.dns.set("a.example", many...)
+		f.pass(refreshInterval)
+		f.owner("192.0.2.33", "")
+		f.owner("198.51.100.1", "a") // The last answer holds.
+		f.logged(1, "WARN", "failed", "addresses=198.51.100.1", "33 addresses")
 	})
 }
 

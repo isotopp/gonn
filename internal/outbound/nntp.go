@@ -63,7 +63,14 @@ func dialOutbound(ctx context.Context, site string, agreement peers.Outbound) (*
 // dialLegacy opens a session with a legacy peer, without TLS and a login. What
 // the peer offers or asks for makes no difference.
 func dialLegacy(ctx context.Context, agreement peers.LegacyOutbound) (*outboundClient, error) {
-	client, err := connectOutbound(ctx, agreement.Address())
+	client, err := connectOutbound(ctx, agreement.DialAddress())
+	if dnsError, found := errors.AsType[*net.DNSError](err); found {
+		// The log names the host as the operator does. The resolver may share
+		// its error with others, so this is a copy.
+		shown := *dnsError
+		shown.Name = agreement.Host
+		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: &shown}
+	}
 	if err != nil {
 		return nil, err
 	}
