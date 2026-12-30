@@ -13,26 +13,31 @@
     <main>
       <h1>Welcome</h1>
       <p>This is a Usenet news server. Where do you want to go?</p>
-      <ul class="choices">
-        {{- if .Apps.Readers}}
-        <li>
-          <a href="/readers/">Read news</a>
-          <p>For people with a reader account here. You log in with it.</p>
-        </li>
-        {{- end}}
-        {{- if .Apps.Peers}}
-        <li>
-          <a href="/peers/">Manage your news feed</a>
-          <p>For peers of this site, who choose the groups they get. You log in with your peer login.</p>
-        </li>
-        {{- end}}
-        {{- range .Handbooks}}
-        <li>
-          <a href="{{.URL}}">{{.Title}}</a>
-          <p>{{.Readers}} No login needed.</p>
-        </li>
-        {{- end}}
-      </ul>
+      {{- if .Interfaces}}
+      <section class="interfaces" aria-labelledby="interfaces">
+        <h2 id="interfaces">Web interfaces</h2>
+        <ul>
+          {{- range .Interfaces}}
+          <li>
+            <a href="{{.URL}}">{{.Title}}</a>
+            <p>{{.Readers}} {{.Login}}</p>
+          </li>
+          {{- end}}
+        </ul>
+      </section>
+      {{- end}}
+      <section class="documentation" aria-labelledby="documentation">
+        <h2 id="documentation">Documentation</h2>
+        <p>Handbooks to read here. No login needed.</p>
+        <ul>
+          {{- range .Handbooks}}
+          <li>
+            <a href="{{.URL}}">{{.Title}}</a>
+            <p>{{.Readers}}</p>
+          </li>
+          {{- end}}
+        </ul>
+      </section>
     </main>
     {{- if .Version}}
     <footer>

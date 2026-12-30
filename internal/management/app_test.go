@@ -127,6 +127,52 @@ func TestEachAppIsServedWhileItIsSwitchedOn(t *testing.T) {
 	}
 }
 
+// The welcome page has the interfaces that are on in one part and the
+// handbooks in another, each with a heading. Without interfaces there is only
+// the second.
+func TestTheWelcomePageKeepsInterfacesAndDocumentationApart(t *testing.T) {
+	const interfaces, documentation = "Web interfaces", "Documentation"
+	section := regexp.MustCompile(`(?s)<section class="[a-z]+" aria-labelledby="([a-z]+)">\s*<h2 id="([a-z]+)">([^<]+)</h2>(.*?)</section>`)
+	h := newHarness(t)
+	for _, c := range []struct {
+		peers, readers bool
+		want           []string // the links of the first part
+	}{
+		{false, false, nil},
+		{true, false, []string{"/peers/"}},
+		{false, true, []string{"/readers/"}},
+		{true, true, []string{"/readers/", "/peers/"}},
+	} {
+		t.Run(fmt.Sprintf("peers=%t,readers=%t", c.peers, c.readers), func(t *testing.T) {
+			h.t = t
+			h.reload(c.peers, c.readers)
+			page := h.do(request{path: "/"}).body
+			var headings []string
+			links := map[string][]string{}
+			for _, part := range section.FindAllStringSubmatch(page, -1) {
+				if part[1] != part[2] {
+					t.Errorf("the part %q is labelled by %q, not by its heading %q", part[3], part[1], part[2])
+				}
+				headings = append(headings, part[3])
+				links[part[3]] = linksOf(part[4])
+			}
+			want := []string{documentation}
+			if c.want != nil {
+				want = []string{interfaces, documentation}
+			}
+			if !slices.Equal(headings, want) || strings.Count(page, "<section") != len(want) || strings.Count(page, "<h2") != len(want) {
+				t.Fatalf("the page has the parts %q, want %q:\n%s", headings, want, page)
+			}
+			if !slices.Equal(links[interfaces], c.want) {
+				t.Errorf("the interfaces are %q, want %q", links[interfaces], c.want)
+			}
+			if got := links[documentation]; !slices.Equal(got, []string{"/handbooks/cooking/"}) {
+				t.Errorf("the documentation is %q", got)
+			}
+		})
+	}
+}
+
 // An old version of an app works beside the new one. The path without a
 // version leads to the current one, which need not be the newest.
 // The welcome page shows the version only while web.show-version is on, and

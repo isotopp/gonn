@@ -31,10 +31,36 @@ const stylesheet = "/style.css"
 
 // welcome is what the page at / offers.
 type welcome struct {
-	Apps      site.WebSettings
-	Handbooks []handbooks.Handbook
+	// Interfaces are those that are on. The page has no part for them if
+	// there are none.
+	Interfaces []webInterface
+	Handbooks  []handbooks.Handbook
 	// Version is empty if the page does not show it.
 	Version string
+}
+
+// webInterface is an entry of the welcome page: where it leads, whom it is
+// for, and which login it wants.
+type webInterface struct{ URL, Title, Readers, Login string }
+
+// webInterfaces are the interfaces that cfg switches on, in the order of the
+// welcome page.
+func webInterfaces(cfg site.WebSettings) []webInterface {
+	var on []webInterface
+	for _, each := range []struct {
+		on bool
+		webInterface
+	}{
+		{cfg.Readers, webInterface{"/readers/", "Read news",
+			"For people with a reader account here.", "You log in with it."}},
+		{cfg.Peers, webInterface{"/peers/", "Manage your news feed",
+			"For peers of this site, who choose the groups they get.", "You log in with your peer login."}},
+	} {
+		if each.on {
+			on = append(on, each.webInterface)
+		}
+	}
+	return on
 }
 
 var startPage = template.Must(template.ParseFS(web.Start, "index.html"))
@@ -44,7 +70,7 @@ var startPage = template.Must(template.ParseFS(web.Start, "index.html"))
 // no routes, so each of its paths answers 404.
 func (s *Service) newWebMux(cfg site.WebSettings) (*http.ServeMux, error) {
 	var start bytes.Buffer
-	page := welcome{Apps: cfg, Handbooks: s.handbooks}
+	page := welcome{Interfaces: webInterfaces(cfg), Handbooks: s.handbooks}
 	if cfg.ShowVersion {
 		page.Version = s.version
 	}
