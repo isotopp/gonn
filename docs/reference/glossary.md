@@ -12,7 +12,7 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **Daemon user.** The unprivileged operating-system user that runs `gonn serve` and owns the site directory. Administrative commands run as this user.
 
-**Operator.** A person who administers the site, its peers, and its reader accounts through the control socket.
+**Operator.** A person who administers the site, its peers, and its accounts through the control socket.
 
 **Control socket.** The Unix socket, `run/control.sock` by default, through which administrative commands reach the running daemon.
 
@@ -25,6 +25,8 @@ Terms used in the operators handbook and in gonn's commands and messages.
 **Management login**, also *peer-management account*. A dedicated login tied to one peer that can only view and change that peer's subscription, through the API or web app.
 
 **Reader account.** A login for reader mode, with group patterns that decide which groups it can see and post to.
+
+**Admin account.** A login for the web admin interface, with full access or for the statistics only. It is no reader account and no peer login ([`gonn admin`](cli.md#admin-accounts)).
 
 **Lockout.** A time, `GONN_LOGIN_LOCKOUT`, during which every login from an address that failed too often is refused ([chapter 15](../handbook/15-security.md#failed-logins-and-the-lockout)). Names are never locked out.
 

@@ -178,21 +178,21 @@ func TestNoActionEntersAPassword(t *testing.T) {
 		if !action.Fits(req.Args) {
 			t.Errorf("the table has other arguments for %s than %q", req.Action, req.Args)
 		}
-		s.enter(t.Context(), byCommand, req, "")
+		s.enter(t.Context(), control.ByCommand, req, "")
 		if slices.Contains([]string{"group.apply", "motd.set", "moderators.set"}, req.Action) {
 			continue // Long input, but no secret: an error may quote it.
 		}
 		if strings.Contains(strings.Join(req.Args, " "), "sample-secret") {
 			secret[req.Action] = true
 		}
-		s.enter(t.Context(), byCommand, req, fmt.Sprintf("refused: %q", req.Args))
+		s.enter(t.Context(), control.ByCommand, req, fmt.Sprintf("refused: %q", req.Args))
 	}
 	for _, name := range control.ActionNames() {
 		if action, _ := control.ActionOf(name); action.Effect == control.Changes && !seen[name] {
 			t.Errorf("no command of this test sends %s", name)
 		}
 	}
-	want := []string{"peer.inbound.set", "peer.outbound.set", "peer.user.add", "peer.user.rotate", "user.add", "user.rotate"}
+	want := []string{"admin.add", "admin.rotate", "peer.inbound.set", "peer.outbound.set", "peer.user.add", "peer.user.rotate", "user.add", "user.rotate"}
 	for _, name := range want {
 		if !secret[name] {
 			t.Errorf("the test sent no password with %s", name)
@@ -259,7 +259,7 @@ func TestAChangeIsEnteredOutsideTheMutex(t *testing.T) {
 	}
 }
 
-// Whoever asks through the socket is byCommand, and cannot say otherwise.
+// Whoever asks through the socket is control.ByCommand, and cannot say otherwise.
 func TestTheSocketCannotNameTheCaller(t *testing.T) {
 	captureLog(t)
 	path := filepath.Join(shortControlTestDir(t), "control.sock")

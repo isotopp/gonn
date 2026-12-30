@@ -6,6 +6,7 @@ By default everything a gonn site needs is in one directory, given to every comm
 /var/lib/gonn/                       0700  daemon user
 ├── site.yaml                        0600  site settings
 ├── groups.yaml                      0600  carried groups
+├── admins.yaml                      0600  admin accounts (verifiers), once added
 ├── control-keys.gpg                 0600  keys that sign control messages
 ├── control-keys.yaml                0600  the groups of each key, and whether it is on
 ├── junk-groups.txt                  0600  the junk list, once set
@@ -65,6 +66,7 @@ By default everything a gonn site needs is in one directory, given to every comm
 | `control-keys.yaml` | `init`; `group control key defaults` or `import` | `group control key` commands | Yes, then `reload`. See [the keys of control messages](#the-keys-of-control-messages). |
 | `control-keys.gpg` | With `control-keys.yaml` | `group control key` commands | No; use the commands. |
 | `junk-groups.txt` | First `group junk add` | `group junk add`, `group junk remove` | Yes, then `reload`. See [the junk list](#the-junk-list). |
+| `admins.yaml` | First `admin add` | `admin` commands | Possible, but use the commands. Then `reload`. Each entry under `admins:` has `name`, `verifier`, `access` (`full` or `read-only`), and the optional keys `disabled` and `mark`. `mark` changes with each `admin rotate` and `admin disable`, and so ends the sessions from before; if you set `disabled` by hand, change it too. A name may not be `command`. Verifiers must be Argon2id. |
 | `nnrp/readers.yaml` | First `reader add` | `reader` commands; the daemon when an account has no `account-id` | Possible, but use the commands. Each entry under `users:` has `username`, `account-id`, `verifier` and the optional keys `groups`, `moderates`, `disabled`, `login-mark`, `posts-per-hour` and `moderated-posts-per-hour`. `account-id` ties an account to its posts and its [database](#the-readers-databases), so leave it as it is; gonn adds a missing one. `login-mark` changes with each `reader disable` and so ends the sessions from before; if you set `disabled` by hand, change it too. Verifiers must be Argon2id. `moderates` holds the patterns of the moderated groups an account may approve posts for, in the syntax of `groups`; absent means none. `posts-per-hour` and `moderated-posts-per-hour` are an account's own [post limits](site-yaml.md#post-limits), absent when the site's apply. |
 | `nnrp/motd.txt` | `motd set` | `motd set`; `motd clear` removes it | Yes, then `reload`. See [the message of the day](#the-message-of-the-day). |
 | `nnrp/moderators` | `moderators set` | `moderators set`; `moderators clear` removes it | Yes, then `reload`. See [the moderators list](#the-moderators-list). |
@@ -198,6 +200,7 @@ Everything belongs to the daemon user. gonn creates directories `0700` and files
 | Directory of the control socket | Owned by the daemon user, mode without group or other bits, or `serve` refuses to start |
 | `peers/<peer>/` | Private, or peer commands refuse to write |
 | `peers/<peer>/identity.yaml` | Private regular file, or it is not loaded |
+| `admins.yaml` | Private regular file, or it is not loaded |
 | `nnrp/readers.yaml` | Private regular file, or it is not loaded |
 | `tls.key`, `metrics.token-file`, `mail.password-file` | Private regular files ([secret files](site-yaml.md#secret-files)) |
 

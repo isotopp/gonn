@@ -204,6 +204,19 @@ With `--output json`, the commands on this page print one JSON document, indente
 
 `keys` is sorted by fingerprint. `pattern` is the list of group patterns the key is good for. In `user_ids`, characters that cannot be printed are replaced by `?`, and a long one is cut. `validity` is `"revoked"` or `"expired"`, and is left out for any other key. An expired key counts, a revoked one [does not](site-directory.md#the-keys-of-control-messages). It is what GnuPG last said, so it is also left out while GnuPG does not work.
 
+## `gonn admin list`
+
+```json
+{
+  "admins": [
+    { "name": "kris", "enabled": true, "access": "full" },
+    { "name": "zoe", "enabled": false, "access": "read-only" }
+  ]
+}
+```
+
+`admins` is sorted by name. `access` is `full` or `read-only`. No verifier, mark or password appears.
+
 ## `gonn admin log`
 
 ```json
