@@ -5,6 +5,7 @@ import (
 	"math"
 	"time"
 
+	"gonn/internal/counters"
 	"gonn/internal/metrichistory"
 )
 
@@ -21,6 +22,12 @@ const (
 	webReaderSeries  = `gonn_web_reader_requests_total{result="failed"}`
 	lagSeries        = "gonn_search_lag_seconds"
 	spamErrorsSeries = "gonn_spam_errors_total"
+	sessionsSeries   = "gonn_nntp_sessions"
+	nntpAcceptSeries = `gonn_nntp_connections_refused_total{reason="accept_failed"}`
+	webAcceptSeries  = `gonn_web_connections_refused_total{reason="accept_failed"}`
+
+	failedLoginsSeries = `gonn_logins_total{result="failed"}`
+	busyLoginsSeries   = `gonn_logins_total{result="busy"}`
 )
 
 func articles(decision string) string {
@@ -46,11 +53,22 @@ func notQueued(peer string) string {
 	return fmt.Sprintf("gonn_outbound_not_queued_total{peer=%q}", peer)
 }
 
+// lossesOf are the articles that left the queue for a peer and should have reached it.
+func lossesOf(peer string) (names []string) {
+	for _, reason := range counters.DropReasons {
+		if reason.Lost() {
+			names = append(names, fmt.Sprintf("gonn_outbound_dropped_total{peer=%q,reason=%q}", peer, reason.String()))
+		}
+	}
+	return names
+}
+
 // Query returns what Find needs of the history: all series that a rule looks at.
 func Query(state State) metrichistory.Query {
 	names := []string{
 		articles("accepted"), articles("rejected"), articles("deferred"),
 		admissionSeries, busySeries, debtSeries, mailSeries, webReaderSeries, lagSeries, spamErrorsSeries,
+		sessionsSeries, nntpAcceptSeries, webAcceptSeries, failedLoginsSeries, busyLoginsSeries,
 	}
 	for _, spool := range state.Counters.Spools {
 		names = append(names, spoolSyncs(spool.Name), spoolSeconds(spool.Name))
@@ -60,6 +78,7 @@ func Query(state State) metrichistory.Query {
 	}
 	for _, peer := range state.Counters.Peers {
 		names = append(names, queued(peer.Name), replies(peer.Name, "accepted"), replies(peer.Name, "refused"), notQueued(peer.Name))
+		names = append(names, lossesOf(peer.Name)...)
 	}
 	return metrichistory.Query{
 		Series: names, Step: time.Minute,

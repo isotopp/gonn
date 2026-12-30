@@ -86,6 +86,14 @@ type Options struct {
 	// SyncRounds, when set, is the daemon's sync round, whose counts
 	// gonn stats and the metrics report.
 	SyncRounds *syncround.Runner
+	// NNTP, when set, returns the numbers of the NNTP connections.
+	NNTP func() counters.NNTPConnections
+	// MinFree is disk.min-free in bytes, or 0 if it is off. CertificateEnds, when set,
+	// returns when the first certificate of the chain in use ends.
+	MinFree         int64
+	CertificateEnds func() time.Time
+	// BrokenOff, when set, returns how many articles a peer began to send and did not end.
+	BrokenOff func(peer string) int64
 	// Spam and SpamStats, when set, are the spam filter and what it found.
 	Spam      *spamfilter.Filter
 	SpamStats *spamstats.Stats
@@ -147,21 +155,26 @@ type Daemon struct {
 // Service serves the web apps, the peers' subscription API, and the
 // metrics endpoints, and renders the stats and metrics text.
 type Service struct {
-	site        string
-	certificate func(*tls.ClientHelloInfo) (*tls.Certificate, error)
-	locked      func(func(Daemon))
-	started     time.Time
-	admission   *admission.Service
-	history     ArticleStore
-	controls    *metadata.Store
-	storage     *storage.Manager
-	outbound    *outbound.Service
-	metrics     func(context.Context, metrichistory.Query) (metrichistory.Answer, error)
-	freeSpace   func() (uint64, error)
-	syncRounds  *syncround.Runner
-	search      *headerfollow.Follower
-	spam        *spamfilter.Filter
-	spamStats   *spamstats.Stats
+	site            string
+	certificate     func(*tls.ClientHelloInfo) (*tls.Certificate, error)
+	locked          func(func(Daemon))
+	started         time.Time
+	admission       *admission.Service
+	history         ArticleStore
+	controls        *metadata.Store
+	storage         *storage.Manager
+	outbound        *outbound.Service
+	metrics         func(context.Context, metrichistory.Query) (metrichistory.Answer, error)
+	freeSpace       func() (uint64, error)
+	syncRounds      *syncround.Runner
+	search          *headerfollow.Follower
+	nntp            func() counters.NNTPConnections
+	brokenOff       func(peer string) int64
+	minFree         int64
+	certificateEnds func() time.Time
+	failures        *loginguard.Counter
+	spam            *spamfilter.Filter
+	spamStats       *spamstats.Stats
 
 	journal     *journal.Writer
 	peerEntries journal.Daily
@@ -172,7 +185,8 @@ type Service struct {
 	// listeners.
 	webLimits, metricsLimits *webserver.Limits
 	// webMux has the routes of the HTTPS listener for the settings in use.
-	webMux atomic.Pointer[http.ServeMux]
+	webApps counters.WebAppCounts
+	webMux  atomic.Pointer[http.ServeMux]
 	// metricsListener serves metrics over plain HTTP when enabled.
 	metricsListener *managementEndpoint
 	managementWork  managementRequests
@@ -237,12 +251,15 @@ func New(options Options) *Service {
 		metrics:    metrics,
 		freeSpace:  freeSpace,
 		syncRounds: options.SyncRounds,
-		search:     options.Search,
-		spam:       options.Spam,
-		spamStats:  options.SpamStats,
-		stopping:   stopping,
-		logins:     weblogin.New(failures, stopping),
-		journal:    options.Journal, peerEntries: journal.Daily{Max: maxPerDay}, peerLogins: journal.Daily{Max: 1},
+		nntp:       options.NNTP,
+		brokenOff:  options.BrokenOff, minFree: options.MinFree, certificateEnds: options.CertificateEnds,
+		search:    options.Search,
+		spam:      options.Spam,
+		spamStats: options.SpamStats,
+		stopping:  stopping,
+		logins:    weblogin.New(failures, stopping),
+		failures:  failures,
+		journal:   options.Journal, peerEntries: journal.Daily{Max: maxPerDay}, peerLogins: journal.Daily{Max: 1},
 		verify:   verify,
 		users:    options.Users,
 		peersApp: options.PeersApp, readersApp: options.ReadersApp, adminApp: options.AdminApp,
@@ -351,7 +368,7 @@ func (s *Service) PrepareHTTPS(cfg site.WebSettings) (*Change, error) {
 			http.NotFound(w, r)
 			return
 		}
-		s.webMux.Load().ServeHTTP(w, r)
+		s.countRequests(w, r, s.webMux.Load())
 	})))
 	server.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: s.certificate}
 	change.next = &managementEndpoint{bind: cfg.Address, listener: socket, limits: s.webLimits, server: server}

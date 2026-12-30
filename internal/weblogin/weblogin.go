@@ -74,23 +74,24 @@ func (r *Refusal) RetryAfterSeconds() int {
 // wait moves the request's deadlines on, so it does not cut the reply short.
 // The log has the refused logins of a locked-out address only by their number.
 func (g *Gate) CheckReader(w http.ResponseWriter, r *http.Request, service, name string, verify func() bool) *Refusal {
-	return g.check(w, r, service, name, loginguard.Reader(name), verify, g.failures.Fail, g.failures.Succeed)
+	return g.check(w, r, service, name, loginguard.WebReader, loginguard.Reader(name), verify, g.failures.Fail, g.failures.Succeed)
 }
 
 // CheckPeer is CheckReader for the login of a peer.
 func (g *Gate) CheckPeer(w http.ResponseWriter, r *http.Request, service, name string, verify func() bool) *Refusal {
-	return g.check(w, r, service, name, loginguard.Peer(name), verify, g.failures.Fail, g.failures.Succeed)
+	return g.check(w, r, service, name, loginguard.PeerWeb, loginguard.Peer(name), verify, g.failures.Fail, g.failures.Succeed)
 }
 
 // CheckAdmin is CheckReader for the admin interface. Its failures count until the same admin
 // logs in: nobody else's login clears them (loginguard.Counter.FailAdmin).
 func (g *Gate) CheckAdmin(w http.ResponseWriter, r *http.Request, service, name string, verify func() bool) *Refusal {
-	return g.check(w, r, service, name, loginguard.Admin(name), verify, g.failures.FailAdmin, g.failures.SucceedAdmin)
+	return g.check(w, r, service, name, loginguard.AdminWeb, loginguard.Admin(name), verify, g.failures.FailAdmin, g.failures.SucceedAdmin)
 }
 
-func (g *Gate) check(w http.ResponseWriter, r *http.Request, service, name string, account loginguard.Account, verify func() bool, fail, succeed func(netip.Addr, loginguard.Account)) *Refusal {
+func (g *Gate) check(w http.ResponseWriter, r *http.Request, service, name string, kind loginguard.Service, account loginguard.Account, verify func() bool, fail, succeed func(netip.Addr, loginguard.Account)) *Refusal {
 	addr := g.ClientAddress(r)
 	refuse := func() *Refusal {
+		g.failures.Count(kind, loginguard.LockedOut, addr)
 		return &Refusal{http.StatusTooManyRequests, g.failures.Options().Lockout}
 	}
 	if _, lockedOut := g.failures.Check(addr, account); lockedOut {
@@ -116,6 +117,9 @@ func (g *Gate) check(w http.ResponseWriter, r *http.Request, service, name strin
 	slot := g.slots.Join(addr)
 	defer slot.Leave()
 	if !g.await(w, r, slot.Ready(), time.Duration(g.wait.Load())) {
+		if !g.over(r) {
+			g.failures.Count(kind, loginguard.Busy, addr)
+		}
 		return &Refusal{http.StatusServiceUnavailable, time.Second}
 	}
 	// Others from this address may have failed during the wait. Without this, a burst
@@ -126,11 +130,25 @@ func (g *Gate) check(w http.ResponseWriter, r *http.Request, service, name strin
 	if !verify() {
 		loginguard.LogFailure(service, name, addr)
 		g.failures.Failed(service, name, addr)
+		g.failures.Count(kind, loginguard.Failed, addr)
 		fail(addr, account)
 		return &Refusal{Status: http.StatusUnauthorized}
 	}
 	succeed(addr, account)
+	g.failures.Count(kind, loginguard.OK, addr)
 	return nil
+}
+
+// over reports whether the request ended, or the service stopped.
+func (g *Gate) over(r *http.Request) bool {
+	select {
+	case <-r.Context().Done():
+		return true
+	case <-g.stopping:
+		return true
+	default:
+		return false
+	}
 }
 
 // waitDelay waits for delay. It returns false if the request ended or the

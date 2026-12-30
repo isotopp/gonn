@@ -46,6 +46,10 @@ type segment struct {
 	broken bool
 	// first is when the first entry was queued, and newest when the newest was.
 	first, newest time.Time
+
+	// expiredEntries and goneEntries were settled since they were too old, or their article
+	// is gone, and Options.Dropped has not been told yet.
+	expiredEntries, goneEntries int
 }
 
 // held is an entry that somebody has taken, or that Take returns again.
@@ -182,6 +186,7 @@ func (s *segment) hand(entry Entry, cutoff time.Time, entries []Entry) []Entry {
 	if !entry.QueuedAt.After(cutoff) {
 		delete(s.held, entry.Sequence)
 		s.changed = true
+		s.expiredEntries++
 		return entries
 	}
 	s.held[entry.Sequence] = held{entry: entry, taken: true, due: s.held[entry.Sequence].due}
@@ -225,14 +230,22 @@ func (s *segment) expired(cutoff time.Time, gone func(spool.Token) bool) (bool, 
 		}
 	}
 	if !s.newest.After(cutoff) {
+		s.expiredEntries += s.waiting()
 		return true, nil
 	}
 	if s.broken {
 		return false, nil
 	}
-	expired := true
+	expired, old, lost := true, 0, 0
 	check := func(entry Entry) bool {
-		expired = !entry.QueuedAt.After(cutoff) || gone(entry.Token)
+		switch {
+		case !entry.QueuedAt.After(cutoff):
+			old++
+		case gone(entry.Token):
+			lost++
+		default:
+			expired = false
+		}
 		return expired
 	}
 	for _, h := range s.held {
@@ -241,7 +254,10 @@ func (s *segment) expired(cutoff time.Time, gone func(spool.Token) bool) (bool, 
 		}
 	}
 	_, err := s.scan(s.next, check)
-	return expired && err == nil, s.cannotRead(err)
+	if expired = expired && err == nil; expired {
+		s.expiredEntries, s.goneEntries = s.expiredEntries+old, s.goneEntries+lost
+	}
+	return expired, s.cannotRead(err)
 }
 
 // settleAll settles every entry but those whose sequence is in except, and

@@ -84,6 +84,52 @@ groups:
           summary: "gonn on {{ $labels.instance }} has finished no sync round for 5 minutes"
           description: "A disk hangs. gonn may go on taking articles, and a crash would lose them. Look for 'sync takes long' in the log: it names the store."
 
+      # The window is a day and a little more, so that the alert lasts until the next run
+      # has ended.
+      - alert: GonnExpiryFailed
+        expr: increase(gonn_expiry_runs_total{result="failed"}[25h]) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: "the daily expiry of gonn on {{ $labels.instance }} failed"
+          description: "The article store and the queues grow until it works. Look for 'scheduled expiry incomplete' in the log, then run gonn storage expire."
+
+      - alert: GonnSessionsFull
+        expr: sum without (state) (gonn_nntp_sessions) > 0.9 * gonn_nntp_sessions_limit
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $value }} NNTP sessions are open on {{ $labels.instance }}, nearly all that gonn allows"
+          description: "When all are taken, gonn refuses peers and readers. gonn_nntp_sessions says who has them."
+
+      - alert: GonnAcceptFailing
+        expr: |
+          increase(gonn_nntp_connections_refused_total{reason="accept_failed"}[15m]) > 0
+          or increase(gonn_web_connections_refused_total{reason="accept_failed"}[15m]) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: "gonn on {{ $labels.instance }} cannot accept {{ if $labels.service }}web{{ else }}NNTP{{ end }} connections"
+          description: "Probably too many files are open: compare process_open_fds with process_max_fds. Look for 'cannot accept connections' in the log."
+
+      - alert: GonnLoginsBusy
+        expr: sum without (service, result) (increase(gonn_logins_total{result="busy"}[5m])) > 0
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Logins on {{ $labels.instance }} find no free place for their password check"
+          description: "gonn refuses them, also with the right password. Look for 'login failed' in the log: somebody may be guessing."
+
+      - alert: GonnManyFailedLogins
+        expr: sum without (service, result) (increase(gonn_logins_total{result="failed"}[1h])) > 200
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $value | humanize }} logins failed on {{ $labels.instance }} in an hour"
+          description: "Somebody may be guessing passwords, or several devices have an old one. The lines 'login failed' in the log have names and addresses."
+
       - alert: GonnDeferring
         expr: sum without (decision) (rate(gonn_articles_total{decision="deferred"}[15m])) > 1
         for: 15m
@@ -127,6 +173,15 @@ groups:
           summary: "the article store of gonn on {{ $labels.instance }} has {{ $value | humanize1024 }}B still to compact, and it grows"
           description: "The disk is too slow for the feed, or nearly full. Filing may have to wait."
 
+      - alert: GonnFreeSpaceLow
+        expr: gonn_storage_free_bytes < 2 * clamp_min(gonn_storage_min_free_bytes, 10485760)
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "the storage directory of gonn on {{ $labels.instance }} has {{ $value | humanize1024 }}B left"
+          description: "Below disk.min-free, gonn takes no more articles. This is less than twice as much. See docs/handbook/06-storage.md, Disk space."
+
       # From the node exporter. Set mountpoint to the filesystem of your storage
       # directory.
       - alert: GonnDiskFilling
@@ -167,6 +222,14 @@ groups:
         annotations:
           summary: "accepted articles were not queued for peer {{ $labels.peer }}, so it will not get them"
           description: "The peer's queue is out of space, failed, or cannot be opened. Look at the admission line of gonn stats and the outbound queue log lines."
+
+      - alert: GonnArticlesLost
+        expr: sum without (reason) (increase(gonn_outbound_dropped_total{reason!="withdrawn"}[15m])) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $value | humanize }} articles left the queue for peer {{ $labels.peer }} before it could get them"
+          description: "gonn_outbound_dropped_total has the reason: expired and overwritten are a peer that was away for too long or is too slow, malformed is an article that cannot be forwarded."
 
       - alert: GonnPeerRefusesEverything
         expr: |
@@ -214,6 +277,17 @@ groups:
           summary: "the spam filter of gonn on {{ $labels.instance }} fails"
           description: "Articles went past it unchecked. This is an error in gonn: report it, with 'the spam filter failed, the article goes past it' from the log."
 
+      # gonn makes the file again by itself, at most once a day. This is for what it
+      # could not repair.
+      - alert: GonnSearchDamaged
+        expr: gonn_search_damaged_blocks > 0
+        for: 2h
+        labels:
+          severity: ticket
+        annotations:
+          summary: "the header file of gonn on {{ $labels.instance }} has {{ $value }} damaged blocks"
+          description: "Searches find nothing in them. Check the disk, then run gonn search rebuild."
+
       # This is about the file in use. Only in the state rebuilding there is no
       # complete one yet, and the lag is the age of the article gonn has reached.
       - alert: GonnSearchBehind
@@ -227,6 +301,17 @@ groups:
           summary: "searches on {{ $labels.instance }} miss the articles of the last {{ $value | humanizeDuration }}"
           description: "The header file is behind the feed. gonn search status shows its state and the reason."
 
+      # From gonn itself: the certificate that it has loaded, with its chain.
+      - alert: GonnCertificateEnding
+        expr: gonn_certificate_expiry_timestamp_seconds - time() < 14 * 86400
+        for: 1h
+        labels:
+          severity: ticket
+        annotations:
+          summary: "the TLS certificate that gonn uses on {{ $labels.instance }} ends in {{ $value | humanizeDuration }}"
+          description: "Either it was not renewed, or gonn has not loaded the new one."
+
+      # From the blackbox exporter: the certificate that peers and readers see.
       - alert: GonnCertificateExpiring
         expr: probe_ssl_earliest_cert_expiry{job="gonn-nntp"} - time() < 14 * 86400
         for: 1h

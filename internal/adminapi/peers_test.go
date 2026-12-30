@@ -34,7 +34,8 @@ func (a *api) peerDaemon(status func() (control.Response, error)) {
 			if status != nil {
 				return status()
 			}
-			return control.Response{Data: json.RawMessage(`{"name":"both.example","outbound_queue_waiting":12,"outbound_in_flight":2,"outbound_open_connections":1}`)}, nil
+			return control.Response{Data: json.RawMessage(`{"name":"both.example","outbound_queue_waiting":12,"outbound_in_flight":2,"outbound_open_connections":1,
+				"outbound_last_failure":{"at":"2026-12-30T11:45:00Z","step":"timeout","error":"downstream streaming replies timed out","over":false}}`)}, nil
 		}
 		return control.Response{Output: "done\n"}, nil
 	}

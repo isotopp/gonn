@@ -41,8 +41,16 @@ func TestTheLimitsAreThoseOfTheAlerts(t *testing.T) {
 		"GonnStoreFailed ticket": {QueueFailed, `gonn_store_failed{store=~"queue:.*"} == 1`, ""},
 		"GonnSyncStalled": {SyncStalled, fmt.Sprintf("rate(gonn_sync_rounds_total[%s]) == 0 and on (job, instance) time() - gonn_start_time_seconds >= %.0f",
 			span(syncStalled), syncStalled.Seconds()), ""},
-		"GonnDeferring":       {ArticlesDeferred, rate("deferred", deferredWindow) + " > " + number(deferredRate), span(deferredFor)},
-		"GonnWriterSaturated": {WriterBusy, fmt.Sprintf("rate(gonn_filing_busy_seconds_total[%s]) > %s", span(busyWindow), number(busyShare)), span(busyFor)},
+		"GonnExpiryFailed": {ExpiryFailed, fmt.Sprintf(`increase(gonn_expiry_runs_total{result="failed"}[%s]) > 0`, span(expiryWindow)), ""},
+		"GonnSessionsFull": {SessionsFull, fmt.Sprintf("sum without (state) (gonn_nntp_sessions) > %s * gonn_nntp_sessions_limit", number(sessionsShare)), span(sessionsFor)},
+		"GonnAcceptFailing": {AcceptFails, fmt.Sprintf(`increase(gonn_nntp_connections_refused_total{reason="accept_failed"}[%[1]s]) > 0 or increase(gonn_web_connections_refused_total{reason="accept_failed"}[%[1]s]) > 0`,
+			span(acceptWindow)), ""},
+		"GonnLoginsBusy":        {LoginsFindNoPlace, fmt.Sprintf(`sum without (service, result) (increase(gonn_logins_total{result="busy"}[%s])) > 0`, span(busyLoginsWindow)), span(busyLoginsFor)},
+		"GonnManyFailedLogins":  {ManyFailedLogins, fmt.Sprintf(`sum without (service, result) (increase(gonn_logins_total{result="failed"}[%s])) > %d`, span(failedLoginsWindow), manyFailedLogins), ""},
+		"GonnFreeSpaceLow":      {FreeSpaceLow, fmt.Sprintf("gonn_storage_free_bytes < 2 * clamp_min(gonn_storage_min_free_bytes, %d)", leastMinimum), atOnce},
+		"GonnCertificateEnding": {CertificateEnds, fmt.Sprintf("gonn_certificate_expiry_timestamp_seconds - time() < %d * 86400", certificateDays), atOnce},
+		"GonnDeferring":         {ArticlesDeferred, rate("deferred", deferredWindow) + " > " + number(deferredRate), span(deferredFor)},
+		"GonnWriterSaturated":   {WriterBusy, fmt.Sprintf("rate(gonn_filing_busy_seconds_total[%s]) > %s", span(busyWindow), number(busyShare)), span(busyFor)},
 		"GonnSlowSync": {SlowSyncs, fmt.Sprintf("rate(gonn_spool_sync_seconds_total[%[1]s]) / rate(gonn_spool_syncs_total[%[1]s]) > %[2]s"+
 			" or rate(gonn_database_sync_duration_seconds_sum{database=~%[3]q}[%[1]s]) / rate(gonn_database_sync_duration_seconds_count{database=~%[3]q}[%[1]s]) > %[2]s",
 			span(slowSyncWindow), number(slowSync), databases[0].name+"|"+databases[1].name), span(slowSyncFor)},
@@ -51,6 +59,7 @@ func TestTheLimitsAreThoseOfTheAlerts(t *testing.T) {
 		"GonnOutboundBacklog": {LongQueue, "gonn_outbound_waiting > " + number(longQueue), span(longQueueFor)},
 		"GonnOutboundStuck": {PeerTakesNothing, fmt.Sprintf(`gonn_outbound_waiting > 0 unless on (job, instance, peer) rate(gonn_outbound_replies_total{result=~"accepted|refused"}[%s]) > 0`,
 			span(takesNothingWindow)), span(takesNothingFor)},
+		"GonnArticlesLost":      {ArticlesLost, fmt.Sprintf(`sum without (reason) (increase(gonn_outbound_dropped_total{reason!="withdrawn"}[%s])) > 0`, span(lostWindow)), ""},
 		"GonnArticlesNotQueued": {ArticlesNotQueued, fmt.Sprintf("increase(gonn_outbound_not_queued_total[%s]) > 0", span(notQueuedWindow)), ""},
 		"GonnPeerRefusesEverything": {PeerRefusesAll, fmt.Sprintf(`sum without (result) (rate(gonn_outbound_replies_total{result="refused"}[%[1]s])) > 0 unless on (job, instance, peer) rate(gonn_outbound_replies_total{result="accepted"}[%[1]s]) > 0`,
 			span(refusesAllWindow)), span(refusesAllFor)},
@@ -59,6 +68,7 @@ func TestTheLimitsAreThoseOfTheAlerts(t *testing.T) {
 		"GonnWebReaderFailing": {WebReaderFails, fmt.Sprintf(`sum without (call, result) (increase(gonn_web_reader_requests_total{result="failed"}[%s])) > 0`,
 			span(webReaderWindow)), ""},
 		"GonnSpamFilterFailing":   {SpamFilterFails, fmt.Sprintf("increase(gonn_spam_errors_total[%s]) > 0", span(spamErrorsWindow)), ""},
+		"GonnSearchDamaged":       {SearchDamaged, "gonn_search_damaged_blocks > 0", atOnce},
 		"GonnSearchBehind":        {SearchBehind, fmt.Sprintf(`gonn_search_lag_seconds > %d unless on (job, instance) gonn_search_state{state="rebuilding"} == 1`, searchLag), span(searchLagFor)},
 		"GonnCertificateExpiring": {CertificateEnds, fmt.Sprintf(`probe_ssl_earliest_cert_expiry{job="gonn-nntp"} - time() < %d * 86400`, certificateDays), atOnce},
 	}
@@ -66,7 +76,7 @@ func TestTheLimitsAreThoseOfTheAlerts(t *testing.T) {
 		"GonnDown":         "a page of gonn cannot say that gonn is down",
 		"GonnListenerDown": "only a probe from outside can tell",
 		"GonnRestarted":    "gonn does not know of its earlier starts",
-		"GonnDiskFilling":  "free-space-low goes by disk.min-free instead, as US-04 says",
+		"GonnDiskFilling":  "free-space-low goes by disk.min-free instead, as GonnFreeSpaceLow does",
 	}
 
 	data, err := fs.ReadFile(docs.Operator, "examples/prometheus/alerts.yml")

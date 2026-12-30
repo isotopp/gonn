@@ -67,6 +67,7 @@ With `--output json`, the commands on this page print one JSON document, indente
 | `outbound_queue_waiting` | Articles waiting in the peer's queue. |
 | `outbound_in_flight` | Articles being transferred to the peer now. |
 | `outbound_open_connections` | Connections open to the peer now. `outbound.connections` is the most there may be. |
+| `outbound_last_failure` | The latest connection to the peer that failed since gonn started: `at`, the `step` ([connect, login and so on](metrics.md#failed-connections-to-a-peer)), `error`, and `over`, whether the peer has answered offers since. Missing if none failed. |
 
 ## `gonn stats`
 
@@ -78,6 +79,13 @@ With `--output json`, the commands on this page print one JSON document, indente
 | `started`, `uptime_seconds` | When the daemon started, and for how many whole seconds it has run. |
 | `admission` | `state` (`running`, `disk_full`, `low_space`, `failed`), `reason` (`""` while running), and `failed`: a list of `{"store", "error"}`. |
 | `storage_free_bytes` | The bytes that can still be written on the filesystem of the storage directory, or `null` with `storage_free_bytes_error`. |
+| `storage_min_free_bytes` | [`disk.min-free`](environment.md#free-space) in bytes, or 0 if it is off. |
+| `certificate_ends` | When the first certificate of the chain in use ends, in UTC. |
+| `expiry_runs` | `ok`, `failed`: the runs of the daily [expiry](../handbook/12-maintenance.md#expiry). |
+| `nntp_connections` | `sessions`: the open sessions by state, `login`, `reader` and `peer`. `sessions_limit`: how many there may be in all. `refused`: the connections turned away, by [reason](metrics.md#refused-connections). |
+| `web_connections` | A list of `{"service", "open", "limit", "refused"}`, for the web listener (`management`) and the plain metrics listener (`metrics`). `limit` is 0 if there is none. `refused` counts by [reason](metrics.md#refused-connections): `full`, `address`, `accept_failed`. |
+| `logins` | A list of `{"service", "ok", "failed", "locked_out", "busy"}`: the [logins](metrics.md#logins) by service and result. |
+| `login_addresses_locked` | How many addresses are [locked out](../handbook/15-security.md#failed-logins-and-the-lockout) now. |
 | `articles` | `accepted`, `accepted_bytes`, `refused`, `rejected`, `deferred`, `junk`: the articles for [unknown groups](nntp-responses.md#articles-for-unknown-groups) that were kept, `spam`: those that [the spam filter](nntp-responses.md#the-spam-filter) dropped, `spam_reported`: those with a hit that it did not drop, and `spam_filter_failures`: those that went past it because it failed. |
 | `spam_filter` | `check`: the latency of [the spam filter](nntp-responses.md#the-spam-filter) for each article, and `keys`: a list of `{"check", "keys", "dropped"}`, the [keys](metrics.md#prometheus-series) in the table of each check that counts articles, and those that lost their place in it. |
 | `offers_deferred` | `in_transfer`, `admission_stopped`, `store_error`: [offers of peers put off](metrics.md#deferred-offers), by reason. |
@@ -88,6 +96,10 @@ With `--output json`, the commands on this page print one JSON document, indente
 | `posts_forward_failed` | Those that could not be mailed, by the step that failed: `prepare`, `wait`, `connect`, `tls`, `login`, `sender`, `recipient`, `message`. |
 | `control_checks` | The [check of control messages](metrics.md#control-messages): `ready`, `reason` why not (`""` if ready), `messages`, the number checked for each state, and `applied` and `older`, the [genuine messages](cli.md#genuine-messages) that took effect, and those that did not because a newer one had (a `checkgroups` with an [older serial](checkgroups.md#applied-serials) is not checked, and counts nowhere). |
 | `group_proposals` | The number of [unknown groups](cli.md#unknown-groups) that gonn proposes, or `null` with `group_proposals_error`. |
+| `control_messages_waiting` | The number of control messages that wait for your decision, or `null` with `control_messages_waiting_error`. |
+| `moderator_mail` | A latency: the time that the mail server took for posts to moderators. |
+| `reader_commands` | A list per [group of commands](metrics.md#commands-of-newsreaders): `command`, `ok`, `busy`, `failed`, `aborted`, and `time`, a latency, only for `article`, `overview`, `search` and `list`. |
+| `web_apps` | The requests to the [admin interface and the interface for peers](metrics.md#requests-to-the-other-apps): `app`, `ok`, `refused`, `failed`, `aborted`. |
 | `web_reader` | The [web newsreader](metrics.md#web-reader-results): `requests` (`ok`, `refused`, `failed`, `aborted`), `running`, `over_limit` (`user`, `site`), `menu` (a latency), `sessions_active`, `databases_open`, and `calls`, a list of `{"call", "requests", "duration"}` with the same for each call; `duration` is a latency. |
 | `filing` | `batches`, `items`, `busy_seconds`, and `batch`, the latency of a batch. |
 | `spools` | A list of `{"name", "syncs", "sync_seconds", "sync"}` per buffer; `sync` is a latency. |
@@ -96,7 +108,8 @@ With `--output json`, the commands on this page print one JSON document, indente
 | `databases` | A list of `{"database", "peer", "syncs", "sync"}`: `database` is `articles`, `metadata` or `queue`, and `peer` names a queue's peer and is left out for the others. |
 | `article_store` | `size_bytes`, `log_written_bytes`, `flush_written_bytes`, `compaction_written_bytes` and `compaction_debt_bytes`, as in the [article store's series](metrics.md#article-store). `size_bytes` and `compaction_debt_bytes` can be `null`, with `size_bytes_error` or `compaction_debt_bytes_error`. |
 | `legacy_peers` | A list per [legacy peer](cli.md#legacy-peers): `name`, `from`, where it connects from (`[]` if it does not feed you), and `outbound`, the address where gonn feeds it (`""` if it does not). |
-| `outbound` | A list per peer with an outbound agreement: `name`, `accepted`, `refused`, `deferred`, `not_queued`, `waiting` (`null` with `waiting_error` when the queue cannot be read), `open_connections`, and `round_trips`, by command. |
+| `inbound` | A list per peer with an inbound agreement: `name` and `aborted`, the articles that it began to send and did not end. |
+| `outbound` | A list per peer with an outbound agreement: `name`, `accepted`, `refused`, `deferred`, `not_queued`, `aborted`, the offers that gonn ended, `failures` by [step](metrics.md#failed-connections-to-a-peer), `dropped` by [reason](metrics.md#prometheus-series), `waiting` (`null` with `waiting_error` when the queue cannot be read), `open_connections`, and `round_trips`, by command. |
 | `storage.metabufs` | In configuration order: `name`, `members` (names), `articles` (`null` until the first count), `oldest` and `newest` (`{"arrived", "posted"}`, `null` when there is none), `current_member` (`null` when no member is active), `horizon` (history ID, 0 while nothing is overwritten), `horizon_arrived` (`null` when there is none). |
 | `storage.buffers` | Each buffer once, in the order the text shows them: `name`, `metabuf` (`""` for none), `state` (`active` or `retired`), `capacity_bytes` (file size), `used_bytes` of `data_bytes` (the data area; the text's fill is their ratio), `articles`, `oldest`, `newest`, `current`, `auto_remove`, `ready_for_removal`. |
 

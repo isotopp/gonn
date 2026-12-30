@@ -13,8 +13,10 @@ import (
 	"gonn/internal/controlkeys"
 	"gonn/internal/counters"
 	"gonn/internal/latency"
+	"gonn/internal/loginguard"
 	"gonn/internal/peers"
 	"gonn/internal/postlimit"
+	"gonn/internal/process"
 	"gonn/internal/spamfilter"
 	"gonn/internal/spamhits"
 	"gonn/internal/spamrules"
@@ -33,17 +35,34 @@ func observed(durations ...time.Duration) latency.Snapshot {
 
 func latencyFixture() counters.Snapshot {
 	c := counters.Snapshot{Started: time.Now().Add(-time.Minute)}
+	c.Spam = 11
+	c.NNTP = counters.NNTPConnections{Sessions: [3]int{4, 5, 2}, Limit: 12, Refused: [7]int64{1, 2, 3, 4, 5, 6, 7}, AcceptFailed: 8}
+	c.Web = []counters.WebConnections{{Service: "management", Open: 9, Limit: 256, OverTotal: 1, OverAddress: 2, AcceptFailed: 3}, {Service: "metrics", Open: 1}}
+	c.Logins = loginguard.Stats{Locked: 2, Logins: [5][4]int64{{31, 32, 33, 34}, {35, 36, 37, 38}, {39, 40, 41, 42}, {43, 44, 45, 46}, {47, 48, 49, 50}}}
+	open, most := uint64(47), uint64(1024)
+	memory, cpu := uint64(98<<20), 1234*time.Second+500*time.Millisecond
+	c.Process = process.Stats{OpenFiles: &open, MaxFiles: &most, Memory: &memory, CPU: &cpu, Goroutines: 53}
+	c.MinFree, c.CertificateEnds = 1<<30, time.Date(2027, 3, 1, 10, 0, 0, 0, time.UTC)
+	c.Expiries = counters.Expiries{OK: 6, Failed: 2, LastFailed: time.Now()}
 	c.Replies[counters.CommandTAKETHIS] = observed(150*time.Microsecond, 150*time.Microsecond, 30*time.Millisecond)
 	c.Filings = articles.FilingStats{Batches: 2, Items: 3, Busy: 3 * time.Millisecond, Durations: observed(time.Millisecond+500*time.Microsecond, time.Millisecond+500*time.Microsecond)}
 	c.Spools = []counters.Spool{{Name: "default", Syncs: spool.SyncStats{Syncs: 1, Time: 4 * time.Millisecond, Durations: observed(4 * time.Millisecond)}}}
 	c.Metabufs = []counters.Metabuf{{Name: "default", Size: 1 << 30, Written: 98765}, {Name: "junk", Size: 256 << 20}}
-	peer := counters.Peer{Name: "down.example", Connections: 3}
+	peer := counters.Peer{Name: "down.example", Connections: 3, Failures: [5]int64{11, 12, 13, 14, 15}, Dropped: [4]int64{21, 22, 23, 24}, Aborted: 62}
 	peer.RoundTrips[counters.CommandCHECK] = observed(800 * time.Microsecond)
 	c.Peers = []counters.Peer{peer, {Name: "idle.example"}}
 	c.ReaderPosts = observed(3*time.Millisecond, 3*time.Millisecond, 300*time.Millisecond)
 	c.PostsOverLimit[postlimit.Posts], c.PostsOverLimit[postlimit.Moderated] = 4, 1
 	c.OffersDeferred[counters.OfferInTransfer], c.OffersDeferred[counters.OfferAdmissionStopped], c.OffersDeferred[counters.OfferStoreError] = 9, 8, 6
 	c.Forwarded = 5
+	c.Mails = observed(800*time.Millisecond, 9*time.Second)
+	c.ControlsWaiting = 14
+	c.WebApps = [2][4]int64{{51, 52, 53, 54}, {55, 56, 57, 58}}
+	c.Inbound = []counters.InboundPeer{{Name: "sender.example", Aborted: 61}}
+	for i := range c.NNTP.Commands {
+		c.NNTP.Commands[i].Results = [4]int64{70, 71, 72, int64(80 + i)}
+	}
+	c.NNTP.Commands[counters.ReaderOverview].Duration = observed(30*time.Millisecond, 30*time.Millisecond)
 	c.ForwardFailed[slices.Index(submission.Steps[:], submission.StepPrepare)] = 2
 	c.ForwardFailed[slices.Index(submission.Steps[:], submission.StepConnect)] = 1
 	c.ControlChecks = counters.ControlChecks{Reason: "no key is switched on", Applied: 3, Older: 1}
@@ -132,6 +151,26 @@ func TestCountersReportPercentiles(t *testing.T) {
 		"article store flush written bytes: 200\n",
 		"article store compaction written bytes: 1000\n",
 		"article store compaction debt bytes: 70\n",
+		"expiry runs ok: 6\nexpiry runs failed: 2\n",
+		"nntp sessions login: 4\nnntp sessions reader: 5\nnntp sessions peer: 2\nnntp sessions limit: 12\n",
+		"nntp connections refused login full: 2\n",
+		"nntp connections refused accept failed: 8\n",
+		"web management connections: 9\nweb management connections limit: 256\nweb management connections refused full: 1\n",
+		"web metrics connections: 1\nweb metrics connections refused full: 0\n",
+		"logins transit ok: 31\nlogins transit failed: 32\nlogins transit locked out: 33\nlogins transit busy: 34\n",
+		"logins web reader busy: 42\n",
+		"logins peer failed: 48\n",
+		"login addresses locked: 2\n",
+		"control messages waiting: 14\nreader commands ok: 560\nreader commands busy: 568\nreader commands failed: 576\nreader commands aborted: 668\n",
+		"reader command overview p50: 35ms\n",
+		"reader command search p99: none\n",
+		"web app admin requests ok: 51\nweb app admin requests refused: 52\nweb app admin requests failed: 53\nweb app admin requests aborted: 54\n",
+		"moderator mail p50: 1s\n",
+		"inbound sender.example aborted: 61\n",
+		"outbound down.example aborted: 62\n",
+		"storage minimum free bytes: 1073741824\ncertificate ends: 2027-03-01T10:00:00Z\n",
+		"outbound down.example failures connect: 11\noutbound down.example failures login: 12\n",
+		"outbound down.example dropped overwritten: 22\n",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("stats lack %q:\n%s", strings.TrimSpace(want), text)
@@ -223,6 +262,47 @@ func TestPrometheusTextHasHistograms(t *testing.T) {
 		`gonn_article_store_written_bytes_total{source="compaction"} 1000` + "\n",
 		"# TYPE gonn_article_store_compaction_debt_bytes gauge\n",
 		"gonn_article_store_compaction_debt_bytes 70\n",
+		"# TYPE gonn_expiry_runs_total counter\n",
+		`gonn_nntp_sessions{state="login"} 4` + "\n",
+		`gonn_logins_total{service="transit",result="ok"} 31` + "\n",
+		`gonn_logins_total{service="reader",result="failed"} 36` + "\n",
+		`gonn_logins_total{service="web_reader",result="locked_out"} 41` + "\n",
+		`gonn_logins_total{service="admin",result="busy"} 46` + "\n",
+		`gonn_logins_total{service="peer",result="ok"} 47` + "\n",
+		"gonn_login_addresses_locked 2\n",
+		`gonn_outbound_failures_total{peer="down.example",step="connect"} 11` + "\n",
+		`gonn_outbound_failures_total{peer="down.example",step="negotiate"} 13` + "\n",
+		`gonn_outbound_failures_total{peer="down.example",step="timeout"} 15` + "\n",
+		`gonn_outbound_dropped_total{peer="down.example",reason="expired"} 21` + "\n",
+		`gonn_outbound_dropped_total{peer="down.example",reason="withdrawn"} 24` + "\n",
+		`gonn_nntp_sessions{state="peer"} 2` + "\n",
+		"gonn_nntp_sessions_limit 12\n",
+		`gonn_nntp_connections_refused_total{reason="full"} 1` + "\n",
+		`gonn_nntp_connections_refused_total{reason="displaced"} 7` + "\n",
+		`gonn_nntp_connections_refused_total{reason="accept_failed"} 8` + "\n",
+		`gonn_web_connections{service="management"} 9` + "\n",
+		"# TYPE gonn_web_connections_limit gauge\n" + `gonn_web_connections_limit{service="management"} 256` + "\n# ",
+		`gonn_web_connections_refused_total{service="management",reason="address"} 2` + "\n",
+		`gonn_web_connections_refused_total{service="management",reason="accept_failed"} 3` + "\n",
+		"# TYPE process_open_fds gauge\nprocess_open_fds 47\n",
+		"process_max_fds 1024\n",
+		"gonn_control_messages_waiting 14\n",
+		"gonn_reader_commands_total{command=\"overview\",result=\"busy\"} 71\n",
+		"gonn_reader_commands_total{command=\"other\",result=\"aborted\"} 87\n",
+		"gonn_reader_command_duration_seconds_count{command=\"overview\"} 2\n",
+		"gonn_reader_command_duration_seconds_count{command=\"list\"} 0\n",
+		"gonn_web_requests_total{app=\"admin\",result=\"refused\"} 52\n",
+		"gonn_web_requests_total{app=\"peers\",result=\"aborted\"} 58\n",
+		"gonn_mail_duration_seconds_count 2\n",
+		"gonn_inbound_aborted_total{peer=\"sender.example\"} 61\n",
+		"gonn_outbound_aborted_total{peer=\"down.example\"} 62\n",
+		"process_resident_memory_bytes 102760448\n",
+		"# TYPE process_cpu_seconds_total counter\nprocess_cpu_seconds_total 1234.5\n",
+		"go_goroutines 53\n",
+		"gonn_storage_min_free_bytes 1073741824\n",
+		"gonn_certificate_expiry_timestamp_seconds 1803895200\n",
+		`gonn_expiry_runs_total{result="ok"} 6` + "\n",
+		`gonn_expiry_runs_total{result="failed"} 2` + "\n",
 		"# TYPE gonn_metabuf_size_bytes gauge\n" + `gonn_metabuf_size_bytes{metabuf="default"} 1073741824` + "\n" + `gonn_metabuf_size_bytes{metabuf="junk"} 268435456` + "\n",
 		"# TYPE gonn_metabuf_written_bytes_total counter\n" + `gonn_metabuf_written_bytes_total{metabuf="default"} 98765` + "\n",
 		// The existing series stay.
@@ -349,7 +429,11 @@ func TestFreeSpaceThatCannotBeRead(t *testing.T) {
 func TestProposalsThatCannotBeCounted(t *testing.T) {
 	c := latencyFixture()
 	c.ProposalsErr = errors.New("disk\ngone")
+	c.ControlsWaitingErr = c.ProposalsErr
 	stats := countersOf(c, time.Now())
+	if stats.ControlsWaiting != nil || !strings.Contains(stats.Text(), "control messages waiting: unknown (disk gone)\n") {
+		t.Errorf("control messages that wait: %v in\n%s", stats.ControlsWaiting, stats.Text())
+	}
 	if stats.Proposals != nil || !strings.Contains(stats.Text(), "group proposals: unknown (disk gone)\n") {
 		t.Errorf("stats have %v in\n%s", stats.Proposals, stats.Text())
 	}

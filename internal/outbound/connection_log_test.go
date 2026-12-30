@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"gonn/internal/counters"
 	"gonn/internal/peers"
 )
 
@@ -53,9 +54,9 @@ func TestConnectionLogLimitsRepeatedFailures(t *testing.T) {
 	} {
 		buf.Reset()
 		if step.err == nil {
-			log.succeeded(step.peer, 1)
+			log.succeeded(step.peer)
 		} else {
-			log.failed(step.peer, step.err, start.Add(step.after))
+			log.failed(step.peer, counters.StepLogin, step.err, start.Add(step.after))
 		}
 		got := buf.String()
 		if !strings.Contains(got, step.want) || step.want == "" && got != "" {
@@ -102,9 +103,10 @@ func TestConnectionLogKeepsAdditionalConnectionsApart(t *testing.T) {
 	} {
 		buf.Reset()
 		if step.works {
-			log.succeeded(step.peer, step.open)
+			log.opened(step.peer, step.open)
+			log.succeeded(step.peer)
 		} else {
-			log.additionalFailed(step.peer, step.open, refused, start.Add(step.after))
+			log.additionalFailed(step.peer, step.open, counters.StepConnect, refused, start.Add(step.after))
 		}
 		if got := buf.String(); !strings.Contains(got, step.want) || step.want == "" && got != "" {
 			t.Errorf("%s: logged %q, want %q", step.name, got, step.want)

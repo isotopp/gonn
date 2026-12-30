@@ -272,6 +272,12 @@ func (a *Service) RecordPost(since time.Time) {
 	a.inbound.Post(time.Since(since))
 }
 
+// RecordMail records how long the mail server took for a post to a moderator, also if it
+// failed.
+func (a *Service) RecordMail(took time.Duration) {
+	a.inbound.Mail(took)
+}
+
 // RecordPostOverLimit counts a reader post refused because its account
 // reached the limit kind.
 func (a *Service) RecordPostOverLimit(kind postlimit.Kind) {

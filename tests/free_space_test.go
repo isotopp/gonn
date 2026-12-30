@@ -17,6 +17,7 @@ import (
 // Reported free space, around the default GONN_MIN_FREE of 1 GiB.
 const (
 	lowSpace    = "104857600"  // 100 MiB, enough for the article store itself
+	atMinimum   = "1073741824" // 1 GiB, enough to go on taking articles, and not to begin again
 	plentySpace = "2147483648" // 2 GiB
 )
 
@@ -61,9 +62,11 @@ func TestLowSpacePausesAdmissionUntilSpaceReturns(t *testing.T) {
 			s.control("peer", "resume", "down", "outbound")
 			waitDelivered(t, s, warmUp)
 
-			// Later rounds keep the pause without logging it again.
+			// Later rounds keep the pause without logging it again, also with a little
+			// more space.
+			setFaults(t, s.site, "space "+store+" "+atMinimum)
 			s.waitRounds(3)
-			expectAdmission(t, s, "low_space")
+			expectAdmission(t, s, "low_space", "1 GiB free, gonn goes on at 1.1 GiB")
 			expectLogged(t, s, paused, 1)
 
 			// Raising the reported space resumes admission within one

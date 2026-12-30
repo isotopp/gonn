@@ -1,13 +1,17 @@
 uptime: 1h2m3s
 admission: failed; reason: metadata database failed; failed: cycbuff:default (buffer sync failed: input/output error), metadata (database sync failed: sync metadata.sqlite-wal: input/output error)
 storage free bytes: 123456789012
+storage minimum free bytes: 1073741824
+certificate ends: 2027-03-01T10:00:00Z
+expiry runs ok: 6
+expiry runs failed: 2
 articles accepted: 12
 articles accepted bytes: 34567
 articles refused: 3
 articles rejected: 2
 articles deferred: 1
 articles junk: 0
-articles spam: 0
+articles spam: 11
 articles spam reported: 8
 spam filter failures: 0
 spam filter p50: 10µs
@@ -36,6 +40,8 @@ reader posts forward failed login: 0
 reader posts forward failed sender: 0
 reader posts forward failed recipient: 0
 reader posts forward failed message: 0
+moderator mail p50: 1s
+moderator mail p99: 9.9s
 control message check: not ready; reason: no key is switched on
 control messages good signature: 0
 control messages key switched off: 0
@@ -47,6 +53,69 @@ control messages bad signature: 0
 genuine control messages applied: 3
 genuine control messages older than the last one applied: 1
 group proposals: 7
+control messages waiting: 14
+reader commands ok: 560
+reader commands busy: 568
+reader commands failed: 576
+reader commands aborted: 668
+reader command article p50: none
+reader command article p99: none
+reader command overview p50: 35ms
+reader command overview p99: 49.7ms
+reader command search p50: none
+reader command search p99: none
+reader command list p50: none
+reader command list p99: none
+nntp sessions login: 4
+nntp sessions reader: 5
+nntp sessions peer: 2
+nntp sessions limit: 12
+nntp connections refused full: 1
+nntp connections refused login full: 2
+nntp connections refused address: 3
+nntp connections refused peer: 4
+nntp connections refused account: 5
+nntp connections refused readers: 6
+nntp connections refused displaced: 7
+nntp connections refused accept failed: 8
+web management connections: 9
+web management connections limit: 256
+web management connections refused full: 1
+web management connections refused address: 2
+web management connections refused accept failed: 3
+web metrics connections: 1
+web metrics connections refused full: 0
+web metrics connections refused address: 0
+web metrics connections refused accept failed: 0
+logins transit ok: 31
+logins transit failed: 32
+logins transit locked out: 33
+logins transit busy: 34
+logins reader ok: 35
+logins reader failed: 36
+logins reader locked out: 37
+logins reader busy: 38
+logins web reader ok: 39
+logins web reader failed: 40
+logins web reader locked out: 41
+logins web reader busy: 42
+logins admin ok: 43
+logins admin failed: 44
+logins admin locked out: 45
+logins admin busy: 46
+logins peer ok: 47
+logins peer failed: 48
+logins peer locked out: 49
+logins peer busy: 50
+login addresses locked: 2
+web app admin requests ok: 51
+web app admin requests refused: 52
+web app admin requests failed: 53
+web app admin requests aborted: 54
+web app peers requests ok: 55
+web app peers requests refused: 56
+web app peers requests failed: 57
+web app peers requests aborted: 58
 web reader requests ok: 2
 web reader requests refused: 7
 web reader requests failed: 1
@@ -93,10 +162,21 @@ legacy peer both.example inbound: from news.example.org, 192.0.2.0/28
 legacy peer both.example outbound: news.example.org:119
 legacy peer sender.example inbound: from 192.0.2.17
 legacy peer taker.example outbound: [2001:db8::1]:8119
+inbound sender.example aborted: 61
 outbound down.example accepted: 7
 outbound down.example refused: 1
 outbound down.example deferred: 2
 outbound down.example not queued: 0
+outbound down.example aborted: 62
+outbound down.example failures connect: 11
+outbound down.example failures login: 12
+outbound down.example failures negotiate: 13
+outbound down.example failures session: 14
+outbound down.example failures timeout: 15
+outbound down.example dropped expired: 21
+outbound down.example dropped overwritten: 22
+outbound down.example dropped malformed: 23
+outbound down.example dropped withdrawn: 24
 outbound down.example waiting: 5
 outbound down.example open connections: 3
 outbound down.example ihave round trip p50: none
@@ -109,6 +189,16 @@ outbound stuck.example accepted: 0
 outbound stuck.example refused: 0
 outbound stuck.example deferred: 0
 outbound stuck.example not queued: 0
+outbound stuck.example aborted: 0
+outbound stuck.example failures connect: 0
+outbound stuck.example failures login: 0
+outbound stuck.example failures negotiate: 0
+outbound stuck.example failures session: 0
+outbound stuck.example failures timeout: 0
+outbound stuck.example dropped expired: 0
+outbound stuck.example dropped overwritten: 0
+outbound stuck.example dropped malformed: 0
+outbound stuck.example dropped withdrawn: 0
 outbound stuck.example waiting: unknown (open queue:
 locked)
 outbound stuck.example open connections: 0

@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"gonn/internal/listen"
 	"gonn/internal/loginguard"
 )
 
@@ -52,6 +53,29 @@ type Limits struct {
 	// refusalLogInterval after its last line.
 	refused refusals
 	logging bool
+	// allRefused is all since the start. Its last is not set.
+	allRefused refusals
+
+	failedAccepts listen.Failures
+}
+
+// Stats are the connections that are open, and those turned away since the start.
+type Stats struct {
+	Service string
+	// Total is the limit in all, or 0 without one.
+	Open, Total int
+	// OverTotal and OverAddress were over the two limits, and AcceptFailed counts the
+	// accepts that failed.
+	OverTotal, OverAddress int
+	AcceptFailed           int64
+}
+
+// Stats returns the numbers of now.
+func (l *Limits) Stats() Stats {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return Stats{Service: l.service, Open: l.open, Total: l.total,
+		OverTotal: l.allRefused.overTotal, OverAddress: l.allRefused.overAddress, AcceptFailed: l.failedAccepts.Count()}
 }
 
 // refusals counts connections that were closed at once.
@@ -82,20 +106,31 @@ func (l *Limits) SetPerAddress(limit int, exempt []netip.Prefix) {
 
 // Listener returns listener with the limits. All listeners of one Limits share them.
 func (l *Limits) Listener(listener net.Listener) net.Listener {
-	return &limitedListener{listener, l}
+	return &limitedListener{listener, l, l.failedAccepts.Watch(l.service, listener)}
 }
 
 type limitedListener struct {
 	net.Listener
-	limits *Limits
+	limits  *Limits
+	accepts *listen.Watch
 }
 
 func (l *limitedListener) Accept() (net.Conn, error) {
 	for {
 		conn, err := l.Listener.Accept()
 		if err != nil {
-			return nil, err
+			if errors.Is(err, net.ErrClosed) {
+				return nil, err
+			}
+			l.accepts.Failed(err)
+			// net/http would go on too, and log each failure.
+			if passing, ok := err.(net.Error); !ok || !passing.Temporary() {
+				return nil, err
+			}
+			time.Sleep(listen.RetryAfter)
+			continue
 		}
+		l.accepts.Worked()
 		if leave, admitted := l.limits.admit(conn.RemoteAddr()); admitted {
 			return &countedConn{conn, leave}, nil
 		}
@@ -136,8 +171,10 @@ func (l *Limits) admit(remote net.Addr) (leave func(), admitted bool) {
 	switch {
 	case l.total > 0 && l.open >= l.total:
 		l.refused.overTotal++
+		l.allRefused.overTotal++
 	case l.perAddress > 0 && l.byAddress[key] >= l.perAddress && !l.isExempt(addr):
 		l.refused.overAddress++
+		l.allRefused.overAddress++
 	default:
 		l.open++
 		l.byAddress[key]++
