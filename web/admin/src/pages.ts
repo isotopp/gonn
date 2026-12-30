@@ -6,6 +6,7 @@ import { Journal } from "./pages/journal";
 import { Overview } from "./pages/overview";
 import { FeedPage, ReadersPage, SearchesPage } from "./pages/metrics";
 import { PeerPage, PeersPage } from "./pages/peers";
+import { NewReaderPage, ReaderAccountPage, ReaderAccountsPage } from "./pages/readers";
 import { StoragePage } from "./pages/storage";
 
 export const pages: readonly Page[] = [
@@ -18,6 +19,11 @@ export const pages: readonly Page[] = [
   { path: "/storage", title: "Storage", access: "read-only", chapter: "06-storage", view: StoragePage },
   { path: "/readers", title: "Readers", access: "read-only", chapter: "10-readers", view: ReadersPage },
   { path: "/searches", title: "Searches", access: "read-only", chapter: "12-maintenance", view: SearchesPage },
+
+  // The accounts of readers. Read-only accounts have only their metrics, on /readers.
+  { path: "/reader-accounts", title: "Reader accounts", access: "full", chapter: "10-readers", view: ReaderAccountsPage },
+  { path: "/reader-accounts/:reader", title: ({ reader }) => reader!, access: "full", chapter: "10-readers", view: ReaderAccountPage },
+  { path: "/new-reader", title: () => "Add a reader", access: "full", chapter: "10-readers", view: NewReaderPage },
 
   { path: "/journal", title: "Journal", access: "full", chapter: "15-security", view: Journal },
 ];

@@ -66,6 +66,6 @@ export function Confirm({ title, action, children, name, onConfirm, onClose }: C
 }
 
 /** What the user pressed may be gone with the thing it was about, and the focus with it. */
-function focusHeading(): void {
+export function focusHeading(): void {
   setTimeout(() => document.getElementById("title")?.focus());
 }
