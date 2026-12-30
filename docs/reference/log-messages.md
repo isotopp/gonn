@@ -236,6 +236,7 @@ gonn does not log successful logins. [Chapter 15](../handbook/15-security.md#the
 | Message | Level | Fields | Meaning, and what to do |
 |---|---|---|---|
 | `admin request failed` | `ERROR` | `call`, `error` | Something that an admin did in the [web interface](management-api.md#the-admin-interface) failed on the server, and the browser only said so. Look at the error; often it is the disk. What gonn refuses with a reason is not logged here, since the browser shows the reason. If the error had a password in it, the line says only that. |
+| `the state of a peer cannot be read` | `WARN` | `peer`, `error` | The page of the peer in the [web interface](management-api.md#the-admin-interface) shows its settings, but not its queue and connections. One line each time that a browser asks, about every 10 seconds while the page is open. Look at the error; often it is a file of the queue ([chapter 17](../handbook/17-troubleshooting.md#a-queue-does-not-take-articles)). |
 | `cannot tell all that needs attention` | `WARN` | `item`, `peer`, `error` | The [list of what needs attention](management-api.md#the-admin-interface) lacks something, because gonn could not read it: the history of the metrics, the free space, a peer's queue, the state of the searches, the review list or the unknown groups. `item` is the name that the list has for it. One line until it works again. Look at the error; often it is the disk. |
 
 ## Searches
