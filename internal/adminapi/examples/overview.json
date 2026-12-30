@@ -1,0 +1,10 @@
+{
+  "articles": { "minutes": 1438, "accepted": 1204332, "accepted_bytes": 4831838208, "refused": 80211, "rejected": 512, "deferred": 0 },
+  "peers": [
+    { "name": "both.example", "inbound": { "paused": false }, "outbound": { "paused": false, "waiting": 12, "connections": 2 } },
+    { "name": "broken.example", "inbound": null, "outbound": { "paused": true, "waiting": null, "connections": 0 } },
+    { "name": "down.example", "inbound": null, "outbound": { "paused": false, "waiting": 20000, "connections": 0 } },
+    { "name": "neither.example", "inbound": null, "outbound": null },
+    { "name": "sender.example", "inbound": { "paused": true }, "outbound": null }
+  ]
+}

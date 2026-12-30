@@ -6,6 +6,9 @@ import { AppView } from "./views/app";
 // In this order: each comes before those that build on it.
 import "../../shared/styles/theme.css";
 import "../../shared/styles/controls.css";
+import "../../shared/charts/colours.css";
+import "../../shared/charts/colours-dark.css";
+import "../../shared/charts/chart.css";
 import "./styles/app.css";
 
 const script = document.querySelector<HTMLScriptElement>("script[type=module][src]");

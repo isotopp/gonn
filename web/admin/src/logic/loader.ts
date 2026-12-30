@@ -13,7 +13,12 @@ export interface LoadOptions {
   readonly query?: Query;
   /** Asks again after so many milliseconds, while the browser shows the page and gonn answers. */
   readonly every?: number;
+  /** How long gonn may take, in milliseconds. For a page that must soon say that nothing comes any more. */
+  readonly timeout?: number;
 }
+
+/** What a Loader needs of the app. */
+export type Source = Pick<App, "state" | "subscribe" | "get">;
 
 /** The time between the end of a request and the next one, at least. */
 const rest = 1_000;
@@ -30,7 +35,7 @@ export class Loader<T> {
   /** Whether gonn did not answer the last request. */
   private missed = false;
 
-  constructor(private readonly app: App, private readonly path: string, private readonly options: LoadOptions = {}, before?: T) {
+  constructor(private readonly app: Source, private readonly path: string, private readonly options: LoadOptions = {}, before?: T) {
     this.state = { data: before, error: undefined, loading: true };
   }
 
@@ -76,14 +81,14 @@ export class Loader<T> {
     this.missed = false;
     this.request?.abort();
     const request = this.request = new AbortController();
-    const { query, every } = this.options;
+    const { query, every, timeout } = this.options;
     const began = Date.now();
     if (!this.state.loading) {
       this.set({ loading: true });
     }
     let missed = false;
     try {
-      const data = await this.app.get<T>(this.path, { ...(query ? { query } : {}), refresh, signal: request.signal });
+      const data = await this.app.get<T>(this.path, { ...(query ? { query } : {}), refresh, timeout, signal: request.signal });
       if (request.signal.aborted) {
         return;
       }

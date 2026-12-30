@@ -142,7 +142,7 @@ function PageView({ app, pages, state }: { app: App; pages: readonly Page[]; sta
           <p class="quiet">Somebody with a shell on the server can change that with <code class="code">gonn admin access</code>.</p>
         </>
       )}
-      {found && allowed && View && <View app={app} params={found.params} query={state.place.query} />}
+      {found && allowed && View && <View app={app} pages={pages} params={found.params} query={state.place.query} />}
     </div>
   );
 }

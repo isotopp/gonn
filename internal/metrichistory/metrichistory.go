@@ -28,6 +28,9 @@ import (
 // Filename is the name of the file in the storage directory.
 const Filename = "metrics-history.sqlite"
 
+// Kept is how long the history keeps a value.
+const Kept = hoursKept * time.Hour
+
 const (
 	// minutesKept and hoursKept are how many values of a series there are.
 	minutesKept = 48 * 60

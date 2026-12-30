@@ -1,0 +1,11 @@
+/* The colours of the charts for a page that has a dark set too. */
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --chart-1: #6fa0ff;
+    --chart-2: #ffc266;
+    --chart-3: #86eadd;
+    --chart-4: #ee82a8;
+    --chart-5: #a3931c;
+  }
+}
