@@ -121,7 +121,7 @@ function WithoutCopies({ app, edit, settings, onDone }: { app: App; edit: Edit<S
     setAsking(false);
   };
   return (
-    <section class="notice" aria-labelledby="without-copies">
+    <section class="notice outcome" aria-labelledby="without-copies">
       <h2 id="without-copies" class="notice-title">gonn drops articles and keeps no copies</h2>
       <p class="notice-text">
         {without.rule ? <>The rule <bdi>{without.rule}</bdi></> : <>The check {without.check}</>} drops articles, but gonn has no place for the copies: <bdi>{without.reason}</bdi>.
