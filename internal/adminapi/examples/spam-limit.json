@@ -1,0 +1,1 @@
+{ "setting": "spam.body-limit", "value": 12, "limit": 8, "hits": 240, "above": 190, "unsure": 40, "higher_limit": false }

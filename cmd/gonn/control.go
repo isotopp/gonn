@@ -236,6 +236,12 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 	case "spam.drop.plan":
 		plan, err := s.planSpamDrop(req.Args)
 		return plan, true, err
+	case "spam.settings":
+		settings, err := s.spamSettings(req.Args)
+		return settings, true, err
+	case "spam.limit":
+		answer, err := s.trySpamLimit(req.Args)
+		return answer, true, err
 	case "spam.status":
 		status, err := s.spamStatus(req.Args)
 		return status, true, err
