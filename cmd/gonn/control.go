@@ -192,6 +192,9 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 		return s.controlKeys.List().At(time.Now(), s.checks.keys), true, nil
 	case "group.list":
 		return s.admission.ListGroups(), true, nil
+	case "group.try":
+		trial, err := s.admission.TryPatterns(req.Args)
+		return trial, true, err
 	case "group.junk.plan":
 		plan, err := s.planJunk(req.Args)
 		return plan, true, err

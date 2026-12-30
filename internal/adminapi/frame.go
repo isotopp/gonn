@@ -43,6 +43,12 @@ type registration struct {
 	login   bool
 	input   reflect.Type
 	actions []string
+	// marking counts the options that say how the thing that the call changes is
+	// marked. kind is that of the thing, or nil, and each is set if there are
+	// several.
+	marking int
+	kind    *kind
+	each    bool
 }
 
 // option changes a registration.
@@ -89,16 +95,29 @@ type call struct {
 
 	service *Service
 	session sessionKey
-	actions []string
-	place   *place
+	entry   registration
+	// places are what the request holds: its place, and its turn if it can change
+	// something.
+	places []*place
+	// checked is set while an action may change something.
+	checked bool
 }
 
 // run runs a control action for the account, and returns its reply as JSON. It
 // returns when the action is done, or with an error when the request ends first,
-// while the action goes on.
+// while the action goes on. It begins none after that.
 func (c *call) run(action string, args ...string) (json.RawMessage, error) {
-	if !slices.Contains(c.actions, action) {
+	if !slices.Contains(c.entry.actions, action) {
 		return nil, fmt.Errorf("the call is not registered with the action %s", action)
+	}
+	if err := c.ended(); err != nil {
+		return nil, err
+	}
+	if changesSite(action) {
+		if !c.checked {
+			return nil, fmt.Errorf("the call runs %s without a check of the mark", action)
+		}
+		c.checked = !c.entry.each
 	}
 	type reply struct {
 		control.Response
@@ -106,9 +125,13 @@ func (c *call) run(action string, args ...string) (json.RawMessage, error) {
 	}
 	req := control.Request{Action: action, Args: args}
 	done := make(chan reply, 1)
-	c.place.share()
+	for _, place := range c.places {
+		place.share()
+	}
 	c.service.actions.Go(func() {
-		defer c.place.leave()
+		for _, place := range c.places {
+			defer place.leave()
+		}
 		resp, err := c.service.options.Act(c.Name, req)
 		done <- reply{resp, err}
 	})
@@ -130,15 +153,20 @@ func (c *call) run(action string, args ...string) (json.RawMessage, error) {
 		}
 		return json.Marshal(textAnswer{got.Output})
 	case <-c.Context().Done():
-		if errors.Is(c.Context().Err(), context.DeadlineExceeded) {
-			return nil, errStillRunning
-		}
-		return nil, c.Context().Err()
+		return nil, c.ended()
 	}
 }
 
-// place is one of the maxAtOnce. The request has it, and each action that it began.
-// It is free when all have left.
+// ended returns an error if the request has ended before its work.
+func (c *call) ended() error {
+	if err := c.Context().Err(); !errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	return errStillRunning
+}
+
+// place is one of the maxAtOnce, or the turn of the changes. The request has it, and
+// each action that it began. It is free when all have left.
 type place struct {
 	all     chan struct{}
 	holders atomic.Int32
@@ -148,12 +176,16 @@ type place struct {
 func (s *Service) enter() (*place, bool) {
 	select {
 	case s.places <- struct{}{}:
-		p := &place{all: s.places}
-		p.share()
-		return p, true
+		return newPlace(s.places), true
 	default:
 		return nil, false
 	}
+}
+
+func newPlace(all chan struct{}) *place {
+	p := &place{all: all}
+	p.share()
+	return p
 }
 
 func (p *place) share() { p.holders.Add(1) }
@@ -170,6 +202,10 @@ func handle[In any](s *Service, pattern string, w work[In], options ...option) {
 	entry := registration{pattern: pattern, input: reflect.TypeFor[In](), actions: w.actions}
 	for _, set := range options {
 		set(&entry)
+	}
+	entry.checkMarking()
+	if entry.kind != nil {
+		entry.actions = slices.Concat(entry.actions, entry.kind.actions)
 	}
 	s.route(entry, func(rw http.ResponseWriter, r *http.Request) (any, error) {
 		key, named := keyOf(r)
@@ -191,16 +227,28 @@ func handle[In any](s *Service, pattern string, w work[In], options ...option) {
 			return nil, err
 		}
 		// Only now, so that nobody without a session takes a place.
-		place, ok := s.enter()
+		ours, ok := s.enter()
 		if !ok {
 			return nil, errBusy
 		}
-		defer place.leave()
+		defer ours.leave()
 		var in In
 		if err := readInput(rw, r, &in); err != nil {
 			return nil, err
 		}
-		// The body may have taken a while.
+		// A writer without deadlines needs no time. The answer that an action goes
+		// on needs some after workTime.
+		_ = webserver.AllowWork(rw, turnWait+workTime+webserver.Timeout)
+		places := []*place{ours}
+		if entry.marking > 0 {
+			turn, err := s.takeTurn(r.Context())
+			if err != nil {
+				return nil, err
+			}
+			defer turn.leave()
+			places = append(places, turn)
+		}
+		// The body and the turn may have taken a while.
 		name, access, err := s.sessions.find(key, false)
 		if err != nil {
 			return nil, err
@@ -208,17 +256,23 @@ func handle[In any](s *Service, pattern string, w work[In], options ...option) {
 		if err := entry.allows(access); err != nil {
 			return nil, err
 		}
-		// A writer without deadlines needs no time. The answer that an action goes
-		// on needs some after workTime.
-		_ = webserver.AllowWork(rw, workTime+webserver.Timeout)
 		ctx, cancel := context.WithTimeout(r.Context(), workTime)
 		defer cancel()
-		return w.run(&call{
+		c := &call{
 			Request: r.WithContext(ctx), Name: name, Access: access,
-			service: s, session: key, actions: entry.actions, place: place,
-		}, in)
+			service: s, session: key, entry: entry, places: places, checked: entry.kind == nil,
+		}
+		if entry.kind != nil && !entry.each {
+			if err := c.check(r.PathValue(entry.kind.name), r.Header.Get(MarkHeader)); err != nil {
+				return nil, err
+			}
+		}
+		return w.run(c, in)
 	})
 }
+
+// hasWildcard reports whether the path of a pattern has the wildcard {name}.
+func hasWildcard(pattern, name string) bool { return strings.Contains(pattern, "{"+name+"}") }
 
 // allows returns errReadOnly if the access is too little for the call.
 func (r registration) allows(access admins.Access) error {

@@ -18,6 +18,7 @@ var statistics = []string{"POST /session", "GET /session", "DELETE /session", "G
 // None runs an action, or says anything about the site, unless all is right.
 func TestEachCallIsGuarded(t *testing.T) {
 	test(t, func(t *testing.T, a *api) {
+		a.registerReaders() // Until the interface has a call that changes something.
 		full, readOnly := a.login("kris"), a.login("zoe")
 		placeholder := regexp.MustCompile(`\{[^}]*\}`)
 		for _, entry := range a.service.calls {
@@ -64,6 +65,9 @@ func TestEachCallIsGuarded(t *testing.T) {
 				if !entry.login {
 					refused(400, "bad_request", path+"?no-such-field=1", "", full, jsonType)
 				}
+			}
+			if entry.kind != nil && !entry.each {
+				refused(400, "bad_request", path, "{}", full, jsonType) // It has no mark.
 			}
 			for _, name := range entry.actions {
 				// ADR 0003: nobody makes an account to come back with.
@@ -116,10 +120,19 @@ func TestTheAnswers(t *testing.T) {
 func TestAWrongRegistrationPanics(t *testing.T) {
 	t.Parallel()
 	pause := act("peer.pause", noArguments)
+	thing := kind{name: "peer", actions: []string{"peer.list"}}
 	for name, wrong := range map[string]func(*Service){
-		"no action":                    func(s *Service) { handle(s, "POST /x", act("no.such", noArguments)) },
-		"a GET that changes":           func(s *Service) { handle(s, "GET /x", pause) },
-		"a change for read-only users": func(s *Service) { handle(s, "POST /x", pause, forReadOnly) },
+		"no action":                        func(s *Service) { handle(s, "POST /x", act("no.such", noArguments)) },
+		"a GET that changes":               func(s *Service) { handle(s, "GET /x", pause, unmarked("a test")) },
+		"a change for read-only users":     func(s *Service) { handle(s, "POST /x", pause, unmarked("a test"), forReadOnly) },
+		"a change without a word on marks": func(s *Service) { handle(s, "POST /peers/{peer}", pause) },
+		"no reason for no mark":            func(s *Service) { handle(s, "POST /peers/{peer}", pause, unmarked("")) },
+		"a mark and none":                  func(s *Service) { handle(s, "POST /peers/{peer}", pause, changes(thing), unmarked("a test")) },
+		"a mark for nothing":               func(s *Service) { handle(s, "POST /peers/{peer}", act("stats", noArguments), changes(thing)) },
+		"a path without the thing":         func(s *Service) { handle(s, "POST /peers/{name}", pause, changes(thing)) },
+		"a state that changes something": func(s *Service) {
+			handle(s, "POST /peers/{peer}", pause, changes(kind{name: "peer", actions: []string{"peer.purge"}}))
+		},
 	} {
 		func() {
 			defer func() {
