@@ -28,6 +28,7 @@ func registerPeers(s *Service) {
 	handle(s, "POST /peers/{peer}/resume", act("peer.resume", pausedPeer), changes(peerKind))
 	handle(s, "DELETE /peers/{peer}/queue", act("peer.purge", thePeer), changes(peerKind))
 	handle(s, "DELETE /peers/{peer}", act("peer.remove", thePeer), changes(peerKind))
+	registerPeerSettings(s)
 }
 
 // peerEntry is a peer in the reply of peer.list. The state is sent as it is.
