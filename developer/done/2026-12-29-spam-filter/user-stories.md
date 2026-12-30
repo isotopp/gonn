@@ -16,7 +16,7 @@ gonn should find repeated and unwanted articles by itself, show the operator wha
 - gonn keeps a copy of a dropped article for a while, to look at. As with `junk`, articles are never moved: a copy does not come back into its groups (2026-12-30).
 - Posts of our own readers are checked too, for repeated bodies, binaries and the operator's rules (2026-12-30). Rates and crossposts have limits for them already: `reader.posts-per-hour` and `articles.crosspost-limit`.
 - NoCeM comes in stage 3, and no issuer is trusted by default (2026-12-30).
-- Stage 2 and stage 3 stay on the [backlog](../future-work.md) (2026-12-30).
+- Stage 2 and stage 3 stay on the [backlog](../../future-work.md) (2026-12-30).
 - The filter reports on an existing site right after the upgrade (2026-12-30).
 - An `accept` rule also helps our own readers, so that a bot that posts the same text each day can be let through (2026-12-30).
 - Rules apply to moderated groups like all checks, but a setting exempts moderated groups from all spam filtering, and it is on by default (2026-12-30).
