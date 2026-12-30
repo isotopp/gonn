@@ -61,11 +61,11 @@ func (e *UnreachableError) Unwrap() error { return e.Err }
 // LongAction reports whether a control action may outlast the
 // control deadline: storage allocation (which group.junk.enable and spam.drop do
 // too), retained-record scans, the check of all of metadata.sqlite and the article
-// store, a list of spam hits, which reads their articles, expiry, and a mail check,
-// which mail.timeout limits.
+// store, a list of spam hits and a try of a rule, which read articles, expiry, and
+// a mail check, which mail.timeout limits.
 func LongAction(action string) bool {
 	switch action {
-	case "storage.sync", "group.junk.enable", "spam.drop", "spam.list", "storage.buffer.list", "storage.buffer.drain", "storage.buffer.remove",
+	case "storage.sync", "group.junk.enable", "spam.drop", "spam.list", "spam.rule.try", "storage.buffer.list", "storage.buffer.drain", "storage.buffer.remove",
 		"storage.buffer.autoremove", "storage.buffer.cleanup", "storage.check", "operator.expire", "mail.check":
 		return true
 	default:

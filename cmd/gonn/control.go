@@ -203,6 +203,9 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 	case "spam.rule.list":
 		list, err := s.listSpamRules(req.Args)
 		return list, true, err
+	case "spam.rule.try":
+		try, err := s.trySpamRule(ctx, req.Args)
+		return try, true, err
 	case "search.status":
 		return s.searchStatus(ctx), true, nil
 	default:

@@ -11,7 +11,7 @@ gonn [command] [--site <dir>] [--output text|json]
 | Flag | Default | Meaning |
 |---|---|---|
 | `--site <dir>` | `$GONN_SITE`, else `.` | The site directory. Every command takes it. |
-| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list`, `peer status`, `storage buffer list`, `search status`, `spam status`, `spam list`, `spam show`, `spam test`, `spam rule list`, `reader list`, `group list`, `group junk list`, `group unknown list`, `group control list` and `group control key list`; see [JSON output](json-output.md). Every other command refuses it with exit 2 before it does anything. |
+| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list`, `peer status`, `storage buffer list`, `search status`, `spam status`, `spam list`, `spam show`, `spam test`, `spam rule list`, `spam rule try`, `reader list`, `group list`, `group junk list`, `group unknown list`, `group control list` and `group control key list`; see [JSON output](json-output.md). Every other command refuses it with exit 2 before it does anything. |
 
 The site directory comes from `--site`, else the `GONN_SITE` environment variable, else the current directory. An empty `GONN_SITE` counts as unset.
 
@@ -450,6 +450,7 @@ The [spam filter](nntp-responses.md#the-spam-filter) looks at the articles of pe
 | `spam rule set <name> [--field <field>] [--pattern <pattern>] [--action <action>] [--groups <pattern>] [--comment <text>] [--until <day>] [--yes]` | Change what the flags name, and keep the rest. An empty value takes `--groups`, `--comment` or `--until` away. `--action drop` makes the buffer, as with `add`. |
 | `spam rule remove <name>...` | Remove rules, all or none. |
 | `spam rule list [--output json]` | List the rules in the order of the file, with how often and when each last hit. |
+| `spam rule try [<name>] [--field <field>] [--pattern <pattern>] [--groups <pattern>] [--days <n>] [--limit <n>] [--output json]` | List the stored articles that a rule [would hit](#trying-a-rule), the latest first, and say how many articles gonn looked at. Name a rule, or describe one with `--field`, `--pattern` and, if wanted, `--groups`. Looks at the articles of the last 7 days, or `--days`, and stops after 50 hits, or `--limit`, with 0 for no limit. |
 
 ```console
 $ gonn spam mode crosspost drop
@@ -535,6 +536,26 @@ The commands take effect at once. The rules are in [`spam-rules.yaml`](site-dire
 - **The hits** of a rule survive a restart; a crash loses those of the last minute. If you change its field, pattern or groups, they begin at zero. Of several `accept` rules that an article fits, only the first one counts it.
 - **A pattern without fixed text** of three letters or more, such as `\d{10}`, has to be tried on every article. `add` and `set` say so if it is for `body` or `url`. A few such rules do no harm. A hundred of them can slow the feed down.
 - **An article that takes too much work** is not tried against all rules: those at the end of the file are left out, and `accept` rules come first. A last line of `list` counts such articles since the start. Without one, there were none.
+
+#### Trying a rule
+
+`spam rule try` shows what a rule would hit before you use it, or before you set it to `drop`:
+
+```console
+$ gonn spam rule try --field subject --pattern 'casino|roulette' --limit 2
+TIME                 SENDER                          SUBJECT                                             GROUPS                          MESSAGE-ID
+2026-12-30 09:14:07  Joe <joe@example.net>           Our casino                                          local.test                      <c7@example.net>
+2026-12-29 21:40:12  Ann <ann@example.org>           Re: The casino in Monte Carlo                       local.test,rec.travel.europe    <mc3@example.org>
+hits: 2; looked at 48211 articles that arrived since 2026-12-29 21:40:12
+stopped there; the try was to go back to 2026-12-23 10:02:55
+```
+
+- **It changes nothing:** no hit is counted, and no article is touched.
+- **It matches as the filter does,** and leaves out what the filter leaves out: with `spam.exempt-moderated`, a line says how many articles cannot be hit for that reason.
+- **It is about this rule alone.** Its action and its last day make no difference, nor do the checks and the other rules, so an article that an `accept` rule would let through is in the list too.
+- **Articles in the groups `junk` and `spam` are left out,** since your readers do not see them there. So the list has what you would lose. `spam list` shows what was dropped.
+- **It gives way to the feed.** The more articles arrive, the longer it rests in between. Hits show as they are found. Ctrl-C ends it; the command then says how far it came, and exits 1. With `--output json`, everything comes at the end.
+- **An article that nobody can read any more,** since its place was written over, does not count.
 
 ## `gonn peer`
 
