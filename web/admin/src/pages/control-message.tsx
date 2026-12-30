@@ -7,6 +7,7 @@ import {
   canApprove, decide, effectText, goneText, groupChanges, shellQuoted, signatureWords, titleOf, visible,
   type ControlDetails, type ControlMessage, type ControlMessages, type Decision, type Waiting,
 } from "../logic/control";
+import { removalText } from "../logic/groups";
 import type { PageProps } from "../logic/pages";
 import { addressOf } from "../logic/place";
 import { clock } from "../logic/time";
@@ -91,7 +92,7 @@ export function ControlMessagePage({ app, params }: PageProps) {
       <Article details={data} />
       {asked && (
         <Confirm title={`Remove ${visible(state.scope)}?`} action="Remove the group" onClose={() => setAsked(false)} onConfirm={() => act("approve")}>
-          {`${proven ? "" : "This message is not proven to be genuine.\n\n"}Readers no longer see the group or its articles, and new articles in it are not kept, unless they are also in another group that you carry. Articles that are stored stay until they are overwritten or expire.`}
+          {`${proven ? "" : "This message is not proven to be genuine.\n\n"}${removalText}`}
         </Confirm>
       )}
     </>

@@ -7,6 +7,7 @@ import {
   type Change, type Comparison, type Counts, type PartName, type Work,
 } from "../logic/checkgroups";
 import { signatureWords, titleOf, visible, type ControlMessage } from "../logic/control";
+import { removalText } from "../logic/groups";
 import type { PageProps } from "../logic/pages";
 import { addressOf } from "../logic/place";
 import { Confirm } from "../views/confirm";
@@ -296,7 +297,12 @@ function Question({ message, work: { changes, picks }, counts }: { message: Cont
       {chosenOf(counts) > 0 ? <Summary counts={counts} removed={visible(someNames(changes.remove.filter(({ name }) => picks.remove.has(name)).map(({ name }) => name)))} />
         : <p class="decide-text">Your groups stay as they are.</p>}
       {counts.add > 0 && fresh.length > 0 && <p class="decide-text">You carry no group in <bdi>{visible(fresh.join(", "))}</bdi> yet.</p>}
-      {counts.remove > 0 && <p class="decide-text">Readers no longer see a removed group or its articles, and new articles in it are not kept, unless they are also in another group that you carry. Articles that are stored stay until they are overwritten or expire.</p>}
+      {counts.remove > 0 && (
+        <>
+          <p class="decide-text">For each group that is removed:</p>
+          <ul class="outcome-list">{removalText.trim().split("\n").map((line) => <li key={line}>{line}</li>)}</ul>
+        </>
+      )}
       {left.length > 0 && <p class="decide-text">Left out: {left.map((part) => `${number(changes[part].length - counts[part])} of ${number(changes[part].length)} ${parts[part].title.toLowerCase()}`).join(", ")}. They stay as they are.</p>}
       <p class="decide-text">
         {message.serial

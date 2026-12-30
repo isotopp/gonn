@@ -4,6 +4,7 @@ import checkgroups from "../../../../internal/adminapi/examples/control-checkgro
 import one from "../../../../internal/adminapi/examples/control-message.json";
 import list from "../../../../internal/adminapi/examples/control-messages.json";
 import type { ControlMessages, Waiting } from "../logic/control";
+import { removalText } from "../logic/groups";
 import { readOnly, refusal } from "../logic/testing";
 import { cleanUp, showApp, type Shown } from "../views/testing";
 
@@ -115,7 +116,7 @@ describe("one message", () => {
     const page = await open(remove as Waiting, { "POST /control-messages/approve": done });
     await page.press("Approve…");
     expect(page.bodies.filter(Boolean)).toEqual([]);
-    expect(page.one("#confirm").textContent).toContain("This message is not proven to be genuine.");
+    expect(page.one("#confirm").textContent).toContain(`This message is not proven to be genuine.\n\n${removalText}`);
     await page.press("Remove the group");
     expect(page.one(".outcome").textContent).toContain("You no longer carry alt.old.");
     expect(page.root.textContent).toContain("There is no text to show: gonn does not have the article.");
