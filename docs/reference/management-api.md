@@ -87,6 +87,8 @@ Each change that an account makes is in the [journal](cli.md#gonn-admin) under i
 
 What takes long runs as a job in the background: at most 4 at once, and only one of each kind. A job goes on if the browser goes away, and everybody with full access sees it, and for an hour what became of it. If the job changes something, it is in the journal when it ends, under the name of whoever started it, also if somebody stopped it. When gonn stops, all jobs end.
 
+The try of a spam rule is such a job, and does what [`gonn spam rule try`](cli.md#trying-a-rule) does. It keeps the latest 1,000 hits and counts the others. Everybody with full access sees which rule it tries. It changes nothing, so it is not in the journal.
+
 ## Authentication for the peers' calls
 
 HTTP Basic, with either:

@@ -253,7 +253,7 @@ func (s *daemon) trySpamRuleWhole(ctx context.Context, days string, rule []strin
 
 // trySpamRulePart does a part of a try. args are key=value: the name of a rule or its
 // parts, since, before, and the limit for the hits. found, unless it is nil, gets each
-// hit at once. With an error, the numbers are those up to there.
+// hit at once. Then the reply has none, and there is no limit. With an error, the numbers are those up to there.
 //
 // It takes the daemon's mutex only to look up the rule, and no lock that filing
 // needs. It reads one article after the other, and rests in between the more, the
@@ -319,7 +319,8 @@ func (s *daemon) trySpamRulePart(ctx context.Context, args []string, found func(
 					arrived := arrival.ArrivedAt.UTC()
 					try.BackTo = &arrived
 					if try.look(s, rules, arrival.MessageID, arrival.Groups, raw, err, identity) && found != nil {
-						found(try.Hits[len(try.Hits)-1])
+						found(try.Hits[0])
+						try.Hits = try.Hits[:0]
 					}
 				}
 			}
@@ -335,7 +336,7 @@ func (s *daemon) trySpamRulePart(ctx context.Context, args []string, found func(
 				}
 				piece = time.Now()
 			}
-			if try.Found >= limit || time.Since(began) >= tryPart {
+			if (found == nil && try.Found >= limit) || time.Since(began) >= tryPart {
 				return try, nil
 			}
 		}
