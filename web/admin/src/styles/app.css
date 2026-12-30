@@ -51,6 +51,30 @@
 .fact-name { color: var(--color-text-quiet); }
 .fact-value { min-width: 0; margin: 0; }
 
+/* The overview. How bad it is shows in the words, and in the colour of the edge. */
+.overview-part { min-width: 0; margin-bottom: var(--space-5); }
+.overview-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--space-5); }
+.overview-title { margin: 0 0 var(--space-2); font-size: var(--text-title); line-height: var(--line-tight); }
+.overview-note { margin: var(--space-2) 0 0; }
+.fact-hint { display: block; }
+.verdict, .item { border: var(--border) solid var(--color-line); border-inline-start: var(--space-2) solid var(--color-field-line); border-radius: var(--radius-large); background: var(--color-panel); }
+.verdict { padding: var(--space-4); }
+.verdict-title { margin: 0; font-size: var(--text-heading); line-height: var(--line-tight); }
+.verdict-text { margin: var(--space-1) 0 0; }
+.verdict.is-well { border-inline-start-color: var(--color-accent); background: var(--color-selected); }
+.items { display: grid; gap: var(--space-2); margin: var(--space-2) 0 0; padding: 0; list-style: none; }
+.item { display: grid; grid-template-columns: var(--width-author) 1fr auto; gap: var(--space-1) var(--space-4); padding: var(--space-3) var(--space-4); }
+.item-severity, .item-text, .item-links { margin: 0; }
+.item-severity { font-weight: var(--weight-strong); }
+.item-links { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); }
+.is-urgent { border-inline-start-color: var(--color-error); }
+.is-warning { border-inline-start-color: var(--color-warning); }
+.verdict.is-urgent { background: var(--color-error); color: var(--color-panel); }
+.verdict.is-warning { background: var(--color-warning); color: var(--color-panel); }
+.is-urgent .item-severity { color: var(--color-error); }
+.is-warning .item-severity { color: var(--color-warning); }
+.peer-away { color: var(--color-warning); font-weight: var(--weight-strong); }
+
 .form-field { max-width: var(--width-dialog); margin-bottom: var(--space-4); }
 .form-label { display: block; margin-bottom: var(--space-1); font-weight: var(--weight-strong); }
 .form-input { width: 100%; }
@@ -88,5 +112,6 @@
   .pages-account { display: block; margin: 0; padding: var(--space-1) var(--space-3); }
   .page { padding: var(--space-4) var(--space-3) var(--space-5); }
   .fact { grid-template-columns: 1fr 1fr; padding-inline: var(--space-3); }
+  .overview-pair, .item { grid-template-columns: 1fr; }
   .table-head, .table-cell { padding-inline: var(--space-3); }
 }
