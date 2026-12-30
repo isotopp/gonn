@@ -124,8 +124,8 @@ function Line({ entry }: { entry: Entry }) {
         {login && <p class="journal-details"><bdi>{login}</bdi></p>}
         {(entry.old !== undefined || entry.new !== undefined) && (
           <dl class="journal-values">
-            {entry.old !== undefined && <><dt class="quiet">Before</dt><dd class="code"><bdi>{entry.old}</bdi></dd></>}
-            {entry.new !== undefined && <><dt class="quiet">After</dt><dd class="code"><bdi>{entry.new}</bdi></dd></>}
+            {entry.old !== undefined && <><dt class="quiet">Before</dt><dd class="journal-value code"><bdi>{entry.old}</bdi></dd></>}
+            {entry.new !== undefined && <><dt class="quiet">After</dt><dd class="journal-value code"><bdi>{entry.new}</bdi></dd></>}
           </dl>
         )}
         {error !== undefined && <p class={classes("journal-reason", end === "Failed" && "error")}><bdi>{error}</bdi></p>}
