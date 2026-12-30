@@ -229,7 +229,7 @@ function Form({ app, setting, all, onClose, onCut }: Pick<LineProps, "app" | "se
           </Field>
         )}
         <p class="dialog-actions">
-          <button class="button is-main" disabled={saving || looking}>{saving || looking ? "Working…" : data.set_by ? "Save in site.yaml" : "Save"}</button>
+          <button class="button is-main" aria-disabled={saving || looking}>{saving || looking ? "Working…" : data.set_by ? "Save in site.yaml" : "Save"}</button>
           <button type="button" class="button is-framed" onClick={() => onClose(false)}>Cancel</button>
         </p>
       </form>
