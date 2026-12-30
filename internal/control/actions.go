@@ -111,12 +111,16 @@ var actions = map[string]Action{
 	"config.set":     changes(thing("setting"), Arg{Name: "value", Kind: Setting}),
 
 	"group.list":     reads,
+	"group.find":     reads,
+	"group.show":     reads,
 	"group.try":      reads,
 	"group.add":      changes(thing("group"), Arg{Name: "moderated"}, optional(Arg{Name: "description", Kind: ShownIfSet}), optional(Arg{Name: "submission"})),
 	"group.moderate": changes(thing("group"), Arg{Name: "moderated"}, optional(Arg{Name: "submission"})),
 	"group.describe": changes(thing("group"), Arg{Name: "description"}),
 	"group.remove":   changes(thing("group")),
-	"group.apply":    changes(Arg{Name: "changes", Kind: Lines}),
+	// It says what group.remove does, for the question before it.
+	"group.remove.plan": reads,
+	"group.apply":       changes(Arg{Name: "changes", Kind: Lines}),
 
 	"group.junk.plan":    reads,
 	"group.junk.list":    reads,

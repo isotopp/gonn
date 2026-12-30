@@ -12,14 +12,14 @@ import (
 // carried structured data. A site without groups lists [], not null.
 func TestGroupList(t *testing.T) {
 	s := newReviewSite(t, 1)
-	if got, _ := json.Marshal(s.service.ListGroups()); string(got) != `{"groups":[]}` {
+	if got, _ := json.Marshal(s.listGroups()); string(got) != `{"groups":[]}` {
 		t.Errorf("empty group list JSON = %s", got)
 	}
 	s.carry("local.test")
 	if _, err := s.service.SetGroup([]string{"local.review", "true"}, true); err != nil {
 		t.Fatal(err)
 	}
-	listed := s.service.ListGroups()
+	listed := s.listGroups()
 	got, err := json.Marshal(listed)
 	if err != nil {
 		t.Fatal(err)

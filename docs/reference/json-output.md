@@ -174,6 +174,21 @@ With `--output json`, the commands on this page print one JSON document, indente
 
 `groups` is sorted by name. `submission` is the [submission form](cli.md#submission-form) of a moderated group, `wrapped` or `plain`, and left out for an unmoderated one. `description` is left out for a group without one.
 
+## `gonn group show`
+
+```json
+{
+  "name": "local.review", "moderated": true, "submission": "wrapped", "description": "Reviewed posts",
+  "storage": { "rule": "default", "to": "default" },
+  "moderator": { "address": "local-review@example.net" },
+  "peers": [
+    { "name": "downstream", "paused": false }
+  ]
+}
+```
+
+The first four fields are those of [`gonn group list`](#gonn-group-list). `storage` has the [rule](storage-yaml.md) for an article that is in this group alone, and `to` its metabuf, or `trash`. `moderator` is `null` for an unmoderated group. `address` is left out if there is none. `problem` says why gonn cannot mail posts to the moderator, and is left out if it can; it may be there beside an address. `peers` are those with an outbound feed whose effective subscription has the group, by name; `paused` is that of the feed.
+
 ## `gonn group control list`
 
 ```json
