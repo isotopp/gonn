@@ -96,6 +96,9 @@ type ReaderSettings struct {
 	Enabled               bool `yaml:"enabled"`
 	PostsPerHour          int  `yaml:"posts-per-hour"`
 	ModeratedPostsPerHour int  `yaml:"moderated-posts-per-hour"`
+	// MaxSessionsPerAccount is how many NNTP sessions one account may have.
+	// Zero selects DefaultSessionsPerReader.
+	MaxSessionsPerAccount int `yaml:"max-sessions-per-account,omitempty"`
 }
 
 // ConcurrencySettings are the runtime settings that size the daemon's
@@ -669,6 +672,9 @@ func (cfg Config) Validate() error {
 	}
 	if cfg.Web.MaxConnectionsPerAddress < 0 {
 		return errors.New("web.max-connections-per-address must be positive")
+	}
+	if cfg.Reader.MaxSessionsPerAccount < 0 {
+		return errors.New("reader.max-sessions-per-account must be positive")
 	}
 	if err := checkProxies("web.trusted-proxies", cfg.Web.TrustedProxies); err != nil {
 		return err

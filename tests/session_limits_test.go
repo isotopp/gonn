@@ -74,3 +74,21 @@ func TestSessionsThatHaveNotLoggedInUseAtMostHalfTheSessions(t *testing.T) {
 	expectRefused(t, s.site, implicit, true, full)
 	expectRefused(t, s.site, startTLS, false, full)
 }
+
+// config set changes the limit for each reader account at once, for the logins
+// after it.
+func TestTheSessionLimitOfAReaderAccountChangesAtOnce(t *testing.T) {
+	t.Parallel()
+	s := newSyncRoundSite(t)
+	login := func(code int) {
+		t.Helper()
+		conn, reader := waitingReader(t, s)
+		readerFixtureAuth(t, conn, reader, "reader-fixture", "fixture-reader", code)
+	}
+	s.control("config", "set", "reader.max-sessions-per-account", "1")
+	login(281)
+	login(400)
+	s.control("config", "set", "reader.max-sessions-per-account", "2")
+	login(281)
+	login(400)
+}

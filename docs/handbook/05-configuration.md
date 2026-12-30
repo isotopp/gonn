@@ -169,7 +169,7 @@ Each service has an `enabled` switch and one or more addresses:
 | Service | Keys | Defaults |
 |---|---|---|
 | NNTP, for peers and readers | `nntp.enabled`, `nntp.implicit-tls`, `nntp.starttls` | on, `127.0.0.1:1563`, `127.0.0.1:1119` |
-| Reader mode | `reader.enabled` | off |
+| Reader mode | `reader.enabled`, `reader.max-sessions-per-account` | off, 16 |
 | Management | `web.enabled`, `web.address`, `web.peers`, `web.readers`, `web.admin`, `web.show-version`, `web.max-connections-per-address`, `web.trusted-proxies` | off, `127.0.0.1:8443`, on, off, off, on, 100, none |
 | Metrics | `metrics.enabled`, `metrics.address`, `metrics.token-file` | off, `127.0.0.1:9564`, none |
 

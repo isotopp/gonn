@@ -17,6 +17,7 @@ import (
 // the settings table. Their zero value selects the default, so a site.yaml
 // without them keeps it, and init writes them commented out.
 var newerSiteKeys = map[string]string{
+	"reader.max-sessions-per-account": "GONN_READER_MAX_SESSIONS_PER_ACCOUNT",
 	"web.login-wait":                  "GONN_WEB_LOGIN_WAIT",
 	"web.max-connections-per-address": "GONN_WEB_MAX_CONNECTIONS_PER_ADDRESS",
 	"web.trusted-proxies":             "GONN_WEB_TRUSTED_PROXIES",
@@ -151,6 +152,7 @@ var siteKeyValues = map[string][3]string{
 	"web.readers":                      {"true", "false", "true"},
 	"web.admin":                        {"true", "false", "true"},
 	"web.login-wait":                   {"5s", "10s", "15s"},
+	"reader.max-sessions-per-account":  {"7", "8", "9"},
 	"web.max-connections-per-address":  {"7", "8", "9"},
 	"web.trusted-proxies":              {"10.0.0.1", "10.0.0.0/8, ::1", "2001:db8::/32"},
 	"search.enabled":                   {"false", "true", "false"},

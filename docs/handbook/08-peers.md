@@ -670,7 +670,7 @@ The default of 4 suits most peers. gonn opens a second connection only under a b
 
 They help little when the peer is near and fast, or when its disk or one shared lock sets the pace. [Chapter 14](14-performance.md#several-connections-to-a-peer) has measurements.
 
-**Agree on the number with the peer.** Ask how many connections it accepts from you, and set that number or a lower one. Count every connection you make to it, also those of other programs. gonn never opens more than the agreed number.
+**Agree on the number with the peer.** Ask how many connections it accepts from you, and set that number or a lower one. Count every connection you make to it, also those of other programs. gonn never opens more than the agreed number. **As the receiver, gonn takes at most a quarter of its `GONN_MAX_SESSIONS` from one peer:** 64 by default, which is enough for every gonn site. Tell a peer with another program that number if it opens many (`max-connections` in `innfeed.conf`), and with a lower `GONN_MAX_SESSIONS` tell every peer. A login over it gets `400 Too many connections of this peer`; the other connections go on.
 
 ```sh
 gonn peer outbound set --site /var/lib/gonn theirside.example.com --connections 2

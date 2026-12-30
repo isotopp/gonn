@@ -8,9 +8,11 @@ The status lines gonn sends, in which [mode](#modes), and why. Codes follow RFC 
 |---|---|---|
 | `201` | `gonn ready` | Greeting; the session is in transit mode |
 | `400` | `Too many connections` | Greeting: the service already has `concurrency.max-sessions` (`GONN_MAX_SESSIONS`) sessions; the connection closes at once (RFC 3977 section 5.1) |
-| `400` | `Too many sessions waiting for login` | Greeting: half of `GONN_MAX_SESSIONS` sessions on the service have not logged in yet; the connection closes |
+| `400` | `Too many sessions waiting for login` | Greeting: half of `GONN_MAX_SESSIONS` sessions on the service have not logged in yet, and none of them [makes room](environment.md#shares-of-the-sessions); the connection closes. A session that has to make room is closed without a reply. |
 | `400` | `Too many sessions waiting for login from your address` | Greeting: `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS` sessions from this address (IPv6: its /64) on the service have not logged in yet; the connection closes |
-| `400` | `Too many connections of this peer` | Greeting: the [legacy peer](#legacy-peers) that the address belongs to has a quarter of `GONN_MAX_SESSIONS` sessions; the connection closes |
+| `400` | `Too many connections of this peer` | The peer has a [quarter](environment.md#shares-of-the-sessions) of `GONN_MAX_SESSIONS` sessions. For a [legacy peer](#legacy-peers) it is the greeting, for any other the answer to `AUTHINFO PASS` with the right password. The connection closes. |
+| `400` | `Too many connections of this account` | `AUTHINFO PASS` with the right password: the reader account has `reader.max-sessions-per-account` sessions; the connection closes |
+| `400` | `Too many connections of readers` | The same: all readers together have [three quarters](environment.md#shares-of-the-sessions) of `GONN_MAX_SESSIONS`; the connection closes |
 | `101` | `Capability list follows` | `CAPABILITIES` |
 | `100` | `Help text follows` | `HELP`: one line per command the session can run now, with its arguments, in UTF-8. Before TLS that is `CAPABILITIES`, `HELP`, `QUIT` and `STARTTLS`; after TLS `AUTHINFO` and the commands that need no login are added and `STARTTLS` goes; after login, every command of the mode but `AUTHINFO` and `STARTTLS`. `MODE READER` is listed wherever it works: in reader mode, and in transit mode before login while `reader.enabled` is on. `HELP` with arguments gets `501`. |
 | `205` | `Connection closing` | `QUIT` |

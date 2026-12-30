@@ -50,6 +50,10 @@ const (
 	// web.max-connections-per-address: web connections from one address,
 	// IPv6 by /64, at once.
 	DefaultWebConnectionsPerAddress = 100
+	// DefaultSessionsPerReader is the default
+	// reader.max-sessions-per-account: NNTP sessions of one reader account.
+	// Some newsreaders open more than eight.
+	DefaultSessionsPerReader = 16
 	// DefaultPostsPerHour and DefaultModeratedPostsPerHour are the defaults
 	// of reader.posts-per-hour and reader.moderated-posts-per-hour: how many
 	// posts one reader account may make in an hour, and how many of them to

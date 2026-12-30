@@ -71,7 +71,7 @@ The `run/` directory, or the directory of `paths.control-socket`, has the wrong 
 2. **Is its inbound direction active?** `gonn peer status <peer>` shows `inbound: paused` or `disabled`. A paused peer gets `400 Inbound feed temporarily unavailable` after logging in. Resume it.
 3. **Does its login work?** A legacy peer has none; go on with step 4. A wrong password gets `481 Authentication rejected`; the peer's logs show it. Reset it with `gonn peer inbound set` and send the new one.
 4. **TLS.** A peer connecting in plain text to the STARTTLS port without sending `STARTTLS` gets `483 Encryption required`. So does a [legacy peer](08-peers.md#when-a-legacy-feed-does-not-work) whose address gonn does not know. A peer using implicit TLS on the STARTTLS port, or the reverse, fails the handshake. Confirm which port expects which (`gonn stats`).
-5. **Session limit.** The peer gets `400 Too many connections` when `GONN_MAX_SESSIONS` transit sessions are open, and `400 Too many sessions waiting for login` or `... from your address` when too many connections have not logged in yet. Each is closed after the greeting, and gonn logs `connection refused` with the address and reason, at most once per address per minute. See [Logins are refused or slow](#logins-are-refused-or-slow).
+5. **Session limit.** The peer gets `400 Too many connections` when `GONN_MAX_SESSIONS` transit sessions are open, and `400 Too many sessions waiting for login` or `... from your address` when too many connections have not logged in yet. It gets `400 Too many connections of this peer` when it has a quarter of `GONN_MAX_SESSIONS` open itself. Each is closed after the greeting, and gonn logs `connection refused` with the address and reason, at most once per address per minute. See [Logins are refused or slow](#logins-are-refused-or-slow).
 6. **Lockout.** If the peer's address failed too many logins, every login from it gets `481` for `GONN_LOGIN_LOCKOUT`, even with the right password. The journal shows `login lockout started addr=<address>`.
 
 ## Articles arrive but are not accepted
@@ -374,6 +374,8 @@ journalctl -u gonn --since '1 hour ago' | grep -E 'login (failed|lockout)'
 | Many `login failed` lines for one `user=` from many addresses | Someone is guessing that name. Its logins wait up to `GONN_LOGIN_MAX_DELAY`, but are never refused. The real owner's next success clears the count. |
 | Logins answered after a few seconds | The address or the name has more than `GONN_LOGIN_DELAY_AFTER` recent failures. |
 | `400 Authentication temporarily unavailable` | All four password checks were busy until the session's login deadline. Many logins at once, or a guessing attack. |
+| `400 Too many connections of this account` in a newsreader | The account has 16 sessions (`reader.max-sessions-per-account`): one newsreader with many connections, or several programs. Set fewer connections in the newsreader, or raise the limit; it takes effect at once. Sessions of a program that was cut off count for up to three minutes. |
+| `400 Too many connections of readers` | All readers together have three quarters of `GONN_MAX_SESSIONS`. Raise it. |
 | `400 Too many sessions waiting for login from your address` | `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS` connections from that address (IPv6: its /64) have not logged in. Many clients behind one address may need a higher value. |
 
 [Chapter 15](15-security.md#logins) explains the limits. The settings are in the [environment reference](../reference/environment.md#login-failures).

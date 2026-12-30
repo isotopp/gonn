@@ -182,7 +182,7 @@ type siteOptions struct {
 	// lookups; nil selects lookups that work.
 	lookupError func() error
 	// sessionLimit and loginsPerAddress are the service's SessionLimit
-	// and LoginSessionsPerAddress; zero selects 32.
+	// and LoginSessionsPerAddress; zero selects 128 and 32.
 	sessionLimit, loginsPerAddress int
 	// junk gives the site the group junk, with a buffer of its own.
 	junk bool
@@ -284,7 +284,7 @@ func newTestSite(t *testing.T, options siteOptions) *testSite {
 	}
 	sessionLimit, loginsPerAddress := options.sessionLimit, options.loginsPerAddress
 	if sessionLimit == 0 {
-		sessionLimit = 32
+		sessionLimit = 128
 	}
 	if loginsPerAddress == 0 {
 		loginsPerAddress = 32

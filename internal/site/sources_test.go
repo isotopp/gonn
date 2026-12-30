@@ -66,6 +66,7 @@ func TestAnAbsentSettingShowsItsDefaultAsTheValueInUse(t *testing.T) {
 	origins := SiteSources(cfg, keys, nil, nil)
 	for _, want := range []Origin{
 		{Key: "web.login-wait", Value: cfg.Web.LoginWaitTime().String(), Source: FromDefault},
+		{Key: "reader.max-sessions-per-account", Value: strconv.Itoa(DefaultSessionsPerReader), Source: FromDefault},
 		{Key: "web.max-connections-per-address", Value: strconv.Itoa(cfg.Web.ConnectionsPerAddress()), Source: FromDefault},
 		{Key: "login.deadline", Value: cfg.Login.LoginDeadline().String(), Source: FromDefault},
 		{Key: "mail.timeout", Value: submission.DefaultTimeout.String(), Source: FromDefault},

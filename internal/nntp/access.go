@@ -21,6 +21,10 @@ type Settings struct {
 	// successful login. For one of a legacy peer that feeds, it begins with
 	// STARTTLS or MODE READER. Zero selects site.DefaultLoginDeadline.
 	LoginDeadline time.Duration
+	// SessionsPerReader is how many sessions one reader account may have. A
+	// change holds for logins after it. Zero selects
+	// site.DefaultSessionsPerReader.
+	SessionsPerReader int
 }
 
 // Access holds the published Settings. Use NewAccess to create one.
@@ -55,6 +59,13 @@ func (a *Access) loginDeadline() time.Duration {
 		return deadline
 	}
 	return site.DefaultLoginDeadline
+}
+
+func (a *Access) sessionsPerReader() int {
+	if limit := a.current().SessionsPerReader; limit > 0 {
+		return limit
+	}
+	return site.DefaultSessionsPerReader
 }
 
 func (a *Access) authenticateInbound(username, secret string) (peers.FeedIdentity, bool) {

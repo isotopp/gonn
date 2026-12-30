@@ -63,12 +63,7 @@ type nntpSession struct {
 	pipe      *replyPipeline
 	failed    int
 	loginBy   time.Time
-	// loggedIn stops the session from counting as one that has not
-	// logged in, if it does. It may be called more than once.
-	loggedIn func()
-	// leavePeer stops the session from counting as one of its legacy peer,
-	// if it does. It may be called more than once.
-	leavePeer func()
+	place     *place // Among the sessions of the service.
 	// disconnected stops the session from counting as one of who is connected
 	// (Service.Connected). It may be called more than once.
 	disconnected func()
@@ -78,10 +73,9 @@ type nntpSession struct {
 // context is listener. The session starts in transit mode and runs until
 // the service closes; MODE READER also ties it to its listener and to
 // reader mode (switchToReader). A session of a legacy peer names it in legacy.
-func (s *Service) serveSession(listener context.Context, conn net.Conn, implicit bool, legacy legacyFeed, loggedIn func()) {
+// The session ends with ctx, which cancel ends.
+func (s *Service) serveSession(ctx context.Context, cancel context.CancelFunc, listener context.Context, conn net.Conn, implicit bool, legacy legacyFeed, place *place) {
 	defer conn.Close()
-	ctx, cancel := context.WithCancel(s.ctx)
-	defer cancel()
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
 	session := &nntpSession{
@@ -96,8 +90,7 @@ func (s *Service) serveSession(listener context.Context, conn net.Conn, implicit
 		interrupt: func() { _ = conn.Close() },
 		legacy:    legacy.peer,
 		inbound:   legacy.link,
-		loggedIn:  loggedIn,
-		leavePeer: legacy.leave,
+		place:     place,
 
 		disconnected: func() {},
 	}
@@ -108,8 +101,6 @@ func (s *Service) serveSession(listener context.Context, conn net.Conn, implicit
 		if session.inbound != nil {
 			s.flow.DetachInbound(session.inbound)
 		}
-		session.loggedIn()
-		session.leavePeer()
 		session.disconnected()
 	}()
 	if err := conn.SetDeadline(session.loginBy); err != nil {
@@ -281,6 +272,9 @@ func (s *nntpSession) authenticate(login, secret string) (bool, error) {
 			return fail()
 		}
 		failures.Succeed(addr, login)
+		if refusal := s.place.logInReader(identity.AccountID(), s.service.access.sessionsPerReader()); refusal != nil {
+			return s.refuseLogin(refusal)
+		}
 		s.readerIdentity = identity
 		s.disconnected = s.service.connected.enter(s.service.connected.readers, identity.AccountID())
 	} else {
@@ -289,6 +283,9 @@ func (s *nntpSession) authenticate(login, secret string) (bool, error) {
 			return fail()
 		}
 		failures.Succeed(addr, login)
+		if refusal := s.place.logInPeer(identity.Peer); refusal != nil {
+			return s.refuseLogin(refusal)
+		}
 		s.inbound = s.service.flow.AttachInbound(identity.Peer, s.interrupt)
 		if s.inbound == nil {
 			return true, s.loginReply(400, feedUnavailable)
@@ -296,7 +293,6 @@ func (s *nntpSession) authenticate(login, secret string) (bool, error) {
 		s.identity = identity
 		s.disconnected = s.service.connected.enter(s.service.connected.peers, identity.Peer)
 	}
-	s.loggedIn()
 	return false, s.loginReply(281, "Authentication accepted")
 }
 
@@ -347,6 +343,17 @@ func (s *nntpSession) authenticated() bool {
 func (s *nntpSession) rejectLogin() (bool, error) {
 	s.failed++
 	return s.failed >= maxFailedLogins, s.loginReply(481, "Authentication rejected")
+}
+
+// refuseLogin answers a right password for which there is no place, and ends the
+// session. It is 400, not 481: a newsreader that gets 481 asks for another
+// password.
+func (s *nntpSession) refuseLogin(refusal *nntpReply) (bool, error) {
+	s.service.refusalLog.refused(s.conn.RemoteAddr(), refusal)
+	if err := s.conn.SetWriteDeadline(time.Now().Add(nntpLoginReplyTime)); err != nil {
+		return true, err
+	}
+	return true, s.send(*refusal)
 }
 
 // loginReply answers AUTHINFO PASS. The answer may come after the login
