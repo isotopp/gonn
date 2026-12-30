@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"gonn/internal/admins"
 	"gonn/internal/admission"
 	"gonn/internal/admissionstate"
 	"gonn/internal/articles"
@@ -29,6 +30,7 @@ import (
 	"gonn/internal/loginguard"
 	"gonn/internal/management"
 	"gonn/internal/metadata"
+	"gonn/internal/metrichistory"
 	"gonn/internal/moderators"
 	"gonn/internal/nntp"
 	"gonn/internal/outbound"
@@ -120,6 +122,11 @@ import (
 // reads the article store and the buffers as a reader does, and nobody waits for
 // it. Its own lock is held only for a moment.
 //
+// The history of metrics (metrichistory) runs in its own goroutine. Once a minute it
+// takes a sample, which takes the daemon's mutex and other locks for a moment, as a
+// scrape does. It writes the sample to its own file after that, without any of these
+// locks, and nobody who holds one of them waits for it.
+//
 // The sync round (sync_round.go) runs in its own goroutine and takes no
 // lock of its own that others wait for. It reads its groups through
 // storage.Manager.Active, which takes no lock, and outbound.Service.OpenQueues,
@@ -155,6 +162,9 @@ type daemon struct {
 
 	peers   peers.Registry
 	readers reader.Accounts
+	// admins has the accounts of the web admin interface, which it reads
+	// without the mutex. They are changed under it.
+	admins admins.Registry
 	// motd is the message of the day, from motd.txt.
 	motd reader.Motd
 	// moderators is the moderators list, from the file moderators.
@@ -203,6 +213,9 @@ type daemon struct {
 
 	// headers keeps the header file, which searches read.
 	headers *headerfollow.Follower
+
+	// metrics keeps the history of the metrics while a web interface shows it.
+	metrics *metrichistory.History
 
 	// logins counts failed logins for transit, reader and management.
 	logins *loginguard.Counter
@@ -265,6 +278,10 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	}
 	nnrpDir := sitefile.Path(siteDir, cfg.Paths.NNRP)
 	readers, err := reader.ReadAccounts(nnrpDir)
+	if err != nil {
+		return err
+	}
+	adminAccounts, err := admins.Load(siteDir)
 	if err != nil {
 		return err
 	}
@@ -378,6 +395,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		return err
 	})
 	server := &daemon{groupsChanged: newWakeup(), socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, motd: motd, moderators: moderatorsList, controlKeys: controlKeys, junkList: junkList, mail: mail, submitter: submission.New(), articles: history, controls: controls, journal: controls, storage: storageManager, state: state, runtime: settings, started: time.Now()}
+	server.admins.Publish(adminAccounts)
 	server.storageRoom = func() (int64, error) { return roomFor(hooks, storageDir, settings.MinFree) }
 	server.outbound = outbound.New(outbound.Options{
 		Site: siteDir, QueueRoot: filepath.Join(storageDir, outbound.QueueDir), QueueOptions: queueWithFaults(hooks),
@@ -449,11 +467,15 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	server.management = management.New(management.Options{
 		Site: siteDir, Certificate: server.currentCertificate, Locked: server.managementLocked, Started: server.started,
 		Admission: server.admission, History: history, Controls: controls, Storage: storageManager, Outbound: server.outbound,
+		FreeSpace:  func() (uint64, error) { return freeSpaceOf(hooks, storageDir) },
 		SyncRounds: server.rounds, Search: server.headers, LoginFailures: server.logins, Readers: server.readerCore, Users: server.users,
 		PeersApp: web.Peers, ReadersApp: web.Readers, Handbooks: handbooks.Published,
 		Version: releaseName(),
 	})
 	server.management.SetLoginWait(cfg.Web.LoginWait)
+	// It ends before all that it takes its samples of.
+	server.metrics = metrichistory.Start(ctx, server.metricsHistoryOptions(storageDir, cfg.Web))
+	defer server.metrics.Stop()
 	listeners, err := server.prepareListeners(cfg)
 	if err != nil {
 		return err

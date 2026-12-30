@@ -50,6 +50,7 @@ With `--output json`, the commands on this page print one JSON document, indente
 | `listeners` | `nntp_implicit_tls`, `nntp_starttls`, `management_https`, `metrics_http`: each listener's address, `""` when it is not configured. |
 | `started`, `uptime_seconds` | When the daemon started, and for how many whole seconds it has run. |
 | `admission` | `state` (`running`, `disk_full`, `low_space`, `failed`), `reason` (`""` while running), and `failed`: a list of `{"store", "error"}`. |
+| `storage_free_bytes` | The bytes that can still be written on the filesystem of the storage directory, or `null` with `storage_free_bytes_error`. |
 | `articles` | `accepted`, `accepted_bytes`, `refused`, `rejected`, `deferred`, and `junk`: the articles for [unknown groups](nntp-responses.md#articles-for-unknown-groups) that were kept. |
 | `offers_deferred` | `in_transfer`, `admission_stopped`, `store_error`: [offers of peers put off](metrics.md#deferred-offers), by reason. |
 | `transit_replies` | By command: the transit reply times. |
@@ -203,6 +204,19 @@ With `--output json`, the commands on this page print one JSON document, indente
 ```
 
 `keys` is sorted by fingerprint. `pattern` is the list of group patterns the key is good for. In `user_ids`, characters that cannot be printed are replaced by `?`, and a long one is cut. `validity` is `"revoked"` or `"expired"`, and is left out for any other key. An expired key counts, a revoked one [does not](site-directory.md#the-keys-of-control-messages). It is what GnuPG last said, so it is also left out while GnuPG does not work.
+
+## `gonn admin list`
+
+```json
+{
+  "admins": [
+    { "name": "kris", "enabled": true, "access": "full" },
+    { "name": "zoe", "enabled": false, "access": "read-only" }
+  ]
+}
+```
+
+`admins` is sorted by name. `access` is `full` or `read-only`. No verifier, mark or password appears.
 
 ## `gonn admin log`
 

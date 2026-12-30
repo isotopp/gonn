@@ -44,6 +44,7 @@ var layers = []layer{
 	{name: "site", packages: []string{"internal/site"}},
 	{name: "peerflow", packages: []string{"internal/peerflow"}},
 	{name: "leaf", peers: true, packages: []string{
+		"internal/admins",
 		"internal/admissionstate",
 		"internal/article",
 		"internal/articles",
@@ -65,6 +66,7 @@ var layers = []layer{
 		"internal/legacyaddr",
 		"internal/loginguard",
 		"internal/metadata",
+		"internal/metrichistory",
 		"internal/moderators",
 		"internal/nntpwire",
 		"internal/password",

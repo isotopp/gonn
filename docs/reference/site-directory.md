@@ -6,6 +6,7 @@ By default everything a gonn site needs is in one directory, given to every comm
 /var/lib/gonn/                       0700  daemon user
 ├── site.yaml                        0600  site settings
 ├── groups.yaml                      0600  carried groups
+├── admins.yaml                      0600  admin accounts (verifiers), once added
 ├── control-keys.gpg                 0600  keys that sign control messages
 ├── control-keys.yaml                0600  the groups of each key, and whether it is on
 ├── junk-groups.txt                  0600  the junk list, once set
@@ -30,6 +31,9 @@ By default everything a gonn site needs is in one directory, given to every comm
 │   ├── metadata.sqlite              0600  pending and applied controls, creation times of groups, counts of unknown groups, journal of changes
 │   ├── metadata.sqlite-wal          0600  SQLite write-ahead log
 │   ├── metadata.sqlite-shm          0600  SQLite shared memory
+│   ├── metrics-history.sqlite       0600  the metrics of the last 90 days, for the charts of the web interfaces
+│   ├── metrics-history.sqlite-wal   0600  SQLite write-ahead log, while open
+│   ├── metrics-history.sqlite-shm   0600  SQLite shared memory, while open
 │   ├── queues/                      0700  queues of the peers, once needed
 │   │   └── <peer>/                  0700  one for each peer, created on first use
 │   │       ├── <start>.segment      0600  queued articles, one on a line
@@ -65,6 +69,7 @@ By default everything a gonn site needs is in one directory, given to every comm
 | `control-keys.yaml` | `init`; `group control key defaults` or `import` | `group control key` commands | Yes, then `reload`. See [the keys of control messages](#the-keys-of-control-messages). |
 | `control-keys.gpg` | With `control-keys.yaml` | `group control key` commands | No; use the commands. |
 | `junk-groups.txt` | First `group junk add` | `group junk add`, `group junk remove` | Yes, then `reload`. See [the junk list](#the-junk-list). |
+| `admins.yaml` | First `admin add` | `admin` commands | Possible, but use the commands. Then `reload`. Each entry under `admins:` has `name`, `verifier`, `access` (`full` or `read-only`), and the optional keys `disabled` and `mark`. `mark` changes with each `admin rotate` and `admin disable`, and so ends the sessions from before; if you set `disabled` by hand, change it too. A name may not be `command`. Verifiers must be Argon2id. |
 | `nnrp/readers.yaml` | First `reader add` | `reader` commands; the daemon when an account has no `account-id` | Possible, but use the commands. Each entry under `users:` has `username`, `account-id`, `verifier` and the optional keys `groups`, `moderates`, `disabled`, `login-mark`, `posts-per-hour` and `moderated-posts-per-hour`. `account-id` ties an account to its posts and its [database](#the-readers-databases), so leave it as it is; gonn adds a missing one. `login-mark` changes with each `reader disable` and so ends the sessions from before; if you set `disabled` by hand, change it too. Verifiers must be Argon2id. `moderates` holds the patterns of the moderated groups an account may approve posts for, in the syntax of `groups`; absent means none. `posts-per-hour` and `moderated-posts-per-hour` are an account's own [post limits](site-yaml.md#post-limits), absent when the site's apply. |
 | `nnrp/motd.txt` | `motd set` | `motd set`; `motd clear` removes it | Yes, then `reload`. See [the message of the day](#the-message-of-the-day). |
 | `nnrp/moderators` | `moderators set` | `moderators set`; `moderators clear` removes it | Yes, then `reload`. See [the moderators list](#the-moderators-list). |
@@ -75,6 +80,7 @@ By default everything a gonn site needs is in one directory, given to every comm
 | `storage/articles.pebble/` | First `serve` | The daemon | Never, and delete no file in it. Copy the whole directory, and only while gonn is stopped or from a snapshot ([chapter 13](../handbook/13-backup-and-recovery.md#the-article-store-after-a-brief-stop)). Without it, every stored article is lost to readers. |
 | `storage/headers/` | The first `serve` with [`search.enabled`](site-yaml.md#search) on | The daemon, from the stored articles; deleted when `search.enabled` is off | Never. gonn makes it again if it is missing or damaged, so it needs no backup. A new file is made in `headers.new/` and then renamed; for a moment the old one is `headers.old/`, and what gonn is deleting is `headers.removing/`. The next start cleans up after a crash. It shows who wrote what and when, as the buffers do. |
 | `storage/metadata.sqlite*` | First `serve` | The daemon | Never. Back up with `sqlite3 .backup` (chapter 13). One from an older gonn [stops the start](#a-metadata-database-from-an-older-gonn). |
+| `storage/metrics-history.sqlite*` | `serve`, once `web.enabled` is on with `web.peers` or `web.admin` | The daemon | Never, but you may delete it while gonn is stopped. It needs no backup. See [the history of metrics](#the-history-of-metrics). |
 | `storage/queues/<peer>/` | The first article queued for the peer | The daemon; deleted by `peer remove` | Never while gonn runs. You may read the files. See [the queue](peer-files.md#the-queue). |
 | `storage/users/<account-id>.sqlite*` | The reader's first web login | The daemon; deleted [with the account](#the-readers-databases) | Never. Back up with `sqlite3 .backup` (chapter 13). |
 | `peers/<peer>/*` | `peer inbound set`, `peer outbound set`, `peer legacy inbound set`, `peer legacy outbound set` | Peer commands, the management API | See the [peer files reference](peer-files.md). |
@@ -189,6 +195,14 @@ Without `nnrp/readers.yaml`, gonn deletes none. If you lose that file, restore i
 
 The databases are not part of the [sync round](../handbook/06-storage.md#durability). A power loss can cost a reader the last changes but does not damage the file. For a file that is damaged in another way, see [the backup chapter](../handbook/13-backup-and-recovery.md#a-damaged-user-database).
 
+## The history of metrics
+
+`storage/metrics-history.sqlite` holds what [gonn keeps of its metrics](metrics.md#the-history-of-metrics): a value for each minute of the last 48 hours, and for each hour of the last 90 days. It has the names of outbound peers and buffers, and no names of readers or groups. Only the daemon uses it.
+
+- **It is a convenience.** A crash or a power loss can cost its last minutes. An error while writing it goes to the log and holds up nothing else.
+- **A damaged file** is renamed to `metrics-history.sqlite.damaged`, over an earlier one, and gonn begins a new one. The same happens to a file from a gonn with another format. Delete the renamed file when you like.
+- **When you switch `web.peers` or `web.enabled` off,** gonn closes the file and leaves it there. Switched on again, the history goes on after a gap.
+
 ## Ownership and modes
 
 Everything belongs to the daemon user. gonn creates directories `0700` and files `0600`, and refuses to use some of them otherwise:
@@ -198,6 +212,7 @@ Everything belongs to the daemon user. gonn creates directories `0700` and files
 | Directory of the control socket | Owned by the daemon user, mode without group or other bits, or `serve` refuses to start |
 | `peers/<peer>/` | Private, or peer commands refuse to write |
 | `peers/<peer>/identity.yaml` | Private regular file, or it is not loaded |
+| `admins.yaml` | Private regular file, or it is not loaded |
 | `nnrp/readers.yaml` | Private regular file, or it is not loaded |
 | `tls.key`, `metrics.token-file`, `mail.password-file` | Private regular files ([secret files](site-yaml.md#secret-files)) |
 
@@ -212,6 +227,7 @@ The certificate from `init` is world-readable (`0644`); it is public anyway. If 
 | `storage/headers/` | About 130 MB for each million articles. Space comes back by the 64 MiB, as the oldest articles are overwritten. An old article in a buffer that never wraps keeps all that came after it. So if the file has more than twice as many rows as there are articles, and at least 500,000 too many, gonn makes it again, at most once in 24 hours. While the file is made again there are two; [gonn needs room for both](cli.md#a-second-header-file). If it lacks that and makes the file again only to be smaller, it deletes the old one first, provided that the new one then fits |
 | `metadata.sqlite` | Grows with the groups, the pending control messages, at most 10,000 unknown groups and the last 10,000 changes; small |
 | `storage/queues/<peer>/` | Grows with the waiting articles; space comes back by the [segment](peer-files.md#the-queue), when all of it is done |
+| `metrics-history.sqlite` | About 10 MB after 90 days with 200 series, which is some 15 outbound peers; at most about 50 MB. Its log takes some MB more |
 | `storage/users/*.sqlite` | Usually well below a megabyte for each web reader |
 | Everything else | Kilobytes |
 

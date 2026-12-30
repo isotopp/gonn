@@ -94,9 +94,17 @@ var reads = Action{Effect: Reads}
 
 // actions has every control action. The daemon refuses any other.
 var actions = map[string]Action{
-	"stats":     reads,
-	"reload":    changes(),
-	"admin.log": reads,
+	"stats":  reads,
+	"reload": changes(),
+
+	"admin.log":     reads,
+	"admin.list":    reads,
+	"admin.add":     changes(thing("admin"), Arg{Name: "access"}, password),
+	"admin.rotate":  changes(thing("admin"), password),
+	"admin.access":  changes(thing("admin"), Arg{Name: "access"}),
+	"admin.enable":  changes(thing("admin")),
+	"admin.disable": changes(thing("admin")),
+	"admin.remove":  changes(thing("admin")),
 
 	"config.show":    reads,
 	"config.sources": reads,

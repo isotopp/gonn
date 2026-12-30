@@ -59,6 +59,21 @@ func (h *Histogram) Snapshot() Snapshot {
 	return s
 }
 
+// Since returns what was observed after before, an earlier reading of the same
+// histogram. ok is false if before is not that, because it has more.
+func (s Snapshot) Since(before Snapshot) (gained Snapshot, ok bool) {
+	gained = Snapshot{Count: s.Count - before.Count, Sum: s.Sum - before.Sum}
+	last := int64(0)
+	for i := range s.Buckets {
+		gained.Buckets[i] = s.Buckets[i] - before.Buckets[i]
+		if gained.Buckets[i] < last {
+			return Snapshot{}, false
+		}
+		last = gained.Buckets[i]
+	}
+	return gained, gained.Count >= last
+}
+
 // Quantile estimates the q-quantile, 0 ≤ q ≤ 1, by linear interpolation
 // within its bucket, as Prometheus's histogram_quantile does. A quantile in
 // the unbounded bucket is reported as the largest bound. ok is false when

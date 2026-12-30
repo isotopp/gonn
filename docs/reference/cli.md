@@ -11,7 +11,7 @@ gonn [command] [--site <dir>] [--output text|json]
 | Flag | Default | Meaning |
 |---|---|---|
 | `--site <dir>` | `$GONN_SITE`, else `.` | The site directory. Every command takes it. |
-| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list`, `peer status`, `storage buffer list`, `search status`, `reader list`, `group list`, `group junk list`, `group unknown list`, `group control list`, `group control key list` and `admin log`; see [JSON output](json-output.md). Every other command refuses it with exit 2 before it does anything. |
+| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list`, `peer status`, `storage buffer list`, `search status`, `reader list`, `group list`, `group junk list`, `group unknown list`, `group control list`, `group control key list`, `admin list` and `admin log`; see [JSON output](json-output.md). Every other command refuses it with exit 2 before it does anything. |
 
 The site directory comes from `--site`, else the `GONN_SITE` environment variable, else the current directory. An empty `GONN_SITE` counts as unset.
 
@@ -60,7 +60,7 @@ Group patterns use the syntax in [chapter 7](../handbook/07-groups.md#group-patt
 | `gonn serve [--<key> <value>]...` | Run the daemon in the foreground. Prints `gonn ready` when listening; logs to standard error. Stops cleanly on SIGTERM or SIGINT. Every [`site.yaml`](site-yaml.md) key outside `paths` has a flag named like the key, such as `--sync.interval 500ms` or `--articles.max-bytes 1048576`, which beats its variable and `site.yaml`, also after `reload` ([environment variables](environment.md)). A boolean flag alone means `true`. On start it [migrates](site-yaml.md#version) an older `site.yaml` and keeps the original as `site.yaml.v1`, and it refuses to start while a variable of a removed key, such as `GONN_READER_IMPLICIT_TLS`, is set. |
 | `gonn stats [--output json]` | Listener addresses and counters ([metrics reference](metrics.md)). |
 | `gonn version` | Print the [version](../handbook/16-upgrading.md#version-numbers) (from the git tags when built with `make build`, else `devel`), the commit, and the Go version. Needs no site or running daemon. |
-| `gonn reload` | Re-read `site.yaml`, `groups.yaml`, `nnrp/readers.yaml`, `nnrp/motd.txt`, `nnrp/moderators`, `control-keys.yaml`, `control-keys.gpg`, `junk-groups.txt`, `storage.yaml` rules, peer files, the certificate, and the `mail.password-file` and `mail.ca-file`; apply all or nothing. A `pending:` list in `groups.yaml` moves to `metadata.sqlite`, as at start. A [runtime setting](site-yaml.md#runtime-settings) that `site.yaml` changes keeps its running value; the output and one `WARN reload kept restart-only settings until the next start` log line name each such key. A changed `paths` key fails the reload. A key a serve flag or variable gives is not named, since that value stays in use. An older `site.yaml` is read as if it had been [migrated](site-yaml.md#version), and not written. |
+| `gonn reload` | Re-read `site.yaml`, `groups.yaml`, `admins.yaml`, `nnrp/readers.yaml`, `nnrp/motd.txt`, `nnrp/moderators`, `control-keys.yaml`, `control-keys.gpg`, `junk-groups.txt`, `storage.yaml` rules, peer files, the certificate, and the `mail.password-file` and `mail.ca-file`; apply all or nothing. A `pending:` list in `groups.yaml` moves to `metadata.sqlite`, as at start. A [runtime setting](site-yaml.md#runtime-settings) that `site.yaml` changes keeps its running value; the output and one `WARN reload kept restart-only settings until the next start` log line name each such key. A changed `paths` key fails the reload. A key a serve flag or variable gives is not named, since that value stays in use. An older `site.yaml` is read as if it had been [migrated](site-yaml.md#version), and not written. |
 
 ## `gonn config`
 
@@ -548,11 +548,27 @@ A failure exits 1 and starts with the step that failed:
 
 ## `gonn admin`
 
-The journal of changes: who changed what on the site, and when.
+The accounts of the web admin interface, and the journal of changes: who changed what on the site, and when.
+
+### Admin accounts
+
+The interface itself is not there yet, so an account has no use so far. Admin accounts are apart from the logins of readers and peers, and are kept in [`admins.yaml`](site-directory.md#files). Passwords are read and stored as those of [readers](../handbook/10-readers.md). But for `admin list`, these commands print nothing on success. Each change applies at once.
 
 | Command | Does |
 |---|---|
-| `admin log [--by <name>] [--about <thing>] [--limit <n>] [--output json]` | List the changes, the latest first, one per line. `--by` lists only those of one name. `--about` lists only those of one thing, such as a group, peer, reader, buffer or setting, by its exact name. `--limit` is `50` if not given. Prints `no entries` if there are none. |
+| `admin add <name> [--read-only] [--password-file <file>]` | Make an account. It has full access. With `--read-only`, it sees the statistics and nothing else. The name `command` is refused, since it stands for the `gonn` commands in the journal. |
+| `admin list [--output json]` | List the accounts: name, `enabled` or `disabled`, and `full` or `read-only`, separated by tabs. |
+| `admin access <name> <full\|read-only>` | Change what the account may do. Its sessions go on with the new access. |
+| `admin rotate <name> [--password-file <file>]` | Replace the password, and end all sessions of the account. |
+| `admin disable <name>` | Block logins, and end all sessions of the account for good. |
+| `admin enable <name>` | Allow logins again. |
+| `admin remove <name> [--yes]` | Delete the account, and end its sessions. A new account of that name does not take them over. Asks first on a terminal. |
+
+### The journal of changes
+
+| Command | Does |
+|---|---|
+| `admin log [--by <name>] [--about <thing>] [--limit <n>] [--output json]` | List the changes, the latest first, one per line. `--by` lists only those of one name. `--about` lists only those of one thing, such as a group, peer, reader, admin, buffer or setting, by its exact name. `--limit` is `50` if not given. Prints `no entries` if there are none. |
 
 ```console
 $ gonn admin log --limit 3

@@ -41,7 +41,7 @@ func goldenOutput(t *testing.T, name, got string) {
 // reference count, which the counting pass fills in later. The article store's
 // size and writes depend on how its log is laid out, and the check of control
 // messages on whether gpg1 is installed.
-var volatileStats = regexp.MustCompile(`(?m)^(NNTP (?:implicit TLS|STARTTLS)|management HTTPS|metrics HTTP|uptime|.* p50|.* p99|.* syncs|.* sync time|sync rounds|control message check|filing busy|filing batches|filing batch items|article store .*|storage .*articles): .*$`)
+var volatileStats = regexp.MustCompile(`(?m)^(NNTP (?:implicit TLS|STARTTLS)|management HTTPS|metrics HTTP|uptime|.* p50|.* p99|.* syncs|.* sync time|sync rounds|control message check|filing busy|filing batches|filing batch items|article store .*|storage free bytes|storage .*articles): .*$`)
 
 // maskStats replaces the values of the volatile stats lines with "*".
 func maskStats(stats string) string {
@@ -184,6 +184,9 @@ func TestJSONOutput(t *testing.T) {
 	if stats.Admission.State != "running" || stats.Started.IsZero() || stats.UptimeSeconds < 0 {
 		t.Errorf("stats JSON admission %+v, started %v, uptime %d", stats.Admission, stats.Started, stats.UptimeSeconds)
 	}
+	if stats.StorageFree == nil || *stats.StorageFree == 0 {
+		t.Errorf("stats JSON has no free space:\n%s", output)
+	}
 	var outbound []string
 	for _, peer := range stats.Outbound {
 		outbound = append(outbound, peer.Name)
@@ -319,6 +322,7 @@ type statsJSON struct {
 		Reason string            `json:"reason"`
 		Failed []json.RawMessage `json:"failed"`
 	} `json:"admission"`
+	StorageFree   *uint64         `json:"storage_free_bytes"`
 	Articles      json.RawMessage `json:"articles"`
 	Offers        json.RawMessage `json:"offers_deferred"`
 	Transit       json.RawMessage `json:"transit_replies"`
