@@ -111,6 +111,7 @@ import (
 	"gonn/internal/admins"
 	"gonn/internal/attention"
 	"gonn/internal/control"
+	"gonn/internal/journal"
 	"gonn/internal/metrichistory"
 	"gonn/internal/weblogin"
 )
@@ -133,6 +134,8 @@ type Options struct {
 	// Logins checks passwords and knows the client's address. All web interfaces
 	// share it.
 	Logins *weblogin.Gate
+	// Journal gets the logins and logouts. Nil enters nothing.
+	Journal *journal.Writer
 	// Builds are the builds of the app that are served.
 	Builds []string
 	// Context is that of all actions, which do not end with their requests. It ends

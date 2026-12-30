@@ -80,7 +80,7 @@ func TestWhatDropsWithoutCopies(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s.spamRules = rules
+		s.spamRules.Use(rules)
 		if got := s.dropsWithoutCopies(); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: %+v; want %+v", c.name, got, c.want)
 		}

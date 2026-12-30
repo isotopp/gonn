@@ -8,6 +8,7 @@ import (
 	"gonn/internal/article"
 	"gonn/internal/articles"
 	"gonn/internal/articles/articlestest"
+	"gonn/internal/metadata"
 	"gonn/internal/site"
 	"gonn/internal/spool"
 	"gonn/internal/storage"
@@ -37,6 +38,11 @@ func TestExpiryForgetsWholeWeeksBeforeTheCutoff(t *testing.T) {
 	}
 	defer rawBuffer.Close()
 	db := articlestest.Open(t, dir, articles.Options{})
+	controls, err := metadata.Open(ctx, filepath.Join(dir, metadata.Filename))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer controls.Close()
 	settings := site.DefaultArticleSettings()
 	// A Thursday, when a week since 1970 begins.
 	week := time.Date(2026, time.November, 26, 0, 0, 0, 0, time.UTC)
@@ -65,6 +71,7 @@ func TestExpiryForgetsWholeWeeksBeforeTheCutoff(t *testing.T) {
 			map[string]*spool.Buffer{"test": rawBuffer}, db,
 		),
 		Delivery: noDelivery{},
+		Controls: controls,
 	})
 	if result, err := s.Expire(ctx, now.Add(-time.Nanosecond)); err != nil || result.Bodies != 2 || result.Weeks != 0 {
 		t.Fatalf("expiry just before the cutoff: %+v, %v", result, err)
@@ -77,5 +84,35 @@ func TestExpiryForgetsWholeWeeksBeforeTheCutoff(t *testing.T) {
 	}
 	if known, _ := articlestest.Lookup(t, db, "<forgotten@example.net>"); known {
 		t.Fatal("history of the week before the cutoff is still known")
+	}
+}
+
+// Old logins go from the journal with the daily run. If they cannot, the run has failed.
+func TestExpiryForgetsOldLogins(t *testing.T) {
+	dir := t.TempDir()
+	controls, err := metadata.Open(t.Context(), filepath.Join(dir, metadata.Filename))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer controls.Close()
+	now := time.Date(2026, time.December, 30, 3, 0, 0, 0, time.UTC)
+	for _, at := range []time.Time{now.Add(-metadata.JournalAge - time.Second), now} {
+		if err := controls.AddJournalEntry(t.Context(), metadata.JournalEntry{Kind: metadata.LoginEntry, At: at, By: "kris"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db := articlestest.Open(t, dir, articles.Options{})
+	s := New(Options{Articles: site.DefaultArticleSettings(), History: db, Storage: storage.Fixed(storage.Configuration{}, nil, db), Delivery: noDelivery{}, Controls: controls})
+	if _, err := s.Expire(t.Context(), now); err != nil {
+		t.Fatal(err)
+	}
+	if left, err := controls.Journal(t.Context(), metadata.JournalFilter{Limit: 10}); err != nil || len(left) != 1 || !left[0].At.Equal(now) {
+		t.Errorf("left are %+v, %v", left, err)
+	}
+	if err := controls.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Expire(t.Context(), now); err == nil {
+		t.Error("a run that could not read the journal went well")
 	}
 }

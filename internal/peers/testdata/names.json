@@ -1,0 +1,35 @@
+{
+  "good": [
+    "a",
+    "7",
+    "news",
+    "news.example.net",
+    "a-b_c.d",
+    "0--",
+    "a..",
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  ],
+  "bad": [
+    "",
+    ".",
+    "..",
+    "-a",
+    "_a",
+    ".a",
+    "News",
+    "nEWS",
+    "a b",
+    " a",
+    "a ",
+    "a\n",
+    "a/b",
+    "a:b",
+    "a+b",
+    "a@b",
+    "\u00e4",
+    "n\u00e4",
+    "\u017fite",
+    "\u212a",
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  ]
+}

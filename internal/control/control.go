@@ -25,13 +25,26 @@ const (
 	// ByCommand is who asks through the control socket, as the journal of
 	// changes names it. No admin account may have this name.
 	ByCommand = "command"
+	// ByGonn is who does what nobody asked for, as the journal names it. An entry of a
+	// peer has ByPeer before the name of the peer. No account can have a name with a space.
+	ByGonn = "gonn"
+	ByPeer = "peer "
+	// ByReader is the same for a reader.
+	ByReader = "reader "
 )
 
 // Request is one control action and its arguments.
 type Request struct {
 	Action string   `json:"action"`
 	Args   []string `json:"args,omitempty"`
+	// User is who used sudo to run the command, as the command says. Exchange sets it for an
+	// action that is entered in the journal.
+	User string `json:"user,omitempty"`
 }
+
+// noUser is how a daemon from before User existed refuses a request with one. It has then
+// carried out nothing.
+const noUser = `json: unknown field "user"`
 
 // Response is the daemon's answer: the action's output, or its error. An
 // action with structured output (the commands behind --output json) puts
@@ -69,6 +82,18 @@ func Call(ctx context.Context, site string, req Request) (string, error) {
 // cannot be reached gives an *UnreachableError, and so does one of a user that
 // a command does not trust with a request, which can have a password.
 func Exchange(ctx context.Context, site string, req Request) (Response, error) {
+	if action, known := ActionOf(req.Action); known && action.Effect != Reads {
+		req.User = sudoUser()
+	}
+	resp, err := exchange(ctx, site, req)
+	if req.User != "" && err != nil && err.Error() == noUser {
+		req.User = ""
+		return exchange(ctx, site, req)
+	}
+	return resp, err
+}
+
+func exchange(ctx context.Context, site string, req Request) (Response, error) {
 	address, err := readAddress(site)
 	if err != nil {
 		return Response{}, &UnreachableError{Step: "find", Err: err}

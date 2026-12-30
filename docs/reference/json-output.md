@@ -320,7 +320,7 @@ With `--output json`, the commands on this page print one JSON document, indente
 | `result` | What became of the article: `accepted`, `junk`, `dropped`, `rejected`, or for a post of a reader `refused` or `forwarded`. |
 | `peer`, `account` | Who sent the article. The other one is empty. |
 | `earlier` | For the oldest hit of a flood in the list, how many hits like it came before and are no longer there. Else 0. |
-| `sender`, `subject` | From the article, `null` if it is gone or `unreadable`. |
+| `sender`, `subject` | From the article, `null` if it is gone or `unreadable`. Characters that act without being seen are written as `[U+202E]`. |
 | `unreadable` | `true` if the article is here, but could not be read from the disk. |
 
 ## `gonn spam show`
@@ -341,7 +341,7 @@ With `--output json`, the commands on this page print one JSON document, indente
 }
 ```
 
-`result` is as in `spam list`, or empty if gonn cannot tell. `known` says whether the Message-ID is in history. `groups` has the groups that the article is in. `hits` has the hits as in `spam list`, without `sender`, `subject` and `unreadable`. `article` is `null` if the article is not here, or if it could not be read from the disk; `unreadable` is `true` then. Its text is decoded, without characters that a terminal would obey, and cut after 1 MiB. `--full` makes no difference.
+`result` is as in `spam list`, or empty if gonn cannot tell. `known` says whether the Message-ID is in history. `groups` has the groups that the article is in. `hits` has the hits as in `spam list`, without `sender`, `subject` and `unreadable`. `article` is `null` if the article is not here, or if it could not be read from the disk; `unreadable` is `true` then. Its text is decoded, without the control characters that a terminal would obey, and cut after 1 MiB, with `[cut after 1 MiB]` as its last line. Characters that act without being seen are written as `[U+202E]`, also in the headers and the names of attachments. `--full` makes no difference.
 
 ## `gonn spam test`
 
@@ -405,7 +405,7 @@ With `--output json`, the commands on this page print one JSON document, indente
 }
 ```
 
-`rule` is the rule that was [tried](cli.md#trying-a-rule); without a name, the command described it. `since` is how far back the try was to go. `articles` is how many articles gonn looked at. The filter leaves `exempt` of them out, since all carried groups that they name are moderated. `unreadable` more could not be read. `back_to` is when the last of all these arrived, or `null` without any. `complete` is `false` if the try stopped there, at the limit or because it was interrupted. `hits` has the hits, the latest first, and `found` is their number.
+`rule` is the rule that was [tried](cli.md#trying-a-rule); without a name, the command described it. `since` is how far back the try was to go. `articles` is how many articles gonn looked at. The filter leaves `exempt` of them out, since all carried groups that they name are moderated. `unreadable` more could not be read. `back_to` is when the last of all these arrived, or `null` without any. `complete` is `false` if the try stopped there, at the limit or because it was interrupted. `hits` has the hits, the latest first, and `found` is their number. Characters in `sender` and `subject` that act without being seen are written as `[U+202E]`.
 
 ## `gonn reader list`
 
@@ -585,13 +585,13 @@ The message of the day, with the same fields as [`gonn moderators show`](#gonn-m
 ```json
 {
   "entries": [
-    { "id": 812, "time": "2026-12-30T14:03:05Z", "by": "command", "action": "group.apply", "about": ["local.a", "local.b"], "about_count": 2, "details": "changes=2" },
-    { "id": 811, "time": "2026-12-30T14:01:12Z", "by": "command", "action": "group.remove", "about": ["local.x"], "about_count": 1, "details": "", "error": "group \"local.x\" is not carried" }
+    { "id": 812, "kind": "change", "time": "2026-12-30T14:03:05Z", "by": "command", "user": "alice", "action": "group.apply", "about": ["local.a", "local.b"], "about_count": 2, "details": "changes=2" },
+    { "id": 811, "kind": "change", "time": "2026-12-30T14:01:12Z", "by": "command", "action": "group.remove", "about": ["local.x"], "about_count": 1, "details": "", "error": "group \"local.x\" is not carried" }
   ]
 }
 ```
 
-`entries` has the latest first. `id` rises with each entry, and `--before <id>` lists what follows after it. `about` has the first 20 things that the change is about, and `about_count` the number of all. `details` is text for people. For `operator.expire` and `storage.check`, it is what they said when they were done. `error` says why the change failed, and is left out if it worked. `stopped` is `true` if it did not fail, but somebody stopped it, or gonn itself was stopped: `error` then says who, and how far it came. The [command reference](cli.md#gonn-admin) says what is entered and what is left out.
+`entries` has the latest first. `id` rises with each entry, and `--before <id>` lists what follows after it. `kind` is one of [`change`, `own`, `login` and `failed-login`](cli.md#the-kinds-of-entries). `by` is an admin, or `command`. `user` is [who ran the command](cli.md#the-journal-of-changes), and left out if that is not known. `about` has the first 20 things that the change is about, and `about_count` the number of all. `details` is text for people. For `operator.expire` and `storage.check`, it is what they said when they were done. `error` says why the change failed, and is left out if it worked. `stopped` is `true` if it did not fail, but somebody stopped it, or gonn itself was stopped: `error` then says who, and how far it came. The fields `old` and `new` are [what a change replaced, and with what](cli.md#the-journal-of-changes), as text for people. `service` and `address` say where somebody logged in, and from where. `count` is how many logins or sessions the entry stands for, and `until` the time of the last. Each of these six is left out if the entry does not have it. The [command reference](cli.md#gonn-admin) says what is entered and what is left out, also [of logins](cli.md#logins-in-the-journal), where `by` is empty for a failed one.
 
 ## See also
 

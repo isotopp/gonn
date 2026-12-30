@@ -132,6 +132,7 @@ func (a *Service) applyGenuine(ctx context.Context, control metadata.PendingCont
 	}
 	a.inbound.ControlApplied()
 	logApplied(control, change, before, overtaken)
+	a.enterApplied(control, change, before)
 	return nil
 }
 

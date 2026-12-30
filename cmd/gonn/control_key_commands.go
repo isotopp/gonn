@@ -354,6 +354,7 @@ func (s *daemon) refreshControlKeys(ctx context.Context) (controlkeys.Refresh, e
 		return controlkeys.Refresh{}, err
 	}
 	control.NameThings(ctx, refresh.Updated())
+	control.NoteChange(ctx, "controlkey.refresh", s.controlKeys.PublishedValues(refresh.Updated()), next.PublishedValues(refresh.Updated()))
 	s.controlKeys = next
 	s.renewControlChecks()
 	return refresh, nil

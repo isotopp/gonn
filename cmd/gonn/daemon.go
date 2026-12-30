@@ -27,6 +27,7 @@ import (
 	"gonn/internal/faults"
 	"gonn/internal/handbooks"
 	"gonn/internal/headerfollow"
+	"gonn/internal/journal"
 	"gonn/internal/junklist"
 	"gonn/internal/keysource"
 	"gonn/internal/legacyaddr"
@@ -42,6 +43,7 @@ import (
 	"gonn/internal/reader"
 	"gonn/internal/site"
 	"gonn/internal/sitefile"
+	"gonn/internal/spamdesk"
 	"gonn/internal/spamfilter"
 	"gonn/internal/spamhits"
 	"gonn/internal/spamrules"
@@ -201,8 +203,8 @@ type daemon struct {
 	// junkList has the groups that the operator decided against. Admission has
 	// a copy.
 	junkList junklist.List
-	// spamRules are the operator's rules of the spam filter, which has a copy.
-	spamRules spamrules.Rules
+	// spamRules are the operator's rules of the spam filter. The book uses the mutex.
+	spamRules *spamdesk.RuleBook
 	// groupsChanged says that a genuine control message has changed the
 	// catalogue. Admission never takes the mutex, so the readers' settings are
 	// published in a goroutine, a moment after the peer has its answer.
@@ -217,9 +219,11 @@ type daemon struct {
 
 	articles *articles.Store
 	controls *metadata.Store
-	// journal is where changes are entered, which is controls.
-	journal journal
-	storage *storage.Manager
+	// journal is where changes are entered, which is in controls.
+	journal journal.Store
+	// ownEntries writes to it what no command or admin asked for, and the logins.
+	ownEntries *journal.Writer
+	storage    *storage.Manager
 	// storageRoom is how many bytes fit on the disk of the storage directory
 	// before gonn takes no more articles.
 	storageRoom func() (int64, error)
@@ -233,6 +237,8 @@ type daemon struct {
 	spamHits *spamhits.List
 	// spamStats counts it, and logs floods. Admission fills it too.
 	spamStats *spamstats.Stats
+	// desk answers the operator's questions about spam.
+	desk *spamdesk.Desk
 	// spamUnsaved says that the last saveSpamCounts failed.
 	spamUnsaved atomic.Bool
 	// nntp serves peers and readers on one listener pair: a session
@@ -433,9 +439,15 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		_, err := history.State()
 		return err
 	})
-	server := &daemon{groupsChanged: newWakeup(), socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, motd: motd, moderators: moderatorsList, controlKeys: controlKeys, keySource: keySourceWithFaults(hooks), junkList: junkList, mail: mail, submitter: submission.New(), articles: history, controls: controls, journal: controls, storage: storageManager, state: state, runtime: settings, started: time.Now()}
+	server := &daemon{groupsChanged: newWakeup(), socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, motd: motd, moderators: moderatorsList, controlKeys: controlKeys, keySource: keySourceWithFaults(hooks), junkList: junkList, mail: mail, submitter: submission.New(), articles: history, controls: controls, journal: reportingJournal{controls, state}, storage: storageManager, state: state, runtime: settings, started: time.Now()}
 	server.admins.Publish(adminAccounts)
 	server.storageRoom = func() (int64, error) { return roomFor(hooks, storageDir, settings.MinFree) }
+	// What gonn does by itself, and what peers change, waits in it for the store.
+	ownEntries := journal.New(reportingJournal{controls, state}, server.accountsOf)
+	server.ownEntries = ownEntries
+	storageManager.OnRemoval(func(buffer string) {
+		ownEntries.Enter(metadata.JournalEntry{Kind: metadata.OwnEntry, By: control.ByGonn, Action: "storage.buffer.remove", About: []string{buffer}, AboutCount: 1})
+	})
 	server.outbound = outbound.New(outbound.Options{
 		Site: siteDir, QueueRoot: filepath.Join(storageDir, outbound.QueueDir), QueueOptions: queueWithFaults(hooks),
 		StreamWindow: settings.StreamWindow(), Flow: server.flow, History: history, Storage: storageManager,
@@ -455,6 +467,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	}
 	server.rounds = round.start(settings.Spool.SyncInterval, storageManager, history, controls, server.outbound, state, checkSpace)
 	defer round.stop()
+	defer ownEntries.Start()() // It ends after all that uses it.
 	unknown, err := unknowngroups.Open(ctx, controls, time.Now)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -481,7 +494,8 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		}
 		slog.Warn("read the spam hits of the last week, new ones are not saved until a restart", "error", err)
 	}
-	server.useSpamRules(spamRules)
+	server.spamRules = spamdesk.NewRuleBook(siteDir, server.spam, &server.mu)
+	server.spamRules.Use(spamRules)
 	ruleHits, err := restoreSpamRuleHits(ctx, server.spam, controls, state)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -495,7 +509,11 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		Articles: cfg.Articles, Groups: catalogue, MaxPendingControls: settings.PendingControlLimit(), State: state,
 		Checkgroups: checkgroupsLimits, MaxPendingCheckgroupsBytes: settings.PendingCheckgroupsLimit(),
 		GroupsChanged: server.groupsChanged.signal,
-		Unknown:       unknown, Spam: server.spam, SpamHits: server.spamHits, SpamStats: server.spamStats,
+		Unknown:       unknown, Spam: server.spam, SpamHits: server.spamHits, SpamStats: server.spamStats, Journal: ownEntries,
+	})
+	server.desk = spamdesk.New(spamdesk.Options{
+		Articles: history, Storage: storageManager, Admission: server.admission, Rules: server.spamRules, Hits: server.spamHits,
+		PathIdentity: func() string { return server.config().PathIdentity },
 	})
 	server.useJunkList(junkList)
 	// The last time is after the sessions have ended, and before the final
@@ -528,7 +546,11 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		SyncNow: postSync(server.rounds), Submitter: server.submitter, Headers: server.headers,
 	}, server.readerSettings())
 	defer server.groupsChanged.each(ctx, server.publishSessionSettings)()
-	server.logins = loginguard.New(settings.Login, time.Now, loginguard.LogEvent)
+	server.logins = loginguard.New(settings.Login, time.Now, func(event loginguard.Event) {
+		loginguard.LogEvent(event)
+		ownEntries.LockedOut(event)
+	})
+	server.logins.OnFailure(ownEntries.FailedLogin)
 	defer every(ctx, loginSweepInterval, server.logins.Sweep)()
 	server.addresses = legacyaddr.Start(ctx, registry, net.DefaultResolver)
 	defer server.addresses.Stop()
@@ -544,7 +566,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		FreeSpace: func() (uint64, error) { return freeSpaceOf(hooks, storageDir) },
 		MinFree:   settings.MinFree, CertificateEnds: func() time.Time { return firstEnd(server.certificate.Load()) },
 		NNTP: server.nntp.Connections, BrokenOff: server.nntp.BrokenOff,
-		SyncRounds: server.rounds, Spam: server.spam, SpamStats: server.spamStats, Search: server.headers, LoginFailures: server.logins, Readers: server.readerCore, Users: server.users,
+		SyncRounds: server.rounds, Spam: server.spam, SpamStats: server.spamStats, Search: server.headers, LoginFailures: server.logins, Journal: ownEntries, Readers: server.readerCore, Users: server.users,
 		Admins: &server.admins, AdminContext: webActions, AdminAct: server.respondToWeb, AdminSite: server.webSite, AdminConnected: server.webConnected,
 		AdminAttention: func(ctx context.Context) (attention.List, error) { return server.attention.List(ctx) },
 		// server.metrics is there before the listeners are, and so before a request.

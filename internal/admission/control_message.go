@@ -41,7 +41,7 @@ type groupFileContents struct {
 
 // errPendingInFile is the error for a group file that still has the key pending.
 var errPendingInFile = errors.New("gonn no longer reads the control messages under pending: in this file; " +
-	"start gonn v0.10.0 once, which moves them to metadata.sqlite, or delete them from the file")
+	"start gonn v0.10.0 once, which moves them to metadata.sqlite, or delete pending: and the lines under it")
 
 // ReadGroups reads the site's carried catalogue. A missing group file is an
 // empty one.
@@ -130,9 +130,9 @@ type GroupsReload struct {
 	done    bool
 }
 
-// PrepareGroupsReload reads the group file again. On success it returns with the groups lock held, so no control message is
-// judged against the old catalogue between the read and the publication;
-// the caller commits or discards the reload.
+// PrepareGroupsReload reads the group file again. On success it returns with the
+// groups lock held, so no control message is judged against the old catalogue
+// between the read and the publication; the caller commits or discards the reload.
 func (a *Service) PrepareGroupsReload() (*GroupsReload, error) {
 	a.groupsMu.Lock()
 	catalogue, err := ReadGroups(a.site)
@@ -521,6 +521,11 @@ func (a *Service) readGroupControl(log *slog.Logger, parsed article.Parsed, raw 
 // does a type that says only what the body shows.
 //
 // A message that can be read only without them is taken as read so.
+//
+// A header that is missing leaves no second reading, and one that was replaced can
+// give the same. So the body of a checkgroups is also looked at for a list that no
+// header announces (readHiddenList). If there is another one, that is in doubt too,
+// and is what the review list has.
 func (a *Service) readCoveredControl(log *slog.Logger, parsed article.Parsed, raw []byte) (checkedControl, bool) {
 	covered := parsed
 	covered.Headers = maps.Clone(parsed.Headers)
@@ -532,8 +537,8 @@ func (a *Service) readCoveredControl(log *slog.Logger, parsed article.Parsed, ra
 		}
 	}
 	var doubt error
+	silent := slog.New(slog.DiscardHandler)
 	if len(open) > 0 {
-		silent := slog.New(slog.DiscardHandler)
 		as, _, readable := a.readGroupControl(silent, parsed, raw)
 		without, _, coveredReadable := a.readGroupControl(silent, covered, raw)
 		if readable != coveredReadable || !sameEffect(as, without) {
@@ -541,6 +546,14 @@ func (a *Service) readCoveredControl(log *slog.Logger, parsed article.Parsed, ra
 		}
 		if !readable {
 			parsed = covered
+		}
+	}
+	if isCheckgroups(parsed) && signed(parsed) && article.ValidMessageID(parsed.MessageID) {
+		shown, _, _ := a.readGroupControl(silent, parsed, raw)
+		if list, names, why := a.readHiddenList(parsed, raw, shown); list.Checkgroups != nil {
+			return checkedControl{control: list, names: names, doubt: why}, true
+		} else if doubt == nil {
+			doubt = why
 		}
 	}
 	control, names, ok := a.readGroupControl(log, parsed, raw)

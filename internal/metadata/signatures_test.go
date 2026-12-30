@@ -69,18 +69,19 @@ func TestSchema15IsMigrated(t *testing.T) {
 }
 
 // A file from version 16, which was never released, but which the operator's sites
-// have, and those from versions 17 (v0.7.0), 18 (v0.8.0), 19 (never released) and 20
-// (v0.9.1 and v0.10.0) get what they lack.
-func TestSchemas16To20AreMigrated(t *testing.T) {
+// have, and those from versions 17 (v0.7.0), 18 (v0.8.0), 19 (never released), 20
+// (v0.9.1 and v0.10.0) and 21 (never released) get what they lack.
+func TestSchemas16To21AreMigrated(t *testing.T) {
 	fresh, err := Open(t.Context(), filepath.Join(t.TempDir(), Filename))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer fresh.Close()
 	for version, later := range map[int]string{
-		16: addUnknownGroups + addSpam + addJournal + addSpamDropped + addPendingTotals,
-		17: addSpam + addJournal + addSpamDropped + addPendingTotals,
-		18: addJournal + addSpamDropped + addPendingTotals, 19: addSpamDropped + addPendingTotals, 20: addPendingTotals,
+		16: addUnknownGroups + addSpam + addJournal + addSpamDropped + addPendingTotals + addJournalKinds,
+		17: addSpam + addJournal + addSpamDropped + addPendingTotals + addJournalKinds,
+		18: addJournal + addSpamDropped + addPendingTotals + addJournalKinds, 19: addSpamDropped + addPendingTotals + addJournalKinds,
+		20: addPendingTotals + addJournalKinds, 21: addJournalKinds,
 	} {
 		path := filepath.Join(t.TempDir(), Filename)
 		db, err := sql.Open("sqlite", path)

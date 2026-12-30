@@ -137,14 +137,14 @@ The operator runs the site, so he can see more of you than other readers can. Wh
 | The Message-IDs of your newest 2,000 posts, also those from a program | Only once you have used the browser | Yes, until your account is removed |
 | In the site's log: the account and Message-ID of each post to a moderated group, and the account when a post was over the limit of the hour | Yes | Yes |
 | Posts that the spam filter found or refused: the account, the Message-ID, the time and the reason, for 30 days at most | Yes | Yes |
-| Failed logins, with the username and the internet address, in the log | Yes | Yes |
-| Successful logins | No | When you logged in on each device, and when it was last used, without its address or kind |
+| Failed logins, with the username and the internet address | Yes | Yes |
+| Successful logins | No | When you logged in on each device and logged out, for 90 days, and from which internet address, for 30 days. When it was last used, but not what kind of device it is. |
 | Which groups you read, and which articles you read | No: your program keeps that on your computer | **Yes.** The site keeps your groups, and which articles you read, selected or kept for later. |
 | What you search for | No: the site does not write it down | Only if the site's web server writes it down. The operator says so. |
 | Your rules, the name and address you post with, your settings | No | Yes |
-| The address of somebody who only reads, and which address asked for which article | No | Only if the site's web server writes it down. The operator says so. |
+| From which address you read, other than at the login, and which address asked for which article | No | Only if the site's web server writes it down. The operator says so. |
 | Your password | No: the site keeps only a check of it | The same |
 
-The operator can set a new password for your account, for example when you forgot yours. With it, he could also use your account; you would notice that your old password no longer works. What the site keeps of the browser, and the Message-IDs, are deleted with your account, and from backups after the time that the operator tells you.
+The operator can set a new password for your account, for example when you forgot yours. With it, he could also use your account; you would notice that your old password no longer works. What the site keeps of the browser, your logins, and the Message-IDs, are deleted with your account, and from backups after the time that the operator tells you.
 
 The operator should look into this only to repair something. The page that you got from your operator says how long the site keeps what.

@@ -39,7 +39,7 @@ export function moderationBody(moderation: Moderation): { moderated: boolean; su
 /** The path of the calls for a group. */
 export const groupPath = (name: string) => `/groups/${encodeURIComponent(name)}`;
 
-/** gonn checks a name as well. This is for the words beside the field, and for a name that no address can have, such as "..". */
+/** gonn checks a name as well. This is for the words beside the field, and for a name that no address can have, such as "..". internal/groups/testdata/names.json is for both. */
 export function wrongName(name: string): string | undefined {
   return /^[a-z0-9+_-]+(\.[a-z0-9+_-]+)*$/i.test(name) ? undefined
     : "A group name has parts of letters, digits, +, - and _, with a dot between two parts.";

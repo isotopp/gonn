@@ -96,6 +96,6 @@ func listSettings(c *call, _ none) (any, error) {
 
 func getConnected(c *call, _ none) (any, error) {
 	now := c.service.options.Connected()
-	now.Admins = c.service.sessions.count()
+	now.Admins = c.service.sessions.count("")
 	return now, nil
 }

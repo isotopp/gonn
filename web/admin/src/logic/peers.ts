@@ -139,7 +139,7 @@ export const settingNames: Readonly<Record<string, string>> = {
 /** The path of the calls for a peer. */
 export const pathOf = (name: string) => `/peers/${encodeURIComponent(name)}`;
 
-/** What is wrong with the name of a new peer, by the rule of gonn, or "". */
+/** What is wrong with the name of a new peer, by the rule of gonn, or "". internal/peers/testdata/names.json is for both. */
 export function peerNameProblem(name: string): string {
   return name === "" ? "The peer needs a name."
     : /^[a-z0-9][a-z0-9._-]{0,127}$/.test(name) ? ""

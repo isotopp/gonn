@@ -129,6 +129,7 @@ func (g *Gate) check(w http.ResponseWriter, r *http.Request, service, name strin
 	}
 	if !verify() {
 		loginguard.LogFailure(service, name, addr)
+		g.failures.Failed(service, name, addr)
 		g.failures.Count(kind, loginguard.Failed, addr)
 		fail(addr, account)
 		return &Refusal{Status: http.StatusUnauthorized}

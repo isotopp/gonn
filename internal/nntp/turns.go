@@ -36,7 +36,8 @@ type turns struct {
 // inTurns calls run once the account of the session has a turn. The error is
 // searchlimit.ErrTooMany if that takes too long; the session can go on then.
 func (s *nntpSession) inTurns(ctx context.Context, run func(ctx context.Context, turns *turns) error) error {
-	return s.whileConnected(ctx, func(ctx context.Context) error {
+	// A client that has gone is noticed at the first lines it gets.
+	return s.whileConnected(ctx, false, func(ctx context.Context) error {
 		search, err := s.service.searches.Begin(ctx, searchlimit.Ranges, s.readerIdentity.AccountID())
 		if err != nil {
 			return err

@@ -62,6 +62,7 @@ import (
 	"sync/atomic"
 
 	"gonn/internal/counters"
+	"gonn/internal/journal"
 	"gonn/internal/reader"
 	"gonn/internal/userdb"
 	"gonn/internal/weblogin"
@@ -78,6 +79,8 @@ type Options struct {
 	// Logins checks passwords and knows the client's address. The daemon
 	// shares it with the peers' logins.
 	Logins *weblogin.Gate
+	// Journal gets the logins and logouts. Nil enters nothing.
+	Journal *journal.Writer
 	// Counters counts the requests. Nil counts them for nobody.
 	Counters *counters.WebReader
 	// Stopping is closed when gonn stops, which ends the posts that are
@@ -97,6 +100,7 @@ type service struct {
 	readers *reader.Service
 	users   *userdb.Set
 	logins  *weblogin.Gate
+	journal *journal.Writer
 	mux     *http.ServeMux
 	calls   []registration // in the mux
 	origins http.CrossOriginProtection
@@ -123,7 +127,7 @@ func New(options Options) http.Handler {
 		web = new(counters.WebReader)
 	}
 	s := &service{
-		readers: options.Readers, users: options.Users, logins: options.Logins, mux: http.NewServeMux(),
+		readers: options.Readers, users: options.Users, logins: options.Logins, journal: options.Journal, mux: http.NewServeMux(),
 		places: places{counters: web}, web: web, reading: newMenuWork(), stopping: options.Stopping,
 	}
 	noteOwnPosts(options.Readers, options.Users)

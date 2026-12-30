@@ -100,11 +100,11 @@ The formats of the article store's entries and of the queues are still those of 
 
 ### The totals of the review list (2026-12-30)
 
-**Going back needs your backup.** `metadata.sqlite` gets schema version 21 at the first start, and an older gonn refuses it ([Going back](#going-back)). gonn now keeps the number and the size of the messages on the [review list](07-groups.md#the-review-list) there, so that a long list takes no longer than a short one. There is nothing to do, and nothing is lost on the way up.
+**Going back needs your backup.** `metadata.sqlite` gets schema version 22 at the first start, and an older gonn refuses it ([Going back](#going-back)). gonn now keeps the number and the size of the messages on the [review list](07-groups.md#the-review-list) there, so that a long list takes no longer than a short one, and the [journal](20-admin-interface.md#the-journal) has several kinds of entries, each with its own limit. There is nothing to do, and nothing is lost on the way up.
 
 ### An old list in groups.yaml (2026-12-30)
 
-Before v0.1.0, gonn kept the control messages that waited for review in `groups.yaml`, under `pending:`. Later versions moved them to `metadata.sqlite` when they started. This one does not: it does not start with such a file, refuses it on `gonn reload` and for the `group` commands, and leaves the file as it is. A site that has run v0.1.0 or later has no such list.
+Before v0.1.0, gonn kept the control messages that waited for review in `groups.yaml`, under `pending:`. Later versions moved them to `metadata.sqlite` when they started. This one does not: it does not start with such a file, refuses it on `gonn reload` and for the `group` commands that change something, and leaves the file as it is. A site that has run v0.1.0 or later has no such list.
 
 If yours has one, start gonn v0.10.0 once *before* you upgrade, which moves the messages to the [review list](07-groups.md#the-review-list). If you do not need them, delete `pending:` and the lines under it.
 
@@ -255,7 +255,7 @@ A commented-out `max-sessions` in a `site.yaml` that `gonn init` wrote shows the
 An older binary refuses a database that a newer one has made or upgraded:
 
 ```text
-gonn: open metadata database "/var/lib/gonn/storage/metadata.sqlite": unsupported metadata schema version 21
+gonn: open metadata database "/var/lib/gonn/storage/metadata.sqlite": unsupported metadata schema version 22
 ```
 
 To go back after a schema upgrade:

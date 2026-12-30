@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import example from "../../../../internal/adminapi/examples/storage.json";
-import { aboutDays, buffersState, fillText, keepsText, ruleRows, stagedSpace, troublesOf, type Configuration, type Keeps, type Rule, type StorageAnswer } from "./storage";
+import names from "../../../../internal/storage/testdata/names.json";
+import { aboutDays, buffersState, fillText, keepsText, namePattern, ruleRows, stagedSpace, trash, troublesOf, type Configuration, type Keeps, type Rule, type StorageAnswer } from "./storage";
 
 const site = example as StorageAnswer;
 const rule = (name: string, groups = `${name}.*`, to = "main"): Rule => ({ name, groups, to });
@@ -74,4 +75,13 @@ it("knows what is staged for the space", () => {
   expect([staged.newMetabufs, staged.oldMetabufs, staged.newBuffers.map(({ name, metabuf }) => `${name} in ${metabuf}`), staged.wrongBuffers]).toEqual([["local"], ["old"], ["bin2 in bin", "local in local"], []]);
   expect(stagedSpace({ ...site.rules!, proposed: null }).newBuffers).toEqual([]);
   expect(stagedSpace({ active: site.rules!.active, proposed: { ...site.rules!.active, buffers: site.rules!.active.buffers.slice(1) } }).wrongBuffers).toEqual(["main0"]);
+});
+
+it("rules, metabufs and buffers may have the names that gonn takes, and only a rule the one that is reserved", () => {
+  const taken = (name: string) => new RegExp(`^(?:${namePattern})$`, "v").test(name);
+  expect(names.good.filter((name) => !taken(name))).toEqual([]);
+  expect(names.bad.filter(taken)).toEqual([]);
+  // The field takes it for all three. For a metabuf or a buffer, gonn says no.
+  expect(names.goodOnlyForRules.filter((name) => !taken(name))).toEqual([]);
+  expect(names.goodOnlyForRules).toEqual([trash]);
 });

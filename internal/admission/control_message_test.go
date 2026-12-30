@@ -19,6 +19,7 @@ import (
 	"gonn/internal/articles/articlestest"
 	"gonn/internal/checkgroups"
 	"gonn/internal/counters"
+	"gonn/internal/journal"
 	"gonn/internal/metadata"
 	"gonn/internal/site"
 )
@@ -31,6 +32,7 @@ type reviewSite struct {
 	history  *articles.Store
 	controls *metadata.Store
 	service  *admission.Service
+	journal  *journal.Writer
 	// checkgroups and checkgroupsCap are the checkgroups limits start
 	// passes; zero selects the defaults.
 	checkgroups    checkgroups.Limits
@@ -71,8 +73,10 @@ func (s *reviewSite) start(limit int) {
 	if err := admission.TimeCarriedGroups(s.t.Context(), s.controls, catalogue, s.clock()); err != nil {
 		s.t.Fatal(err)
 	}
+	s.journal = journal.New(s.controls, nil)
 	s.service = admission.New(admission.Options{
-		Site: s.dir, History: s.history, Controls: s.controls, Groups: catalogue, MaxPendingControls: limit, Now: s.clock,
+		Journal: s.journal,
+		Site:    s.dir, History: s.history, Controls: s.controls, Groups: catalogue, MaxPendingControls: limit, Now: s.clock,
 		Articles:    site.ArticleSettings{HistoryWindow: 240 * time.Hour},
 		Checkgroups: s.checkgroups, MaxPendingCheckgroupsBytes: s.checkgroupsCap,
 	})

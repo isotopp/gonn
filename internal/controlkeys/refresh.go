@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
+	"gonn/internal/control"
 	"gonn/internal/keysource"
 	"gonn/internal/pgpcontrol"
 )
@@ -240,4 +242,25 @@ func (r RefreshResult) words(address string) string {
 	default:
 		return string(r)
 	}
+}
+
+// PublishedValues are what the owners of keys can change in them, for the journal: how long
+// they are good, whether they are revoked, and their names. fingerprints chooses the keys.
+func (s Set) PublishedValues(fingerprints []string) []control.Value {
+	var values []control.Value
+	for _, fingerprint := range fingerprints {
+		key, found := s.keys[fingerprint]
+		if !found {
+			continue
+		}
+		name := fingerprint[max(len(fingerprint)-16, 0):] // The entry has the whole one too.
+		expires := "never"
+		if !key.Expires.IsZero() {
+			expires = key.Expires.UTC().Format(time.DateOnly)
+		}
+		values = append(values, control.Value{Name: name + ".expires", Text: expires},
+			control.Value{Name: name + ".revoked", Text: strconv.FormatBool(key.Revoked)},
+			control.Value{Name: name + ".names", Text: strings.Join(key.UserIDs, ","), List: true})
+	}
+	return values
 }

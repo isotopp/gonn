@@ -2,7 +2,9 @@ package nntp_test
 
 import (
 	"fmt"
+	"net/netip"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -47,6 +49,8 @@ func TestLoginsAreCountedByModeAndResult(t *testing.T) {
 			t.Run(service.String()+" "+result.String(), func(t *testing.T) {
 				inBubble(t, func(t *testing.T) {
 					failures := loginguard.New(loginguard.Options{LockoutAfter: 1}, nil, nil)
+					var told atomic.Int64 // For the journal.
+					failures.OnFailure(func(string, string, netip.Addr) { told.Add(1) })
 					s := newTestSite(t, siteOptions{failures: failures})
 					act(s, failures)
 					var want loginguard.Stats
@@ -59,6 +63,9 @@ func TestLoginsAreCountedByModeAndResult(t *testing.T) {
 					}
 					if got := failures.Stats(); got != want {
 						t.Errorf("counted %+v; want %+v", got, want)
+					}
+					if got, want := told.Load(), want.Logins[service][loginguard.Failed]; got != want {
+						t.Errorf("told of %d failed logins; want %d", got, want)
 					}
 				})
 			})

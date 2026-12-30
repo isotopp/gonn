@@ -6,11 +6,15 @@ What changed in each release of gonn, newest first, for the people who run a sit
 
 ### Security
 
+Thanks to [go-while](https://github.com/go-while), who examined v0.10.0 and reported several of these.
+
+- **A signed `checkgroups` that was changed on its way waits for you.** The headers that say how its text is encoded are often not signed. Without them, or with others, gonn could read another list, and remove groups or their moderation. Now such a message goes to the [review list](docs/handbook/07-groups.md#the-review-list), with the reason and the list of its author. All 2,976 signed messages from the archive of the ISC that we tried still take effect by themselves.
+- **A very long size cannot end gonn.** An admin with full access could stop it with a size of a million digits.
 - **Open web connections cannot stop gonn any more.** They could use up the files that gonn may open, and then the next `gonn` command ended the daemon. Now gonn goes on in any case, and [web connections are limited](docs/handbook/15-security.md#web-connections): in all to at most a quarter of these files, and to 100 from one address.
 - **Guessing passwords is harder for somebody with an account.** A login now clears only the [failures of its own name](docs/handbook/15-security.md#failed-logins-and-the-lockout). Of the failures of one name, 5 count towards the lockout of an address (of an admin, all count), so one device with an old password no longer locks out the others behind it. A reader, a peer and an admin with the same name are counted apart.
 - **Many logins at once no longer hold up others.** Those who wait for a password check are served in turn by network, on the web and over NNTP.
 - **Nobody can take all NNTP sessions.** A peer has at most a quarter of `GONN_MAX_SESSIONS`, all readers together three quarters, and one reader account 16 ([`reader.max-sessions-per-account`](docs/reference/site-yaml.md)). A network that connects and never logs in no longer keeps others out ([chapter 15](docs/handbook/15-security.md)).
-- **Long header requests of readers slow the feeds much less.** `HDR`, `XHDR`, `OVER` and `XOVER` over more than 1,000 articles, and a long `NEWNEWS`, take turns. If a turn does not come within 10 seconds, the command gets `403`.
+- **Long header requests of readers slow the feeds much less.** `HDR`, `XHDR`, `OVER` and `XOVER` over more than 1,000 articles, and a long `NEWNEWS`, take turns. If the first turn does not come within 10 seconds, the command gets `403`.
 - **What follows an article with an unclear end is not run as commands.** If a bare line feed comes just before the final dot, gonn rejects the article and closes the connection.
 - **An article that is too large blocks its Message-ID only if its header has that ID.**
 - **The log stays short.** Values from articles are cut to 200 bytes. Logins refused by a lockout have one line a minute with their number, `login lockout refused attempts`, and no longer a line each.
@@ -26,6 +30,7 @@ What changed in each release of gonn, newest first, for the people who run a sit
 - **The journal leaves out the value of a setting that gonn does not know,** since it can be a password.
 - **gonn warns at the start if others can write to the site directory.**
 - **The example for the container forbids rights of root,** with two more lines in its unit. gonn ran as an ordinary user there before, and these lines see that nothing in the container gets more. You can [add them](docs/handbook/16-upgrading.md#the-hooks-for-the-certificate-and-the-containers-unit-2026-12-30) to your unit.
+- All answers of the readers' JSON interface have the headers `Content-Security-Policy` and `Cross-Origin-Resource-Policy`, as those for admins do.
 - The example for Apache sends `Strict-Transport-Security`.
 
 ### ⚠️ Action required
@@ -41,14 +46,19 @@ What changed in each release of gonn, newest first, for the people who run a sit
 - **The newsreader in the browser has signatures.** Readers enter one under **Settings**, with up to 4 lines of 80 characters. It then stands below each text they begin, where they can change it or take it out ([handbook](docs/reader/browser/08-writing.md#your-signature)).
 - **The lines of a signature stay whole.** gonn folded those with more than 72 characters, so some newsreaders showed one line as two. This holds for all programs that post through `/readers/api/v1/`.
 - **You can keep others from cancelling articles without a lock:** set [`articles.strict-cancels`](docs/handbook/15-security.md#strict-cancels) to `true`. It is off by default, as before.
+- **You can see what an article hides.** `gonn spam show`, `gonn spam list` and `gonn spam rule try` write characters that act without being seen as `[U+202E]`, as the browser does.
+- **The newsreader in the browser takes the same addresses as gonn.** `joe@intranet` works now, `a..b@example.org` is refused, and the message says why. The same holds for answers by mail.
 
 ### Good to know
 
+- gonn no longer takes over control messages from a `groups.yaml` of before v0.1.0. If the file has the key `pending:`, gonn refuses it, and says [what to do](docs/handbook/16-upgrading.md#an-old-list-in-groupsyaml-2026-12-30).
 - gonn waits up to a minute for a peer to answer its login, and no longer 10 seconds. A peer that runs gonn can take that long after failed logins.
 - The check `body` of the spam filter compares whole texts, with the signature. Very short posts such as "Thanks!" were too short to count. With the same signature below them they can be, and then count as the same text.
 
 ### Infrastructure and cleanup
 
+- The actions of the daemon stand in one table, the desk of the spam filter in a package of its own, and the three JSON interfaces share how they read and send.
+- Tests open stores that v0.10.0 has written, so that no change of a format goes unseen.
 - The release publishes only the two images that it has built and tried, and the workflows name their actions by commit.
 - `make control-keys` adds what is new in a published key, and takes nothing away.
 

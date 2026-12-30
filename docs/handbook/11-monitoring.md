@@ -446,7 +446,7 @@ After that, most lines are warnings or errors about something that went wrong. T
 | `login failed` | A failed login, with the service, the name and the client's address. Feed these to fail2ban (chapter 15). |
 | `login lockout started`, `login lockout refused attempts`, `login lockout ended` | An address was locked out after repeated failed logins, how many logins from it were refused in the last minute, and when that ended (chapter 15). |
 | `site changed` | Somebody changed the site, or tried to: who, what, on which thing, and whether it worked. `gonn admin log` [lists the same](20-admin-interface.md#the-journal). Look for changes that nobody of you made. |
-| `write the journal of changes` | A change is not in the journal, because it could not be written. The line `site changed` before it has it. Look at the disk. |
+| `write the journal of changes` | A change is not in the journal, because it could not be written. The line `site changed` before it has it. Look at the disk. If it failed, gonn takes no articles until a restart. |
 | `admin request failed` | A page of the admin interface got an error of gonn, with the call and the error. |
 | `connection refused` | A connection got a `400` greeting because the service was full (`Too many connections`), too many sessions had not logged in, or a legacy peer had too many, with the service, the address and the reason. At most one line per address per minute and service. |
 | `plain metrics listener is not on loopback` | `metrics.address` exposes the unauthenticated metrics listener; logged at start, on `reload` and on `config set`. |
@@ -470,7 +470,7 @@ A post that was mailed logs `INFO post sent to the moderator`. These lines name 
 grep -B1 'account-id: f6f2859421fa0b73e7ce6e4432b2e1af' /var/lib/gonn/nnrp/readers.yaml
 ```
 
-The log level and format are fixed. gonn has no debug logging you can turn on, and logs neither the requests of the web interface nor successful logins, except those of [admins](15-security.md#the-log-lines). Monitor the counters instead.
+The log level and format are fixed. gonn has no debug logging you can turn on, and logs neither the requests of the web interface nor successful logins, except those of [admins](15-security.md#the-log-lines); the [journal](20-admin-interface.md#logins) has those in the browser. Monitor the counters instead.
 
 ## Dashboards
 

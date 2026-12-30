@@ -111,6 +111,16 @@ func TestAutomaticRemovalOfReadyAndDrainedCycbuffs(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(site, "storage", "default.cycbuff")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("drained cycbuff marked for automatic removal still exists: %v", err)
 	}
+	// Somebody drained it, and gonn removed it. It is written a moment after.
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		out := control("admin", "log", "--kind", "own")
+		if strings.Contains(out, "\tgonn\tstorage.buffer.remove\tdefault\t-\tdone\n") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the removal is not in the journal:\n%s", out)
+		}
+	}
 }
 
 // Cleanup removes exactly the retired cycbuffs that are ready for removal

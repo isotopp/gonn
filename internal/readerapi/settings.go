@@ -26,7 +26,9 @@ const (
 
 // postAddress matches a plain address: a dot-atom of RFC 5322, and a domain
 // as in the DNS. Quoted local parts and address literals are left out, since
-// nobody posts with them and other readers trip over them.
+// nobody posts with them and other readers trip over them. The newsreader has
+// the same rule in web/readers/src/logic/write.ts; testdata/rules/addresses.json
+// is for both.
 var postAddress = regexp.MustCompile("^[a-zA-Z0-9!#$%&'*+/=?^_`{|}~-]+(\\.[a-zA-Z0-9!#$%&'*+/=?^_`{|}~-]+)*" +
 	`@[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$`)
 
@@ -51,7 +53,8 @@ func (p postIdentity) check() error {
 		return badRequest("The name in post-identity has a line break or a control character.")
 	}
 	if len(p.Address) > maxPostAddress || strings.IndexByte(p.Address, '@') > maxLocalPart || !postAddress.MatchString(p.Address) {
-		return badRequest("The address in post-identity must be a plain one, such as alice@example.net.")
+		return badRequest("The address in post-identity must be a plain one, such as alice@example.net. " +
+			"A dot cannot be first, last or next to another, and no part after the @ begins or ends with a hyphen.")
 	}
 	return nil
 }

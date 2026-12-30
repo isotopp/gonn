@@ -179,6 +179,19 @@ type Counter struct {
 	lines     map[lineKey]*line
 
 	tally tally
+
+	failed func(service, name string, addr netip.Addr)
+}
+
+// OnFailure makes Failed call do. Call it before the Counter is used.
+func (c *Counter) OnFailure(do func(service, name string, addr netip.Addr)) { c.failed = do }
+
+// Failed tells of a failed login beside its line in the log (LogFailure), with the same
+// values. Call it before Fail, which can report a lockout.
+func (c *Counter) Failed(service, name string, addr netip.Addr) {
+	if c.failed != nil {
+		c.failed(service, name, addr)
+	}
 }
 
 // New returns a counter with the given thresholds. now is its clock, and

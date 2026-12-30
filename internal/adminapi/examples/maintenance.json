@@ -44,6 +44,7 @@
   "last": {
     "operator.expire": {
       "id": 7,
+      "kind": "change",
       "time": "2026-12-30T09:00:00Z",
       "by": "command",
       "action": "operator.expire",
@@ -53,6 +54,7 @@
     },
     "storage.check": {
       "id": 9,
+      "kind": "change",
       "time": "2026-12-29T08:00:00Z",
       "by": "zoe",
       "action": "storage.check",

@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"gonn/internal/control"
 	"gonn/internal/sitefile"
 )
 
@@ -68,6 +69,7 @@ func (a *Service) scheduledExpiry(ctx context.Context, now time.Time) {
 	case ctx.Err() != nil:
 	case err != nil:
 		slog.Warn("scheduled expiry incomplete", "error", err, "progress", result.String())
+		a.enterOwn(control.Request{Action: "operator.expire"}, result.String(), err)
 	default:
 		slog.Info("scheduled expiry finished", "result", result.String())
 	}

@@ -173,6 +173,8 @@
 .journal-what { grid-row: 1; grid-column: 2; min-width: 0; }
 .journal-action, .journal-details, .journal-reason { margin: 0; }
 .journal-details { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
+.journal-values { display: grid; grid-template-columns: auto 1fr; gap: 0 var(--space-3); margin: 0; }
+.journal-value { margin: 0; overflow-wrap: anywhere; }
 .journal-result { color: var(--color-text-quiet); text-align: end; }
 .is-failed .journal-result { color: var(--color-error); font-weight: var(--weight-strong); }
 .journal-end { margin-bottom: var(--space-4); }

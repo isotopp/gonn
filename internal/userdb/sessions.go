@@ -92,3 +92,12 @@ func expireSessions(ctx context.Context, tx *sql.Tx, now time.Time) error {
 	_, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE last_used <= ?", now.Add(-SessionLifetime).Unix())
 	return err
 }
+
+// CountSessions counts the sessions that were made with a password and have not ended.
+func (d *DB) CountSessions(ctx context.Context, passwordMark string) (count int, err error) {
+	err = d.transact(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, "SELECT count(*) FROM sessions WHERE password = ? AND last_used > ?",
+			[]byte(passwordMark), time.Now().Add(-SessionLifetime).Unix()).Scan(&count)
+	})
+	return count, err
+}

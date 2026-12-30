@@ -38,7 +38,7 @@ type sessionMode string
 
 const (
 	transitMode sessionMode = "transit"
-	readerMode  sessionMode = "reader"
+	readerMode  sessionMode = metadata.ReaderService
 )
 
 // serviceName is what the log lines name before a session has a mode, and

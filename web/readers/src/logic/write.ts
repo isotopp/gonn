@@ -361,12 +361,20 @@ export function undoDiscard(app: App, writing: Writing): boolean {
 
 // ---------- sending ----------
 
-const isAddress = (address: string) => /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(address);
+const plainAddress = /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/i;
+
+// postIdentity.check in internal/readerapi/settings.go has the same rule and says why;
+// testdata/rules/addresses.json there is for both.
+export const isAddress = (address: string) => address.length <= 254 && address.indexOf("@") <= 64 && plainAddress.test(address);
+
+function wrongAddress(address: string): string | undefined {
+  return address === "" ? texts.needAddress : isAddress(address) ? undefined : texts.wrongAddress;
+}
 
 function missing({ groups, subject, text, identity }: Writing): string | undefined {
-  return identity && !isAddress(identity.address.trim()) ? texts.needAddress
-    : namesOf(groups).length === 0 ? texts.needGroup : subject.trim() === "" ? texts.needSubject : text.trim() === "" ? texts.needText
-    : text.slice(0, endOfText(text)).trim() === "" ? texts.needTextAbove : undefined;
+  return (identity && wrongAddress(identity.address.trim()))
+    ?? (namesOf(groups).length === 0 ? texts.needGroup : subject.trim() === "" ? texts.needSubject : text.trim() === "" ? texts.needText
+    : text.slice(0, endOfText(text)).trim() === "" ? texts.needTextAbove : undefined);
 }
 
 export async function post(app: App): Promise<void> {

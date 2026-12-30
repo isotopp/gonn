@@ -148,7 +148,7 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **Metadata database.** `storage/metadata.sqlite`: pending controls, the last applied control messages, the creation times of groups, the counts of unknown groups and of the spam filter, with the list of its hits, and the journal of changes.
 
-**Journal of changes.** Who changed what on the site, when, and whether it worked: the last 10,000 changes, in `metadata.sqlite`. Not to be confused with the journal of systemd, which has gonn's log ([chapter 20](../handbook/20-admin-interface.md#the-journal)).
+**Journal of changes.** Who changed what on the site, when, and whether it worked: the last 10,000 changes, and logins for 90 days, in `metadata.sqlite`. Not to be confused with the journal of systemd, which has gonn's log ([chapter 20](../handbook/20-admin-interface.md#the-journal)).
 
 **History of metrics.** The file `storage/metrics-history.sqlite`: chosen metrics of the last 90 days, for the charts in the web interfaces. It has nothing to do with the history of articles ([metrics reference](metrics.md#the-history-of-metrics)).
 

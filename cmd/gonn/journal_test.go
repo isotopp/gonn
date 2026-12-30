@@ -6,9 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"log/slog"
 	"net"
 	"path/filepath"
@@ -19,8 +16,16 @@ import (
 	"testing"
 	"time"
 
+	"gonn/internal/admins"
+	"gonn/internal/admission"
 	"gonn/internal/control"
 	"gonn/internal/metadata"
+	"gonn/internal/password"
+	"gonn/internal/peers"
+	"gonn/internal/reader"
+	"gonn/internal/spamdesk"
+	"gonn/internal/spamfilter"
+	"gonn/internal/storage"
 )
 
 // journalFunc is a journal for tests.
@@ -41,44 +46,25 @@ func captureLog(t *testing.T) *bytes.Buffer {
 	return &buf
 }
 
-// The table of actions has those that the daemon carries out, and no others.
+// Each action is described in internal/control, and carried out here.
 func TestTheTableHasTheActionsOfTheDaemon(t *testing.T) {
 	t.Parallel()
-	file, err := parser.ParseFile(token.NewFileSet(), "control.go", nil, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	inCode := map[string]bool{}
-	for _, decl := range file.Decls {
-		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || !slices.Contains([]string{"handleStructured", "handle", "handleLocked"}, fn.Name.Name) {
-			continue
+	for name, carriedOut := range daemonActions {
+		action, found := control.ActionOf(name)
+		if !found {
+			t.Errorf("the daemon has %s, which is not in the table of internal/control, so it is refused", name)
 		}
-		ast.Inspect(fn, func(node ast.Node) bool {
-			if clause, ok := node.(*ast.CaseClause); ok {
-				for _, expr := range clause.List {
-					name, err := strconv.Unquote(expr.(*ast.BasicLit).Value)
-					if err != nil {
-						t.Fatal(err)
-					}
-					inCode[name] = true
-				}
-			}
-			return true
-		})
-	}
-	names := control.ActionNames()
-	for name := range inCode {
-		if !slices.Contains(names, name) {
-			t.Errorf("the daemon has %s, which is not in the table, so it is refused", name)
-		}
-	}
-	for _, name := range names {
-		if !inCode[name] {
-			t.Errorf("the table has %s, which the daemon does not carry out", name)
-		}
-		if action, _ := control.ActionOf(name); changesReaderPostPolicy(name) && action.Effect != control.Changes {
+		if carriedOut.holdsPosts && action.Effect != control.Changes {
 			t.Errorf("%s changes what posts are authorized under, but the table says that it only reads", name)
+		}
+		// TestTheLocksOfEachAction sees what an action waits for, but not who takes the mutex.
+		if want := slices.Contains(underTheMutex, name); carriedOut.locked != want {
+			t.Errorf("%s runs under the mutex: %v; want %v", name, carriedOut.locked, want)
+		}
+	}
+	for _, name := range control.ActionNames() {
+		if daemonActions[name].run == nil {
+			t.Errorf("internal/control has %s, which the daemon does not carry out", name)
 		}
 	}
 }
@@ -159,6 +145,27 @@ func commandRequests(t *testing.T) []control.Request {
 	return requests
 }
 
+// siteWithSecrets is a site whose accounts and peer are all called sample. What is stored
+// for each of their passwords is secret.
+func siteWithSecrets(t *testing.T, secret string) *daemon {
+	t.Helper()
+	s := &daemon{site: t.TempDir(), spam: spamfilter.New(spamfilter.DefaultSettings()), storage: storage.Fixed(storage.Configuration{}, nil, nil),
+		readers: reader.Accounts{"sample": {Username: "sample", Verifier: secret}}}
+	s.admission = admission.New(admission.Options{Site: s.site, Storage: s.storage})
+	s.spamRules = spamdesk.NewRuleBook(s.site, s.spam, &s.mu)
+	s.admins.Publish(admins.Accounts{"sample": {Name: "sample", Access: admins.Full, Verifier: secret}})
+	verifier, err := password.Hash(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.peers, err = peers.NewRegistry([]peers.Peer{{Name: "sample", Inbound: &peers.Inbound{Username: "in", Verifier: verifier},
+		Outbound:        &peers.Outbound{Address: "news.example.net:563", Username: "out", Password: secret},
+		ManagementUsers: []peers.ManagementUser{{Username: "sample", Verifier: verifier}}}}); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
 // This goes through all actions that change something, with what the commands send. The arguments fit the
 // table, and no password gets into the journal or the log, also not with an error
 // that quotes everything.
@@ -169,7 +176,8 @@ func TestNoActionEntersAPassword(t *testing.T) {
 		entered = append(entered, entry)
 		return errors.New("full")
 	})}
-	seen, secret := map[string]bool{}, map[string]bool{}
+	was, is := siteWithSecrets(t, "sample-secret-before"), siteWithSecrets(t, "sample-secret")
+	seen, secret, changed := map[string]bool{}, map[string]bool{}, map[string]string{}
 	for _, req := range commandRequests(t) {
 		seen[req.Action] = true
 		action, found := control.ActionOf(req.Action)
@@ -182,7 +190,14 @@ func TestNoActionEntersAPassword(t *testing.T) {
 		if !action.Fits(req.Args) {
 			t.Errorf("the table has other arguments for %s than %q", req.Action, req.Args)
 		}
-		s.enter(t.Context(), control.ByCommand, req, "", "")
+		ctx := control.CollectChange(t.Context(), req)
+		if values := valuesOf[req.Action]; values != nil {
+			control.NoteChange(ctx, req.Action, values(call{was, ctx, control.ByCommand, req}), values(call{is, ctx, control.ByCommand, req}))
+		}
+		s.enter(ctx, control.ByCommand, req, "", "")
+		if entry := entered[len(entered)-1]; entry.Old != "" || entry.New != "" {
+			changed[req.Action] = entry.Old + " -> " + entry.New
+		}
 		if slices.Contains([]string{"group.apply", "motd.set", "moderators.set"}, req.Action) {
 			continue // Long input, but no secret: an error may quote it.
 		}
@@ -207,8 +222,18 @@ func TestNoActionEntersAPassword(t *testing.T) {
 	if len(secret) != len(want) {
 		t.Errorf("passwords in %v; want them in %v", secret, want)
 	}
+	// The old and the new one of each site are at hand here, and only that they differ is entered.
+	for action, want := range map[string]string{
+		"admin.rotate": " -> password=changed", "user.rotate": " -> password=changed",
+		"peer.user.rotate":  " -> web-password:sample=changed inbound-password=changed outbound-password=changed",
+		"peer.outbound.set": " -> web-password:sample=changed inbound-password=changed outbound-password=changed",
+	} {
+		if changed[action] != want {
+			t.Errorf("%s changed %q; want %q", action, changed[action], want)
+		}
+	}
 	for _, entry := range entered {
-		if text := fmt.Sprintf("%+v", entry); strings.Contains(text, "sample-secret") {
+		if text := fmt.Sprintf("%+v", entry); strings.Contains(text, "sample-secret") || strings.Contains(text, "$argon2") {
 			t.Errorf("in the journal: %s", text)
 		}
 	}
@@ -371,14 +396,17 @@ func TestTheSocketCannotNameTheCaller(t *testing.T) {
 	if resp := ask(`{"action":"peer.inbound.remove","args":["a"],"by":"kris"}`); !strings.Contains(resp.Error, `unknown field "by"`) {
 		t.Errorf("a request with a caller: %+v", resp)
 	}
-	if resp := ask(`{"action":"peer.inbound.remove","args":["b"]}`); resp.Error == "" {
-		t.Error("a peer that is not there was paused")
+	for _, request := range []string{`{"action":"peer.inbound.remove","args":["b"]}`, `{"action":"peer.inbound.remove","args":["c"],"user":"ali\u001bce"}`} {
+		if resp := ask(request); resp.Error == "" {
+			t.Error("a peer that is not there was changed")
+		}
 	}
 	cancel()
 	if err := <-served; err != nil {
 		t.Error(err)
 	}
-	if len(entered) != 1 || entered[0].By != "command" || entered[0].About[0] != "b" {
+	if len(entered) != 2 || entered[0].By != "command" || entered[0].About[0] != "b" || entered[0].User != "" ||
+		entered[1].By != "command" || entered[1].About[0] != "c" || entered[1].User != "alice" {
 		t.Errorf("entered %+v", entered)
 	}
 }
@@ -391,11 +419,15 @@ func TestTheChangeLogAsText(t *testing.T) {
 		{Time: at, By: "command", Action: "group.remove", About: []string{"a\x1b[2J"}, AboutCount: 1, Error: "line 1\nline 2"},
 		{Time: at, By: "command", Action: "reload", About: []string{}},
 		{Time: at, By: "kris", Action: "storage.check", About: []string{}, Error: "stopped by zoe", Stopped: true},
+		{Time: at, By: "kris", Action: "config.set", About: []string{"disk.min-free"}, AboutCount: 1, Details: "value=1", New: "2 GiB"},
+		{Time: at, Action: "login", About: []string{"zoe"}, AboutCount: 1, Service: "admin", Address: "192.0.2.1", Count: 3, Until: at.Add(time.Minute), Error: "refused"},
 	}}
 	want := "2026-12-30T14:03:05Z\tkris\tgroup.apply\tlocal.a, local.b and 3 more\tchanges=5\tdone\n" +
 		"2026-12-30T14:03:05Z\tcommand\tgroup.remove\t" + `"a\x1b[2J"` + "\t-\tfailed: " + `"line 1\nline 2"` + "\n" +
 		"2026-12-30T14:03:05Z\tcommand\treload\t-\t-\tdone\n" +
-		"2026-12-30T14:03:05Z\tkris\tstorage.check\t-\t-\tstopped by zoe\n"
+		"2026-12-30T14:03:05Z\tkris\tstorage.check\t-\t-\tstopped by zoe\n" +
+		"2026-12-30T14:03:05Z\tkris\tconfig.set\tdisk.min-free\tvalue=1 new=\"2 GiB\"\tdone\n" +
+		"2026-12-30T14:03:05Z\t-\tlogin\tzoe\tservice=admin address=192.0.2.1 count=3 until=2026-12-30T14:04:05Z\tfailed: refused\n"
 	if got := log.Text(); got != want {
 		t.Errorf("text:\n%s\nwant:\n%s", got, want)
 	}
@@ -408,7 +440,7 @@ func TestReadJournalRefusesWrongArguments(t *testing.T) {
 	t.Parallel()
 	for _, args := range [][]string{nil, {"", "", "0"}, {"", "", "-1"}, {"", "", "x"},
 		{"", "", "1", "since"}, {"", "", "1", "no-such", "x"}, {"", "", "1", "since", "yesterday"}, {"", "", "1", "until", "2026-12-30"},
-		{"", "", "1", "before", "0"}, {"", "", "1", "before", "x"}} {
+		{"", "", "1", "kind", "logins"}, {"", "", "1", "before", "0"}, {"", "", "1", "before", "x"}} {
 		if _, err := (&daemon{}).readJournal(t.Context(), args); err == nil {
 			t.Errorf("%q was taken", args)
 		}
@@ -428,15 +460,25 @@ func TestReadJournalFilters(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	for _, kind := range []metadata.JournalKind{metadata.OwnEntry, metadata.LoginEntry, metadata.FailedLoginEntry} {
+		if err := store.AddJournalEntry(t.Context(), metadata.JournalEntry{Kind: kind, At: at.Add(time.Hour), Action: "login"}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, test := range []struct {
 		options []string
 		want    []int64
 	}{
-		{nil, []int64{4, 3, 2, 1}},
+		{nil, []int64{5, 4, 3, 2, 1}}, // A stranger can cause the others.
+		{[]string{"kind", "change"}, []int64{4, 3, 2, 1}},
+		{[]string{"kind", "own"}, []int64{5}},
+		{[]string{"kind", "login"}, []int64{6}},
+		{[]string{"kind", "failed-login"}, []int64{7}},
+		{[]string{"kind", "all"}, []int64{7, 6, 5, 4, 3, 2, 1}},
 		{[]string{"action", "reload"}, []int64{4, 3, 1}},
 		{[]string{"action", "reload", "before", "4"}, []int64{3, 1}},
 		{[]string{"since", "2026-12-30T15:01:00+01:00", "until", "2026-12-30T14:03:00Z"}, []int64{3, 2}},
-		{[]string{"since", "", "until", "", "before", "", "action", ""}, []int64{4, 3, 2, 1}},
+		{[]string{"since", "", "until", "", "before", "", "action", "", "kind", ""}, []int64{5, 4, 3, 2, 1}},
 	} {
 		log, err := (&daemon{controls: store}).readJournal(t.Context(), append([]string{"", "", "50"}, test.options...))
 		if err != nil {
@@ -472,11 +514,13 @@ func TestTheTimesOfAdminLog(t *testing.T) {
 			t.Errorf("%q: %v", text, err)
 		}
 	}
-	root := command()
-	root.SetOut(new(bytes.Buffer))
-	root.SetErr(new(bytes.Buffer))
-	root.SetArgs([]string{"--site", t.TempDir(), "admin", "log", "--until", "yesterday"})
-	if err := root.ExecuteContext(t.Context()); exitCode(err) != 2 {
-		t.Errorf("a wrong time: %v", err)
+	for _, wrong := range []string{"--until=yesterday", "--kind=logins"} {
+		root := command()
+		root.SetOut(new(bytes.Buffer))
+		root.SetErr(new(bytes.Buffer))
+		root.SetArgs([]string{"--site", t.TempDir(), "admin", "log", wrong})
+		if err := root.ExecuteContext(t.Context()); exitCode(err) != 2 {
+			t.Errorf("%s: %v", wrong, err)
+		}
 	}
 }

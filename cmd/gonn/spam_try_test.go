@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"gonn/internal/control"
+	"gonn/internal/spamdesk"
 )
 
 // An interrupted try has shown its hits already, asks for no more, says how far it
@@ -62,5 +63,20 @@ func TestAnInterruptedTry(t *testing.T) {
 	want := "before=0 name=casino limit=50|before=7 field=body pattern=c a groups= limit=49|before=7 field=body pattern=c a groups= limit=48"
 	if got := strings.Join(asked, "|"); got != want {
 		t.Errorf("asked for\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestATryThatIsRefused(t *testing.T) {
+	t.Parallel()
+	s := &daemon{desk: spamdesk.New(spamdesk.Options{})}
+	for _, args := range [][]string{
+		{"days=0", "field=body", "pattern=x"}, {"days=3651", "field=body", "pattern=x"}, {"days=", "field=body", "pattern=x"},
+		{"days=7", "field=body", "pattern=("}, {"days=7", "field=body", "pattern=x", "days=8"},
+	} {
+		if _, err := s.trySpamRule(t.Context(), args); err == nil {
+			t.Errorf("%q was taken", args)
+		} else if _, words := refusalOf(err); !words {
+			t.Errorf("%q: the browser gets no words for %v", args, err)
+		}
 	}
 }

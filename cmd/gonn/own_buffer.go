@@ -247,8 +247,9 @@ func (s *daemon) dropper() *uncopiedDrop {
 		}
 	}
 	now := time.Now()
-	for i := range s.spamRules.Len() {
-		if rule := s.spamRules.At(i); rule.Action == spamrules.Drop && !s.spamRules.Over(i, now) {
+	rules := s.spamRules.Rules()
+	for i := range rules.Len() {
+		if rule := rules.At(i); rule.Action == spamrules.Drop && !rules.Over(i, now) {
 			return &uncopiedDrop{Rule: rule.Name}
 		}
 	}

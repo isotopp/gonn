@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -53,6 +54,8 @@ func TestLoginsAreCountedByServiceAndResult(t *testing.T) {
 			t.Run(service.String()+" "+result.String(), func(t *testing.T) {
 				synctest.Test(t, func(t *testing.T) {
 					failures := loginguard.New(loginguard.Options{LockoutAfter: 1}, nil, nil)
+					var told atomic.Int64 // For the journal.
+					failures.OnFailure(func(string, string, netip.Addr) { told.Add(1) })
 					gate := weblogin.New(failures, nil)
 					gate.SetWait(20 * time.Second)
 					act(t, failures, of(gate))
@@ -66,6 +69,9 @@ func TestLoginsAreCountedByServiceAndResult(t *testing.T) {
 					}
 					if got := failures.Stats(); got != want {
 						t.Errorf("counted %+v; want %+v", got, want)
+					}
+					if got, want := told.Load(), want.Logins[service][loginguard.Failed]; got != want {
+						t.Errorf("told of %d failed logins; want %d", got, want)
 					}
 				})
 			})

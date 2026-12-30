@@ -15,6 +15,7 @@ import (
 	"gonn/internal/checkgroups"
 	"gonn/internal/counters"
 	"gonn/internal/groups"
+	"gonn/internal/journal"
 	"gonn/internal/junklist"
 	"gonn/internal/metadata"
 	"gonn/internal/nntpwire"
@@ -49,6 +50,7 @@ type ArticleStore interface {
 	Remember(ctx context.Context, entry articles.History) error
 	KnownForOffer(ctx context.Context, id string, now time.Time) (bool, error)
 	Token(ctx context.Context, messageID string) (spool.Token, error)
+	IndexedArticle(ctx context.Context, messageID string) (articles.IndexedArticle, error)
 	OwnedPostKey(ctx context.Context, id, accountID string, now time.Time) ([32]byte, bool, error)
 	// PruneHistory forgets the weeks of history that are older than cutoff,
 	// and returns how many.
@@ -105,6 +107,8 @@ type Options struct {
 	SpamHits *spamhits.List
 	// SpamStats counts what Spam found. Nil counts nothing.
 	SpamStats *spamstats.Stats
+	// Journal gets what the Service changes by itself. Nil enters nothing.
+	Journal *journal.Writer
 }
 
 // Service files articles: it checks offers against history, stores
@@ -142,6 +146,8 @@ type Service struct {
 	// says that the last SaveUnknownGroups failed.
 	unknown       *unknowngroups.Table
 	unknownFailed atomic.Bool
+
+	journal *journal.Writer
 
 	// groupsChanged is Options.GroupsChanged.
 	groupsChanged func()
@@ -216,7 +222,7 @@ func New(options Options) *Service {
 	}
 	service := &Service{
 		site: options.Site, history: options.History, controls: options.Controls, storage: options.Storage, delivery: options.Delivery, state: state,
-		pending: make(map[string]struct{}), groupsChanged: options.GroupsChanged,
+		pending: make(map[string]struct{}), groupsChanged: options.GroupsChanged, journal: options.Journal,
 		unknown:  options.Unknown,
 		spam:     options.Spam,
 		spamHits: options.SpamHits, spamStats: options.SpamStats,

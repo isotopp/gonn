@@ -20,8 +20,8 @@ func (r ExpiryResult) String() string {
 
 // Expire is the daily expiry run: it clears the body references of
 // articles older than the history window, forgets the weeks of history that
-// are older than it and expired post ownership, expires the delivery queues,
-// and removes the buffers marked for removal. It goes on after an error and
+// are older than it and expired post ownership, expires the delivery queues
+// and the old logins in the journal, and removes the buffers marked for removal. It goes on after an error and
 // returns what it removed with the joined errors.
 //
 // After the article store or the metadata database failed, expiry skips every
@@ -66,6 +66,11 @@ func (a *Service) Expire(ctx context.Context, now time.Time) (ExpiryResult, erro
 	result.Queues = int64(removed)
 	if err != nil {
 		errs = append(errs, err)
+	}
+	err = a.controls.ExpireJournal(ctx, now)
+	a.state.ControlWrite(err)
+	if err != nil {
+		errs = append(errs, fmt.Errorf("expire logins in the journal: %w", err))
 	}
 	a.storage.RemoveMarkedBuffers(ctx)
 	return result, errors.Join(errs...)
