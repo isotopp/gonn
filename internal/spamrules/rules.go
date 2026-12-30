@@ -307,37 +307,49 @@ type rule struct {
 
 func (r *rule) over(now time.Time) bool { return !r.end.IsZero() && !now.Before(r.end) }
 
-// compile checks a rule.
-func compile(entry Rule) (*rule, error) {
-	if err := checkName(entry.Name); err != nil {
-		return nil, err
-	}
-	if !slices.Contains(fields[:], entry.Field) {
-		return nil, fmt.Errorf("the field must be from, subject, body, url, host or path, not %q", string(entry.Field))
-	}
-	if entry.Action == "" {
-		entry.Action = Report
-	}
-	switch entry.Action {
-	case Report, Drop, Accept:
-	default:
-		return nil, fmt.Errorf("the action must be report, drop or accept, not %q", string(entry.Action))
-	}
-	if err := checkText("comment", entry.Comment, maxComment); err != nil {
-		return nil, err
-	}
-	compiled := &rule{Rule: entry}
-	var err error
-	if compiled.end, err = entry.Until.end(); err != nil {
-		return nil, err
-	}
-	if entry.Groups != "" {
-		if compiled.groups, err = groups.Compile(entry.Groups); err != nil {
-			return nil, fmt.Errorf("the groups must be a group pattern: %w", err)
+// parts are the parts of a rule in the order in which they are checked. Each check makes
+// ready what the rule needs of it.
+var parts = []struct {
+	name  string
+	check func(*rule) error
+}{
+	{"name", func(r *rule) error { return checkName(r.Name) }},
+	{"field", func(r *rule) error {
+		if !slices.Contains(fields[:], r.Field) {
+			return fmt.Errorf("the field must be from, subject, body, url, host or path, not %q", string(r.Field))
 		}
-	}
-	if err := compiled.compilePattern(); err != nil {
-		return nil, err
+		return nil
+	}},
+	{"action", func(r *rule) error {
+		if r.Action = cmp.Or(r.Action, Report); !slices.Contains([]Action{Report, Drop, Accept}, r.Action) {
+			return fmt.Errorf("the action must be report, drop or accept, not %q", string(r.Action))
+		}
+		return nil
+	}},
+	{"comment", func(r *rule) error { return checkText("comment", r.Comment, maxComment) }},
+	{"until", func(r *rule) (err error) {
+		r.end, err = r.Until.end()
+		return err
+	}},
+	{"groups", func(r *rule) (err error) {
+		if r.Groups == "" {
+			return nil
+		}
+		if r.groups, err = groups.Compile(r.Groups); err != nil {
+			return fmt.Errorf("the groups must be a group pattern: %w", err)
+		}
+		return nil
+	}},
+	{"pattern", (*rule).compilePattern},
+}
+
+// compile checks a rule. The error is about the first part that is wrong.
+func compile(entry Rule) (*rule, error) {
+	compiled := &rule{Rule: entry}
+	for _, part := range parts {
+		if err := part.check(compiled); err != nil {
+			return nil, err
+		}
 	}
 	return compiled, nil
 }
