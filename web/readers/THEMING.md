@@ -21,6 +21,7 @@ A name on this page stays. A test fails when one is gone from the app, and when 
 | `--color-accent`, `--color-on-accent` | The main button, marks and the focus, and text on them |
 | `--color-quote-1`, `--color-quote-2`, `--color-quote-3` | The marks of the levels of a quotation |
 | `--color-error` | Text of errors |
+| `--color-warning` | Warnings in the admin app. The newsreader does not use it. |
 | `--color-message`, `--color-on-message` | The message at the bottom, and its text |
 | `--color-backdrop` | What dims the page behind a dialog |
 | `--font-text`, `--font-article`, `--font-code` | The app, the text of articles, and the names of keys and the labels of threads |

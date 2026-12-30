@@ -21,7 +21,7 @@ const contrast = (a: string, b: string) => {
 
 const grounds = ["page", "panel", "hover", "selected"];
 const text: [string, string][] = [
-  ...["text", "text-quiet", "accent", "error"].flatMap((name) => grounds.map((ground): [string, string] => [name, ground])),
+  ...["text", "text-quiet", "accent", "error", "warning"].flatMap((name) => grounds.map((ground): [string, string] => [name, ground])),
   ["on-accent", "accent"], ["on-message", "message"],
 ];
 const signs: [string, string][] = [
