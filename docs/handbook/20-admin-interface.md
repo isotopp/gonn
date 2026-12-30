@@ -266,7 +266,7 @@ The charts come from a [short history](../reference/metrics.md#the-history-of-me
 
 | Chart | Look for |
 |---|---|
-| Articles by decision | *Accepted* follows the day: more in the evening, less at night. A sudden stop means that an upstream is down, or gonn takes nothing. *Refused* are mostly articles that gonn had already; with several upstreams they are the largest part, which is good. Many *rejected* or *junk* mean that a peer sends [groups that you do not carry](09-subscriptions.md#tell-the-upstream-what-you-do-not-want). *Deferred* should be zero. |
+| Articles by decision | *Accepted* follows the day: more in the evening, less at night. A sudden stop means that an upstream is down, or gonn takes nothing. *Refused* are mostly articles that gonn had already; with several upstreams they are the largest part, which is good. Many *rejected* or *junk and spam* mean that a peer sends [groups that you do not carry](09-subscriptions.md#tell-the-upstream-what-you-do-not-want), or that the [spam filter](19-spam-filter.md) drops much; the page **Spam** shows what it dropped. *Deferred* should be zero. |
 | Size of accepted articles | How much the buffers take in, and so how long [they last](06-storage.md). |
 | Time to answer peers | How long a peer waits for gonn. If it grows, the disk or the writer cannot keep up: look at Storage. |
 | Offers put off | *In transfer* is normal. The other two should be zero. |

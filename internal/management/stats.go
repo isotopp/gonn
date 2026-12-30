@@ -27,6 +27,7 @@ type Counters struct {
 	// storage directory.
 	StorageFree      *uint64          `json:"storage_free_bytes"`
 	StorageFreeError string           `json:"storage_free_bytes_error,omitempty"`
+	Expiries         ExpiryRuns       `json:"expiry_runs"`
 	Articles         ArticleCounts    `json:"articles"`
 	SpamFilter       SpamFilter       `json:"spam_filter"`
 	Offers           OffersDeferred   `json:"offers_deferred"`
@@ -64,6 +65,12 @@ type Admission struct {
 type FailedStore struct {
 	Store string `json:"store"`
 	Error string `json:"error"`
+}
+
+// ExpiryRuns counts the daily expiry runs, not those that somebody asked for.
+type ExpiryRuns struct {
+	OK     int64 `json:"ok"`
+	Failed int64 `json:"failed"`
 }
 
 // ArticleCounts counts the articles offered or posted by decision.
@@ -258,6 +265,7 @@ func countersOf(c counters.Snapshot, now time.Time) Counters {
 		Started:       c.Started,
 		UptimeSeconds: int64(now.Sub(c.Started).Round(time.Second) / time.Second),
 		Admission:     Admission{State: c.Admission.State.String(), Reason: c.Admission.Reason, Failed: []FailedStore{}},
+		Expiries:      ExpiryRuns{OK: c.Expiries.OK, Failed: c.Expiries.Failed},
 		Articles: ArticleCounts{
 			Accepted: c.Accepted, AcceptedBytes: c.AcceptedBytes,
 			Refused: c.Refused, Rejected: c.Rejected, Deferred: c.Deferred, Junk: c.Junked, Spam: c.Spam,
@@ -413,6 +421,7 @@ func (c Counters) Text() string {
 	} else {
 		fmt.Fprintf(&out, "storage free bytes: unknown (%s)\n", oneLine(c.StorageFreeError))
 	}
+	fmt.Fprintf(&out, "expiry runs ok: %d\nexpiry runs failed: %d\n", c.Expiries.OK, c.Expiries.Failed)
 	fmt.Fprintf(&out, "articles accepted: %d\narticles accepted bytes: %d\narticles refused: %d\narticles rejected: %d\narticles deferred: %d\narticles junk: %d\narticles spam: %d\narticles spam reported: %d\nspam filter failures: %d\n",
 		c.Articles.Accepted, c.Articles.AcceptedBytes, c.Articles.Refused, c.Articles.Rejected, c.Articles.Deferred, c.Articles.Junk, c.Articles.Spam, c.Articles.SpamReported, c.Articles.SpamFilterFailures)
 	percentiles("spam filter", c.SpamFilter.Check)

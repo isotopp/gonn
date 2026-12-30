@@ -123,6 +123,19 @@ type Inbound struct {
 	// controlsApplied counts the genuine ones that took effect, and
 	// controlsOlder those that came after a newer one.
 	controlsApplied, controlsOlder atomic.Int64
+	// expiries and expiriesFailed count the daily expiry runs that ended well and that did
+	// not, and expiryFailed is when the last one failed, in Unix seconds, or 0.
+	expiries, expiriesFailed, expiryFailed atomic.Int64
+}
+
+// Expired counts a daily expiry run that ended at now, and err is what went wrong in it.
+func (c *Inbound) Expired(now time.Time, err error) {
+	if err == nil {
+		c.expiries.Add(1)
+		return
+	}
+	c.expiryFailed.Store(now.Unix())
+	c.expiriesFailed.Add(1)
 }
 
 // ControlApplied counts a genuine group control message that took effect.
@@ -225,6 +238,10 @@ func (c *Inbound) Snapshot() Snapshot {
 		Deferred: c.deferred.Load(), AcceptedBytes: c.acceptedBytes.Load(), Junked: c.junked.Load(),
 		Spam: c.spam.Load(), SpamErrors: c.spamErrors.Load(), SpamChecks: c.spamChecks.Snapshot(),
 		ReaderPosts: c.posts.Snapshot(), Forwarded: c.forwarded.Load(),
+	}
+	s.Expiries.OK, s.Expiries.Failed = c.expiries.Load(), c.expiriesFailed.Load()
+	if at := c.expiryFailed.Load(); at != 0 {
+		s.Expiries.LastFailed = time.Unix(at, 0)
 	}
 	for _, command := range Commands {
 		s.Replies[command] = c.replies[command].Snapshot()
@@ -362,8 +379,10 @@ type Snapshot struct {
 	// ProposalsErr is set.
 	Proposals    int
 	ProposalsErr error
-	Filings      articles.FilingStats
-	Spools       []Spool
+	// Expiries counts the daily expiry runs.
+	Expiries Expiries
+	Filings  articles.FilingStats
+	Spools   []Spool
 	// Metabufs are in the order of the configuration.
 	Metabufs []Metabuf
 	Peers    []Peer
@@ -390,6 +409,13 @@ type Snapshot struct {
 	StorageFreeErr error
 	// Admission is the admission state, with the stores that failed.
 	Admission admissionstate.Snapshot
+}
+
+// Expiries counts the daily expiry runs since the start, not those that somebody asked
+// for. LastFailed is when the last one failed, and zero if none did.
+type Expiries struct {
+	OK, Failed int64
+	LastFailed time.Time
 }
 
 // SpamCounts counts what the spam filter found.

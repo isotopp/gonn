@@ -17,6 +17,10 @@
       ]
     },
     "storage_free_bytes": 123456789012,
+    "expiry_runs": {
+      "ok": 6,
+      "failed": 2
+    },
     "articles": {
       "accepted": 12,
       "accepted_bytes": 34567,
@@ -24,7 +28,7 @@
       "rejected": 2,
       "deferred": 1,
       "junk": 0,
-      "spam": 0,
+      "spam": 11,
       "spam_reported": 8,
       "spam_filter_failures": 0
     },
@@ -312,6 +316,7 @@
     "gonn_articles_total{decision=\"rejected\"}",
     "gonn_articles_total{decision=\"deferred\"}",
     "gonn_articles_total{decision=\"junk\"}",
+    "gonn_articles_total{decision=\"spam\"}",
     "gonn_offers_deferred_total{reason=\"in_transfer\"}",
     "gonn_offers_deferred_total{reason=\"admission_stopped\"}",
     "gonn_offers_deferred_total{reason=\"store_error\"}",

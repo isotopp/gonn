@@ -33,6 +33,8 @@ func observed(durations ...time.Duration) latency.Snapshot {
 
 func latencyFixture() counters.Snapshot {
 	c := counters.Snapshot{Started: time.Now().Add(-time.Minute)}
+	c.Spam = 11
+	c.Expiries = counters.Expiries{OK: 6, Failed: 2, LastFailed: time.Now()}
 	c.Replies[counters.CommandTAKETHIS] = observed(150*time.Microsecond, 150*time.Microsecond, 30*time.Millisecond)
 	c.Filings = articles.FilingStats{Batches: 2, Items: 3, Busy: 3 * time.Millisecond, Durations: observed(time.Millisecond+500*time.Microsecond, time.Millisecond+500*time.Microsecond)}
 	c.Spools = []counters.Spool{{Name: "default", Syncs: spool.SyncStats{Syncs: 1, Time: 4 * time.Millisecond, Durations: observed(4 * time.Millisecond)}}}
@@ -132,6 +134,7 @@ func TestCountersReportPercentiles(t *testing.T) {
 		"article store flush written bytes: 200\n",
 		"article store compaction written bytes: 1000\n",
 		"article store compaction debt bytes: 70\n",
+		"expiry runs ok: 6\nexpiry runs failed: 2\n",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("stats lack %q:\n%s", strings.TrimSpace(want), text)
@@ -223,6 +226,9 @@ func TestPrometheusTextHasHistograms(t *testing.T) {
 		`gonn_article_store_written_bytes_total{source="compaction"} 1000` + "\n",
 		"# TYPE gonn_article_store_compaction_debt_bytes gauge\n",
 		"gonn_article_store_compaction_debt_bytes 70\n",
+		"# TYPE gonn_expiry_runs_total counter\n",
+		`gonn_expiry_runs_total{result="ok"} 6` + "\n",
+		`gonn_expiry_runs_total{result="failed"} 2` + "\n",
 		"# TYPE gonn_metabuf_size_bytes gauge\n" + `gonn_metabuf_size_bytes{metabuf="default"} 1073741824` + "\n" + `gonn_metabuf_size_bytes{metabuf="junk"} 268435456` + "\n",
 		"# TYPE gonn_metabuf_written_bytes_total counter\n" + `gonn_metabuf_written_bytes_total{metabuf="default"} 98765` + "\n",
 		// The existing series stay.

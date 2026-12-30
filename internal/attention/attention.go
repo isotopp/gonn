@@ -82,6 +82,7 @@ const (
 	NoArticles          = "no-articles"
 	FreeSpaceLow        = "free-space-low"
 	QueueFailed         = "queue-failed"
+	ExpiryFailed        = "expiry-failed"
 	ArticlesNotQueued   = "articles-not-queued"
 	ArticlesDeferred    = "articles-deferred"
 	MostlyRejected      = "mostly-rejected"
@@ -126,6 +127,7 @@ var kinds = []struct {
 	{NoArticles, Urgent, "feed", "handbook/17-troubleshooting#the-incoming-feed-stops"},
 	{FreeSpaceLow, Warning, "storage", "handbook/06-storage#disk-space"},
 	{QueueFailed, Warning, "peers", "handbook/17-troubleshooting#a-queue-does-not-take-articles"},
+	{ExpiryFailed, Warning, "storage", "handbook/12-maintenance#expiry"},
 	{ArticlesNotQueued, Warning, "peers", "handbook/17-troubleshooting#a-queue-does-not-take-articles"},
 	{ArticlesDeferred, Warning, "feed", "handbook/17-troubleshooting#articles-arrive-but-are-not-accepted"},
 	{MostlyRejected, Warning, "feed", "handbook/17-troubleshooting#articles-arrive-but-are-not-accepted"},
@@ -177,6 +179,8 @@ const (
 	runningShare              = 0.75 // of the time
 	runningWindow, runningFor = 10 * time.Minute, 5 * time.Minute
 	syncStalled               = 5 * time.Minute
+	// A daily run and a little more, so that it lasts until the next one has ended.
+	expiryWindow = 25 * time.Hour
 
 	rejectedShare                       = 0.5 // of the accepted ones
 	rejectedRate                        = 0.1 // in a second
@@ -363,6 +367,11 @@ func (f *finder) site() {
 		case admissionstate.StoreQueue:
 			f.add(QueueFailed, &About{"peer", name}, "The queue for %s has failed, and takes no articles until gonn is started again. So %s does not get new ones from here. Look at the disk first.", name, name)
 		}
+	}
+	// Not from the history, which has the minutes of a few hours for this list. So a
+	// restart forgets it.
+	if failed := f.Counters.Expiries.LastFailed; !failed.IsZero() && f.Now.Sub(failed) < expiryWindow {
+		f.add(ExpiryFailed, nil, "The daily expiry stopped early on %s. The history of articles and the queues keep what is too old, and need more and more space. Run it again. The log has the reason.", failed.UTC().Format("2006-01-02 15:04 UTC"))
 	}
 	if left := f.CertificateEnds.Sub(f.Now); left < certificateDays*24*time.Hour {
 		date := f.CertificateEnds.UTC().Format("2006-01-02 15:04 UTC")

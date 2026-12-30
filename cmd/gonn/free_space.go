@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -18,9 +19,10 @@ import (
 
 // freeSpaceCheck pauses admission while a filesystem holding the article
 // store, the metadata database or a peer queue has less than the minimum free
-// (GONN_MIN_FREE).
+// (GONN_MIN_FREE). Admission goes on when there is a margin above the minimum, or free
+// space that goes up and down around it would stop and start the site all the time.
 // The sync round runs it after every round, also an idle one, so a paused
-// site resumes on the first round that finds enough space everywhere.
+// site resumes on the first round that finds that much space everywhere.
 //
 // Each round it reads, for every store, the filesystem's device id and its
 // free space through the fault hooks' FreeSpace, and keeps the lowest
@@ -34,7 +36,8 @@ type freeSpaceCheck struct {
 	queues  *outbound.Service
 	state   *admissionstate.Tracker
 
-	low bool // in the last round
+	// low has the filesystems, by their device, that had too little in the last round.
+	low map[uint64]bool
 	// unknown holds the stores whose last reading failed, so that a
 	// failing reading is logged once until it succeeds again.
 	unknown map[string]bool
@@ -58,22 +61,32 @@ func newFreeSpaceCheck(min int64, hooks *faults.Set, storageDir string, queues *
 // run checks every filesystem once and sets or clears low_space.
 func (c *freeSpaceCheck) run() {
 	filesystems := c.read()
-	var low []filesystemSpace
-	for _, space := range filesystems {
-		if space.free < c.min {
-			low = append(low, space)
-		}
-	}
-	if len(low) > 0 {
-		c.low = true
+	paused := len(c.low) > 0
+	if low := c.tooLow(filesystems); len(low) > 0 {
 		c.state.SetLowSpace("low free space: " + c.describe(low, true))
-		return
-	}
-	if c.low {
-		c.low = false
+	} else if paused {
 		c.state.ClearLowSpace("enough free space: " + c.describe(filesystems, false))
 	}
 }
+
+// tooLow returns the filesystems with less than the minimum, and those that had less
+// and do not have the margin yet.
+func (c *freeSpaceCheck) tooLow(filesystems []filesystemSpace) []filesystemSpace {
+	var low []filesystemSpace
+	devices := map[uint64]bool{}
+	for _, space := range filesystems {
+		if space.free < c.min || c.low[space.device] && space.free < enoughAfter(c.min) {
+			low = append(low, space)
+			devices[space.device] = true
+		}
+	}
+	c.low = devices
+	return low
+}
+
+// enoughAfter is how much must be free for admission to go on, once less than the
+// minimum was: 5 % more, or 100 MiB if that is more.
+func enoughAfter(minimum uint64) uint64 { return minimum + max(minimum/20, 100<<20) }
 
 // read returns the free space of every distinct filesystem holding a
 // store. A store whose reading fails is left out and logged once. For a queue
@@ -150,11 +163,14 @@ func (c *freeSpaceCheck) describe(filesystems []filesystemSpace, below bool) str
 	for i, space := range filesystems {
 		parts[i] = space.dir + " has " + formatBytes(space.free) + " free"
 	}
-	relation := "minimum"
+	relation, limit := "minimum", c.min
 	if below {
 		relation = "below"
+		if !slices.ContainsFunc(filesystems, func(space filesystemSpace) bool { return space.free < c.min }) {
+			relation, limit = "gonn goes on at", enoughAfter(c.min)
+		}
 	}
-	return strings.Join(parts, ", ") + ", " + relation + " " + formatBytes(c.min)
+	return strings.Join(parts, ", ") + ", " + relation + " " + formatBytes(limit)
 }
 
 // formatBytes writes a size in the largest binary unit it reaches, with

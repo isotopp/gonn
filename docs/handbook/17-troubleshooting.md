@@ -424,7 +424,7 @@ The [metrics reference](../reference/metrics.md#admission-state) explains the st
 
 1. `df -h <dir>` shows what gonn sees.
 2. Free space: `gonn storage buffer cleanup` deletes retired buffers that have emptied, and `drain` empties one at once (chapter 6); clear long queues of peers that will not return (`gonn peer purge`); `gonn storage expire` clears old history and queue entries. Expiry keeps running while paused.
-3. Admission resumes by itself within one sync round of the space returning, and logs `admission state changed state=running reason="enough free space: …"`.
+3. Admission resumes by itself within one sync round of the space returning. It needs a little more than the minimum, 1.1 GiB if that is 1 GiB. It logs `admission state changed state=running reason="enough free space: …"`.
 4. On ZFS or Btrfs, the buffers can be what fills the filesystem ([Copy-on-write filesystems](06-storage.md#copy-on-write-filesystems-zfs-and-btrfs)). Give the storage a reservation or a filesystem of its own.
 
 **`admission: disk_full; reason: out of space: article store: no space left on device`.** The filesystem of the article store has less than 10 MB free, or the store found no space for a write. This happens when the disk filled faster than the free-space check could see, or when that check is off (`GONN_MIN_FREE=0`). No acknowledged article is lost. An article that was being filed waits, so its peer may get no reply, or `400` and a closed connection; it offers the article again later. Reading goes on.

@@ -44,6 +44,7 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_admission_state` | gauge | `state` | One series for each admission state, `running`, `disk_full`, `low_space` and `failed`; the current one is 1, the others 0. See [Admission state](#admission-state) |
 | `gonn_store_failed` | gauge | `store` | 1 for each store that failed permanently since the start (`articles`, `metadata`, `cycbuff:<name>`, `queue:<peer>`); absent for the others |
 | `gonn_storage_free_bytes` | gauge | | Bytes that gonn can still write on the filesystem of the storage directory (`paths.storage`), without what the filesystem reserves for root. Absent from a scrape if they cannot be read. Buffers and stores that you put on other filesystems are not in it |
+| `gonn_expiry_runs_total` | counter | `result` | Runs of the daily [expiry](../handbook/12-maintenance.md#expiry): `ok`, and `failed` for one that stopped early. `gonn storage expire` and a run that ends because gonn stops are not counted |
 | `gonn_articles_total` | counter | `decision` | Transit articles by decision: `accepted`, `refused`, `rejected`, `deferred`, `junk`, `spam` |
 | `gonn_spam_errors_total` | counter | | Articles that went past the [spam filter](nntp-responses.md#the-spam-filter) because it failed. See [the log](log-messages.md) |
 | `gonn_spam_hits_total` | counter | `check`, `action` | [Hits of the spam filter](#hits-of-the-spam-filter) on articles of peers and posts of readers |
@@ -274,7 +275,7 @@ The admission state says whether gonn takes new articles. Filing, posting and ex
 |---|---|---|---|---|---|
 | `running` | start | taken | taken | runs | |
 | `disk_full` | an article store without space: less than 10 MB free on its filesystem, or a write that finds no space and is held, or a file that it cannot open because too many are open, which the reason then says instead of `out of space`. `GONN_MIN_FREE=0` does not turn it off | deferred without an attempt to file: `436`, `431`, and `400` to `TAKETHIS`, which closes the connection. An article that is being filed when its write is held gets no reply until it is stored | `441 Posting temporarily unavailable` | runs, so it can free space; while a write is held, it returns an error if it has something to write | by itself, once no write is held and, after a fall below 10 MB, at least 20 MB are free. gonn looks twice a second |
-| `low_space` | a sync round that finds less than `GONN_MIN_FREE` free on a filesystem holding the article store, `metadata.sqlite` or a peer queue ([free space](environment.md#free-space)); the reason names each such filesystem and its free space | deferred: `436`, `431`, and `400` to `TAKETHIS`, which closes the connection | `441 Posting temporarily unavailable` | runs, so it can free space | the first round that finds enough space on all of them |
+| `low_space` | a sync round that finds less than `GONN_MIN_FREE` free on a filesystem holding the article store, `metadata.sqlite` or a peer queue ([free space](environment.md#free-space)); the reason names each such filesystem and its free space | deferred: `436`, `431`, and `400` to `TAKETHIS`, which closes the connection | `441 Posting temporarily unavailable` | runs, so it can free space | the first round that finds enough space on all of them. A filesystem that had too little needs 5 % more than `GONN_MIN_FREE`, or 100 MiB more if that is more; until then the reason says at which size gonn goes on |
 | `failed` | a permanent failure of the article store or of `metadata.sqlite` | deferred, as for `low_space` | `441 Posting temporarily unavailable` | skips every write to the article store; expires the peer queues only, and `gonn storage expire` reports the skip | a restart |
 
 Readers, posts mailed to moderators, and `gonn stats` keep working in every state. So does the delivery of queued articles; see the peer queue below for a queue that cannot be written. If more than one applies, the state is the most severe: `failed` before `disk_full` before `low_space`. Each change of state is logged once, as `admission state changed state=<state> reason=… from=<state>`: at error level for `failed`, with the store and the error, at warning level for `disk_full` and `low_space`, and at info level for the return to `running`. A change that nobody asks about is logged after the next sync round. For `low_space`, the reason names each filesystem by the directory of a store on it:
@@ -344,6 +345,8 @@ metrics HTTP:
 uptime: 7m11s
 admission: running
 storage free bytes: 412316860416
+expiry runs ok: 0
+expiry runs failed: 0
 articles accepted: 2
 articles accepted bytes: 578
 articles refused: 1
@@ -461,6 +464,7 @@ storage default capacity bytes: 1073741824
 | `uptime` | now − `gonn_start_time_seconds` |
 | `admission` | `gonn_admission_state`, `gonn_store_failed`. The state, then `; reason: <reason>` unless running, then `; failed: <store> (<error>), …` for each failed store. For example `admission: failed; reason: article store failed; failed: articles (write …: input/output error)`. The reason is `metadata database failed` for `metadata.sqlite`. |
 | `storage free bytes` | `gonn_storage_free_bytes`; `unknown` and the reason if they cannot be read |
+| `expiry runs ok`, `failed` | `gonn_expiry_runs_total` |
 | `articles accepted`, `refused`, `rejected`, `deferred`, `junk`, `spam` | `gonn_articles_total` |
 | `articles spam reported` | Articles of peers with a hit that were not dropped. `gonn_spam_hits_total`, `gonn_spam_peer_hits_total` and `gonn_spam_rule_hits_total` count the hits; [`gonn spam status`](cli.md#gonn-spam) shows those of the last day and week. |
 | `spam filter failures` | `gonn_spam_errors_total` |

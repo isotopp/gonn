@@ -56,11 +56,14 @@ func runDailyExpiry(ctx context.Context, changed <-chan struct{}, clock expiryCl
 	return nil
 }
 
-// scheduledExpiry is one daily run. It logs how the run ended, so an
+// scheduledExpiry is one daily run. It logs and counts how the run ended, so an
 // operator can see that it happened. A run cut short by the daemon's stop
-// logs nothing.
+// does neither.
 func (a *Service) scheduledExpiry(ctx context.Context, now time.Time) {
 	result, err := a.Expire(ctx, now)
+	if ctx.Err() == nil {
+		a.inbound.Expired(a.now(), err)
+	}
 	switch {
 	case ctx.Err() != nil:
 	case err != nil:

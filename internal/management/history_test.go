@@ -105,6 +105,7 @@ func TestTheHistoryHasTheSeriesOfAScrape(t *testing.T) {
 	}
 	for _, name := range []string{
 		`gonn_spam_hits_total{check="body",action="drop"}`, "gonn_spam_errors_total",
+		`gonn_articles_total{decision="spam"}`,
 		`gonn_spam_rule_hits_total{rule="casino"}`, `gonn_spam_peer_hits_total{peer="sender.example"}`,
 	} {
 		if !seen[name] {

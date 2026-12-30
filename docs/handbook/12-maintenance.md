@@ -52,7 +52,7 @@ A run that ends well logs what it removed:
 INFO scheduled expiry finished result="cleared 3 body references, 1 weeks of history, 0 queued deliveries, and 0 ownership records"
 ```
 
-If a run fails part-way, gonn logs `scheduled expiry incomplete` with the progress so far, and tries again the next day.
+If a run fails part-way, gonn logs `scheduled expiry incomplete` with the progress so far, and tries again the next day. The alert `GonnExpiryFailed` ([chapter 11](11-monitoring.md#alerts)) tells you.
 
 ### Running it by hand
 

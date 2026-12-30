@@ -134,6 +134,9 @@ func TestEachItemOnBothSidesOfItsLimit(t *testing.T) {
 			func(s *site) { failed(s, "metadata") }, // It stops admission, which says enough.
 			func(s *site) { failed(s, "cycbuff:"+buffer) }},
 		{"failed queue", QueueFailed + " " + peer, func(s *site) {}, func(s *site) { failed(s, "queue:"+peer) }},
+		{"expiry", ExpiryFailed,
+			func(s *site) { s.Counters.Expiries.LastFailed = now.Add(-25 * time.Hour) },
+			func(s *site) { s.Counters.Expiries.LastFailed = now.Add(-25*time.Hour + time.Second) }},
 		{"certificate", CertificateEnds,
 			func(s *site) { s.CertificateEnds = now.Add(14 * 24 * time.Hour) },
 			func(s *site) { s.CertificateEnds = now.Add(14*24*time.Hour - time.Second) }},
@@ -362,6 +365,7 @@ func broken() List {
 	bad.Counters.Admission = admissionstate.Snapshot{State: admissionstate.Failed, Reason: errDisk.Error(),
 		Failed: []admissionstate.FailedStore{{Store: "articles", Err: errDisk}, {Store: "cycbuff:" + buffer, Err: errDisk}, {Store: "queue:" + peer, Err: errDisk}}}
 	bad.Counters.SinceSyncRound = 7 * time.Minute
+	bad.Counters.Expiries.LastFailed = now.Add(-9 * time.Hour)
 	bad.CertificateEnds = now.Add(-time.Hour)
 	bad.Counters.StorageFree = 1500 << 20
 	bad.Counters.ControlChecks.Reason = errDisk.Error()

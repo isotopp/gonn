@@ -344,6 +344,7 @@ type statsJSON struct {
 		Failed []json.RawMessage `json:"failed"`
 	} `json:"admission"`
 	StorageFree   *uint64         `json:"storage_free_bytes"`
+	Expiries      json.RawMessage `json:"expiry_runs"`
 	Articles      json.RawMessage `json:"articles"`
 	SpamFilter    json.RawMessage `json:"spam_filter"`
 	Offers        json.RawMessage `json:"offers_deferred"`

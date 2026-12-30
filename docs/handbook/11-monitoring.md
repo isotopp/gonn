@@ -273,6 +273,7 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | Batching | `rate(gonn_filing_items_total[5m]) / rate(gonn_filing_batches_total[5m])` | Rises with load; 1 when idle |
 | Flush cost | `rate(gonn_spool_sync_seconds_total[5m]) / rate(gonn_spool_syncs_total[5m])` | Milliseconds on SSD |
 | Sync rounds | `rate(gonn_sync_rounds_total[5m])` | About 1, also on an idle site; at 0 a disk hangs |
+| Failed expiry | `increase(gonn_expiry_runs_total{result="failed"}[1d])` | Zero |
 | Slow flushes | `histogram_quantile(0.99, rate(gonn_spool_sync_duration_seconds_bucket[5m]))` | Tens of milliseconds at most on SSD |
 | Article store syncs | `histogram_quantile(0.99, sum by (le) (rate(gonn_database_sync_duration_seconds_bucket{database="articles"}[5m])))` | Tens of milliseconds at most on SSD; filing waits for them |
 | Size of the article store | `gonn_article_store_size_bytes` | Levels off once the history window is full |
@@ -311,6 +312,7 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | `GonnAdmissionStopped` | The admission state was `running` for less than three quarters of ten minutes, and that for 5 minutes: about 8 minutes after gonn stops taking articles, or if it stops again and again | Disk full or failing, article store or metadata database damaged (chapter 17) |
 | `GonnStoreFailed` | A buffer or the queue for a peer has failed. A buffer pages, a queue makes a ticket. Both take nothing until a restart | Disk failing or read-only ([chapter 17](17-troubleshooting.md#admission-paused-or-stopped)) |
 | `GonnSyncStalled` | No [sync round](06-storage.md#the-sync-round) has ended for 5 minutes, and gonn did not start just now | A disk that hangs ([chapter 17](17-troubleshooting.md#slow-filing-or-syncs)) |
+| `GonnExpiryFailed` | A daily expiry failed in the last 25 hours | Disk failing, or a failed store; the log line `scheduled expiry incomplete` has the error ([chapter 12](12-maintenance.md#expiry)) |
 | `GonnDeferring` | More than one deferral per second for 15 minutes | Storage error, such as a failed buffer (chapter 17) |
 | `GonnWriterSaturated` | Writer busy over 80 % for 30 minutes | Disk too slow for the feed (chapter 14) |
 | `GonnSlowSync` | Over 0.5 s for each sync of a buffer, the article store or `metadata.sqlite`, for 15 minutes | Slow or failing disk |

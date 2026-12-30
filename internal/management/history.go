@@ -63,6 +63,7 @@ func historyReadings(c counters.Snapshot, search *headerfollow.Stats, behindKnow
 	rate(c.Rejected, `gonn_articles_total{decision="rejected"}`)
 	rate(c.Deferred, `gonn_articles_total{decision="deferred"}`)
 	rate(c.Junked, `gonn_articles_total{decision="junk"}`)
+	rate(c.Spam, `gonn_articles_total{decision="spam"}`)
 	for _, reason := range counters.OfferDeferrals {
 		rate(c.OffersDeferred[reason], "gonn_offers_deferred_total{reason=%q}", reason.String())
 	}

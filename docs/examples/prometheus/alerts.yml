@@ -84,6 +84,16 @@ groups:
           summary: "gonn on {{ $labels.instance }} has finished no sync round for 5 minutes"
           description: "A disk hangs. gonn may go on taking articles, and a crash would lose them. Look for 'sync takes long' in the log: it names the store."
 
+      # The window is a day and a little more, so that the alert lasts until the next run
+      # has ended.
+      - alert: GonnExpiryFailed
+        expr: increase(gonn_expiry_runs_total{result="failed"}[25h]) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: "the daily expiry of gonn on {{ $labels.instance }} failed"
+          description: "The article store and the queues grow until it works. Look for 'scheduled expiry incomplete' in the log, then run gonn storage expire."
+
       - alert: GonnDeferring
         expr: sum without (decision) (rate(gonn_articles_total{decision="deferred"}[15m])) > 1
         for: 15m

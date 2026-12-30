@@ -151,6 +151,8 @@ func prometheusText(c counters.Snapshot) string {
 	if c.StorageFreeErr == nil {
 		fmt.Fprintf(&out, "gonn_storage_free_bytes %d\n", c.StorageFree)
 	}
+	metric("gonn_expiry_runs_total", "counter", "Daily expiry runs, by result. Those that somebody asked for are not counted.")
+	fmt.Fprintf(&out, "gonn_expiry_runs_total{result=\"ok\"} %d\ngonn_expiry_runs_total{result=\"failed\"} %d\n", c.Expiries.OK, c.Expiries.Failed)
 	metric("gonn_articles_total", "counter", "Articles offered by peers, by the decision made for them. Reader posts are not counted, except one refused as a duplicate.")
 	for _, d := range []struct {
 		name  string

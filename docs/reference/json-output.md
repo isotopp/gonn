@@ -78,6 +78,7 @@ With `--output json`, the commands on this page print one JSON document, indente
 | `started`, `uptime_seconds` | When the daemon started, and for how many whole seconds it has run. |
 | `admission` | `state` (`running`, `disk_full`, `low_space`, `failed`), `reason` (`""` while running), and `failed`: a list of `{"store", "error"}`. |
 | `storage_free_bytes` | The bytes that can still be written on the filesystem of the storage directory, or `null` with `storage_free_bytes_error`. |
+| `expiry_runs` | `ok`, `failed`: the runs of the daily [expiry](../handbook/12-maintenance.md#expiry). |
 | `articles` | `accepted`, `accepted_bytes`, `refused`, `rejected`, `deferred`, `junk`: the articles for [unknown groups](nntp-responses.md#articles-for-unknown-groups) that were kept, `spam`: those that [the spam filter](nntp-responses.md#the-spam-filter) dropped, `spam_reported`: those with a hit that it did not drop, and `spam_filter_failures`: those that went past it because it failed. |
 | `spam_filter` | `check`: the latency of [the spam filter](nntp-responses.md#the-spam-filter) for each article, and `keys`: a list of `{"check", "keys", "dropped"}`, the [keys](metrics.md#prometheus-series) in the table of each check that counts articles, and those that lost their place in it. |
 | `offers_deferred` | `in_transfer`, `admission_stopped`, `store_error`: [offers of peers put off](metrics.md#deferred-offers), by reason. |
