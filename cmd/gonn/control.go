@@ -123,33 +123,41 @@ func (s *daemon) serveConn(ctx context.Context, conn *net.UnixConn) {
 // whoever calls respond, never from the request. The caller holds none of the
 // daemon's locks.
 func (s *daemon) respond(ctx context.Context, by string, req control.Request) control.Response {
-	action, found := control.ActionOf(req.Action)
-	if !found {
-		return control.Response{Error: fmt.Sprintf("unknown control action %q", req.Action)}
-	}
-	resp := s.run(ctx, req)
-	if action.Effect != control.Reads {
-		s.enter(ctx, by, req, resp.Error)
-	}
-	return resp
-}
-
-// run runs req and puts its result in a reply: the data of a structured
-// action, or the text of any other.
-func (s *daemon) run(ctx context.Context, req control.Request) control.Response {
-	var resp control.Response
-	data, structured, err := s.handleStructured(ctx, req)
-	if structured {
-		if err == nil {
-			resp.Data, err = json.Marshal(data)
-		}
-	} else {
-		resp.Output, err = s.handle(ctx, req)
-	}
+	resp, err := s.carryOut(ctx, by, req)
 	if err != nil {
 		resp.Error = err.Error()
 	}
 	return resp
+}
+
+// carryOut is respond for a caller that needs the error itself, and not only its
+// text. The reply has none.
+func (s *daemon) carryOut(ctx context.Context, by string, req control.Request) (control.Response, error) {
+	action, found := control.ActionOf(req.Action)
+	if !found {
+		return control.Response{}, fmt.Errorf("unknown control action %q", req.Action)
+	}
+	resp, err := s.run(ctx, req)
+	if action.Effect != control.Reads {
+		failure := ""
+		if err != nil {
+			failure = err.Error()
+		}
+		s.enter(ctx, by, req, failure)
+	}
+	return resp, err
+}
+
+// run runs req and puts its result in a reply: the data of a structured
+// action, or the text of any other.
+func (s *daemon) run(ctx context.Context, req control.Request) (resp control.Response, err error) {
+	data, structured, err := s.handleStructured(ctx, req)
+	if !structured {
+		resp.Output, err = s.handle(ctx, req)
+	} else if err == nil {
+		resp.Data, err = json.Marshal(data)
+	}
+	return resp, err
 }
 
 // handleStructured runs the control actions whose reply is data rather
@@ -266,7 +274,7 @@ func (s *daemon) handle(ctx context.Context, req control.Request) (string, error
 			return err
 		})
 		if err != nil {
-			return "", fmt.Errorf("nothing was changed, because a reader's post that is being filed cannot be finished: %w", err)
+			return "", &control.Refusal{Words: "nothing was changed, because a reader's post that is being filed cannot be finished", Cause: err}
 		}
 		defer release()
 		// Runs before the post lock is released, so posts see the change
