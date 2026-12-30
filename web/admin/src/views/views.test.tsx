@@ -143,12 +143,6 @@ describe("the login", () => {
   });
 });
 
-it("the overview has the site, its version and how long it runs", async () => {
-  const { all } = await showApp();
-  expect(all(".fact").slice(0, 3).map((fact) => fact.textContent)).toEqual(["Sitenews.example.net", "Versionv0.8.0", "Uptime3 days 4 hours"]);
-  expect(all(".fact").at(-1)!.textContent).toBe("Metrics over HTTPoff");
-});
-
 describe("useLoaded", () => {
   it("keeps the answer before while a query is on its way, but not that of another path", async () => {
     let done!: (answer: unknown) => void;

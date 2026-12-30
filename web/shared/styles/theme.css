@@ -18,6 +18,7 @@
   --color-quote-2: #8a5a00;
   --color-quote-3: #6b4fa0;
   --color-error: #a3271b;
+  --color-warning: #8a5a00;
   --color-message: #1d2126;
   --color-on-message: #fbfbfa;
   --color-backdrop: #00000077;
@@ -109,6 +110,7 @@
     --color-quote-2: #d9a441;
     --color-quote-3: #b39ddb;
     --color-error: #f2968b;
+    --color-warning: #d9a441;
     --color-message: #e6e8ea;
     --color-on-message: #17191c;
     --color-backdrop: #000000aa;

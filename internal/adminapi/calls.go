@@ -16,6 +16,7 @@ func register(s *Service) {
 
 	handle(s, "GET /site", do(getSite), forReadOnly)
 	handle(s, "GET /attention", do(getAttention), forReadOnly)
+	handle(s, "GET /overview", do(getOverview), forReadOnly)
 	handle(s, "GET /stats", act("stats", noArguments), forReadOnly)
 	handle(s, "GET /journal", act("admin.log", journalArguments))
 }
@@ -44,6 +45,8 @@ func (loggedOut) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 func getSite(c *call, _ none) (any, error) { return c.service.options.Site(), nil }
 
 func getAttention(c *call, _ none) (any, error) { return c.service.options.Attention(c.Context()) }
+
+func getOverview(c *call, _ none) (any, error) { return c.service.options.Overview(c.Context()), nil }
 
 func noArguments(*call, none) []string { return nil }
 
