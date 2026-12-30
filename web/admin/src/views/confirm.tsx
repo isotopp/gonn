@@ -46,9 +46,11 @@ export function Confirm({ title, action, children, name, onConfirm, onClose }: C
     }
     if (!gone.current) {
       onClose(done);
-      if (done) {
-        focusHeading();
-      }
+    }
+    // The dialog may have gone with the thing that it was about. Then nothing has the focus,
+    // unless the user has gone on to something else.
+    if (done && (!gone.current || document.activeElement === document.body)) {
+      focusHeading();
     }
   };
   return (

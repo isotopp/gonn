@@ -190,6 +190,10 @@ Changes to buffers, metabufs, and rules are made in two steps. You **stage** cha
 
 Retiring and removing buffers, and draining them, are not staged: they act at once.
 
+**In the browser,** the page **Storage** of the [admin interface](19-admin-interface.md#storage-does-the-disk-keep-up-and-is-there-room) does all of this in the same two steps, and estimates how long each metabuf keeps its articles. What you stage there and what you stage with a command are the same, so one can go on where the other stopped.
+
+**The order is: metabuf, buffer, rule, sync.** Each needs the one before it, at least staged.
+
 ### Look at the current layout
 
 ```console
@@ -272,9 +276,38 @@ Apply everything staged:
 gonn storage sync --site /var/lib/gonn
 ```
 
-Sync allocates any new buffers first, which can take some time for large ones on filesystems without fast preallocation, then switches to the new configuration in one step. Articles keep arriving and are filed under the old rules until the switch. If sync fails, for example because the disk is full, nothing changes; the staged changes remain for you to fix and sync again. Sync refuses a rule that names an unknown metabuf or a buffer, a rule whose metabuf has no active member, and a buffer listed in two metabufs.
+Sync allocates any new buffers first, which can take some time for large ones on filesystems without fast preallocation, then switches to the new configuration in one step. Articles keep arriving and are filed under the old rules until the switch. If sync fails, for example because the disk is full, nothing changes; the staged changes remain for you to fix and sync again. It does not begin if the new buffers would leave less than [`disk.min-free`](../reference/environment.md#free-space) on the disk, since gonn would then stop taking articles:
 
-Sync writes the result to `storage.yaml`. You can also edit the rules in `storage.yaml` by hand and run `gonn reload`. Buffers and metabuf membership can only be changed with the commands: `reload` refuses changes to them with `buffer changes require storage commands` or `metabuf changes require storage sync`.
+```console
+$ gonn storage buffer add --site /var/lib/gonn huge --size 900GiB
+huge	900 GiB	member of metabuf huge	awaiting sync
+$ gonn storage sync --site /var/lib/gonn
+gonn: too little space: the new buffers take 900 GiB, and the disk has room for 389.2 GiB above disk.min-free (GONN_MIN_FREE)
+```
+
+Sync refuses a rule that names an unknown metabuf or a buffer, a rule whose metabuf has no active member, and a buffer listed in two metabufs.
+
+Sync writes the result to `storage.yaml`. You can also edit the rules in `storage.yaml` by hand and run `gonn reload`. Buffers and metabuf membership can only be changed with the commands or in the browser: `reload` refuses changes to them with `buffer changes require storage commands` or `metabuf changes require storage sync`.
+
+In the browser, **Apply…** does the sync. It first shows what will be made and how much space that takes. If somebody changes what is staged, or the storage, before you answer, gonn does nothing, and you look at it again.
+
+### Drop what is staged
+
+If you do not want the staged changes any more, drop them all. The storage in effect stays as it is:
+
+```console
+$ gonn storage discard --site /var/lib/gonn
+dropped the staged changes
+```
+
+**This also helps if `storage-proposed.yaml` cannot be read,** for example after an edit by hand. All other storage commands then only say so:
+
+```console
+$ gonn storage rule list --site /var/lib/gonn
+gonn: /var/lib/gonn/storage-proposed.yaml: yaml: did not find expected key
+```
+
+In the browser, this is **Drop…**.
 
 ## Growing a metabuf
 
@@ -327,6 +360,8 @@ expired 48211 article(s) in buffer main1
 
 Drained articles stay in history, and are refused if offered again, until their posting cutoff.
 
+**If a drain fails** or gonn is stopped meanwhile, some of the articles are gone and the others are still there. Drain the buffer again.
+
 **`drain` does not check that the buffer is retired.** On an active member it makes every article in it unavailable at once. On a terminal it asks first and names the buffer's write state and article count, as `buffer list` shows them; read them before you answer `y`. From a script, or with `--yes`, it does not ask, so check the name there. `buffer remove` asks too. See [confirmations](../reference/cli.md#confirmations).
 
 ## Removing retired members
@@ -353,6 +388,8 @@ The mark is kept in `storage.yaml` and survives restarts. gonn checks after each
 ```text
 INFO removed buffer marked for automatic removal buffer=main1
 ```
+
+In the browser, **Change…** beside a buffer has all this: **Retire…**, **Drain…**, and **Delete…** or, while articles are left, a way to delete it when it is empty.
 
 All removals are refused while a `storage sync` is in progress; automatic removal waits for the next check.
 

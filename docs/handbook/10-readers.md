@@ -249,6 +249,8 @@ gonn motd show --site /var/lib/gonn
 gonn motd clear --site /var/lib/gonn
 ```
 
+In the browser, this is the page **Message of the day** of the [admin interface](19-admin-interface.md). It also shows the message as the web newsreader does.
+
 The message is kept in `nnrp/motd.txt` in the site directory. You may edit that file instead and run `gonn reload`. It must be UTF-8 without control characters other than TAB, at most 64 KiB; gonn refuses another with the line and the reason, and keeps the running message ([site directory](../reference/site-directory.md#the-message-of-the-day)).
 
 ## Posting
@@ -355,6 +357,8 @@ gonn config set --site /var/lib/gonn mail.from news@example.net
 gonn config set --site /var/lib/gonn mail.server mail.example.net
 ```
 
+The browser shows these settings, but only the command changes them, all but `mail.timeout`: they [decide where the mail password goes](15-security.md#what-an-admin-session-cannot-do).
+
 If the mail server's certificate comes from a private CA, set `mail.ca-file` too. All keys are in the [`site.yaml` reference](../reference/site-yaml.md#mail).
 
 **4. Check the mail server.** The first command only logs in; the second also sends a test message, so give it an address you read:
@@ -366,7 +370,7 @@ $ gonn mail check --site /var/lib/gonn --to operator@example.net
 logged in to mail.example.net:587 as gonn over verified TLS; the server took a test message to operator@example.net
 ```
 
-A failure names the step; the [CLI reference](../reference/cli.md#gonn-mail) says what each means. Success means that your mail server took the message. Check that it also arrived, and not in the spam folder.
+In the browser, the page **Moderators** has the same check, with a field for the address. A failure names the step; the [CLI reference](../reference/cli.md#gonn-mail) says what each means. Success means that your mail server took the message. Check that it also arrived, and not in the spam folder.
 
 **5. Check the moderators list.** It says which address each group's posts go to. `gonn init` writes the lines of INN's sample list, and the one that the administration of `de.*` recommends, with comments:
 
@@ -393,6 +397,8 @@ operator@example.net
 $ gonn moderators address --site /var/lib/gonn comp.lang.c.moderated
 comp-lang-c-moderated@moderators.isc.org
 ```
+
+In the browser, the page **Moderators** has the list as a text. It also says where the post to a group would go, with the list in use and with the one that you are typing.
 
 Remove the `*` line if you carry no public moderated groups; `gonn moderators clear` removes the whole list. The [format](../reference/site-directory.md#the-moderators-list) is that of INN's `moderators` file, with gonn's group patterns.
 

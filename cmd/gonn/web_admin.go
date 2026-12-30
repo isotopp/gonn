@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"net"
+	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
@@ -67,17 +68,25 @@ func (s *daemon) webConnected() adminapi.Connected {
 // for the log only.
 func (s *daemon) respondToWeb(ctx context.Context, account string, req control.Request) (control.Response, error) {
 	resp, err := s.carryOut(ctx, account, req)
-	if err == nil {
-		return resp, nil
+	resp.Output, resp.Data = s.withoutPaths(resp.Output), s.errorsWithoutPaths(resp.Data)
+	return resp, s.forWeb(req.Action, err)
+}
+
+// forWeb returns err with which an action failed as a *control.Refusal if the browser may
+// have words for it, and else as it is.
+func (s *daemon) forWeb(action string, err error) error {
+	words := ""
+	if err != nil {
+		words = wordsForWeb(action, err)
 	}
-	if words := wordsForWeb(req.Action, err); words != "" {
-		refusal := &control.Refusal{Words: words, Cause: err}
-		if first, found := errors.AsType[*control.Refusal](err); found {
-			refusal.Line = first.Line
-		}
-		return resp, refusal
+	if words == "" {
+		return err
 	}
-	return resp, err
+	refusal := &control.Refusal{Words: s.withoutPaths(words), Cause: err}
+	if first, found := errors.AsType[*control.Refusal](err); found {
+		refusal.Line = first.Line
+	}
+	return refusal
 }
 
 // wordsForWeb returns what the browser may show of the error with which an action
@@ -199,11 +208,13 @@ func siteFault(err error) (words string, ok bool) {
 		return "", false
 	}
 	if file, found := errors.AsType[*fs.PathError](err); found {
+		// Its name is enough for the operator, who knows where the files are.
+		name := newFile.ReplaceAllString(filepath.Base(file.Path), "$1")
 		switch {
 		case errors.Is(file, fs.ErrNotExist):
-			return fmt.Sprintf("the file %s is not there", file.Path), true
+			return fmt.Sprintf("the file %s is not there", name), true
 		case errors.Is(file, fs.ErrPermission):
-			return fmt.Sprintf("the system does not let gonn use the file %s", file.Path), true
+			return fmt.Sprintf("the system does not let gonn use the file %s", name), true
 		}
 	}
 	return "", false

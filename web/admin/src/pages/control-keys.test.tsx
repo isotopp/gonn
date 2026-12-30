@@ -128,7 +128,7 @@ it("imports the key that it has shown, and nothing before", async () => {
   const { press, type, one, all, wait, asked, bodies, marks, root } = await open({ "POST /control-keys/look": offer, [taken]: { text: "" } });
   await press("Import a key…");
   const look = () => all("button").find((button) => button.textContent === "Look at the key") as HTMLButtonElement;
-  expect(look().disabled).toBe(true);
+  expect(look().getAttribute("aria-disabled")).toBe("true");
   await type("textarea", "a key ü");
   await type("form input:not([type=file])", "example.*");
   await wait(() => submit(one("form")));
@@ -198,4 +198,23 @@ it("is only for full access", async () => {
   const { root, asked } = await showApp({ "GET /session": readOnly }, "#/control-keys");
   expect(root.querySelector(".keys-intro")).toBeNull();
   expect(asked.some((each) => each.includes("control-keys"))).toBe(false);
+});
+
+it("keeps the focus in the page when the button that had it is at work or gone", async () => {
+  let answer = (_: unknown) => {};
+  const { pressIn, answers, card, one, all } = await open({ [`POST ${path}/disable`]: new Promise((done) => (answer = done)), [`DELETE ${path}`]: { text: "" } });
+  const button = [...card.querySelectorAll("button")].find(({ textContent }) => textContent === "Switch off")!;
+  button.focus();
+  await pressIn("Switch off");
+  // A button that is disabled loses the focus, and the browser then begins again at the top.
+  expect(button.disabled).toBe(false);
+  expect(button.getAttribute("aria-disabled")).toBe("true");
+  answer({ text: "" });
+  await pressIn("Remove…");
+  answers["GET /control-keys"] = { keys: example.keys.filter((key) => key !== de) };
+  one("#confirm .is-danger").focus();
+  one("#confirm .is-danger").click();
+  await vi.waitFor(() => expect(all(".key-list .key")).toHaveLength(3));
+  await vi.advanceTimersByTimeAsync(10);
+  expect(document.activeElement!.id).toBe("title");
 });

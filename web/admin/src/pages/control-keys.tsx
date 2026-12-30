@@ -4,7 +4,7 @@ import { noMark, type App } from "../logic/app";
 import { presentOf } from "../logic/edit";
 import { base64, effectOf, hasOldFingerprint, madeAt, maxKeyBytes, weaknessOf, type ControlChecks, type ControlKey, type KeyOffer, type ListedKey } from "../logic/control-keys";
 import type { PageProps } from "../logic/pages";
-import { Confirm } from "../views/confirm";
+import { Confirm, focusHeading } from "../views/confirm";
 import { EditNotes, useEdit } from "../views/edit";
 import { Field } from "../views/field";
 import { useLoaded } from "../views/load";
@@ -45,6 +45,7 @@ export function ControlKeys({ app }: PageProps) {
       <div class="keys-done" role="status">{done}</div>
       {asking === "import" && <Import app={app} onClose={(what) => {
         setAsking(undefined);
+        focusHeading();
         if (what !== undefined) {
           void changed(what);
         }
@@ -134,7 +135,7 @@ function Key({ app, listed, onChanged, onStale }: {
       </dl>
       <Problem error={error} />
       <p class="key-actions">
-        <button class="button is-framed" disabled={busy} onClick={() => void turn()}>{key.enabled ? "Switch off" : "Switch on"}</button>
+        <button class="button is-framed" aria-disabled={busy} onClick={() => !busy && void turn()}>{key.enabled ? "Switch off" : "Switch on"}</button>
         <button ref={groups} class="button is-framed" aria-expanded={open === "groups"} onClick={() => setOpen(open === "groups" ? undefined : "groups")}>Change the groups…</button>
         <button class="button is-framed is-danger" onClick={() => setOpen("remove")}>Remove…</button>
       </p>
@@ -189,12 +190,15 @@ function Groups({ app, path, onSaved, onClose }: { app: App; path: string; onSav
       {pattern !== undefined && (
         <form ref={form} onSubmit={(event) => {
           event.preventDefault();
+          if (saving || pattern === data?.pattern) {
+            return;
+          }
           void edit.save("POST", `${path}/pattern`, { pattern }, ["pattern"]).then((saved) => saved && onSaved(pattern));
         }}>
           <PatternField app={app} label="Groups that the key is good for" hint={patternHint} value={pattern} onInput={(value) => edit.type("pattern", value)} />
           <p class="key-note quiet">With only a part of its hierarchy, a checkgroups for the whole of it waits for you.</p>
           <p class="key-actions">
-            <button class="button is-main" disabled={saving || pattern === data?.pattern}>{saving ? "Saving…" : "Save"}</button>
+            <button class="button is-main" aria-disabled={saving || pattern === data?.pattern}>{saving ? "Saving…" : "Save"}</button>
             <button type="button" class="button is-framed" onClick={onClose}>Cancel</button>
           </p>
         </form>
@@ -252,6 +256,7 @@ function Import({ app, onClose }: { app: App; onClose: (done?: ComponentChildren
       setBusy(false);
     }
   };
+  const ready = !busy && (file !== undefined || text.trim() !== "") && pattern.trim() !== "";
   const look = () => during(async () => {
     const bytes = file ? new Uint8Array(await file.arrayBuffer()) : new TextEncoder().encode(text);
     const body = { file: base64(bytes), pattern };
@@ -278,10 +283,12 @@ function Import({ app, onClose }: { app: App; onClose: (done?: ComponentChildren
           <p class="key-note">The key is on from then on: a message signed with it adds, changes and removes these groups without asking you. Whether it is expired or revoked shows in the list.</p>
           <Problem error={error} />
           <p class="key-actions">
-            <button class="button is-main" disabled={busy} onClick={() => void take(sent)}>{busy ? "Working…" : "Import this key"}</button>
-            <button class="button is-framed" disabled={busy} onClick={() => {
-              setSent(undefined);
-              setError(undefined);
+            <button class="button is-main" aria-disabled={busy} onClick={() => !busy && void take(sent)}>{busy ? "Working…" : "Import this key"}</button>
+            <button class="button is-framed" aria-disabled={busy} onClick={() => {
+              if (!busy) {
+                setSent(undefined);
+                setError(undefined);
+              }
             }}>Back</button>
           </p>
         </>
@@ -289,7 +296,9 @@ function Import({ app, onClose }: { app: App; onClose: (done?: ComponentChildren
       {/* It stays, so that the way back finds all as it was. */}
       <form hidden={sent !== undefined} onSubmit={(event) => {
         event.preventDefault();
-        void look();
+        if (ready) {
+          void look();
+        }
       }}>
         <p class="key-note">Take the public key from the administration of the hierarchy, and not from a message. gonn shows what is in it before it takes it.</p>
         <Field label="File with the key" error={wrongFile}>
@@ -301,7 +310,7 @@ function Import({ app, onClose }: { app: App; onClose: (done?: ComponentChildren
         <PatternField app={app} label="Groups that the key is good for" hint={patternHint} value={pattern} onInput={setPattern} />
         {!sent && <Problem error={error} />}
         <p class="key-actions">
-          <button class="button is-main" disabled={busy || (!file && text.trim() === "") || pattern.trim() === ""}>{busy ? "Working…" : "Look at the key"}</button>
+          <button class="button is-main" aria-disabled={!ready}>{busy ? "Working…" : "Look at the key"}</button>
           <button type="button" class="button is-framed" onClick={() => onClose()}>Cancel</button>
         </p>
       </form>

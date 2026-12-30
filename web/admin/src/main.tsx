@@ -3,7 +3,7 @@ import { buildOf, createApi } from "./logic/api";
 import { App } from "./logic/app";
 import { pages } from "./pages";
 import { AppView } from "./views/app";
-import { releaseFocus } from "./views/leave";
+import { releaseFocus } from "../../shared/views/leave";
 // In this order: each comes before those that build on it.
 import "../../shared/styles/theme.css";
 import "../../shared/styles/controls.css";
