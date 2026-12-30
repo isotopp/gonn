@@ -104,7 +104,8 @@ import (
 //     of running requests, the lock of their sessions' counter
 //     (counters.WebReader), the lock of the table of unknown groups
 //     (unknowngroups.Table), those of the spam filter's tables
-//     (spamfilter.Filter), that of the list of its hits (spamhits.List), the
+//     (spamfilter.Filter), that of the list of its hits (spamhits.List) and that of their
+//     counts (spamstats.Stats), which admission takes one after the other, the
 //     lock of the legacy peers' addresses
 //     (legacyaddr.Book), and the admission state's lock
 //     (admissionstate.Tracker), which is taken last of all.
