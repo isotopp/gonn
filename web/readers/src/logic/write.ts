@@ -3,7 +3,7 @@
 
 import { ApiError, type Article, type Identity, type PostRequest } from "./api";
 import type { App } from "./app";
-import { headerOf } from "./article";
+import { headerOf, trimmed } from "./article";
 import { addressOf } from "./rules";
 import { endOfText, signatureOf, signed } from "./signature";
 import { texts } from "./texts";
@@ -56,7 +56,7 @@ export function quoteOf(article: Article): string {
     // gonn takes out the blank line between a quotation and what is said to it.
     const gap = depth < last ? [sign] : [];
     last = depth;
-    return [...gap, ...text.replace(/^\n+|\s+$/g, "").split("\n").map((line) => `${sign} ${line}`.trimEnd())];
+    return [...gap, ...trimmed(text).split("\n").map((line) => `${sign} ${line}`.trimEnd())];
   });
   return `${texts.wrote(nameOf(article))}\n${lines.join("\n")}\n\n`;
 }

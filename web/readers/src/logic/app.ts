@@ -1125,7 +1125,8 @@ export class App {
   /** Which of the named groups have a moderator, as far as that is known. */
   moderatedOf(names: string): readonly string[] {
     const known = [...(this.state.groups?.groups ?? []), ...(this.state.all ?? [])];
-    return names.split(/[\s,]+/).filter((name) => known.some((group) => group.name === name && group.posting === "moderated"));
+    const moderated = new Set(known.filter(({ posting }) => posting === "moderated").map(({ name }) => name));
+    return names.split(/[\s,]+/).filter((name) => moderated.has(name));
   }
 
   private asksGroups = false;
