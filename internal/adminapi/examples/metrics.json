@@ -200,7 +200,7 @@
         "sync": {
           "count": 3,
           "p50_seconds": 0.0035,
-          "p99_seconds": 0.004969999
+          "p99_seconds": 0.00497
         }
       },
       {
