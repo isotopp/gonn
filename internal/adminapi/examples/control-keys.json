@@ -1,0 +1,8 @@
+{
+  "keys": [
+    {"mark": "u7rRgi1tBW8gJk3GA7aZww", "state": {"fingerprint": "00112233445566778899AABBCCDDEEFF00112233", "key_id": "CCDDEEFF00112233", "type": "RSA 2048", "algorithm": "RSA", "bits": 2048, "weak": false, "created": "2012-02-29T12:00:00Z", "user_ids": ["<img src=x onerror=boom()>"], "pattern": "example.*,!example.local.*", "enabled": true}, "validity": "expired"},
+    {"mark": "FGFplKKnAzrDVKQQFra_kg", "state": {"fingerprint": "5BB05288BF55194F667DC2AE16262825", "key_id": "7536EAB5D3033C99", "type": "RSA 1024", "algorithm": "RSA", "bits": 1024, "weak": true, "created": "1996-05-18T00:00:00Z", "user_ids": ["de.admin.news.announce", "<moderator@dana.de>"], "pattern": "de.*", "enabled": true}},
+    {"mark": "9czxrponS0FVIT3-vMu1vw", "state": {"fingerprint": "8E181BEF0BE638962C1A5C98FAFE7B550C18C8B7", "key_id": "FAFE7B550C18C8B7", "type": "RSA 4096", "algorithm": "RSA", "bits": 4096, "weak": false, "created": "2021-03-14T00:00:00Z", "user_ids": ["news.announce.newgroups"], "pattern": "comp.*,humanities.*,misc.*,news.*,rec.*,sci.*,soc.*,talk.*", "enabled": true}},
+    {"mark": "ghkFlAX6qLQEl2lWsqFUjA", "state": {"fingerprint": "FFEEDDCCBBAA99887766554433221100FFEEDDCC", "key_id": "33221100FFEEDDCC", "type": "DSA 1024", "algorithm": "DSA", "bits": 1024, "weak": true, "created": "2001-09-09T01:46:40Z", "user_ids": ["<script>boom()</script>"], "pattern": "alt.*", "enabled": false}, "validity": "revoked"}
+  ]
+}

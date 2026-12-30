@@ -17,6 +17,8 @@ type adminBrowser struct {
 	base   string
 	build  string
 	cookie string
+	// mark is that of the thing that a change is about.
+	mark string
 }
 
 // call sends a request, keeps the cookie of the answer, and returns its body.
@@ -29,6 +31,9 @@ func (b *adminBrowser) call(want int, method, path, body string) string {
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("Sec-Fetch-Site", "same-origin")
 	r.Header.Set("Gonn-Build", b.build)
+	if b.mark != "" {
+		r.Header.Set("Gonn-Mark", b.mark)
+	}
 	if b.cookie != "" {
 		r.Header.Set("Cookie", b.cookie)
 	}

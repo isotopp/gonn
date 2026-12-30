@@ -70,13 +70,19 @@ func TestStatsSayWhetherControlMessagesAreChecked(t *testing.T) {
 // realGnuPG returns the GnuPG 1.4 for the tests, or skips the test.
 func realGnuPG(t *testing.T) string {
 	t.Helper()
+	program := findGnuPG()
+	if program == "" {
+		t.Skip("no gpg1 in PATH, and GONN_TEST_GPG1 is not set")
+	}
+	return program
+}
+
+// findGnuPG returns the GnuPG 1.4 for the tests, or "" if there is none.
+func findGnuPG() string {
 	if program := os.Getenv("GONN_TEST_GPG1"); program != "" {
 		return program
 	}
-	program, err := exec.LookPath("gpg1")
-	if err != nil {
-		t.Skip("no gpg1 in PATH, and GONN_TEST_GPG1 is not set")
-	}
+	program, _ := exec.LookPath("gpg1")
 	return program
 }
 
