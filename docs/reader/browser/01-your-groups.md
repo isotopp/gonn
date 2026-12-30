@@ -4,10 +4,10 @@
 
 ## Subscribe
 
-1. Choose **Find groups** below your groups, or press `Shift`+`A`.
+1. Choose **Find groups** below your groups, or press `Shift`+`S` on any screen. If you are in a group that is not one of yours, or read an article from one, its name is in the field already.
 2. Type a part of the name or the description into the field. The list shows what matches. A moderated group says so after its description.
 3. Click a group to subscribe to it. It gets a tick and "Subscribed". Click it again to leave it.
-4. Choose **My groups** at the bottom, or press Esc.
+4. Press Esc to go back to where you were, or choose **My groups** at the bottom.
 
 You see only the groups that the site carries and that your account may read. If one is missing, ask the operator.
 

@@ -9,7 +9,7 @@ import (
 )
 
 // adminDoc has the table of what the admin interface has of each command.
-const adminDoc = "../../docs/handbook/19-admin-interface.md"
+const adminDoc = "../../docs/handbook/20-admin-interface.md"
 
 // TestTheHandbookSaysForEachCommandWhetherTheBrowserHasIt reads the table with the
 // column "In the browser". Each runnable command stands in it once, and a command

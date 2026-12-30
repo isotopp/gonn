@@ -4,7 +4,7 @@ You can search the articles of all groups that you may read, or only the menu in
 
 ## Articles in all groups
 
-1. Press `Shift`+`S`, or choose **Search** at the top. On a phone, choose **Search articles** below your groups, or **Search all groups by subject and author** under **More**.
+1. Press `Shift`+`F` or `/`, or choose **Search** at the top. While reading, only `/` searches, since `Shift`+`F` answers. In the menu of a group, only `Shift`+`F` does, since `/` finds a thread there. On a phone, choose **Search articles** below your groups, or **Search all groups by subject and author** under **More**.
 2. Type words into **Subject**, **Author** or both. The other fields can stay empty.
 3. Press Enter, or choose **Search**.
 
@@ -59,4 +59,4 @@ Press `Shift`+`G`, and type a part of its name. Your groups that match are liste
 
 ## A group that you do not read yet
 
-**Find groups**, below your groups, searches all groups that you may read, by name and description: [Your groups](01-your-groups.md#subscribe).
+**Find groups**, below your groups or with `Shift`+`S` on any screen, searches all groups that you may read, by name and description: [Your groups](01-your-groups.md#subscribe).

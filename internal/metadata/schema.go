@@ -23,7 +23,7 @@ const (
 
 // migrations has the steps from oldestSchema on. Each brings a file to the next
 // version, so a new step goes at the end.
-var migrations = [...]string{addSignatures, addUnknownGroups, addJournal}
+var migrations = [...]string{addSignatures, addUnknownGroups, addSpam, addJournal}
 
 // addSignatures brings a file from version 15 to 16. The entries that it has
 // were never checked, and nobody knows when an applied message was signed,
@@ -62,7 +62,63 @@ CREATE TABLE unknown_groups_key (
 );
 `
 
-// addJournal brings a file from version 17 to 18.
+// addSpam brings a file from version 17 to 18: what the spam filter keeps.
+const addSpam = addSpamRuleHits + addSpamCounts + addSpamHits + addSpamHours
+
+const addSpamRuleHits = `
+CREATE TABLE spam_rule_hits (
+	name  TEXT PRIMARY KEY COLLATE BINARY,
+	finds TEXT NOT NULL,
+	hits  INTEGER NOT NULL,
+	last  INTEGER NOT NULL
+) WITHOUT ROWID;
+`
+
+// spam_hits is the list of hits. id is the place of a hit in the order in which
+// they came, and nth its number among those with the same key.
+const addSpamHits = `
+CREATE TABLE spam_hits (
+	id         INTEGER PRIMARY KEY,
+	at         INTEGER NOT NULL,
+	message_id TEXT NOT NULL,
+	check_name TEXT NOT NULL,
+	rule       TEXT NOT NULL,
+	key        BLOB NOT NULL,
+	nth        INTEGER NOT NULL,
+	hit_count  INTEGER NOT NULL,
+	hit_limit  INTEGER NOT NULL,
+	action     TEXT NOT NULL,
+	result     TEXT NOT NULL,
+	peer       TEXT NOT NULL,
+	account    TEXT NOT NULL
+);
+`
+
+// spam_hours has the hits of a check in each hour of the last week.
+const addSpamHours = `
+CREATE TABLE spam_hours (
+	check_name TEXT NOT NULL COLLATE BINARY,
+	hour       INTEGER NOT NULL,
+	hits       INTEGER NOT NULL,
+	PRIMARY KEY (check_name, hour)
+) WITHOUT ROWID;
+`
+
+const addSpamCounts = `
+CREATE TABLE spam_counts (
+	check_name TEXT NOT NULL COLLATE BINARY,
+	part       INTEGER NOT NULL,
+	counts     BLOB NOT NULL,
+	PRIMARY KEY (check_name, part)
+) WITHOUT ROWID;
+
+CREATE TABLE spam_counts_key (
+	id  INTEGER PRIMARY KEY CHECK (id = 1),
+	key BLOB NOT NULL
+);
+`
+
+// addJournal brings a file from version 18 to 19.
 const addJournal = `
 CREATE TABLE journal (
 	id          INTEGER PRIMARY KEY,
@@ -121,6 +177,14 @@ CREATE TABLE journal (
 // that a backup has it with the hashes: with another key, every author would
 // count again. peers is a JSON array of names.
 //
+// spam_counts has the counts of the checks of the spam filter (package
+// spamfilter), which alone reads them. A check has them in numbered parts, so
+// that only those that have changed are written. They hold hashes made with the
+// key in spam_counts_key, and never a name or an address.
+//
+// spam_rule_hits has how often each rule of the spam filter hit, and when it last
+// did (SpamRuleHits).
+//
 // journal has who changed what on the site (JournalEntry). at is in Unix
 // nanoseconds, and about a JSON array of names. error is empty if the action
 // worked.
@@ -159,7 +223,7 @@ CREATE TABLE applied_checkgroups (
 	serial TEXT NOT NULL,
 	signed INTEGER NOT NULL DEFAULT 0
 ) WITHOUT ROWID;
-` + appliedGroupControls + addUnknownGroups + addJournal
+` + appliedGroupControls + addUnknownGroups + addSpam + addJournal
 
 const appliedGroupControls = `
 CREATE TABLE applied_group_controls (

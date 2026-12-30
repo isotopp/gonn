@@ -65,6 +65,7 @@ export const sections: readonly Section[] = [
   { title: "Search", reference: "search", prefixes: ["search"] },
   { title: "Metrics", reference: "metrics", prefixes: ["metrics"] },
   { title: "Articles", reference: "articles", prefixes: ["articles"] },
+  { title: "Spam filter", reference: "spam", prefixes: ["spam"] },
   { title: "TLS", reference: "tls", prefixes: ["tls"] },
   { title: "Login", reference: "login-deadline", prefixes: ["login"] },
   { title: "Mail", reference: "mail", prefixes: ["mail"] },

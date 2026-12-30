@@ -24,7 +24,7 @@ No violation of the rule on versions of interfaces was found.
 | Finding | What became of it |
 |---|---|
 | **With more than about a hundred peers, those that take nothing are the first to lose their warning,** since the history leaves out the peers with the least traffic. | Mended. Every peer keeps the four series that the warnings look at. |
-| Chapter 19 says that read-only accounts see all of `gonn stats`. | Mended. They see less since the security review. |
+| Chapter 20 says that read-only accounts see all of `gonn stats`. | Mended. They see less since the security review. |
 | No `demo.md` and no entry in the changelog. | They come after this review. |
 | A peer's change of its own subscription is not in the journal. US-03 says "each action that changes something". | Left. The journal is for what the operators of the site do, and the handbook says what is not in it. |
 | The lockout is asked for again after a wait, for all logins on the web. | Left. It is the mend of S-2, and in the changelog. |

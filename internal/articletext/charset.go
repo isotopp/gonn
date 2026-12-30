@@ -138,13 +138,41 @@ func (d *decoder) toText(content []byte, declared string) (text, unknown string)
 // without control characters but that and the tab. It stops at limit bytes,
 // and reports whether that was enough.
 func cleanText(content []byte, limit int) (text string, complete bool) {
-	var clean strings.Builder
-	clean.Grow(min(len(content), limit))
-	for i := 0; i < len(content); {
-		r, size := utf8.DecodeRune(content[i:])
-		i += size
+	if run := cleanRun(content); run == len(content) && run <= limit {
+		return string(content), true
+	}
+	clean, complete := appendClean(make([]byte, 0, min(len(content), limit)), content, limit)
+	return string(clean), complete
+}
+
+// cleanRun returns how many bytes at the beginning of content cleanText leaves as
+// they are, as far as that is quick to see.
+func cleanRun(content []byte) int {
+	for i, c := range content {
+		if (c < ' ' || c >= 0x7F) && c != '\n' && c != '\t' {
+			return i
+		}
+	}
+	return len(content)
+}
+
+// appendClean appends to dst what cleanText gives.
+func appendClean(dst, content []byte, limit int) (clean []byte, complete bool) {
+	end := len(dst) + limit
+	for len(content) > 0 {
+		// Most characters stay as they are, so they are copied in runs.
+		run := cleanRun(content)
+		if room := end - len(dst); run > room {
+			return append(dst, content[:room]...), false
+		}
+		dst = append(dst, content[:run]...)
+		if content = content[run:]; len(content) == 0 {
+			break
+		}
+		r, size := utf8.DecodeRune(content)
+		content = content[size:]
 		if r == '\r' {
-			if i < len(content) && content[i] == '\n' {
+			if len(content) > 0 && content[0] == '\n' {
 				continue
 			}
 			r = '\n'
@@ -152,12 +180,12 @@ func cleanText(content []byte, limit int) (text string, complete bool) {
 		if isControl(r) && r != '\n' && r != '\t' {
 			continue
 		}
-		if clean.Len()+utf8.RuneLen(r) > limit {
-			return clean.String(), false
+		if len(dst)+utf8.RuneLen(r) > end {
+			return dst, false
 		}
-		clean.WriteRune(r)
+		dst = utf8.AppendRune(dst, r)
 	}
-	return clean.String(), true
+	return dst, true
 }
 
 // truncate gives the characters of a text that fit into size bytes.
@@ -212,10 +240,7 @@ func oneLine(text string) string {
 func SafeLine(text string, size int) string {
 	var clean strings.Builder
 	for _, r := range text { // A broken character comes as U+FFFD.
-		switch {
-		case unicode.IsSpace(r), r == '\u2028', r == '\u2029':
-			r = ' '
-		case unicode.IsControl(r), unicode.Is(unicode.Bidi_Control, r):
+		if r = safe(r); r < 0 {
 			continue
 		}
 		if clean.Len()+utf8.RuneLen(r) > size {
@@ -224,6 +249,28 @@ func SafeLine(text string, size int) string {
 		clean.WriteRune(r)
 	}
 	return strings.TrimSpace(clean.String())
+}
+
+// SafeText is SafeLine for a text of several lines, without a limit: line feeds
+// stay, and so do the blanks at the beginning of a line.
+func SafeText(text string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '\n' {
+			return r
+		}
+		return safe(r)
+	}, text)
+}
+
+// safe returns what stands for a character on a terminal, or -1 for nothing.
+func safe(r rune) rune {
+	switch {
+	case unicode.IsSpace(r), r == '\u2028', r == '\u2029':
+		return ' '
+	case unicode.IsControl(r), unicode.Is(unicode.Bidi_Control, r):
+		return -1
+	}
+	return r
 }
 
 // hasBidi reports whether a text has a character that changes the direction

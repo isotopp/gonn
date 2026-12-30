@@ -55,5 +55,5 @@ export const pages: readonly Page[] = [
   { path: "/settings", title: "Settings", access: "full", chapter: "05-configuration", view: SettingsPage },
   { path: "/maintenance", title: "Maintenance", access: "full", chapter: "12-maintenance", view: MaintenancePage },
   { path: "/jobs", title: "Jobs", access: "full", chapter: "12-maintenance", view: JobsPage },
-  { path: "/journal", title: "Journal", access: "full", chapter: "19-admin-interface", view: Journal },
+  { path: "/journal", title: "Journal", access: "full", chapter: "20-admin-interface", view: Journal },
 ];

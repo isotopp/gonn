@@ -10,9 +10,10 @@ import (
 type Action struct {
 	Effect Effect
 	// Long is set for an action that may outlast the control deadline: storage
-	// allocation (which group.junk.enable does too), retained-record scans, the
-	// check of all of metadata.sqlite and the article store, expiry, and a mail
-	// check, which mail.timeout limits.
+	// allocation (which group.junk.enable and spam.drop do too), retained-record
+	// scans, the check of all of metadata.sqlite and the article store, a list of
+	// spam hits and a try of a rule, which read articles, expiry, and a mail check,
+	// which mail.timeout limits.
 	Long bool
 	// Result is set if the journal gets what the action says when it is done, for one
 	// that people run to see what comes of it.
@@ -24,6 +25,9 @@ type Action struct {
 	Repeats bool
 	// Options are the names that may follow Args, each with a value.
 	Options []string
+	// Carries is set if the first argument is another action, and the others are its
+	// arguments. The journal describes that one.
+	Carries bool
 }
 
 // Effect says what an action does to the site. The zero value says nothing, and no
@@ -65,6 +69,8 @@ const (
 	Thing
 	// FlaggedThing is a thing, and after a blank something about it.
 	FlaggedThing
+	// NamedValue is a name and a value with = between them.
+	NamedValue
 	// Lines is the input of group apply. The journal has the number of changes,
 	// and the groups as things.
 	Lines
@@ -175,6 +181,7 @@ var actions = map[string]Action{
 	"peer.status": reads,
 	"peer.pause":  changes(thing("peer"), optional(Arg{Name: "direction"})),
 	"peer.resume": changes(thing("peer"), optional(Arg{Name: "direction"})),
+	"peer.spam":   changes(thing("peer"), Arg{Name: "spam-filter"}),
 	"peer.purge":  changes(thing("peer")),
 	"peer.remove": changes(thing("peer")),
 	// Without a username and password, or an address, the peer keeps those it has.
@@ -194,6 +201,19 @@ var actions = map[string]Action{
 	"peer.subscription.show":      reads,
 	"peer.subscription.limit":     changes(thing("peer"), patterns),
 	"peer.subscription.request":   changes(thing("peer"), patterns),
+
+	"spam.status":    reads,
+	"spam.list":      {Effect: Reads, Long: true},
+	"spam.show":      reads,
+	"spam.test":      reads,
+	"spam.rule.list": reads,
+	"spam.rule.try":  {Effect: Reads, Long: true},
+	"spam.drop.plan": reads,
+	// It makes a buffer for the copies, and then carries out the action in its arguments.
+	"spam.drop":        {Effect: Changes, Long: true, Carries: true, Args: []Arg{{Name: "action"}, optional(Arg{Name: "argument", Kind: Unshown})}, Repeats: true},
+	"spam.rule.add":    changes(thing("rule"), optional(Arg{Name: "change", Kind: NamedValue})).repeats(),
+	"spam.rule.set":    changes(thing("rule"), optional(Arg{Name: "change", Kind: NamedValue})).repeats(),
+	"spam.rule.remove": changes(thing("rule")).repeats(),
 
 	"user.list":      reads,
 	"user.add":       changes(thing("reader"), Arg{Name: "groups"}, optional(Arg{Name: "moderates"}), password),

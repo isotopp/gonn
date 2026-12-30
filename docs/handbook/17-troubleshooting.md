@@ -149,6 +149,38 @@ A rejected message does not come again after you have fixed the cause. Add the g
 
 **`articles junk` rises fast.** An upstream sends much that you do not carry. Decide on the groups, and [send it your exclusions](09-subscriptions.md#tell-the-upstream-what-you-do-not-want).
 
+## The spam filter
+
+**An article is missing.** A reader does not find it, or a peer asks where it went, although it got `235` or `239`. Ask gonn:
+
+```sh
+gonn spam show --site /var/lib/gonn '<message-id>'
+```
+
+| It says | Meaning |
+|---|---|
+| `dropped, with a copy in the group spam` | The filter dropped it. The lines below say which check or rule. [Chapter 19](19-spam-filter.md#when-a-good-article-was-dropped) says what to do. |
+| `dropped; there is no copy, or not any more` | The same. The buffer of `spam` has wrapped, or there is none. |
+| `accepted, and is in …` | It is here. If a reader does not see it, look at the pattern of the account. |
+| `gonn knows the Message-ID, but has no article …` | It was dropped, rejected or withdrawn, or has expired. A drop can end up here once its hits have left the list and the copy is overwritten. |
+| `gonn does not know this Message-ID` | It never came. |
+
+**The article does not come again after you have corrected the filter.** gonn remembers its Message-ID and refuses it from every peer. The author has to post it anew.
+
+**`articles spam reported` rises, and the spam is in the groups all the same.** The checks only report until you [set them to `drop`](19-spam-filter.md#switch-a-check-to-drop). If a check says `drop` and the article was still accepted, it came from a peer with `spam filter: report` in `gonn peer status`.
+
+**A flood gets through although `body`, `sender` and `host` are set to `drop`.** The first articles always do. If it goes on, the text, the subject or the author changes each time. Write [a rule](19-spam-filter.md#keep-something-out) for what stays the same. If all its groups are moderated, the filter [does not look at it](19-spam-filter.md#moderated-groups).
+
+**`gonn config set spam.<check> drop` is refused: `article storage has no metabuf spam with an active buffer`.** Use `gonn spam mode <check> drop`, which makes the buffer.
+
+**`WARN no copy of a dropped article is kept in the group spam`,** or `WARN the spam filter drops articles without keeping copies in the group spam` at the start or at `gonn reload`. Somebody wrote `drop` into a file by hand, or removed the buffer. Run `gonn spam mode <check> drop`, or `gonn spam rule set <name> --action drop`. If the error names a storage rule that uses the metabuf `spam`, send that rule to another metabuf.
+
+**`gonn spam list` shows `(gone)`.** The article is no longer in its buffer, or it was a post that gonn refused. Of these it keeps no copy. `(unreadable)` is something else: the article is here, but the disk does not give it. `gonn spam test '<message-id>'` shows the error.
+
+**`gonn spam test <file>` says `expected one Path header`.** The file has to hold a complete article, with `Path`. A post that has not been sent has none: add a line such as `Path: not-for-mail`.
+
+**The rules cannot be changed, or `gonn reload` names `spam-rules.yaml`.** Somebody edited the file. The message names the rule and the error. Correct the file and run `gonn reload`. Until then the old rules are in force, but gonn does not start with such a file.
+
 ## A downstream does not receive articles
 
 `gonn peer status <peer>` and the `outbound <peer>` lines of `gonn stats`:
@@ -200,6 +232,7 @@ The reader sees `441 Posting failed: <reason>`:
 | `invalid article framing`, `missing header and body separator` | The newsreader sent broken line ends, or no empty line after the header |
 | `Message-ID exceeds 250 octets with the configured path-identity` | `path-identity` is too long for gonn to generate a Message-ID |
 | `article is older than the posting cutoff`, `post date is too far in the future` | The first: the post came with a `Message-ID` and a `Date` older than `articles.history-window`, usually because a moderator approved a very old post. gonn takes other posts with an old `Date`. The second: `Date` is more than a day ahead, so the reader's clock is wrong. |
+| `the same text was posted too often`, `binaries are not accepted in one or more of the groups`, `this site does not accept the post` | The [spam filter](19-spam-filter.md#posts-of-your-own-readers) refused the post: `spam.body`, `spam.binary`, or one of your rules is set to `drop`. `gonn spam list --account <name>` says which. For a bot that posts the same text again and again, add a [rule](19-spam-filter.md#let-something-through) with the action `accept`. |
 | `Message-ID is already known` | The article is here already, usually because the first attempt worked or another moderator approved the post. Nothing to do. Or a peer sent an article with this Message-ID and gonn rejected it, for example an unapproved copy; then post it under a new Message-ID. |
 | `target has no active ownership for this account` | A cancel or supersede from another account, or after the ownership window. In a moderated group, the article belongs to the account that [posted it approved](10-readers.md#accounts-that-moderate). |
 | `expected a cancel or supersede targeting another Message-ID`, `reader post cannot combine Control and Supersedes`, `unsupported reader Also-Control header` | The post has a `Control` header other than a valid cancel, or a combination that gonn does not take |
@@ -250,7 +283,7 @@ If both are there, the newsreader shows an old list: fetch the group list again.
 
 ## The management API or web app
 
-This table is for peers who manage their subscription. [The next section](#the-web-interface-for-readers) is for readers, and [chapter 19](19-admin-interface.md#when-something-does-not-work) has a table for the admin interface; the first three rows hold for all.
+This table is for peers who manage their subscription. [The next section](#the-web-interface-for-readers) is for readers, and [chapter 20](20-admin-interface.md#when-something-does-not-work) has a table for the admin interface; the first three rows hold for all.
 
 | Status | Cause |
 |---|---|

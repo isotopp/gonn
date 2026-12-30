@@ -28,7 +28,10 @@ type Peer struct {
 	ManagementUsers []ManagementUser `yaml:"management-users,omitempty"`
 	// PathIdentities are the names the peer puts in Path, lowercase.
 	// Without them, the peer's name is its only identity; see Identities.
-	PathIdentities []string     `yaml:"path-identities,omitempty"`
+	PathIdentities []string `yaml:"path-identities,omitempty"`
+	// SpamReportOnly has the spam filter only report the peer's articles,
+	// whatever its checks say.
+	SpamReportOnly bool         `yaml:"spam-report-only,omitempty"`
 	Subscription   Subscription `yaml:"-"`
 }
 

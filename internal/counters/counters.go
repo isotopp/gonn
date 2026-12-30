@@ -31,6 +31,9 @@ const (
 	// TransferJunked is an article for unknown groups, which is kept in the group
 	// junk and nowhere else. The peer gets the reply to an accepted one.
 	TransferJunked
+	// TransferSpam is an article that the spam filter dropped. The peer gets the
+	// reply to an accepted one.
+	TransferSpam
 )
 
 // DeliveryResult is a downstream's reply to an offered article.
@@ -95,6 +98,11 @@ type Inbound struct {
 	// junked counts the articles filed in the group junk. accepted does not
 	// include them.
 	junked atomic.Int64
+	// spam counts the articles that the spam filter dropped, and spamErrors
+	// those that it failed on, which went past it.
+	spam, spamErrors atomic.Int64
+	// spamChecks times the work of the spam filter on each article.
+	spamChecks latency.Histogram
 	// refused counts offers declined because the article is already known
 	// or no article may have the Message-ID, and transfers refused because their Path already names the site.
 	refused atomic.Int64
@@ -169,6 +177,16 @@ func (c *Inbound) ForwardFailed(step submission.Step) {
 	}
 }
 
+// SpamError counts an article that the spam filter failed on.
+func (c *Inbound) SpamError() {
+	c.spamErrors.Add(1)
+}
+
+// SpamChecked records the time that the spam filter took for an article.
+func (c *Inbound) SpamChecked(took time.Duration) {
+	c.spamChecks.Observe(took)
+}
+
 // Reply records the time from the end of a transit command, its article
 // included, to its reply being written.
 func (c *Inbound) Reply(command Command, took time.Duration) {
@@ -190,6 +208,8 @@ func (c *Inbound) Record(disposition TransferDisposition, size int) {
 		c.acceptedBytes.Add(int64(size))
 	case TransferJunked:
 		c.junked.Add(1)
+	case TransferSpam:
+		c.spam.Add(1)
 	case TransferRefused:
 		c.refused.Add(1)
 	case TransferRejected:
@@ -212,6 +232,7 @@ func (c *Inbound) Snapshot() Snapshot {
 	s := Snapshot{
 		Accepted: c.accepted.Load(), Refused: c.refused.Load(), Rejected: c.rejected.Load(),
 		Deferred: c.deferred.Load(), AcceptedBytes: c.acceptedBytes.Load(), Junked: c.junked.Load(),
+		Spam: c.spam.Load(), SpamErrors: c.spamErrors.Load(), SpamChecks: c.spamChecks.Snapshot(),
 		ReaderPosts: c.posts.Snapshot(), Forwarded: c.forwarded.Load(),
 	}
 	for _, command := range Commands {
@@ -319,6 +340,15 @@ type Snapshot struct {
 	AcceptedBytes                         int64
 	// Junked counts the articles for unknown groups that are in the group junk.
 	Junked int64
+	// Spam counts the articles that the spam filter dropped, and SpamErrors
+	// those that it failed on, which went past it.
+	Spam, SpamErrors int64
+	// SpamChecks times the work of the spam filter on each article, those of peers
+	// and the posts of readers.
+	SpamChecks latency.Snapshot
+	SpamCounts SpamCounts
+	// SpamKeys says how full the tables of the spam filter are.
+	SpamKeys []SpamKeys
 	// OffersDeferred counts the offers of peers that were put off, indexed
 	// by OfferDeferral.
 	OffersDeferred [offerDeferrals]int64
@@ -368,6 +398,35 @@ type Snapshot struct {
 	StorageFreeErr error
 	// Admission is the admission state, with the stores that failed.
 	Admission admissionstate.Snapshot
+}
+
+// SpamCounts counts what the spam filter found.
+type SpamCounts struct {
+	// Reported counts the articles of peers with a hit that were not dropped.
+	Reported int64
+	// Checks and Peers have the hits by check and by peer. An article counts once
+	// for each check that hit it. Posts of readers are in Checks only.
+	Checks, Peers []SpamHits
+	Rules         []SpamRuleHits
+}
+
+// SpamHits are the hits of a check, or on the articles of a peer.
+type SpamHits struct {
+	Name              string
+	Reported, Dropped int64
+}
+
+// SpamRuleHits are the hits of a rule of the operator.
+type SpamRuleHits struct {
+	Name string
+	Hits int64
+}
+
+// SpamKeys says how many keys a check of the spam filter counts now, and how many
+// lost their place in its table since the start.
+type SpamKeys struct {
+	Check         string
+	Keys, Dropped int64
 }
 
 // ControlChecks is the state of the check of group control messages.

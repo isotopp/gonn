@@ -7,6 +7,7 @@ A gonn site carries only the newsgroups in its **catalogue**. This chapter expla
 The catalogue is the list of carried groups, each marked moderated or unmoderated and with an optional description. It is kept in `groups.yaml` in the site directory.
 
 - **Transit.** An article offered by a peer is filed in your groups only if at least one of them is carried. One that names only unknown groups goes to [`junk`](#unknown-groups), or is rejected if that is off. A crosspost to one carried group and several uncarried ones is accepted; it gets article numbers, and appears to readers, only in the carried group. An article that was rejected or went to `junk` does not come into its group later, when you have added that ([chapter 9](09-subscriptions.md#your-catalogue-is-the-filter)).
+- **The spam filter** comes last. It can drop an article that would otherwise be filed ([chapter 19](19-spam-filter.md)). At first it only reports.
 - **Readers.** Readers see only carried groups, and only those their account allows.
 - **Posting.** Readers can post only to carried groups their account allows. Posts to moderated groups [go to the moderator](#moderated-groups) first.
 
@@ -61,7 +62,7 @@ articles: by rule default to metabuf default
 peers that get it: downstream.example.com, theirside.example.com
 ```
 
-**In the browser,** the page **Groups** of the [admin interface](19-admin-interface.md) does all this. It finds a group by a part of its name, and the page of a group shows what `group show` prints.
+**In the browser,** the page **Groups** of the [admin interface](20-admin-interface.md) does all this. It finds a group by a part of its name, and the page of a group shows what `group show` prints.
 
 Readers see the descriptions with `LIST NEWSGROUPS`, which adds ` (Moderated)` to the description of a moderated group and leaves out groups without one (chapter 10). A description is one line of at most 512 bytes, words separated by spaces or TABs, and may not contain `(Moderated)`; gonn refuses any other and names the group. The full rules, and how to set a description that is not UTF-8, are in the [CLI reference](../reference/cli.md#group-descriptions).
 
@@ -432,7 +433,7 @@ When the site carries no group in a scope hierarchy, the line ends in `(new to t
 
 #### A checkgroups in the browser
 
-The [admin interface](19-admin-interface.md) does the same without a script. **Choose the changes** on the page of the message shows all of them. All are ticked but the removals, and a filter finds groups by name or description. gonn makes the ticked changes in one step and records the message as applied. What you left out stays as it is, and comes up again only with a newer `checkgroups`. If one of these groups changes while you choose, gonn changes nothing and shows the new comparison.
+The [admin interface](20-admin-interface.md) does the same without a script. **Choose the changes** on the page of the message shows all of them. All are ticked but the removals, and a filter finds groups by name or description. gonn makes the ticked changes in one step and records the message as applied. What you left out stays as it is, and comes up again only with a newer `checkgroups`. If one of these groups changes while you choose, gonn changes nothing and shows the new comparison.
 
 #### The checkgroups script
 
@@ -567,6 +568,8 @@ updated articles.junk
 ```
 
 `gonn group junk disable` switches it off, and prints the commands that delete the buffer. gonn then rejects articles for unknown groups, as it did before there was `junk`. It counts them and proposes groups all the same.
+
+The [spam filter](19-spam-filter.md) looks at these articles too, before they go to `junk`. What it drops goes to [`spam`](19-spam-filter.md#the-copies-in-spam), a group of the same kind, and does not count for the proposals below.
 
 **Do not add a group called `junk` yourself.** The commands and `gonn reload` refuse it. But if you write it into `groups.yaml` and *restart* gonn, it is an ordinary group that you carry. Then `*` covers it, so readers see what is left in it, and articles for unknown groups are rejected. The log says at the start that the site carries a group `junk`. `gonn group remove junk` takes it out again, and `junk` works from then on.
 

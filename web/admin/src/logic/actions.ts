@@ -37,6 +37,7 @@ export const areas: readonly Area[] = [
   { title: "Peers", actions: {
     "peer.pause": "Pause a peer",
     "peer.resume": "Resume a peer",
+    "peer.spam": "Change what the spam filter does with a peer",
     "peer.purge": "Discard a peer's queue",
     "peer.remove": "Remove a peer",
     "peer.inbound.set": "Set up feed from a peer",
@@ -81,6 +82,12 @@ export const areas: readonly Area[] = [
     "controlkey.disable": "Disable a key",
     "controlkey.remove": "Remove a key",
     "controlkey.defaults": "Install the default keys",
+  } },
+  { title: "Spam filter", actions: {
+    "spam.drop": "Set the spam filter to drop",
+    "spam.rule.add": "Add a spam rule",
+    "spam.rule.set": "Change a spam rule",
+    "spam.rule.remove": "Remove spam rules",
   } },
   { title: "Storage", actions: {
     "storage.sync": "Activate the planned storage",

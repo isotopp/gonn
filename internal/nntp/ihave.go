@@ -35,7 +35,7 @@ func (s *nntpSession) ihave(args string) error {
 		s.service.admission.RecordReply(counters.CommandIHAVE, read)
 	}
 	switch disposition {
-	case counters.TransferAccepted, counters.TransferJunked:
+	case counters.TransferAccepted, counters.TransferJunked, counters.TransferSpam:
 		return s.reply(235, "Article transferred")
 	case counters.TransferRejected, counters.TransferRefused:
 		// Refused: the article's Path already names this site.
@@ -88,14 +88,14 @@ func (s *nntpSession) receiveIHAVE(id string, release func()) (counters.Transfer
 }
 
 // transfer is where the session's articles come from: its peer, by login or by
-// address, with the Path identities and the site's own identity of the
+// address, with the Path identities, its setting for the spam filter and the site's own identity of the
 // current settings. A peer removed since then is known by its name only.
 func (s *nntpSession) transfer() admission.Transfer {
 	settings := s.service.access.current()
 	name := cmp.Or(s.identity.Peer, s.legacy)
-	identities := []string{name}
+	transfer := admission.Transfer{Peer: name, Identities: []string{name}, PathIdentity: settings.PathIdentity}
 	if peer, found := settings.Registry.Lookup(name); found {
-		identities = peer.Identities()
+		transfer.Identities, transfer.SpamReportOnly = peer.Identities(), peer.SpamReportOnly
 	}
-	return admission.Transfer{Peer: name, Identities: identities, PathIdentity: settings.PathIdentity}
+	return transfer
 }

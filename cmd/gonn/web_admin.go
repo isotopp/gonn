@@ -176,6 +176,9 @@ func storageFault(action string, err error) string {
 // command may, or nil. It goes by who asks and not by the call, so that it holds for
 // every way from the web to an action (ADR 0003 of the epic web-admin).
 func refuseToWeb(by string, req control.Request) error {
+	if req.Action == "spam.drop" && len(req.Args) > 0 {
+		req = control.Request{Action: req.Args[0], Args: req.Args[1:]}
+	}
 	if by == control.ByCommand || req.Action != "config.set" || len(req.Args) == 0 {
 		return nil
 	}

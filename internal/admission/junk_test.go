@@ -22,7 +22,7 @@ import (
 	"gonn/internal/unknowngroups"
 )
 
-// junkSite is a transferSite with a metabuf junk of 128 KiB.
+// junkSite is a transferSite with a metabuf of 128 KiB for own groups.
 type junkSite struct {
 	*transferSite
 	offered *offers
@@ -35,9 +35,19 @@ const junkRules = "  - {name: default, groups: '*', to: default}\n"
 // newJunkSite makes a site with these storage rules, and junk switched on.
 func newJunkSite(t *testing.T, rules string, change ...func(*admission.Options)) *junkSite {
 	t.Helper()
+	return newOwnSite(t, []string{groups.Junk}, rules, change...)
+}
+
+// newOwnSite is newJunkSite with a metabuf for each of these own groups.
+func newOwnSite(t *testing.T, own []string, rules string, change ...func(*admission.Options)) *junkSite {
+	t.Helper()
 	dir := t.TempDir()
-	makeBuffer(t, dir, "junk", 128<<10)
-	config := "buffers:\n  - {name: default, size: 1MiB}\n  - {name: junk, size: 128KiB}\nrules:\n" + rules
+	config := "buffers:\n  - {name: default, size: 1MiB}\n"
+	for _, name := range own {
+		makeBuffer(t, dir, name, 128<<10)
+		config += "  - {name: " + name + ", size: 128KiB}\n"
+	}
+	config += "rules:\n" + rules
 	if err := os.WriteFile(filepath.Join(dir, "storage.yaml"), []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}

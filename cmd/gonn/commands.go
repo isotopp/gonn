@@ -27,6 +27,6 @@ func controlCommands(site *string) []*cobra.Command {
 	}
 	return []*cobra.Command{
 		stats, reload, configCommand(site), groupCommand(site), peerCommand(site), readerCommand(site), storageCommand(site),
-		searchCommand(site), moderatorsCommand(site), motdCommand(site), mailCommand(site), adminCommand(site),
+		searchCommand(site), spamCommand(site), moderatorsCommand(site), motdCommand(site), mailCommand(site), adminCommand(site),
 	}
 }

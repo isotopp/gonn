@@ -77,7 +77,7 @@ Any other change, such as another name, type or meaning of a field, or another s
 
 ## The admin interface
 
-The calls below `/admin/api/` belong to the admin app, which is part of the program. **They have no version, and any release may change or remove them without notice.** Do not write a program for them: for scripts there are the [`gonn` commands](cli.md), some with [JSON output](json-output.md). [Chapter 19](../handbook/19-admin-interface.md) of the handbook explains the pages.
+The calls below `/admin/api/` belong to the admin app, which is part of the program. **They have no version, and any release may change or remove them without notice.** Do not write a program for them: for scripts there are the [`gonn` commands](cli.md), some with [JSON output](json-output.md). [Chapter 20](../handbook/20-admin-interface.md) of the handbook explains the pages.
 
 An [admin account](cli.md#admin-accounts) logs in with its name and password. Its session ends after an hour without use, after 12 hours in any case, when gonn stops, when `web.admin` is turned off, and at once when the account is disabled, removed or gets another password. An account has at most 20 sessions; one more ends its oldest. A read-only account sees only the statistics: of the peers, their names, which feeds they have, whether these are paused, and the numbers, but no address, login or other setting. No account sees a stored password. Failed logins count together with those of [all other logins](#authentication-for-the-peers-calls), and are in the log with `service=admin`.
 

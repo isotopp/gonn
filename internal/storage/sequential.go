@@ -16,6 +16,7 @@ var (
 	errMetabufUnavailable = errors.New("article storage destination is unavailable")
 	ErrMemberRetired      = errors.New("article storage destination was retired")
 	ErrStaleStorage       = errors.New("article storage changed while the article was filed")
+	errBufferShut         = errors.New("the buffer is being drained or retired")
 )
 
 // metabufRotation writes each metabuf sequentially: every article goes to
@@ -90,6 +91,16 @@ func (r *metabufRotation) turn(metabuf string) *metabufTurn {
 // turn lock and never the Manager's lock.
 func (m *Manager) Store(ctx context.Context, snapshot Snapshot, metabuf string, raw []byte, protected spool.Token) (spool.Token, func(), error) {
 	return m.rotation.store(ctx, snapshot, metabuf, raw, protected)
+}
+
+// TryStore is Store for an article that nobody waits for: while a drain or a
+// retirement keeps articles out of the buffer, it fails at once.
+func (m *Manager) TryStore(ctx context.Context, snapshot Snapshot, metabuf string, raw []byte, protected spool.Token) (spool.Token, func(), error) {
+	token, release, opened, err := m.rotation.tryStore(ctx, snapshot, metabuf, raw, protected)
+	if opened != nil {
+		return spool.Token{}, nil, errBufferShut
+	}
+	return token, release, err
 }
 
 // store appends an article to the current member of metabuf, with the

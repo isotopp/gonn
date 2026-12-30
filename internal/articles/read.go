@@ -389,7 +389,8 @@ const arrivalMargin = 10 * time.Minute
 // since, newest filing first. It reads up to limit articles below the history
 // ID before, or the newest ones if before is 0, and returns the before of the
 // next page, or 0 after the last one. So a page can be empty although more
-// follow.
+// follow. A caller that stops within a page goes on below the HistoryID of the
+// last article it took.
 //
 // It walks the articles in filing order because there is no index on the
 // arrival time, which every filing would pay for. The walk ends at a page
@@ -414,7 +415,7 @@ func (s *Store) ArrivalsSince(ctx context.Context, since time.Time, before int64
 			}
 			anyRecent = anyRecent || !row.arrived.Before(since.Add(-arrivalMargin))
 			if !row.withdrawn && !row.arrived.Before(since) {
-				arrival := Arrival{MessageID: row.messageID, Token: row.token}
+				arrival := Arrival{HistoryID: last, MessageID: row.messageID, Token: row.token, ArrivedAt: row.arrived}
 				for _, group := range row.groups {
 					arrival.Groups = append(arrival.Groups, group.Group)
 				}

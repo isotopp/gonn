@@ -189,7 +189,7 @@ ls /var/spool/news/gonn
 grep '^  storage:' /etc/gonn/site/site.yaml
 ```
 
-This must print `default.cycbuff`, and `  storage: /var/spool/news/gonn`.
+This must print `default.cycbuff`, `junk.cycbuff` and `spam.cycbuff`, and `  storage: /var/spool/news/gonn`.
 
 ## The unit
 
@@ -309,14 +309,14 @@ gonn config set web.enabled true
 gonn config set metrics.enabled true
 ```
 
-The [admin interface](19-admin-interface.md) needs its own switch and an account. The script passes on the prompt for the password:
+The [admin interface](20-admin-interface.md) needs its own switch and an account. The script passes on the prompt for the password:
 
 ```sh
 gonn config set web.admin true
 gonn admin add kris
 ```
 
-It is on the port of the web apps. Before you open that port to the world, read how to [limit `/admin/`](19-admin-interface.md#limit-it-to-some-addresses): in a container that needs a [reverse proxy](#other-programs-on-the-same-server) too. The accounts are in `/etc/gonn/site/admins.yaml`, and the journal and the history of the metrics in `/var/spool/news/gonn`, so they stay when the container is replaced, as in an [upgrade](#upgrade).
+It is on the port of the web apps. Before you open that port to the world, read how to [limit `/admin/`](20-admin-interface.md#limit-it-to-some-addresses): in a container that needs a [reverse proxy](#other-programs-on-the-same-server) too. The accounts are in `/etc/gonn/site/admins.yaml`, and the journal and the history of the metrics in `/var/spool/news/gonn`, so they stay when the container is replaced, as in an [upgrade](#upgrade).
 
 ## Check the site
 
@@ -404,6 +404,8 @@ gonn version
 
 Pull the image first: gonn is then down for a second or so, and not for the time of the download. To go back, put the old number into the file in the same way. The limits of [chapter 16](16-upgrading.md#going-back) hold. When you no longer need the old image, remove it with `podman image rm ghcr.io/isotopp/gonn:0.5.1`.
 
+**On a site from before the spam filter,** the first check or rule that you set to `drop` makes a buffer of 64 MiB in `/var/spool/news/gonn`. Do it with `gonn spam mode` through [the script](#run-gonns-commands), and see that there is room. A variable such as `GONN_SPAM_BODY=drop` in the unit makes no buffer ([chapter 19](19-spam-filter.md#switch-a-check-to-drop)).
+
 ## Backup
 
 A backup must cover **both** directories. `/etc/gonn` has the settings, accounts and peers, and `/var/spool/news/gonn` has all data. [Chapter 13](13-backup-and-recovery.md) says what each file is worth. Run its commands on the host as `gonn` or root, also `sqlite3`, which the image does not have. For a copy of everything from one moment, stop gonn:
@@ -440,7 +442,7 @@ The container has a network of its own, so the rest of the server is not where g
 gonn config set web.trusted-proxies 192.0.2.10
 ```
 
-The proxy runs on the host and sees the addresses of the browsers, so its lines that [limit `/admin/`](19-admin-interface.md#with-a-reverse-proxy) work as they are.
+The proxy runs on the host and sees the addresses of the browsers, so its lines that [limit `/admin/`](20-admin-interface.md#with-a-reverse-proxy) work as they are.
 
 **A mail server for moderated groups.** In the container, `127.0.0.1` and the server's own address both mean the container. Let the mail server's name lead to the host, with a line in the section `[Container]` of the unit:
 

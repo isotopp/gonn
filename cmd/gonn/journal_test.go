@@ -130,6 +130,10 @@ func commandRequests(t *testing.T) []control.Request {
 		{"peer", "outbound", "set", "sample", "--tls-mode", "starttls", "--paused"},
 		{"peer", "outbound", "set", "sample", "sample", "sample", "--connections", "2", "--tls-ca", "a", "--tls-name", "b", "--path-identity", "c", "--password-file", "-"},
 		{"peer", "legacy", "inbound", "set", "sample", "192.0.2.1"},
+		{"spam", "mode", "body", "drop", "--yes"},
+		{"spam", "rule", "add", "sample", "--field", "body", "--pattern", "a", "--comment", "b"},
+		{"spam", "rule", "add", "sample", "--field", "body", "--pattern", "a", "--action", "drop", "--yes"},
+		{"spam", "rule", "set", "sample", "--until", "2027-01-31"},
 		{"peer", "legacy", "outbound", "set", "sample", "192.0.2.1"},
 	}
 	for _, cmd := range runnablePaths(command()) {

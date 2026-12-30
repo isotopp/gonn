@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"gonn/internal/groups"
 )
 
 // noSync makes every sync of the site directory fail, but no other step of a save: a
@@ -55,11 +57,11 @@ var changesOfStorage = []struct {
 		must(t, second(m.AddMetabuf([]string{"spare"})), m.Sync(t.Context(), "", enoughRoom), second(m.RemoveMetabuf([]string{"spare"})))
 	}, run: func(t *testing.T, m *Manager) error { return m.Sync(t.Context(), "", enoughRoom) }},
 	{name: "junk", run: func(t *testing.T, m *Manager) error {
-		return second(m.MakeJunkBuffer(t.Context(), 0, 64<<10, enoughRoom))
+		return second(m.MakeOwnBuffer(t.Context(), groups.Junk, 0, 64<<10, enoughRoom))
 	}},
 	{name: "undo of junk", prepare: func(t *testing.T, m *Manager) {
-		must(t, second(m.MakeJunkBuffer(t.Context(), 0, 64<<10, enoughRoom)))
-	}, run: func(t *testing.T, m *Manager) error { return m.UndoJunkBuffer(t.Context(), "junk") }, silent: true},
+		must(t, second(m.MakeOwnBuffer(t.Context(), groups.Junk, 0, 64<<10, enoughRoom)))
+	}, run: func(t *testing.T, m *Manager) error { return m.UndoOwnBuffer(t.Context(), groups.Junk, "junk") }, silent: true},
 	{name: "retire", run: func(t *testing.T, m *Manager) error { return second(m.RetireBuffer(t.Context(), []string{"second"})) }},
 	{name: "retire with staged changes", prepare: stage, run: func(t *testing.T, m *Manager) error {
 		return second(m.RetireBuffer(t.Context(), []string{"second"}))

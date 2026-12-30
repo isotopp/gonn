@@ -1,4 +1,4 @@
-# 19. The admin interface
+# 20. The admin interface
 
 gonn has web pages for the people who run the site. They show in the browser whether the site is well, how the feed, the peers and the disk did over the last hour, day, week and 90 days, and who changed what. They also do the daily work: decide on control messages and new groups, and set up groups, readers, peers and storage, and they change most settings. This chapter says how to switch them on, who gets in, how to use them, and what to do if somebody got in who should not.
 
@@ -180,6 +180,10 @@ If a file has an edit that is not loaded, gonn refuses the change in the browser
 | `gonn storage rule list`, `gonn storage rule set`, `gonn storage rule remove` | **Storage** | |
 | `gonn storage sync`, `gonn storage discard` | **Storage** | |
 | `gonn storage expire`, `gonn storage check`, `gonn search status`, `gonn search rebuild` | **Maintenance** | |
+| `gonn spam status`, `gonn spam list`, `gonn spam show`, `gonn spam mode` | **Spam filter** | |
+| `gonn peer spam` | **Peers** | |
+| `gonn spam test` | **Spam filter** | Only for an article that gonn has, not for a file. |
+| `gonn spam rule list`, `gonn spam rule add`, `gonn spam rule set`, `gonn spam rule remove`, `gonn spam rule try` | **Spam filter** | |
 | `gonn search enable`, `gonn search disable` | **Settings** | The setting is `search.enabled`. |
 
 ## The weekly round

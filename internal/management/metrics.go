@@ -52,6 +52,7 @@ func (s *Service) countersInMemory() counters.Snapshot {
 		snapshot.Metabufs = append(snapshot.Metabufs, counters.Metabuf(metabuf))
 	}
 	snapshot.LegacyPeers = LegacyPeers(registry)
+	s.countSpam(&snapshot, registry)
 	for _, peer := range registry.Entries() {
 		if !peer.HasOutbound() {
 			continue
@@ -75,6 +76,24 @@ func (s *Service) countersInMemory() counters.Snapshot {
 		snapshot.WebReader.Databases = s.users.Count()
 	}
 	return snapshot
+}
+
+// countSpam fills in what the spam filter found. A rule or an inbound peer that is
+// gone has no counts.
+func (s *Service) countSpam(snapshot *counters.Snapshot, registry peers.Registry) {
+	if s.spam == nil || s.spamStats == nil {
+		return
+	}
+	var inbound []string
+	for _, peer := range registry.Entries() {
+		if peer.HasInbound() {
+			inbound = append(inbound, peer.Name)
+		}
+	}
+	snapshot.SpamCounts = s.spamStats.Counts(inbound, s.spam.RuleNames())
+	for _, table := range s.spam.Tables() {
+		snapshot.SpamKeys = append(snapshot.SpamKeys, counters.SpamKeys{Check: string(table.Check), Keys: table.Keys, Dropped: table.Evicted})
+	}
 }
 
 // oneLine keeps an error on its stats line.
@@ -131,8 +150,34 @@ func prometheusText(c counters.Snapshot) string {
 	for _, d := range []struct {
 		name  string
 		value int64
-	}{{"accepted", c.Accepted}, {"refused", c.Refused}, {"rejected", c.Rejected}, {"deferred", c.Deferred}, {"junk", c.Junked}} {
+	}{{"accepted", c.Accepted}, {"refused", c.Refused}, {"rejected", c.Rejected}, {"deferred", c.Deferred}, {"junk", c.Junked}, {"spam", c.Spam}} {
 		fmt.Fprintf(&out, "gonn_articles_total{decision=%q} %d\n", d.name, d.value)
+	}
+	metric("gonn_spam_errors_total", "counter", "Articles that went past the spam filter because it failed.")
+	fmt.Fprintf(&out, "gonn_spam_errors_total %d\n", c.SpamErrors)
+	spamHits := func(name, label string, list []counters.SpamHits) {
+		for _, hits := range list {
+			fmt.Fprintf(&out, "%s{%s=%s,action=\"report\"} %d\n", name, label, promLabel(hits.Name), hits.Reported)
+			fmt.Fprintf(&out, "%s{%s=%s,action=\"drop\"} %d\n", name, label, promLabel(hits.Name), hits.Dropped)
+		}
+	}
+	metric("gonn_spam_hits_total", "counter", "Hits of the spam filter on articles of peers and posts of readers, by check and action. An article counts once for each check that hits it.")
+	spamHits("gonn_spam_hits_total", "check", c.SpamCounts.Checks)
+	metric("gonn_spam_peer_hits_total", "counter", "Those on articles of peers, by peer and action.")
+	spamHits("gonn_spam_peer_hits_total", "peer", c.SpamCounts.Peers)
+	metric("gonn_spam_rule_hits_total", "counter", "Articles and posts that each rule of the spam filter hit.")
+	for _, rule := range c.SpamCounts.Rules {
+		fmt.Fprintf(&out, "gonn_spam_rule_hits_total{rule=%s} %d\n", promLabel(rule.Name), rule.Hits)
+	}
+	metric("gonn_spam_check_seconds", "histogram", "Time the spam filter took for each article of a peer and post of a reader.")
+	histogram("gonn_spam_check_seconds", "", c.SpamChecks)
+	metric("gonn_spam_keys", "gauge", "Keys that each counting check of the spam filter has in its table.")
+	for _, table := range c.SpamKeys {
+		fmt.Fprintf(&out, "gonn_spam_keys{check=%s} %d\n", promLabel(table.Check), table.Keys)
+	}
+	metric("gonn_spam_keys_dropped_total", "counter", "Keys that lost their place in a full table before their time.")
+	for _, table := range c.SpamKeys {
+		fmt.Fprintf(&out, "gonn_spam_keys_dropped_total{check=%s} %d\n", promLabel(table.Check), table.Dropped)
 	}
 	metric("gonn_offers_deferred_total", "counter", "Offers of peers put off, by reason. They are not in gonn_articles_total.")
 	for _, reason := range counters.OfferDeferrals {

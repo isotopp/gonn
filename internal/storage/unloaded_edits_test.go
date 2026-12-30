@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"gonn/internal/groups"
 )
 
 const (
@@ -63,7 +65,7 @@ func TestStorageCommandsKeepEditsThatAreNotLoaded(t *testing.T) {
 		{"metabuf add", func() error { return second(manager.AddMetabuf([]string{"empty"})) }},
 		{"rule set", func() error { return second(manager.SetRule([]string{"set", "alt.*", "trash", ""})) }},
 		{"sync", func() error { return manager.Sync(t.Context(), "", enoughRoom) }},
-		{"junk enable", func() error { return second(manager.MakeJunkBuffer(t.Context(), 0, 64<<10, enoughRoom)) }},
+		{"junk enable", func() error { return second(manager.MakeOwnBuffer(t.Context(), groups.Junk, 0, 64<<10, enoughRoom)) }},
 		{"retire", func() error { return second(manager.RetireBuffer(t.Context(), []string{"second"})) }},
 		{"remove", func() error { return second(manager.RemoveBuffer(t.Context(), []string{"second"})) }},
 	}

@@ -13,7 +13,12 @@ import (
 	"gonn/internal/controlkeys"
 	"gonn/internal/counters"
 	"gonn/internal/latency"
+	"gonn/internal/peers"
 	"gonn/internal/postlimit"
+	"gonn/internal/spamfilter"
+	"gonn/internal/spamhits"
+	"gonn/internal/spamrules"
+	"gonn/internal/spamstats"
 	"gonn/internal/spool"
 	"gonn/internal/submission"
 )
@@ -57,6 +62,12 @@ func latencyFixture() counters.Snapshot {
 		{Name: "sender.example", From: []string{"192.0.2.17"}},
 		{Name: "taker.example", Outbound: "[2001:db8::1]:8119"},
 	}
+	c.SpamChecks = observed(4*time.Microsecond, 30*time.Microsecond)
+	c.SpamCounts = counters.SpamCounts{
+		Reported: 8, Checks: []counters.SpamHits{{Name: "body", Reported: 7, Dropped: 2}, {Name: "rule", Reported: 3}},
+		Peers: []counters.SpamHits{{Name: "sender.example", Reported: 9, Dropped: 1}}, Rules: []counters.SpamRuleHits{{Name: "casino", Hits: 5}},
+	}
+	c.SpamKeys = []counters.SpamKeys{{Check: "body", Keys: 1234, Dropped: 6}}
 	c.SyncRounds = 3
 	c.SyncRoundWaiting = 2
 	c.SyncRoundDurations = observed(2*time.Millisecond, 2*time.Millisecond, 40*time.Millisecond)
@@ -346,5 +357,64 @@ func TestProposalsThatCannotBeCounted(t *testing.T) {
 	}
 	if text := prometheusText(c); strings.Contains(text, "\ngonn_group_proposals") {
 		t.Error("the metrics have a number")
+	}
+}
+
+// What the spam filter found is in the metrics, by check, peer and rule. A rule or
+// a peer that is gone has no series.
+func TestSpamMetrics(t *testing.T) {
+	filter, stats := spamfilter.New(spamfilter.DefaultSettings()), spamstats.New()
+	parsed, err := spamrules.Parse([]byte("rules:\n- {name: casino, field: subject, pattern: casino, action: drop}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	filter.PublishRules(parsed)
+	source, err := peers.ParseLegacySource("192.0.2.2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	registry, err := peers.NewRegistry([]peers.Peer{
+		{Name: "up", Legacy: &peers.Legacy{From: []peers.LegacySource{source}}},
+		{Name: "down"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, peer := range []string{"up", "removed"} {
+		stats.Add(spamhits.Article{Source: spamhits.Source{Peer: peer}}, spamfilter.Verdict{Drop: true, Hits: []spamfilter.Hit{
+			{Check: spamfilter.Body, Key: "k", Count: 6, Limit: 5, Action: spamfilter.Report},
+			{Check: spamfilter.ByRule, Rule: "casino", Action: spamfilter.Drop},
+			{Check: spamfilter.ByRule, Rule: "removed", Action: spamfilter.Drop},
+		}})
+	}
+	var snapshot counters.Snapshot
+	(&Service{spam: filter, spamStats: stats}).countSpam(&snapshot, registry)
+	var got []string
+	for _, line := range strings.Split(prometheusText(snapshot), "\n") {
+		if strings.HasPrefix(line, "gonn_spam_") && !strings.HasPrefix(line, "gonn_spam_check_seconds") && !strings.HasSuffix(line, " 0") {
+			got = append(got, line)
+		}
+	}
+	want := []string{
+		`gonn_spam_hits_total{check="body",action="report"} 2`,
+		`gonn_spam_hits_total{check="rule",action="drop"} 2`,
+		`gonn_spam_peer_hits_total{peer="up",action="report"} 1`,
+		`gonn_spam_peer_hits_total{peer="up",action="drop"} 1`,
+		`gonn_spam_rule_hits_total{rule="casino"} 2`,
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got\n%s", strings.Join(got, "\n"))
+	}
+	all := prometheusText(latencyFixture()) + prometheusText(snapshot)
+	for _, want := range []string{
+		`gonn_spam_hits_total{check="host",action="drop"} 0`, `gonn_spam_keys{check="sender"} 0`,
+		`gonn_spam_keys{check="body"} 1234`, `gonn_spam_keys_dropped_total{check="body"} 6`, "gonn_spam_check_seconds_count 2",
+	} {
+		if !strings.Contains(all, want+"\n") {
+			t.Errorf("the metrics lack %s", want)
+		}
+	}
+	if strings.Contains(all, "removed") || strings.Contains(all, `gonn_spam_peer_hits_total{peer="down"`) {
+		t.Error("a peer or a rule has a series that it must not have")
 	}
 }

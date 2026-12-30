@@ -23,7 +23,24 @@
       "refused": 3,
       "rejected": 2,
       "deferred": 1,
-      "junk": 0
+      "junk": 0,
+      "spam": 0,
+      "spam_reported": 8,
+      "spam_filter_failures": 0
+    },
+    "spam_filter": {
+      "check": {
+        "count": 2,
+        "p50_seconds": 0.00001,
+        "p99_seconds": 0.0000494
+      },
+      "keys": [
+        {
+          "check": "body",
+          "keys": 1234,
+          "dropped": 6
+        }
+      ]
     },
     "offers_deferred": {
       "in_transfer": 9,

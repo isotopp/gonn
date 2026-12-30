@@ -12,7 +12,7 @@ This chapter describes who can reach what on a gonn site, with which credential,
 | NNTP listeners, reader mode (after `MODE READER`, while `reader.enabled` is on) | Readers | Reader username and password | Read allowed groups; post to allowed groups, and so send mail to the moderators of moderated ones; cancel own posts |
 | Management HTTPS `/peers/` | Peers' staff | Inbound login or dedicated management login | Read the peer's subscription and statistics, and the [sums of the whole site](../reference/management-api.md#get-peersapiv1peerstatistics); change its request |
 | Management HTTPS `/readers/`, if `web.readers` is on | Readers | Reader username and password, then a session cookie | As in reader mode, and keep their own groups, marks, rules and settings |
-| Management HTTPS `/admin/`, if [`web.admin`](19-admin-interface.md) is on | [Admins](19-admin-interface.md#who-gets-in) | Admin name and password, then a session cookie | Read the statistics. With full access, also read the [journal of changes](#who-changed-what), and change groups, readers, peers, storage and most settings, [but not all that a command can](#what-an-admin-session-cannot-do) |
+| Management HTTPS `/admin/`, if [`web.admin`](20-admin-interface.md) is on | [Admins](20-admin-interface.md#who-gets-in) | Admin name and password, then a session cookie | Read the statistics. With full access, also read the [journal of changes](#who-changed-what), and change groups, readers, peers, storage and most settings, [but not all that a command can](#what-an-admin-session-cannot-do) |
 | Management HTTPS `/` and `/handbooks/` | Anyone who can reach it | None | Read the welcome page and this documentation |
 | Management HTTPS `/metrics` | Prometheus | Bearer token from `metrics.token-file` | Read counters |
 | Metrics HTTP | Anyone who can reach it | None | Read counters |
@@ -59,7 +59,7 @@ Passwords for peers' inbound logins, management logins, readers, and admins are 
 
 - **NNTP**: peers and readers share the two ports. Without readers, open them to your peers' addresses only, if you can: firewall rules by peer address add a layer the login alone does not. With readers, open them to your readers too, and if those are on known networks, restrict the ports to those networks and your peers.
 - **Management HTTPS**: open to peers who manage their subscriptions, to readers if `web.readers` is on, to admins if `web.admin` is on, and to Prometheus if it uses the token endpoint. Nothing else is served there except `/metrics`, the three web apps with their interfaces, the welcome page, and the handbooks. The pages are served with a strict content security policy (`default-src 'self'`, no framing, no form posts), and they load nothing from other sites: their scripts and stylesheets come from the listener itself, and their API calls go to the same listener.
-- **The admin interface** is on the same port as the rest, so whoever reaches the newsreader reaches its login page. If your admins come from known addresses, [let only those reach `/admin/`](19-admin-interface.md#limit-it-to-some-addresses). While `web.admin` is off, as it is by default, there is nothing at that path.
+- **The admin interface** is on the same port as the rest, so whoever reaches the newsreader reaches its login page. If your admins come from known addresses, [let only those reach `/admin/`](20-admin-interface.md#limit-it-to-some-addresses). While `web.admin` is off, as it is by default, there is nothing at that path.
 - **The handbooks** at `/handbooks/` are there for everybody who reaches the management listener, and cannot be switched off. They are part of the program: the same text as in gonn's public source, without a name, setting or version of your site. They do show that the site runs gonn, as the welcome page does. That one also shows the version, from which others can tell which known faults your site has; `web.show-version` switches it off. If you do not want that, refuse the path in a [reverse proxy](05-configuration.md#behind-a-reverse-proxy); the [example for Apache](../examples/proxy/apache.conf) has the lines, commented out. **If you feed peers who choose their groups themselves, leave `/handbooks/peer/` open:** the help in their app and the [handout](../handouts/peers/feed-subscription.md) lead there. **If you have readers, leave `/handbooks/reader/` open** for the same reason: the help of the newsreader and the [handout for readers](../handouts/readers/getting-started.md) lead there. The example does both. Links from there to these pages, such as the reference, are then refused to them.
 - **Metrics HTTP**: loopback or a private network only. It has no authentication. It reveals every peer's name, queue depth, reply counts and round trips, sync times, article counts, free space, the admission state and the buffer names ([metrics reference](../reference/metrics.md#what-the-plain-listener-reveals)). When it is bound to anything but loopback, gonn warns at start, on `reload` and on `config set`:
 
@@ -213,7 +213,7 @@ After a login on the web, the browser has a cookie in place of the password. Who
 
 [Chapter 10](10-readers.md#web-sessions) says how to end sessions. The peers' app has none: it sends the login with each request.
 
-**The [sessions of admins](19-admin-interface.md#sessions) are shorter:** they end after an hour without use, after twelve hours in any case, and when gonn restarts. Their cookie goes only to `/admin/`, and gonn keeps them in memory, so no file and no backup has them. gonn also refuses reads that come from another web site, not only changes.
+**The [sessions of admins](20-admin-interface.md#sessions) are shorter:** they end after an hour without use, after twelve hours in any case, and when gonn restarts. Their cookie goes only to `/admin/`, and gonn keeps them in memory, so no file and no backup has them. gonn also refuses reads that come from another web site, not only changes.
 
 The three apps have the same web address, so a script that ran in the newsreader could act as an admin who is logged in with the same browser. Articles are written by strangers, so gonn never sends one as a web page: text goes out as JSON, the raw article as plain text, and an attachment as a download, or as an image if it is one ([headers](../reference/reader-api.md#headers-of-these-replies)).
 
@@ -233,11 +233,11 @@ The page **Settings** shows these settings with the command that changes them, b
 
 **What an intruder made outlives the session:** a reader's login, a peer, or a key for control messages goes on working after you lock the account.
 
-The commands do all of this. So the [control socket](#the-control-socket) is worth more to an intruder than any admin account. [After a break-in](19-admin-interface.md#after-a-break-in) says how to find out what was done, and what to undo.
+The commands do all of this. So the [control socket](#the-control-socket) is worth more to an intruder than any admin account. [After a break-in](20-admin-interface.md#after-a-break-in) says how to find out what was done, and what to undo.
 
 ## Who changed what
 
-gonn enters each change of the site in a journal: who, what, on which thing, when, and whether it worked. `gonn admin log` lists it, and the [admin interface](19-admin-interface.md#journal-who-changed-what) has a page for it. [Chapter 19](19-admin-interface.md#the-journal) says how to use it. For the safety of your site, these things matter:
+gonn enters each change of the site in a journal: who, what, on which thing, when, and whether it worked. `gonn admin log` lists it, and the [admin interface](20-admin-interface.md#journal-who-changed-what) has a page for it. [Chapter 20](20-admin-interface.md#the-journal) says how to use it. For the safety of your site, these things matter:
 
 - **It never has a password.** An error that quotes one is replaced by a sentence that says so.
 - **It has names:** of readers, peers, admins and groups. Only admins with full access see it in the browser. Treat the backup of `metadata.sqlite` accordingly.
@@ -269,8 +269,9 @@ You run the server, so you can see more of your readers than they may think. The
 | When each session began and was last used, without the address or the device | `storage/users/` | Web readers | Until the session ends. One that nobody used for 30 days is deleted when the reader next logs in or uses another device. |
 | Message-IDs of the newest 2,000 posts, over NNTP too | `storage/users/` | Who has logged in on the web once | Until the account is removed |
 | Which account made which post | `storage/articles.pebble` | Everybody | [`articles.owner-withdrawal-window`](../reference/site-yaml.md#articles), 30 days by default |
+| Posts that the [spam filter](#the-spam-filter) found or refused: the account, the Message-ID, the time and the reason, without the text | `storage/metadata.sqlite` | Everybody who posts | 30 days at most |
 | The address a post came from | The article, for the whole world | Everybody who posts | As long as the article exists anywhere |
-| Failed logins with name and address; refused connections with the address; posts to moderators and posts over a limit with the account | The log | Everybody | As long as you keep the log |
+| Failed logins with name and address; refused connections with the address; posts to moderators, posts over a limit, and floods of posts, with the account | The log | Everybody | As long as you keep the log |
 
 **gonn does not record** what a reader searches for, successful logins, the address of somebody who only reads, or what is read with a newsreader: there the program on the reader's computer keeps the list. It does not log requests of the web interface either. But:
 
@@ -300,7 +301,7 @@ Anyone can send a cancel message. gonn decides whether to honour one as INN does
 
 ## Moderated groups
 
-**Approvals are not proof.** `Approved` is a line of text that anyone can write, and gonn cannot check it. From peers, gonn refuses articles to moderated groups without the header and accepts those with one, so a forged approval gets in, as at any site. For your own readers it is stricter: only an account that [moderates](10-readers.md#accounts-that-moderate) the group can post with `Approved`. Give that right only for the groups a person moderates, and treat the account's password accordingly.
+**Approvals are not proof.** `Approved` is a line of text that anyone can write, and gonn cannot check it. From peers, gonn refuses articles to moderated groups without the header and accepts those with one, so a forged approval gets in, as at any site. The spam filter does not look at articles in moderated groups alone, so it does not stop such a forgery unless you [switch that exemption off](19-spam-filter.md#moderated-groups). For your own readers it is stricter: only an account that [moderates](10-readers.md#accounts-that-moderate) the group can post with `Approved`. Give that right only for the groups a person moderates, and treat the account's password accordingly.
 
 **What the mail contains.** A post to a moderated group leaves your site as mail. It holds the whole post with the headers the reader's newsreader wrote, often with a name, an address and the name of the program. gonn adds a `Message-ID` and a `Date` if they are missing, but no host name, IP address or account name of the reader. The mail server and the moderator's provider can read it: TLS protects only the way from gonn to your mail server. `LIST MODERATORS` shows the whole moderators list, with your local addresses, to every reader who logs in.
 
@@ -331,7 +332,7 @@ A feed cannot use control messages to fill your disk or slow the site. The revie
 
 ## Unknown groups
 
-**`junk` holds whatever strangers send** to groups that you do not carry, spam and worse included, until its buffer wraps. gonn does not look at the contents. No reader sees it unless you name `junk` in the pattern of an account, and it is not passed on. If you do not want such articles on your disk at all, run `gonn group junk disable`.
+**`junk` holds whatever strangers send** to groups that you do not carry, spam and worse included, until its buffer wraps. The [spam filter](#the-spam-filter) looks at them, but drops nothing unless you tell it to. No reader sees `junk` unless you name it in the pattern of an account, and it is not passed on. If you do not want such articles on your disk at all, run `gonn group junk disable`.
 
 **Names of groups cost little.** Anybody can invent them. gonn counts at most 10,000 unknown groups, in memory and in `metadata.sqlite`. At most 9,000 of them can be proposals, so that there is always room for a new group to be counted. When the places are full, the ones with the fewest articles go. A group without articles for 90 days goes too.
 
@@ -339,9 +340,25 @@ A feed cannot use control messages to fill your disk or slow the site. The revie
 
 **A proposal is no recommendation.** Two addresses and three articles are enough for one, and anybody can have two addresses. gonn creates nothing by itself.
 
+## The spam filter
+
+**The filter treats what it reads as hostile.** It looks at limited parts of an article, and the patterns of your rules take a time that grows only with the length of the text, so no article can stall it. If it fails, the article passes: a fault in the filter lets spam in, but does not stop the feed.
+
+**It is no protection against an attacker.** Whoever knows the limits can stay below them, or change each text. It takes the load off you and your readers, not more.
+
+**An `accept` rule opens a door.** It beats every check and every other rule, and anybody can write any `From`. Make it narrow, and do not publish it.
+
+**The group `spam` holds what was dropped,** the worst included, until its buffer wraps. No reader sees it unless you name `spam` in the pattern of an account. Give it only to yourself, and look at attachments with care.
+
+**What gonn keeps about authors.** For the counts, it keeps only hashes of texts, senders and hosts, made with a secret key, and no names or addresses. As with the [unknown groups](#unknown-groups), the key is in `metadata.sqlite` beside the hashes, so whoever has that file can test a guess. The list of hits has Message-IDs, peers, and the names of accounts of your own readers. Sender and subject come from the article, and are gone with it.
+
+**`spam-rules.yaml` tells a spammer how to get past you,** and may name people. It belongs to the daemon user alone, like the rest of the site directory.
+
+**Silence has a price.** Peers are not told that you dropped their articles. If you drop, tell your readers that you filter, and look through [what was dropped](19-spam-filter.md#when-a-good-article-was-dropped).
+
 ## Crossposts on transit
 
-`articles.crosspost-limit` applies only to reader posts. An article from a peer may name any number of groups, as in INN, which has no default limit either. The article was accepted upstream, and refusing it here would only make your site miss what the rest of the network carries. It costs one index row per group you carry, not per group it names, so the catalogue bounds the cost.
+`articles.crosspost-limit` applies only to reader posts. An article from a peer may name any number of groups, as in INN, which has no default limit either. The check `crosspost` of the [spam filter](19-spam-filter.md#the-checks) reports one with more than 14, and drops it only if you say so. Such an article costs one index row per group you carry, not per group it names, so the catalogue bounds the cost.
 
 ## Articles
 
@@ -362,6 +379,7 @@ gonn refuses articles whose header block could be read in two ways (the [malform
 - [ ] Firewall: NNTP limited to peers, and readers' networks, where possible
 - [ ] Every peer and person has an own login; only moderators have `moderates` patterns in `gonn reader list`
 - [ ] Keys that sign control messages: only those you want in `gonn group control key list`, with patterns that leave out your own groups
+- [ ] No account but your own has `spam` or `junk` in its pattern; `accept` rules of the spam filter are narrow
 - [ ] Backups encrypted
 - [ ] systemd hardening kept
 

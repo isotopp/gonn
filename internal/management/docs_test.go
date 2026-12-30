@@ -156,7 +156,7 @@ func TestTheReferenceDocHasEveryLabelValue(t *testing.T) {
 	}
 	for name, s := range allSeries(t) {
 		for label, values := range s.labels {
-			if slices.Contains([]string{"peer", "buffer", "metabuf", "store", "call"}, label) {
+			if slices.Contains([]string{"peer", "buffer", "metabuf", "store", "call", "rule"}, label) {
 				continue
 			}
 			for value := range values {
