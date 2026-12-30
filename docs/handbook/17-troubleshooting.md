@@ -10,6 +10,9 @@ The daemon is not running, or the site directory is wrong. The message names the
 **`... open /var/lib/gonn/.control-address: permission denied`**
 You are not the daemon user. Run the command as `gonn`: `runuser -u gonn -- gonn ...` (chapter 3).
 
+**`... belongs to user 1001, which is neither you nor root, so nothing was sent`**, or `whoever listens at ... is user 1001 ...`
+The site directory is not that of your gonn, or you are not the daemon user. gonn did not send the command, since it can have a password. Look at the directory that the message names, and give the right one with `--site` or `GONN_SITE`. Run the command as `gonn`: `runuser -u gonn -- gonn ...` (chapter 3). For root the message says `neither root nor the owner of site.yaml`: then `site.yaml` has the wrong owner, or the directory is not gonn's.
+
 **`gonn: connect to the running site in /var/lib/gonn (from --site): dial unix ...: connect: connection refused`**
 The daemon crashed or was killed and left its address file behind. Start it; it cleans up.
 
@@ -371,9 +374,9 @@ journalctl -u gonn --since '1 hour ago' | grep -E 'login (failed|lockout)'
 
 | What you see | Cause and fix |
 |---|---|
-| `login lockout started addr=<address>` | The address failed `GONN_LOGIN_LOCKOUT_AFTER` logins within `GONN_LOGIN_WINDOW`. Every login from it, on every service, gets `481` (management `429`) until `login lockout ended`, after `GONN_LOGIN_LOCKOUT`. gonn has no command to lift it early; a restart clears all counts. Find the client with the wrong password, often one newsreader behind a shared NAT, and fix it. |
+| `login lockout started addr=<address>` | The address failed `GONN_LOGIN_LOCKOUT_AFTER` logins within `GONN_LOGIN_WINDOW`. Every login from it, on every service, gets `481` (management `429`) until `login lockout ended`, after `GONN_LOGIN_LOCKOUT`. gonn has no command to lift it early; a restart clears all counts. At most 5 failures of one name count, so look in the `login failed` lines before it for several names: clients with old passwords behind a shared NAT, or somebody guessing. |
 | Many `login failed` lines for one `user=` from many addresses | Someone is guessing that name. Its logins wait up to `GONN_LOGIN_MAX_DELAY`, but are never refused. The real owner's next success clears the count. |
-| Logins answered after a few seconds | The address or the name has more than `GONN_LOGIN_DELAY_AFTER` recent failures. |
+| Logins answered after a few seconds | The address or the name has more than `GONN_LOGIN_DELAY_AFTER` recent failures. Then several logins for one name from one address also wait for each other. |
 | `400 Authentication temporarily unavailable` | All four password checks were busy until the session's login deadline. Many logins at once, or a guessing attack. |
 | `400 Too many connections of this account` in a newsreader | The account has 16 sessions (`reader.max-sessions-per-account`): one newsreader with many connections, or several programs. Set fewer connections in the newsreader, or raise the limit; it takes effect at once. Sessions of a program that was cut off count for up to three minutes. |
 | `400 Too many connections of readers` | All readers together have three quarters of `GONN_MAX_SESSIONS`. Raise it. |

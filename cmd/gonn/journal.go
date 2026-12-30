@@ -13,6 +13,7 @@ import (
 
 	"gonn/internal/control"
 	"gonn/internal/metadata"
+	"gonn/internal/site"
 )
 
 // journal takes the entries of changes. It is the metadata store, or a stand-in
@@ -73,7 +74,7 @@ func stopText(failure, cause string, stopped bool) string {
 // named itself. If the journal cannot be written, it logs that, and the change
 // stands. It takes no lock of the daemon, and the caller holds none.
 func (s *daemon) enter(ctx context.Context, by string, req control.Request, output, failure string, named ...string) {
-	what := control.Describe(req, failure, named...).WithResult(req.Action, output)
+	what := control.Describe(req, failure, site.IsSetting, named...).WithResult(req.Action, output)
 	entry := metadata.JournalEntry{At: time.Now(), By: by, Action: req.Action,
 		About: what.About, AboutCount: what.Count, Details: what.Details, Error: what.Error}
 	result := "done"

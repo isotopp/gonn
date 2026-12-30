@@ -44,7 +44,33 @@ export interface DraftStore {
 
 // ---------- text ----------
 
-/** The text of an article as a quotation, with the name of its author. Signatures stay out. */
+/** Stands in a quotation for what is left out. */
+const leftOut = "[…]";
+
+/**
+ * The most UTF-16 units without a blank that a quotation takes. In a text field,
+ * the time that WebKit needs for some of these runs grows with the square of
+ * their length. Up to here it cannot be noticed. Addresses are shorter, and so
+ * are paragraphs in Japanese, which has no blanks.
+ */
+const longestRun = 4000;
+
+/** WebKit does not stop at U+FEFF, though it counts as a blank in a pattern. */
+const runs = /[\S\uFEFF]+/g;
+
+/** A line without the rest of each run that is too long. It ends before a character that would be cut in two. */
+function withoutLongRuns(line: string): string {
+  return line.length <= longestRun ? line : line.replace(runs, (run) => {
+    if (run.length <= longestRun) {
+      return run;
+    }
+    // Made only here, since older browsers do not have it.
+    const end = new Intl.Segmenter().segment(run.slice(0, longestRun + 2)).containing(longestRun)!.index;
+    return `${run.slice(0, end)} ${leftOut}`;
+  });
+}
+
+/** The text of an article as a quotation, with the name of its author. Signatures stay out, and so does the rest of a very long run without a blank. */
 export function quoteOf(article: Article): string {
   let last = 0;
   const lines = article.parts.flatMap(({ kind, level = 1, text = "" }) => {
@@ -58,7 +84,7 @@ export function quoteOf(article: Article): string {
     last = depth;
     return [...gap, ...trimmed(text).split("\n").map((line) => `${sign} ${line}`.trimEnd())];
   });
-  return `${texts.wrote(nameOf(article))}\n${lines.join("\n")}\n\n`;
+  return `${withoutLongRuns(texts.wrote(nameOf(article)))}\n${lines.map(withoutLongRuns).join("\n")}\n\n`;
 }
 
 /** The author as readers see him: the name, or the address without one. */
@@ -98,7 +124,7 @@ export function mailOf(article: Article): string | undefined {
     return undefined;
   }
   const quote = quoteOf(article);
-  const text = quote.length > longestMail ? `${shorten(quote)}\n> […]\n\n` : quote;
+  const text = quote.length > longestMail ? `${shorten(quote)}\n> ${leftOut}\n\n` : quote;
   const subject = subjectOf(headerOf(article.headers, "Subject"));
   return `mailto:${encodeURIComponent(address).replace("%40", "@")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text.replace(/\n/g, "\r\n"))}`;
 }

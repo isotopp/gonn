@@ -7,15 +7,29 @@ What changed in each release of gonn, newest first, for the people who run a sit
 ### Security
 
 - **Open web connections cannot stop gonn any more.** They could use up the files that gonn may open, and then the next `gonn` command ended the daemon. Now gonn goes on in any case, and [web connections are limited](docs/handbook/15-security.md#web-connections): in all to at most a quarter of these files, and to 100 from one address.
+- **Guessing passwords is harder for somebody with an account.** A login now clears only the [failures of its own name](docs/handbook/15-security.md#failed-logins-and-the-lockout). Of the failures of one name, 5 count towards the lockout of an address, so one device with an old password no longer locks out the others behind it.
+- **Many logins at once no longer hold up others.** Those who wait for a password check are served in turn by network, on the web and over NNTP.
+- **The log stays short.** Values from articles are cut to 200 bytes. Logins refused by a lockout have one line a minute with their number, `login lockout refused attempts`, and no longer a line each.
 - **Large articles no longer hold up your peers.** An article with very many groups, or a `checkgroups` for very many hierarchies, could take seconds to file. A `checkgroups` for more than 1,000 hierarchies is not read now, and the log says so. The same holds for posts to moderators and for answers in the newsreader.
 - **A post with very many quotation marks no longer takes much memory.**
 - **The review list opens quickly, whatever strangers send.** It shows the first 20 hierarchies of a `checkgroups` and how many more there are; `gonn group control show` has all. When the list is full, there is [always room](docs/handbook/07-groups.md#the-review-list) for messages with a good signature and for those about single groups that you carry.
+- **A full review list no longer slows gonn down.** With thousands of long `checkgroups` waiting, each further one took tens of milliseconds, and articles could wait meanwhile. Now a message costs about the same however many wait.
 - **The script of a `checkgroups` shows no hidden characters.** Descriptions with characters that cannot be seen are left out.
-- **The newsreader in the browser goes through long articles much faster.** Very long runs of brackets, blanks or empty lines, or a very long `From`, could stop the page for seconds or minutes.
+- **The newsreader in the browser goes through long articles much faster.** Very long runs of brackets, blanks or empty lines, or a very long `From`, could stop the page for seconds or minutes. In a quotation, a text of more than 4,000 characters without a blank is cut, and ends with `[…]`: Safari stood still with it. The article itself is shown whole.
+- **A new name or password for a peer's feed ends its [open sessions](docs/handbook/08-peers.md#rotating-credentials).** They finish the transfers in progress and close. Before, they went on with the old login.
+- **Commands send nothing to the gonn of another user.** Without `--site` and `GONN_SITE`, a command looks in the current directory, which can be somebody else's.
+- **The hooks for the certificate no longer write as root** in a directory that can belong to gonn.
+- **The journal leaves out the value of a setting that gonn does not know,** since it can be a password.
+- **gonn warns at the start if others can write to the site directory.**
+- **The container runs without rights of root,** with two more lines in its unit. The example for Apache sends `Strict-Transport-Security`.
 
 ### ⚠️ Action required
 
+- **Back up `metadata.sqlite` before the upgrade.** It gets schema version 21 at the first start, and an older gonn refuses it ([Going back](docs/handbook/16-upgrading.md#going-back)).
 - **If a reverse proxy on another host serves the web port, name it in [`web.trusted-proxies`](docs/handbook/05-configuration.md#behind-a-reverse-proxy).** Otherwise all its users together have 100 connections. If many readers share one address, as behind the NAT of a school, raise `web.max-connections-per-address`.
+- **If a hook of certbot or Apache copies your certificate to gonn, replace it,** and give `/etc/gonn/tls` to `gonn` once ([chapter 4](docs/handbook/04-tls.md#who-owns-the-directory), for containers [chapter 18](docs/handbook/18-containers.md#the-certificate)).
+- **In a container, add `NoNewPrivileges=true` and `DropCapability=all`** to your unit ([chapter 16](docs/handbook/16-upgrading.md#the-hooks-for-the-certificate-and-the-containers-unit-2026-12-30)).
+- **If you use fail2ban, keep `maxretry` below `login.lockout-after`,** which is 20 by default. The logins that a lockout refuses no longer have a line that the filter reads.
 
 ### Features
 
@@ -25,6 +39,11 @@ What changed in each release of gonn, newest first, for the people who run a sit
 ### Good to know
 
 - The check `body` of the spam filter compares whole texts, with the signature. Very short posts such as "Thanks!" were too short to count. With the same signature below them they can be, and then count as the same text.
+
+### Infrastructure and cleanup
+
+- The release publishes only the two images that it has built and tried, and the workflows name their actions by commit.
+- `make control-keys` adds what is new in a published key, and takes nothing away.
 
 ## v0.10.0 (2026-12-30)
 
@@ -62,8 +81,6 @@ If it concerns you:
 
 - The container image has no GnuPG.
 - `make control-keys` downloads the keys for a release.
-
-||||||| f0375395
 
 ## v0.9.1 (2026-12-30)
 

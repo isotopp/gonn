@@ -68,6 +68,7 @@ var layers = []layer{
 		"internal/legacyaddr",
 		"internal/listen",
 		"internal/loginguard",
+		"internal/logtext",
 		"internal/metadata",
 		"internal/metrichistory",
 		"internal/moderators",

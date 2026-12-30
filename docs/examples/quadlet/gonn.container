@@ -11,7 +11,7 @@
 Description=gonn news server
 
 [Container]
-Image=ghcr.io/isotopp/gonn:0.5.1
+Image=ghcr.io/isotopp/gonn:0.10.0
 ContainerName=gonn
 
 # gonn has the user and group 119 in the image. This maps them to the user who
@@ -24,6 +24,11 @@ Volume=/etc/gonn:/etc/gonn:Z
 Volume=/var/spool/news:/var/spool/news:Z
 ReadOnly=true
 ReadOnlyTmpfs=false
+
+# gonn runs as an ordinary user and needs no rights of root, also none that a
+# program could get on its way.
+NoNewPrivileges=true
+DropCapability=all
 
 # The time zone of the daily expiry and of the log.
 Environment=TZ=Europe/Berlin

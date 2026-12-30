@@ -32,7 +32,7 @@ const (
 type Gate struct {
 	failures *loginguard.Counter
 	stopping <-chan struct{}
-	slots    chan struct{}
+	slots    *loginguard.Slots
 	wait     atomic.Int64
 	proxies  atomic.Pointer[[]netip.Prefix]
 }
@@ -41,7 +41,7 @@ type Gate struct {
 // closed, the waiting logins end. Until SetWait is called, a login does not
 // wait for a slot.
 func New(failures *loginguard.Counter, stopping <-chan struct{}) *Gate {
-	return &Gate{failures: failures, stopping: stopping, slots: make(chan struct{}, maxHashes)}
+	return &Gate{failures: failures, stopping: stopping, slots: loginguard.NewSlots(maxHashes)}
 }
 
 // SetWait sets how long a login waits for a slot (web.login-wait). It
@@ -65,11 +65,14 @@ func (r *Refusal) RetryAfterSeconds() int {
 }
 
 // Check lets a login through to verify, which looks up name and checks the
-// password with one hash, also for an unknown name. It waits first as long as
-// the failure counter asks, then for a slot, and counts and logs the result;
+// password with one hash, also for an unknown name. It waits first for its turn
+// among the logins for this name from this address, then as long as the failure
+// counter asks, then for a slot, which the networks get in turn
+// (loginguard.Slots), and counts and logs the result;
 // service names the interface in the log. It returns nil when verify accepts
 // the login. An address that is locked out during the wait is refused too. A
 // wait moves the request's deadlines on, so it does not cut the reply short.
+// The log has the refused logins of a locked-out address only by their number.
 func (g *Gate) Check(w http.ResponseWriter, r *http.Request, service, name string, verify func() bool) *Refusal {
 	return g.check(w, r, service, name, verify, g.failures.Fail, g.failures.Succeed)
 }
@@ -83,19 +86,33 @@ func (g *Gate) CheckAdmin(w http.ResponseWriter, r *http.Request, service, name 
 func (g *Gate) check(w http.ResponseWriter, r *http.Request, service, name string, verify func() bool, fail, succeed func(netip.Addr, string)) *Refusal {
 	addr := g.ClientAddress(r)
 	refuse := func() *Refusal {
-		loginguard.LogFailure(service, name, addr)
 		return &Refusal{http.StatusTooManyRequests, g.failures.Options().Lockout}
 	}
+	if _, lockedOut := g.failures.Check(addr, name); lockedOut {
+		return refuse()
+	}
+	place := g.failures.Join(addr, name)
+	defer place.Leave()
+	// Nothing else ends the wait of a client that sends hundreds at once.
+	limit := g.failures.Options().MaxDelay + time.Duration(g.wait.Load())
+	if !g.await(w, r, place.Ready(), limit) {
+		return &Refusal{http.StatusServiceUnavailable, time.Second}
+	}
+	// Those before it in line may have failed.
 	delay, lockedOut := g.failures.Check(addr, name)
 	if lockedOut {
 		return refuse()
 	}
 	// The delay is waited without a slot. The slot comes before the lookup,
 	// so an unknown name waits and hashes as a known one does.
-	if !g.waitDelay(w, r, delay) || !g.acquire(w, r) {
+	if !g.waitDelay(w, r, delay) {
 		return &Refusal{http.StatusServiceUnavailable, time.Second}
 	}
-	defer func() { <-g.slots }()
+	slot := g.slots.Join(addr)
+	defer slot.Leave()
+	if !g.await(w, r, slot.Ready(), time.Duration(g.wait.Load())) {
+		return &Refusal{http.StatusServiceUnavailable, time.Second}
+	}
 	// Others from this address may have failed during the wait. Without this, a burst
 	// of guesses goes on long after the lockout has begun.
 	if _, lockedOut := g.failures.Check(addr, name); lockedOut {
@@ -130,22 +147,21 @@ func (g *Gate) waitDelay(w http.ResponseWriter, r *http.Request, delay time.Dura
 	return true
 }
 
-// acquire takes a slot, so a few clients cannot lock out logins. It returns
-// false if the wait ran out, the request ended or the service stopped.
-func (g *Gate) acquire(w http.ResponseWriter, r *http.Request) bool {
+// await waits for ready, at most for limit. It returns false if the time ran
+// out, the request ended or the service stopped first.
+func (g *Gate) await(w http.ResponseWriter, r *http.Request, ready <-chan struct{}, limit time.Duration) bool {
 	select {
-	case g.slots <- struct{}{}:
+	case <-ready:
 		return true
 	default:
 	}
-	wait := time.Duration(g.wait.Load())
-	extendDeadlines(w, wait)
-	timer := time.NewTimer(wait)
+	extendDeadlines(w, limit)
+	timer := time.NewTimer(limit)
 	defer timer.Stop()
-	acquired := false
+	inTime := false
 	select {
-	case g.slots <- struct{}{}:
-		acquired = true
+	case <-ready:
+		inTime = true
 	case <-timer.C:
 	case <-r.Context().Done():
 		return false
@@ -153,7 +169,7 @@ func (g *Gate) acquire(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	extendDeadlines(w, 0)
-	return acquired
+	return inTime
 }
 
 // extendDeadlines leaves time for a wait and for replyTime after it. It has

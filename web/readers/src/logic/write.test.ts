@@ -61,6 +61,39 @@ describe("an answer", () => {
     expect(quoteOf(article())).toBe("Anna Baker wrote:\n>> Which?\n>\n> Green.\n>\n> Or black.\n\n");
   });
 
+  describe("to a text without blanks", () => {
+    /** The quotation of a text, without the line that names the author. */
+    const quoted = (text: string, kind: "text" | "quote" = "text") => quoteOf(article({}, { parts: [{ kind, text }] })).replace("Anna Baker wrote:\n", "");
+
+    it("quotes up to 4000 characters of it as they are", () => {
+      const address = `https://a.example/${"b/".repeat(1000)}`;
+      const japanese = "今日は良い天気です。".repeat(400);
+      const spaced = `${"a".repeat(4000)} ${"b".repeat(4000)}\t${"c".repeat(4000)}\u3000d`;
+      for (const line of [address, japanese, spaced, ")".repeat(4000), "word ".repeat(2000).trimEnd()]) {
+        expect(quoted(line)).toBe(`> ${line}\n\n`);
+      }
+    });
+
+    it("leaves out the rest of a longer one, says so, and goes on after it", () => {
+      expect(quoted(`See ${")".repeat(4001)} there\nand here`)).toBe(`> See ${")".repeat(4000)} […] there\n> and here\n\n`);
+      expect(quoted("a".repeat(100_000), "quote")).toBe(`>> ${"a".repeat(4000)} […]\n\n`);
+    });
+
+    it("does not take a blank without width for a blank", () => {
+      expect(quoted(`${")".repeat(3000)}\ufeff${")".repeat(3000)}`)).toBe(`> ${")".repeat(3000)}\ufeff${")".repeat(999)} […]\n\n`);
+    });
+
+    it.each([["a surrogate pair", "😀"], ["a letter with its accent", "e\u0301"], ["a family", "👩‍👩‍👧"], ["a flag", "🇩🇪"]])("does not cut through %s", (_what, sign) => {
+      const text = `x${sign.repeat(4000)}`;
+      const whole = Math.floor(3999 / sign.length);
+      expect(quoted(text)).toBe(`> x${sign.repeat(whole)} […]\n\n`);
+    });
+
+    it("cuts the name of its author the same way", () => {
+      expect(quoteOf(article({ From: `${"A".repeat(5000)} <anna@example.net>` }, { parts: [] }))).toBe(`${"A".repeat(4000)} […] wrote:\n\n\n`);
+    });
+  });
+
   it("has one Re:", () => {
     expect(["Tea", "Re: Tea", "RE: Aw: re[2]: Tea", "Reading"].map(subjectOf)).toEqual(["Re: Tea", "Re: Tea", "Re: Tea", "Re: Reading"]);
   });

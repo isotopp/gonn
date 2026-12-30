@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -40,6 +41,11 @@ func TestEveryActionIsComplete(t *testing.T) {
 	}
 }
 
+// isSetting stands in for the settings table.
+func isSetting(name string) bool {
+	return slices.Contains([]string{"web.peers", "mail.password-file", "spam.body"}, name)
+}
+
 func TestDescribe(t *testing.T) {
 	t.Parallel()
 	for _, test := range []struct {
@@ -54,6 +60,9 @@ func TestDescribe(t *testing.T) {
 		{"mail.check", []string{"kris@example.net"}, nil, "to=kris@example.net"},
 		{"config.set", []string{"web.peers", "true"}, []string{"web.peers"}, "value=true"},
 		{"config.set", []string{"mail.password-file", "hunter2"}, []string{"mail.password-file"}, ""},
+		{"config.set", []string{"mail.pasword", "hunter2"}, []string{"mail.pasword"}, ""},
+		{"config.set", []string{"paths.peers", "hunter2"}, []string{"paths.peers"}, ""},
+		{"spam.drop", []string{"config.set", "spam.bdy", "hunter2"}, []string{"spam.bdy"}, ""},
 		{"group.add", []string{"local.a", "false"}, []string{"local.a"}, "moderated=false"},
 		{"group.add", []string{"local.a", "true", "", "plain"}, []string{"local.a"}, "moderated=true submission=plain"},
 		{"group.describe", []string{"local.a", ""}, []string{"local.a"}, `description=""`},
@@ -83,7 +92,7 @@ func TestDescribe(t *testing.T) {
 		{"spam.drop", []string{"0"}, nil, `arguments="1 that do not fit"`},
 		{"group.remove", []string{"a", "b"}, nil, `arguments="2 that do not fit"`},
 	} {
-		got := control.Describe(control.Request{Action: test.action, Args: test.args}, "")
+		got := control.Describe(control.Request{Action: test.action, Args: test.args}, "", isSetting)
 		if want := (control.Description{About: test.about, Count: len(test.about), Details: test.details}); !reflect.DeepEqual(got, want) {
 			t.Errorf("%s %q: %+v; want %+v", test.action, test.args, got, want)
 		}
@@ -100,7 +109,7 @@ func TestDescribeNamesAnImportedKeyByItsFingerprint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := control.Describe(control.Request{Action: "controlkey.import", Args: []string{base64.StdEncoding.EncodeToString(data), "de.*"}}, "")
+	got := control.Describe(control.Request{Action: "controlkey.import", Args: []string{base64.StdEncoding.EncodeToString(data), "de.*"}}, "", isSetting)
 	if len(got.About) != 1 || got.About[0] != key.Fingerprint || got.Details != "patterns=de.*" {
 		t.Errorf("%+v; want the key %s", got, key.Fingerprint)
 	}
@@ -126,6 +135,7 @@ func TestASecretIsNeverDescribed(t *testing.T) {
 		{Action: "admin.add", Args: []string{"kris", "full", secret}},
 		{Action: "admin.rotate", Args: []string{"kris", secret}},
 		{Action: "config.set", Args: []string{"mail.password", secret}},
+		{Action: "config.set", Args: []string{"mail.pasword", secret}},
 		// Nobody sends these, but then any argument can be the password.
 		{Action: "peer.inbound.set", Args: []string{"up", secret}},
 		{Action: "peer.inbound.set", Args: []string{"up", "login", "other", secret, "path-identity"}},
@@ -135,17 +145,17 @@ func TestASecretIsNeverDescribed(t *testing.T) {
 	} {
 		for _, form := range []string{"%s", "%q", "%+q", "%#v"} {
 			failure := fmt.Sprintf("refused: "+form+" is no good", secret)
-			got := control.Describe(req, failure)
+			got := control.Describe(req, failure, isSetting)
 			if text := fmt.Sprintf("%v", got); strings.Contains(text, "s3cret") || got.Error != control.HiddenError {
 				t.Errorf("%s %q, %s: %+v", req.Action, req.Args, failure, got)
 			}
 		}
-		if got := control.Describe(req, "the disk is full"); got.Error != "the disk is full" {
+		if got := control.Describe(req, "the disk is full", isSetting); got.Error != "the disk is full" {
 			t.Errorf("%s: an error without the secret became %q", req.Action, got.Error)
 		}
 	}
 	// An empty password is in every text.
-	if got := control.Describe(control.Request{Action: "user.rotate", Args: []string{"alice", ""}}, "no password"); got.Error != "no password" {
+	if got := control.Describe(control.Request{Action: "user.rotate", Args: []string{"alice", ""}}, "no password", isSetting); got.Error != "no password" {
 		t.Errorf("%+v", got)
 	}
 }
@@ -156,7 +166,7 @@ func TestDescribeHasWhatTheActionNames(t *testing.T) {
 	ctx, named := control.CollectThings(t.Context())
 	control.NameThings(ctx, []string{"local.gone", "local.new"})
 	control.NameThings(t.Context(), []string{"nobody asked"})
-	got := control.Describe(control.Request{Action: "controlmsg.approve", Args: []string{"<a@b>"}}, "", *named...)
+	got := control.Describe(control.Request{Action: "controlmsg.approve", Args: []string{"<a@b>"}}, "", isSetting, *named...)
 	if want := []string{"<a@b>", "local.gone", "local.new"}; !reflect.DeepEqual(got.About, want) || got.Count != 3 {
 		t.Errorf("%+v; want %q", got, want)
 	}
@@ -169,18 +179,18 @@ func TestDescribeCutsLongInput(t *testing.T) {
 		fmt.Fprintf(&lines, "add local.g%03d\n", i)
 	}
 	lines.WriteString("remove local.gone\n")
-	got := control.Describe(control.Request{Action: "group.apply", Args: []string{lines.String()}}, "")
+	got := control.Describe(control.Request{Action: "group.apply", Args: []string{lines.String()}}, "", isSetting)
 	if len(got.About) != control.MaxThings || got.About[0] != "local.gone" || got.About[19] != "local.g018" || got.Count != 251 || got.Details != "changes=251" {
 		t.Errorf("%+v", got)
 	}
 	long := strings.Repeat("ü", control.MaxText)
-	got = control.Describe(control.Request{Action: "group.describe", Args: []string{long, long}}, long)
+	got = control.Describe(control.Request{Action: "group.describe", Args: []string{long, long}}, long, isSetting)
 	for _, text := range []string{got.About[0], got.Details, got.Error} {
 		if len(text) > control.MaxText || len(text) < control.MaxText-8 || !utf8.ValidString(text) || !strings.HasSuffix(text, "…") {
 			t.Errorf("%d bytes, ending in %q", len(text), text[len(text)-8:])
 		}
 	}
-	got = control.Describe(control.Request{Action: "group.junk.add", Args: []string{"first", long, "b"}}, "")
+	got = control.Describe(control.Request{Action: "group.junk.add", Args: []string{"first", long, "b"}}, "", isSetting)
 	if len(got.About) != 1 || got.Count != 3 {
 		t.Errorf("%d things of %d, although they are longer than the limit together", len(got.About), got.Count)
 	}

@@ -23,6 +23,7 @@ import (
 	"gonn/internal/control"
 	"gonn/internal/controlkeys"
 	"gonn/internal/groups"
+	"gonn/internal/logtext"
 	"gonn/internal/metadata"
 	"gonn/internal/pgpcontrol"
 	"gonn/internal/sitefile"
@@ -510,19 +511,30 @@ func (a *Service) takeGroupControl(ctx context.Context, checked checkedControl) 
 				return
 			}
 			slog.Warn("genuine group control message not applied, left for review", "message-id", control.MessageID,
-				describeControl(control), "key", verdict.Fingerprint, "reason", err)
+				describeControl(control), "key", verdict.Fingerprint, "reason", logtext.Error(err))
 			control.Signature.Reason = fmt.Sprintf("key %s, but not applied: %s", verdict.Fingerprint, oneLine(err))
 		}
 	}
+	if !a.belongsOnList(ctx, control, genuine) {
+		return
+	}
+	// The groups can have changed if renewYields let go of groupsMu.
+	if a.renewYields(ctx) && !a.belongsOnList(ctx, control, genuine) {
+		return
+	}
+	a.putPendingControl(ctx, control, checked.uncarried)
+}
+
+// belongsOnList reports whether a message that did not take effect is for the review
+// list. The caller holds groupsMu.
+func (a *Service) belongsOnList(ctx context.Context, control metadata.PendingControl, genuine bool) bool {
 	// The article was filed because it names a carried group too. The operator
 	// decided against the group already, and only a genuine message counts more.
 	if !genuine && decidedAgainst(a.currentJunkList(), a.groups, control.Kind, control.Scope) {
 		slog.Debug("newgroup for a group on the junk list, not listed", "message-id", control.MessageID, describeControl(control))
-		return
+		return false
 	}
-	if a.matters(ctx, control) {
-		a.putPendingControl(ctx, control, checked.uncarried)
-	}
+	return a.matters(ctx, control)
 }
 
 // oneLine is the text of an error without line ends and TABs, for the review
@@ -619,12 +631,13 @@ func (a *Service) matters(ctx context.Context, control metadata.PendingControl) 
 }
 
 // describeControl is the command of a control and what it applies to, for the
-// log: a group without a name is written as its two attributes.
+// log: a group without a name is written as its two attributes. A scope can be as
+// long as the article.
 func describeControl(control metadata.PendingControl) slog.Attr {
 	if control.Checkgroups != nil {
-		return slog.Group("", "command", control.Kind, "scope", control.Scope)
+		return slog.Group("", "command", control.Kind, "scope", logtext.Value(control.Scope))
 	}
-	return slog.Group("", "command", control.Kind, "group", control.Scope)
+	return slog.Group("", "command", control.Kind, "group", logtext.Value(control.Scope))
 }
 
 // outrankedLevel is the level of a message that is not listed because a better one
@@ -639,16 +652,15 @@ func outrankedLevel(uncarried bool) slog.Level {
 // putPendingControl stores a pending control, received now, and logs a
 // failed write, one that gives way to a better signature and, at most once a
 // minute each, a full list and a full checkgroups size cap. uncarried is
-// checkedControl.uncarried. The caller holds groupsMu.
+// checkedControl.uncarried. The caller holds groupsMu, and has called renewYields.
 func (a *Service) putPendingControl(ctx context.Context, control metadata.PendingControl, uncarried bool) {
 	if !a.state.WritesStores() {
 		slog.Warn("save pending group control after article acceptance", "message-id", control.MessageID,
 			"error", a.state.Snapshot().Reason)
 		return
 	}
-	a.renewYields(ctx)
 	now := a.now()
-	control.Received, control.Yields = now, a.yields(control)
+	control.Received, control.Yields = now, a.yieldRules.yields(control)
 	result, err := a.controls.PutPendingControl(ctx, control, a.maxPending, a.maxCheckgroupsBytes)
 	a.state.ControlWrite(err)
 	if err != nil {
@@ -669,10 +681,10 @@ func (a *Service) putPendingControl(ctx context.Context, control metadata.Pendin
 		}
 	case result == metadata.PendingMadeSpace && a.sizeWarned.due(now):
 		slog.Warn("pending checkgroups exceed their size cap, one that anybody can have made up went for another",
-			"cap-bytes", a.maxCheckgroupsBytes, "message-id", control.MessageID, "scope", control.Scope)
+			"cap-bytes", a.maxCheckgroupsBytes, "message-id", control.MessageID, "scope", logtext.Value(control.Scope))
 	case result == metadata.PendingSizeFull && a.sizeWarned.due(now):
 		slog.Warn("pending checkgroups exceed their size cap, checkgroups are not listed",
-			"cap-bytes", a.maxCheckgroupsBytes, "message-id", control.MessageID, "scope", control.Scope)
+			"cap-bytes", a.maxCheckgroupsBytes, "message-id", control.MessageID, "scope", logtext.Value(control.Scope))
 	}
 }
 
@@ -696,7 +708,7 @@ func (a *Service) saveGroups(catalogue groups.Catalogue) error {
 // useGroups makes the catalogue the one in use. The caller holds groupsMu, but
 // New.
 func (a *Service) useGroups(catalogue groups.Catalogue) {
-	a.groups, a.carriedIn, a.yieldsRenewed = catalogue, nil, false
+	a.groups, a.yieldRules, a.yieldsRenewed = catalogue, newYieldRules(catalogue), false
 	a.carried.Store(&catalogue)
 }
 

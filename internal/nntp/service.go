@@ -98,12 +98,12 @@ type Service struct {
 	connected  *connected
 	refusals   chan struct{} // Refused connections being greeted.
 	refusalLog *refusalLog
-	auth       chan struct{}
+	auth       *loginguard.Slots
 	ingest     chan struct{} // Limits concurrent article filings.
 	searches   *searchlimit.Limit
 	// searchReading has a place for each goroutine that reads articles at this
-	// moment for any XPAT command or long range. The places leave half of the processors to
-	// everything else.
+	// moment for any XPAT command or long range. The places leave half of the
+	// processors to everything else.
 	searchReading chan struct{}
 	workers       sync.WaitGroup
 
@@ -182,7 +182,7 @@ func New(ctx context.Context, options Options) *Service {
 		failures:   failures,
 		refusals:   make(chan struct{}, maxRefusals),
 		refusalLog: newRefusalLog(time.Now),
-		auth:       make(chan struct{}, maxNNTPAuth),
+		auth:       loginguard.NewSlots(maxNNTPAuth),
 		ingest:     make(chan struct{}, options.IngestLimit),
 		searches:   options.Readers.Searches(),
 

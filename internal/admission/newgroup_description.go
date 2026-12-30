@@ -7,6 +7,7 @@ import (
 
 	"gonn/internal/article"
 	"gonn/internal/groups"
+	"gonn/internal/logtext"
 )
 
 // newsgroupsTag is the line before a newsgroups line in a newgroup body
@@ -33,7 +34,7 @@ func newgroupDescription(log *slog.Logger, parsed article.Parsed, body []byte, m
 			return dropDescription(log, message, "the application/news-groupinfo entity holds no newsgroups line")
 		}
 	case err != nil && !errors.Is(err, article.ErrNoEntity):
-		log.Info("newgroup MIME body not read", "message-id", message.MessageID, "group", message.Group, "error", err)
+		log.Info("newgroup MIME body not read", "message-id", message.MessageID, "group", logtext.Value(message.Group), "error", logtext.Error(err))
 		fallthrough
 	default:
 		if line, found = taggedLine(string(body)); !found {
@@ -43,7 +44,7 @@ func newgroupDescription(log *slog.Logger, parsed article.Parsed, body []byte, m
 	name, description, moderated := groups.ParseNewsgroupsLine(line)
 	switch {
 	case name != message.Group:
-		return dropDescription(log, message, "the newsgroups line names "+name)
+		return dropDescription(log, message, "the newsgroups line names "+logtext.Value(name))
 	case moderated != message.Moderated:
 		return dropDescription(log, message, "the newsgroups line's (Moderated) flag disagrees with the Control header")
 	}
@@ -54,7 +55,7 @@ func newgroupDescription(log *slog.Logger, parsed article.Parsed, body []byte, m
 }
 
 func dropDescription(log *slog.Logger, message ControlMessage, reason string) string {
-	log.Info("newgroup description not used", "message-id", message.MessageID, "group", message.Group, "reason", reason)
+	log.Info("newgroup description not used", "message-id", message.MessageID, "group", logtext.Value(message.Group), "reason", reason)
 	return ""
 }
 

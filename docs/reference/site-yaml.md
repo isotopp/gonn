@@ -358,7 +358,7 @@ These keys tune the daemon. `gonn init` writes them commented out, with their de
 | `login.window` | duration | `10m` | restart | How long a login failure count lasts after its latest failure. |
 | `login.delay-after` | integer | `5` | restart | Failures of an address or a name after which each further login attempt waits. |
 | `login.max-delay` | duration | `30s` | restart | Longest wait before a login attempt. |
-| `login.lockout-after` | integer or `0` | `20` | restart | Failures of an address that lock it out. `0` turns the lockout off. |
+| `login.lockout-after` | integer or `0` | `20` | restart | Failures of an address that lock it out. At most 5 of one name count, except for admins. `0` turns the lockout off. |
 | `login.lockout` | duration | `15m` | restart | How long an address stays locked out. |
 
 Integers, sizes and durations must be positive, except where `0` is allowed. `config set` refuses these keys; edit the file and restart. A `reload` checks them and refuses an invalid value, but applies none: each keeps its running value, and `reload` names in its output and in one log line every one whose value `site.yaml` now changes, for example

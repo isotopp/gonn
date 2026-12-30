@@ -22,7 +22,7 @@ var (
 	foreignAddress = tcpAddress("198.51.100.1")
 )
 
-func tcpAddress(ip string) net.Addr {
+func tcpAddress(ip string) *net.TCPAddr {
 	return net.TCPAddrFromAddrPort(netip.AddrPortFrom(netip.MustParseAddr(ip), 40000))
 }
 

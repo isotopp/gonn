@@ -197,7 +197,8 @@
 // The groups lock guards the catalogue. It is held while the group file
 // is written, while a control message is made pending or reviewed, so
 // that it is judged against the catalogue it would change (but not while its
-// signature is checked, so it is judged before and after), and from
+// signature is checked, so it is judged before and after, nor while the whole
+// review list gets its new order after a change of the groups), and from
 // PrepareGroupsReload to the reload's Commit or Discard, so that a control
 // message accepted during a reload is judged against the reloaded
 // catalogue, as the daemon's mutex ensured before the package split. The
@@ -207,6 +208,9 @@
 // from an atomic copy, as the statistics must not wait for the groups lock. No other lock is taken
 // while the settings lock is held. The reservation lock guards the
 // Message-IDs being transferred, and is never held with another lock.
+//
+// The renewal lock is held while the review list gets that order. It is taken before the
+// groups lock, and with no other lock held.
 //
 // Lock order: the daemon's mutex (when a caller holds it: PublishArticles,
 // PublishControlChecks and the groups reload), the groups lock, then storage's lock (a reload

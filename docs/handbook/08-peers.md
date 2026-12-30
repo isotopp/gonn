@@ -755,7 +755,9 @@ Use a Go duration, in hours for anything longer than a day. A short window suits
 
 ### Rotating credentials
 
-Run `set` again with the new password. For inbound, the old password stops working at once; open sessions continue. Agree a time with the peer.
+Run `set` again with the new password. For inbound, the old name and password stop working at once, and open sessions of the peer finish the transfers in progress and close, also if you set the same password again. The peer logs in again with the new one, so agree a time with it. Other changes of the peer, and a `reload` that changes nothing, leave its sessions alone.
+
+If the password has leaked, do not wait for the peer: change it at once, and tell the peer then.
 
 ```sh
 gonn peer inbound set --site /var/lib/gonn theirside.example.com theirside --password-file theirside-inbound.pw

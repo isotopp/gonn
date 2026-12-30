@@ -8,7 +8,7 @@ Every message that gonn writes to its log, with its level and its fields, and wh
 2026/12/14 15:06:33 WARN login failed service=reader user=mallory addr=127.0.0.1
 ```
 
-A line has the time, the level, the message, and then the fields as `name=value`. A value with a blank or a quote is in quotes. In the tables, `…` stands for a part that differs from line to line. A line has a field only where it applies; the tables name all that a message can have.
+A line has the time, the level, the message, and then the fields as `name=value`. A value with a blank or a quote is in quotes. What comes from an article, such as the scope of a `checkgroups`, is cut to 200 bytes and then ends with `…`; only a Message-ID, of at most 250 bytes, is always whole. In the tables, `…` stands for a part that differs from line to line. A line has a field only where it applies; the tables name all that a message can have.
 
 | Level | Meaning |
 |---|---|
@@ -47,6 +47,7 @@ These fields mean the same in every message:
 | `start goes on, the article store can open files again` | `INFO` | `path` | The end of that wait. Nothing to do. |
 | `stopped before the article store was open` | `INFO` | `error` | gonn was told to stop during the start, and did. Nothing to do. |
 | `disk syncs are off in this test build, a power loss can corrupt the stores` | `WARN` | `tag` | This gonn was built for tests. Never run a site with it: install a release, or build with `make build`. |
+| `others can write to the site directory` | `WARN` | `directory`, `mode` | The group or everybody can replace `site.yaml` and other files of gonn there. At each start. `chmod 0700` the directory ([ownership and modes](site-directory.md#ownership-and-modes)). |
 | `sync rounds stopped` | `INFO` | `rounds` | A clean stop: the last [sync round](../handbook/06-storage.md#the-sync-round) wrote everything to disk. Nothing to do. |
 | `final sync round failed` | `ERROR` | `rounds`, `error` | At the stop, a store could not be written to disk. What was filed last may be lost if the machine goes down now. Check the disk before the next start. |
 | `close article store` | `ERROR` | `error` | At the stop, the article store could not be closed, or not within 30 seconds. The next start recovers it, as after a crash. With `no space left on device`, free some space first; else check the disk. |
@@ -244,9 +245,10 @@ gonn logs successful logins only for admins, and not those of peers and readers.
 
 | Message | Level | Fields | Meaning, and what to do |
 |---|---|---|---|
-| `login failed` | `WARN` | `service`, `user`, `addr` | A wrong name or password, or a login from an address that is locked out. With `service=transit` and a reader's name, the password may be right: the newsreader did not send [`MODE READER`](../handbook/10-readers.md#newsreaders-must-send-mode-reader). A few are normal. With many, see [chapter 17](../handbook/17-troubleshooting.md#logins-are-refused-or-slow). |
+| `login failed` | `WARN` | `service`, `user`, `addr` | A wrong name or password. With `service=transit` and a reader's name, the password may be right: the newsreader did not send [`MODE READER`](../handbook/10-readers.md#newsreaders-must-send-mode-reader). A few are normal. With many, see [chapter 17](../handbook/17-troubleshooting.md#logins-are-refused-or-slow). |
 | `login succeeded` | `INFO` | `service`, `user`, `access`, `addr` | An admin logged in to the [admin interface](../handbook/20-admin-interface.md), with `access` `full` or `read-only`. `service` is always `admin`. If the owner of the account does not know of it, [somebody else has the password](../handbook/20-admin-interface.md#after-a-break-in). |
 | `login lockout started` | `WARN` | `addr`, `until` | Too many failed logins from this address. All its logins are refused until then, also right ones. If it is one of your users, find the program with the wrong password. |
+| `login lockout refused attempts` | `WARN` | `addr`, `count` | So many logins from a locked-out address were refused since the last such line. At most one line for each address in a minute, and one at the end of the lockout. With high numbers, somebody goes on guessing: block the address in the firewall. |
 | `login lockout ended` | `INFO` | `addr` | The end of that. Nothing to do. |
 | `connection refused` | `INFO` | `service`, `addr`, `reason` | gonn refused a connection or a login, since too many are open or have not logged in. The other side usually got the reason too. `Closed before login to make room for another network` is a connection that had not logged in when gonn needed its place. At most one line for each address and service in a minute. If it happens to peers or readers you know, see [the limits](environment.md#concurrency). |
 | `web connections refused` | `WARN` | `service`, `count`, `over-total`, `over-address`, `addr` | gonn closed `count` new connections to the web listener (`service=management`) or to the plain metrics listener (`service=metrics`), since too many were open: `over-total` in all, `over-address` from one address. `addr` is the address of the latest. At most one line for each service in a minute. If `addr` is your reverse proxy, name it in `web.trusted-proxies`. If many readers share it, raise `web.max-connections-per-address`. See [the limits](management-api.md#limits-for-connections). |

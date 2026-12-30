@@ -14,6 +14,7 @@ import (
 
 	"gonn/internal/admins"
 	"gonn/internal/control"
+	"gonn/internal/site"
 )
 
 const (
@@ -128,7 +129,7 @@ func (c *call) startShowing(input any, action string, canStop bool, args ...stri
 		return jobInfo{}, err
 	}
 	req := control.Request{Action: action, Args: args}
-	about := control.Describe(req, "").About
+	about := control.Describe(req, "", site.IsSetting).About
 	if about == nil {
 		about = []string{}
 	}
@@ -153,7 +154,7 @@ func (c *call) startShowing(input any, action string, canStop bool, args ...stri
 		default:
 			reply := describeError(j.call, err)
 			// Other accounts see the job, and the words can quote the input.
-			state, failure = jobFailed, &errorDetails{reply.code, control.Describe(req, reply.text).Error}
+			state, failure = jobFailed, &errorDetails{reply.code, control.Describe(req, reply.text, site.IsSetting).Error}
 		}
 		c.service.jobs.end(j, state, answer, failure)
 	})

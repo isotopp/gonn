@@ -213,6 +213,8 @@ ProxyPass "/" "https://127.0.0.1:8443/" nocanon timeout=150 ttl=30
 
 Apache checks gonn's certificate against the name in `Host`, since it passes that on. So give gonn a certificate for the public name too, such as the one Apache uses (chapter 4). Apache with LibreSSL, as on macOS, does not accept the certificate that `gonn init` makes; it needs one from a CA.
 
+The example also sends `Strict-Transport-Security`, which gonn does not do by itself: a browser that has seen it uses only HTTPS for this host name for a year, on all ports of the name, so leave it out if anything there still needs plain HTTP.
+
 Then tell gonn the address from which the proxy connects:
 
 ```sh

@@ -412,8 +412,8 @@ After that, most lines are warnings or errors about something that went wrong. T
 | `the header file waits for space`, `the header file cannot be written, gonn tries again` | New articles are not in searches until it goes on, with the reason. `the header file goes on` follows. |
 | `the new header file is given up, the old one stays in use`, `the header file cannot be made again now, the old one stays in use` | A rebuild stopped or did not begin, usually for lack of space, with the reason (chapter 17). |
 | `metrics token unavailable` | The token file is missing or empty, or group or others can read it. |
-| `login failed` | A failed login, with the service, the name and the client's address; also a login refused by a lockout. Feed these to fail2ban (chapter 15). |
-| `login lockout started`, `login lockout ended` | An address was locked out after repeated failed logins, and when that ended (chapter 15). |
+| `login failed` | A failed login, with the service, the name and the client's address. Feed these to fail2ban (chapter 15). |
+| `login lockout started`, `login lockout refused attempts`, `login lockout ended` | An address was locked out after repeated failed logins, how many logins from it were refused in the last minute, and when that ended (chapter 15). |
 | `site changed` | Somebody changed the site, or tried to: who, what, on which thing, and whether it worked. `gonn admin log` [lists the same](20-admin-interface.md#the-journal). Look for changes that nobody of you made. |
 | `write the journal of changes` | A change is not in the journal, because it could not be written. The line `site changed` before it has it. Look at the disk. |
 | `admin request failed` | A page of the admin interface got an error of gonn, with the call and the error. |

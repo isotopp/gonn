@@ -18,6 +18,9 @@ const verifier = "$argon2id$v=19$m=65536,t=3,p=1$" +
 	"AAAAAAAAAAAAAAAAAAAAAA$" +
 	"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 
+// otherVerifier is one of another password.
+var otherVerifier = strings.Replace(verifier, "AAAA", "BBBB", 1)
+
 // peer returns a peer with agreements in the directions named by in and
 // out.
 func peer(name string, in, out bool) peers.Peer {
@@ -29,6 +32,11 @@ func peer(name string, in, out bool) peers.Peer {
 		p.Outbound = &peers.Outbound{Address: "127.0.0.1:119", Username: name + "-out", Password: "fixture"}
 	}
 	return p
+}
+
+// login is what logging in as a peer of that name from peer gives.
+func login(name string) peers.FeedIdentity {
+	return peer(name, true, false).FeedIdentity()
 }
 
 func registry(t *testing.T, entries ...peers.Peer) peers.Registry {
@@ -58,7 +66,7 @@ func TestAttachInboundNeedsAnActiveInboundAgreement(t *testing.T) {
 	flow := peerflow.New(registry(t, peer("feed", true, false), peer("sink", false, true), paused))
 
 	session := &closer{}
-	link := flow.AttachInbound("feed", session.close)
+	link := flow.AttachInbound(login("feed"), session.close)
 	if link == nil {
 		t.Fatal("a peer with an inbound agreement got no link")
 	}
@@ -71,7 +79,7 @@ func TestAttachInboundNeedsAnActiveInboundAgreement(t *testing.T) {
 	}
 
 	for _, name := range []string{"unknown", "sink", "paused"} {
-		if flow.AttachInbound(name, (&closer{}).close) != nil {
+		if flow.AttachInbound(login(name), (&closer{}).close) != nil {
 			t.Errorf("peer %q got an inbound link", name)
 		}
 	}
@@ -83,7 +91,7 @@ func TestPublishClosesIdleInboundSessionsOfRetiredPeers(t *testing.T) {
 	links := map[string]*peerflow.InboundLink{}
 	for _, name := range []string{"gone", "paused", "kept", "lost"} {
 		sessions[name] = &closer{}
-		links[name] = flow.AttachInbound(name, sessions[name].close)
+		links[name] = flow.AttachInbound(login(name), sessions[name].close)
 	}
 	// A probe is not an article transfer, so it does not hold the session open.
 	if !flow.BeginInbound(links["paused"], false) {
@@ -104,11 +112,75 @@ func TestPublishClosesIdleInboundSessionsOfRetiredPeers(t *testing.T) {
 	}
 }
 
+// A new name or password ends the sessions of the old one. Any other change of
+// the peer, or none, leaves them alone.
+func TestPublishClosesTheInboundSessionsOfAnOldLogin(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		change func(*peers.Peer)
+		ends   bool
+	}{
+		{"nothing", func(*peers.Peer) {}, false},
+		{"password", func(p *peers.Peer) { p.Inbound.Verifier = otherVerifier }, true},
+		{"username", func(p *peers.Peer) { p.Inbound.Username = "renamed" }, true},
+		{"outbound password", func(p *peers.Peer) { p.Outbound.Password = "changed" }, false},
+		{"path identity", func(p *peers.Peer) { p.PathIdentities = []string{"news.example"} }, false},
+		{"management login", func(p *peers.Peer) {
+			p.ManagementUsers = []peers.ManagementUser{{Username: "staff", Verifier: verifier}}
+		}, false},
+		{"outbound pause", func(p *peers.Peer) { p.OutboundPaused = true }, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			other := peer("other", true, false)
+			before, after := peer("feed", true, true), peer("feed", true, true)
+			test.change(&after)
+			flow := peerflow.New(registry(t, before, other))
+			idle, busy, others := &closer{}, &closer{}, &closer{}
+			idleLink := flow.AttachInbound(before.FeedIdentity(), idle.close)
+			busyLink := flow.AttachInbound(before.FeedIdentity(), busy.close)
+			flow.AttachInbound(other.FeedIdentity(), others.close)
+			if !flow.BeginInbound(busyLink, true) {
+				t.Fatal("transfer refused")
+			}
+
+			flow.Publish(registry(t, after, other))
+			want := 0
+			if test.ends {
+				want = 1
+			}
+			if idle.calls != want || busy.calls != 0 || others.calls != 0 {
+				t.Errorf("closed %d idle, %d busy and %d sessions of another peer; want %d, 0 and 0", idle.calls, busy.calls, others.calls, want)
+			}
+			if flow.BeginInbound(idleLink, true) == test.ends || flow.BeginInbound(busyLink, false) == test.ends {
+				t.Error("a session of an old login may go on, or one of the present login may not")
+			}
+			flow.FinishInbound(busyLink)
+			if busy.calls != want {
+				t.Errorf("the busy session was closed %d times after its transfer; want %d", busy.calls, want)
+			}
+		})
+	}
+}
+
+// Who was checked against the old password just before the change comes too late.
+func TestAttachInboundRefusesAnOldLogin(t *testing.T) {
+	before, after := peer("feed", true, false), peer("feed", true, false)
+	after.Inbound.Verifier = otherVerifier
+	flow := peerflow.New(registry(t, before))
+	flow.Publish(registry(t, after))
+	if flow.AttachInbound(before.FeedIdentity(), (&closer{}).close) != nil {
+		t.Error("a login with the old password got a link")
+	}
+	if flow.AttachInbound(after.FeedIdentity(), (&closer{}).close) == nil {
+		t.Error("a login with the new password got no link")
+	}
+}
+
 func TestRetiredInboundSessionClosesWhenItsLastTransferEnds(t *testing.T) {
 	r := registry(t, peer("feed", true, false))
 	flow := peerflow.New(r)
 	session := &closer{}
-	link := flow.AttachInbound("feed", session.close)
+	link := flow.AttachInbound(login("feed"), session.close)
 	for range 2 {
 		if !flow.BeginInbound(link, true) {
 			t.Fatal("transfer refused")
@@ -140,7 +212,7 @@ func TestRetiredInboundSessionClosesWhenItsLastTransferEnds(t *testing.T) {
 		t.Fatalf("session closed %d times after its last transfer, want 1", session.calls)
 	}
 
-	if flow.AttachInbound("feed", (&closer{}).close) == nil {
+	if flow.AttachInbound(login("feed"), (&closer{}).close) == nil {
 		t.Fatal("a new session of the resumed peer got no link")
 	}
 }
@@ -148,7 +220,7 @@ func TestRetiredInboundSessionClosesWhenItsLastTransferEnds(t *testing.T) {
 func TestDetachedInboundSessionIsNotClosedByPublish(t *testing.T) {
 	flow := peerflow.New(registry(t, peer("feed", true, false)))
 	session := &closer{}
-	flow.DetachInbound(flow.AttachInbound("feed", session.close))
+	flow.DetachInbound(flow.AttachInbound(login("feed"), session.close))
 
 	flow.Publish(registry(t))
 	if session.calls != 0 {
@@ -417,7 +489,7 @@ func TestBeginPurgeRejectsUnknownPeersAndASecondPurge(t *testing.T) {
 func TestPublishFencesConcurrentTransfers(t *testing.T) {
 	flow := peerflow.New(registry(t, peer("both", true, true)))
 	var closes atomic.Int32
-	in := flow.AttachInbound("both", func() { closes.Add(1) })
+	in := flow.AttachInbound(login("both"), func() { closes.Add(1) })
 	out := flow.AttachOutbound(t.Context(), "both", peerflow.Login)
 
 	var published atomic.Bool
@@ -500,7 +572,7 @@ func attach(flow *peerflow.Flow, name string, kind peerflow.Kind, close func()) 
 	if kind == peerflow.Legacy {
 		return flow.AttachLegacyInbound(name, func() bool { return true }, close)
 	}
-	return flow.AttachInbound(name, close)
+	return flow.AttachInbound(login(name), close)
 }
 
 func TestALegacyPeerIsPausedLikeAnyOther(t *testing.T) {

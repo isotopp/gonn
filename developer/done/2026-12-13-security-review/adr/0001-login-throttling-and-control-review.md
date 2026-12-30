@@ -1,6 +1,6 @@
 # ADR 0001: Make logins uniform and throttled, and keep feed-driven controls out of operator files
 
-Status: accepted (2026-12-14). Decision 5 is amended by [ADR 0001 of the legacy feeds](../../2026-12-29-legacy-feeds/adr/0001-legacy-feeds-without-tls.md) (2026-12-29): a legacy peer has no login and is known by its address.
+Status: accepted (2026-12-14). Decision 5 is amended by [ADR 0001 of the legacy feeds](../../2026-12-29-legacy-feeds/adr/0001-legacy-feeds-without-tls.md) (2026-12-29): a legacy peer has no login and is known by its address. Decision 4 is amended [below](#amendment-of-2026-12-30-what-a-success-clears) (2026-12-30).
 
 ## Context
 
@@ -43,3 +43,14 @@ Control messages. Every new `newgroup` or `rmgroup` from any feed is added to th
 - Pending controls become part of the metadata database and follow its sync round and recovery (durability ADR 0001). A metadata database restored from an older moment can bring back controls the operator already handled, which the operator can ignore again.
 - Removing a group through a checkgroups script stops carrying it; its articles leave as the cycbuffs wrap, as with any removal.
 - Control messages are still not PGP-verified. The handbook says so.
+
+## Amendment of 2026-12-30: what a success clears
+
+By decision 4, a login cleared the count of its address, whatever names had failed. So the lockout did not hold for somebody with an account, and the delay of a name did not hold for attempts sent at once, since each waited for itself. Now:
+
+- **A login clears only its own name,** from the count of the name and from that of the address. The delay of the address still begins anew, or everybody behind a NAT would wait for one device with an old password.
+- **At most 5 failures of one name count for an address.** Without this limit, one such device would lock out everybody behind its address, as no login of others clears its failures any more. Failures that do not count do not prolong the count either.
+- **Attempts for one name from one address run one after the other,** once further failures would bring a delay. They do not wait for attempts from other addresses. Otherwise a stranger could keep the owner of a name waiting.
+- For admins, [ADR 0005 of the admin interface](../../2026-12-30-web-admin/adr/0005-only-an-admin-clears-failed-logins-of-admins.md) stays as it is: all their failures count.
+
+Guessing at one name from one address no longer ends in a lockout, but goes at the speed of its delay, one attempt per 30 s. Before, the lockout let through 20 per 15 minutes. fail2ban sees each attempt.

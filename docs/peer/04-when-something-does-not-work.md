@@ -52,12 +52,12 @@ Your text is still in the field, and you cannot save it. Do this:
 
 The server counts failed logins from each address, to stop those who guess passwords. With its usual settings:
 
-- After 5 failed logins, each further one has to wait, at first a second, then longer, up to 30 seconds.
-- After 20, the address is **locked out for 15 minutes**. Then even the right password is refused.
+- After 5 failed logins, each further one has to wait, at first a second, then longer, up to 30 seconds. Several with the same username then wait for each other.
+- After 20, the address is **locked out for 15 minutes**. Then even the right password is refused. Of the failures of one username, only 5 count for this.
 
-A login that succeeds sets the count back to nothing. Without a further failure, it ends after 10 minutes. The operator can choose [other numbers](../reference/environment.md#login-failures).
+A login that succeeds takes back the failures of its own username, and not those of others. Without a further failure, the count ends after 10 minutes. The operator can choose [other numbers](../reference/environment.md#login-failures).
 
-**This affects everything at your address**: the app, programs, newsreaders that use the site, and your news server when it logs in there to send news. Behind a router that gives all of you one public address, that is the whole network. The other way round, a script with an old password can lock you out of the app. So if a login fails twice, stop and look for the reason. If you are locked out again and again, look for a program that still has the old password.
+**This affects everything at your address**: the app, programs, newsreaders that use the site, and your news server when it logs in there to send news. Behind a router that gives all of you one public address, that is the whole network. The other way round, programs with old passwords can lock you out of the app if they use several usernames, and one alone makes you wait. So if a login fails twice, stop and look for the reason. If you are locked out again and again, look for programs that still have an old password.
 
 ## Articles are missing
 

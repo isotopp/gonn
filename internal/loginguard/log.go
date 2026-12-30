@@ -3,7 +3,8 @@ package loginguard
 import (
 	"log/slog"
 	"net/netip"
-	"unicode/utf8"
+
+	"gonn/internal/logtext"
 )
 
 // maxLoggedName is the most of a login name a failure line shows.
@@ -18,14 +19,7 @@ const maxLoggedName = 64
 // holds a blank, a quote, an equals sign or a control character, so a name
 // with a line break cannot forge a log line.
 func LogFailure(service, name string, addr netip.Addr) {
-	if len(name) > maxLoggedName {
-		cut := maxLoggedName
-		for cut > 0 && !utf8.RuneStart(name[cut]) {
-			cut--
-		}
-		name = name[:cut]
-	}
-	slog.Warn("login failed", "service", service, "user", name, "addr", addr.Unmap().String())
+	slog.Warn("login failed", "service", service, "user", logtext.Cut(name, maxLoggedName), "addr", addr.Unmap().String())
 }
 
 // LogSuccess logs a login to an account that can change or see the site:
@@ -37,9 +31,13 @@ func LogSuccess(service, name, access string, addr netip.Addr) {
 	slog.Info("login succeeded", "service", service, "user", name, "access", access, "addr", addr.Unmap().String())
 }
 
-// LogEvent logs the start or end of an address lockout. A daemon passes it
-// to New as the report function.
+// LogEvent logs the start or end of an address lockout, or how many attempts it
+// refused. A daemon passes it to New as the report function.
 func LogEvent(ev Event) {
+	if ev.Refused > 0 {
+		slog.Warn("login lockout refused attempts", "addr", ev.Address, "count", ev.Refused)
+		return
+	}
 	if ev.Locked {
 		slog.Warn("login lockout started", "addr", ev.Address, "until", ev.Until)
 		return

@@ -59,8 +59,9 @@ type Description struct {
 
 // Describe describes a request that changes something, and that failed with the
 // error failure, or did not if that is empty. named are the things that the action
-// named itself (NameThings). They come after those in the arguments.
-func Describe(req Request, failure string, named ...string) Description {
+// named itself (NameThings). They come after those in the arguments. isSetting says
+// whether gonn has a setting of a name.
+func Describe(req Request, failure string, isSetting func(name string) bool, named ...string) Description {
 	action := actions[req.Action]
 	if action.Carries {
 		_, inner := Carried(req.Args)
@@ -68,7 +69,7 @@ func Describe(req Request, failure string, named ...string) Description {
 			action, req = carried, inner
 		}
 	}
-	d := description{}
+	d := description{isSetting: isSetting}
 	args, options, fits := action.match(req.Args)
 	if !fits {
 		// Nobody knows which argument is what, so one that should have been
@@ -156,6 +157,7 @@ func (a Action) Fits(args []string) bool {
 
 // description is a Description that is being made.
 type description struct {
+	isSetting func(name string) bool
 	about     []string
 	aboutSize int
 	count     int
@@ -172,7 +174,8 @@ func (d *description) add(arg Arg, value string, all []string) {
 			d.detail(arg.Name, value)
 		}
 	case Setting:
-		if soundsSecret(all[0]) {
+		// The value for a mistyped name can be a secret too.
+		if !d.isSetting(all[0]) || soundsSecret(all[0]) {
 			d.secrets = append(d.secrets, value)
 			return
 		}

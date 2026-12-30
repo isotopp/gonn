@@ -16,8 +16,10 @@ import (
 
 const (
 	// maxLoggedNames is how many names one attribute of a log line has. For
-	// more there is their number.
+	// more there is their number, and also if they have more than maxLoggedName
+	// bytes each on average.
 	maxLoggedNames = 20
+	maxLoggedName  = 50
 	// manyRemoved is how many groups a checkgroups removes at least for its
 	// log line to be a warning. It also is one if they are more than half of
 	// those that the site carries in the scope.
@@ -247,13 +249,17 @@ func (c appliedControls) has(group string) bool {
 // scope, that are older, and those for its groups that would change nothing
 // any more. With them go the newgroups that dropCarried removes for the groups
 // added. An error is logged, and they stay. The caller holds groupsMu.
+//
+// Others are not read, since a list can be long. A newgroup for a group that is not
+// carried always has a point, so for a checkgroups the carried groups of its scope and those
+// with an rmgroup are enough.
 func (a *Service) overtakenControls(ctx context.Context, applied metadata.PendingControl, added []string) []string {
-	pending, err := a.controls.PendingControls(ctx, 0)
+	covers := controlCovers(applied)
+	pending, err := a.controlsWithin(ctx, applied, covers)
 	if err != nil {
 		slog.Warn("look for overtaken pending control messages", "message-id", applied.MessageID, "error", err)
 		return nil
 	}
-	covers := controlCovers(applied)
 	created := make(map[string]bool, len(added))
 	for _, name := range added {
 		created[name] = true
@@ -270,6 +276,19 @@ func (a *Service) overtakenControls(ctx context.Context, applied metadata.Pendin
 		}
 	}
 	return overtaken
+}
+
+// controlsWithin returns the pending controls that overtakenControls has to look at.
+func (a *Service) controlsWithin(ctx context.Context, applied metadata.PendingControl, covers func(group string) bool) ([]metadata.PendingControl, error) {
+	if applied.Checkgroups == nil {
+		return a.controls.PendingControlsFor(ctx, []string{applied.Scope}, "")
+	}
+	names, err := a.controls.PendingRmgroupNames(ctx)
+	if err != nil {
+		return nil, err
+	}
+	names = slices.DeleteFunc(append(names, groupNames(a.groups)...), func(name string) bool { return !covers(name) })
+	return a.controls.PendingControlsFor(ctx, names, applied.Scope)
 }
 
 // writtenAt is the best that is known of when a pending control was written:
@@ -336,12 +355,17 @@ func logApplied(control metadata.PendingControl, change catalogueChange, before 
 	slog.Info("genuine group control message applied", args...)
 }
 
-// someNames is the names for the log, or their number if there are many.
+// someNames is the names for the log, or their number if there are many or they
+// are long.
 func someNames(names []string) string {
 	if len(names) > maxLoggedNames {
 		return fmt.Sprint(len(names))
 	}
-	return strings.Join(names, ",")
+	joined := strings.Join(names, ",")
+	if len(joined) > maxLoggedNames*maxLoggedName {
+		return fmt.Sprint(len(names))
+	}
+	return joined
 }
 
 // removesMany reports whether a checkgroups removed so many groups that the

@@ -15,7 +15,7 @@ gonn [command] [--site <dir>] [--output text|json]
 
 The site directory comes from `--site`, else the `GONN_SITE` environment variable, else the current directory. An empty `GONN_SITE` counts as unset.
 
-Commands other than `init`, `serve` and `version` talk to the running daemon through its control socket. Run them as the daemon user. They fail with `find the running site in <dir> (<source>): ...`, or `connect to the running site in ...` after an unclean stop, if the daemon is not running, naming the directory and where it came from: `from --site`, `from GONN_SITE`, or `the default`.
+Commands other than `init`, `serve` and `version` talk to the running daemon through its control socket. Run them as the daemon user. They fail with `find the running site in <dir> (<source>): ...`, or `connect to the running site in ...` after an unclean stop, if the daemon is not running, naming the directory and where it came from: `from --site`, `from GONN_SITE`, or `the default`. They fail in the same way, without sending anything, if `.control-address` or the gonn at the socket belongs neither to you nor to root ([chapter 15](../handbook/15-security.md#the-control-socket)).
 
 ### Exit codes
 
@@ -26,7 +26,7 @@ Every command exits with one of these codes:
 | 0 | Success. `gonn <command> --help`, and a command that only holds others run on its own (`gonn group`), print help and exit 0. |
 | 1 | The operation failed, or the daemon refused it: an unknown group, a setting that does not validate, a full disk. |
 | 2 | Usage error: an unknown command or flag, a bad flag value, a missing required flag, or the wrong number of arguments. Nothing ran. |
-| 3 | The daemon is not running or cannot be reached: no `.control-address`, no control socket, or a connection refused or timed out. Nothing ran. |
+| 3 | The daemon is not running or cannot be reached: no `.control-address`, no control socket, a connection refused or timed out, or a daemon of another user. Nothing ran. |
 
 The error goes to standard error after `gonn: `. A script can retry on 3, and treat 2 as a bug in itself.
 
@@ -579,7 +579,7 @@ See [chapter 8](../handbook/08-peers.md) and [chapter 9](../handbook/09-subscrip
 |---|---|
 | `peer list [--output json]` | List peers: name, then `inbound`, `outbound`, `inbound,outbound`, or `inactive`. A legacy peer has `legacy,` before that and, if it feeds you, a third column with the hosts, addresses and networks it connects from. The JSON form also has each peer's other settings, but no password. |
 | `peer status <peer> [--output json]` | The peer's Path identities, what the spam filter does with its articles (`check` or `report`), each direction's state and login, or `legacy` and the addresses, the open outbound connections and the largest number of them, queue size, transfers in progress. |
-| `peer inbound set <peer> <username> [--password-file <file>] [--path-identity <name>]…` | Create the inbound agreement, or replace its login. `--path-identity` as for `peer outbound set`. |
+| `peer inbound set <peer> <username> [--password-file <file>] [--path-identity <name>]…` | Create the inbound agreement, or replace its login, which ends the [open sessions of the old one](../handbook/08-peers.md#rotating-credentials). `--path-identity` as for `peer outbound set`. |
 | `peer inbound remove <peer> [--yes]` | Remove the inbound agreement, and its pause. Asks first on a terminal. |
 | `peer outbound set <peer> <host:port> <username> [--password-file <file>] [--tls-mode implicit\|starttls] [--tls-ca <file>] [--tls-name <name>] [--connections <n>] [--paused] [--path-identity <name>]…` | Create the outbound agreement, or change it. With only the peer and at least one option, as in `peer outbound set <peer> --connections 8`, the address, username and password stay as they are. TLS options left out keep their values; an empty value clears one. `--connections` is the largest number of connections to open to the peer, 1 to 16; a new agreement has 4, and leaving it out keeps the number. `--paused` pauses the feed with the same change, so a new one sends nothing before `peer resume`. `--tls-ca` is relative to the site directory unless absolute. `--path-identity`, repeatable, replaces the peer's Path identities, lowercased; an empty value clears them, and leaving it out keeps them. |
 | `peer outbound remove <peer> [--yes]` | Remove the outbound agreement, and its pause. Asks first on a terminal. |
@@ -711,7 +711,7 @@ Admin accounts are for the [web admin interface](management-api.md#the-admin-int
 $ gonn admin log --limit 3
 2026-12-30T14:05:12Z	command	user.rotate	alice	-	done
 2026-12-30T14:03:05Z	command	group.apply	local.a, local.b	changes=2	done
-2026-12-30T14:01:40Z	command	config.set	web.colour	value=blue	failed: "web.colour" is not a setting; gonn config set --help lists them
+2026-12-30T14:01:40Z	command	config.set	web.colour	-	failed: "web.colour" is not a setting; gonn config set --help lists them
 ```
 
 The columns are separated by tabs: the time in UTC, who, the action, what it is about, details, and whether it worked: `done`, `failed:` with the reason, or `stopped by` with who stopped it in the browser. `-` stands for nothing. `command` means that somebody ran a `gonn` command. Text with a line break or another control character is in quotes.

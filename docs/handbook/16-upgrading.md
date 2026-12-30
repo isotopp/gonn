@@ -81,6 +81,15 @@ Read the commit log for anything else.
 
 ## Notes for particular upgrades
 
+### The totals of the review list (2026-12-30)
+
+**Going back needs your backup.** `metadata.sqlite` gets schema version 21 at the first start, and an older gonn refuses it ([Going back](#going-back)). gonn now keeps the number and the size of the messages on the [review list](07-groups.md#the-review-list) there, so that a long list takes no longer than a short one. There is nothing to do, and nothing is lost on the way up.
+
+### The hooks for the certificate and the container's unit (2026-12-30)
+
+- **If a hook of certbot or Apache copies the certificate to gonn, replace it** with the one of this version, and give its directory to `gonn` once. [Chapter 4](04-tls.md#who-owns-the-directory) has the commands, and [chapter 18](18-containers.md#the-certificate) what differs in a container. The old hook goes on working, but as root it must not write to a directory that belongs to `gonn`.
+- **In a container, add two lines** to the section `[Container]` of `gonn.container`: `NoNewPrivileges=true` and `DropCapability=all`. gonn needs none of these rights.
+
 ### gonn checks signatures itself (2026-12-30)
 
 gonn needs no GnuPG any more to check [control messages](07-groups.md#control-messages). The rules are the same as before: a revoked key does not count, and an expired one does, with a warning.
@@ -98,7 +107,7 @@ gonn has web pages for operators, a journal of who changed what, and a short pas
 
 **Before you upgrade:**
 
-- **Back up `metadata.sqlite`.** It gets schema version 20 at the first start, for the [journal](20-admin-interface.md#the-journal) and for what the spam filter dropped, and an older gonn refuses it ([Going back](#going-back)). Nothing in it is lost on the way up.
+- **Back up `metadata.sqlite`.** It gets schema version 20, or a later one with a later gonn, at the first start, for the [journal](20-admin-interface.md#the-journal) and for what the spam filter dropped, and an older gonn refuses it ([Going back](#going-back)). Nothing in it is lost on the way up.
 - **If the web port is open, have up to 50 MB to spare** in the storage directory. gonn begins to keep the [history of its metrics](../reference/metrics.md#the-history-of-metrics) while `web.enabled` is on with `web.peers`, which is on by default. With 15 peers the file has about 10 MB after 90 days.
 
 **After the upgrade:**
@@ -219,7 +228,7 @@ A commented-out `max-sessions` in a `site.yaml` that `gonn init` wrote shows the
 An older binary refuses a database that a newer one has made or upgraded:
 
 ```text
-gonn: open metadata database "/var/lib/gonn/storage/metadata.sqlite": unsupported metadata schema version 20
+gonn: open metadata database "/var/lib/gonn/storage/metadata.sqlite": unsupported metadata schema version 21
 ```
 
 To go back after a schema upgrade:
@@ -263,7 +272,7 @@ For whoever maintains gonn. On an up-to-date `main` with no uncommitted changes:
    git diff --stat internal/controlkeys/keys
    ```
 
-   For each key, the command says whether it is unchanged. Commit what has changed. **If a key has another fingerprint, type or size, or is gone, the command stops and changes no file.** Then ask the administration of the hierarchy, by a way other than the file with the key. If the new key is right, enter its fingerprint, type and size in `internal/keysource/keysource.go`, and start again. A line `Look at this` names a second key beside the known one: the hierarchy may be about to change its key.
+   The command adds to each key what its published copy has beside it, such as a revocation or a user ID. It takes nothing away, so an old copy does no harm. For each key, it says what is new, and whether the published copy lacks something that gonn's has. Commit what has changed. **If a key has another fingerprint, type or size, or is gone, the command stops and changes no file.** Then ask the administration of the hierarchy, by a way other than the file with the key. If the new key is right, enter its fingerprint, type and size in `internal/keysource/keysource.go`, and start again. A line `Look at this` names a key that is revoked, or a second key beside the known one: the hierarchy may be about to change its key.
 
 2. Run the checks. GitHub runs the first only on Linux, so do this on a Mac if you can. The second needs network access:
 
@@ -280,6 +289,14 @@ For whoever maintains gonn. On an up-to-date `main` with no uncommitted changes:
 
 4. Give the release its section in [`CHANGELOG.md`](../../CHANGELOG.md), headed `## v0.2.0 (<date>)`, and commit it on `main`. An epic writes its own entry when it closes; rename that heading to the version. Write one for changes without an epic. The release page shows the section, with its links pinned to the tag, and the release is refused without it.
 
+   The examples for the container name the image by its number. Set the new one in the same commit, or `make check` fails:
+
+   ```sh
+   perl -pi -e 's|(ghcr\.io/isotopp/gonn):[0-9.]+|$1:0.2.0|g' \
+       docs/handbook/18-containers.md docs/examples/quadlet/gonn.container
+   go test ./docs
+   ```
+
 5. Tag the commit and push the tag:
 
    ```sh
@@ -287,13 +304,13 @@ For whoever maintains gonn. On an up-to-date `main` with no uncommitted changes:
    git push origin v0.2.0
    ```
 
-   GitHub then runs the checks again, builds the container image for `linux/amd64` and `linux/arm64`, and tries both. If all of that passes, it publishes the image as `ghcr.io/isotopp/gonn` with the tags `0.2.0`, `0.2` and `latest`, and makes a release page with the section of `CHANGELOG.md`. If a check fails, it publishes nothing. If the publishing itself breaks off, part of the release may be out; a second try then refuses, and you make the next patch version. A tag of another form, or one that is not on `main`, is refused.
+   GitHub then runs the checks again, builds the container image for `linux/amd64` and `linux/arm64`, and tries both. If all of that passes, it publishes the image as `ghcr.io/isotopp/gonn` with the tags `0.2.0`, `0.2` and `latest`, and makes a release page with the section of `CHANGELOG.md`. It publishes only the two images that it has tried, and compares their digests first. If a check fails, it publishes nothing. If the publishing itself breaks off, part of the release may be out; a second try then refuses, and you make the next patch version. A tag of another form, or one that is not on `main`, is refused.
 
 6. Watch it finish, and try the image:
 
    ```sh
    gh run watch "$(gh run list --workflow release --limit 1 --json databaseId --jq '.[0].databaseId')"
-   podman run --rm ghcr.io/isotopp/gonn:0.2.0 version
+   podman run --rm --pull always ghcr.io/isotopp/gonn:latest version
    ```
 
 To try all this without publishing, start the workflow by hand on a branch: `gh workflow run release --ref <branch>`.

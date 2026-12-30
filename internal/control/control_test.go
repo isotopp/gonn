@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"gonn/internal/control"
 )
@@ -155,5 +156,62 @@ func TestAnUnreachableSiteNamesTheStep(t *testing.T) {
 		if !errors.As(err, &unreachable) || unreachable.Step != tc.step {
 			t.Errorf("error for %s step = %v, want an UnreachableError with step %q", tc.step, err, tc.step)
 		}
+	}
+}
+
+// A request can have a password, so it goes only to the caller's own gonn or
+// root's, and from root also to that of the owner of site.yaml.
+func TestExchangeSendsNothingToTheGonnOfAStranger(t *testing.T) {
+	me := os.Geteuid()
+	if me == 0 {
+		t.Skip("root trusts more users; the test needs an ordinary one")
+	}
+	const stranger = 4242
+	for _, tc := range []struct {
+		name             string
+		caller, listener int
+		siteFile         bool
+		step             string // where it is refused, or empty
+	}{
+		{"own", -1, -1, false, ""},
+		{"root's socket", -1, 0, false, ""},
+		{"stranger's socket", -1, stranger, true, "connect to"},
+		{"stranger's address file", stranger, stranger, false, "find"},
+		{"stranger's address file beside their site.yaml", stranger, stranger, true, "find"},
+		{"root, for the owner of site.yaml", 0, -1, true, ""},
+		{"root, for a socket of another than the owner of site.yaml", 0, stranger, true, "connect to"},
+		{"root, without site.yaml", 0, -1, false, "find"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := startFakeDaemon(t, `{"output":"done"}`)
+			if tc.siteFile {
+				if err := os.WriteFile(filepath.Join(d.site, "site.yaml"), nil, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			control.PretendUsers(t, tc.caller, tc.listener)
+			_, err := control.Exchange(t.Context(), d.site, control.Request{Action: "admin.rotate", Args: []string{"kris", "fixture-secret"}})
+			if tc.step == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			var unreachable *control.UnreachableError
+			if !errors.As(err, &unreachable) || unreachable.Step != tc.step ||
+				!strings.Contains(err.Error(), "nothing was sent") || !strings.Contains(err.Error(), "--site") {
+				t.Errorf("error = %v; want a refusal at %q", err, tc.step)
+			}
+			if err := d.listener.Close(); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case line := <-d.requests:
+				if line != "" {
+					t.Errorf("the stranger got %q", line)
+				}
+			case <-time.After(20 * time.Millisecond): // Never connected to.
+			}
+		})
 	}
 }

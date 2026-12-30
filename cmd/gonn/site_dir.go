@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 )
@@ -52,5 +53,17 @@ func describeSite(ctx context.Context, dir string) string {
 		return fmt.Sprintf("%s (from %s)", dir, source)
 	default:
 		return dir + " (the default)"
+	}
+}
+
+// warnSiteDirectory warns if more users than its owner can write to the site
+// directory. They could replace any file in it, whatever the mode of that file.
+func warnSiteDirectory(dir string) {
+	info, err := os.Stat(dir)
+	if err != nil {
+		return // Reading site.yaml says more about that.
+	}
+	if mode := info.Mode().Perm(); mode&0o022 != 0 {
+		slog.Warn("others can write to the site directory", "directory", dir, "mode", fmt.Sprintf("%04o", mode))
 	}
 }
