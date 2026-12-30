@@ -3,7 +3,8 @@ package spamrules
 import (
 	"strings"
 	"testing"
-	"unicode"
+
+	"gonn/internal/articletext"
 )
 
 func fits(t *testing.T, pattern, text string) bool {
@@ -23,11 +24,12 @@ func TestLiteralMeansExactlyItsText(t *testing.T) {
 	for r := ' '; r < 0x7F; r++ {
 		characters = append(characters, string(r))
 	}
-	characters = append(characters, "\t", "\n", "\u0085", "\u00A0", "\u00AD", "\u200B", "\u2028", "\u202E", "\u2066", "\uFEFF", "\uFFFD", "ß", "ſ", "K", "é", "e\u0301", "語", "\U0001F600", "\U000E0041")
+	characters = append(characters, "\t", "\n", "\u0085", "\u00A0", "\u00AD", "\u200B", "\u2028", "\u202E", "\u2066", "\uFEFF", "\uFFFD", "ß", "ſ", "K", "é", "e\u0301", "語", "\U0001F600", "\U000E0041",
+		"\u3164", "\u115F", "\u034F", "\u2800", "\uFFA0", "\u200D", "\u180B", "❤\uFE0F", "語\U000E0100")
 	for _, c := range characters {
 		text := "a" + c + "b"
 		pattern := LiteralLine(text)
-		if strings.ContainsFunc(pattern, func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) }) {
+		if strings.ContainsFunc(pattern, func(r rune) bool { return articletext.Unseen(r) }) {
 			t.Errorf("the pattern %q for %q hides something", pattern, text)
 		}
 		if !fits(t, pattern, text) {

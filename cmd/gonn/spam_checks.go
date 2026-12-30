@@ -20,6 +20,8 @@ type spamSettings struct {
 	// SetBy has the flag or the variable of each setting that has one. It beats
 	// site.yaml, so a change does nothing.
 	SetBy map[string]string `json:"set_by"`
+	// WithoutCopies is null unless gonn drops articles and has no place for the copies.
+	WithoutCopies *uncopiedDrop `json:"without_copies"`
 }
 
 // spamKeys begins the keys of the settings of the spam filter.
@@ -31,7 +33,7 @@ func (s *daemon) spamSettings(args []string) (spamSettings, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	settings := spamSettings{Values: map[string]string{}, Defaults: map[string]string{}, SetBy: map[string]string{}}
+	settings := spamSettings{Values: map[string]string{}, Defaults: map[string]string{}, SetBy: map[string]string{}, WithoutCopies: s.dropsWithoutCopies()}
 	for _, origin := range site.SiteSources(s.cfg, s.keys, s.flags, s.env) {
 		if strings.HasPrefix(origin.Key, spamKeys) {
 			settings.Values[origin.Key] = origin.Value

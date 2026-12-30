@@ -1,6 +1,28 @@
 package articletext
 
-import "testing"
+import (
+	"encoding/json"
+	"os"
+	"testing"
+)
+
+// What the browser marks too (web/admin/src/logic/control.test.ts).
+func TestVisibleAsInTheBrowser(t *testing.T) {
+	t.Parallel()
+	text, err := os.ReadFile("testdata/visible.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct{ About, Text, Shown string }
+	if err := json.Unmarshal(text, &cases); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		if got, whole := VisibleText(c.Text, 1000); got != c.Shown || !whole {
+			t.Errorf("%s: %q; want %q", c.About, got, c.Shown)
+		}
+	}
+}
 
 func TestVisible(t *testing.T) {
 	t.Parallel()

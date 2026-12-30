@@ -22,9 +22,9 @@ func registerSpamRules(s *Service) {
 	handle(s, "GET /spam/rules/{rule}", do(getSpamRule, "spam.rule.list"))
 	// It makes a rule with the mark of one that is not there. A POST would take the path
 	// of the check away from a rule with that name.
-	handle(s, "PUT /spam/rules/{rule}", do(putSpamRule, "spam.rule.add", "spam.rule.set", "spam.drop.plan", "spam.drop"), changes(spamRules))
+	handle(s, "PUT /spam/rules/{rule}", do(putSpamRule, "spam.rule.add", "spam.rule.set", "spam.drop"), changes(spamRules))
 	handle(s, "DELETE /spam/rules/{rule}", act("spam.rule.remove", func(c *call, _ none) []string { return []string{c.PathValue("rule")} }), changes(spamRules))
-	handle(s, "POST /spam/rules/check", act("spam.rule.check", checkedRule))
+	handle(s, "POST /spam/rules/check", do(checkSpamRule, "spam.rule.check"))
 	handle(s, "POST /spam/rules/try", do(tryRule, "spam.rule.try"))
 }
 
@@ -175,32 +175,6 @@ func putSpamRule(c *call, in savedRule) (any, error) {
 	return c.run(action, args...)
 }
 
-// agreedBuffer is what the user said yes to before the first drop: the size in the answer
-// of GET /spam/drop, or 0 if there was no question.
-type agreedBuffer struct {
-	BufferBytes int64 `json:"buffer_bytes"`
-}
-
-// setToDrop runs an action that sets a check or a rule to drop, with spam.drop, which makes
-// the buffer for the copies first. It refuses to make one that nobody agreed to.
-func setToDrop(c *call, agreed agreedBuffer, action string, args ...string) (any, error) {
-	data, err := c.run("spam.drop.plan")
-	if err != nil {
-		return nil, err
-	}
-	var plan struct {
-		BufferBytes int64  `json:"buffer_bytes"`
-		Question    string `json:"question"`
-	}
-	if err := json.Unmarshal(data, &plan); err != nil {
-		return nil, err
-	}
-	if plan.BufferBytes != 0 && plan.BufferBytes != agreed.BufferBytes {
-		return nil, &control.Refusal{Words: "nothing was changed, since this has to be asked first: " + plan.Question + "?"}
-	}
-	return c.run("spam.drop", append([]string{action}, args...)...)
-}
-
 // checkInput is a rule that somebody types, and the article to try it on: one that gonn
 // has, or its text.
 type checkInput struct {
@@ -210,7 +184,23 @@ type checkInput struct {
 	Article   *string `json:"article"`
 }
 
-func checkedRule(_ *call, in checkInput) []string {
+// maxRuleChecks is how many checks run at once. One can take a core for a while, with a
+// large pattern and a large article, and the page asks at each pause in typing.
+const maxRuleChecks = 2
+
+// checkSpamRule waits for its place as a change waits for its turn. A browser that asks
+// for something newer gives up, and then a check that still waits never begins.
+func checkSpamRule(c *call, in checkInput) (any, error) {
+	ours, err := take(c.Context(), c.service.ruleChecks, errBusy)
+	if err != nil {
+		return nil, err
+	}
+	defer ours.leave()
+	c.places = append(c.places, ours)
+	return c.run("spam.rule.check", in.arguments()...)
+}
+
+func (in checkInput) arguments() []string {
 	args := append([]string{"name=" + in.Name}, in.args(ruleParts{})...)
 	switch {
 	case in.Article != nil:

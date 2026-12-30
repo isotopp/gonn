@@ -33,6 +33,7 @@ func register(s *Service) {
 	registerPeers(s)
 	registerUnknownGroups(s)
 	registerSpam(s)
+	registerSpamChecks(s)
 	registerSpamHits(s)
 	registerSpamRules(s)
 }

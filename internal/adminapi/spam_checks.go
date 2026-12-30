@@ -1,8 +1,11 @@
 package adminapi
 
 import (
+	"encoding/json"
 	"slices"
 	"strconv"
+
+	"gonn/internal/control"
 )
 
 // The calls that set the checks of the spam filter, their limits, and what else its
@@ -20,19 +23,60 @@ var spamSettingNames = []string{
 
 // spamSettings are all settings of the filter as one thing, since they are on one page.
 var spamSettings = kind{name: "spam-settings", single: true, actions: []string{"spam.settings"}, state: func(c *call, _ string) (any, error) {
-	return c.run("spam.settings")
+	settings, err := readSpamSettings(c)
+	return settings.spamSettingsState, err
 }}
 
+// spamSettingsState are the settings themselves.
+type spamSettingsState struct {
+	Values   map[string]string `json:"values"`
+	Defaults map[string]string `json:"defaults"`
+	SetBy    map[string]string `json:"set_by"`
+}
+
+type spamSettingsNow struct {
+	spamSettingsState
+	// WithoutCopies is what drops articles while there is no place for the copies, or nil.
+	// It is not a part of the state, since it can come from a rule.
+	WithoutCopies *uncopiedDrop `json:"without_copies"`
+}
+
+type uncopiedDrop struct {
+	Check  string `json:"check"` // Or empty, with Rule.
+	Rule   string `json:"rule"`
+	Reason string `json:"reason"`
+}
+
+func readSpamSettings(c *call) (settings spamSettingsNow, err error) {
+	data, err := c.run("spam.settings")
+	if err != nil {
+		return settings, err
+	}
+	return settings, json.Unmarshal(data, &settings)
+}
+
+func getSpamSettings(c *call, _ none) (any, error) {
+	settings, err := readSpamSettings(c)
+	if err != nil {
+		return nil, err
+	}
+	present, err := spamSettings.mark("", settings.spamSettingsState)
+	return struct {
+		marked
+		WithoutCopies *uncopiedDrop `json:"without_copies"`
+	}{present, settings.WithoutCopies}, err
+}
+
 func registerSpamChecks(s *Service) {
-	handle(s, "GET /spam/settings", show(spamSettings))
+	handle(s, "GET /spam/settings", do(getSpamSettings, "spam.settings"))
 	// To drop is refused here while there is no buffer for the copies.
 	handle(s, "POST /spam/settings/{setting}", do(setSpamSetting, "config.set"), changes(spamSettings))
 	handle(s, "GET /spam/settings/{setting}/limit", do(trySpamLimit, "spam.limit"))
-	handle(s, "GET /spam/checks/{check}/latest", do(latestOfCheck, "spam.list"))
-	// What a drop needs besides, with the question before a buffer is made. The other
-	// call is the yes to that question: it makes the buffer and sets the check to drop.
+	// What a drop needs besides, with the question before a buffer is made. The other two
+	// calls, and the one that saves a rule, take the yes to that question (agreedBuffer).
 	handle(s, "GET /spam/drop", act("spam.drop.plan", noArguments))
-	handle(s, "POST /spam/checks/{check}/drop", do(dropWithBuffer, "spam.drop"), changes(spamSettings))
+	handle(s, "POST /spam/checks/{check}/drop", do(dropByCheck, "spam.drop"), changes(spamSettings))
+	handle(s, "POST /spam/buffer", do(makeSpamBuffer, "spam.settings", "spam.drop"), changes(spamSettings))
 
 	handle(s, "POST /peers/{peer}/spam", do(setPeerSpam, "peer.spam"), changes(peerKind))
 }
@@ -66,24 +110,46 @@ func trySpamLimit(c *call, in limitValue) (any, error) {
 	return c.run("spam.limit", name, strconv.Itoa(in.Value))
 }
 
-// latestHits is how many hits the page shows before a check goes to drop.
-const latestHits = 5
-
-func latestOfCheck(c *call, _ none) (any, error) {
-	check := c.PathValue("check")
-	if !slices.Contains(spamChecks, check) {
-		return nil, errNotFound
-	}
-	return c.run("spam.list", "check="+check, "limit="+strconv.Itoa(latestHits))
+// agreedBuffer is what the user said yes to before the first drop: the size in the answer
+// of GET /spam/drop, or 0 if there was no question.
+type agreedBuffer struct {
+	BufferBytes int64 `json:"buffer_bytes"`
 }
 
-func dropWithBuffer(c *call, _ none) (any, error) {
+// setToDrop runs an action that sets a check or a rule to drop, with spam.drop, which makes
+// the buffer for the copies first. The daemon refuses to make one that nobody agreed to.
+// It allocates 64 MiB in about 20 ms, so this is no job.
+func setToDrop(c *call, agreed agreedBuffer, action string, args ...string) (any, error) {
+	return c.run("spam.drop", append([]string{strconv.FormatInt(agreed.BufferBytes, 10), action}, args...)...)
+}
+
+func dropByCheck(c *call, in agreedBuffer) (any, error) {
 	check := c.PathValue("check")
 	if !slices.Contains(spamChecks, check) {
 		return nil, errNotFound
 	}
-	// It cannot be stopped: the disk allocates the buffer in one go.
-	return c.start("spam.drop", false, "config.set", "spam."+check, "drop")
+	return setCheckToDrop(c, in, check)
+}
+
+func setCheckToDrop(c *call, agreed agreedBuffer, check string) (any, error) {
+	return setToDrop(c, agreed, "config.set", "spam."+check, "drop")
+}
+
+// makeSpamBuffer makes the buffer for the copies while something drops articles without
+// it. As the daemon tells the operator to do, it sets that to drop once more.
+func makeSpamBuffer(c *call, in agreedBuffer) (any, error) {
+	settings, err := readSpamSettings(c)
+	if err != nil {
+		return nil, err
+	}
+	switch drop := settings.WithoutCopies; {
+	case drop == nil:
+		return nil, &control.Refusal{Words: "nothing drops articles without copies any more"}
+	case drop.Rule != "":
+		return setToDrop(c, in, "spam.rule.set", drop.Rule, "action=drop")
+	default:
+		return setCheckToDrop(c, in, drop.Check)
+	}
 }
 
 type peerSpamInput struct {

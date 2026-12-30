@@ -112,7 +112,6 @@ export function messageIdOf(typed: string): string {
 
 export const foundByText = ({ check, rule }: Finding): string => (rule ? `rule ${rule}` : check);
 export const countText = ({ count, limit }: Finding): string => (limit > 0 ? `${numberText(count)}, limit ${numberText(limit)}` : "");
-export const sourceText = ({ peer, account }: Finding): string => (account ? `${account}, a reader` : peer);
 
 const results: Readonly<Record<string, string>> = {
   accepted: "let in",
@@ -145,6 +144,11 @@ export function groupsText({ groups, group_count }: Hit): string {
 /** What the button of a flood says. */
 export function floodText({ hits, first, sources }: HitRow, now: number): string {
   return `${plural(hits, "hit")} since ${clock(Date.parse(first), now)}${sources > 1 ? `, from ${numberText(sources)} senders` : ""}`;
+}
+
+/** What the list no longer has of a flood. gonn counts them without their senders and actions, so with such a filter they are more than the filter lets through. */
+export function earlierText({ hits, earlier }: HitRow, { peer, account, action }: Params): string {
+  return `${numberText(earlier)} earlier like ${hits > 1 ? "these" : "this"} are no longer in the list${peer || account || action ? ". Those can be from other senders and with other actions" : ""}`;
 }
 
 export function rangeText({ rows, before, total, found }: HitPage, filtered: boolean): string {

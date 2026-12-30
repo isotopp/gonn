@@ -1,5 +1,6 @@
 // The answer of GET /spam, which has what gonn spam status prints, and its words.
 
+import type { Params } from "./place";
 import { numberText, plural } from "./words";
 
 export interface SpamFilter {
@@ -14,6 +15,25 @@ export interface SpamFilter {
   readonly rules: { readonly total: number; readonly over: number; readonly most_hits?: readonly string[] };
   /** All that may send articles, those with the most hits since the start first. */
   readonly peers: readonly { readonly name: string; readonly reported: number; readonly dropped: number }[];
+  /** Only for full access. It is null unless gonn drops articles and has no place for the copies. */
+  readonly without_copies?: UncopiedDrop | null;
+}
+
+/** What drops articles without a place for the copies: a check, or else a rule. */
+export interface UncopiedDrop {
+  readonly check: string;
+  readonly rule: string;
+  /** Why there is no place. */
+  readonly reason: string;
+}
+
+/** The answer of GET /spam/drop: what a check or a rule needs before it drops. */
+export interface DropPlan {
+  readonly buffer_bytes: number;
+  /** What the command asks before it makes the buffer, or "" if there is one. */
+  readonly question: string;
+  /** The site carries a group called spam, so there are no copies. */
+  readonly no_copies: boolean;
 }
 
 export interface Check {
@@ -74,9 +94,11 @@ export function apart(hits: number, dropped: number): readonly string[] {
   ];
 }
 
-export function senderText({ peer, account }: Flood): string {
-  return peer !== "" ? peer : account ? `${account}, a reader` : "a reader";
-}
+/** The checks that count the same thing from all senders together. The others, and each rule, have a flood of their own for each sender. */
+const fromAll: readonly string[] = ["body", "sender", "host"];
+
+/** The filters of the list with the hits of a flood. Its first sender may have sent none of those that the list still has. */
+export const hitsOfFlood = ({ check, peer, account }: Flood): Params => (fromAll.includes(check) ? { check } : { check, peer, account: account ?? "" });
 
 /** What becomes of the articles of a flood. */
 export function fateText({ articles, dropped, drops_now }: Flood): string {

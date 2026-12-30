@@ -44,6 +44,19 @@ func TestCountAbove(t *testing.T) {
 				add(l, noon, fmt.Sprintf("<%d@x>", i), Source{Peer: "up"}, counted(spamfilter.Crosspost, "", 15+i%10, 14))
 			}
 		}, spamfilter.Crosspost, limits{14, 0, 19}, Above{Hits: 150, Above: 50, Unsure: 50}},
+		{"groups from a time with a lower limit", func(l *List) {
+			for i := range 1100 {
+				groups, limit := 6, 5
+				if i >= 1000 {
+					groups, limit = 25, 20
+				}
+				add(l, noon, fmt.Sprintf("<%d@x>", i), Source{Peer: "up"}, counted(spamfilter.Crosspost, "", groups, limit))
+			}
+		}, spamfilter.Crosspost, limits{20, 0, 20}, Above{Hits: 1100, Above: 100, Unsure: 1000}},
+		{"a flood from a time with a lower limit", func(l *List) {
+			flood(l, spamfilter.Body, "a", 15, 5) // 10 hits, none above 20.
+			flood(l, spamfilter.Body, "a", 220, 20)
+		}, spamfilter.Body, limits{20, 0, 20}, Above{Hits: 210, Above: 200, Unsure: 10}},
 		{"follow-ups have another limit", func(l *List) { flood(l, spamfilter.Body, "a", 15, 5); flood(l, spamfilter.Body, "b", 18, 10) },
 			spamfilter.Body, limits{5, 10, 12}, Above{Hits: 10, Above: 3}},
 		{"the limit of follow-ups", func(l *List) { flood(l, spamfilter.Body, "a", 15, 5); flood(l, spamfilter.Body, "b", 18, 10) },

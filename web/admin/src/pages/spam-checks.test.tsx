@@ -3,7 +3,8 @@ import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import plan from "../../../../internal/adminapi/examples/spam-drop.json";
 import limit from "../../../../internal/adminapi/examples/spam-limit.json";
-import state from "../../../../internal/adminapi/examples/spam-settings.json";
+import example from "../../../../internal/adminapi/examples/spam-settings.json";
+import hits from "../../../../internal/adminapi/examples/spam-hits.json";
 import peers from "../../../../internal/adminapi/examples/peers.json";
 import { ApiError } from "../logic/api";
 import { typingPause } from "../logic/patterns";
@@ -16,20 +17,18 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const settings = { mark: "1", state };
+const { without_copies, ...state } = example;
+const settings = { mark: "1", state, without_copies: null };
 /** The settings after a change, with another mark. */
-const after = (values: Record<string, string>) => ({ mark: "2", state: { ...state, values: { ...state.values, ...values } } });
-const hit = { time: "2026-12-30T10:00:00Z", message_id: "<a@x>", count: 9, limit: 8, result: "accepted", peer: "both.example", account: "", sender: "Joe <joe@example.net>", subject: "Win today" };
-const latest = { found: 240, hits: [hit, { ...hit, message_id: "<b@x>", sender: null, subject: null, peer: "", account: "alice" }] };
+const after = (values: Record<string, string>) => ({ mark: "2", without_copies: null, state: { ...state, values: { ...state.values, ...values } } });
 const ready = { ...plan, buffer_bytes: 0, question: "" };
-const job = { id: 4, kind: "spam.drop", about: ["spam.body"], by: "kris", state: "running", can_stop: false, started: "2026-12-30T10:00:00Z", result_count: 0 };
 
 async function look(own: Record<string, unknown> = {}) {
   const trials = Object.fromEntries(["body-limit", "body-followup-limit", "sender-limit", "host-limit", "crosspost-limit"].map((name) => [
     `GET /spam/settings/spam.${name}/limit`, (_: unknown, path: string) => ({ ...limit, value: Number(new URLSearchParams(path.split("?")[1]).get("value")) }),
   ]));
   const shown = await showApp({
-    "GET /spam/settings": settings, "GET /peers": peers, "GET /spam/drop": ready, "GET /spam/checks/body/latest": latest,
+    "GET /spam/settings": settings, "GET /peers": peers, "GET /spam/drop": ready, "GET /spam/hits": hits,
     "POST /patterns/try": { valid: true, count: 0, groups: [] }, ...trials, ...own,
   }, "#/spam/checks");
   const sent: unknown[] = [];
@@ -121,18 +120,21 @@ describe("the page of the checks", () => {
 
 describe("a check that goes to drop", () => {
   it("shows its latest hits and who is not told, and only then drops", async () => {
-    const { choose, submit, answers, one, sent, noting, press, mode } = await look();
-    answers["POST /spam/settings/spam.body"] = noting({ text: "updated" });
+    const { choose, submit, answers, one, all, asked, sent, noting, press, mode } = await look();
+    answers["POST /spam/checks/body/drop"] = noting({ text: "updated spam.body\n" });
     await choose("body", 2);
     await submit("Mode of body");
     expect(sent).toEqual([]);
     const text = one("#confirm").textContent!;
-    for (const part of ["The peers and the authors of dropped articles are not told.", "The latest 2 of its 240 hits", "Win today", "Joe <joe@example.net>", "from both.example", "9, over 8", "(The article is gone.)", "from alice, a reader", "The group spam keeps a copy"]) {
+    for (const part of ["The peers and the authors of dropped articles are not told.", "The latest of its 120 hits in the list, with a flood as one.", "Win today", "Joe <joe9@example.net>", "from upstream.example", "9, limit 5", "3 hits since", "The article is not here any more",
+      "from alice, a reader", "The group spam keeps a copy", '"[U+202E]gro.elpmaxe@nimda<script>"']) {
       expect(text).toContain(part);
     }
+    expect(asked).toContain("GET /spam/hits?check=body");
+    expect(all("#confirm script, #confirm img")).toEqual([]);
     answers["GET /spam/settings"] = after({ "spam.body": "drop" });
     await press("Set to drop");
-    expect(sent).toEqual([["1", { value: "drop" }]]);
+    expect(sent).toEqual([["1", { buffer_bytes: 0 }]]);
     expect(one(".outcome").textContent).toContain("body drops articles now");
     expect(mode("body")).toBe(2);
   });
@@ -149,21 +151,27 @@ describe("a check that goes to drop", () => {
     expect(mode("body")).toBe(1);
   });
 
-  it("makes the buffer as a job, and shows the new mode at its end", async () => {
-    const { choose, submit, one, press, answers, noting, sent, later, mode, all } = await look({ "GET /spam/drop": plan });
-    answers["POST /spam/checks/body/drop"] = noting(job);
-    answers["GET /jobs/4"] = { ...job, results: [] };
+  it("sends the yes to the buffer with its size, and shows what gonn made", async () => {
+    const { choose, submit, one, press, answers, noting, sent, mode, all } = await look({ "GET /spam/drop": plan });
+    answers["POST /spam/checks/body/drop"] = noting({ text: "made buffer spam of 64 MiB\nupdated spam.body\n" });
+    await choose("body", 2);
+    await submit("Mode of body");
+    answers["GET /spam/settings"] = after({ "spam.body": "drop" });
+    await press("Make the buffer and set to drop");
+    expect(sent).toEqual([["1", { buffer_bytes: plan.buffer_bytes }]]);
+    expect(one(".outcome").textContent).toContain("made buffer spam of 64 MiB");
+    expect(mode("body")).toBe(2);
+    expect(all(".stale")).toEqual([]); // It was this page that changed it.
+  });
+
+  it("that fails stays with the reason, and then does not look as if it drops", async () => {
+    const { choose, submit, one, press, mode } = await look({ "GET /spam/drop": plan, "POST /spam/checks/body/drop": new ApiError(422, "refused", "too little space for a buffer of 64 MiB") });
     await choose("body", 2);
     await submit("Mode of body");
     await press("Make the buffer and set to drop");
-    expect(sent).toEqual([["1", {}]]);
-    expect(one(".job").textContent).toContain("Running");
-    answers["GET /jobs/4"] = { ...job, state: "done", ended: "2026-12-30T10:00:01Z", results: [], answer: { text: "made buffer spam of 64 MiB\nupdated spam.body\n" } };
-    answers["GET /spam/settings"] = after({ "spam.body": "drop" });
-    await later(3_000);
-    expect(one(".job").textContent).toContain("made buffer spam of 64 MiB");
-    expect(mode("body")).toBe(2);
-    expect(all(".stale")).toEqual([]); // It was this page that changed it.
+    expect(one("#confirm .problem").textContent).toContain("too little space");
+    await press("Cancel");
+    expect(mode("body")).toBe(1);
   });
 
   it("says why it cannot, and does not ask", async () => {
@@ -175,11 +183,40 @@ describe("a check that goes to drop", () => {
   });
 
   it("says that a site with a group spam keeps no copies", async () => {
-    const { choose, submit, one } = await look({ "GET /spam/drop": { ...ready, no_copies: true }, "GET /spam/checks/body/latest": { found: 0, hits: [] } });
+    const { choose, submit, one } = await look({ "GET /spam/drop": { ...ready, no_copies: true }, "GET /spam/hits": { ...hits, rows: [], found: 0, total: 0 } });
     await choose("body", 2);
     await submit("Mode of body");
     expect(one("#confirm").textContent).toContain("gonn keeps no copies of dropped articles");
     expect(one("#confirm").textContent).toContain("gonn remembers no hits of this check");
+  });
+});
+
+describe("a check that drops without a place for the copies", () => {
+  const missing = { ...settings, without_copies };
+
+  it("is named, and the page makes the buffer after the question", async () => {
+    const { one, all, press, answers, noting, sent, asked } = await look({ "GET /spam/settings": missing, "GET /spam/drop": plan });
+    expect(one("[aria-labelledby=without-copies]").textContent).toContain(`The check sender drops articles, but gonn has no place for the copies: ${without_copies.reason}.`);
+    answers["POST /spam/buffer"] = noting({ text: "made buffer spam of 64 MiB\nupdated spam.sender\n" });
+    await press("Make the buffer…");
+    expect(one("#confirm").textContent).toContain(`${plan.question}?`);
+    asked.length = 0;
+    await press("Cancel");
+    expect(asked).toEqual([]);
+    await press("Make the buffer…");
+    answers["GET /spam/settings"] = after({});
+    await press("Make the buffer");
+    expect(sent).toEqual([["1", { buffer_bytes: plan.buffer_bytes }]]);
+    expect(one(".outcome").textContent).toContain("made buffer spam of 64 MiB");
+    expect(all("[aria-labelledby=without-copies]")).toEqual([]);
+  });
+
+  it("or a rule, and says why there can be no buffer", async () => {
+    const { one, all, press } = await look({ "GET /spam/settings": { ...missing, without_copies: { ...without_copies, check: "", rule: "casino" } }, "GET /spam/drop": new ApiError(422, "refused", "too little space for a buffer of 64 MiB") });
+    expect(one("[aria-labelledby=without-copies]").textContent).toContain("The rule casino drops articles");
+    await press("Make the buffer…");
+    expect(one("[aria-labelledby=without-copies] .problem").textContent).toContain("too little space");
+    expect(all("#confirm")).toEqual([]);
   });
 });
 

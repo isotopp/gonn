@@ -111,6 +111,8 @@ type spamStatus struct {
 	Rules           spamRuleTotals   `json:"rules"`
 	// Peers has all peers that may send articles, those with the most hits first.
 	Peers []peerSpam `json:"peers"`
+	// WithoutCopies is null unless gonn drops articles and has no place for the copies.
+	WithoutCopies *uncopiedDrop `json:"without_copies"`
 }
 
 // spamFloods are the floods that run now.
@@ -162,7 +164,7 @@ func (s *daemon) spamStatus(args []string) (spamStatus, error) {
 		return spamStatus{}, errors.New("status takes no arguments")
 	}
 	s.mu.Lock()
-	settings, registry, rules := s.cfg.Spam, s.peers, s.spamRules
+	settings, registry, rules, without := s.cfg.Spam, s.peers, s.spamRules, s.dropsWithoutCopies()
 	s.mu.Unlock()
 	now := time.Now()
 	recent := s.spamStats.Recent(now)
@@ -174,7 +176,7 @@ func (s *daemon) spamStatus(args []string) (spamStatus, error) {
 		Checks: checks, RuleHits: recent[spamfilter.ByRule], ExemptModerated: settings.ExemptModerated, BinaryGroups: settings.BinaryGroups,
 		Floods: floodsOf(s.spamStats.Floods(now)),
 		Rules:  spamRuleTotals{Total: rules.Len(), Over: rulesOver(rules, now), MostHits: s.spam.TopRules(management.SpamRulesKept)},
-		Peers:  s.spamByPeer(registry),
+		Peers:  s.spamByPeer(registry), WithoutCopies: without,
 	}, nil
 }
 
@@ -216,7 +218,8 @@ func (s *daemon) spamByPeer(registry peers.Registry) []peerSpam {
 }
 
 // Text lists the checks in aligned columns, and then the groups that are left
-// out. What was dropped, floods and old rules are there only if there are any.
+// out. What was dropped, floods, old rules and missing copies are there only if there are
+// any.
 func (s spamStatus) Text() string {
 	var out strings.Builder
 	w := tabwriter.NewWriter(&out, 0, 0, 2, ' ', 0)
@@ -254,6 +257,9 @@ func (s spamStatus) Text() string {
 	}
 	if more := s.Floods.Running - len(s.Floods.Largest); more > 0 {
 		fmt.Fprintf(&out, "%d more floods\n", more)
+	}
+	if s.WithoutCopies != nil {
+		out.WriteString(s.WithoutCopies.warning())
 	}
 	return out.String()
 }

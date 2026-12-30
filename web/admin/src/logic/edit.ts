@@ -188,35 +188,6 @@ export class Edit<S> {
     return true;
   }
 
-  /**
-   * Starts a job that changes the thing. `start` gets the mark, and returns when the job
-   * runs. The result is as that of change. When the job is done, the page calls `ended`.
-   */
-  async begin(start: (mark: string) => Promise<void>): Promise<boolean> {
-    if (!this.base) {
-      return false;
-    }
-    try {
-      await start(this.base.mark);
-    } catch (error) {
-      const present = presentOf<S>(error);
-      if (!present) {
-        throw error;
-      }
-      this.differs(present);
-      return false;
-    }
-    this.set({ stale: undefined });
-    return true;
-  }
-
-  /** A job has changed these fields. They show what gonn has now, which is no news from somebody else. */
-  async ended(fields: readonly string[]): Promise<void> {
-    this.forget(fields);
-    this.own = true;
-    await this.reload();
-  }
-
   /** Changes the thing for a form, with `error` for what goes wrong. The result says whether it was done. */
   async save(method: Method, path: string, body?: unknown, fields?: readonly string[]): Promise<boolean> {
     if (this.state.saving) {
