@@ -277,7 +277,7 @@ export function costsOf(key: string, value: string, present: Present): Costs {
         `Whatever collects the metrics at ${before} has to be told the new address. Whoever reaches that can read them without a login, and they name every peer.`,
         `Peers and readers are not affected. ${nntp}`);
     case "search.enabled":
-      return !off ? nothing : only("gonn deletes the file with the subjects and authors of all articles, and searches find nothing. The articles stay. After search is switched on again, gonn makes the file from them, which can take a while.");
+      return !off ? nothing : only("This switches search off and deletes the header file, which has the subjects and authors of all articles. The articles stay, and gonn makes the file again when search is switched on. Until then, readers in the browser can search only one group at a time, and more slowly.");
     case "articles.history-window":
       return shorter(before, value) ? only("gonn forgets the Message-IDs of older articles, and refuses articles that are older than this. Forgotten ones do not come back if the time is made longer again.") : nothing;
     case "login.deadline":
