@@ -1,6 +1,7 @@
 package checkgroups_test
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -230,9 +231,9 @@ func TestChanges(t *testing.T) {
 	}
 	want := []checkgroups.Change{
 		{Command: "add", Name: "de.new", Moderated: true, Description: "x"},
-		{Command: "remove", Name: "de"},
-		{Command: "remove", Name: "de.gone"},
-		{Command: "moderate", Name: "de.comp.lang.go", Moderated: false},
+		{Command: "remove", Name: "de", Before: group("de", false)},
+		{Command: "remove", Name: "de.gone", Before: group("de.gone", false)},
+		{Command: "moderate", Name: "de.comp.lang.go", Moderated: false, Before: described("de.comp.lang.go", true, "x")},
 	}
 	if got := checkgroups.Changes(carried, message.Scope, message.Groups); !reflect.DeepEqual(got, want) {
 		t.Fatalf("changes = %+v, want %+v", got, want)
@@ -254,7 +255,7 @@ func TestChangesLeaveControlGroupsAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	listed := []groups.Group{described("control.newgroup", true, "x"), group("control.rmgroup", false)}
-	want := []checkgroups.Change{{Command: "remove", Name: "control.old"}}
+	want := []checkgroups.Change{{Command: "remove", Name: "control.old", Before: group("control.old", false)}}
 	if got := checkgroups.Changes(carried, scope, listed); !reflect.DeepEqual(got, want) {
 		t.Errorf("changes %+v; want %+v", got, want)
 	}
@@ -290,10 +291,10 @@ func TestScript(t *testing.T) {
 		Site: site, Binary: filepath.Join(dir, "bin", "go'nn"), MessageID: id, Scope: scope, Serial: "42",
 		Date: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC), Sender: "Evil\n touch owned\r; $(touch owned)",
 		Skipped: 3, New: []string{"comp"},
-		Changes: []checkgroups.Change{
+		Comparison: checkgroups.Comparison{Changes: []checkgroups.Change{
 			{Command: "add", Name: "comp.new", Moderated: true}, {Command: "add", Name: "comp.plain"},
 			{Command: "remove", Name: "comp.old"}, {Command: "moderate", Name: "comp.mod", Moderated: false},
-		},
+		}},
 	})
 	lines := strings.Split(script, "\n")
 	if lines[0] != "set -eu" || lines[1] != `SITE=${GONN_SITE:-'`+strings.ReplaceAll(site, "'", `'\''`)+`'}` {
@@ -409,10 +410,10 @@ func TestChangesDescriptions(t *testing.T) {
 		{Command: "add", Name: "local.bare"},
 		{Command: "add", Name: "local.new", Description: "A new group"},
 		{Command: "add", Name: "local.newmod", Moderated: true, Description: "Moderated from the start"},
-		{Command: "moderate", Name: "local.mod", Moderated: true},
-		{Command: "describe", Name: "local.changed", Description: "The new text"},
-		{Command: "describe", Name: "local.first", Description: "Described at last"},
-		{Command: "describe", Name: "local.mod", Description: "Now moderated and described"},
+		{Command: "moderate", Name: "local.mod", Moderated: true, Before: described("local.mod", false, "Old")},
+		{Command: "describe", Name: "local.changed", Description: "The new text", Before: described("local.changed", false, "The old text")},
+		{Command: "describe", Name: "local.first", Description: "Described at last", Before: group("local.first", false)},
+		{Command: "describe", Name: "local.mod", Description: "Now moderated and described", Before: described("local.mod", false, "Old")},
 	}
 	got := checkgroups.Changes(carried, message.Scope, message.Groups)
 	if !reflect.DeepEqual(got, want) {
@@ -447,18 +448,19 @@ func TestScriptDescriptions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	changes, leftOut := checkgroups.Applicable([]checkgroups.Change{
+		{Command: "add", Name: "local.a", Description: "moderated by nobody, $(touch owned) 'quoted'"},
+		{Command: "add", Name: "local.latin", Moderated: true, Description: "Caf\xe9"},
+		{Command: "describe", Name: "local.b", Description: "EOF"},
+		{Command: "describe", Name: "local.c", Description: "Stra\xdfe"},
+		{Command: "describe", Name: "local.utf", Description: "Stra\u00dfe"},
+		{Command: "add", Name: "local.hash", Description: "#1 group"},
+		{Command: "describe", Name: "local.hash2", Description: "# start"},
+		{Command: "describe", Name: "local.csharp", Description: "C# inside"},
+	})
 	script := checkgroups.Script(checkgroups.ScriptInput{
 		Site: "/site", Binary: "/bin/gonn", MessageID: "<a@b>", Scope: scope, Serial: "123456789012345678901234567890",
-		Changes: []checkgroups.Change{
-			{Command: "add", Name: "local.a", Description: "moderated by nobody, $(touch owned) 'quoted'"},
-			{Command: "add", Name: "local.latin", Moderated: true, Description: "Caf\xe9"},
-			{Command: "describe", Name: "local.b", Description: "EOF"},
-			{Command: "describe", Name: "local.c", Description: "Stra\xdfe"},
-			{Command: "describe", Name: "local.utf", Description: "Stra\u00dfe"},
-			{Command: "add", Name: "local.hash", Description: "#1 group"},
-			{Command: "describe", Name: "local.hash2", Description: "# start"},
-			{Command: "describe", Name: "local.csharp", Description: "C# inside"},
-		},
+		Comparison: checkgroups.Comparison{Changes: changes, LeftOut: leftOut},
 	})
 	for _, want := range []string{
 		"# Serial: 123456789012345678901234567890\n",
@@ -544,5 +546,45 @@ func TestScopeSelectedBy(t *testing.T) {
 	all, _ := groups.Compile("*")
 	if (checkgroups.Scope{}).SelectedBy(all) {
 		t.Error("the zero scope is selected")
+	}
+}
+
+// The choice names what is wanted or what is not, whichever is shorter, and never
+// something that was not compared.
+func TestChoose(t *testing.T) {
+	t.Parallel()
+	comparison := checkgroups.Comparison{Changes: []checkgroups.Change{
+		{Command: "add", Name: "a.1"}, {Command: "add", Name: "a.2"}, {Command: "add", Name: "a.3"},
+		{Command: "remove", Name: "r.1"}, {Command: "remove", Name: "r.2"},
+		{Command: "moderate", Name: "m.1", Moderated: true}, {Command: "describe", Name: "m.1", Description: "x"},
+	}}
+	for _, test := range []struct{ choice, want string }{
+		{`{"add":{"except":[]},"remove":{"only":[]},"moderate":{"except":[]},"describe":{"except":[]}}`,
+			"add a.1|add a.2|add a.3|moderate m.1 true|describe m.1 x"},
+		{`{"add":{"except":["a.2"]},"remove":{"only":["r.2"]},"moderate":{"only":["m.1"]},"describe":{"except":["m.1"]}}`,
+			"add a.1|add a.3|remove r.2|moderate m.1 true"},
+		{`{"add":{"only":[]},"remove":{"only":[]},"moderate":{"only":[]},"describe":{"only":[]}}`, ""},
+		{`{"add":{"only":["r.1"]},"remove":{"only":[]},"moderate":{"only":[]},"describe":{"only":[]}}`, `error: the choice names "r.1", which is not among the groups to add`},
+		{`{"add":{"only":[]},"remove":{"except":["r.3"]},"moderate":{"only":[]},"describe":{"only":[]}}`, `error: the choice names "r.3", which is not among the groups to remove`},
+		{`{"add":{"only":["a.1","a.1"]},"remove":{"only":[]},"moderate":{"only":[]},"describe":{"only":[]}}`, `error: the choice names "a.1" twice among the groups to add`},
+		{`{"add":{"only":[]},"remove":{"only":[]},"moderate":{"only":[]}}`, "error: the choice of groups to describe must say either which ones, or which ones not"},
+		{`{"add":{"only":[],"except":[]},"remove":{"only":[]},"moderate":{"only":[]},"describe":{"only":[]}}`, "error: the choice of groups to add must say either which ones, or which ones not"},
+	} {
+		var choice checkgroups.Choice
+		if err := json.Unmarshal([]byte(test.choice), &choice); err != nil {
+			t.Fatal(err)
+		}
+		chosen, err := comparison.Choose(choice)
+		var lines []string
+		for _, change := range chosen {
+			lines = append(lines, change.String())
+		}
+		got := strings.Join(lines, "|")
+		if err != nil {
+			got = "error: " + err.Error()
+		}
+		if got != test.want {
+			t.Errorf("%s:\n%s; want\n%s", test.choice, got, test.want)
+		}
 	}
 }

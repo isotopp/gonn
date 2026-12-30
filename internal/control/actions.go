@@ -142,10 +142,15 @@ var actions = map[string]Action{
 	"controlmsg.find": reads,
 	// It prints a script, whose commands then make the changes.
 	"controlmsg.checkgroups": reads,
-	"controlmsg.approve":     changes(thing("message-id")),
-	"controlmsg.applied":     changes(thing("message-id")),
-	"controlmsg.ignore":      changes(thing("message-id")),
-	"controlmsg.forget":      changes(thing("scope")).repeats(),
+	// The two commands of that script in one. The numbers are those of the changes that
+	// were chosen, and the last arguments what was shown and which ones.
+	"controlmsg.compare": reads,
+	"controlmsg.apply-checkgroups": changes(thing("message-id"), Arg{Name: "add"}, Arg{Name: "remove"}, Arg{Name: "moderate"}, Arg{Name: "describe"},
+		Arg{Name: "left-out"}, Arg{Name: "shown", Kind: Unshown}, Arg{Name: "choice", Kind: Unshown}),
+	"controlmsg.approve": changes(thing("message-id")),
+	"controlmsg.applied": changes(thing("message-id")),
+	"controlmsg.ignore":  changes(thing("message-id")),
+	"controlmsg.forget":  changes(thing("scope")).repeats(),
 
 	"controlkey.list":     reads,
 	"controlkey.import":   changes(Arg{Name: "key", Kind: KeyFile}, patterns),
