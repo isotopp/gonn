@@ -326,3 +326,31 @@ func TestAHiddenListIsLookedForInShortTime(t *testing.T) {
 		}
 	}
 }
+
+// The signature does not cover blanks at the ends of lines. Added to the empty line below
+// the header of a part, one would make its list a part of that header, up to the next
+// empty line.
+func TestABlankAtTheEndOfALineChangesNoSignedList(t *testing.T) {
+	const signed = ",Content-Type,Content-Transfer-Encoding"
+	list := func(separator string) string {
+		return lines("--b", "Content-Type: application/news-checkgroups", separator, "de.announce News: read this (Moderated)", "de.one Talk: everything",
+			"", "de.two\tSecond", "de.long\tA text (Moderated)", "--b--")
+	}
+	ordinary := func(separator string) string {
+		return lines("--b", "Content-Type: application/news-checkgroups", separator, "de.announce\tNews (Moderated)", "de.one\tFirst", "de.two\tSecond", "de.long\tA text (Moderated)", "--b--")
+	}
+	for name, body := range map[string]func(separator string) string{"with an empty line": list, "ordinary": ordinary} {
+		for _, separator := range []string{"", " ", "\t"} {
+			s := mimeSite(t)
+			if waits, found := s.takeMIME("checkgroups de #5", []string{"Content-Type: multipart/mixed; boundary=b"}, signed, body(separator)); found {
+				t.Errorf("%s, %q: waits: %s", name, separator, waits.Signature.Reason)
+			}
+			s.wantNames(mimeNames)
+			for _, group := range s.service.Groups().Entries() {
+				if group.Description == "" {
+					t.Errorf("%s, %q: %s has no description, so the list was not applied", name, separator, group.Name)
+				}
+			}
+		}
+	}
+}

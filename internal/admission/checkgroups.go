@@ -42,13 +42,17 @@ func (a *Service) readCheckgroups(log *slog.Logger, parsed article.Parsed, raw [
 	if !article.ValidMessageID(parsed.MessageID) {
 		return none, controlkeys.Names{}, false
 	}
-	body, found, err := article.Entity(parsed.Headers, articleBody(raw), checkgroupsType)
+	whole := articleBody(raw)
+	if signed(parsed) { // The signature does not cover them.
+		whole = trimLineEnds(whole)
+	}
+	body, found, err := article.Entity(parsed.Headers, whole, checkgroupsType)
 	if err != nil {
 		logUnreadCheckgroups(log, parsed.MessageID, err)
 		return none, controlkeys.Names{}, false
 	}
 	if !found {
-		body = articleBody(raw)
+		body = whole
 	}
 	return a.readGroupList(log, parsed, body)
 }
