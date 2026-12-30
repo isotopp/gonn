@@ -10,6 +10,7 @@ import { signatureWords, titleOf, visible, type ControlMessage } from "../logic/
 import { removalText } from "../logic/groups";
 import type { PageProps } from "../logic/pages";
 import { addressOf } from "../logic/place";
+import { numberText, plural } from "../logic/words";
 import { Confirm } from "../views/confirm";
 import { useLoaded } from "../views/load";
 import { OutcomeNotice } from "../views/outcome";
@@ -27,8 +28,6 @@ const parts: Readonly<Record<PartName, { readonly title: string; readonly short:
   describe: { title: "Descriptions to change", short: "Descriptions", text: "The message has other descriptions for them." },
 };
 
-const number = (count: number) => count.toLocaleString("en");
-const plural = (count: number, one: string, many = `${one}s`) => `${number(count)} ${count === 1 ? one : many}`;
 const headingOf = (part: PartName) => `part-${part}`;
 
 /** The changes that a checkgroups would make. The operator chooses, and gonn makes them in one step. */
@@ -122,7 +121,7 @@ export function CheckgroupsPage({ app, params }: PageProps) {
         <>
           <nav class="decide" aria-label="Parts of this page">
             {partNames.filter((part) => changes[part].length > 0).map((part) => (
-              <button key={part} class="button is-framed" onClick={() => document.getElementById(headingOf(part))?.focus()}>{parts[part].short}: {number(changes[part].length)}</button>
+              <button key={part} class="button is-framed" onClick={() => document.getElementById(headingOf(part))?.focus()}>{parts[part].short}: {numberText(changes[part].length)}</button>
             ))}
             <button class="button is-framed" onClick={() => document.getElementById("apply")?.focus()}>To the end</button>
           </nav>
@@ -139,7 +138,7 @@ export function CheckgroupsPage({ app, params }: PageProps) {
       )}
       <div class="change-bar">
         <p class="change-total" role="status">
-          {total > 0 && <>{number(chosenOf(counts))} of {plural(total, "change")} ticked{counts.left_out > 0 && `, ${number(counts.left_out)} left out`}</>}
+          {total > 0 && <>{numberText(chosenOf(counts))} of {plural(total, "change")} ticked{counts.left_out > 0 && `, ${numberText(counts.left_out)} left out`}</>}
           {counts.remove > 0 && <strong class="error"> {plural(counts.remove, "group")} will be removed</strong>}
         </p>
         <button id="apply" class="button is-main" onClick={() => setAsked(true)}>{applyText(counts)}…</button>
@@ -220,7 +219,7 @@ function Part({ part, changes, picks, filter, onPick }: PartProps) {
   const from = at * pageSize;
   const shown = matching.slice(from, from + pageSize);
   const { title, text } = parts[part];
-  const all = filtered ? `the ${number(matching.length)} that match` : `all ${number(changes.length)}`;
+  const all = filtered ? `the ${numberText(matching.length)} that match` : `all ${numberText(changes.length)}`;
   const way = (to: number, label: string) => (
     // It stays when it leads nowhere, since a button that goes takes the focus with it.
     <button class="button is-framed" aria-disabled={to === at} onClick={() => setPage(to)}>{label}</button>
@@ -232,11 +231,11 @@ function Part({ part, changes, picks, filter, onPick }: PartProps) {
       <div class="decide" role="group" aria-labelledby={headingOf(part)}>
         <button class="button is-framed" aria-disabled={matching.length === 0} onClick={() => onPick(matching, true)}>Tick {all}</button>
         <button class="button is-framed" aria-disabled={matching.length === 0} onClick={() => onPick(matching, false)}>Untick {all}</button>
-        <span class="quiet">{number(picks.size)} of {number(changes.length)} ticked</span>
+        <span class="quiet">{numberText(picks.size)} of {numberText(changes.length)} ticked</span>
       </div>
       <div class="decide">
         <p ref={range} class="changes-range quiet" tabIndex={-1} role="status">
-          {matching.length === 0 ? "None match the filter" : `${number(from + 1)} to ${number(from + shown.length)} of ${number(matching.length)}${filtered ? " that match" : ""}`}
+          {matching.length === 0 ? "None match the filter" : `${numberText(from + 1)} to ${numberText(from + shown.length)} of ${numberText(matching.length)}${filtered ? " that match" : ""}`}
         </p>
         {last > 0 && <>{way(0, "First")}{way(Math.max(0, at - 1), "Previous")}{way(Math.min(last, at + 1), "Next")}{way(last, "Last")}</>}
       </div>
@@ -258,7 +257,7 @@ function Part({ part, changes, picks, filter, onPick }: PartProps) {
           <button class="button is-framed" onClick={() => {
             setPage(at + 1);
             range.current?.focus();
-          }}>Go on with the next {number(Math.min(pageSize, matching.length - from - pageSize))}</button>
+          }}>Go on with the next {numberText(Math.min(pageSize, matching.length - from - pageSize))}</button>
         </p>
       )}
     </section>
@@ -303,7 +302,7 @@ function Question({ message, work: { changes, picks }, counts }: { message: Cont
           <ul class="outcome-list">{removalText.trim().split("\n").map((line) => <li key={line}>{line}</li>)}</ul>
         </>
       )}
-      {left.length > 0 && <p class="decide-text">Left out: {left.map((part) => `${number(changes[part].length - counts[part])} of ${number(changes[part].length)} ${parts[part].title.toLowerCase()}`).join(", ")}. They stay as they are.</p>}
+      {left.length > 0 && <p class="decide-text">Left out: {left.map((part) => `${numberText(changes[part].length - counts[part])} of ${numberText(changes[part].length)} ${parts[part].title.toLowerCase()}`).join(", ")}. They stay as they are.</p>}
       <p class="decide-text">
         {message.serial
           ? <>gonn then records the serial <bdi>{visible(message.serial)}</bdi> as applied for <bdi>{visible(message.scope)}</bdi>. This checkgroups does not come again, and no older one does{left.length > 0 && ". What you left out comes up again only with a newer one"}.</>

@@ -1,4 +1,3 @@
-import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 import { classes } from "../../../shared/views/classes";
 import { ApiError } from "../logic/api";
@@ -11,7 +10,9 @@ import { removalText } from "../logic/groups";
 import type { PageProps } from "../logic/pages";
 import { addressOf } from "../logic/place";
 import { clock } from "../logic/time";
+import { numberText, plural } from "../logic/words";
 import { Confirm } from "../views/confirm";
+import { Fact } from "../views/fact";
 import { useLoaded } from "../views/load";
 import { OutcomeNotice } from "../views/outcome";
 import { Problem } from "../views/problem";
@@ -84,10 +85,10 @@ export function ControlMessagePage({ app, params }: PageProps) {
         </p>
       )}
       <dl class="facts message-facts">
-        <Fact name="Sender, as it says">{visible(state.sender ?? "") || "not known"}</Fact>
-        <Fact name="Sent, as it says">{timeOf(state.posted)}</Fact>
-        <Fact name="Came here">{timeOf(state.received)}</Fact>
-        <Fact name="Message-ID">{visible(state.message_id)}</Fact>
+        <Fact name="Sender, as it says" value={visible(state.sender ?? "") || "not known"} />
+        <Fact name="Sent, as it says" value={timeOf(state.posted)} />
+        <Fact name="Came here" value={timeOf(state.received)} />
+        <Fact name="Message-ID" value={visible(state.message_id)} />
       </dl>
       <Article details={data} />
       {asked && (
@@ -137,21 +138,21 @@ function Effect({ message, details, over }: { message: ControlMessage; details: 
       {(effect?.kind === "add" || effect?.kind === "change") && (
         <dl class="facts message-facts">
           {groupChanges(effect.before, effect.after).map(({ field, before, after }) => (
-            <Fact key={field} name={field}>{effect.kind === "change" ? <><bdi>{before || "none"}</bdi> → <bdi>{after || "none"}</bdi></> : after}</Fact>
+            <Fact key={field} name={field} value={effect.kind === "change" ? <bdi><bdi>{before || "none"}</bdi> → <bdi>{after || "none"}</bdi></bdi> : after} />
           ))}
         </dl>
       )}
       {counts && (
         <>
           <p class="decide-text">
-            A <code class="code">checkgroups</code> lists all groups of a hierarchy. This one has {counts.listed.toLocaleString("en")}{counts.skipped > 0 && `, and ${counts.skipped.toLocaleString("en")} ${counts.skipped === 1 ? "line" : "lines"} that gonn cannot use`}.
+            A <code class="code">checkgroups</code> lists all groups of a hierarchy. This one has {numberText(counts.listed)}{counts.skipped > 0 && `, and ${plural(counts.skipped, "line")} that gonn cannot use`}.
             To bring your groups in line with it, gonn would:
           </p>
           <dl class="facts message-facts">
-            <Fact name="Add groups">{counts.add.toLocaleString("en")}</Fact>
-            <Fact name="Remove groups">{counts.remove.toLocaleString("en")}</Fact>
-            <Fact name="Change the moderation">{counts.moderate.toLocaleString("en")}</Fact>
-            <Fact name="Change descriptions">{counts.describe.toLocaleString("en")}</Fact>
+            <Fact name="Add groups" value={numberText(counts.add)} />
+            <Fact name="Remove groups" value={numberText(counts.remove)} />
+            <Fact name="Change the moderation" value={numberText(counts.moderate)} />
+            <Fact name="Change descriptions" value={numberText(counts.describe)} />
           </dl>
           {message.new_hierarchies && message.new_hierarchies.length > 0 && <p class="decide-text error">You carry no group in <bdi>{visible(message.new_hierarchies.join(", "))}</bdi> yet, so this would add all of it.</p>}
           {!over && (
@@ -189,14 +190,5 @@ function Article({ details: { article, article_error } }: { details: ControlDeta
         </>
       ) : <p class="quiet">There is no text to show: <bdi>{visible(article_error ?? "")}</bdi>.</p>}
     </section>
-  );
-}
-
-function Fact({ name, children }: { name: string; children: ComponentChildren }) {
-  return (
-    <div class="fact">
-      <dt class="fact-name">{name}</dt>
-      <dd class="fact-value"><bdi>{children}</bdi></dd>
-    </div>
   );
 }

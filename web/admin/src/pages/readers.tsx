@@ -11,6 +11,7 @@ import {
   limitProblem, limitToSend, nameProblem, ownLimitsText, pathOf, removed, sessionsEnd, siteLimitsText,
   type Reader, type ReadersFound, type ReaderState,
 } from "../logic/readers";
+import { seeAbove, unchanged } from "../logic/words";
 import { Confirm, focusHeading } from "../views/confirm";
 import { EditNotes, useEdit, type FieldNames } from "../views/edit";
 import { Fact } from "../views/fact";
@@ -116,8 +117,6 @@ const names: FieldNames = {
 };
 
 const saved = "Saved. It holds at once, also for open sessions.";
-const unchanged = "gonn has this already.";
-const seeAbove = "Nothing was saved: see above.";
 
 export function ReaderAccountPage({ app, params }: PageProps) {
   const name = params.reader!;

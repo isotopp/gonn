@@ -5,6 +5,7 @@ import { matches } from "../logic/filter";
 import type { PageProps } from "../logic/pages";
 import { addressOf } from "../logic/place";
 import { clock } from "../logic/time";
+import { plural } from "../logic/words";
 import { Confirm } from "../views/confirm";
 import { Fact } from "../views/fact";
 import { useLoaded } from "../views/load";
@@ -14,7 +15,6 @@ import { useQuery } from "../views/query";
 import { SignatureBadge } from "../views/signature";
 import { Table, type Column } from "../views/table";
 
-const plural = (count: number, one: string, many = `${one}s`) => `${count.toLocaleString("en")} ${count === 1 ? one : many}`;
 const idOf = ({ state }: Waiting) => state.message_id;
 
 /** The list of what waits. It is loaded again only after a decision, so that nothing moves under the hand of who selects. */

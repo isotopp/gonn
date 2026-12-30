@@ -13,6 +13,7 @@ import {
 } from "../logic/peers";
 import { addressOf } from "../logic/place";
 import { nameProblem as loginProblem } from "../logic/readers";
+import { seeAbove, unchanged } from "../logic/words";
 import { Confirm, focusHeading } from "../views/confirm";
 import { EditNotes, useEdit } from "../views/edit";
 import { Choice, Field } from "../views/field";
@@ -20,9 +21,7 @@ import { Part } from "../views/part";
 import { PasswordChoice, sendPassword, ShownPassword, type ChosenPassword } from "../views/password";
 import { BothPatterns, PatternField, usePatternCheck } from "../views/patterns";
 
-const unchanged = "gonn has this already.";
 const saved = "Saved.";
-const seeAbove = "Nothing was saved: see above.";
 
 /** With a login and TLS, or legacy. A peer has feeds of one kind only. */
 type Kind = "login" | "legacy";

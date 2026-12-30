@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { ApiError, unreachable } from "../logic/api";
+import { copyText } from "../logic/copy";
 import { makePassword } from "../logic/password";
 import { Field } from "./field";
 
@@ -41,24 +42,17 @@ export async function sendPassword(chosen: ChosenPassword, send: (password: stri
 /** Shows a password that was made up, until `onHide` or until the page is left. Nothing can show it again. */
 export function ShownPassword({ name, password, onHide }: { name: string; password: string; onHide: () => void }) {
   const place = useRef<HTMLElement>(null);
+  const text = useRef<HTMLElement>(null);
   const [copied, setCopied] = useState("");
   // The button that was pressed may be gone.
   useLayoutEffect(() => place.current!.focus(), [password]);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(password);
-      setCopied("Copied.");
-    } catch {
-      setCopied("The browser does not allow that. Select the password and copy it.");
-    }
-  };
   return (
     <section ref={place} class="notice secret" tabIndex={-1} aria-labelledby="secret-title">
       <h2 id="secret-title" class="notice-title">The new password of <bdi>{name}</bdi></h2>
-      <p class="secret-text"><code class="secret-value" translate={false}>{password}</code></p>
+      <p class="secret-text"><code ref={text} class="secret-value" translate={false}>{password}</code></p>
       <p class="secret-text">Pass it on now. It is shown only this once: gonn keeps no password that it could show.</p>
       <p class="secret-actions">
-        <button type="button" class="button is-main" onClick={() => void copy()}>Copy</button>
+        <button type="button" class="button is-main" onClick={() => void copyText(password, text.current!).then(setCopied)}>Copy</button>
         <button type="button" class="button is-framed" onClick={onHide}>Hide it</button>
         <span class="quiet" role="status">{copied}</span>
       </p>
