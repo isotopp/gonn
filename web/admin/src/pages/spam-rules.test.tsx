@@ -34,12 +34,14 @@ describe("the list of rules", () => {
   it("has all rules in the order of the file, with what each found", async () => {
     const { all, one, root } = await showApp(calls, "#/spam/rules");
     expect(all("tbody tr").map((row) => [...row.children].slice(1).map((cell) => cell.textContent))).toEqual([
-      ["accept", String.raw`from: faq@example\.org`, "local.*", "monthly FAQ", "–", "0", "never"],
-      ["report", String.raw`url: casino\.example`, "all", "since December", "2027-03-31", "1,204", expect.any(String)],
-      ["drop", String.raw`body: \d{30}`, "all", "<img src=x onerror=boom()>[U+202E]gnp", "2026-01-31, over", "3", expect.any(String)],
+      ["accept", String.raw`from: faq@example\.orgonly in local.*`, "–", "0", "never"],
+      ["report", String.raw`url: casino\.example`, "2027-03-31", "1,204", expect.any(String)],
+      ["drop", String.raw`body: \d{30}`, "2026-01-31, over", "3", expect.any(String)],
     ]);
+    expect(all("tbody th .fact-hint").map((each) => each.textContent)).toContain("<img src=x onerror=boom()>[U+202E]gnp");
     expect(root.querySelector("img")).toBeNull();
     expect(one("tbody a").getAttribute("href")).toBe("#/spam/rules/faq");
+    expect(all(".pages-link[aria-current]").map((each) => each.textContent)).toEqual(["Spam rules"]);
     expect(root.textContent).toContain("beats everything else in the filter");
     expect(root.textContent).toContain("7 articles were not tried against all rules");
   });
@@ -146,7 +148,7 @@ describe("saving a rule", () => {
     await pick(shown, "Drop");
     await submit(shown);
     const dialog = shown.one("dialog").textContent;
-    expect(dialog).toContain("was not tried in this form");
+    expect(dialog).toContain("was not tried on the stored articles in this form");
     expect(dialog).toContain(`${drop.question}?`);
     expect(shown.asked).not.toContain("PUT /spam/rules/casino");
     await shown.wait(() => shown.one("dialog .is-danger").click());

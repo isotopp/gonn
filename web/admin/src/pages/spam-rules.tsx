@@ -8,7 +8,7 @@ import { differences, type Edit } from "../logic/edit";
 import type { PageProps } from "../logic/pages";
 import { addressOf } from "../logic/place";
 import {
-  actions, around, articleText, cutText, fields, largestArticle, lastHitText, newRule, rulePath, rulesOf, untilText, untriedText,
+  actions, around, articleText, countText, cutText, fields, largestArticle, lastHitText, newRule, rulePath, rulesOf, untilText, untriedText,
   type Place, type Rule, type RuleCheck, type RuleList, type RuleNow, type RuleQuestion, type ShownRule,
 } from "../logic/spam-rules";
 import { Trial, type Trying } from "../logic/trial";
@@ -58,15 +58,14 @@ export function SpamRulesPage({ app }: PageProps) {
         <div class="rules">
           <Table<ShownRule> label="Spam rules" rows={rules} rowId={({ state }) => state.name} filter={filter}
             empty={data.rules.length === 0 ? "There are no rules yet." : which === "over" ? "No rule is past its last day." : "Every rule had a hit."} columns={[
-              { title: "Rule", long: true, text: ({ state }) => state.name, show: (rule) => <>
+              { title: "Rule", long: true, text: ({ state }) => `${state.name} ${visible(state.comment)}`, show: (rule) => <>
                 <a class="link" href={addressOf("/spam/rules/:rule", { rule: rule.state.name })}><bdi>{rule.state.name}</bdi></a>
+                {rule.state.comment && <span class="fact-hint quiet"><bdi>{visible(rule.state.comment)}</bdi></span>}
                 <Below rule={rule} />
               </> },
               { title: "Action", wide: true, text: ({ state }) => state.action },
-              { title: "Pattern", wide: true, long: true, text: ({ state }) => `${state.field} ${state.pattern}`, show: ({ state }) => <><span class="quiet">{state.field}: </span><Code text={state.pattern} /></> },
-              { title: "Groups", wide: true, long: true, text: ({ state }) => state.groups || "all" },
-              { title: "Comment", wide: true, long: true, text: ({ state }) => visible(state.comment) },
-              { title: "Last day", wide: true, text: untilText },
+              { title: "Pattern", wide: true, long: true, text: ({ state }) => `${state.field} ${state.pattern} ${state.groups}`, show: ({ state }) => <Finds rule={state} /> },
+              { title: "Last day", wide: true, text: untilText, show: (rule) => <Until rule={rule} /> },
               { title: "Hits", number: true, text: ({ now }) => numberText(now.hits) },
               { title: "Last hit", wide: true, text: ({ now }) => lastHitText(now, Date.now()) },
             ]} />
@@ -84,16 +83,22 @@ export function SpamRulesPage({ app }: PageProps) {
 /** A pattern. Characters that cannot be seen are written out. */
 const Code = ({ text }: { text: string }) => <bdi class="code rule-code">{visible(text)}</bdi>;
 
+function Finds({ rule: { field, pattern, groups } }: { rule: Rule }) {
+  return <><span class="quiet">{field}: </span><Code text={pattern} />{groups && <span class="fact-hint quiet">only in <bdi>{groups}</bdi></span>}</>;
+}
+
+function Until({ rule }: { rule: ShownRule }) {
+  return <span class="rule-until">{rule.state.until || "–"}{rule.now.over && <strong>, over</strong>}</span>;
+}
+
 /** What a phone has no columns for. */
 function Below({ rule }: { rule: ShownRule }) {
   const { state, now } = rule;
   return (
-    <span class="spam-below quiet">
-      {state.action} · {state.field}: <Code text={state.pattern} />
-      {state.groups && <> · in <bdi>{state.groups}</bdi></>}
-      {state.until && <> · until {untilText(rule)}</>}
-      {now.last_hit && <> · last hit {lastHitText(now, Date.now())}</>}
-      {state.comment && <> · <bdi>{visible(state.comment)}</bdi></>}
+    <span class="spam-below">
+      <span class="rule-line">{state.action}{now.last_hit && `, last hit ${lastHitText(now, Date.now())}`}</span>
+      <span class="rule-line"><Finds rule={state} /></span>
+      {state.until && <span class="rule-line">until <Until rule={rule} /></span>}
     </span>
   );
 }
@@ -287,7 +292,7 @@ function RuleForm({ app, edit, saved, start, busy, onBusy, onSaved }: FormProps)
           {(field) => <input {...field} {...plain} ref={input} class="field form-input code" aria-invalid={patternProblem ? true : undefined} value={rule.pattern} onInput={type("pattern")} />}
         </Field>
         <Choice legend="What it does" value={rule.action} options={actions} onChange={(action) => edit.type("action", action)} />
-        <PatternField app={app} label="Only in these groups" hint="Such as comp.*,!comp.test. Empty for all groups." value={value("groups")} onInput={(groups) => edit.type("groups", groups)} />
+        <PatternField app={app} label="Only in these groups" hint="Such as comp.*,!comp.test. A ! excludes groups." empty="The rule is for all groups." value={value("groups")} onInput={(groups) => edit.type("groups", groups)} />
         <Field label="Comment" hint="Why it is there, for whoever looks at it in a year." error={wrong("comment")?.text}>
           {(field) => <input {...field} autocomplete="off" value={value("comment")} onInput={type("comment")} />}
         </Field>
@@ -297,10 +302,11 @@ function RuleForm({ app, edit, saved, start, busy, onBusy, onSaved }: FormProps)
             type("until")(event);
           }} />}
         </Field>
+        <p class="account-text" role="status">{countText(rule, saved)}</p>
       </Part>
       <OneArticle field={rule.field} answer={answer} old={!current} onChange={setArticle} />
       {asking && (
-        <Confirm title={asking.untried ? `Save it as “${asking.rule.action}” without a try?` : "Make the buffer for dropped articles?"} action={saved ? "Save the rule" : "Add the rule"}
+        <Confirm title={asking.untried ? `Save it as “${asking.rule.action}” now?` : "Make the buffer for dropped articles?"} action={saved ? "Save the rule" : "Add the rule"}
           onConfirm={() => change(asking)} onClose={() => setAsking(undefined)}>
           {[asking.untried, asking.buffer && `${asking.buffer}? The first rule or check that drops needs it.`].filter(Boolean).join("\n\n")}
         </Confirm>
@@ -374,6 +380,14 @@ function OneArticle({ field, answer, old, onChange }: { field: string; answer: R
   };
   const given = by === "id" ? id.trim() !== "" : text.trim() !== "";
   const found = answer?.article;
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    // The part that fits can be below the edge of the box. The page itself does not move.
+    const mark = box.current?.querySelector("mark");
+    if (box.current && mark) {
+      box.current.scrollTop = mark.offsetTop - box.current.clientHeight / 3;
+    }
+  }, [found]);
   return (
     <section class="account-part" aria-labelledby="one-article">
       <h2 id="one-article" class="account-title">Try it on one article</h2>
@@ -392,7 +406,7 @@ function OneArticle({ field, answer, old, onChange }: { field: string; answer: R
         <div class={classes("trial", old && "is-old")}>
           <p class="trial-count" role="status"><bdi>{visible(found ? articleText(found) : answer.valid || old ? "Looking…" : "The rule has to be right first: see above.")}</bdi></p>
           {found && !found.problem && found.text !== "" && (
-            <div class="message-text rule-found" tabIndex={0} role="group" aria-label={`The ${field} of the article`}>
+            <div ref={box} class="message-text rule-found" tabIndex={0} role="group" aria-label={`The ${field} of the article`}>
               {found.before && "…"}
               {found.place ? <MarkedText text={found.text} place={found.place} most={found.text.length} /> : <bdi>{visible(found.text)}</bdi>}
               {found.after && "…"}

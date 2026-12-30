@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import checks from "../../../../internal/adminapi/examples/spam-rule-checks.json";
 import list from "../../../../internal/adminapi/examples/spam-rules.json";
-import { around, articleText, newRule, rulesOf, triedForm, untriedText, type CheckedArticle, type Rule, type RuleList } from "./spam-rules";
+import { around, articleText, countText, newRule, rulesOf, triedForm, untriedText, type CheckedArticle, type Rule, type RuleList } from "./spam-rules";
 
 const rule: Rule = { name: "casino", field: "body", pattern: "casino", action: "report", groups: "", comment: "", until: "" };
 
 describe("the question before a rule is saved that was not tried", () => {
   it("comes for each drop and accept, but not for a report", () => {
     expect(untriedText(rule, undefined, undefined)).toBe("");
-    expect(untriedText({ ...rule, action: "drop" }, undefined, undefined)).toContain("was not tried in this form");
+    expect(untriedText({ ...rule, action: "drop" }, undefined, undefined)).toContain("in this form");
     expect(untriedText({ ...rule, action: "accept" }, undefined, undefined)).toContain("past all checks");
   });
 
@@ -34,6 +34,12 @@ describe("the words for rules", () => {
     expect(newRule({ field: "url", pattern: "a+b", groups: "comp.*", action: "drop", comment: "c", name: "x" }))
       .toEqual({ name: "", field: "url", pattern: "a+b", action: "drop", groups: "comp.*", comment: "c", until: "" });
     expect(newRule({ field: "to", action: "delete" })).toMatchObject({ field: "subject", action: "report" });
+  });
+
+  it("says when the count of hits is lost", () => {
+    expect(countText({ ...rule, action: "drop", comment: "x" }, rule)).toBe("");
+    expect(countText({ ...rule, pattern: "x" }, rule)).toContain("from 0");
+    expect(countText(rule, undefined)).toBe("");
   });
 
   it("finds the rules without a hit and those past their last day", () => {

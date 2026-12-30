@@ -36,6 +36,12 @@ export function menuOf(pages: readonly Page[], access: Access): (Page & { readon
   return pages.filter((page): page is Page & { title: string } => typeof page.title === "string" && mayOpen(page, access));
 }
 
+/** The entry of the menu that a page belongs to: its own, or the nearest one above it, as /spam/rules for /spam/rules/casino and not /spam. */
+export function entryOf(menu: readonly Page[], path: string): Page | undefined {
+  return menu.filter((page) => page.path === path || (page.path !== "/" && path.startsWith(`${page.path}/`)))
+    .sort((a, b) => b.path.length - a.path.length)[0];
+}
+
 export function findPage(pages: readonly Page[], path: string): { readonly page: Page; readonly params: Params; readonly title: string } | undefined {
   for (const page of pages) {
     const params = match(page.path, path);

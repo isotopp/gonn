@@ -97,12 +97,15 @@ export function untriedText(rule: Rule, saved: Rule | undefined, tried: string |
   if (rule.action === "report" || tried === triedForm(rule) || (saved?.action === rule.action && triedForm(saved) === triedForm(rule))) {
     return "";
   }
-  return `This rule was not tried in this form. ${rule.action === "drop"
+  return `This rule was not tried on the stored articles in this form. ${rule.action === "drop"
     ? "It keeps every article that it fits out of its groups, also those that you want."
     : "Every article that it fits gets past all checks and all other rules."} If you save it as “report” first, its hits show what it finds.`;
 }
 
-export type Which = "" | "never" | "over";
+/** What a change does to the count of hits, or "". gonn keeps it as long as the rule finds the same. */
+export function countText(rule: Rule, saved: Rule | undefined): string {
+  return saved && triedForm(saved) !== triedForm(rule) ? "The rule finds other articles then, so its hits count from 0 again." : "";
+}
 
 /** The rules that the list shows. */
 export function rulesOf(rules: readonly ShownRule[], which: string): readonly ShownRule[] {
