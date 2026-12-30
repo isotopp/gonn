@@ -25,6 +25,7 @@ func register(s *Service) {
 	handle(s, "POST /patterns/try", act("group.try", triedPatterns))
 
 	registerGroups(s)
+	registerControlMessages(s)
 }
 
 // sessionInfo is the answer to a login and to GET /session.
@@ -50,7 +51,13 @@ func (loggedOut) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 
 func getSite(c *call, _ none) (any, error) { return c.service.options.Site(), nil }
 
-func getAttention(c *call, _ none) (any, error) { return c.service.options.Attention(c.Context()) }
+func getAttention(c *call, _ none) (any, error) {
+	list, err := c.service.options.Attention(c.Context())
+	if err == nil && c.Access != admins.Full {
+		list = list.ForReadOnly()
+	}
+	return list, err
+}
 
 func getOverview(c *call, _ none) (any, error) { return c.service.options.Overview(c.Context()), nil }
 

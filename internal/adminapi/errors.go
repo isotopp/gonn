@@ -73,22 +73,28 @@ type errorDetails struct {
 // RefuseUnavailable answers a request that the listener gets while gonn stops.
 func RefuseUnavailable(w http.ResponseWriter, r *http.Request) { writeError(w, r, errUnavailable) }
 
-// writeError sends err, and logs it if only the operator can do something about it.
-func writeError(w http.ResponseWriter, r *http.Request, err error) {
-	reply, ok := err.(*apiError)
-	if !ok {
-		// Only at the top: an error that has a refusal and a fault is a fault.
-		refusal, isRefusal := err.(*control.Refusal)
-		switch {
-		case isRefusal:
-			reply = refused(refusal.Words)
-		case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
-			reply = errUnavailable
-		default:
-			reply = errInternal
-			slog.Error("admin request failed", "call", r.Pattern, "error", err)
-		}
+// describeError returns err as the app gets it. If only the operator can do something
+// about it, its cause goes to the log, with the name of the call.
+func describeError(name string, err error) *apiError {
+	if reply, ok := err.(*apiError); ok {
+		return reply
 	}
+	// Only at the top: an error that has a refusal and a fault is a fault.
+	refusal, isRefusal := err.(*control.Refusal)
+	switch {
+	case isRefusal:
+		return refused(refusal.Words)
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return errUnavailable
+	default:
+		slog.Error("admin request failed", "call", name, "error", err)
+		return errInternal
+	}
+}
+
+// writeError sends err, as describeError has it.
+func writeError(w http.ResponseWriter, r *http.Request, err error) {
+	reply := describeError(r.Pattern, err)
 	if reply.retryAfter > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(reply.retryAfter))
 	}

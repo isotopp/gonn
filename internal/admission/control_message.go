@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -275,16 +276,21 @@ func (a *Service) ListGroups(args []string) (GroupList, error) {
 	switch len(args) {
 	case 0:
 		for _, group := range a.Groups().Entries() {
-			list.Groups = append(list.Groups, listed(group))
+			list.Groups = append(list.Groups, listedGroup(group))
 		}
 	case 1:
 		if group, found := a.carried.Load().Lookup(args[0]); found {
-			list.Groups = append(list.Groups, listed(group))
+			list.Groups = append(list.Groups, listedGroup(group))
 		}
 	default:
 		return GroupList{}, errors.New("expected at most one group")
 	}
 	return list, nil
+}
+
+// listedGroup is a group as the lists show it.
+func listedGroup(group groups.Group) ListedGroup {
+	return ListedGroup{Name: group.Name, Moderated: group.Moderated, Submission: group.SubmissionForm(), Description: group.Description}
 }
 
 // checkAddable refuses a command that would add a group with a reserved name. A
@@ -735,6 +741,15 @@ type ListedControl struct {
 	NewHierarchies []string `json:"new_hierarchies,omitempty"`
 	// Signature is what the check of the signature found.
 	Signature ListedSignature `json:"signature"`
+	// Sender is the article's Sender, else its From, decoded, as one safe line.
+	Sender string `json:"sender,omitempty"`
+	// Posted is the article's Date, Received when gonn listed it, and Signed when
+	// it was signed, if the signature is good.
+	Posted   *time.Time `json:"posted,omitempty"`
+	Received *time.Time `json:"received,omitempty"`
+	Signed   *time.Time `json:"signed,omitempty"`
+	// Effect is what approving it does now. A checkgroups has none.
+	Effect *ControlEffect `json:"effect,omitempty"`
 }
 
 // ListedSignature is what the check of a pending control's signature found.
@@ -860,21 +875,10 @@ func (a *Service) ListControls(ctx context.Context, args []string) (ControlList,
 		return ControlList{}, err
 	}
 	list := ControlList{Count: count, Limit: a.maxPending, Pending: []ListedControl{}, Applied: []ListedSerial{}}
-	var carried *checkgroups.CarriedSet
+	catalogue := a.Groups()
+	carried := sync.OnceValue(func() checkgroups.CarriedSet { return checkgroups.NewCarriedSet(catalogue) })
 	for _, control := range controls {
-		listed := ListedControl{MessageID: control.MessageID, Command: control.Kind, Scope: control.Scope,
-			Moderated: control.Moderated, Description: control.Description, Signature: listedSignature(control.Signature)}
-		if cg := control.Checkgroups; cg != nil {
-			if carried == nil {
-				set := checkgroups.NewCarriedSet(a.Groups())
-				carried = &set
-			}
-			listed.Serial = cg.Serial
-			if scope, err := checkgroups.ParseScope(control.Scope); err == nil {
-				listed.NewHierarchies = carried.NewHierarchies(scope)
-			}
-		}
-		list.Pending = append(list.Pending, listed)
+		list.Pending = append(list.Pending, listControl(catalogue, carried, control))
 	}
 	for _, entry := range applied {
 		list.Applied = append(list.Applied, listedSerial(entry))
@@ -930,6 +934,15 @@ func (a *Service) ForgetAppliedCheckgroups(ctx context.Context, args []string) (
 	return fmt.Sprintf("forgot checkgroups %s\n", listedSerial(forgotten)), nil
 }
 
+// checkApprovable refuses a control for a reserved name, which an older gonn listed
+// too.
+func checkApprovable(control metadata.PendingControl) error {
+	if control.Kind == "newgroup" {
+		return checkAddable(control.Scope)
+	}
+	return checkChangeable(control.Scope)
+}
+
 // ReviewControl approves or ignores the pending control message args
 // names. Approving applies it to the catalogue; either way it is no longer
 // pending. Approving a checkgroups is refused: its script applies it, and
@@ -953,12 +966,7 @@ func (a *Service) ReviewControl(ctx context.Context, args []string, approve bool
 	}
 
 	if approve {
-		// An older gonn listed controls for reserved names too.
-		check := checkChangeable
-		if control.Kind == "newgroup" {
-			check = checkAddable
-		}
-		if err := check(control.Scope); err != nil {
+		if err := checkApprovable(control); err != nil {
 			return "", err
 		}
 		if control.Checkgroups != nil {

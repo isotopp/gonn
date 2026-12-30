@@ -6,8 +6,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-
-	"gonn/internal/groups"
 )
 
 // MaxFound is the most groups that a GroupPage has.
@@ -51,14 +49,9 @@ func (a *Service) FindGroups(args []string) (GroupPage, error) {
 	slices.Sort(names)
 	for _, name := range names[:min(limit, len(names))] {
 		group, _ := carried.Lookup(name)
-		page.Groups = append(page.Groups, listed(group))
+		page.Groups = append(page.Groups, listedGroup(group))
 	}
 	return page, nil
-}
-
-// listed is a group as the lists show it.
-func listed(group groups.Group) ListedGroup {
-	return ListedGroup{Name: group.Name, Moderated: group.Moderated, Submission: group.SubmissionForm(), Description: group.Description}
 }
 
 // removalText says what RemoveGroup does. The command and the web admin interface show
@@ -91,5 +84,5 @@ func (a *Service) CarriedGroup(name string) (ListedGroup, error) {
 	if !found {
 		return ListedGroup{}, notCarried(name)
 	}
-	return listed(group), nil
+	return listedGroup(group), nil
 }

@@ -138,6 +138,8 @@ var actions = map[string]Action{
 	"group.unknown.junk":        changes(Arg{Name: "what"}, thing("group")).repeats(),
 
 	"controlmsg.list": reads,
+	"controlmsg.show": reads,
+	"controlmsg.find": reads,
 	// It prints a script, whose commands then make the changes.
 	"controlmsg.checkgroups": reads,
 	"controlmsg.approve":     changes(thing("message-id")),
