@@ -146,8 +146,7 @@ func TestWebAdminInterface(t *testing.T) {
 		t.Fatal(err)
 	}
 	decodeOne(t, gonn("stats", "--output", "json"), &command)
-	// Only the addresses of legacy peers are left out.
-	if stats["legacy_peers"] != nil || command["legacy_peers"] == nil || len(stats) != len(command)-1 {
+	if command["legacy_peers"] == nil || len(stats) != len(command) {
 		t.Errorf("the statistics have %d fields; those of gonn stats have %d", len(stats), len(command))
 	}
 	if got := zoe.call(http.StatusOK, "GET", "/admin/api/stats", ""); !strings.Contains(got, `"admission":{"state":"running"`) || strings.Contains(got, "legacy_peers") {
