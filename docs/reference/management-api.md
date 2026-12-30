@@ -13,11 +13,33 @@ The management listener serves the peers' app and its API, the newsreader, the a
 | `web.admin` | `false` | Offers the [admin interface](#the-admin-interface) at `/admin/`. Turning it off ends its sessions and rejects requests still in progress at their next check. |
 | `web.show-version` | `true` | Shows the version of gonn on the welcome page. |
 | `web.login-wait` | `20s` | How long a login waits for a password check slot; see [below](#authentication-for-the-peers-calls). |
+| `web.max-connections-per-address` | `100` | How many connections one address may have open; see [below](#limits-for-connections). |
 | `web.trusted-proxies` | none | Reverse proxies whose `X-Forwarded-For` gives the client's address; see [`site.yaml`](site-yaml.md#behind-a-reverse-proxy). |
 
 The listener serves HTTPS only, with the site's TLS certificate (TLS 1.2 or later), HTTP/1.1 and HTTP/2. A plain HTTP request gets `400`. Timeouts: 5 s to read headers, 15 s to read a request, 60 s idle. A client must take each 16 KiB of a response within 15 s, so a long one may take longer on a slow line, while a client that stops reading is cut off. Headers are limited to 16 KiB.
 
 `gonn stats` shows the bound address as `management HTTPS`.
+
+### Limits for connections
+
+A connection over a limit is closed at once, before TLS, so a client gets no HTTP status. gonn logs [`web connections refused`](log-messages.md#logins-and-connections). A client that uses one connection for many requests never comes near them.
+
+| Limit | Value |
+|---|---|
+| Open connections in all | A quarter of the files that gonn may open. Less if the NNTP sessions (`concurrency.max-sessions`) and 256 files for the stores would not have enough then, but at least a sixteenth |
+| Open connections from one address (IPv6: one /64) | `web.max-connections-per-address`, but at most half of all. None for loopback and the addresses in `web.trusted-proxies` |
+
+With 256 NNTP sessions, that is:
+
+| Files (`LimitNOFILE`) | In all | One address, by default |
+|---|---|---|
+| 256 | 16 | 8 |
+| 1024 | 256 | 100 |
+| 65536 | 16384 | 100 |
+
+The limit in all follows from the limit of files at the start. Each open connection takes about 45 KiB of memory.
+
+The [plain metrics listener](metrics.md#endpoints) has a limit of its own, 32 connections in all.
 
 ## Endpoints
 

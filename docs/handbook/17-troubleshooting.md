@@ -285,11 +285,12 @@ If both are there, the newsreader shows an old list: fetch the group list again.
 
 ## The management API or web app
 
-This table is for peers who manage their subscription. [The next section](#the-web-interface-for-readers) is for readers, and [chapter 20](20-admin-interface.md#when-something-does-not-work) has a table for the admin interface; the first three rows hold for all.
+This table is for peers who manage their subscription. [The next section](#the-web-interface-for-readers) is for readers, and [chapter 20](20-admin-interface.md#when-something-does-not-work) has a table for the admin interface; the first four rows hold for all.
 
 | Status | Cause |
 |---|---|
 | Connection refused | `web.enabled` is off, or the address is not reachable. `gonn stats` shows `management HTTPS`. |
+| The connection is closed at once, without a status | Too many connections are open, in all or from that address. The journal has `web connections refused`, and [chapter 15](15-security.md#web-connections) the limits. |
 | `404` | The address is wrong: the subscription app is at `/peers/`, and `/` links to all that is there. Or the app is off; see `web.peers`, `web.readers` and `web.admin`. |
 | `400 HTTPS required` or "Client sent an HTTP request to an HTTPS server" | The client used `http://`. |
 | `401` | Wrong login, the login was removed, or a reader login was used. |
@@ -424,7 +425,7 @@ The [metrics reference](../reference/metrics.md#admission-state) explains the st
 
 To avoid this, keep the filesystem below 80 % full ([chapter 6](06-storage.md#disk-space)).
 
-**`admission: disk_full; reason: article store: too many open files`.** The disk has space, but gonn cannot open more files. It takes no new articles until it can, and needs no restart. Raise the limit of open files (`LimitNOFILE` in the systemd unit) or lower the number of sessions. `too many open files in system` means the limit of the whole machine.
+**`admission: disk_full; reason: article store: too many open files`.** The disk has space, but gonn cannot open more files. It takes no new articles until it can, and needs no restart. Raise the limit of open files (`LimitNOFILE` in the systemd unit) or lower the number of sessions. `too many open files in system` means the limit of the whole machine. While no file is free, `gonn` commands fail too, and the journal has `WARN control socket cannot take a connection`. They work again as soon as files are free.
 
 **`admission: failed; reason: article store failed; failed: articles (<error>)`**, or `metadata database failed; failed: metadata (<error>)`. gonn could not sync that store, a write to it failed with an I/O error or on a read-only filesystem, or gonn read damaged data from it. It may have lost data it believed written, so admission stops and expiry skips its writes (`gonn storage expire` reports it). The journal has `ERROR admission state changed state=failed` with the store and the error.
 

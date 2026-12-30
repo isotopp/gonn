@@ -17,16 +17,17 @@ import (
 // the settings table. Their zero value selects the default, so a site.yaml
 // without them keeps it, and init writes them commented out.
 var newerSiteKeys = map[string]string{
-	"web.login-wait":            "GONN_WEB_LOGIN_WAIT",
-	"web.trusted-proxies":       "GONN_WEB_TRUSTED_PROXIES",
-	"login.deadline":            "GONN_LOGIN_DEADLINE",
-	"mail.server":               "GONN_MAIL_SERVER",
-	"mail.username":             "GONN_MAIL_USERNAME",
-	"mail.password-file":        "GONN_MAIL_PASSWORD_FILE",
-	"mail.from":                 "GONN_MAIL_FROM",
-	"mail.timeout":              "GONN_MAIL_TIMEOUT",
-	"mail.ca-file":              "GONN_MAIL_CA_FILE",
-	"controls.check-signatures": "GONN_CONTROLS_CHECK_SIGNATURES",
+	"web.login-wait":                  "GONN_WEB_LOGIN_WAIT",
+	"web.max-connections-per-address": "GONN_WEB_MAX_CONNECTIONS_PER_ADDRESS",
+	"web.trusted-proxies":             "GONN_WEB_TRUSTED_PROXIES",
+	"login.deadline":                  "GONN_LOGIN_DEADLINE",
+	"mail.server":                     "GONN_MAIL_SERVER",
+	"mail.username":                   "GONN_MAIL_USERNAME",
+	"mail.password-file":              "GONN_MAIL_PASSWORD_FILE",
+	"mail.from":                       "GONN_MAIL_FROM",
+	"mail.timeout":                    "GONN_MAIL_TIMEOUT",
+	"mail.ca-file":                    "GONN_MAIL_CA_FILE",
+	"controls.check-signatures":       "GONN_CONTROLS_CHECK_SIGNATURES",
 }
 
 var siteYAMLKeys = map[string]string{
@@ -150,6 +151,7 @@ var siteKeyValues = map[string][3]string{
 	"web.readers":                      {"true", "false", "true"},
 	"web.admin":                        {"true", "false", "true"},
 	"web.login-wait":                   {"5s", "10s", "15s"},
+	"web.max-connections-per-address":  {"7", "8", "9"},
 	"web.trusted-proxies":              {"10.0.0.1", "10.0.0.0/8, ::1", "2001:db8::/32"},
 	"search.enabled":                   {"false", "true", "false"},
 	"metrics.token-file":               {"one", "two", "three"},

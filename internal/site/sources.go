@@ -78,13 +78,21 @@ func (s Setting) source(keys Keys, flags, env Lookup) Source {
 // lookups cfg was made with. A setting from the default has the value cfg
 // runs with, which for some keys differs from the Default gonn init
 // writes (nntp.enabled is false when site.yaml omits it). A duration
-// that is 0 in cfg, such as an absent login.deadline, runs as its Default.
+// or a count that is 0 in cfg, such as an absent login.deadline, runs as its
+// Default.
 func SiteSources(cfg Config, keys Keys, flags, env Lookup) []Origin {
 	origins := make([]Origin, 0, len(siteTable))
 	for _, setting := range siteTable {
 		value, _ := setting.fileText(&cfg)
-		if d, ok := setting.place(&cfg).(*time.Duration); ok && *d == 0 {
-			value = setting.Default
+		switch place := setting.place(&cfg).(type) {
+		case *time.Duration:
+			if *place == 0 {
+				value = setting.Default
+			}
+		case *int:
+			if *place == 0 && setting.Kind == Count {
+				value = setting.Default
+			}
 		}
 		origins = append(origins, Origin{Key: setting.Key, Value: value, Source: setting.source(keys, flags, env)})
 	}

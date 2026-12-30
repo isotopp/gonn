@@ -60,6 +60,7 @@ These fields mean the same in every message:
 | `plain metrics listener is not on loopback; it serves peer names and traffic without authentication` | `WARN` | `address` | Everybody who reaches this address can read the [metrics](metrics.md#what-the-plain-listener-reveals). Set `metrics.address` to loopback, or make sure that only your Prometheus reaches it. |
 | `metrics token unavailable` | `WARN` | `file`, `error` | Somebody asked for `/metrics` over HTTPS, and the token file is missing, is empty, or can be read by group or others. Correct the [file](metrics.md#endpoints); it needs no reload. |
 | `management listener stopped` | `WARN` | `address`, `error` | The HTTPS listener or the plain metrics listener failed and takes no more requests. Restart gonn: `reload` does not open it again. |
+| `control socket cannot take a connection` | `WARN` | `error` | A `gonn` command could not reach gonn, mostly because too many files are open. gonn goes on, and commands work again when files are free. If it comes back, raise the limit of open files (`LimitNOFILE`). At most one line in a minute. |
 | `manage peer subscription` | `WARN` | `peer`, `error` | A peer's change of its subscription, or its question for it or for its statistics, failed at this site, and the peer got an error. Correct what the error names, often the owner or mode of a [peer file](peer-files.md), an edit of one that is not loaded, or a full disk. |
 
 ## Changes of the site
@@ -246,6 +247,7 @@ gonn logs successful logins only for admins, and not those of peers and readers.
 | `login lockout started` | `WARN` | `addr`, `until` | Too many failed logins from this address. All its logins are refused until then, also right ones. If it is one of your users, find the program with the wrong password. |
 | `login lockout ended` | `INFO` | `addr` | The end of that. Nothing to do. |
 | `connection refused` | `INFO` | `service`, `addr`, `reason` | gonn refused a connection, since too many are open or have not logged in. The other side usually got the reason too. At most one line for each address and service in a minute. If it happens to peers or readers you know, see [the limits](environment.md#concurrency). |
+| `web connections refused` | `WARN` | `service`, `count`, `over-total`, `over-address`, `addr` | gonn closed `count` new connections to the web listener (`service=management`) or to the plain metrics listener (`service=metrics`), since too many were open: `over-total` in all, `over-address` from one address. `addr` is the address of the latest. At most one line for each service in a minute. If `addr` is your reverse proxy, name it in `web.trusted-proxies`. If many readers share it, raise `web.max-connections-per-address`. See [the limits](management-api.md#limits-for-connections). |
 
 ## The web interface for readers
 

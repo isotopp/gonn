@@ -149,7 +149,7 @@ func TestInitWritesEveryOtherSettingAsACommentedDefault(t *testing.T) {
 	}
 	file := every
 	file.Concurrency, file.Sync, file.Disk, file.Controls, file.Login = ConcurrencySettings{}, SyncSettings{}, DiskSettings{}, cfg.Controls, LoginSettings{}
-	file.Metadata, file.Web.LoginWait, file.Mail = MetadataSettings{}, 0, MailSettings{}
+	file.Metadata, file.Web.LoginWait, file.Web.MaxConnectionsPerAddress, file.Mail = MetadataSettings{}, 0, 0, MailSettings{}
 	file.Transit.OutboundWindow, file.Metrics.StorageInterval = "", ""
 	if !reflect.DeepEqual(file, cfg) {
 		t.Errorf("site configuration with every default taken = %+v; want %+v", file, cfg)

@@ -44,9 +44,15 @@ import (
 )
 
 const (
+	// metricsConnections is how many connections the plain-HTTP metrics
+	// listener has open at once. They do not count among those of the HTTPS
+	// listener, so that the metrics can be read while that one is full.
+	metricsConnections = 32
+
 	subscriptionRoute        = "/peers/api/v1/{peer}/subscription"
 	managementBasicChallenge = `Basic realm="gonn peer subscriptions", charset="UTF-8"`
-	// managementService names the management API in login failure lines.
+	// managementService names the management API in login failure lines, and
+	// the HTTPS listener in those about refused connections.
 	managementService = "management"
 )
 
@@ -118,6 +124,9 @@ type Options struct {
 	Handbooks []handbooks.Handbook
 	// Version is the release of gonn, for the welcome page.
 	Version string
+	// MaxConnections is how many connections the HTTPS listener has open at
+	// once. Zero is no limit.
+	MaxConnections int
 }
 
 // Daemon is the daemon state the management handlers read and change. It
@@ -152,6 +161,9 @@ type Service struct {
 	spamStats   *spamstats.Stats
 
 	management *managementEndpoint
+	// webLimits and metricsLimits bound the open connections of the two
+	// listeners.
+	webLimits, metricsLimits *webserver.Limits
 	// webMux has the routes of the HTTPS listener for the settings in use.
 	webMux atomic.Pointer[http.ServeMux]
 	// metricsListener serves metrics over plain HTTP when enabled.
@@ -227,6 +239,8 @@ func New(options Options) *Service {
 		users:      options.Users,
 		peersApp:   options.PeersApp, readersApp: options.ReadersApp, adminApp: options.AdminApp,
 		handbooks: options.Handbooks, version: options.Version,
+		webLimits:     webserver.NewLimits(managementService, options.MaxConnections),
+		metricsLimits: webserver.NewLimits("metrics", metricsConnections),
 		handbookPages: sync.OnceValues(func() (map[string]handbooks.File, error) {
 			return handbooks.Render(options.Handbooks, stylesheet)
 		}),
@@ -259,6 +273,7 @@ type managementRequests struct {
 type managementEndpoint struct {
 	bind     string
 	listener net.Listener
+	limits   *webserver.Limits
 	server   *http.Server
 	plain    bool // Serve plain HTTP, for the metrics listener.
 }
@@ -270,8 +285,9 @@ type Change struct {
 	slot   **managementEndpoint
 	next   *managementEndpoint
 	opened bool
-	// publish, when set, puts the routes and the trusted proxies of the new
-	// settings in use, and offers the admin interface or ends its sessions.
+	// publish, when set, puts the routes, the trusted proxies and the limit for
+	// the connections of an address of the new settings in use, and offers the
+	// admin interface or ends its sessions.
 	publish func()
 }
 
@@ -299,6 +315,7 @@ func (s *Service) PrepareHTTPS(cfg site.WebSettings) (*Change, error) {
 	}
 	change.publish = func() {
 		s.logins.SetTrustedProxies(proxies)
+		s.webLimits.SetPerAddress(cfg.ConnectionsPerAddress(), proxies)
 		s.webMux.Store(mux)
 		offerAdmin(cfg.Admin)
 	}
@@ -321,7 +338,7 @@ func (s *Service) PrepareHTTPS(cfg site.WebSettings) (*Change, error) {
 		s.webMux.Load().ServeHTTP(w, r)
 	})))
 	server.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: s.certificate}
-	change.next = &managementEndpoint{bind: cfg.Address, listener: socket, server: server}
+	change.next = &managementEndpoint{bind: cfg.Address, listener: socket, limits: s.webLimits, server: server}
 	change.opened = true
 	return change, nil
 }
@@ -348,10 +365,11 @@ func (c *Change) Commit() {
 		next := c.next
 		go func() {
 			var err error
+			listener := next.limits.Listener(next.listener)
 			if next.plain {
-				err = next.server.Serve(next.listener)
+				err = next.server.Serve(listener)
 			} else {
-				err = next.server.ServeTLS(next.listener, "", "")
+				err = next.server.ServeTLS(listener, "", "")
 			}
 			if err != nil && !errors.Is(err, http.ErrServerClosed) && !errors.Is(err, net.ErrClosed) {
 				slog.Warn("management listener stopped", "address", next.bind, "error", err)

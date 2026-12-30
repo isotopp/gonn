@@ -44,6 +44,10 @@ func initYAML(cfg Config) ([]byte, error) {
 			if *place == 0 {
 				*place = 1
 			}
+		case *int:
+			if *place == 0 {
+				*place = 1
+			}
 		}
 	}
 	var full yaml.Node
