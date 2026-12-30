@@ -58,6 +58,11 @@ articles:
   crosspost-limit: 5
   owner-withdrawal-window: 720h0m0s
   junk: true
+spam:
+  exempt-moderated: true
+  crosspost: report
+  crosspost-limit: 14
+  binary: report
 tls:
   certificate: tls/cert.pem
   key: tls/key.pem
@@ -246,6 +251,18 @@ The client's address counts for [failed logins](../handbook/15-security.md#faile
 | `articles.junk` | boolean | `false` | live | Keep articles of peers that name no carried group in [the group `junk`](nntp-responses.md#articles-for-unknown-groups), instead of rejecting them. It needs a metabuf `junk` with an active buffer, which no storage rule uses, and the site must not carry a group called `junk`. Otherwise `config set` refuses `true`, and the articles are rejected with a warning in the log at the start and at a reload. [`gonn group junk enable`](cli.md#the-group-junk) makes the buffer and sets the key. `init` writes `true`; without the key, it is `false`. |
 
 All numbers and durations must be positive.
+
+### Spam
+
+These are the settings of [the spam filter](nntp-responses.md#the-spam-filter), which looks at the articles of peers. The mode of a check is `off`, `report` or `drop`. `report` leaves the article alone. [`gonn spam mode`](cli.md#gonn-spam) sets a mode too.
+
+| Key | Type | Default | Change | Meaning |
+|---|---|---|---|---|
+| `spam.exempt-moderated` | boolean | `true` | live | Leave an article out of the filter if all carried groups that it names are moderated. |
+| `spam.crosspost` | mode | `report` | live | Check for articles in too many groups. |
+| `spam.crosspost-limit` | integer | `14` | live | Most groups that an article may name without a hit, carried or not. Must be positive. |
+| `spam.binary` | mode | `report` | live | Check for binaries in groups that do not take them. |
+| `spam.binary-groups` | group pattern | none | live | Groups that take binaries, besides those with `binaries` as a part of their name. |
 
 ### TLS
 

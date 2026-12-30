@@ -12,6 +12,7 @@ import (
 
 	"gonn/internal/article"
 	"gonn/internal/sitefile"
+	"gonn/internal/spamfilter"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -191,6 +192,21 @@ var siteTable = []Setting{
 	{Key: "articles.junk", Env: "GONN_ARTICLES_JUNK", Kind: Bool, Default: "false", Reload: true,
 		Description: "Keep articles that name no carried group in the group junk; needs a metabuf junk.",
 		place:       func(c *Config) any { return &c.Articles.Junk }},
+	{Key: "spam.exempt-moderated", Env: "GONN_SPAM_EXEMPT_MODERATED", Kind: Bool, Default: "true", Reload: true,
+		Description: "Leave articles out of the spam filter if all carried groups that they name are moderated.",
+		place:       func(c *Config) any { return &c.Spam.ExemptModerated }},
+	{Key: "spam.crosspost", Env: "GONN_SPAM_CROSSPOST", Kind: String, Default: "report", Reload: true,
+		Description: "Check of articles of peers in too many groups: off, report or drop.",
+		place:       func(c *Config) any { return (*string)(&c.Spam.Crosspost) }, check: spamfilter.CheckMode},
+	{Key: "spam.crosspost-limit", Env: "GONN_SPAM_CROSSPOST_LIMIT", Kind: Count, Default: "14", Reload: true,
+		Description: "Most groups that an article of a peer may name without a hit.",
+		place:       func(c *Config) any { return &c.Spam.CrosspostLimit }},
+	{Key: "spam.binary", Env: "GONN_SPAM_BINARY", Kind: String, Default: "report", Reload: true,
+		Description: "Check of binaries in groups that do not take them: off, report or drop.",
+		place:       func(c *Config) any { return (*string)(&c.Spam.Binary) }, check: spamfilter.CheckMode},
+	{Key: "spam.binary-groups", Env: "GONN_SPAM_BINARY_GROUPS", Kind: String, Reload: true,
+		Description: "Group pattern of the groups that take binaries, besides those with binaries as a part of their name; empty for no others.",
+		place:       func(c *Config) any { return &c.Spam.BinaryGroups }, check: spamfilter.CheckGroups},
 	{Key: "tls.certificate", Env: "GONN_TLS_CERTIFICATE", Kind: String, Default: "tls/cert.pem", Reload: true,
 		Description: "PEM certificate chain, leaf first.",
 		place:       func(c *Config) any { return &c.TLS.Certificate }},
