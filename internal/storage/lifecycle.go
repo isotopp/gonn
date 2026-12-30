@@ -75,6 +75,10 @@ func (m *Manager) markRetired(name string, buffer *Buffer) error {
 // holds the lock, has shut the buffer's gate, and has checked that no article
 // references the buffer.
 func (m *Manager) deleteBuffer(name string, buffer *Buffer) error {
+	// publishBufferChange checks too, but only after the file was renamed.
+	if err := m.checkRulesLoaded(); err != nil {
+		return err
+	}
 	path := m.bufferPath(name)
 	marker := bufferRemovalPath(path)
 	if info, err := existingRegularFile(marker); err != nil || info != nil {
@@ -181,7 +185,14 @@ func removeNamedBuffer(cfg Configuration, name string) Configuration {
 	return next
 }
 
+// publishBufferChange requires mu. It saves cfg, which is the active
+// configuration with change made to the named cycbuff, and makes the same change
+// in a pending proposal. It refuses if storage.yaml has changes that are not
+// loaded.
 func (m *Manager) publishBufferChange(cfg Configuration, change func(Configuration, string) Configuration, name string) error {
+	if err := m.checkRulesLoaded(); err != nil {
+		return err
+	}
 	draftPath := sitefile.Path(m.site, draftFilename)
 	draft, err := ReadConfiguration(draftPath)
 	haveDraft := err == nil
