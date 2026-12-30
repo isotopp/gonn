@@ -118,7 +118,7 @@ export const rulePath = (name: string) => `/storage/rules/${encodeURIComponent(n
 export const metabufPath = (name: string) => `/storage/metabufs/${encodeURIComponent(name)}`;
 export const buffersPath = (name: string) => `/storage/buffers/${encodeURIComponent(name)}`;
 
-/** A name that gonn takes for a rule, metabuf or buffer, for the attribute "pattern". */
+/** A name that gonn takes for a rule, metabuf or buffer, for the attribute "pattern". internal/storage/testdata/names.json is for both. */
 export const namePattern = "[A-Za-z0-9][A-Za-z0-9._\\-]{0,127}";
 /** Those of gonn storage buffer add. */
 export const units = ["GiB", "MiB", "KiB"] as const;

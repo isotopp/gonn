@@ -33,7 +33,7 @@ export interface ReadersFound {
 /** The path of the calls for an account. */
 export const pathOf = (name: string) => `/reader-accounts/${encodeURIComponent(name)}`;
 
-/** What is wrong with a name, or "". These are the rules of gonn, and one of browsers: they take . and .. out of an address. */
+/** What is wrong with a name, or "". These are the rules of gonn, and one of browsers: they take . and .. out of an address. internal/password/testdata/usernames.json is for both. */
 export function nameProblem(name: string): string {
   if (name === "") {
     return "The account needs a name.";

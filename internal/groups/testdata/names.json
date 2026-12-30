@@ -1,0 +1,36 @@
+{
+  "good": [
+    "a",
+    "junk",
+    "comp.lang.c++",
+    "de.comp.os.unix.linux",
+    "alt.2600",
+    "Alt.TEST",
+    "a-b_c.d",
+    "-",
+    "+._",
+    "1.2",
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  ],
+  "bad": [
+    "",
+    ".",
+    "..",
+    ".a",
+    "a.",
+    "a..b",
+    "a b",
+    " a",
+    "a ",
+    "a\n",
+    "a,b",
+    "a*",
+    "!a",
+    "a/b",
+    "a:b",
+    "a@b",
+    "a.\u00e4",
+    "\u212a",
+    "\u017f"
+  ]
+}
