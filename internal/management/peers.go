@@ -1,6 +1,7 @@
 package management
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -100,8 +101,9 @@ type PeerList struct {
 	Peers []PeerDirections `json:"peers"`
 }
 
-// PeerDirections is a peer's configured feed directions; a direction
-// without an agreement is null. It holds no password or verifier.
+// PeerDirections is a peer's configured feed directions, with its other
+// settings; a direction without an agreement is null. It holds no password or
+// verifier.
 type PeerDirections struct {
 	Name string `json:"name"`
 	// Legacy says that the feeds run without TLS and a login, and that the
@@ -112,6 +114,10 @@ type PeerDirections struct {
 	// PathIdentities are the identities the loop check looks for in Path:
 	// the configured list, or else the peer's name.
 	PathIdentities []string `json:"path_identities"`
+	// Subscription is what the operator allows and the peer requests.
+	Subscription SubscriptionView `json:"subscription"`
+	// ManagementUsers are the names of the dedicated subscription logins, sorted.
+	ManagementUsers []string `json:"management_users"`
 }
 
 // InboundDirection is the agreement under which the peer feeds this site.
@@ -122,6 +128,8 @@ type InboundDirection struct {
 	// networks.
 	From   []string `json:"from,omitempty"`
 	Paused bool     `json:"paused"`
+	// HasPassword says that a password is set. None is ever shown.
+	HasPassword bool `json:"has_password"`
 }
 
 // OutboundDirection is the agreement under which this site feeds the peer.
@@ -132,6 +140,15 @@ type OutboundDirection struct {
 	Paused   bool   `json:"paused"`
 	// Connections is the largest number of connections to open.
 	Connections int `json:"connections"`
+	// HasPassword says that a password is set. None is ever shown.
+	HasPassword bool `json:"has_password"`
+	// TLSMode is implicit or starttls. It and the two below are left out for a
+	// legacy peer, and those two also if they are not set.
+	TLSMode string `json:"tls_mode,omitempty"`
+	TLSName string `json:"tls_name,omitempty"`
+	TLSCA   string `json:"tls_ca,omitempty"`
+	// QueueWindowSeconds is how long an article waits for the peer at most.
+	QueueWindowSeconds int64 `json:"queue_window_seconds"`
 }
 
 // ListPeers lists the peers and their configured feed directions.
@@ -145,13 +162,16 @@ func ListPeers(registry peers.Registry) PeerList {
 
 // DirectionsOf is the peer's feed directions.
 func DirectionsOf(peer peers.Peer) PeerDirections {
-	directions := PeerDirections{Name: peer.Name, Legacy: peer.Legacy != nil, PathIdentities: peer.Identities()}
+	directions := PeerDirections{Name: peer.Name, Legacy: peer.Legacy != nil, PathIdentities: peer.Identities(),
+		Subscription: viewOfSubscription(peer.Subscription), ManagementUsers: managementUsernames(peer)}
+	window := int64(peer.QueueRetention() / time.Second)
 	if peer.Inbound != nil {
-		directions.Inbound = &InboundDirection{Username: peer.Inbound.Username, Paused: peer.InboundPaused}
+		directions.Inbound = &InboundDirection{Username: peer.Inbound.Username, Paused: peer.InboundPaused, HasPassword: peer.Inbound.Verifier != ""}
 	}
-	if peer.Outbound != nil {
-		directions.Outbound = &OutboundDirection{Address: peer.Outbound.Address, Username: peer.Outbound.Username,
-			Paused: peer.OutboundPaused, Connections: peer.Outbound.ConnectionLimit()}
+	if out := peer.Outbound; out != nil {
+		directions.Outbound = &OutboundDirection{Address: out.Address, Username: out.Username, Paused: peer.OutboundPaused,
+			Connections: out.ConnectionLimit(), HasPassword: out.Password != "", TLSMode: cmp.Or(out.TLSMode, peers.OutboundImplicit),
+			TLSName: out.TLSName, TLSCA: out.TLSCA, QueueWindowSeconds: window}
 	}
 	if peer.HasLegacyInbound() {
 		directions.Inbound = &InboundDirection{Paused: peer.InboundPaused}
@@ -161,9 +181,18 @@ func DirectionsOf(peer peers.Peer) PeerDirections {
 	}
 	if peer.HasLegacyOutbound() {
 		directions.Outbound = &OutboundDirection{Address: peer.Legacy.Outbound.Address(),
-			Paused: peer.OutboundPaused, Connections: peer.Legacy.Outbound.ConnectionLimit()}
+			Paused: peer.OutboundPaused, Connections: peer.Legacy.Outbound.ConnectionLimit(), QueueWindowSeconds: window}
 	}
 	return directions
+}
+
+func managementUsernames(peer peers.Peer) []string {
+	names := []string{}
+	for _, user := range peer.ManagementUsers {
+		names = append(names, user.Username)
+	}
+	slices.Sort(names)
+	return names
 }
 
 // Text lists the peers and their directions, one per line. A legacy peer has
@@ -525,12 +554,11 @@ func ListPeerUsers(registry peers.Registry, args []string) (string, error) {
 	if !exists {
 		return "", fmt.Errorf("unknown peer %q", args[0])
 	}
-	var names []string
-	for _, user := range peer.ManagementUsers {
-		names = append(names, user.Username+"\n")
+	var out strings.Builder
+	for _, name := range managementUsernames(peer) {
+		out.WriteString(name + "\n")
 	}
-	slices.Sort(names)
-	return strings.Join(names, ""), nil
+	return out.String(), nil
 }
 
 func peerUserIndex(peer peers.Peer, username string) int {

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"gonn/internal/control"
 	"gonn/internal/reader"
 )
 
@@ -78,7 +79,7 @@ func (s *daemon) changeReaders(action string, args []string) (string, error) {
 		// does not make the database again.
 		s.readerCore.Publish(s.readerSettings())
 		if err := s.users.Remove(before[args[0]].AccountID); err != nil {
-			return "", fmt.Errorf("removed reader %q, but not its database, which the next start tries again: %w", args[0], err)
+			return "", &control.Refusal{Words: fmt.Sprintf("removed reader %q, but not its database, which the next start tries again", args[0]), Cause: err}
 		}
 	}
 	return "", nil

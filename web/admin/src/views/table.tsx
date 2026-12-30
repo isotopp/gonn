@@ -13,6 +13,8 @@ export interface Column<Row> {
   readonly number?: boolean;
   /** A phone has no room for it. What it says there has to be in the first cell. */
   readonly wide?: boolean;
+  /** Names that can be long and without a blank. They break, so that the next columns stay in sight. */
+  readonly long?: boolean;
 }
 
 export interface TableProps<Row> {
@@ -59,9 +61,9 @@ export function Table<Row>({ label, columns, rows, rowId, empty, filter }: Table
             <tbody>
               {found.slice(0, shown).map((row) => (
                 <tr key={rowId(row)} class="table-row">
-                  {columns.map(({ title, text, show, number, wide }, at) => {
+                  {columns.map(({ title, text, show, number, wide, long }, at) => {
                     const cell = show ? show(row) : <bdi>{text(row)}</bdi>;
-                    const name = classes("table-cell", number && "is-number", wide && "is-wide");
+                    const name = classes("table-cell", number && "is-number", wide && "is-wide", long && "is-long");
                     return at === 0 ? <th key={title} scope="row" class={name}>{cell}</th> : <td key={title} class={name}>{cell}</td>;
                   })}
                 </tr>
