@@ -54,6 +54,10 @@ func refused(words string) *apiError {
 	return &apiError{status: http.StatusUnprocessableEntity, code: "refused", text: words}
 }
 
+func errChanged(present marked) *apiError {
+	return &apiError{status: http.StatusConflict, code: "changed", text: "This is no longer as the page showed it. Nothing was changed.", present: &present}
+}
+
 // errorAnswer is the body of an error.
 type errorAnswer struct {
 	Error errorDetails `json:"error"`
