@@ -95,6 +95,7 @@
 .table-row { border-top: var(--border) solid var(--color-line); }
 .table-row:hover { background: var(--color-hover); }
 .table-cell { padding: var(--space-2) var(--space-4); font-weight: inherit; text-align: start; vertical-align: top; }
+.table-cell.is-long { min-width: calc(5 * var(--space-6)); overflow-wrap: anywhere; }
 .table-head.is-number, .table-cell.is-number { text-align: end; font-variant-numeric: tabular-nums; }
 .table-more { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 
@@ -173,8 +174,22 @@
 .metrics-facts { margin-bottom: var(--space-4); }
 .queue { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
 
+/* The peers. */
+.peer-feed { display: block; }
+.peer-part { margin-bottom: var(--space-5); }
+.peer-title { margin: 0 0 var(--space-2); font-size: var(--text-title); line-height: var(--line-tight); }
+.peer-control { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-3); }
+.peer-hint { display: block; }
+.peer-list { margin: 0; padding: 0; list-style: none; }
+.peer-said { margin: 0 0 var(--space-4); }
+.peer-lost { margin: var(--space-3) 0 0; }
+.peer-gone { display: block; margin: 0 0 var(--space-4); }
+.peer-gone:focus { outline: none; }
+.peer-links { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: var(--space-2) 0 0; }
+
 /* As narrow as a phone. */
 @media (max-width: 40em) {
+  .table-cell.is-long { min-width: calc(3 * var(--space-6)); }
   .app-header { gap: var(--space-2); padding: var(--space-2); }
   .pages-button { display: block; flex: none; }
   .account { display: none; }

@@ -37,7 +37,8 @@ export function EditNotes<S>({ edit, names }: { edit: Edit<S>; names: FieldNames
 /** A long value breaks anywhere, so that both stand beside each other on a phone. */
 const value = (text: string) => <bdi class="stale-value">{text || "–"}</bdi>;
 
-function Stale({ stale, names, onDiscard }: { stale: NonNullable<Editing<unknown>["stale"]>; names: FieldNames; onDiscard: (() => void) | undefined }) {
+/** Says that a thing is no longer as it was shown. EditNotes has it for a form; a page without one shows it itself. */
+export function Stale({ stale, names, onDiscard }: { stale: NonNullable<Editing<unknown>["stale"]>; names: FieldNames; onDiscard: (() => void) | undefined }) {
   const { before, now } = stale;
   const notice = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -52,7 +53,7 @@ function Stale({ stale, names, onDiscard }: { stale: NonNullable<Editing<unknown
   ];
   const [title, text] = now === null ? ["This is gone", "It was removed after this page showed it."]
     : before === null ? ["There is one already", "Nothing was made or changed."]
-    : ["This was changed meanwhile", "Nothing of yours was saved. Look at what is different, and save again if it is still right."];
+    : ["This was changed meanwhile", "Nothing of yours was saved. Look at what is different, and try again if it is still right."];
   return (
     <section ref={notice} class="notice stale" tabIndex={-1} aria-labelledby="stale-title">
       <h2 id="stale-title" class="notice-title">{title}</h2>

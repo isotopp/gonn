@@ -11,6 +11,8 @@ export interface Column<Row> {
   readonly show?: (row: Row) => ComponentChildren;
   /** Numbers stand at the end of their column. */
   readonly number?: boolean;
+  /** Names that can be long and without a blank. They break, so that the next columns stay in sight. */
+  readonly long?: boolean;
 }
 
 export interface TableProps<Row> {
@@ -57,9 +59,9 @@ export function Table<Row>({ label, columns, rows, rowId, empty, filter }: Table
             <tbody>
               {found.slice(0, shown).map((row) => (
                 <tr key={rowId(row)} class="table-row">
-                  {columns.map(({ title, text, show, number }, at) => {
+                  {columns.map(({ title, text, show, number, long }, at) => {
                     const cell = show ? show(row) : <bdi>{text(row)}</bdi>;
-                    const name = classes("table-cell", number && "is-number");
+                    const name = classes("table-cell", number && "is-number", long && "is-long");
                     return at === 0 ? <th key={title} scope="row" class={name}>{cell}</th> : <td key={title} class={name}>{cell}</td>;
                   })}
                 </tr>

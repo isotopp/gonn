@@ -1,4 +1,4 @@
-// The parts of GET /stats and GET /metrics/peers that the pages of the metrics use.
+// The parts of GET /stats that the pages of the metrics use.
 
 export interface Stats {
   readonly uptime_seconds: number;
@@ -17,21 +17,4 @@ export interface OutboundStats {
   /** null if the queue cannot be read. */
   readonly waiting: number | null;
   readonly open_connections: number;
-}
-
-/** The feeds with a peer: from it, and to it. One without an agreement is null. */
-export interface PeerDirections {
-  readonly name: string;
-  readonly inbound: { readonly paused: boolean } | null;
-  readonly outbound: { readonly paused: boolean } | null;
-}
-
-export interface PeersAnswer {
-  readonly peers: readonly PeerDirections[];
-}
-
-/** The feeds in a few words, such as "to it, from it (paused)". */
-export function feedsText({ inbound, outbound }: PeerDirections): string {
-  const feeds = [outbound && `to it${outbound.paused ? " (paused)" : ""}`, inbound && `from it${inbound.paused ? " (paused)" : ""}`].filter(Boolean);
-  return feeds.length > 0 ? feeds.join(", ") : "none";
 }
