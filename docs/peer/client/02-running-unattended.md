@@ -164,6 +164,6 @@ Turn the timer on with `systemctl enable --now gonn-feed.timer`. With status 2 o
 
 **A few times a day is enough, and once an hour the most.** Each request makes the server check the password, which is slow on purpose, and only four of these checks run at once, for all peers and readers.
 
-There is a second reason. If the password is changed and your program does not know, each run is a failed login. The server [forgets failures after a while](../04-when-something-does-not-work.md#failed-logins-and-the-lockout), 10 minutes with its usual settings. A run each hour never adds up to a lockout. A run every five minutes locks your address out in less than two hours.
+There is a second reason. If the password is changed and your program does not know, each run is a failed login. The server [forgets failures after a while](../04-when-something-does-not-work.md#failed-logins-and-the-lockout), 10 minutes with its usual settings. A run each hour never adds up to anything. With a run every five minutes, each further one waits, and so does everybody else who uses this login. Several programs that do so with different logins lock your address out.
 
 Choose an odd minute, such as 17, since many timers start on the hour.

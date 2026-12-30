@@ -30,6 +30,9 @@ const (
 	// nntpLoginReplyTime bounds the reply to AUTHINFO PASS, which may come
 	// after the login deadline (see loginReply).
 	nntpLoginReplyTime = 10 * time.Second
+	// nntpLateLoginTime is how long a login waits for a hashing slot if its
+	// deadline passed while it waited for its turn and its delay.
+	nntpLateLoginTime = 10 * time.Second
 )
 
 type nntpSession struct {
@@ -244,27 +247,44 @@ func (s *nntpSession) authInfo(args string) (bool, error) {
 	}
 }
 
-// authenticate checks a login's password. The login failure counter may
+// authenticate checks a login's password. Several attempts for one name from
+// one address wait for their turn first. The login failure counter may
 // delay the attempt first, or refuse it with 481 without a password check
 // when the address is locked out; a client cannot tell a lockout from a
 // wrong password. The delay is waited without a hashing slot, and in full
 // even past the login deadline: cutting it there would let a client skip it
 // by sending its password late, and refusing would lock a name out, which
-// the counter never does. A session that waited past its deadline is closed
+// the counter never does. The wait also goes on when the client has gone:
+// a peer that gave up gets in the next time, since the login still succeeds
+// and clears the count. A session that waited past its deadline is closed
 // after its answer, unless it logged in.
 func (s *nntpSession) authenticate(login, secret string) (bool, error) {
 	failures := s.service.failures
 	addr := remoteAddr(s.conn.RemoteAddr())
-	delay, lockedOut := failures.Check(addr, login)
-	if lockedOut {
+	refuse := func() (bool, error) {
 		loginguard.LogFailure(string(s.mode), login, addr)
 		return s.rejectLogin()
+	}
+	if _, lockedOut := failures.Check(addr, login); lockedOut {
+		return refuse()
+	}
+	place := failures.Join(addr, login)
+	defer place.Leave()
+	select {
+	case <-place.Ready():
+	case <-s.ctx.Done():
+		return true, nil
+	}
+	// Those before it in line may have failed.
+	delay, lockedOut := failures.Check(addr, login)
+	if lockedOut {
+		return refuse()
 	}
 	if !s.wait(delay) {
 		return true, nil
 	}
-	// A login that finds every hashing slot busy waits for one until
-	// its login deadline, so a few connections cannot lock out logins.
+	// A login that finds every hashing slot busy waits for one, so a few
+	// connections cannot lock out logins.
 	free, ok := s.waitForHashSlot()
 	if !ok {
 		return true, s.loginReply(400, "Authentication temporarily unavailable")
@@ -317,7 +337,9 @@ func (s *nntpSession) wait(d time.Duration) bool {
 }
 
 // waitForHashSlot waits for one of the service's hashing slots until the
-// session's login deadline. It returns the function that frees the slot, or
+// session's login deadline, or for nntpLateLoginTime if that has passed: a
+// stranger who causes a long delay for a name must not keep its owner out by
+// a short crowd at the slots. It returns the function that frees the slot, or
 // false if the deadline passed or the session ended first.
 func (s *nntpSession) waitForHashSlot() (func(), bool) {
 	free := func() { <-s.service.auth }
@@ -326,7 +348,11 @@ func (s *nntpSession) waitForHashSlot() (func(), bool) {
 		return free, true
 	default:
 	}
-	deadline := time.NewTimer(time.Until(s.loginBy))
+	wait := time.Until(s.loginBy)
+	if wait <= 0 {
+		wait = nntpLateLoginTime
+	}
+	deadline := time.NewTimer(wait)
 	defer deadline.Stop()
 	select {
 	case s.service.auth <- struct{}{}:

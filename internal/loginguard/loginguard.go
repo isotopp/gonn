@@ -10,12 +10,22 @@
 // Options.MaxDelay. After Options.LockoutAfter failures an address is locked
 // out for Options.Lockout. A name is never locked out, so nobody can keep a
 // real account from logging in by guessing at it. A count ends Options.Window
-// after its latest failure, and a success clears the counts of its address
-// and its name.
+// after its latest failure.
 //
-// Failed logins of admins are the exception (FailAdmin): only the same admin clears
-// them from the count of an address. Otherwise anybody with a login of their own could
-// guess the password of an admin for ever, and log in now and then to begin anew.
+// At most maxPerName failures of one name count for an address. So one device
+// with an old password does not lock out the others behind its address, and
+// who tries many names is locked out.
+//
+// A success clears the count of its name, and what that name added to the count
+// of its address. The failures of other names stay. Otherwise anybody with a
+// login of their own could guess the passwords of others for ever, and log in
+// now and then to begin anew. But the delay of the address begins anew with
+// each success, so others behind it do not wait for the failures of a device.
+//
+// Failed logins of admins (FailAdmin) count in full, however many are for one
+// name, and only the same admin clears them.
+//
+// The attempts for one name from one address wait in line (Join).
 package loginguard
 
 import (
@@ -38,6 +48,15 @@ const (
 // MaxEntries bounds each table, of addresses and of names. A failure for a
 // new key in a full table drops the key whose latest failure is oldest.
 const MaxEntries = 100_000
+
+// maxPerName is how many failures of one name count towards the lockout of an
+// address.
+const maxPerName = 5
+
+// maxNames bounds the names kept for one address. The failures of further names
+// count too, but no success clears them. MaxEntries bounds the names of all
+// addresses together: past it, the address whose latest failure is oldest goes.
+const maxNames = 100
 
 // firstDelay is the delay of the first attempt past DelayAfter failures.
 const firstDelay = time.Second
@@ -93,16 +112,32 @@ type Event struct {
 // entry is the count of one address or name.
 type entry struct {
 	key      string
-	failures int
-	last     time.Time     // latest failure
-	until    time.Time     // end of the address lockout; zero when not locked out
+	failures int           // for an address, those that count towards the lockout
+	last     time.Time     // latest failure that counted
 	element  *list.Element // in table.order
 
-	// admin is how many of the failures were logins of admins, for the name adminKey, or
-	// for several if severalAdmins. Only an address has them.
-	admin         int
-	adminKey      string
-	severalAdmins bool
+	// The rest is for addresses only.
+
+	until time.Time // end of the lockout; zero when not locked out
+	// recent is how many of the failures delay the next attempt: those since
+	// the latest success, and all of admins.
+	recent int
+	admin  int                      // how many of the failures were logins of admins
+	names  map[string]*nameFailures // by name key; empty during a lockout
+}
+
+// nameFailures are the failures of one name from one address.
+type nameFailures struct {
+	users  int // of readers and peers; at most maxPerName count for the address
+	admins int
+}
+
+// failures is how many there are; none for nil.
+func (n *nameFailures) failures() int {
+	if n == nil {
+		return 0
+	}
+	return n.users + n.admins
 }
 
 // table holds the entries of one kind, ordered by latest failure, oldest
@@ -110,13 +145,21 @@ type entry struct {
 type table struct {
 	entries map[string]*entry
 	order   list.List
+	names   int // in the names of all entries
 }
 
 func (t *table) init() { t.entries = map[string]*entry{} }
 
 func (t *table) remove(e *entry) {
+	t.forgetNames(e)
 	t.order.Remove(e.element)
 	delete(t.entries, e.key)
+}
+
+// forgetNames drops the names of e.
+func (t *table) forgetNames(e *entry) {
+	t.names -= len(e.names)
+	e.names = nil
 }
 
 // Counter counts failed logins. It is safe for concurrent use.
@@ -128,6 +171,7 @@ type Counter struct {
 	mu        sync.Mutex
 	addresses table
 	names     table
+	lines     map[lineKey]*line
 }
 
 // New returns a counter with the given thresholds. now is its clock, and
@@ -156,7 +200,7 @@ func New(opts Options, now func() time.Time, report func(Event)) *Counter {
 	if report == nil {
 		report = func(Event) {}
 	}
-	c := &Counter{opts: opts, now: now, report: report}
+	c := &Counter{opts: opts, now: now, report: report, lines: map[lineKey]*line{}}
 	c.addresses.init()
 	c.names.init()
 	return c
@@ -187,8 +231,9 @@ func nameKey(name string) string {
 }
 
 // Check returns how long an attempt from addr for name must wait before its
-// answer, the larger of the address's and the name's delay, and whether
-// addr is locked out. It counts nothing.
+// answer, and whether addr is locked out. The delay is the largest of those of
+// the address, of the name, and of the name from this address. It counts
+// nothing.
 func (c *Counter) Check(addr netip.Addr, name string) (delay time.Duration, lockedOut bool) {
 	var events []Event
 	defer func() { c.emit(events) }()
@@ -196,9 +241,10 @@ func (c *Counter) Check(addr netip.Addr, name string) (delay time.Duration, lock
 	defer c.mu.Unlock()
 	now := c.now()
 	a := c.addressEntry(AddressKey(addr), now, &events)
-	n := c.nameEntry(nameKey(name), now)
+	key := nameKey(name)
+	n := c.nameEntry(key, now)
 	if a != nil {
-		delay = c.delay(a.failures)
+		delay = max(c.delay(a.recent), c.delay(a.names[key].failures()))
 		lockedOut = !a.until.IsZero()
 	}
 	if n != nil {
@@ -228,30 +274,64 @@ func (c *Counter) fail(addr netip.Addr, name string, admin bool) {
 	if a == nil {
 		a = c.insert(&c.addresses, key, now, &events)
 	}
-	c.count(&c.addresses, a, now)
-	if admin {
-		a.severalAdmins = a.severalAdmins || a.admin > 0 && a.adminKey != nameKey(name)
-		a.admin, a.adminKey = a.admin+1, nameKey(name)
-	}
+	c.countAtAddress(a, nameKey(name), admin, now, &events)
 	if c.opts.LockoutAfter > 0 && a.until.IsZero() && a.failures >= c.opts.LockoutAfter {
 		a.until = now.Add(c.opts.Lockout)
+		c.addresses.forgetNames(a)
 		events = append(events, Event{Address: key, Locked: true, At: now, Until: a.until})
 	}
 
 	key = nameKey(name)
 	n := c.nameEntry(key, now)
 	if n == nil {
-		n = c.insert(&c.names, key, now, nil)
+		n = c.insert(&c.names, key, now, &events)
 	}
 	c.count(&c.names, n, now)
 }
 
-// Succeed clears the counts of addr and of name after a successful login.
-// It does not lift a lockout of addr; the caller refuses a locked-out
-// address before it checks a password. Failed logins of admins stay in the count of addr.
+// countAtAddress adds a failure for the name key to a, unless enough of that
+// name count already. One that does not count does not prolong the count either:
+// a device that tries for ever would keep the failures of others alive.
+func (c *Counter) countAtAddress(a *entry, name string, admin bool, now time.Time, events *[]Event) {
+	if !a.until.IsZero() {
+		return
+	}
+	n := a.names[name]
+	if admin || n == nil || n.users < maxPerName {
+		c.count(&c.addresses, a, now)
+		a.recent++
+	}
+	if admin {
+		a.admin++
+	}
+	if n == nil {
+		if len(a.names) >= maxNames {
+			return
+		}
+		for c.addresses.names >= MaxEntries {
+			c.dropOldest(&c.addresses, now, events)
+		}
+		if a.names == nil {
+			a.names = map[string]*nameFailures{}
+		}
+		n = &nameFailures{}
+		a.names[name] = n
+		c.addresses.names++
+	}
+	if admin {
+		n.admins++
+	} else {
+		n.users++
+	}
+}
+
+// Succeed clears the count of name after a successful login, and the failures
+// of name in the count of addr. The delay of addr begins anew, but for failed
+// logins of admins. It does not lift a lockout of addr; the caller refuses a
+// locked-out address before it checks a password.
 func (c *Counter) Succeed(addr netip.Addr, name string) { c.succeed(addr, name, false) }
 
-// SucceedAdmin is Succeed for a login to the admin interface. It also clears the failed
+// SucceedAdmin is Succeed for a login to the admin interface. It clears the failed
 // logins of admins, if all were for name.
 func (c *Counter) SucceedAdmin(addr netip.Addr, name string) { c.succeed(addr, name, true) }
 
@@ -261,17 +341,26 @@ func (c *Counter) succeed(addr netip.Addr, name string, admin bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	now := c.now()
-	if a := c.addressEntry(AddressKey(addr), now, &events); a != nil {
-		switch {
-		case a.admin > 0 && (!admin || a.severalAdmins || a.adminKey != nameKey(name)):
-			a.failures = a.admin
-		case a.until.IsZero():
+	key := nameKey(name)
+	if a := c.addressEntry(AddressKey(addr), now, &events); a != nil && a.until.IsZero() {
+		if n := a.names[key]; n != nil {
+			a.failures -= min(n.users, maxPerName)
+			n.users = 0
+			if admin && n.admins == a.admin {
+				a.failures -= n.admins
+				n.admins, a.admin = 0, 0
+			}
+			if n.admins == 0 {
+				delete(a.names, key)
+				c.addresses.names--
+			}
+		}
+		a.recent = a.admin
+		if a.failures == 0 {
 			c.addresses.remove(a)
-		default:
-			a.failures, a.admin = 0, 0
 		}
 	}
-	if n := c.nameEntry(nameKey(name), now); n != nil {
+	if n := c.nameEntry(key, now); n != nil {
 		c.names.remove(n)
 	}
 }
@@ -336,19 +425,24 @@ func (c *Counter) expired(e *entry, now time.Time) bool {
 }
 
 // insert adds a new entry to t, first dropping the oldest when t is full.
-// A dropped address that is locked out has its lockout end reported.
 func (c *Counter) insert(t *table, key string, now time.Time, events *[]Event) *entry {
 	if len(t.entries) >= MaxEntries {
-		oldest := t.order.Front().Value.(*entry)
-		if !oldest.until.IsZero() && events != nil {
-			*events = append(*events, Event{Address: oldest.key, Locked: false, At: now})
-		}
-		t.remove(oldest)
+		c.dropOldest(t, now, events)
 	}
 	e := &entry{key: key}
 	e.element = t.order.PushBack(e)
 	t.entries[key] = e
 	return e
+}
+
+// dropOldest drops the entry of t whose latest failure is oldest. If it is a
+// locked-out address, the end of its lockout is reported.
+func (c *Counter) dropOldest(t *table, now time.Time, events *[]Event) {
+	oldest := t.order.Front().Value.(*entry)
+	if !oldest.until.IsZero() {
+		*events = append(*events, Event{Address: oldest.key, Locked: false, At: now})
+	}
+	t.remove(oldest)
 }
 
 // count adds a failure to e and moves it to the newest end of t.

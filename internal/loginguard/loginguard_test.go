@@ -160,8 +160,8 @@ func TestAddressIsLockedOutAtTheThresholdUntilTheLockoutEnds(t *testing.T) {
 func TestSweepReportsTheEndOfALockoutWithoutAFurtherAttempt(t *testing.T) {
 	c, clk, evs := newCounter(testOptions)
 	a := addr("198.51.100.1")
-	for range 20 {
-		c.Fail(a, "x")
+	for i := range 20 {
+		c.Fail(a, fmt.Sprintf("x%d", i))
 	}
 	evs.take()
 	c.Sweep()
@@ -192,22 +192,100 @@ func TestLockoutAfterZeroTurnsTheLockoutOff(t *testing.T) {
 	}
 }
 
-func TestSuccessClearsTheAddressAndTheNameCounts(t *testing.T) {
+func TestSuccessClearsItsOwnNameAndTheWaitOfTheAddress(t *testing.T) {
 	c, _, _ := newCounter(testOptions)
 	a, other := addr("192.0.2.10"), addr("192.0.2.11")
-	for range 6 {
+	for range 4 {
 		c.Fail(a, "carol")
 	}
-	check(t, c, a, "nobody", 2*time.Second, false)
-	check(t, c, other, "carol", 2*time.Second, false)
+	for range 5 {
+		c.Fail(a, "dave")
+	}
+	check(t, c, a, "nobody", 16*time.Second, false)
 	c.Succeed(a, "carol")
+	// The next login from the address need not wait, unless its own name failed.
 	check(t, c, a, "nobody", 0, false)
 	check(t, c, other, "carol", 0, false)
-	// Counting starts again from nothing.
-	for range 5 {
-		c.Fail(a, "carol")
+	check(t, c, a, "dave", time.Second, false)
+	check(t, c, other, "dave", time.Second, false)
+
+	// The 5 failures of dave still count towards the lockout, and those of carol do not.
+	for i := range testOptions.LockoutAfter - 5 {
+		if _, locked := c.Check(a, "nobody"); locked {
+			t.Fatalf("locked out after %d failures", 5+i)
+		}
+		c.Fail(a, fmt.Sprintf("guess%d", i))
 	}
-	check(t, c, a, "carol", time.Second, false)
+	if _, locked := c.Check(a, "nobody"); !locked {
+		t.Fatal("the login of carol cleared the failures of dave")
+	}
+}
+
+// Who has a login of their own cannot begin the count of their address anew with it.
+func TestLoginsInBetweenDoNotPutOffTheLockout(t *testing.T) {
+	c, clk, _ := newCounter(testOptions)
+	a := addr("192.0.2.10")
+	for i := range testOptions.LockoutAfter {
+		if _, locked := c.Check(a, "mallory"); locked {
+			t.Fatalf("locked out after %d failures", i)
+		}
+		c.Fail(a, fmt.Sprintf("name%d", i))
+		c.Succeed(a, "mallory")
+		clk.Advance(5 * time.Minute)
+	}
+	if _, locked := c.Check(a, "mallory"); !locked {
+		t.Fatalf("no lockout after %d failures for as many names", testOptions.LockoutAfter)
+	}
+}
+
+// A device with an old password tries again each minute. Others behind the same address
+// mistype their passwords now and then, and get in.
+func TestOneWrongDeviceLocksOutNobodyElse(t *testing.T) {
+	c, clk, evs := newCounter(testOptions)
+	a := addr("192.0.2.10")
+	for minute := range 4 * 60 {
+		c.Fail(a, "device")
+		if minute%7 == 0 {
+			name := fmt.Sprintf("reader%d", minute%5)
+			if delay, locked := c.Check(a, name); locked || delay > time.Second {
+				t.Fatalf("minute %d: %s waits for %s, locked out: %t", minute, name, delay, locked)
+			}
+			c.Fail(a, name)
+			c.Succeed(a, name)
+		}
+		clk.Advance(time.Minute)
+	}
+	if got := evs.take(); len(got) != 0 {
+		t.Fatalf("lockouts: %v", got)
+	}
+	// The device itself waits, also if its owner logs in elsewhere.
+	c.Succeed(addr("192.0.2.11"), "device")
+	for range 8 {
+		c.Fail(a, "device")
+		c.Succeed(addr("192.0.2.11"), "device")
+	}
+	if delay, _ := c.Check(a, "device"); delay < 8*time.Second {
+		t.Fatalf("the device waits for %s", delay)
+	}
+	check(t, c, addr("192.0.2.11"), "device", 0, false)
+}
+
+// Failures of other names are cleared by none of the logins, however many there are. Past
+// the number of names kept for an address, they still count.
+func TestManyNamesFromOneAddressCount(t *testing.T) {
+	opts := testOptions
+	opts.LockoutAfter = 1000
+	c, _, _ := newCounter(opts)
+	a := addr("192.0.2.10")
+	for i := range opts.LockoutAfter {
+		if _, locked := c.Check(a, "x"); locked {
+			t.Fatalf("locked out after %d failures", i)
+		}
+		c.Fail(a, fmt.Sprintf("name%d", i))
+	}
+	if _, locked := c.Check(a, "x"); !locked {
+		t.Fatal("not locked out after 1000 failures")
+	}
 }
 
 // Somebody with a login of their own must not begin the count anew while they guess the

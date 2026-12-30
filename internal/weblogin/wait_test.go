@@ -1,10 +1,12 @@
 package weblogin_test
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -25,15 +27,20 @@ func TestAWaitOutlastsTheTimeoutsOfTheServer(t *testing.T) {
 	for name, test := range map[string]struct {
 		delay  time.Duration
 		busy   bool
+		line   bool
 		status int
 	}{
+		"others in line":       {line: true, status: http.StatusServiceUnavailable},
 		"delay after failures": {delay: wait, status: http.StatusOK},
 		"no slot in time":      {busy: true, status: http.StatusServiceUnavailable},
 	} {
 		for _, http2 := range []bool{false, true} {
 			t.Run(name+map[bool]string{true: ", HTTP/2", false: ", HTTP/1.1"}[http2], func(t *testing.T) {
 				t.Parallel()
-				failures := loginguard.New(loginguard.Options{Window: time.Hour, DelayAfter: 1, MaxDelay: test.delay}, time.Now, nil)
+				failures := loginguard.New(loginguard.Options{Window: time.Hour, DelayAfter: 1, MaxDelay: max(test.delay, time.Nanosecond)}, time.Now, nil)
+				if test.line {
+					defer failures.Join(netip.MustParseAddr("127.0.0.1"), "alice").Leave()
+				}
 				for range 20 {
 					if test.delay > 0 {
 						failures.Fail(netip.MustParseAddr("192.0.2.1"), "alice")
@@ -46,8 +53,11 @@ func TestAWaitOutlastsTheTimeoutsOfTheServer(t *testing.T) {
 				release := make(chan struct{})
 				holding := make(chan struct{})
 				server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					hold := r.URL.Path == "/hold"
-					refusal := gate.Check(w, r, "test", map[bool]string{true: "holder", false: "alice"}[hold], func() bool {
+					name, hold := strings.CutPrefix(r.URL.Path, "/hold/")
+					if !hold {
+						name = "alice"
+					}
+					refusal := gate.Check(w, r, "test", name, func() bool {
 						if hold {
 							holding <- struct{}{}
 							<-release
@@ -64,9 +74,9 @@ func TestAWaitOutlastsTheTimeoutsOfTheServer(t *testing.T) {
 				defer server.Close()
 				defer close(release)
 				if test.busy {
-					for range 4 {
+					for i := range 4 {
 						go func() {
-							if response, err := server.Client().Get(server.URL + "/hold"); err == nil {
+							if response, err := server.Client().Get(fmt.Sprintf("%s/hold/%d", server.URL, i)); err == nil {
 								_ = response.Body.Close()
 							}
 						}()
@@ -97,10 +107,10 @@ func TestALockoutEndsTheWaitingLogins(t *testing.T) {
 		gate.SetWait(time.Hour)
 		var checked, refused atomic.Int32
 		var logins sync.WaitGroup
-		for range burst {
+		for i := range burst {
 			logins.Go(func() {
 				r := httptest.NewRequest(http.MethodPost, "/", nil)
-				refusal := gate.Check(httptest.NewRecorder(), r, "test", "alice", func() bool {
+				refusal := gate.Check(httptest.NewRecorder(), r, "test", fmt.Sprintf("name%d", i), func() bool {
 					checked.Add(1)
 					time.Sleep(time.Second)
 					return false
@@ -117,6 +127,56 @@ func TestALockoutEndsTheWaitingLogins(t *testing.T) {
 		}
 		if checked.Load()+refused.Load() != burst {
 			t.Errorf("%d checked and %d locked out, of %d", checked.Load(), refused.Load(), burst)
+		}
+	})
+}
+
+// Guesses at one name wait in line, whatever other logins come from the address. Who
+// waits too long is told to come back later, and the owner gets in from elsewhere.
+func TestGuessesAtOneNameWaitInLine(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		gate := weblogin.New(loginguard.New(loginguard.DefaultOptions(), nil, nil), nil)
+		gate.SetWait(20 * time.Second)
+		login := func(address, name string, right bool) (status int, took time.Duration) {
+			r := httptest.NewRequest(http.MethodPost, "/", nil)
+			r.RemoteAddr = address + ":1"
+			began := time.Now()
+			refusal := gate.Check(httptest.NewRecorder(), r, "test", name, func() bool {
+				time.Sleep(50 * time.Millisecond)
+				return right
+			})
+			if refusal == nil {
+				return http.StatusOK, time.Since(began)
+			}
+			return refusal.Status, time.Since(began)
+		}
+		var mu sync.Mutex
+		answers := map[int]int{}
+		var guesses sync.WaitGroup
+		for range 200 {
+			guesses.Go(func() {
+				status, took := login("192.0.2.1", "alice", false)
+				if took > time.Minute+45*time.Second {
+					t.Errorf("a guess was answered after %s", took)
+				}
+				mu.Lock()
+				answers[status]++
+				mu.Unlock()
+			})
+		}
+		for range 60 {
+			time.Sleep(time.Second)
+			if status, took := login("192.0.2.1", "mallory", true); status != http.StatusOK || took > 2*time.Second {
+				t.Errorf("another reader at the address got %d after %s", status, took)
+			}
+		}
+		if status, took := login("192.0.2.2", "alice", true); status != http.StatusOK || took > 31*time.Second {
+			t.Errorf("the owner elsewhere got %d after %s", status, took)
+		}
+		guesses.Wait()
+		if n := answers[http.StatusUnauthorized]; n > 13 || n+answers[http.StatusServiceUnavailable] != 200 {
+			t.Errorf("answers %v; want at most 13 guesses checked", answers)
 		}
 	})
 }

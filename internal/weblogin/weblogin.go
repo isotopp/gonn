@@ -65,8 +65,9 @@ func (r *Refusal) RetryAfterSeconds() int {
 }
 
 // Check lets a login through to verify, which looks up name and checks the
-// password with one hash, also for an unknown name. It waits first as long as
-// the failure counter asks, then for a slot, and counts and logs the result;
+// password with one hash, also for an unknown name. It waits first for its turn
+// among the logins for this name from this address, then as long as the failure
+// counter asks, then for a slot, and counts and logs the result;
 // service names the interface in the log. It returns nil when verify accepts
 // the login. An address that is locked out during the wait is refused too. A
 // wait moves the request's deadlines on, so it does not cut the reply short.
@@ -86,6 +87,17 @@ func (g *Gate) check(w http.ResponseWriter, r *http.Request, service, name strin
 		loginguard.LogFailure(service, name, addr)
 		return &Refusal{http.StatusTooManyRequests, g.failures.Options().Lockout}
 	}
+	if _, lockedOut := g.failures.Check(addr, name); lockedOut {
+		return refuse()
+	}
+	place := g.failures.Join(addr, name)
+	defer place.Leave()
+	// Nothing else ends the wait of a client that sends hundreds at once.
+	limit := g.failures.Options().MaxDelay + time.Duration(g.wait.Load())
+	if !g.await(w, r, place.Ready(), limit) {
+		return &Refusal{http.StatusServiceUnavailable, time.Second}
+	}
+	// Those before it in line may have failed.
 	delay, lockedOut := g.failures.Check(addr, name)
 	if lockedOut {
 		return refuse()
@@ -154,6 +166,31 @@ func (g *Gate) acquire(w http.ResponseWriter, r *http.Request) bool {
 	}
 	extendDeadlines(w, 0)
 	return acquired
+}
+
+// await waits for ready, at most for limit. It returns false if the time ran
+// out, the request ended or the service stopped first.
+func (g *Gate) await(w http.ResponseWriter, r *http.Request, ready <-chan struct{}, limit time.Duration) bool {
+	select {
+	case <-ready:
+		return true
+	default:
+	}
+	extendDeadlines(w, limit)
+	timer := time.NewTimer(limit)
+	defer timer.Stop()
+	inTime := false
+	select {
+	case <-ready:
+		inTime = true
+	case <-timer.C:
+	case <-r.Context().Done():
+		return false
+	case <-g.stopping:
+		return false
+	}
+	extendDeadlines(w, 0)
+	return inTime
 }
 
 // extendDeadlines leaves time for a wait and for replyTime after it. It has

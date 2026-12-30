@@ -248,7 +248,7 @@ If the history cannot be read, the answer is still `200`, with empty `values`. T
 | `428` | `If-Match is required` | `PUT` without `If-Match` |
 | `429` | `Too many failed logins` | The client's address is locked out after repeated failed logins; `Retry-After` gives `GONN_LOGIN_LOCKOUT` in seconds |
 | `500` | `Could not process peer subscription` | Server error; logged as `manage peer subscription` |
-| `503` | `Authentication temporarily unavailable` | Four password checks were running for the whole time the login waited (`web.login-wait`, 20 seconds by default), or the daemon began to stop while the login waited |
+| `503` | `Authentication temporarily unavailable` | Four password checks were running for the whole time the login waited (`web.login-wait`, 20 seconds by default), or other logins with this name from this address, after failures, stood before it for too long ([chapter 15](../handbook/15-security.md#failed-logins-and-the-lockout)), or the daemon began to stop while the login waited |
 | `503` | `Management service stopping` | Daemon shutting down |
 
 ## See also
