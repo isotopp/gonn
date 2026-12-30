@@ -1,6 +1,6 @@
 # Management HTTPS API reference
 
-The management listener serves the peers' app and its API, the newsreader, the handbooks, and optionally authenticated Prometheus metrics. [Chapter 9](../handbook/09-subscriptions.md#letting-the-peer-manage-its-own-request) of the handbook says how to offer the subscription part, and the [client guide](../peer/client/README.md) how to write a program for it. This page lists every endpoint and response.
+The management listener serves the peers' app and its API, the newsreader, the admin interface, the handbooks, and optionally authenticated Prometheus metrics. [Chapter 9](../handbook/09-subscriptions.md#letting-the-peer-manage-its-own-request) of the handbook says how to offer the subscription part, and the [client guide](../peer/client/README.md) how to write a program for it. This page lists every endpoint and response.
 
 ## Listener
 
@@ -77,7 +77,7 @@ Any other change, such as another name, type or meaning of a field, or another s
 
 ## The admin interface
 
-The calls below `/admin/api/` belong to the admin app, which is part of the program. **They have no version, and any release may change or remove them without notice.** Do not write a program for them: for scripts there are the [`gonn` commands](cli.md), some with [JSON output](json-output.md).
+The calls below `/admin/api/` belong to the admin app, which is part of the program. **They have no version, and any release may change or remove them without notice.** Do not write a program for them: for scripts there are the [`gonn` commands](cli.md), some with [JSON output](json-output.md). [Chapter 19](../handbook/19-admin-interface.md) of the handbook explains the pages.
 
 An [admin account](cli.md#admin-accounts) logs in with its name and password. Its session ends after an hour without use, after 12 hours in any case, when gonn stops, when `web.admin` is turned off, and at once when the account is disabled, removed or gets another password. An account has at most 20 sessions; one more ends its oldest. A read-only account sees only the statistics. Failed logins count together with those of [all other logins](#authentication-for-the-peers-calls), and are in the log with `service=admin`.
 

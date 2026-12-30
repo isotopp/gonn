@@ -201,7 +201,7 @@ The databases are not part of the [sync round](../handbook/06-storage.md#durabil
 
 - **It is a convenience.** A crash or a power loss can cost its last minutes. An error while writing it goes to the log and holds up nothing else.
 - **A damaged file** is renamed to `metrics-history.sqlite.damaged`, over an earlier one, and gonn begins a new one. The same happens to a file from a gonn with another format. Delete the renamed file when you like.
-- **When you switch `web.peers` or `web.enabled` off,** gonn closes the file and leaves it there. Switched on again, the history goes on after a gap.
+- **When you switch `web.enabled` off, or both `web.peers` and `web.admin`,** gonn closes the file and leaves it there. Switched on again, the history goes on after a gap.
 
 ## Ownership and modes
 
