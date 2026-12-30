@@ -164,6 +164,7 @@ gonn spam show --site /var/lib/gonn '<message-id>'
 | `dropped, with a copy in the group spam` | The filter dropped it. The lines below say which check or rule. [Chapter 19](19-spam-filter.md#when-a-good-article-was-dropped) says what to do. |
 | `dropped; there is no copy, or not any more` | The same. The buffer of `spam` has wrapped, or there is none. |
 | `accepted, and is in …` | It is here. If a reader does not see it, look at the pattern of the account. |
+| `gonn knows the Message-ID, but has no article …` | It was dropped, rejected or withdrawn, or has expired. A drop can end up here once its hits have left the list and the copy is overwritten. |
 | `gonn does not know this Message-ID` | It never came. |
 
 **The article does not come again after you have corrected the filter.** gonn remembers its Message-ID and refuses it from every peer. The author has to post it anew.
