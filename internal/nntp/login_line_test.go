@@ -395,7 +395,7 @@ func TestADisplacedLoginLeavesEveryLine(t *testing.T) {
 				failures := loginguard.New(loginguard.Options{DelayAfter: 1, MaxDelay: delay}, nil, nil)
 				s := newTestSite(t, siteOptions{sessionLimit: limit, failures: failures})
 				for range test.failed {
-					failures.Fail(tcpAddress("203.0.113.9").AddrPort().Addr(), feedUser)
+					failures.Fail(tcpAddress("203.0.113.9").AddrPort().Addr(), loginguard.Peer(feedUser))
 				}
 				password.SetVerifyHook(func() {
 					if test.failed == 0 {
@@ -449,7 +449,7 @@ func TestALoginThatGivesWayFreesItsPlace(t *testing.T) {
 			inBubble(t, func(t *testing.T) {
 				failures := loginguard.New(loginguard.Options{DelayAfter: 1, MaxDelay: 8 * time.Second}, nil, nil)
 				for range 4 {
-					failures.Fail(tcpAddress("192.0.2.1").AddrPort().Addr(), feedUser)
+					failures.Fail(tcpAddress("192.0.2.1").AddrPort().Addr(), loginguard.Peer(feedUser))
 				}
 				s := newTestSite(t, siteOptions{failures: failures, sessionLimit: 8}) // Four may wait.
 				count := func(when string, open, waiting int) {
