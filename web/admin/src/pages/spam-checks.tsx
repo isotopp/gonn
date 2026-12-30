@@ -277,7 +277,7 @@ function Dropping({ edit, making, asked: { form: { check, posts }, plan: { quest
         <p class="checks-line">{found > hits.length ? `The latest ${hits.length} of its ${numberText(found)} hits in the list. ` : "Its hits so far. "}With “drop”, such articles would not have got in:</p>
         <ul class="checks-hits">
           {hits.map((hit) => (
-            <li key={`${hit.time} ${hit.message_id}`}>
+            <li class="checks-hit" key={`${hit.time} ${hit.message_id}`}>
               <bdi>{hit.subject ?? "(The article is gone.)"}</bdi>
               <span class="fact-hint quiet">{hit.sender !== null && <><bdi>{hit.sender}</bdi> · </>}{clock(Date.parse(hit.time), now)} · from <bdi>{hitSource(hit)}</bdi>{hit.limit > 0 && ` · ${numberText(hit.count)}, over ${numberText(hit.limit)}`}</span>
             </li>
