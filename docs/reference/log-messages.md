@@ -47,6 +47,7 @@ These fields mean the same in every message:
 | `start goes on, the article store can open files again` | `INFO` | `path` | The end of that wait. Nothing to do. |
 | `stopped before the article store was open` | `INFO` | `error` | gonn was told to stop during the start, and did. Nothing to do. |
 | `disk syncs are off in this test build, a power loss can corrupt the stores` | `WARN` | `tag` | This gonn was built for tests. Never run a site with it: install a release, or build with `make build`. |
+| `others can write to the site directory` | `WARN` | `directory`, `mode` | The group or everybody can replace `site.yaml` and other files of gonn there. At each start. `chmod 0700` the directory ([ownership and modes](site-directory.md#ownership-and-modes)). |
 | `sync rounds stopped` | `INFO` | `rounds` | A clean stop: the last [sync round](../handbook/06-storage.md#the-sync-round) wrote everything to disk. Nothing to do. |
 | `final sync round failed` | `ERROR` | `rounds`, `error` | At the stop, a store could not be written to disk. What was filed last may be lost if the machine goes down now. Check the disk before the next start. |
 | `close article store` | `ERROR` | `error` | At the stop, the article store could not be closed, or not within 30 seconds. The next start recovers it, as after a crash. With `no space left on device`, free some space first; else check the disk. |

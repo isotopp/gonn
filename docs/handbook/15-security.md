@@ -42,6 +42,7 @@ gonn creates everything in the site directory private to the daemon user (direct
 | File | Holds | gonn checks |
 |---|---|---|
 | `peers/<peer>/identity.yaml` | Inbound verifier; **outbound password in plain text** | Refuses to load it unless it is a regular file closed to group and others |
+| `peers/.removed/<peer>-<UTC time>/` | The files of a [removed peer](08-peers.md#removing-a-peer), with the same verifier and **password in plain text**, until you delete them | Nothing; it never loads them |
 | `peers/<peer>/` | Peer files | Refuses to write to it unless it is private |
 | `nnrp/readers.yaml` | Reader verifiers | Refuses to load it unless private |
 | `admins.yaml` | Admin verifiers | Refuses to load it unless private |
@@ -53,7 +54,7 @@ gonn creates everything in the site directory private to the daemon user (direct
 
 **The header file** in `storage/headers/` has the author, subject, date and groups of every stored article. It shows who wrote what and when, as the buffers do, and nothing that is not in the articles. Only the daemon user and root can read it. Readers get at it only through searches, and see only what is in their own groups ([below](#searches)).
 
-Keep the site directory `0700` and owned by the daemon user. If the TLS key lives outside the site directory, as with the hooks in chapter 4, it must still be owned by the daemon user with mode `0600`.
+Keep the site directory `0700` and owned by the daemon user. gonn warns at the start if its group or others can write to it, since they could replace the files there. If the TLS key lives outside the site directory, as with the hooks in chapter 4, it must still be owned by the daemon user with mode `0600`.
 
 Passwords for peers' inbound logins, management logins, readers, and admins are stored as Argon2id verifiers. Outbound peer passwords and the mail password must be usable, so they are stored as given. Treat backups as secret (chapter 13).
 
