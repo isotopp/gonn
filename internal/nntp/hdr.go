@@ -1,17 +1,18 @@
 package nntp
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strconv"
 	"strings"
 
 	"gonn/internal/articles"
 	"gonn/internal/nntpwire"
 	"gonn/internal/reader"
+	"gonn/internal/searchlimit"
 )
 
 // HDR (RFC 3977 §8.5) and XHDR (RFC 2980 §2.6) give one field of an
@@ -64,29 +65,19 @@ func (s *nntpSession) readerHeaders(ctx context.Context, view *reader.View, comm
 		numbers.last = min(numbers.last, stats.High)
 	}
 
-	started := false
-	output := s.block()
-	err := group.Walk(ctx, numbers.first, numbers.last, func(entry articles.GroupArticle) error {
-		found, err := group.Read(ctx, entry)
-		if errors.Is(err, reader.ErrNoArticle) {
-			return nil // It has gone since the scan.
-		}
-		if err != nil {
-			return err
-		}
-		if !started {
-			started = true
-			if err := s.headersFollow(xhdr); err != nil {
-				return err
-			}
-		}
-		return writeHeaderLine(output, strconv.FormatInt(entry.Number, 10), field, found, xhdr)
+	started, err := s.writeRange(ctx, group, numbers, rangeLines{
+		follow: func() error { return s.headersFollow(xhdr) },
+		line: func(output *bytes.Buffer, entry articles.GroupArticle, found reader.Article) error {
+			return writeHeaderLine(output, strconv.FormatInt(entry.Number, 10), field, found, xhdr)
+		},
 	})
 	switch {
 	case started && err != nil:
 		return err
 	case started:
-		return finishReaderBlock(output)
+		return finishReaderBlock(s.block())
+	case errors.Is(err, searchlimit.ErrTooMany):
+		return s.tooManyLarge()
 	case err != nil:
 		return s.reply(403, "Headers temporarily unavailable")
 	case rest == "":
@@ -131,7 +122,7 @@ func (s *nntpSession) headerByMessageID(ctx context.Context, view *reader.View, 
 
 // writeHeaderLine writes one line: start, a space, and the field's
 // contents. XHDR writes no line for a missing or empty header.
-func writeHeaderLine(output *bufio.Writer, start, field string, found reader.Article, xhdr bool) error {
+func writeHeaderLine(output io.Writer, start, field string, found reader.Article, xhdr bool) error {
 	contents := fieldContents(found, field)
 	if xhdr && contents == "" {
 		return nil

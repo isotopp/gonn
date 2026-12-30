@@ -128,7 +128,7 @@ Reader mode supports what common newsreaders need to browse and post:
 
 Not supported: `COMPRESS` and some `LIST` keywords. The [NNTP responses reference](../reference/nntp-responses.md#not-provided) lists them, with what to use instead.
 
-Every command that reads or posts requires TLS and a login. A session must log in within 20 seconds (`login.deadline`) and is closed after three minutes idle. At most `concurrency.max-sessions` (`GONN_MAX_SESSIONS`, default 256) NNTP sessions run at once, readers' and peers' together, and at most half of them, and 8 from one address (`login.max-sessions-per-address`), may be waiting to log in, in either mode. A further connection gets a `400` greeting with the reason and is closed. Repeated failed logins are delayed, and an address that keeps failing is locked out for a while (chapter 15); readers behind one shared address share that lockout.
+Every command that reads or posts requires TLS and a login. A session must log in within 20 seconds (`login.deadline`) and is closed after three minutes idle. At most `concurrency.max-sessions` (`GONN_MAX_SESSIONS`, default 256) NNTP sessions run at once, readers' and peers' together, and at most half of them, and 8 from one address (`login.max-sessions-per-address`), may be waiting to log in, in either mode. One account may have 16 sessions (`reader.max-sessions-per-account`), and all readers together three quarters. A further connection or login gets `400` with the reason and is closed. Repeated failed logins are delayed, and an address that keeps failing is locked out for a while (chapter 15); readers behind one shared address share that lockout.
 
 Readers see an article while its body is in a buffer. When a buffer wraps or expiry runs, the article disappears from counts and listings, usually within ten seconds (chapter 6).
 
@@ -237,6 +237,8 @@ gonn makes the header file by itself. A new article can be found about a second 
 - An `XPAT` that takes longer than 30 seconds, the wait included, ends with the connection.
 
 These numbers are fixed. A program that takes the results slowly keeps its own account from searching again, but none of the four places: gonn collects some results and gives the place to others while it sends them. `XPAT` for a single Message-ID does not wait for others.
+
+**Newsreaders that load many headers at once** have similar limits: `OVER`, `XOVER`, `HDR` and `XHDR` over more than 1,000 articles, and `NEWNEWS` over more than 1,000 entries of the history, [take turns](../reference/nntp-responses.md#long-ranges). A newsreader that loads 50,000 headers gets them all, and waits only while others load as many. Up to 1,000 articles it never waits.
 
 ## Message of the day
 

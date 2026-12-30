@@ -32,6 +32,8 @@ reader:
   enabled: false
   posts-per-hour: 60
   moderated-posts-per-hour: 10
+  # NNTP sessions of one reader account at once.
+  # max-sessions-per-account: 16
 web:
   enabled: false
   address: 127.0.0.1:8443
@@ -190,6 +192,7 @@ The keys `transit.enabled`, `transit.implicit-tls`, `transit.starttls`, `reader.
 | `reader.enabled` | boolean | `false` | live | Let `MODE READER` switch an NNTP session to reader mode, for newsreaders. Turning it off ends the sessions in reader mode. |
 | `reader.posts-per-hour` | integer or `0` | `60` | live | Most posts of one account in an hour. `0`: no limit. |
 | `reader.moderated-posts-per-hour` | integer or `0` | `10` | live | Most posts of one account forwarded to moderators in an hour. `0`: no limit. |
+| `reader.max-sessions-per-account` | integer | `16` | live | NNTP sessions that one account may have at once; at least 1. A further login gets `400 Too many connections of this account`. A change holds for the next login. See [the shares of the sessions](environment.md#shares-of-the-sessions). |
 
 #### Post limits
 
@@ -336,7 +339,7 @@ These keys tune the daemon. `gonn init` writes them commented out, with their de
 |---|---|---|---|---|
 | `concurrency.threads` | integer | CPU count | restart | OS threads running Go code (`GOMAXPROCS`). |
 | `concurrency.ingest-workers` | integer | 8 × threads | restart | Articles being filed at once, across all transit sessions. |
-| `concurrency.max-sessions` | integer | `256` | restart | Concurrent NNTP sessions, of peers and readers together. A further connection gets `400 Too many connections` and is closed. |
+| `concurrency.max-sessions` | integer | `256` | restart | Concurrent NNTP sessions, of peers and readers together. A further connection gets `400 Too many connections` and is closed. Peers, readers and sessions before their login have [shares](environment.md#shares-of-the-sessions) of it. |
 | `concurrency.write-batch` | integer | `256` | restart | Most article filings that share one commit. |
 | `transit.outbound-window` | integer | `256` | restart | Most `CHECK` commands awaiting a reply on each streaming connection to a downstream. |
 | `sync.interval` | duration | `1s` | restart | Time between sync rounds. |

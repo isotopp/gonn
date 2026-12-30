@@ -8,9 +8,11 @@ The status lines gonn sends, in which [mode](#modes), and why. Codes follow RFC 
 |---|---|---|
 | `201` | `gonn ready` | Greeting; the session is in transit mode |
 | `400` | `Too many connections` | Greeting: the service already has `concurrency.max-sessions` (`GONN_MAX_SESSIONS`) sessions; the connection closes at once (RFC 3977 section 5.1) |
-| `400` | `Too many sessions waiting for login` | Greeting: half of `GONN_MAX_SESSIONS` sessions on the service have not logged in yet; the connection closes |
+| `400` | `Too many sessions waiting for login` | Greeting: half of `GONN_MAX_SESSIONS` sessions on the service have not logged in yet, and none of them [makes room](environment.md#shares-of-the-sessions); the connection closes. A session that has to make room is closed without a reply. |
 | `400` | `Too many sessions waiting for login from your address` | Greeting: `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS` sessions from this address (IPv6: its /64) on the service have not logged in yet; the connection closes |
-| `400` | `Too many connections of this peer` | Greeting: the [legacy peer](#legacy-peers) that the address belongs to has a quarter of `GONN_MAX_SESSIONS` sessions; the connection closes |
+| `400` | `Too many connections of this peer` | The peer has a [quarter](environment.md#shares-of-the-sessions) of `GONN_MAX_SESSIONS` sessions. For a [legacy peer](#legacy-peers) it is the greeting, for any other the answer to `AUTHINFO PASS` with the right password. The connection closes. |
+| `400` | `Too many connections of this account` | `AUTHINFO PASS` with the right password: the reader account has `reader.max-sessions-per-account` sessions; the connection closes |
+| `400` | `Too many connections of readers` | The same: all readers together have [three quarters](environment.md#shares-of-the-sessions) of `GONN_MAX_SESSIONS`; the connection closes |
 | `101` | `Capability list follows` | `CAPABILITIES` |
 | `100` | `Help text follows` | `HELP`: one line per command the session can run now, with its arguments, in UTF-8. Before TLS that is `CAPABILITIES`, `HELP`, `QUIT` and `STARTTLS`; after TLS `AUTHINFO` and the commands that need no login are added and `STARTTLS` goes; after login, every command of the mode but `AUTHINFO` and `STARTTLS`. `MODE READER` is listed wherever it works: in reader mode, and in transit mode before login while `reader.enabled` is on. `HELP` with arguments gets `501`. |
 | `205` | `Connection closing` | `QUIT` |
@@ -96,7 +98,7 @@ Turning `reader.enabled` off ends the sessions in reader mode; those in transit 
 | `412` | `No newsgroup selected` | `HEAD` or `STAT` with an article number or no argument: transit has no current group |
 | `501` | `Expected an article number or Message-ID` | `HEAD` or `STAT` with an argument that is neither |
 | `501` | `MODE STREAM takes no arguments` | `MODE STREAM` with an argument |
-| `501` | `Expected a Message-ID` | `CHECK`, `TAKETHIS` or `IHAVE` with a malformed argument ([Message-IDs](#message-ids)); the article after `TAKETHIS` is read and dropped, and the session goes on |
+| `501` | `Expected a Message-ID` | `CHECK`, `TAKETHIS` or `IHAVE` with a malformed argument ([Message-IDs](#message-ids)); the article after `TAKETHIS` is read and dropped, and the session goes on unless [the end of the article is unclear](#an-unclear-end-of-an-article) |
 | `403` | `Article temporarily unavailable` | `HEAD` or `STAT`: a local error while reading; try again |
 | `400` | `Inbound feed temporarily unavailable` | After login, or at the first command for feeding from a [legacy peer](#legacy-peers), the peer's inbound direction is paused or removed. The connection closes. When that happens during a session, gonn ends it after the transfers in progress; only a command sent during them gets this reply, and an idle session is closed without one. |
 | `335` | `Send article` | `IHAVE` for an unknown article |
@@ -104,12 +106,12 @@ Turning `reader.enabled` off ends the sessions in reader mode; those in transit 
 | `435` | `<message-id> Article not wanted` | `IHAVE` with a [Message-ID no article may have](#message-ids) |
 | `436` | `Article transfer deferred` | `IHAVE` while the same article is in transfer from another peer, while admission is stopped ([admission state](metrics.md#admission-state)), or after the transfer when it could not be filed |
 | `235` | `Article transferred` | Stored, perhaps only in [`junk`](#articles-for-unknown-groups), or dropped by [the spam filter](#the-spam-filter) |
-| `437` | `Article rejected: <reason>` | Not stored: `Path already names this site` (see [Path](#path)), `article has no carried newsgroup`, `article is older than the posting cutoff`, `article date is more than 24 hours in the future` (see [Dates](#dates)), `no Approved header for moderated group <name>` (see [Approval](#approval)), `article exceeds the size limit`, `article does not fit in buffer: length <n>`, `invalid article framing`, a missing, repeated or [malformed](#malformed-headers) header, or `article Message-ID differs from offer` |
+| `437` | `Article rejected: <reason>` | Not stored: `Path already names this site` (see [Path](#path)), `article has no carried newsgroup`, `article is older than the posting cutoff`, `article date is more than 24 hours in the future` (see [Dates](#dates)), `no Approved header for moderated group <name>` (see [Approval](#approval)), `article exceeds the size limit`, `article does not fit in buffer: length <n>`, `invalid article framing`, `invalid article framing, and its end is unclear` ([the connection closes](#an-unclear-end-of-an-article)), a missing, repeated or [malformed](#malformed-headers) header, or `article Message-ID differs from offer` |
 | `238` | `<message-id>` | `CHECK`: send it |
 | `438` | `<message-id>` | `CHECK`: already have it, have [rejected it](#rejected-articles) before, or a [Message-ID no article may have](#message-ids) |
 | `431` | `<message-id>` | `CHECK`: in transfer from another peer, admission is stopped ([admission state](metrics.md#admission-state)), or history lookup failed; try later |
 | `239` | `<message-id>` | `TAKETHIS`: stored, perhaps only in [`junk`](#articles-for-unknown-groups), or dropped by [the spam filter](#the-spam-filter) |
-| `439` | `<message-id>` | `TAKETHIS`: not stored (already known, a [Message-ID no article may have](#message-ids), its `Path` already names this site, rejected for a `437` reason such as a [malformed header](#malformed-headers) or a [date](#dates) more than 24 hours ahead, not [approved](#approval) for a moderated group, or in transfer from another peer at that moment) |
+| `439` | `<message-id>` | `TAKETHIS`: not stored (already known, a [Message-ID no article may have](#message-ids), its `Path` already names this site, rejected for a `437` reason such as a [malformed header](#malformed-headers) or a [date](#dates) more than 24 hours ahead, not [approved](#approval) for a moderated group, or in transfer from another peer at that moment). The connection closes after it if [the end of the article is unclear](#an-unclear-end-of-an-article). |
 | `400` | `Article transfer temporarily unavailable` | `TAKETHIS` while admission is stopped ([admission state](metrics.md#admission-state)), or whose article could not be filed because of a local error, or whose [signature](#control-messages-for-groups-not-carried) could not be checked now; the connection closes and the peer retries |
 
 Before login, `MODE STREAM` and the reader commands transit does not offer (`ARTICLE`, `BODY`, `GROUP`, `HDR`, `LAST`, `LISTGROUP`, `NEWNEWS`, `NEXT`, `OVER`, `POST`) get `480`, so a client learns nothing before it logs in; after login they and other commands get `500`. Transit's `CAPABILITIES` does not list `HEAD` and `STAT`: every server has them.
@@ -125,6 +127,12 @@ On a STARTTLS listener, a session from the address of a [legacy peer](cli.md#leg
 - While the peer is paused, the commands for feeding answer `400` and the connection closes. `STARTTLS` and `MODE READER` work. Its sessions then count among those waiting for a login, and have the login deadline from the start.
 - A pause, the removal of the peer, or new addresses for it that leave out this one end the session after the transfers in progress. A change in the DNS does not.
 
+### An unclear end of an article
+
+An article ends with a line that is only a dot, and every line ends with CRLF. If the line before that dot ends with a bare LF, gonn cannot know whether the sender meant the dot as the end or as a part of the article. What follows could be commands, or more of the article.
+
+gonn then rejects the article as badly framed (`439`, `437`, or `441` for a post; `501` after `TAKETHIS` with a malformed argument), sends the replies that are due before that, and closes the connection. It runs nothing that follows. The article does not enter history. A peer takes `439` and `437` as final and goes on with its next articles over a new connection. An article with a bare LF elsewhere is rejected too, but the session goes on.
+
 ### Rejected articles
 
 An offer has only the Message-ID, so gonn can judge an article only after it has been transferred once. When it then decides against the article, it enters the Message-ID in history, without a body, and refuses the next offer, from any peer, with `435` or `438`. The entry expires with the [week](site-yaml.md#articles) in which the article arrived, one history window later, whatever the article's own date is.
@@ -134,7 +142,9 @@ An offer has only the Message-ID, so gonn can judge an article only after it has
 | No carried group, and no [genuine control message](#control-messages-for-groups-not-carried), while [`junk`](#articles-for-unknown-groups) is off or cannot take the article, or the [junk list](cli.md#the-junk-list) has its groups | yes |
 | Not [approved](#approval) for a moderated group | yes |
 | Too old, or [dated](#dates) more than 24 hours ahead | yes |
-| Larger than `articles.max-bytes`, or than every active buffer of the metabuf it would go to | yes |
+| Larger than `articles.max-bytes`, if the header is within that size, has the offered `Message-ID` and has no fault that says "no" below | yes |
+| Larger than `articles.max-bytes` otherwise: what arrived need not be the offered article | no |
+| Larger than every active buffer of the metabuf it would go to | yes |
 | Larger than the buffer whose turn it is, but not than another of the metabuf: it fits on that one's turn | no |
 | [`Path`](#path) already names this site | yes |
 | A header line or field other than `Path` and `Message-ID` is missing, repeated or [malformed](#malformed-headers) | yes |
@@ -273,6 +283,7 @@ The reason reads `malformed article headers`, or `malformed article header name`
 | Reason | Fault |
 |---|---|
 | `invalid article framing` | A NUL, a bare CR or a bare LF anywhere in the article, the body included |
+| `invalid article framing, and its end is unclear` | A bare LF right before the final dot; [the connection closes](#an-unclear-end-of-an-article) |
 | `missing header and body separator` | No empty line after the header |
 | `expected one <field> header` | `From`, `Newsgroups`, `Subject`, `Date`, `Message-Id` or `Path` is missing or repeated; a post may lack `Date`, `Message-ID` and `Path` |
 | `duplicate <field> header` | `Approved`, `Archive`, `Control`, `Distribution`, `Expires`, `Followup-To`, `Injection-Date`, `Injection-Info`, `Lines`, `Organization`, `Summary`, `Supersedes`, `User-Agent` or `Xref` is repeated |
@@ -314,6 +325,7 @@ Names in `From` and `Approved` may be encoded in any character set (RFC 2047). I
 | `430` | `No article with that Message-ID` | Unknown, unavailable, or not in a visible group |
 | `403` | `Article temporarily unavailable`, `Article list temporarily unavailable`, `Group temporarily unavailable`, `Group list temporarily unavailable`, `Overview temporarily unavailable`, `Headers temporarily unavailable` | A local error while reading, also in `NEXT`, `LAST`, `NEWGROUPS`, `NEWNEWS` and `LIST ACTIVE.TIMES`; try again. The current article stays. |
 | `403` | `Too many searches at once; try again later` | `XPAT` waited 10 seconds for [other searches](#patterns-of-xpat). The session goes on. |
+| `403` | `Too many large requests at once; try again later` | `HDR`, `XHDR`, `OVER`, `XOVER` or `NEWNEWS` waited 10 seconds for its [first turn](#long-ranges). The session goes on. |
 | `340` | `Send article` | `POST` |
 | `240` | `Article received <message-id>` | Post accepted; the ID is the one published |
 | `240` | `Article sent to the moderator for approval <message-id>` | The mail server took the post for the moderator. It is not published yet; see [posts to moderated groups](#posts-to-moderated-groups) |
@@ -326,7 +338,7 @@ Names in `From` and `Approved` may be encoded in any character set (RFC 2047). I
 
 `NEWNEWS wildmat date time [GMT]` lists the Message-IDs of the articles that arrived here at or after the date and time, one per line. Date and time are those of `NEWGROUPS`. What counts is the arrival, not the article's `Date`. An article is listed if a group it is filed in matches the wildmat and is visible to the account, once however many groups match, and only while it can be retrieved. The article filed last comes first. An empty list is a valid answer. A missing or wrong wildmat gets `501 Invalid wildmat`.
 
-The whole list must reach the client within 30 seconds, as for the other commands that read groups. Otherwise gonn closes the connection, and the list lacks its final `.`; ask again for a later time.
+A list that takes more than 1,000 entries of the history takes [turns](#long-ranges) with others. The whole list must reach the client within 30 seconds, as for the other commands that read groups. Otherwise gonn closes the connection, and the list lacks its final `.`; ask again for a later time.
 
 `LIST MOTD` gives the message of the day that the operator set with `gonn motd set` or in `nnrp/motd.txt` ([site directory](site-directory.md#the-message-of-the-day)), one line per line, dot-stuffed. An empty message is a `215` with no lines; without a message the answer is `503`, and with any argument `501`.
 
@@ -337,6 +349,15 @@ The whole list must reach the client within 30 seconds, as for the other command
 `LIST COUNTS [wildmat]` (RFC 6048 §2.2) gives, for each group the account may see, its name, its high and low water marks and its article count as `GROUP` reports them, and its `LIST ACTIVE` status, separated by single spaces. An empty group has a low water mark one above its high water mark and a count of `0`.
 
 The four [control groups](../handbook/07-groups.md#the-control-groups) are in these lists for an account whose pattern selects them, with status `n`. So are [`junk`](#articles-for-unknown-groups), if it is on, and [`spam`](#the-group-spam), if it has a buffer, for a pattern that names them. `LIST ACTIVE.TIMES` and `NEWGROUPS` leave them out. `NEWNEWS` lists cancels and group control messages under them, and not under the groups they name.
+
+### Long ranges
+
+`HDR`, `XHDR`, `OVER` and `XOVER` over more than 1,000 articles, and `NEWNEWS` over more than 1,000 entries of the history, take turns, so that they do not slow the feeds. Up to 1,000, they never wait. What counts are the articles that are there, not the numbers in the range.
+
+- In a turn, gonn reads up to 512 articles or a page of the history. Then others have the turn, while it sends the lines. So a client gets all it asked for, only later if others ask for much at the same time.
+- One session of an account reads at a time, and two of all accounts together. A newsreader can load several large groups over several connections; they take turns.
+- A search of the same account, with [`XPAT`](#patterns-of-xpat) or in the web newsreader, is a turn as well. The searches of other accounts have places of their own.
+- A command that has not had its first turn after 10 seconds gets `403`. One that takes longer than 30 seconds, the wait included, ends with the connection, as any command that reads. Ask for fewer articles at a time then.
 
 ### Patterns of `XPAT`
 

@@ -9,6 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"gonn/internal/loginguard"
@@ -291,4 +292,170 @@ func TestAFullLineOfLoginsHoldsUpNoPeer(t *testing.T) {
 		}
 		crowd.Wait()
 	})
+}
+
+// A session that is closed for another while its login waits, whatever it waits
+// for, holds up nobody afterwards: it leaves the line of its name, the slots for
+// password checks and its place among the sessions.
+func TestADisplacedLoginLeavesEveryLine(t *testing.T) {
+	const (
+		limit   = 20 // So ten sessions may wait for their login.
+		delay   = 8 * time.Second
+		hash    = 5 * time.Second
+		address = "198.51.100.1"
+	)
+	attempt := func(c *client, user string) {
+		c.do("AUTHINFO USER "+user, 381)
+		c.write("AUTHINFO PASS wrong\r\n")
+	}
+	for name, test := range map[string]struct {
+		failed int // Failures of the peer's name before.
+		// wait brings the first session to where it waits, and returns the others
+		// that it needs.
+		wait func(s *testSite, first *client) []*client
+		// after is what others do once the first is gone. It returns how many of
+		// them have logged in.
+		after func(t *testing.T, s *testSite) int
+	}{
+		"in the line of its name": {4, func(s *testSite, first *client) []*client {
+			running := s.dialFrom(tcpAddress(address), true)
+			attempt(running, feedUser)
+			synctest.Wait()
+			attempt(first, feedUser)
+			return []*client{running}
+		}, func(t *testing.T, s *testSite) int {
+			if took := timedLogin(s, address, feedSecret, 281); took != 2*delay {
+				t.Errorf("the next in line got in after %s; want %s", took, 2*delay)
+			}
+			return 1
+		}},
+		"in its delay": {4, func(s *testSite, first *client) []*client {
+			attempt(first, feedUser)
+			return nil
+		}, func(t *testing.T, s *testSite) int {
+			if took := timedLogin(s, address, feedSecret, 281); took != delay {
+				t.Errorf("the next got in after %s; want %s", took, delay)
+			}
+			return 1
+		}},
+		"for a slot": {0, func(s *testSite, first *client) (busy []*client) {
+			for i := range 4 {
+				c := s.dialFrom(tcpAddress(fmt.Sprintf("198.51.100.%d", 10+i)), true)
+				attempt(c, fmt.Sprintf("guess%d", i))
+				busy = append(busy, c)
+			}
+			synctest.Wait()
+			attempt(first, feedUser)
+			return busy
+		}, func(t *testing.T, s *testSite) int {
+			time.Sleep(hash) // All four slots are free then.
+			var logins sync.WaitGroup
+			for i := range 4 {
+				logins.Go(func() {
+					if took := timedLogin(s, fmt.Sprintf("192.0.2.%d", i), feedSecret, 281); took != hash {
+						t.Errorf("a login beside three others took %s; want %s", took, hash)
+					}
+				})
+			}
+			logins.Wait()
+			return 4
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			inBubble(t, func(t *testing.T) {
+				failures := loginguard.New(loginguard.Options{DelayAfter: 1, MaxDelay: delay}, nil, nil)
+				s := newTestSite(t, siteOptions{sessionLimit: limit, failures: failures})
+				for range test.failed {
+					failures.Fail(tcpAddress("203.0.113.9").AddrPort().Addr(), feedUser)
+				}
+				password.SetVerifyHook(func() {
+					if test.failed == 0 {
+						time.Sleep(hash)
+					}
+				})
+				defer password.SetVerifyHook(nil)
+
+				first := s.dialFrom(tcpAddress(address), true)
+				others := test.wait(s, first)
+				synctest.Wait()
+				var idle []*client
+				for i := len(others) + 1; i < limit/2; i++ {
+					idle = append(idle, s.dialFrom(tcpAddress(fmt.Sprintf("198.51.100.%d", 100+i)), false))
+				}
+				if got := s.service.OpenSessions(); got != limit/2 {
+					t.Fatalf("%d sessions are open; want %d", got, limit/2)
+				}
+				newcomer := s.dialFrom(tcpAddress("203.0.113.1"), false)
+				began := time.Now()
+				first.expectClosed()
+				synctest.Wait()
+				if took := time.Since(began); took != 0 {
+					t.Errorf("the session ended after %s", took)
+				}
+				if got := s.service.OpenSessions(); got != limit/2 {
+					t.Errorf("%d sessions are open after one took the place of another; want %d", got, limit/2)
+				}
+				for _, c := range append(idle, newcomer) {
+					_ = c.raw.Close()
+				}
+				for _, c := range others {
+					go func() { _, _ = io.Copy(io.Discard, c.conn) }()
+				}
+				synctest.Wait()
+				in := test.after(t, s)
+				for _, c := range others {
+					_ = c.raw.Close()
+				}
+				s.eventually(func() bool { return s.service.OpenSessions() == in })
+			})
+		})
+	}
+}
+
+// A login that gives way to a later one gives back its place among the sessions, once,
+// also if it is closed for another session while its client does not take the answer.
+func TestALoginThatGivesWayFreesItsPlace(t *testing.T) {
+	for name, displaced := range map[string]bool{"answered": false, "closed for another": true} {
+		t.Run(name, func(t *testing.T) {
+			inBubble(t, func(t *testing.T) {
+				failures := loginguard.New(loginguard.Options{DelayAfter: 1, MaxDelay: 8 * time.Second}, nil, nil)
+				for range 4 {
+					failures.Fail(tcpAddress("192.0.2.1").AddrPort().Addr(), feedUser)
+				}
+				s := newTestSite(t, siteOptions{failures: failures, sessionLimit: 8}) // Four may wait.
+				count := func(when string, open, waiting int) {
+					t.Helper()
+					synctest.Wait()
+					if o, w := s.service.OpenSessions(), s.service.WaitingSessions(); o != open || w != waiting {
+						t.Errorf("%s: %d sessions, %d before login; want %d, %d", when, o, w, open, waiting)
+					}
+				}
+				attempt := func(c *client) {
+					c.do("AUTHINFO USER "+feedUser, 381)
+					c.write("AUTHINFO PASS " + feedSecret + "\r\n")
+					synctest.Wait()
+				}
+				way := s.dialFrom(tcpAddress("192.0.2.1"), true)
+				running, latest := s.dialFrom(tcpAddress("192.0.2.1"), true), s.dialFrom(tcpAddress("192.0.2.1"), true)
+				attempt(running)
+				attempt(way)
+				count("in line", 3, 3)
+				attempt(latest) // Now way has to go.
+				if displaced {
+					idle := s.dialFrom(tcpAddress("192.0.2.2"), false)
+					newcomer := s.dialFrom(tcpAddress("203.0.113.1"), false)
+					way.expectClosed()
+					count("closed", 4, 4)
+					_, _ = idle.raw.Close(), newcomer.raw.Close()
+				} else {
+					way.expectLine("400 Authentication temporarily unavailable")
+					way.expectClosed()
+				}
+				count("gone", 2, 2)
+				running.expect(281)
+				latest.expect(281)
+				count("logged in", 2, 0)
+			})
+		})
+	}
 }

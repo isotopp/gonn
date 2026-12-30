@@ -337,7 +337,7 @@ func TestLegacySessionsCountAsSessions(t *testing.T) {
 	s := newLegacySite(t, siteOptions{sessionLimit: 2})
 	s.legacy()
 	s.dialFrom(foreignAddress, false)
-	s.dialRefused("Too many connections")
+	s.refusedFrom(foreignAddress, "Too many connections")
 }
 
 // refusedFrom checks that a connection from the address is refused.

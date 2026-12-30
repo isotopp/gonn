@@ -99,16 +99,24 @@ Logins in transit mode, in reader mode and on management are defended in the sam
 
 **Those who wait are served in turn by network,** which is an IPv4 address or an IPv6 /48, and within one network in the order they came. So a network with hundreds of logins at once delays those of the others by a check or two, and itself for longer. For the web, `web.trusted-proxies` must name a reverse proxy: otherwise all behind it are one network.
 
-**Sessions that have not logged in are limited.** The limits count NNTP sessions of both modes together:
+**Nobody can take all NNTP sessions.** The limits count the sessions of both modes together:
 
-| Limit | Default | A further connection gets |
+| Limit | Default | A further connection or login gets |
 |---|---|---|
 | All sessions | `GONN_MAX_SESSIONS`, 256 | `400 Too many connections` |
-| Sessions of one [legacy peer](#legacy-peers) before TLS | a quarter of `GONN_MAX_SESSIONS`, 64 | `400 Too many connections of this peer` |
+| Sessions of one peer, by login or as a [legacy peer](#legacy-peers) before TLS | a quarter of `GONN_MAX_SESSIONS`, 64 | `400 Too many connections of this peer` |
+| Sessions of one reader account | `reader.max-sessions-per-account`, 16 | `400 Too many connections of this account` |
+| Sessions of all readers | three quarters of `GONN_MAX_SESSIONS`, 192 | `400 Too many connections of readers` |
 | Sessions that have not logged in | half of `GONN_MAX_SESSIONS` | `400 Too many sessions waiting for login` |
 | Sessions that have not logged in, from one address (IPv6: one /64) | `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS`, 8 | `400 Too many sessions waiting for login from your address` |
 
-The connection is closed after the greeting. A session stops counting against the two login limits once it logs in, so a few idle connections cannot fill the service, and peers and readers that log in still find room. The pool is shared, so a crowd of readers can crowd out peers; raise `GONN_MAX_SESSIONS` if your readers come near it. A session that has not logged in is closed at its login deadline (`login.deadline`, 20 seconds by default), and after three failed logins.
+The connection is closed after the reply. A session stops counting against the two login limits once it logs in.
+
+- **A network that connects and never logs in does not keep others out.** When the places before the login are full, gonn closes the oldest of these sessions from the network that has the most (IPv4 /24, IPv6 /48), and the newcomer gets its place. A newcomer from that same network is refused. An attack from very many networks can still disturb logins.
+- **Readers cannot crowd out the peers,** since a quarter of the sessions is never for readers. Raise `GONN_MAX_SESSIONS` if they come near their share. If one user needs more connections, raise the limit for each account with `gonn config set reader.max-sessions-per-account`; it takes effect at once.
+- **Sites with few sessions** have small shares: see the [table](../reference/environment.md#shares-of-the-sessions).
+
+A session that has not logged in is closed at its login deadline (`login.deadline`, 20 seconds by default), and after three failed logins.
 
 ### Web connections
 

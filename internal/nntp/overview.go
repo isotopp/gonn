@@ -11,6 +11,7 @@ import (
 	"gonn/internal/articles"
 	"gonn/internal/nntpwire"
 	"gonn/internal/reader"
+	"gonn/internal/searchlimit"
 )
 
 var overviewField = strings.NewReplacer("\t", " ", "\r", " ", "\n", " ", "\x00", " ")
@@ -84,37 +85,27 @@ func (s *nntpSession) readerOverview(ctx context.Context, view *reader.View, com
 		numbers.last = min(numbers.last, stats.High)
 	}
 
-	started := false
-	output := s.block()
-	err := group.Walk(ctx, numbers.first, numbers.last, func(entry articles.GroupArticle) error {
-		found, err := group.Read(ctx, entry)
-		if errors.Is(err, reader.ErrNoArticle) {
-			return nil // It has gone since the scan.
-		}
-		if err != nil {
-			return err
-		}
-		raw := found.Raw
-		if _, err := article.Parse(raw); err != nil {
-			return err
-		}
-		if !started {
-			started = true
-			if err := s.reply(224, "Overview information follows"); err != nil {
+	started, err := s.writeRange(ctx, group, numbers, rangeLines{
+		follow: func() error { return s.reply(224, "Overview information follows") },
+		line: func(output *bytes.Buffer, entry articles.GroupArticle, found reader.Article) error {
+			raw := found.Raw
+			if _, err := article.Parse(raw); err != nil {
 				return err
 			}
-		}
-		headers, body, _ := bytes.Cut(raw, []byte("\r\n\r\n"))
-		_, err = fmt.Fprintf(output, "%d\t%s\t%s\t%s\t%s\t%s\t%d\t%d\r\n",
-			entry.Number, headerContents(headers, "Subject"), headerContents(headers, "From"), headerContents(headers, "Date"),
-			entry.MessageID, headerContents(headers, "References"), len(raw), bytes.Count(body, []byte("\r\n")))
-		return err
+			headers, body, _ := bytes.Cut(raw, []byte("\r\n\r\n"))
+			_, err := fmt.Fprintf(output, "%d\t%s\t%s\t%s\t%s\t%s\t%d\t%d\r\n",
+				entry.Number, headerContents(headers, "Subject"), headerContents(headers, "From"), headerContents(headers, "Date"),
+				entry.MessageID, headerContents(headers, "References"), len(raw), bytes.Count(body, []byte("\r\n")))
+			return err
+		},
 	})
 	switch {
 	case started && err != nil:
 		return err
 	case started:
-		return finishReaderBlock(output)
+		return finishReaderBlock(s.block())
+	case errors.Is(err, searchlimit.ErrTooMany):
+		return s.tooManyLarge()
 	case err != nil:
 		return s.reply(403, "Overview temporarily unavailable")
 	case args == "":

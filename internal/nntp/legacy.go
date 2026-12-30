@@ -8,12 +8,10 @@ import (
 )
 
 // legacyFeed is the legacy peer that a new connection is from. The zero value
-// is a connection from anybody else. link is nil if the peer is paused. leave
-// stops the session from counting as one of the peer.
+// is a connection from anybody else. link is nil if the peer is paused.
 type legacyFeed struct {
-	peer  string
-	link  *peerflow.InboundLink
-	leave func()
+	peer string
+	link *peerflow.InboundLink
 }
 
 // attachLegacy finds out whether conn is from a legacy peer, and registers the
@@ -56,19 +54,21 @@ func (s *nntpSession) leaveLegacy() (refusal *nntpReply) {
 	}
 	s.drainPipeline()
 	s.legacy = ""
-	s.leavePeer()
 	s.disconnected()
-	if s.inbound == nil {
-		return nil
+	displaced, refusal := s.place.leaveLegacy()
+	s.service.logDisplaced(displaced)
+	fed := s.inbound != nil
+	if fed {
+		s.service.flow.DetachInbound(s.inbound)
+		s.inbound = nil
 	}
-	s.service.flow.DetachInbound(s.inbound)
-	s.inbound = nil
-	loggedIn, refusal := s.service.logins.admit(s.conn.RemoteAddr())
 	if refusal != nil {
 		s.service.refusalLog.refused(s.conn.RemoteAddr(), refusal)
 		return refusal
 	}
-	s.loggedIn = loggedIn
+	if !fed {
+		return nil
+	}
 	s.loginBy = time.Now().Add(s.service.access.loginDeadline())
 	// If this fails, so does the reply that follows.
 	_ = s.conn.SetDeadline(s.loginBy)

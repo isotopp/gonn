@@ -39,6 +39,7 @@ Commands other than `gonn serve` ignore these variables, except `GONN_SITE`.
 | `GONN_READER_ENABLED` | `reader.enabled` | live | Let `MODE READER` switch an NNTP session to reader mode, for newsreaders. |
 | `GONN_READER_POSTS_PER_HOUR` | `reader.posts-per-hour` | live | Most posts of one reader account in an hour. `0` for no limit. |
 | `GONN_READER_MODERATED_POSTS_PER_HOUR` | `reader.moderated-posts-per-hour` | live | Most posts of one reader account forwarded to moderators in an hour. `0` for no limit. |
+| `GONN_READER_MAX_SESSIONS_PER_ACCOUNT` | `reader.max-sessions-per-account` | live | NNTP sessions that one reader account may have at once ([shares of the sessions](#shares-of-the-sessions)). |
 | `GONN_WEB_ENABLED` | `web.enabled` | live | Serve the web apps, the handbooks and authenticated `/metrics` over HTTPS. |
 | `GONN_WEB_ADDRESS` | `web.address` | live | Management HTTPS listener. |
 | `GONN_WEB_PEERS` | `web.peers` | live | Offer the peers' app and API at `/peers/`, for their subscription and statistics. |
@@ -95,12 +96,27 @@ The [`site.yaml` reference](site-yaml.md#keys) gives each key's type, default an
 |---|---|---|---|---|
 | `GONN_THREADS` | `concurrency.threads` | restart | CPU count, or the container's CPU limit | OS threads running Go code (`GOMAXPROCS`). Also the base for the default of `GONN_INGEST_WORKERS` and of [`GONN_ARTICLE_CACHE`](#memory-of-the-article-store). |
 | `GONN_INGEST_WORKERS` | `concurrency.ingest-workers` | restart | 8 × `GONN_THREADS` | Articles being filed at once, across all transit sessions. |
-| `GONN_MAX_SESSIONS` | `concurrency.max-sessions` | restart | `256` | Concurrent NNTP sessions, of peers and readers together: one pool for both modes. Sessions that have not logged in yet may use at most half of them (at least one), and each [legacy peer](cli.md#legacy-peers) a quarter (at least one). A further connection gets the greeting `400 Too many connections` and is closed; see [NNTP responses](nntp-responses.md). |
+| `GONN_MAX_SESSIONS` | `concurrency.max-sessions` | restart | `256` | Concurrent NNTP sessions, of peers and readers together: one pool for both modes. Nobody can take all of them: see [below](#shares-of-the-sessions). A further connection gets the greeting `400 Too many connections` and is closed; see [NNTP responses](nntp-responses.md). |
 | `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS` | `login.max-sessions-per-address` | restart | `8` | Concurrent NNTP sessions from one address that have not logged in yet, in either mode. IPv6 addresses count by their /64. A further connection from that address gets a `400` greeting and is closed. A session stops counting here, and against the half of `GONN_MAX_SESSIONS`, once it has logged in. |
 | `GONN_WRITE_BATCH` | `concurrency.write-batch` | restart | `256` | Most concurrent article filings that share one commit. |
 | `GONN_OUTBOUND_WINDOW` | `transit.outbound-window` | restart | `256` | Most `CHECK` commands awaiting a reply on each streaming connection to a downstream. A connection carries at most this many articles per round trip, and each holds its article in memory until answered. |
 
 All are positive integers.
+
+### Shares of the sessions
+
+`GONN_MAX_SESSIONS` is shared out, so that no account and no network can take all sessions. Each share is rounded down, and at least one session.
+
+| Who | At most | 1 session | 4 | 16 | 256 |
+|---|---|---|---|---|---|
+| All sessions that have not logged in | half | 1 | 2 | 8 | 128 |
+| Each peer, by login or as a [legacy peer](cli.md#legacy-peers) | a quarter | 1 | 1 | 4 | 64 |
+| All readers together | three quarters | 1 | 3 | 12 | 192 |
+| Each reader account | `GONN_READER_MAX_SESSIONS_PER_ACCOUNT`, and no more than all readers | 1 | 3 | 12 | 16 |
+
+- **A login over a limit gets `400` with the reason, and the connection closes.** The sessions that are open go on.
+- **When no place before the login is free,** a newcomer gets the place of another session that has not logged in: the oldest from the network with the most of them, which gonn closes. A network is an IPv4 /24 or an IPv6 /48. A newcomer from that same network is refused, or from another that has as many. This also happens when all sessions are open and some of them have not logged in. A legacy peer always gets such a place.
+- **A gonn site opens four connections to a peer by default, and 16 at most** (`--connections`). A quarter of 256 leaves room for that. With fewer than 16 sessions a peer cannot open four. It then feeds over those it has, and logs `additional outbound connection failed`. With fewer than 8 it has only one, so after a broken connection it may have to wait until gonn notices, three minutes at most.
 
 ## Storage figures
 
@@ -178,7 +194,7 @@ The check of 10 million articles in history took less than a second on a Mac wit
 |---|---|---|---|---|
 | `GONN_LOGIN_WINDOW` | `login.window` | restart | `10m` | How long a failure count lasts after its latest failure. A Go duration. |
 | `GONN_LOGIN_DELAY_AFTER` | `login.delay-after` | restart | `5` | Failures of an address or a name after which each further attempt waits. A positive integer. |
-| `GONN_LOGIN_MAX_DELAY` | `login.max-delay` | restart | `30s` | Longest wait. A Go duration. |
+| `GONN_LOGIN_MAX_DELAY` | `login.max-delay` | restart | `30s` | Longest wait. A Go duration. A gonn that feeds this site waits a minute for its login, so keep it below that. |
 | `GONN_LOGIN_LOCKOUT_AFTER` | `login.lockout-after` | restart | `20` | Failures of an address that lock it out. At most 5 of one name count, except for admins. A positive integer, or `0` to turn the lockout off. |
 | `GONN_LOGIN_LOCKOUT` | `login.lockout` | restart | `15m` | How long an address stays locked out. A Go duration. |
 

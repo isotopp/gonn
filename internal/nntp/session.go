@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"io"
 	"net"
 	"strings"
 	"time"
@@ -33,6 +34,9 @@ const (
 	// nntpLateLoginTime is how long a login waits for a hashing slot if its
 	// deadline passed while it waited for its turn and its delay.
 	nntpLateLoginTime = 10 * time.Second
+	// nntpLingerTime bounds lingeringClose. The client only has to read the
+	// reply, one round trip away.
+	nntpLingerTime = 2 * time.Second
 )
 
 type nntpSession struct {
@@ -66,12 +70,7 @@ type nntpSession struct {
 	pipe      *replyPipeline
 	failed    int
 	loginBy   time.Time
-	// loggedIn stops the session from counting as one that has not
-	// logged in, if it does. It may be called more than once.
-	loggedIn func()
-	// leavePeer stops the session from counting as one of its legacy peer,
-	// if it does. It may be called more than once.
-	leavePeer func()
+	place     *place // Among the sessions of the service.
 	// disconnected stops the session from counting as one of who is connected
 	// (Service.Connected). It may be called more than once.
 	disconnected func()
@@ -81,10 +80,9 @@ type nntpSession struct {
 // context is listener. The session starts in transit mode and runs until
 // the service closes; MODE READER also ties it to its listener and to
 // reader mode (switchToReader). A session of a legacy peer names it in legacy.
-func (s *Service) serveSession(listener context.Context, conn net.Conn, implicit bool, legacy legacyFeed, loggedIn func()) {
+// The session ends with ctx, which cancel ends.
+func (s *Service) serveSession(ctx context.Context, cancel context.CancelFunc, listener context.Context, conn net.Conn, implicit bool, legacy legacyFeed, place *place) {
 	defer conn.Close()
-	ctx, cancel := context.WithCancel(s.ctx)
-	defer cancel()
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
 	session := &nntpSession{
@@ -99,8 +97,7 @@ func (s *Service) serveSession(listener context.Context, conn net.Conn, implicit
 		interrupt: func() { _ = conn.Close() },
 		legacy:    legacy.peer,
 		inbound:   legacy.link,
-		loggedIn:  loggedIn,
-		leavePeer: legacy.leave,
+		place:     place,
 
 		disconnected: func() {},
 	}
@@ -111,8 +108,6 @@ func (s *Service) serveSession(listener context.Context, conn net.Conn, implicit
 		if session.inbound != nil {
 			s.flow.DetachInbound(session.inbound)
 		}
-		session.loggedIn()
-		session.leavePeer()
 		session.disconnected()
 	}()
 	if err := conn.SetDeadline(session.loginBy); err != nil {
@@ -212,10 +207,26 @@ func (s *nntpSession) run() {
 			continue
 		}
 		stop, err := s.command(command, strings.TrimLeft(args, " \t"))
+		if errors.Is(err, nntpwire.ErrArticleEnd) {
+			s.lingeringClose()
+		}
 		if stop || err != nil {
 			return
 		}
 	}
+}
+
+// lingeringClose ends the session after the replies still to be written, and drops
+// what the client sends for a short time. Closing a connection with data unread
+// resets it, and the client could lose the reply that keeps it from sending an
+// article again.
+func (s *nntpSession) lingeringClose() {
+	s.drainPipeline()
+	conn, ok := s.conn.(interface{ CloseWrite() error })
+	if !ok || s.conn.SetDeadline(time.Now().Add(nntpLingerTime)) != nil || conn.CloseWrite() != nil {
+		return
+	}
+	_, _ = io.Copy(io.Discard, s.reader)
 }
 
 func (s *nntpSession) authInfo(args string) (bool, error) {
@@ -287,6 +298,12 @@ func (s *nntpSession) authenticate(login, secret string) (bool, error) {
 	// A login that finds every hashing slot busy waits for one, so a few
 	// connections cannot lock out logins.
 	free, ok := s.waitForHashSlot()
+	if s.ctx.Err() != nil {
+		if ok {
+			free()
+		}
+		return true, nil
+	}
 	if !ok {
 		return true, s.loginReply(400, "Authentication temporarily unavailable")
 	}
@@ -306,6 +323,9 @@ func (s *nntpSession) authenticate(login, secret string) (bool, error) {
 			return fail()
 		}
 		failures.Succeed(addr, login)
+		if refusal := s.place.logInReader(identity.AccountID(), s.service.access.sessionsPerReader()); refusal != nil {
+			return s.refuseLogin(refusal)
+		}
 		s.readerIdentity = identity
 		s.disconnected = s.service.connected.enter(s.service.connected.readers, identity.AccountID())
 	} else {
@@ -314,6 +334,9 @@ func (s *nntpSession) authenticate(login, secret string) (bool, error) {
 			return fail()
 		}
 		failures.Succeed(addr, login)
+		if refusal := s.place.logInPeer(identity.Peer); refusal != nil {
+			return s.refuseLogin(refusal)
+		}
 		s.inbound = s.service.flow.AttachInbound(identity, s.interrupt)
 		if s.inbound == nil {
 			return true, s.loginReply(400, feedUnavailable)
@@ -321,7 +344,6 @@ func (s *nntpSession) authenticate(login, secret string) (bool, error) {
 		s.identity = identity
 		s.disconnected = s.service.connected.enter(s.service.connected.peers, identity.Peer)
 	}
-	s.loggedIn()
 	return false, s.loginReply(281, "Authentication accepted")
 }
 
@@ -342,11 +364,11 @@ func (s *nntpSession) wait(d time.Duration) bool {
 }
 
 // waitForHashSlot waits for one of the service's hashing slots, which the
-// networks get in turn (loginguard.Slots), until the
-// session's login deadline, or for nntpLateLoginTime if that has passed: a
-// stranger who causes a long delay for a name must not keep its owner out by
-// a short crowd at the slots. It returns the function that frees the slot, or
-// false if the deadline passed or the session ended first.
+// networks get in turn (loginguard.Slots), until the session's login deadline,
+// or for nntpLateLoginTime if that has passed: a stranger who causes a long
+// delay for a name must not keep its owner out by a short crowd at the slots.
+// It returns the function that frees the slot, or false if the deadline passed
+// or the session ended first.
 func (s *nntpSession) waitForHashSlot() (func(), bool) {
 	slot := s.service.auth.Join(remoteAddr(s.conn.RemoteAddr()))
 	select {
@@ -379,6 +401,17 @@ func (s *nntpSession) authenticated() bool {
 func (s *nntpSession) rejectLogin() (bool, error) {
 	s.failed++
 	return s.failed >= maxFailedLogins, s.loginReply(481, "Authentication rejected")
+}
+
+// refuseLogin answers a right password for which there is no place, and ends the
+// session. It is 400, not 481: a newsreader that gets 481 asks for another
+// password.
+func (s *nntpSession) refuseLogin(refusal *nntpReply) (bool, error) {
+	s.service.refusalLog.refused(s.conn.RemoteAddr(), refusal)
+	if err := s.conn.SetWriteDeadline(time.Now().Add(nntpLoginReplyTime)); err != nil {
+		return true, err
+	}
+	return true, s.send(*refusal)
 }
 
 // loginReply answers AUTHINFO PASS. The answer may come after the login

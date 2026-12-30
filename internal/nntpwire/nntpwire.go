@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"bytes"
 	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -20,7 +21,31 @@ const BufferSize = 4096
 var (
 	ErrArticleTooLarge = errors.New("article exceeds the size limit")
 	ErrArticleFraming  = errors.New("invalid article framing")
+	// ErrArticleEnd is an ErrArticleFraming after which the session must reply
+	// and end. The final dot came after a line that ended in a bare LF. That
+	// ends no line in NNTP, so the sender may have meant the dot, and all that
+	// follows, as part of the article. It wins over the other two.
+	ErrArticleEnd = fmt.Errorf("%w, and its end is unclear", ErrArticleFraming)
 )
+
+// TooLargeError is the ErrArticleTooLarge that ReadArticle returns.
+type TooLargeError struct {
+	// Header is the article's header with the empty line after it, or nil if
+	// that did not fit in the limit either.
+	Header []byte
+}
+
+func (e *TooLargeError) Error() string { return ErrArticleTooLarge.Error() }
+func (e *TooLargeError) Unwrap() error { return ErrArticleTooLarge }
+
+// tooLarge is the error for an article of which read is what fits the limit.
+func tooLarge(read []byte) error {
+	end := bytes.Index(read, []byte("\r\n\r\n"))
+	if end < 0 {
+		return &TooLargeError{}
+	}
+	return &TooLargeError{Header: bytes.Clone(read[:end+4])}
+}
 
 // ReadArticle consumes a whole NNTP data block, including rejected blocks,
 // and returns only the original article bytes. An I/O error before the final
@@ -29,6 +54,7 @@ func ReadArticle(reader *bufio.Reader, maxBytes int) ([]byte, error) {
 	var article []byte
 	var rejection error
 	continued, previousCR := false, false
+	bareLF := false // The line before ended in a bare LF.
 	for {
 		part, err := reader.ReadSlice('\n')
 		complete := err == nil
@@ -36,7 +62,13 @@ func ReadArticle(reader *bufio.Reader, maxBytes int) ([]byte, error) {
 			return nil, err
 		}
 		if !continued && complete && bytes.Equal(part, []byte(".\r\n")) {
+			if bareLF {
+				return nil, ErrArticleEnd
+			}
 			return article, rejection
+		}
+		if complete {
+			bareLF = !bytes.HasSuffix(part, []byte("\r\n")) && !(previousCR && len(part) == 1)
 		}
 
 		// Only bad framing needs no further look: it can still follow the
@@ -51,7 +83,7 @@ func ReadArticle(reader *bufio.Reader, maxBytes int) ([]byte, error) {
 					part = part[1:]
 				}
 				if len(part) > maxBytes-len(article) {
-					rejection, article = ErrArticleTooLarge, nil
+					rejection, article = tooLarge(article), nil
 				} else {
 					article = append(article, part...)
 				}

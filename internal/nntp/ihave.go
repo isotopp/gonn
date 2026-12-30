@@ -39,7 +39,10 @@ func (s *nntpSession) ihave(args string) error {
 		return s.reply(235, "Article transferred")
 	case counters.TransferRejected, counters.TransferRefused:
 		// Refused: the article's Path already names this site.
-		return s.reply(437, "Article rejected: "+err.Error())
+		if replyErr := s.reply(437, "Article rejected: "+err.Error()); replyErr != nil {
+			return replyErr
+		}
+		return sessionEnd(err)
 	case counters.TransferDeferred:
 		slog.Warn("article transfer deferred", "message-id", id, "error", err)
 		return s.reply(436, "Article transfer deferred")
@@ -48,12 +51,14 @@ func (s *nntpSession) ihave(args string) error {
 	}
 }
 
-func (s *nntpSession) discardArticle() error {
-	_, err := nntpwire.ReadArticle(s.reader, 0)
-	if errors.Is(err, nntpwire.ErrArticleTooLarge) || errors.Is(err, nntpwire.ErrArticleFraming) {
-		return nil // The terminator was consumed despite rejection.
+// sessionEnd returns err, why an article was rejected, if the session must end
+// after the reply for it: what follows may belong to the article, and must not run
+// as commands. run then ends the session.
+func sessionEnd(err error) error {
+	if errors.Is(err, nntpwire.ErrArticleEnd) {
+		return err
 	}
-	return err
+	return nil
 }
 
 // receiveIHAVE also returns when the article had been read, from which its

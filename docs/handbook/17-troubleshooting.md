@@ -74,7 +74,7 @@ The `run/` directory, or the directory of `paths.control-socket`, has the wrong 
 2. **Is its inbound direction active?** `gonn peer status <peer>` shows `inbound: paused` or `disabled`. A paused peer gets `400 Inbound feed temporarily unavailable` after logging in. Resume it.
 3. **Does its login work?** A legacy peer has none; go on with step 4. A wrong password gets `481 Authentication rejected`; the peer's logs show it. Reset it with `gonn peer inbound set` and send the new one.
 4. **TLS.** A peer connecting in plain text to the STARTTLS port without sending `STARTTLS` gets `483 Encryption required`. So does a [legacy peer](08-peers.md#when-a-legacy-feed-does-not-work) whose address gonn does not know. A peer using implicit TLS on the STARTTLS port, or the reverse, fails the handshake. Confirm which port expects which (`gonn stats`).
-5. **Session limit.** The peer gets `400 Too many connections` when `GONN_MAX_SESSIONS` transit sessions are open, and `400 Too many sessions waiting for login` or `... from your address` when too many connections have not logged in yet. Each is closed after the greeting, and gonn logs `connection refused` with the address and reason, at most once per address per minute. See [Logins are refused or slow](#logins-are-refused-or-slow).
+5. **Session limit.** The peer gets `400 Too many connections` when `GONN_MAX_SESSIONS` transit sessions are open, and `400 Too many sessions waiting for login` or `... from your address` when too many connections have not logged in yet. It gets `400 Too many connections of this peer` when it has a quarter of `GONN_MAX_SESSIONS` open itself. Each is closed after the greeting, and gonn logs `connection refused` with the address and reason, at most once per address per minute. See [Logins are refused or slow](#logins-are-refused-or-slow).
 6. **Lockout.** If the peer's address failed too many logins, every login from it gets `481` for `GONN_LOGIN_LOCKOUT`, even with the right password. The journal shows `login lockout started addr=<address>`.
 
 ## Articles arrive but are not accepted
@@ -83,7 +83,7 @@ Compare `articles accepted`, `refused`, `rejected`, and `deferred`.
 
 **Mostly `refused`.** gonn already has these articles from another feed, or has rejected them before. Normal with several upstreams.
 
-**Mostly `rejected`.** A peer that uses `IHAVE` sees `437 Article rejected: <reason>`; a streaming peer sees only `439`. Each such article costs one transfer. After that gonn [remembers its Message-ID](../reference/nntp-responses.md#rejected-articles), except for a bad `Path`, Message-ID or framing, and counts further offers as `refused`. So a fix from the table helps new articles only: those rejected before stay refused until one history window after they arrived.
+**Mostly `rejected`.** A peer that uses `IHAVE` sees `437 Article rejected: <reason>`; a streaming peer sees only `439`. Each such article costs one transfer. After that gonn [remembers its Message-ID](../reference/nntp-responses.md#rejected-articles), except for a bad `Path`, Message-ID or framing, and for some that are [too large](../reference/nntp-responses.md#rejected-articles), and counts further offers as `refused`. So a fix from the table helps new articles only: those rejected before stay refused until one history window after they arrived.
 
 | Reason | Fix |
 |---|---|
@@ -92,6 +92,7 @@ Compare `articles accepted`, `refused`, `rejected`, and `deferred`.
 | `article is older than the posting cutoff` | The article is older than `articles.history-window`. Usually a backlog; nothing to do. |
 | `article date is more than 24 hours in the future` | Its `Injection-Date`, or `Date` without it, is more than a day ahead of your clock. If many articles are rejected, check your server's clock at once: what a wrong clock rejects stays refused after you correct it. Otherwise the clock where the article was posted is wrong; nothing to do. |
 | `article exceeds the size limit` | Larger than `articles.max-bytes`. Raise it if you want large articles. |
+| `invalid article framing`, `invalid article framing, and its end is unclear` | The peer sent broken line ends. After the second, gonn also [closes the connection](../reference/nntp-responses.md#an-unclear-end-of-an-article). Tell its administrator. |
 | `invalid Path tail` | The last entry of `Path` has a dot or another character that is not allowed there, usually from old posting software ([chapter 8](08-peers.md#what-the-two-do-differently)). Nothing to do. |
 | `invalid ... header`, `malformed article headers`, `malformed article header name`, `article Message-ID differs from offer` | Malformed article from the peer, for example a control byte in a header, or a blank before a field's colon (`Path : x`) ([malformed headers](../reference/nntp-responses.md#malformed-headers)). Tell its administrator. |
 
@@ -234,7 +235,7 @@ The reader sees `441 Posting failed: <reason>`:
 | `post has no retaining storage destination` | The storage rules send these groups to `trash` |
 | `article exceeds the size limit` | Larger than `articles.max-bytes` |
 | `article does not fit in buffer` | Larger than a buffer its storage rule writes to; use larger buffers ([chapter 6](06-storage.md)) |
-| `invalid article framing`, `missing header and body separator` | The newsreader sent broken line ends, or no empty line after the header |
+| `invalid article framing`, `invalid article framing, and its end is unclear`, `missing header and body separator` | The newsreader sent broken line ends, or no empty line after the header |
 | `Message-ID exceeds 250 octets with the configured path-identity` | `path-identity` is too long for gonn to generate a Message-ID |
 | `article is older than the posting cutoff`, `post date is too far in the future` | The first: the post came with a `Message-ID` and a `Date` older than `articles.history-window`, usually because a moderator approved a very old post. gonn takes other posts with an old `Date`. The second: `Date` is more than a day ahead, so the reader's clock is wrong. |
 | `the same text was posted too often`, `binaries are not accepted in one or more of the groups`, `this site does not accept the post` | The [spam filter](19-spam-filter.md#posts-of-your-own-readers) refused the post: `spam.body`, `spam.binary`, or one of your rules is set to `drop`. `gonn spam list --account <name>` says which. For a bot that posts the same text again and again, add a [rule](19-spam-filter.md#let-something-through) with the action `accept`. |
@@ -342,6 +343,7 @@ gonn search status --site /var/lib/gonn
 | What you see | Cause and fix |
 |---|---|
 | `403 Too many searches at once; try again later` in a newsreader, `503` `busy` for a search on the web | The search waited 10 seconds for others. An account has one at a time, and the site four in the web newsreader and four with `XPAT`. Try again. If it stays, an account may be sending `XPAT` all the time, or its program takes the results very slowly: that blocks only the other searches of the same account. |
+| `403 Too many large requests at once; try again later` in a newsreader | It asked for more than 1,000 headers, and waited 10 seconds for [its turn](../reference/nntp-responses.md#long-ranges). Several accounts load large groups, or the same account searches with `XPAT`. Try again. |
 | The web newsreader says "The server can search only one group at a time now", or a program gets `409` `group_needed` | There is no complete header file: `complete: no`. Search is off, or gonn is making the file. The reader can name one group meanwhile. |
 | `state: rebuilding` | gonn is making the file, and there is no other. A reason says why the last one was deleted, for instance that it was from another version of gonn, which is no damage. Wait; `behind articles` goes down. |
 | `state: paused; reason: low free space: ...` | The disk is too full. With `complete: yes`, searches still work, but miss the newest articles. [Free space](#admission-paused-or-stopped); gonn goes on by itself. |
@@ -377,6 +379,8 @@ journalctl -u gonn --since '1 hour ago' | grep -E 'login (failed|lockout)'
 | Many `login failed` lines for one `user=` from many addresses | Someone is guessing that name. Its logins wait up to `GONN_LOGIN_MAX_DELAY`, but are never refused. The real owner's next success clears the count. |
 | Logins answered after a few seconds | The address or the name has more than `GONN_LOGIN_DELAY_AFTER` recent failures. Then several logins for one name from one address also wait for each other. |
 | `400 Authentication temporarily unavailable` | All four password checks were busy until the session's login deadline. Many logins at once, or a guessing attack. Or the name failed often from this address, and a later login for it took the place of this one in the line: look for `login failed` lines and a device with an old password. After the first login that succeeds, the others get in at once. |
+| `400 Too many connections of this account` in a newsreader | The account has 16 sessions (`reader.max-sessions-per-account`): one newsreader with many connections, or several programs. Set fewer connections in the newsreader, or raise the limit; it takes effect at once. Sessions of a program that was cut off count for up to three minutes. |
+| `400 Too many connections of readers` | All readers together have three quarters of `GONN_MAX_SESSIONS`. Raise it. |
 | `400 Too many sessions waiting for login from your address` | `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS` connections from that address (IPv6: its /64) have not logged in. Many clients behind one address may need a higher value. |
 
 [Chapter 15](15-security.md#logins) explains the limits. The settings are in the [environment reference](../reference/environment.md#login-failures).

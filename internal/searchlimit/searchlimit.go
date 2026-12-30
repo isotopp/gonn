@@ -1,7 +1,8 @@
 // Package searchlimit keeps the searches of readers from slowing down the feeds
-// and other readers. XPAT and the web newsreader share one Limit, so an account
-// that uses both has no more than one that uses one of them. But each has places
-// of its own, so neither can take all from the other.
+// and other readers. XPAT, the commands of newsreaders over long ranges and the web
+// newsreader share one Limit, so an account that uses several has no more than one
+// that uses one of them. But each has places of its own, so none can take all from
+// the others.
 package searchlimit
 
 import (
@@ -12,9 +13,12 @@ import (
 )
 
 const (
-	// MaxSearches is how many searches of each Interface run at a time over the
-	// site.
+	// MaxSearches is how many searches of each Interface but Ranges run at a
+	// time over the site.
 	MaxSearches = 4
+	// MaxRanges is how many of Ranges do. They read whole headers, and many
+	// newsreaders may load large groups at once, so there are fewer.
+	MaxRanges = 2
 	// Wait is how long a search waits for others. One of 100,000 articles takes
 	// less than a second, so nearly all get their turn. It leaves most of the
 	// time that a command of a reader may take to the search.
@@ -30,11 +34,14 @@ type Interface int
 const (
 	XPAT Interface = iota
 	Web
+	// Ranges is for HDR, XHDR, OVER and XOVER over many articles, and NEWNEWS
+	// over much of the history. They call Yield often, so they take turns.
+	Ranges
 	interfaces // How many there are.
 )
 
 // Limit gives each account one search at a time, however many sessions and
-// interfaces it uses, and all accounts together MaxSearches on each Interface.
+// interfaces it uses, and all accounts together MaxSearches on each Interface, or MaxRanges.
 // Use New to create one.
 type Limit struct {
 	running [interfaces]chan struct{}
@@ -55,6 +62,7 @@ func New() *Limit {
 	for i := range l.running {
 		l.running[i] = make(chan struct{}, MaxSearches)
 	}
+	l.running[Ranges] = make(chan struct{}, MaxRanges)
 	return l
 }
 
@@ -83,7 +91,8 @@ type Search struct {
 	account string
 	own     *accountSearches
 	places  chan struct{}
-	paused  bool
+	paused  bool // It has given back its place.
+	yielded bool // And that of its account.
 }
 
 // Begin waits until the account may search. The caller calls End after the
@@ -124,11 +133,26 @@ func (s *Search) Pause() {
 	}
 }
 
-// Resume waits for a place again after Pause. It returns the error of ctx if
+// Yield is Pause, but another search of the account may run meanwhile, too.
+func (s *Search) Yield() {
+	s.Pause()
+	if !s.yielded {
+		<-s.own.running
+		s.yielded = true
+	}
+}
+
+// Resume waits for a place again after Pause or Yield. It returns the error of ctx if
 // that ends first, and the search stays paused then.
 func (s *Search) Resume(ctx context.Context) error {
 	if !s.paused {
 		return nil
+	}
+	if s.yielded {
+		if err := TakePlace(ctx, s.own.running); err != nil {
+			return err
+		}
+		s.yielded = false
 	}
 	if err := TakePlace(ctx, s.places); err != nil {
 		return err
@@ -139,8 +163,7 @@ func (s *Search) Resume(ctx context.Context) error {
 
 // End ends the search, also a paused one. It is called once.
 func (s *Search) End() {
-	s.Pause()
-	<-s.own.running
+	s.Yield()
 	s.leave()
 }
 

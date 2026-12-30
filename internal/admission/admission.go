@@ -438,8 +438,8 @@ func (a *Service) File(ctx context.Context, transfer Transfer, id string, raw []
 // Message-ID's reservation, and answers with a rejection, which is counted.
 func (a *Service) RejectTransfer(ctx context.Context, id string, err error) {
 	decided := rejectedCopy(err)
-	if errors.Is(err, nntpwire.ErrArticleTooLarge) {
-		decided = rejected(err)
+	if large, ok := errors.AsType[*nntpwire.TooLargeError](err); ok {
+		decided = oversized(id, large)
 	}
 	a.remember(ctx, decided, id, a.now())
 	a.inbound.Record(decided.disposition, 0)
@@ -501,6 +501,19 @@ func unparsed(id string, err error) decision {
 		return rejected(err)
 	}
 	return rejectedCopy(err)
+}
+
+// oversized decides on an article offered as id that is over the size limit. As
+// with unparsed, its header must show that it is the article offered: the size of
+// another one says nothing about that.
+func oversized(id string, err *nntpwire.TooLargeError) decision {
+	parsed, parseErr := article.Parse(err.Header)
+	switch {
+	case parseErr != nil && !unparsed(id, parseErr).final, parseErr == nil && parsed.MessageID != id:
+		return rejectedCopy(err)
+	default:
+		return rejected(err)
+	}
 }
 
 // remember enters the Message-ID of an article finally decided against into

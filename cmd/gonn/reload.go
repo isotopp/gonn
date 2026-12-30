@@ -389,7 +389,7 @@ func (s *daemon) outboundSettings() outbound.Settings {
 func (s *daemon) sessionSettings() nntp.Settings {
 	return nntp.Settings{
 		Registry: s.peers, PathIdentity: s.cfg.PathIdentity,
-		LoginDeadline: s.cfg.Login.Deadline,
+		LoginDeadline: s.cfg.Login.Deadline, SessionsPerReader: s.cfg.Reader.MaxSessionsPerAccount,
 	}
 }
 

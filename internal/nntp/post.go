@@ -27,7 +27,10 @@ func (s *nntpSession) readerPost(args string) error {
 		// The reply is counted before the client can see it, as the reader
 		// core does for the replies below.
 		s.service.admission.RecordPost(read)
-		return s.reply(441, "Posting failed: "+err.Error())
+		if replyErr := s.reply(441, "Posting failed: "+err.Error()); replyErr != nil {
+			return replyErr
+		}
+		return sessionEnd(err)
 	}
 	if err != nil {
 		return err

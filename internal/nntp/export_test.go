@@ -36,3 +36,24 @@ func (s *Service) Searches() int { return s.searches.Searches() }
 
 // SearchLimit returns the limit that the XPAT commands share with the web.
 func (s *Service) SearchLimit() *searchlimit.Limit { return s.searches }
+
+// OpenSessions returns how many sessions have a place.
+func (s *Service) OpenSessions() int {
+	s.places.mu.Lock()
+	defer s.places.mu.Unlock()
+	return s.places.open
+}
+
+// SessionsOfReaders returns how many sessions have logged in as readers.
+func (s *Service) SessionsOfReaders() int {
+	s.places.mu.Lock()
+	defer s.places.mu.Unlock()
+	return s.places.reading
+}
+
+// WaitingSessions returns how many sessions have a place and have not logged in.
+func (s *Service) WaitingSessions() int {
+	s.places.mu.Lock()
+	defer s.places.mu.Unlock()
+	return len(s.places.waiting)
+}
