@@ -2,6 +2,7 @@ package admission
 
 import (
 	"errors"
+	"slices"
 
 	"gonn/internal/groups"
 )
@@ -20,16 +21,22 @@ type PatternTrial struct {
 	Groups  []string `json:"groups"`
 }
 
-// TryPatterns tries group patterns on the carried groups. It changes nothing, and
-// waits for no change of the groups.
+// TryPatterns tries group patterns on the carried groups. With two, as the limit and
+// the request of a peer, a group must match both. It changes nothing, and waits for no
+// change of the groups.
 func (a *Service) TryPatterns(args []string) (PatternTrial, error) {
-	if len(args) != 1 {
+	if len(args) != 1 && len(args) != 2 {
 		return PatternTrial{}, errors.New("expected group patterns")
 	}
-	policy, err := groups.Compile(args[0])
-	if err != nil {
-		return PatternTrial{Problem: err.Error(), Groups: []string{}}, nil
+	policies := make([]groups.Policy, len(args))
+	for i, patterns := range args {
+		var err error
+		if policies[i], err = groups.Compile(patterns); err != nil {
+			return PatternTrial{Problem: err.Error(), Groups: []string{}}, nil
+		}
 	}
-	names, count := a.carried.Load().Matching(policy, MaxTried)
+	names, count := a.carried.Load().Matching(func(name string) bool {
+		return !slices.ContainsFunc(policies, func(policy groups.Policy) bool { return !policy.Match(name) })
+	}, MaxTried)
 	return PatternTrial{Valid: true, Count: count, Groups: names}, nil
 }

@@ -251,6 +251,10 @@
 .peer-lost { margin: var(--space-3) 0 0; }
 .peer-gone { display: block; margin: 0 0 var(--space-4); }
 .peer-gone:focus { outline: none; }
+/* A title with a long name breaks, and not the button beside it. */
+.dialog-header .button { flex: none; }
+.dialog-header .dialog-title { min-width: 0; overflow-wrap: anywhere; }
+.peer-login { padding: var(--space-1) 0 var(--space-3); }
 .peer-links { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: var(--space-2) 0 0; }
 
 /* The changes of a checkgroups (pages/checkgroups.tsx). A row holds its spoken word, as .journal-by does. The bar at the end stays in view, so what has the focus keeps clear of it. */

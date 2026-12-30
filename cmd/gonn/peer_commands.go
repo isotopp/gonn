@@ -101,11 +101,14 @@ func peerFlowCommand(site *string, name, description string) *cobra.Command {
 // The help of options that agreements with a login and legacy ones share.
 const pathIdentityUsage = "a name the peer puts in Path, repeatable; replaces the list, and an empty value clears it (default: the peer name)"
 
+const pausedUsage = "pause the feed with this change, so that a new one sends nothing before gonn peer resume"
+
 var connectionsUsage = fmt.Sprintf("the largest `number` of connections to open to the peer, 1 to %d (default %d)", peers.MaxConnections, peers.DefaultConnections)
 
 func peerDirectionCommand(site *string, direction, setUsage string, setArgCount int) *cobra.Command {
 	var passwordPath, mode, ca, serverName, connections string
 	var pathIdentities []string
+	var paused bool
 	cmd := &cobra.Command{Use: direction, Short: "Configure " + direction + " transit"}
 	set := &cobra.Command{
 		Use:   setUsage,
@@ -129,6 +132,9 @@ func peerDirectionCommand(site *string, direction, setUsage string, setArgCount 
 					args = append(args, option.name, option.value)
 				}
 			}
+			if paused {
+				args = append(args, "paused", "true")
+			}
 			if cmd.Flags().Changed("path-identity") {
 				for _, identity := range pathIdentities {
 					args = append(args, "path-identity", identity)
@@ -147,6 +153,7 @@ func peerDirectionCommand(site *string, direction, setUsage string, setArgCount 
 			"change the options given and keep the address, username and password."
 		set.Args = outboundSetArgs
 		set.Flags().StringVar(&connections, "connections", "", connectionsUsage)
+		set.Flags().BoolVar(&paused, "paused", false, pausedUsage)
 		set.Flags().StringVar(&mode, "tls-mode", "", "peer transport: implicit (default) or starttls")
 		set.Flags().StringVar(&ca, "tls-ca", "", "site-relative or absolute PEM trust bundle")
 		set.Flags().StringVar(&serverName, "tls-name", "", "verified TLS name (defaults to the address host)")

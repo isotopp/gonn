@@ -29,7 +29,8 @@ export class PatternTrial {
   private leave: (() => void) | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private request: AbortController | undefined;
-  private patterns: string | undefined;
+  /** The patterns, and those that a group must match too. */
+  private wanted: { readonly patterns: string; readonly also?: string } | undefined;
   private missed = false;
 
   constructor(private readonly app: App) {}
@@ -61,12 +62,12 @@ export class PatternTrial {
   }
 
   /** The field has this now. The first one is asked at once, and the others after a pause. */
-  look(patterns: string): void {
-    if (patterns === this.patterns) {
+  look(patterns: string, also?: string): void {
+    if (patterns === this.wanted?.patterns && also === this.wanted.also) {
       return;
     }
-    const first = this.patterns === undefined;
-    this.patterns = patterns;
+    const first = this.wanted === undefined;
+    this.wanted = { patterns, ...(also === undefined ? {} : { also }) };
     this.missed = false;
     clearTimeout(this.timer);
     this.request?.abort(); // No older answer comes after this.
@@ -82,7 +83,7 @@ export class PatternTrial {
     this.missed = false;
     const request = this.request = new AbortController();
     try {
-      const answer = await this.app.ask<PatternAnswer>("/patterns/try", { patterns: this.patterns }, request.signal);
+      const answer = await this.app.ask<PatternAnswer>("/patterns/try", this.wanted, request.signal);
       if (!request.signal.aborted) {
         this.set({ answer, current: true, problem: "" });
       }

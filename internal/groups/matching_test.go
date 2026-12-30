@@ -24,7 +24,7 @@ func TestMatching(t *testing.T) {
 		{"comp.*, !comp.lang.*", 2, []string{"comp.a", "comp.b"}, 2},
 		{"!comp.b,*", 9, []string{"comp.a", "comp.lang.go", "sci.math"}, 3},
 	} {
-		names, count := catalogue.Matching(compile(t, test.expression), test.limit)
+		names, count := catalogue.Matching(compile(t, test.expression).Match, test.limit)
 		if !reflect.DeepEqual(names, test.names) || count != test.count {
 			t.Errorf("%q: %v and %d; want %v and %d", test.expression, names, count, test.names, test.count)
 		}
@@ -66,7 +66,7 @@ func BenchmarkMatching(b *testing.B) {
 				if err != nil {
 					b.Fatal(err)
 				}
-				catalogue.Matching(policy, 50)
+				catalogue.Matching(policy.Match, 50)
 			}
 		})
 	}

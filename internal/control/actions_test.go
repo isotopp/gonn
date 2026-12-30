@@ -65,6 +65,9 @@ func TestDescribe(t *testing.T) {
 		{"user.limit", []string{"alice", "", "0"}, []string{"alice"}, "moderated-posts=0"},
 		{"admin.access", []string{"kris", "read-only"}, []string{"kris"}, "access=read-only"},
 		{"peer.legacy.inbound.set", []string{"up", "from", "192.0.2.1", "from", "192.0.2.2"}, []string{"up"}, "from=192.0.2.1 from=192.0.2.2"},
+		{"peer.inbound.set", []string{"up", "", "", "path-identity", ""}, []string{"up"}, `path-identity=""`},
+		{"peer.outbound.set", []string{"down", "", "", "", "connections", "8"}, []string{"down"}, "connections=8"},
+		{"peer.outbound.set", []string{"down", "news.example:563", "login", "", "paused", "true"}, []string{"down"}, "address=news.example:563 username=login paused=true"},
 		{"group.remove", []string{"a", "b"}, nil, `arguments="2 that do not fit"`},
 	} {
 		got := control.Describe(control.Request{Action: test.action, Args: test.args}, "")
@@ -100,6 +103,8 @@ func TestASecretIsNeverDescribed(t *testing.T) {
 		{Action: "peer.inbound.set", Args: []string{"up", "login", secret, "path-identity", "news.example"}},
 		{Action: "peer.outbound.set", Args: []string{"down", "news.example:563", "login", secret}},
 		{Action: "peer.outbound.set", Args: []string{"down", "news.example:563", "login", secret, "tls-mode", "starttls", "connections", "4"}},
+		{Action: "peer.outbound.set", Args: []string{"down", "", "", secret, "tls-name", "", "paused", "true"}},
+		{Action: "peer.inbound.set", Args: []string{"up", "", secret}},
 		{Action: "peer.user.add", Args: []string{"up", "login", secret}},
 		{Action: "peer.user.rotate", Args: []string{"up", "login", secret}},
 		{Action: "user.add", Args: []string{"alice", "local.*", secret}},

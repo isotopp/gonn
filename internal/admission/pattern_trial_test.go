@@ -49,6 +49,19 @@ func TestTryPatterns(t *testing.T) {
 	if err != nil || trial.Count != admission.MaxTried+1 || len(trial.Groups) != admission.MaxTried || trial.Groups[0] != "local.g00" {
 		t.Errorf("%+v, %v", trial, err)
 	}
+	for _, both := range []struct {
+		limit, request string
+		want           string
+	}{
+		{"local.*,!local.g07", "local.g07,local.g08,comp.*", `{"valid":true,"count":1,"groups":["local.g08"]}`},
+		{"*", "", `{"valid":true,"count":0,"groups":[]}`},
+		{"*", "lo..cal", `{"valid":false,"problem":"invalid group pattern \"lo..cal\"","count":0,"groups":[]}`},
+	} {
+		trial, err := s.service.TryPatterns([]string{both.limit, both.request})
+		if got, _ := json.Marshal(trial); err != nil || string(got) != both.want {
+			t.Errorf("both: %s, %v; want %s", got, err, both.want)
+		}
+	}
 	if _, err := s.service.TryPatterns(nil); err == nil || !strings.Contains(err.Error(), "expected") {
 		t.Errorf("without patterns: %v", err)
 	}
