@@ -11,6 +11,8 @@ export interface Column<Row> {
   readonly show?: (row: Row) => ComponentChildren;
   /** Numbers stand at the end of their column. */
   readonly number?: boolean;
+  /** A phone has no room for it. What it says there has to be in the first cell. */
+  readonly wide?: boolean;
 }
 
 export interface TableProps<Row> {
@@ -52,14 +54,14 @@ export function Table<Row>({ label, columns, rows, rowId, empty, filter }: Table
         <div class="table-scroll" tabIndex={0} role="group" aria-label={label}>
           <table class="table-rows">
             <thead>
-              <tr>{columns.map(({ title, number }) => <th key={title} scope="col" class={classes("table-head", number && "is-number")}>{title}</th>)}</tr>
+              <tr>{columns.map(({ title, number, wide }) => <th key={title} scope="col" class={classes("table-head", number && "is-number", wide && "is-wide")}>{title}</th>)}</tr>
             </thead>
             <tbody>
               {found.slice(0, shown).map((row) => (
                 <tr key={rowId(row)} class="table-row">
-                  {columns.map(({ title, text, show, number }, at) => {
+                  {columns.map(({ title, text, show, number, wide }, at) => {
                     const cell = show ? show(row) : <bdi>{text(row)}</bdi>;
-                    const name = classes("table-cell", number && "is-number");
+                    const name = classes("table-cell", number && "is-number", wide && "is-wide");
                     return at === 0 ? <th key={title} scope="row" class={name}>{cell}</th> : <td key={title} class={name}>{cell}</td>;
                   })}
                 </tr>

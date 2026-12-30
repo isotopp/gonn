@@ -92,12 +92,33 @@ func (l *library) parse(p *page, source string, content []byte) {
 			}
 		case *extast.Table:
 			node.SetAttributeString(labelAttribute, "Table: "+section)
+		case *extast.TableRow:
+			if name := m.metricOf(node); name != "" && !m.ids[name] {
+				m.ids[name] = true
+				node.SetAttributeString("id", []byte(name))
+			}
 		}
 		return ast.WalkContinue, nil
 	})
 	if p.Title == "" {
 		l.problem(m, m.tree, "the page has no title: begin it with a heading of level 1")
 	}
+}
+
+var metricName = regexp.MustCompile(`^gonn_[a-z0-9_]+$`)
+
+// metricOf returns the name of the metric that a row of a table begins with, or "". The
+// first row for a metric has its name as address, so that the charts of the web
+// interfaces can link to it.
+func (m *markdown) metricOf(row ast.Node) string {
+	if cell := row.FirstChild(); cell != nil {
+		if code, ok := cell.FirstChild().(*ast.CodeSpan); ok {
+			if name := m.plainText(code); metricName.MatchString(name) {
+				return name
+			}
+		}
+	}
+	return ""
 }
 
 var tag = regexp.MustCompile(`<[^>]*>`)

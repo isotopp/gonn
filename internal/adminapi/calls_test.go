@@ -12,13 +12,14 @@ import (
 
 // statistics are the calls for read-only accounts. A new one is a decision, so it is
 // entered here too.
-var statistics = []string{"POST /session", "GET /session", "DELETE /session", "GET /site", "GET /attention", "GET /stats"}
+var statistics = []string{"POST /session", "GET /session", "DELETE /session", "GET /site", "GET /attention", "GET /overview", "GET /stats",
+	"GET /metrics/history", "GET /metrics/peers"}
 
 // This goes through all registered calls, so a new one is tested without a line here.
 // None runs an action, or says anything about the site, unless all is right.
 func TestEachCallIsGuarded(t *testing.T) {
 	test(t, func(t *testing.T, a *api) {
-		a.registerReaders() // Until the interface has a call that changes something.
+		a.registerReaders() // It has a call for several things.
 		full, readOnly := a.login("kris"), a.login("zoe")
 		placeholder := regexp.MustCompile(`\{[^}]*\}`)
 		for _, entry := range a.service.calls {
@@ -90,6 +91,7 @@ func TestTheAnswers(t *testing.T) {
 			{"session", readOnly, `{"name":"zoe","access":"read-only"}`},
 			{"site", readOnly, `{"name":"news.example.net"}`},
 			{"attention", readOnly, `{"items":[]}`},
+			{"overview", readOnly, `{"peers":[]}`},
 			{"stats", readOnly, `{"ran":"stats"}`},
 			{"journal", full, `{"ran":"admin.log"}`},
 			{"journal?by=zoe&about=local.a&limit=7", full, `{"ran":"admin.log"}`},

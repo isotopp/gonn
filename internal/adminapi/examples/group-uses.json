@@ -1,0 +1,12 @@
+{
+  "name": "local.review",
+  "moderated": true,
+  "submission": "wrapped",
+  "description": "Reviewed posts",
+  "storage": { "rule": "default", "to": "default" },
+  "moderator": { "address": "local-review@example.net", "problem": "gonn sends no mail, since mail.server is not set" },
+  "peers": [
+    { "name": "downstream", "paused": false },
+    { "name": "slow", "paused": true }
+  ]
+}

@@ -135,7 +135,8 @@ import (
 //
 // What needs attention (attention.go) is looked up when a browser asks, at most every
 // five seconds. Like a scrape, that takes the daemon's mutex and other locks for a
-// moment. The databases and the history are read without any of them.
+// moment. The databases and the history are read without any of them. The overview
+// (management.Overview) does the same each time that a browser asks.
 //
 // The sync round (sync_round.go) runs in its own goroutine and takes no
 // lock of its own that others wait for. It reads its groups through
@@ -488,7 +489,11 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		SyncRounds: server.rounds, Search: server.headers, LoginFailures: server.logins, Readers: server.readerCore, Users: server.users,
 		Admins: &server.admins, AdminContext: webActions, AdminAct: server.respondToWeb, AdminSite: server.webSite,
 		AdminAttention: func(ctx context.Context) (attention.List, error) { return server.attention.List(ctx) },
-		PeersApp:       web.Peers, ReadersApp: web.Readers, AdminApp: web.Admin, Handbooks: handbooks.Published,
+		// server.metrics is there before the listeners are, and so before a request.
+		AdminHistory: func(ctx context.Context, q metrichistory.Query) (metrichistory.Answer, error) {
+			return server.metrics.Read(ctx, q)
+		},
+		PeersApp: web.Peers, ReadersApp: web.Readers, AdminApp: web.Admin, Handbooks: handbooks.Published,
 		Version: releaseName(),
 	})
 	server.management.SetLoginWait(cfg.Web.LoginWait)

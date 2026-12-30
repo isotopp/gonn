@@ -25,7 +25,7 @@ export interface State {
   readonly place: Place;
   /** Rises with each new page and each login. The focus goes to the heading then. */
   readonly arrivals: number;
-  /** When gonn first gave no answer, if it still does not. */
+  /** Since when gonn has given no answer, if it still does not: when it was asked, and not when the app gave up. */
   readonly lost: number | undefined;
   /** Whether the browser shows the page. The app asks for nothing by itself while it does not. */
   readonly visible: boolean;
@@ -45,6 +45,8 @@ export interface Asking {
   readonly query?: Query;
   /** The page asks by itself, so that the session is not used by this. */
   readonly refresh?: boolean;
+  /** Milliseconds after which gonn counts as away, 30 seconds by default. */
+  readonly timeout?: number | undefined;
   readonly signal?: AbortSignal;
 }
 
@@ -77,6 +79,8 @@ export class App {
   private readonly listeners = new Set<() => void>();
   /** Counts logins and their ends. The answer to a request of an earlier one says nothing about this one. */
   private turn = 0;
+  /** When gonn last answered. */
+  private answered = 0;
   private checking = false;
   private probe: ReturnType<typeof setTimeout> | undefined;
 
@@ -99,8 +103,8 @@ export class App {
   // Requests
 
   /** Asks gonn for something. Every error is an ApiError; errorText has the words for it. */
-  get<T>(path: string, { query, refresh = false, signal }: Asking = {}): Promise<T> {
-    return this.send("GET", withQuery(path, query), { signal, ...(refresh ? { headers: refreshHeader } : {}) });
+  get<T>(path: string, { query, refresh = false, timeout, signal }: Asking = {}): Promise<T> {
+    return this.send("GET", withQuery(path, query), { signal, ...(timeout === undefined ? {} : { timeout }), ...(refresh ? { headers: refreshHeader } : {}) });
   }
 
   /** As get, for a question that is too long for an address. */
@@ -123,22 +127,23 @@ export class App {
 
   private async send<T>(method: string, path: string, sending: Parameters<Caller>[2]): Promise<T> {
     const { turn } = this;
+    const began = Date.now();
     try {
       const answer = await this.ports.api(method, path, sending);
       this.reached();
       return answer as T;
     } catch (error) {
       if (error instanceof ApiError && error.code !== "replaced") {
-        this.look(error, turn === this.turn);
+        this.look(error, turn === this.turn, began);
       }
       throw error;
     }
   }
 
   /** What an error says about the frame. */
-  private look(error: ApiError, present: boolean): void {
+  private look(error: ApiError, present: boolean, began: number): void {
     if (unreachable(error)) {
-      this.missed();
+      this.missed(began);
       return;
     }
     this.reached();
@@ -153,6 +158,7 @@ export class App {
   }
 
   private reached(): void {
+    this.answered = Date.now();
     clearTimeout(this.probe);
     if (this.state.lost !== undefined) {
       this.set({ lost: undefined });
@@ -162,9 +168,9 @@ export class App {
     }
   }
 
-  private missed(): void {
+  private missed(began: number): void {
     if (this.state.lost === undefined) {
-      this.set({ lost: Date.now() });
+      this.set({ lost: Math.max(began, this.answered) });
     }
     clearTimeout(this.probe);
     if (this.state.visible) {

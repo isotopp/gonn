@@ -51,6 +51,30 @@
 .fact-name { color: var(--color-text-quiet); }
 .fact-value { min-width: 0; margin: 0; }
 
+/* The overview. How bad it is shows in the words, and in the colour of the edge. */
+.overview-part { min-width: 0; margin-bottom: var(--space-5); }
+.overview-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--space-5); }
+.overview-title { margin: 0 0 var(--space-2); font-size: var(--text-title); line-height: var(--line-tight); }
+.overview-note { margin: var(--space-2) 0 0; }
+.fact-hint { display: block; }
+.verdict, .item { border: var(--border) solid var(--color-line); border-inline-start: var(--space-2) solid var(--color-field-line); border-radius: var(--radius-large); background: var(--color-panel); }
+.verdict { padding: var(--space-4); }
+.verdict-title { margin: 0; font-size: var(--text-heading); line-height: var(--line-tight); }
+.verdict-text { margin: var(--space-1) 0 0; }
+.verdict.is-well { border-inline-start-color: var(--color-accent); background: var(--color-selected); }
+.items { display: grid; gap: var(--space-2); margin: var(--space-2) 0 0; padding: 0; list-style: none; }
+.item { display: grid; grid-template-columns: var(--width-author) 1fr auto; gap: var(--space-1) var(--space-4); padding: var(--space-3) var(--space-4); }
+.item-severity, .item-text, .item-links { margin: 0; }
+.item-severity { font-weight: var(--weight-strong); }
+.item-links { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); }
+.is-urgent { border-inline-start-color: var(--color-error); }
+.is-warning { border-inline-start-color: var(--color-warning); }
+.verdict.is-urgent { background: var(--color-error); color: var(--color-panel); }
+.verdict.is-warning { background: var(--color-warning); color: var(--color-panel); }
+.is-urgent .item-severity { color: var(--color-error); }
+.is-warning .item-severity { color: var(--color-warning); }
+.peer-away { color: var(--color-warning); font-weight: var(--weight-strong); }
+
 .form-field { max-width: var(--width-dialog); margin-bottom: var(--space-4); }
 .form-label { display: block; margin-bottom: var(--space-1); font-weight: var(--weight-strong); }
 .form-input { width: 100%; }
@@ -156,8 +180,63 @@
   .journal-bar { padding-block: var(--space-2); }
 }
 
+/* The pages of the metrics. The rules of a chart itself are in web/shared/charts. */
+.periods { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-4); }
+.periods-list { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.period { display: inline-flex; align-items: center; }
+.period[aria-current] { background: var(--color-selected); color: var(--color-accent); font-weight: var(--weight-strong); }
+.periods-zone { margin: 0; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--width-form)), 1fr)); gap: var(--space-4); margin-bottom: var(--space-4); }
+.charts-place { display: grid; min-width: 0; }
+.metrics-facts { margin-bottom: var(--space-4); }
+.queue { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
+
+/* A button that works at the moment, and keeps the focus. */
+.button[aria-disabled=true] { opacity: 0.6; cursor: default; }
+
+/* The list of groups, and the page of one (pages/groups.tsx, pages/group.tsx). */
+.group-heading { margin: 0 0 var(--space-4); font-size: var(--text-title); }
+.group-form { margin-bottom: var(--space-5); }
+.group-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-4); }
+.group-range { margin: 0 0 var(--space-2); font-variant-numeric: tabular-nums; }
+.group-range:focus { outline: none; }
+.groups.is-old { opacity: 0.6; }
+.group-pager { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.group-pager .button { display: inline-flex; align-items: center; }
+.group-uses { margin-bottom: var(--space-5); }
+.group-note { display: block; }
+.group-below { display: none; overflow-wrap: anywhere; }
+.group-peers { margin: 0; padding: 0; list-style: none; }
+
+/* Control messages. Only a genuine one has a filled badge. */
+.proof { display: inline-block; padding: 0 var(--space-2); border: var(--border) solid var(--color-field-line); border-radius: var(--radius); white-space: nowrap; }
+.proof.is-genuine { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-on-accent); font-weight: var(--weight-strong); }
+.proof.is-rejected { border-color: var(--color-error); color: var(--color-error); }
+.proof.is-unproven { border-style: dashed; }
+.proof-box { margin-bottom: var(--space-4); padding: var(--space-3) var(--space-4); border: var(--border) solid var(--color-line); border-inline-start: var(--border-strong) dashed var(--color-field-line); border-radius: var(--radius); background: var(--color-panel); }
+.proof-box.is-genuine { border-inline-start: var(--border-strong) solid var(--color-accent); }
+.proof-box.is-rejected { border-inline-start: var(--border-strong) solid var(--color-error); }
+.proof-line { margin: 0 0 var(--space-2); }
+.pick { display: inline-flex; align-items: flex-start; gap: var(--space-2); min-width: var(--width-author); }
+.pick-box { flex: none; width: var(--space-4); height: var(--space-4); margin: var(--space-1) 0 0; accent-color: var(--color-accent); }
+.pick-name { max-width: var(--width-form); overflow-wrap: anywhere; }
+.decide { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: 0 0 var(--space-4); }
+.decide-text { margin: 0 0 var(--space-2); }
+.decide-list { max-height: var(--height-text); margin: 0; padding-inline-start: var(--space-5); overflow-y: auto; }
+.outcome { display: block; max-width: none; margin: 0 0 var(--space-4); border-color: var(--color-accent); }
+.outcome:focus { outline: none; }
+.outcome-list { margin: var(--space-2) 0 0; padding-inline-start: var(--space-5); }
+.ways { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-4); }
+.message-title { margin: 0 0 var(--space-3); font-size: var(--text-title); }
+.message-part { margin: var(--space-5) 0 var(--space-2); font-size: var(--text-normal); }
+.message-facts { margin-bottom: var(--space-4); }
+.message-text, .command { max-height: var(--width-form); margin: 0 0 var(--space-3); padding: var(--space-3) var(--space-4); overflow: auto; border: var(--border) solid var(--color-line); border-radius: var(--radius); background: var(--color-panel); font-family: var(--font-code); font-size: var(--text-small); white-space: pre-wrap; overflow-wrap: anywhere; }
+.message-text:focus-visible, .command:focus-visible { outline: var(--focus) solid var(--color-accent); }
+.message-headers { margin-bottom: var(--space-4); }
+
 /* As narrow as a phone. */
 @media (max-width: 40em) {
+  .pick-box { width: var(--symbol-size); height: var(--symbol-size); margin: 0; }
   .app-header { gap: var(--space-2); padding: var(--space-2); }
   .pages-button { display: block; flex: none; }
   .account { display: none; }
@@ -167,5 +246,9 @@
   .pages-account { display: block; margin: 0; padding: var(--space-1) var(--space-3); }
   .page { padding: var(--space-4) var(--space-3) var(--space-5); }
   .fact { grid-template-columns: 1fr 1fr; padding-inline: var(--space-3); }
+  .overview-pair, .item { grid-template-columns: 1fr; }
   .table-head, .table-cell { padding-inline: var(--space-3); }
+  .table-head.is-wide, .table-cell.is-wide { display: none; }
+  .groups .table-rows { overflow-wrap: anywhere; }
+  .group-below { display: block; }
 }

@@ -26,6 +26,7 @@ import (
 	"gonn/internal/headerfollow"
 	"gonn/internal/loginguard"
 	"gonn/internal/metadata"
+	"gonn/internal/metrichistory"
 	"gonn/internal/outbound"
 	"gonn/internal/peers"
 	"gonn/internal/reader"
@@ -100,6 +101,8 @@ type Options struct {
 	AdminAct       func(ctx context.Context, account string, req control.Request) (control.Response, error)
 	AdminSite      func() any
 	AdminAttention func(context.Context) (attention.List, error)
+	// AdminHistory is History of adminapi.Options.
+	AdminHistory func(context.Context, metrichistory.Query) (metrichistory.Answer, error)
 	// PeersApp, ReadersApp and AdminApp are the web apps with their versions.
 	PeersApp, ReadersApp, AdminApp web.App
 	// Handbooks are the books at /handbooks/. Their pages are made when the
@@ -217,7 +220,8 @@ func New(options Options) *Service {
 		s.adminAPI = adminapi.New(adminapi.Options{
 			Accounts: options.Admins, Logins: s.logins, Builds: builds,
 			Context: options.AdminContext, Act: options.AdminAct, Site: options.AdminSite,
-			Attention: options.AdminAttention,
+			Attention: options.AdminAttention, History: options.AdminHistory,
+			Overview: func(ctx context.Context) any { return s.overview(ctx, options.AdminHistory) },
 		})
 	}
 	return s

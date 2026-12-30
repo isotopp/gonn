@@ -15,5 +15,6 @@
   { "status": 500, "error": { "code": "internal", "text": "Something went wrong on the server. Its log has the reason." } },
   { "status": 503, "error": { "code": "busy", "text": "The server is busy. Try again." } },
   { "status": 503, "error": { "code": "unavailable", "text": "Temporarily unavailable. Try again." } },
-  { "status": 503, "error": { "code": "still_running", "text": "This takes longer, and goes on. The journal shows when it is done." } }
+  { "status": 503, "error": { "code": "still_running", "text": "This takes longer, and goes on. The journal shows when it is done." } },
+  { "status": 503, "error": { "code": "no_history", "text": "There is no history of the metrics at the moment. gonn has just started, or cannot open its file. The log has the reason then." } }
 ]

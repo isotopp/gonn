@@ -33,11 +33,7 @@ func controlChange(catalogue groups.Catalogue, control metadata.PendingControl) 
 	name := []string{control.Scope}
 	switch control.Kind {
 	case "newgroup":
-		group := current.WithModeration(control.Moderated)
-		group.Name = control.Scope
-		if control.Description != "" {
-			group.Description = control.Description
-		}
+		group := proposedGroup(current, control)
 		next, err := catalogue.WithGroup(group)
 		if err != nil {
 			return catalogueChange{}, err
@@ -63,6 +59,17 @@ func controlChange(catalogue groups.Catalogue, control metadata.PendingControl) 
 	default:
 		return catalogueChange{}, fmt.Errorf("cannot approve a pending %s control message", control.Kind)
 	}
+}
+
+// proposedGroup is the group that a newgroup asks for. current is the one that is
+// carried, or none.
+func proposedGroup(current groups.Group, control metadata.PendingControl) groups.Group {
+	group := current.WithModeration(control.Moderated)
+	group.Name = control.Scope
+	if control.Description != "" {
+		group.Description = control.Description
+	}
+	return group
 }
 
 // controlCreator is the creator of the groups that a control message adds: its

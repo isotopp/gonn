@@ -26,9 +26,9 @@ flowchart TB
   classDef done fill:#2da44e,stroke:#116329,color:#ffffff,stroke-width:1px
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
-  class T01,T02 done
-  class T03,T04 inflight
-  class T05,T06,T07,T08,T09,T10 todo
+  class T01,T02,T03,T04 done
+  class T05,T06,T07,T08 inflight
+  class T09,T10 todo
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
@@ -37,12 +37,12 @@ flowchart TB
 |---|---|---|---|
 | 🟢 [T-01: Unloaded edits are safe](#t-01) | US-04 | none | `53a6b1f4` |
 | 🟢 [T-02: Pattern field and stale views](#t-02) | US-01, US-05, US-06 | none | `060f2456` |
-| 🔶 [T-03: Groups](#t-03) | US-04 | [T-01](#t-01), [T-02](#t-02) | |
-| 🔶 [T-04: Control messages](#t-04) | US-01 | [T-02](#t-02) | |
-| 🟥 [T-05: Checkgroups](#t-05) | US-02 | [T-04](#t-04) | |
-| 🟥 [T-06: Unknown groups](#t-06) | US-03 | [T-03](#t-03) | |
-| 🟥 [T-07: Readers](#t-07) | US-05 | [T-02](#t-02) | |
-| 🟥 [T-08: Peers, look and control](#t-08) | US-06 | [T-02](#t-02) | |
+| 🟢 [T-03: Groups](#t-03) | US-04 | [T-01](#t-01), [T-02](#t-02) | `1c73ede1` |
+| 🟢 [T-04: Control messages](#t-04) | US-01 | [T-02](#t-02) | `89f34143` |
+| 🔶 [T-05: Checkgroups](#t-05) | US-02 | [T-04](#t-04) | |
+| 🔶 [T-06: Unknown groups](#t-06) | US-03 | [T-03](#t-03) | |
+| 🔶 [T-07: Readers](#t-07) | US-05 | [T-02](#t-02) | |
+| 🔶 [T-08: Peers, look and control](#t-08) | US-06 | [T-02](#t-02) | |
 | 🟥 [T-09: Peers, set up and change](#t-09) | US-06 | [T-08](#t-08) | |
 | 🟥 [T-10: Handbook and round](#t-10) | US-07 | [T-05](#t-05), [T-06](#t-06), [T-07](#t-07), [T-09](#t-09) | |
 

@@ -142,8 +142,8 @@ type Service struct {
 	// pending control message is written and through a groups reload.
 	groupsMu sync.Mutex
 	groups   groups.Catalogue
-	// carried is a copy of groups for CountProposals and TryPatterns, which must
-	// not wait for groupsMu.
+	// carried is a copy of groups for what must not wait for groupsMu: the statistics
+	// and the pages of the web admin interface.
 	carried atomic.Pointer[groups.Catalogue]
 	// hierarchies are those of groups, or nil until yields needs them.
 	hierarchies map[string]struct{}
