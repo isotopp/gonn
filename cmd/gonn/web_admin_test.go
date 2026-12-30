@@ -180,6 +180,8 @@ func TestFaultsOfTheStorage(t *testing.T) {
 		{"storage.rule.set", &fs.PathError{Op: "open", Path: path, Err: syscall.EACCES}, "gonn could not stage the change: the system does not let it use a file in the site or storage directory; nothing was changed"},
 		{"storage.rule.list", &fs.PathError{Op: "read", Path: path, Err: syscall.EIO}, "gonn cannot read what is staged: the disk failed to read or write"},
 		{"storage.rule.list", syscall.ENXIO, ""},
+		{"storage.buffer.remove", syscall.EIO, "gonn could not delete the buffer: the disk failed to read or write; it is still there"},
+		{"storage.buffer.autoremove", syscall.EIO, "gonn could not delete the buffer or mark it for that: the disk failed to read or write; it is still there"},
 		{"stats", syscall.EIO, ""},
 	} {
 		if got := wordsForWeb(c.action, c.err); got != c.want {

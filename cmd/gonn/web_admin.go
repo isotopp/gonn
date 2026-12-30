@@ -120,7 +120,7 @@ var storageEnds = map[string]string{
 	"storage.buffer.retire":     "gonn could not retire the buffer%s; nothing was changed",
 	"storage.buffer.drain":      "gonn could not read the buffer to its end%s; no article was removed",
 	"storage.buffer.remove":     "gonn could not delete the buffer%s; it is still there",
-	"storage.buffer.autoremove": "gonn could not delete the buffer%s; it is still there",
+	"storage.buffer.autoremove": "gonn could not delete the buffer or mark it for that%s; it is still there",
 	"storage.rule.list":         "gonn cannot read what is staged%s",
 	"storage.sync.plan":         "gonn cannot say what is staged and how much space is free%s",
 }
