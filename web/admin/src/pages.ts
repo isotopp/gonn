@@ -18,6 +18,7 @@ import { SpamPage } from "./pages/spam";
 import { SpamChecksPage } from "./pages/spam-checks";
 import { SpamArticlePage } from "./pages/spam-article";
 import { SpamHitsPage } from "./pages/spam-hits";
+import { NewSpamRulePage, SpamRulePage, SpamRulesPage } from "./pages/spam-rules";
 import { StoragePage } from "./pages/storage";
 import { JunkListPage } from "./pages/junk";
 import { UnknownGroups } from "./pages/unknown";
@@ -44,9 +45,12 @@ export const pages: readonly Page[] = [
 
   // Read-only accounts see its numbers. What changes something is on pages of its own.
   { path: "/spam", title: "Spam filter", access: "read-only", chapter: "19-spam-filter", view: SpamPage },
-  { path: "/spam/checks", title: "Checks and limits", access: "full", chapter: "19-spam-filter", view: SpamChecksPage },
   { path: "/spam/hits", title: "Spam hits", access: "full", chapter: "19-spam-filter", view: SpamHitsPage },
   { path: "/spam/hits/:message", title: () => "Article", access: "full", chapter: "19-spam-filter", view: SpamArticlePage },
+  { path: "/spam/rules", title: "Spam rules", access: "full", chapter: "19-spam-filter", view: SpamRulesPage },
+  { path: "/spam/rules/:rule", title: ({ rule }) => `Rule ${rule}`, access: "full", chapter: "19-spam-filter", view: SpamRulePage },
+  { path: "/spam/new-rule", title: () => "Add a spam rule", access: "full", chapter: "19-spam-filter", view: NewSpamRulePage },
+  { path: "/spam/checks", title: "Checks and limits", access: "full", chapter: "19-spam-filter", view: SpamChecksPage },
 
   // The accounts of readers. Read-only accounts have only their metrics, on /readers.
   { path: "/reader-accounts", title: "Reader accounts", access: "full", chapter: "10-readers", view: ReaderAccountsPage },

@@ -193,6 +193,10 @@ func (f filterFunc) Traits(candidate spamfilter.Article) []spamfilter.Trait {
 	f(candidate)
 	return nil
 }
+func (f filterFunc) Explain(spamrules.Rules, spamfilter.Article) (spamrules.Explained, bool) {
+	return spamrules.Explained{}, false
+}
+
 func (f filterFunc) Check(candidate spamfilter.Article) spamfilter.Verdict { return f(candidate) }
 
 // If the filter fails, the article is accepted. Each failure counts, and the log

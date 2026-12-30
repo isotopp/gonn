@@ -210,7 +210,7 @@
       "name": "spam-rules-over",
       "severity": "notice",
       "text": "2 rules of the spam filter have passed their last day and no longer work. Remove what you no longer need.",
-      "page": "spam",
+      "page": "spam/rules",
       "chapter": "/handbooks/operator/handbook/19-spam-filter#keep-something-out"
     }
   ]

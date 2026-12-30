@@ -129,7 +129,7 @@ func recordingControl(t *testing.T, site string) func() []string {
 				case "group.remove.plan":
 					resp.Output = "Readers no longer see it.\n"
 				case "spam.drop.plan":
-					resp.Output, resp.Data = "", json.RawMessage(`{"buffer_bytes":67108864}`)
+					resp.Output, resp.Data = "", json.RawMessage(`{"buffer_bytes":67108864,"question":"`+spamBufferQuestion(64<<20)+`"}`)
 				case "group.junk.plan":
 					resp.Output = ""
 					bytes := "268435456"

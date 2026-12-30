@@ -396,7 +396,7 @@ func TestTheWholeList(t *testing.T) {
 	var got, want []string
 	for _, item := range list.Items {
 		got = append(got, item.Name)
-		if !slices.Contains([]string{"", "feed", "peers", "storage", "readers", "searches", "spam", "control-messages", "unknown"}, item.Page) {
+		if !slices.Contains([]string{"", "feed", "peers", "storage", "readers", "searches", "spam", "control-messages", "unknown", "spam/rules"}, item.Page) {
 			t.Errorf("%s has the page %q", item.Name, item.Page)
 		}
 		path, heading, _ := strings.Cut(item.Chapter, "#")
@@ -433,11 +433,11 @@ func TestTheListForReadOnlyAccounts(t *testing.T) {
 	}
 	for i, item := range list.Items {
 		want := item
-		if page, full := map[string]string{ControlsWait: "control-messages", UnknownGroupsWait: "unknown"}[item.Name]; full {
+		if page, full := map[string]string{ControlsWait: "control-messages", UnknownGroupsWait: "unknown", SpamRulesOver: "spam/rules"}[item.Name]; full {
 			if item.Page != page {
 				t.Errorf("%s has the page %q", item.Name, item.Page)
 			}
-			want.Page = ""
+			want.Page = map[string]string{SpamRulesOver: "spam"}[item.Name]
 		}
 		if forAll.Items[i] != want {
 			t.Errorf("%+v; want %+v", forAll.Items[i], want)

@@ -201,7 +201,9 @@ var actions = map[string]Action{
 	"spam.view":      reads,
 	"spam.rule.list": reads,
 	"spam.rule.try":  {Effect: Reads, Long: true},
-	"spam.drop.plan": reads,
+	// It has no command. The web asks while somebody types a rule.
+	"spam.rule.check": reads,
+	"spam.drop.plan":  reads,
 	// The web asks for these two. gonn config show and gonn spam status have the settings.
 	"spam.settings": reads,
 	"spam.limit":    reads,

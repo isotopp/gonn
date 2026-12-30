@@ -76,7 +76,7 @@ function Checks({ app, filter }: { app: App; filter: SpamFilter }) {
       <h2 id="checks" class="overview-title">Checks</h2>
       {quiet && <p class="notice notice-text spam-quiet">{quiet}</p>}
       <Table label="Checks of the spam filter" rows={rows} rowId={({ check }) => check} empty="" columns={[
-        { title: "Check", text: ({ check, about }) => `${check} ${about}`, show: ({ check, about, mode }) => <><HitsLink app={app} query={{ check: check === "rules" ? "rule" : check }}>{check}</HitsLink><span class="fact-hint quiet">{about}</span>{mode !== "–" && <span class="spam-below">Mode: {mode}</span>}</> },
+        { title: "Check", text: ({ check, about }) => `${check} ${about}`, show: ({ check, about, mode }) => <>{check !== "rules" ? <HitsLink app={app} query={{ check }}>{check}</HitsLink> : app.state.session?.access === "full" ? <PageLink to="/spam/rules">{check}</PageLink> : check}<span class="fact-hint quiet">{about}</span>{mode !== "–" && <span class="spam-below">Mode: {mode}</span>}</> },
         { title: "Mode", wide: true, text: ({ mode }) => mode },
         { title: "Last day", number: true, text: ({ hits }) => apart(hits.last_day, hits.dropped_last_day).join(", "), show: ({ hits }) => <Hits texts={apart(hits.last_day, hits.dropped_last_day)} /> },
         { title: "Last week", number: true, text: ({ hits }) => apart(hits.last_week, hits.dropped_last_week).join(", "), show: ({ hits }) => <Hits texts={apart(hits.last_week, hits.dropped_last_week)} /> },

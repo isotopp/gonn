@@ -4,7 +4,7 @@ import { LoginForm } from "../../../shared/views/login";
 import { useApp } from "../../../shared/views/use";
 import type { Session } from "../logic/api";
 import type { App, State } from "../logic/app";
-import { findPage, handbookOf, mayOpen, menuOf, type Page } from "../logic/pages";
+import { entryOf, findPage, handbookOf, mayOpen, menuOf, type Page } from "../logic/pages";
 import { hashOf } from "../logic/place";
 import { clock } from "../logic/time";
 import { JobsBar } from "./jobs";
@@ -79,9 +79,6 @@ function Inside({ app, pages, state, host }: { app: App; pages: readonly Page[];
   const button = useRef<HTMLButtonElement>(null);
   const session = state.session!;
   const { path } = state.place;
-  const menu = menuOf(pages, session.access);
-  // The page itself, or the last one on the way to it: /spam/checks is in the menu too, below /spam.
-  const nearest = menu.map((page) => page.path).filter((each) => each === path || (each !== "/" && path.startsWith(`${each}/`))).sort((a, b) => b.length - a.length)[0];
   useLayoutEffect(() => setOpen(false), [state.arrivals]);
   const follow = () => {
     if (open) {
@@ -89,6 +86,8 @@ function Inside({ app, pages, state, host }: { app: App; pages: readonly Page[];
       document.getElementById("title")?.focus(); // The link goes with the menu, and to the page that is there already nobody arrives.
     }
   };
+  const menu = menuOf(pages, session.access);
+  const entry = entryOf(menu, path);
   return (
     <>
       <button class="button skip" onClick={() => document.getElementById("title")?.focus()}>Skip to the page</button>
@@ -112,7 +111,7 @@ function Inside({ app, pages, state, host }: { app: App; pages: readonly Page[];
             {menu.map((page) => (
               <li key={page.path}>
                 <a class="pages-link" href={hashOf({ path: page.path, query: {} })} onClick={follow}
-                  aria-current={page.path !== nearest ? undefined : page.path === path ? "page" : "true"}>{page.title}</a>
+                  aria-current={page !== entry ? undefined : page.path === path ? "page" : "true"}>{page.title}</a>
               </li>
             ))}
           </ul>

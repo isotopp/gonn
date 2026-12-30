@@ -126,20 +126,7 @@ func (s *daemon) changeSpamRule(args []string, add bool) (string, error) {
 	}
 	for _, change := range args[1:] {
 		key, value, _ := strings.Cut(change, "=")
-		switch key {
-		case "field":
-			rule.Field = spamrules.Field(value)
-		case "pattern":
-			rule.Pattern = value
-		case "action":
-			rule.Action = spamrules.Action(value)
-		case "groups":
-			rule.Groups = value
-		case "comment":
-			rule.Comment = value
-		case "until":
-			rule.Until = spamrules.Date(value)
-		default:
+		if !setRulePart(&rule, key, value) {
 			return "", fmt.Errorf("a rule has no %q", key)
 		}
 	}
@@ -157,13 +144,43 @@ func (s *daemon) changeSpamRule(args []string, add bool) (string, error) {
 	place, _ = next.Find(name)
 	rule = next.At(place)
 	out := fmt.Sprintf("%s rule %s: %s\n", verb, name, rule.Action)
-	if next.Over(place, time.Now()) {
-		out += fmt.Sprintf("its last day, %s, has passed, so it does nothing\n", rule.Until)
-	}
-	if next.OnEveryArticle(place) && (rule.Field == spamrules.Body || rule.Field == spamrules.URL) {
-		out += "the pattern has no fixed text of three letters or more, so gonn tries it on every article, which takes time\n"
+	for _, note := range spamRuleNotes(rule, next.Over(place, time.Now()), next.OnEveryArticle(place)) {
+		out += note + "\n"
 	}
 	return out, nil
+}
+
+// setRulePart sets one of spamRuleKeys, and reports whether there is one called key.
+func setRulePart(rule *spamrules.Rule, key, value string) bool {
+	switch key {
+	case "field":
+		rule.Field = spamrules.Field(value)
+	case "pattern":
+		rule.Pattern = value
+	case "action":
+		rule.Action = spamrules.Action(value)
+	case "groups":
+		rule.Groups = value
+	case "comment":
+		rule.Comment = value
+	case "until":
+		rule.Until = spamrules.Date(value)
+	default:
+		return false
+	}
+	return true
+}
+
+// spamRuleNotes says what is allowed in a rule, but may not be meant.
+func spamRuleNotes(rule spamrules.Rule, over, onEveryArticle bool) []string {
+	notes := []string{}
+	if over {
+		notes = append(notes, fmt.Sprintf("its last day, %s, has passed, so it does nothing", rule.Until))
+	}
+	if onEveryArticle && (rule.Field == spamrules.Body || rule.Field == spamrules.URL) {
+		notes = append(notes, "the pattern has no fixed text of three letters or more, so gonn tries it on every article, which takes time")
+	}
+	return notes
 }
 
 // removeSpamRules requires the daemon's mutex.

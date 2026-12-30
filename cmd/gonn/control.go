@@ -263,6 +263,9 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 	case "spam.rule.list":
 		list, err := s.listSpamRules(req.Args)
 		return list, true, err
+	case "spam.rule.check":
+		checked, err := s.checkSpamRule(ctx, req.Args)
+		return checked, true, err
 	case "spam.rule.try":
 		try, err := s.trySpamRule(ctx, req.Args)
 		return try, true, err

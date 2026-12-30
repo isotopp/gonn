@@ -86,7 +86,7 @@ describe("the hits of the filter", () => {
     const { all } = await showApp(answers, "#/spam");
     const links = () => all(".overview-part a").map((link) => link.getAttribute("href")).filter((href) => href!.startsWith("#/spam/hits"));
     expect(links()).toEqual(["#/spam/hits?check=sender&peer=upstream.example", "#/spam/hits?check=body&account=alice",
-      ...["crosspost", "binary", "body", "sender", "host", "rule"].map((check) => `#/spam/hits?check=${check}`)]);
+      ...["crosspost", "binary", "body", "sender", "host"].map((check) => `#/spam/hits?check=${check}`)]);
     expect(all(".pages-link").map((link) => link.textContent)).toContain("Spam hits");
     cleanUp();
     const other = await showApp({ ...answers, "GET /spam": spamReadOnly, "GET /session": readOnly }, "#/spam");

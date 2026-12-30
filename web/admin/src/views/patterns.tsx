@@ -51,8 +51,8 @@ export function usePatternCheck(app: App): PatternCheck {
 }
 
 /** A field for group patterns. While one types, it says how many carried groups they give, and which come first. */
-export function PatternField({ app, check, label, hint = "Such as comp.*,!comp.test. A ! excludes groups.", value, onInput }: {
-  app: App; check?: PatternCheck; label: string; hint?: string; value: string; onInput: (value: string) => void;
+export function PatternField({ app, check, label, hint = "Such as comp.*,!comp.test. A ! excludes groups.", empty, value, onInput }: {
+  app: App; check?: PatternCheck; label: string; hint?: string; /** What no pattern means, if not no group. */ empty?: string; value: string; onInput: (value: string) => void;
 }) {
   const { answer, current, problem } = useTrial(app, value);
   const [typing, setTyping] = useState(false);
@@ -62,8 +62,8 @@ export function PatternField({ app, check, label, hint = "Such as comp.*,!comp.t
     <Field label={label} hint={hint} error={wrong}
       below={(
         <div class={classes("trial", !current && "is-old")}>
-          <p class="trial-count" role="status">{problem || (answer && !wrong && countText(answer))}</p>
-          {answer?.valid && answer.count > 0 && <Groups answer={answer} />}
+          <p class="trial-count" role="status">{value === "" && empty ? empty : problem || (answer && !wrong && countText(answer))}</p>
+          {answer?.valid && answer.count > 0 && !(value === "" && empty) && <Groups answer={answer} />}
         </div>
       )}>
       {(input) => (

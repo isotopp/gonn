@@ -141,19 +141,20 @@ var kinds = []struct {
 	{ControlsWait, Notice, "control-messages", "handbook/07-groups#the-review-list"},
 	{UnknownGroupsWait, Notice, "unknown", "handbook/07-groups#from-the-list-to-the-decision"},
 	{SpamFlood, Notice, "spam", "handbook/19-spam-filter#floods"},
-	{SpamRulesOver, Notice, "spam", "handbook/19-spam-filter#keep-something-out"},
+	{SpamRulesOver, Notice, "spam/rules", "handbook/19-spam-filter#keep-something-out"},
 }
 
-// fullPages are the pages that only an account with full access can open.
-var fullPages = []string{"control-messages", "unknown"}
+// fullPages are the pages that only an account with full access can open, each with the
+// one that others get in its place, or nothing.
+var fullPages = map[string]string{"control-messages": "", "unknown": "", "spam/rules": "spam"}
 
 // ForReadOnly returns the list for an account that cannot open fullPages. The list
 // itself stays as it is, since others get it too.
 func (l List) ForReadOnly() List {
 	items := slices.Clone(l.Items)
 	for i := range items {
-		if slices.Contains(fullPages, items[i].Page) {
-			items[i].Page = ""
+		if other, full := fullPages[items[i].Page]; full {
+			items[i].Page = other
 		}
 	}
 	return List{Items: items}

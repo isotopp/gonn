@@ -147,8 +147,13 @@ func readArticleFile(cmd *cobra.Command, name string) ([]byte, error) {
 	if len(raw) > maxTestedFile {
 		return nil, errors.New("the article is larger than 4 MiB")
 	}
+	return withLineEnds(raw), nil
+}
+
+// withLineEnds returns an article with the line ends that it has in NNTP.
+func withLineEnds(raw []byte) []byte {
 	raw = bytes.ReplaceAll(raw, []byte("\r\n"), []byte("\n"))
-	return bytes.ReplaceAll(raw, []byte("\n"), []byte("\r\n")), nil
+	return bytes.ReplaceAll(raw, []byte("\n"), []byte("\r\n"))
 }
 
 // spamHit is a hit in the replies.
