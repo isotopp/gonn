@@ -28,7 +28,7 @@ func TestConfigSetHelpListsTheSettableSections(t *testing.T) {
 		"  path-identity, mail-complaints-to\n",
 		"  nntp: enabled, implicit-tls, starttls\n",
 		"  reader: enabled, posts-per-hour, moderated-posts-per-hour\n",
-		"  web: enabled, address, peers, readers, show-version, login-wait, trusted-proxies\n",
+		"  web: enabled, address, peers, readers, admin, show-version, login-wait, trusted-proxies\n",
 		"  metrics: token-file, enabled, address\n",
 		"  articles: max-bytes, history-window, expire-at, crosspost-limit, owner-withdrawal-window, junk\n",
 		"  tls: certificate, key\n",

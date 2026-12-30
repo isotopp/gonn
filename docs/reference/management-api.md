@@ -10,6 +10,7 @@ The management listener serves the peers' subscription app and its API, the news
 | `web.address` | `127.0.0.1:8443` | Host and port. Use `[::]:8443` for all addresses. |
 | `web.peers` | `true` | Offers the subscription app and its API at `/peers/`. Turning it off rejects requests still in progress at their next check. |
 | `web.readers` | `false` | Offers the newsreader and its [API](reader-api.md) at `/readers/`. |
+| `web.admin` | `false` | For the admin interface at `/admin/`. It has no effect yet. |
 | `web.show-version` | `true` | Shows the version of gonn on the welcome page. |
 | `web.login-wait` | `20s` | How long a login waits for a password check slot; see [below](#authentication-for-subscription-endpoints). |
 | `web.trusted-proxies` | none | Reverse proxies whose `X-Forwarded-For` gives the client's address; see [`site.yaml`](site-yaml.md#behind-a-reverse-proxy). |

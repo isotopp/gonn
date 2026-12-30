@@ -37,6 +37,7 @@ web:
   address: 127.0.0.1:8443
   peers: true
   readers: false
+  admin: false
   show-version: true
   # How long a web login waits for a password check slot before it gets 503.
   # login-wait: 20s
@@ -197,6 +198,7 @@ WARN post limit reached account=5f0c3f0e8d1b4a7c9e2d6b8a1c3e5f70 limit=posts per
 | `web.address` | address | `127.0.0.1:8443` | live | HTTPS listener. Required when enabled. |
 | `web.peers` | boolean | `true` | live | Offer the peers' subscription app and its API at `/peers/`. |
 | `web.readers` | boolean | `false` | live | Offer the [web interface for readers](reader-api.md) at `/readers/`. There is no newsreader page yet, only a placeholder. |
+| `web.admin` | boolean | `false` | live | Offer the admin interface at `/admin/`, for the [admin accounts](cli.md#admin-accounts). It has no effect yet. |
 | `web.show-version` | boolean | `true` | live | Show the version of gonn, as `gonn version` prints it, at the end of the welcome page. The page needs no login, so everybody who reaches the listener can read it. |
 | `web.login-wait` | duration | `20s` | live | How long a login waits for one of the four password check slots before it gets `503`. |
 | `web.trusted-proxies` | addresses and networks | none | live | Reverse proxies whose `X-Forwarded-For` header gives the client's address. See [below](#behind-a-reverse-proxy). |
@@ -332,7 +334,7 @@ and `WARN reload kept restart-only settings until the next start settings=sync.i
 
 ### Secret files
 
-`tls.key`, `metrics.token-file` and `mail.password-file` name files that hold secrets. Like the peer files and `nnrp/readers.yaml`, each must be a regular file with no permission bits for group or others (mode `0600` or `0400`, owned by the daemon user). A symbolic link is judged by the file it names. Otherwise gonn refuses with `<path> must be a private regular file`:
+`tls.key`, `metrics.token-file` and `mail.password-file` name files that hold secrets. Like the peer files, `admins.yaml` and `nnrp/readers.yaml`, each must be a regular file with no permission bits for group or others (mode `0600` or `0400`, owned by the daemon user). A symbolic link is judged by the file it names. Otherwise gonn refuses with `<path> must be a private regular file`:
 
 - `gonn serve` does not start;
 - `gonn reload` and `config set` fail and keep the running configuration;
