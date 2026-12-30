@@ -12,6 +12,7 @@ import (
 	"gonn/internal/controlkeys"
 	"gonn/internal/counters"
 	"gonn/internal/latency"
+	"gonn/internal/loginguard"
 	"gonn/internal/peers"
 	"gonn/internal/postlimit"
 	"gonn/internal/process"
@@ -85,6 +86,7 @@ func (s *Service) countersInMemory() counters.Snapshot {
 		snapshot.Web = append(snapshot.Web, counters.WebConnections{Service: stats.Service, Open: stats.Open, Limit: stats.Total,
 			OverTotal: int64(stats.OverTotal), OverAddress: int64(stats.OverAddress), AcceptFailed: stats.AcceptFailed})
 	}
+	snapshot.Logins = s.failures.Stats()
 	snapshot.Process = process.Read()
 	snapshot.WebReader = s.webReader.Snapshot()
 	if s.users != nil {
@@ -287,6 +289,14 @@ func prometheusText(c counters.Snapshot) string {
 			web.Service, web.OverTotal, web.OverAddress)
 		fmt.Fprintf(&out, "gonn_web_connections_refused_total{service=%q,reason=%q} %d\n", web.Service, counters.AcceptFailed, web.AcceptFailed)
 	}
+	metric("gonn_logins_total", "counter", "Logins of all services, by result.")
+	for _, service := range loginguard.Services {
+		for _, result := range loginguard.Results {
+			fmt.Fprintf(&out, "gonn_logins_total{service=%q,result=%q} %d\n", service.String(), result.String(), c.Logins.Logins[service][result])
+		}
+	}
+	metric("gonn_login_addresses_locked", "gauge", "Addresses that are locked out after too many failed logins.")
+	fmt.Fprintf(&out, "gonn_login_addresses_locked %d\n", c.Logins.Locked)
 	metric("gonn_filing_batches_total", "counter", "Transactions run by the batched filing writer.")
 	fmt.Fprintf(&out, "gonn_filing_batches_total %d\n", c.Filings.Batches)
 	metric("gonn_filing_items_total", "counter", "Filings committed through the batched writer.")

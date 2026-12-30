@@ -356,6 +356,8 @@ type statsJSON struct {
 	Forwarded     json.RawMessage `json:"posts_forwarded"`
 	ForwardFailed json.RawMessage `json:"posts_forward_failed"`
 	ControlChecks json.RawMessage `json:"control_checks"`
+	Logins        json.RawMessage `json:"logins"`
+	LoginsLocked  int             `json:"login_addresses_locked"`
 	Proposals     *int            `json:"group_proposals"`
 	WebReader     json.RawMessage `json:"web_reader"`
 	Filing        json.RawMessage `json:"filing"`

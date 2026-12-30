@@ -97,6 +97,8 @@ Logins in transit mode, in reader mode and on management are defended in the sam
 - On NNTP, until the session's login deadline, 20 seconds after it connected unless `login.deadline` says otherwise. Then it gets `400 Authentication temporarily unavailable`, and the connection closes. If the deadline passed while it waited after [failures](#failed-logins-and-the-lockout), it still has 10 seconds.
 - On management, up to 20 seconds (`web.login-wait`), then `503` with `Retry-After: 1`.
 
+The log then has `logins find no free place`, at most once a minute for each service, and [`gonn_logins_total`](../reference/metrics.md#logins) counts them.
+
 **Those who wait are served in turn by network,** which is an IPv4 address or an IPv6 /48, and within one network in the order they came. So a network with hundreds of logins at once delays those of the others by a check or two, and itself for longer. For the web, `web.trusted-proxies` must name a reverse proxy: otherwise all behind it are one network.
 
 **Nobody can take all NNTP sessions.** The limits count the sessions of both modes together:

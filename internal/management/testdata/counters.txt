@@ -70,6 +70,27 @@ web metrics connections: 1
 web metrics connections refused full: 0
 web metrics connections refused address: 0
 web metrics connections refused accept failed: 0
+logins transit ok: 31
+logins transit failed: 32
+logins transit locked out: 33
+logins transit busy: 34
+logins reader ok: 35
+logins reader failed: 36
+logins reader locked out: 37
+logins reader busy: 38
+logins web reader ok: 39
+logins web reader failed: 40
+logins web reader locked out: 41
+logins web reader busy: 42
+logins admin ok: 43
+logins admin failed: 44
+logins admin locked out: 45
+logins admin busy: 46
+logins peer ok: 47
+logins peer failed: 48
+logins peer locked out: 49
+logins peer busy: 50
+login addresses locked: 2
 web reader requests ok: 2
 web reader requests refused: 7
 web reader requests failed: 1

@@ -8,6 +8,7 @@ import (
 	"gonn/internal/counters"
 	"gonn/internal/headerfollow"
 	"gonn/internal/latency"
+	"gonn/internal/loginguard"
 	"gonn/internal/metrichistory"
 	"gonn/internal/postlimit"
 	"gonn/internal/readerapi"
@@ -121,6 +122,13 @@ func historyReadings(c counters.Snapshot, search *headerfollow.Stats, behindKnow
 	gauge(float64(open), "gonn_nntp_sessions")
 	rate(c.NNTP.AcceptFailed, "gonn_nntp_connections_refused_total{reason=%q}", counters.AcceptFailed)
 	rate(failedAccepts, "gonn_web_connections_refused_total{reason=%q}", counters.AcceptFailed)
+	for _, result := range loginguard.Results {
+		logins := int64(0)
+		for _, service := range loginguard.Services {
+			logins += c.Logins.Logins[service][result]
+		}
+		rate(logins, "gonn_logins_total{result=%q}", result.String())
+	}
 	web := c.WebReader
 	var requests [len(counters.WebResults)]int64
 	for _, call := range web.Calls {

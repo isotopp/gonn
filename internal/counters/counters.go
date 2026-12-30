@@ -14,6 +14,7 @@ import (
 	"gonn/internal/articles"
 	"gonn/internal/controlkeys"
 	"gonn/internal/latency"
+	"gonn/internal/loginguard"
 	"gonn/internal/postlimit"
 	"gonn/internal/process"
 	"gonn/internal/spool"
@@ -403,6 +404,8 @@ type Snapshot struct {
 	// NNTP and Web are the open connections, and those that were turned away.
 	NNTP NNTPConnections
 	Web  []WebConnections
+	// Logins are those of all services.
+	Logins loginguard.Stats
 	// Process is what gonn takes of the system.
 	Process process.Stats
 	// WebReader counts the requests of the web newsreader.

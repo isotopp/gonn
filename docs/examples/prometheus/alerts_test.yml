@@ -225,6 +225,39 @@ tests:
               description: "The article store and the queues grow until it works. Look for 'scheduled expiry incomplete' in the log, then run gonn storage expire."
       - {eval_time: 28h, alertname: GonnExpiryFailed}
 
+  # Passwords are guessed on one site through two services. On one, a device has an old
+  # password. Logins find no place on one site for long, and on one once.
+  - interval: 1m
+    input_series:
+      - series: 'gonn_logins_total{job="gonn",instance="guessed",service="reader",result="failed"}'
+        values: '0+2x120'
+      - series: 'gonn_logins_total{job="gonn",instance="guessed",service="web_reader",result="failed"}'
+        values: '0+2x120'
+      - series: 'gonn_logins_total{job="gonn",instance="guessed",service="web_reader",result="busy"}'
+        values: '0x20 1+1x100'
+      - series: 'gonn_logins_total{job="gonn",instance="device",service="reader",result="failed"}'
+        values: '0+2x120'
+      - series: 'gonn_logins_total{job="gonn",instance="device",service="reader",result="ok"}'
+        values: '0+50x120'
+      - series: 'gonn_logins_total{job="gonn",instance="device",service="reader",result="busy"}'
+        values: '0x20 9x100'
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: GonnManyFailedLogins
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: gonn, instance: guessed}
+            exp_annotations:
+              summary: "240 logins failed on guessed in an hour"
+              description: "Somebody may be guessing passwords, or several devices have an old one. The lines 'login failed' in the log have names and addresses."
+      - {eval_time: 28m, alertname: GonnLoginsBusy}
+      - eval_time: 35m
+        alertname: GonnLoginsBusy
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: gonn, instance: guessed}
+            exp_annotations:
+              summary: "Logins on guessed find no free place for their password check"
+              description: "gonn refuses them, also with the right password. Look for 'login failed' in the log: somebody may be guessing."
+
   # Nearly all sessions are taken, on one site for long and on one for a moment. One
   # site has too few files, and one closes connections over a limit, which is no fault.
   - interval: 1m
@@ -560,6 +593,10 @@ tests:
         values: '1x180'
       - series: 'gonn_expiry_runs_total{job="gonn",instance="ok",result="failed"}'
         values: '0x180'
+      - series: 'gonn_logins_total{job="gonn",instance="ok",service="reader",result="failed"}'
+        values: '0+1x180'
+      - series: 'gonn_logins_total{job="gonn",instance="ok",service="reader",result="busy"}'
+        values: '0x180'
       - series: 'gonn_nntp_sessions{job="gonn",instance="ok",state="peer"}'
         values: '20x180'
       - series: 'gonn_nntp_sessions_limit{job="gonn",instance="ok"}'
@@ -574,6 +611,8 @@ tests:
       - {eval_time: 179m, alertname: GonnExpiryFailed}
       - {eval_time: 179m, alertname: GonnSessionsFull}
       - {eval_time: 179m, alertname: GonnAcceptFailing}
+      - {eval_time: 179m, alertname: GonnManyFailedLogins}
+      - {eval_time: 179m, alertname: GonnLoginsBusy}
       - {eval_time: 179m, alertname: GonnRestarted}
       - {eval_time: 179m, alertname: GonnFeedStopped}
       - {eval_time: 179m, alertname: GonnMostlyRejected}

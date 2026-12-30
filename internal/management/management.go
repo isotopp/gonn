@@ -160,6 +160,7 @@ type Service struct {
 	syncRounds  *syncround.Runner
 	search      *headerfollow.Follower
 	nntp        func() counters.NNTPConnections
+	failures    *loginguard.Counter
 	spam        *spamfilter.Filter
 	spamStats   *spamstats.Stats
 
@@ -239,6 +240,7 @@ func New(options Options) *Service {
 		spamStats:  options.SpamStats,
 		stopping:   stopping,
 		logins:     weblogin.New(failures, stopping),
+		failures:   failures,
 		verify:     verify,
 		users:      options.Users,
 		peersApp:   options.PeersApp, readersApp: options.ReadersApp, adminApp: options.AdminApp,

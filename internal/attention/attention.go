@@ -85,6 +85,8 @@ const (
 	ExpiryFailed        = "expiry-failed"
 	SessionsFull        = "sessions-full"
 	AcceptFails         = "accept-fails"
+	ManyFailedLogins    = "many-failed-logins"
+	LoginsFindNoPlace   = "logins-find-no-place"
 	ArticlesNotQueued   = "articles-not-queued"
 	ArticlesDeferred    = "articles-deferred"
 	MostlyRejected      = "mostly-rejected"
@@ -132,6 +134,8 @@ var kinds = []struct {
 	{ExpiryFailed, Warning, "storage", "handbook/12-maintenance#expiry"},
 	{SessionsFull, Warning, "", "handbook/17-troubleshooting#connections-are-refused"},
 	{AcceptFails, Warning, "", "handbook/17-troubleshooting#connections-are-refused"},
+	{LoginsFindNoPlace, Warning, "", "handbook/17-troubleshooting#logins-are-refused-or-slow"},
+	{ManyFailedLogins, Warning, "", "handbook/17-troubleshooting#logins-are-refused-or-slow"},
 	{ArticlesNotQueued, Warning, "peers", "handbook/17-troubleshooting#a-queue-does-not-take-articles"},
 	{ArticlesDeferred, Warning, "feed", "handbook/17-troubleshooting#articles-arrive-but-are-not-accepted"},
 	{MostlyRejected, Warning, "feed", "handbook/17-troubleshooting#articles-arrive-but-are-not-accepted"},
@@ -189,6 +193,11 @@ const (
 	sessionsShare = 0.9 // of the limit
 	sessionsFor   = 10 * time.Minute
 	acceptWindow  = 15 * time.Minute
+
+	failedLoginsWindow = time.Hour
+	manyFailedLogins   = 200 // in the window
+	busyLoginsWindow   = 5 * time.Minute
+	busyLoginsFor      = 10 * time.Minute
 
 	rejectedShare                       = 0.5 // of the accepted ones
 	rejectedRate                        = 0.1 // in a second
@@ -399,6 +408,13 @@ func (f *finder) site() {
 	}
 	if f.past.gained(acceptWindow, f.past.of(nntpAcceptSeries)) || f.past.gained(acceptWindow, f.past.of(webAcceptSeries)) {
 		f.add(AcceptFails, nil, "In the last quarter of an hour, gonn could not accept connections. Too many files may be open. Peers, readers and browsers then wait in vain. The log has the reason.")
+	}
+	busyLogins, failedLogins := f.past.of(busyLoginsSeries), f.past.of(failedLoginsSeries)
+	if held(busyLoginsWindow, busyLoginsFor, mostly, func(at span) bool { return at.highest(busyLogins) > 0 }, busyLogins) {
+		f.add(LoginsFindNoPlace, nil, "For %d minutes, logins with the right password too have been refused, since gonn was busy with the passwords of others. Either very many log in at once, or somebody guesses passwords.", int(busyLoginsFor.Minutes()))
+	}
+	if held(failedLoginsWindow, 0, half, func(at span) bool { return at.mean(failedLogins)*failedLoginsWindow.Seconds() > manyFailedLogins }, failedLogins) {
+		f.add(ManyFailedLogins, nil, "More than %d logins failed in an hour. Somebody may be guessing passwords, or several devices have an old one. The log has names and addresses.", manyFailedLogins)
 	}
 	if !f.Counters.ControlChecks.Ready && !f.ControlChecksOff {
 		f.add(ControlChecksOff, nil, "gonn cannot check the signatures of control messages. So signed messages that create or remove groups have no effect.")

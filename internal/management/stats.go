@@ -9,6 +9,7 @@ import (
 	"gonn/internal/controlkeys"
 	"gonn/internal/counters"
 	"gonn/internal/latency"
+	"gonn/internal/loginguard"
 	"gonn/internal/postlimit"
 	"gonn/internal/readerapi"
 	"gonn/internal/submission"
@@ -42,6 +43,8 @@ type Counters struct {
 	ProposalsError string             `json:"group_proposals_error,omitempty"`
 	NNTP           NNTPConnections    `json:"nntp_connections"`
 	Web            []WebConnections   `json:"web_connections"`
+	Logins         []Login            `json:"logins"`
+	LoginsLocked   int                `json:"login_addresses_locked"`
 	WebReader      WebReader          `json:"web_reader"`
 	Filing         Filing             `json:"filing"`
 	Spools         []SpoolSyncs       `json:"spools"`
@@ -193,6 +196,15 @@ type WebRefused struct {
 	AcceptFailed int64 `json:"accept_failed"`
 }
 
+// Login counts the logins of a service since the start, by result.
+type Login struct {
+	Service   string `json:"service"`
+	OK        int64  `json:"ok"`
+	Failed    int64  `json:"failed"`
+	LockedOut int64  `json:"locked_out"`
+	Busy      int64  `json:"busy"`
+}
+
 // WebReader is the work of the web newsreader's interface. Menu is the time
 // for a menu.
 type WebReader struct {
@@ -311,9 +323,10 @@ func countersOf(c counters.Snapshot, now time.Time) Counters {
 		ControlChecks: ControlChecks{Ready: c.ControlChecks.Ready,
 			Reason: c.ControlChecks.Reason, Messages: map[string]int64{},
 			Applied: c.ControlChecks.Applied, Older: c.ControlChecks.Older},
-		NNTP:      NNTPConnections{Sessions: map[string]int{}, Limit: c.NNTP.Limit, Refused: map[string]int64{counters.AcceptFailed: c.NNTP.AcceptFailed}},
-		Web:       []WebConnections{},
-		WebReader: webReaderOf(c.WebReader),
+		NNTP:         NNTPConnections{Sessions: map[string]int{}, Limit: c.NNTP.Limit, Refused: map[string]int64{counters.AcceptFailed: c.NNTP.AcceptFailed}},
+		Web:          []WebConnections{},
+		LoginsLocked: c.Logins.Locked,
+		WebReader:    webReaderOf(c.WebReader),
 		Filing: Filing{
 			Batches: c.Filings.Batches, Items: c.Filings.Items,
 			BusySeconds: c.Filings.Busy.Seconds(), Batch: latencyOf(c.Filings.Durations),
@@ -343,6 +356,10 @@ func countersOf(c counters.Snapshot, now time.Time) Counters {
 	}
 	for _, reason := range counters.Refusals {
 		out.NNTP.Refused[reason.String()] = c.NNTP.Refused[reason]
+	}
+	for _, service := range loginguard.Services {
+		n := c.Logins.Logins[service]
+		out.Logins = append(out.Logins, Login{Service: service.String(), OK: n[loginguard.OK], Failed: n[loginguard.Failed], LockedOut: n[loginguard.LockedOut], Busy: n[loginguard.Busy]})
 	}
 	for _, web := range c.Web {
 		out.Web = append(out.Web, WebConnections{Service: web.Service, Open: web.Open, Limit: web.Limit,
@@ -513,6 +530,11 @@ func (c Counters) Text() string {
 		refused("web "+web.Service, "address", web.Refused.Address)
 		refused("web "+web.Service, counters.AcceptFailed, web.Refused.AcceptFailed)
 	}
+	for _, login := range c.Logins {
+		name := strings.ReplaceAll(login.Service, "_", " ")
+		fmt.Fprintf(&out, "logins %[1]s ok: %[2]d\nlogins %[1]s failed: %[3]d\nlogins %[1]s locked out: %[4]d\nlogins %[1]s busy: %[5]d\n", name, login.OK, login.Failed, login.LockedOut, login.Busy)
+	}
+	fmt.Fprintf(&out, "login addresses locked: %d\n", c.LoginsLocked)
 	web := c.WebReader
 	fmt.Fprintf(&out, "web reader requests ok: %d\nweb reader requests refused: %d\nweb reader requests failed: %d\nweb reader requests aborted: %d\n",
 		web.Requests.OK, web.Requests.Refused, web.Requests.Failed, web.Requests.Aborted)

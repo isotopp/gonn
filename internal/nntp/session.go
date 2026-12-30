@@ -275,12 +275,16 @@ func (s *nntpSession) authInfo(args string) (bool, error) {
 func (s *nntpSession) authenticate(login, secret string) (bool, error) {
 	failures := s.service.failures
 	addr := remoteAddr(s.conn.RemoteAddr())
-	account := loginguard.Peer(login)
+	account, service := loginguard.Peer(login), loginguard.Transit
 	if s.mode == readerMode {
-		account = loginguard.Reader(login)
+		account, service = loginguard.Reader(login), loginguard.ReaderNNTP
+	}
+	refuse := func() (bool, error) {
+		failures.Count(service, loginguard.LockedOut, addr)
+		return s.rejectLogin()
 	}
 	if _, lockedOut := failures.Check(addr, account); lockedOut {
-		return s.rejectLogin()
+		return refuse()
 	}
 	place := failures.JoinLatest(addr, account)
 	defer place.Leave()
@@ -294,7 +298,7 @@ func (s *nntpSession) authenticate(login, secret string) (bool, error) {
 	// Those before it in line may have failed.
 	delay, lockedOut := failures.Check(addr, account)
 	if lockedOut {
-		return s.rejectLogin()
+		return refuse()
 	}
 	if !s.wait(delay) {
 		return true, nil
@@ -309,16 +313,18 @@ func (s *nntpSession) authenticate(login, secret string) (bool, error) {
 		return true, nil
 	}
 	if !ok {
+		failures.Count(service, loginguard.Busy, addr)
 		return true, s.loginReply(400, "Authentication temporarily unavailable")
 	}
 	defer free()
 	// Others from this address may have failed during the wait.
 	if _, lockedOut := failures.Check(addr, account); lockedOut {
-		return s.rejectLogin()
+		return refuse()
 	}
 	fail := func() (bool, error) {
 		loginguard.LogFailure(string(s.mode), login, addr)
 		failures.Fail(addr, account)
+		failures.Count(service, loginguard.Failed, addr)
 		return s.rejectLogin()
 	}
 	if s.mode == readerMode {
@@ -327,6 +333,7 @@ func (s *nntpSession) authenticate(login, secret string) (bool, error) {
 			return fail()
 		}
 		failures.Succeed(addr, account)
+		failures.Count(service, loginguard.OK, addr)
 		if refusal := s.place.logInReader(identity.AccountID(), s.service.access.sessionsPerReader()); refusal != nil {
 			return s.refuseLogin(refusal)
 		}
@@ -338,6 +345,7 @@ func (s *nntpSession) authenticate(login, secret string) (bool, error) {
 			return fail()
 		}
 		failures.Succeed(addr, account)
+		failures.Count(service, loginguard.OK, addr)
 		if refusal := s.place.logInPeer(identity.Peer); refusal != nil {
 			return s.refuseLogin(refusal)
 		}

@@ -370,7 +370,7 @@ The old file stays in use while the new one is made, so there must be room for b
 Peers or readers report `481` with the right password, logins that take seconds, or `400` greetings. Look in the journal:
 
 ```sh
-journalctl -u gonn --since '1 hour ago' | grep -E 'login (failed|lockout)'
+journalctl -u gonn --since '1 hour ago' | grep -E 'logins? (failed|lockout|find)'
 ```
 
 | What you see | Cause and fix |
@@ -379,6 +379,8 @@ journalctl -u gonn --since '1 hour ago' | grep -E 'login (failed|lockout)'
 | Many `login failed` lines for one `user=` from many addresses | Someone is guessing that name. Its logins wait up to `GONN_LOGIN_MAX_DELAY`, but are never refused. The real owner's next success clears the count. |
 | Logins answered after a few seconds | The address or the name has more than `GONN_LOGIN_DELAY_AFTER` recent failures. Then several logins for one name from one address also wait for each other. |
 | `400 Authentication temporarily unavailable` | All four password checks were busy until the session's login deadline. Many logins at once, or a guessing attack. Or the name failed often from this address, and a later login for it took the place of this one in the line: look for `login failed` lines and a device with an old password. After the first login that succeeds, the others get in at once. |
+| `GonnLoginsBusy` fires, or `logins find no free place` in the log | All places for password checks are taken, again and again for more than 10 minutes. Users with the right password are refused. If there are many `login failed` lines too, somebody is guessing: keep their addresses out with the firewall or [fail2ban](15-security.md#fail2ban). |
+| `GonnManyFailedLogins` fires | More than 200 logins failed in an hour. `gonn stats` shows on which service (`logins … failed`), and the `login failed` lines who. Many names, or many addresses for one name: somebody is guessing. The same few names from the same addresses: devices with an old password, whose owners you can tell. |
 | `400 Too many connections of this account` in a newsreader | The account has 16 sessions (`reader.max-sessions-per-account`): one newsreader with many connections, or several programs. Set fewer connections in the newsreader, or raise the limit; it takes effect at once. Sessions of a program that was cut off count for up to three minutes. |
 | `400 Too many connections of readers` | All readers together have three quarters of `GONN_MAX_SESSIONS`. Raise it. |
 | `400 Too many sessions waiting for login from your address` | `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS` connections from that address (IPv6: its /64) have not logged in. Many clients behind one address may need a higher value. |

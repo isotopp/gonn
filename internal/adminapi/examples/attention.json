@@ -76,6 +76,18 @@
       "chapter": "/handbooks/operator/handbook/17-troubleshooting#connections-are-refused"
     },
     {
+      "name": "logins-find-no-place",
+      "severity": "warning",
+      "text": "For 10 minutes, logins with the right password too have been refused, since gonn was busy with the passwords of others. Either very many log in at once, or somebody guesses passwords.",
+      "chapter": "/handbooks/operator/handbook/17-troubleshooting#logins-are-refused-or-slow"
+    },
+    {
+      "name": "many-failed-logins",
+      "severity": "warning",
+      "text": "More than 200 logins failed in an hour. Somebody may be guessing passwords, or several devices have an old one. The log has names and addresses.",
+      "chapter": "/handbooks/operator/handbook/17-troubleshooting#logins-are-refused-or-slow"
+    },
+    {
       "name": "articles-not-queued",
       "severity": "warning",
       "about": {

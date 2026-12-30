@@ -24,6 +24,9 @@ const (
 	sessionsSeries   = "gonn_nntp_sessions"
 	nntpAcceptSeries = `gonn_nntp_connections_refused_total{reason="accept_failed"}`
 	webAcceptSeries  = `gonn_web_connections_refused_total{reason="accept_failed"}`
+
+	failedLoginsSeries = `gonn_logins_total{result="failed"}`
+	busyLoginsSeries   = `gonn_logins_total{result="busy"}`
 )
 
 func articles(decision string) string {
@@ -54,7 +57,7 @@ func Query(state State) metrichistory.Query {
 	names := []string{
 		articles("accepted"), articles("rejected"), articles("deferred"),
 		admissionSeries, busySeries, debtSeries, mailSeries, webReaderSeries, lagSeries, spamErrorsSeries,
-		sessionsSeries, nntpAcceptSeries, webAcceptSeries,
+		sessionsSeries, nntpAcceptSeries, webAcceptSeries, failedLoginsSeries, busyLoginsSeries,
 	}
 	for _, spool := range state.Counters.Spools {
 		names = append(names, spoolSyncs(spool.Name), spoolSeconds(spool.Name))

@@ -113,6 +113,23 @@ groups:
           summary: "gonn on {{ $labels.instance }} cannot accept {{ if $labels.service }}web{{ else }}NNTP{{ end }} connections"
           description: "Probably too many files are open: compare process_open_fds with process_max_fds. Look for 'cannot accept connections' in the log."
 
+      - alert: GonnLoginsBusy
+        expr: sum without (service, result) (increase(gonn_logins_total{result="busy"}[5m])) > 0
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Logins on {{ $labels.instance }} find no free place for their password check"
+          description: "gonn refuses them, also with the right password. Look for 'login failed' in the log: somebody may be guessing."
+
+      - alert: GonnManyFailedLogins
+        expr: sum without (service, result) (increase(gonn_logins_total{result="failed"}[1h])) > 200
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $value | humanize }} logins failed on {{ $labels.instance }} in an hour"
+          description: "Somebody may be guessing passwords, or several devices have an old one. The lines 'login failed' in the log have names and addresses."
+
       - alert: GonnDeferring
         expr: sum without (decision) (rate(gonn_articles_total{decision="deferred"}[15m])) > 1
         for: 15m

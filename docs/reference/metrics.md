@@ -53,6 +53,8 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_web_connections_refused_total` | counter | `service`, `reason` | Those closed at once; see [Refused connections](#refused-connections) |
 | `process_open_fds` | gauge | | Open files of gonn, sockets included. Absent if the system does not tell. |
 | `process_max_fds` | gauge | | How many files gonn may have open. Absent if the system does not tell. |
+| `gonn_logins_total` | counter | `service`, `result` | [Logins](#logins) that had their answer |
+| `gonn_login_addresses_locked` | gauge | | Addresses that are [locked out](../handbook/15-security.md#failed-logins-and-the-lockout) now, an IPv6 /64 as one |
 | `gonn_articles_total` | counter | `decision` | Transit articles by decision: `accepted`, `refused`, `rejected`, `deferred`, `junk`, `spam` |
 | `gonn_spam_errors_total` | counter | | Articles that went past the [spam filter](nntp-responses.md#the-spam-filter) because it failed. See [the log](log-messages.md) |
 | `gonn_spam_hits_total` | counter | `check`, `action` | [Hits of the spam filter](#hits-of-the-spam-filter) on articles of peers and posts of readers |
@@ -331,6 +333,29 @@ A failed sync is also logged once per store as `sync failed store=<store>`. A bu
 
 All but `accept_failed` are limits that hold, and no fault by themselves. The [handbook](../handbook/17-troubleshooting.md#connections-are-refused) says what to do about both.
 
+## Logins
+
+`gonn_logins_total` has the logins of these services:
+
+| Service | Logins |
+|---|---|
+| `transit` | NNTP before `MODE READER`: peers |
+| `reader` | NNTP after it: newsreaders |
+| `web_reader` | The web newsreader |
+| `admin` | The admin interface |
+| `peer` | The peers' app and API. Each request to the API is a login of its own. |
+
+and with these results:
+
+| Result | Meaning |
+|---|---|
+| `ok` | The password was right. Over NNTP, a [limit for sessions](#refused-connections) can still refuse the login. |
+| `failed` | The name is unknown, or the password is wrong. |
+| `locked_out` | The address is locked out. The password was not checked. |
+| `busy` | All places for password checks were taken for as long as a login waits. The password was not checked, and may be right. |
+
+A login that ends before it has its result is not counted: the client gave up, gonn stopped, or a later attempt for the same name from the same address took its turn. No name and no address is in the metrics. The [log](log-messages.md#logins-and-connections) has them.
+
 ## The history of metrics
 
 gonn keeps a short past of its metrics by itself, for the charts of its web interfaces. It does so while `web.enabled` is on with `web.peers` or `web.admin`, and needs nothing from Prometheus. It does not replace Prometheus: nothing raises an alert from it. A peer sees [its own part and some sums](management-api.md#get-peersapiv1peerstatistics) in the peers' app.
@@ -347,6 +372,7 @@ The names are those of the series above. Where a label is left out, the value is
 
 - **The feed:** `gonn_admission_state` for `running`, `gonn_articles_total`, `gonn_offers_deferred_total`, `gonn_accepted_bytes_total`, `gonn_transit_reply_duration_seconds`.
 - **Connections:** `gonn_nntp_sessions`, and of `gonn_nntp_connections_refused_total` and `gonn_web_connections_refused_total` those with the reason `accept_failed`.
+- **Logins:** `gonn_logins_total` by result.
 - **Storage:** `gonn_storage_free_bytes`, the three `gonn_article_store_…` series, all of `gonn_filing_…`, `gonn_sync_round…` and `gonn_spool_sync_duration_seconds`, `gonn_spool_syncs_total`, `gonn_spool_sync_seconds_total`, both `gonn_metabuf_…` series, and `gonn_database_sync_duration_seconds` with its count and sum for `articles` and `metadata`.
 - **Readers:** `gonn_reader_post_duration_seconds` and its count, the `gonn_posts_…` series, and `gonn_web_reader_…` without the open databases, with the time for menus only.
 - **Searches:** `gonn_searches_total`, `gonn_search_duration_seconds`, `gonn_search_size_bytes`, `gonn_search_behind_articles`, `gonn_search_lag_seconds`.
@@ -495,6 +521,12 @@ storage default capacity bytes: 1073741824
 | `web <service> connections` | `gonn_web_connections` |
 | `web <service> connections limit` | `gonn_web_connections_limit` |
 | `web <service> connections refused full`, `address`, `accept failed` | `gonn_web_connections_refused_total` |
+| `logins transit ok`, `failed`, `locked out`, `busy` | `gonn_logins_total` |
+| `logins reader ok`, `failed`, `locked out`, `busy` | `gonn_logins_total` |
+| `logins web reader ok`, `failed`, `locked out`, `busy` | `gonn_logins_total` |
+| `logins admin ok`, `failed`, `locked out`, `busy` | `gonn_logins_total` |
+| `logins peer ok`, `failed`, `locked out`, `busy` | `gonn_logins_total` |
+| `login addresses locked` | `gonn_login_addresses_locked` |
 | `articles accepted`, `refused`, `rejected`, `deferred`, `junk`, `spam` | `gonn_articles_total` |
 | `articles spam reported` | Articles of peers with a hit that were not dropped. `gonn_spam_hits_total`, `gonn_spam_peer_hits_total` and `gonn_spam_rule_hits_total` count the hits; [`gonn spam status`](cli.md#gonn-spam) shows those of the last day and week. |
 | `spam filter failures` | `gonn_spam_errors_total` |

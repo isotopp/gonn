@@ -13,6 +13,7 @@ import (
 	"gonn/internal/controlkeys"
 	"gonn/internal/counters"
 	"gonn/internal/latency"
+	"gonn/internal/loginguard"
 	"gonn/internal/peers"
 	"gonn/internal/postlimit"
 	"gonn/internal/process"
@@ -37,6 +38,7 @@ func latencyFixture() counters.Snapshot {
 	c.Spam = 11
 	c.NNTP = counters.NNTPConnections{Sessions: [3]int{4, 5, 2}, Limit: 12, Refused: [7]int64{1, 2, 3, 4, 5, 6, 7}, AcceptFailed: 8}
 	c.Web = []counters.WebConnections{{Service: "management", Open: 9, Limit: 256, OverTotal: 1, OverAddress: 2, AcceptFailed: 3}, {Service: "metrics", Open: 1}}
+	c.Logins = loginguard.Stats{Locked: 2, Logins: [5][4]int64{{31, 32, 33, 34}, {35, 36, 37, 38}, {39, 40, 41, 42}, {43, 44, 45, 46}, {47, 48, 49, 50}}}
 	open, most := uint64(47), uint64(1024)
 	c.Process = process.Stats{OpenFiles: &open, MaxFiles: &most}
 	c.Expiries = counters.Expiries{OK: 6, Failed: 2, LastFailed: time.Now()}
@@ -145,6 +147,10 @@ func TestCountersReportPercentiles(t *testing.T) {
 		"nntp connections refused accept failed: 8\n",
 		"web management connections: 9\nweb management connections limit: 256\nweb management connections refused full: 1\n",
 		"web metrics connections: 1\nweb metrics connections refused full: 0\n",
+		"logins transit ok: 31\nlogins transit failed: 32\nlogins transit locked out: 33\nlogins transit busy: 34\n",
+		"logins web reader busy: 42\n",
+		"logins peer failed: 48\n",
+		"login addresses locked: 2\n",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("stats lack %q:\n%s", strings.TrimSpace(want), text)
@@ -238,6 +244,12 @@ func TestPrometheusTextHasHistograms(t *testing.T) {
 		"gonn_article_store_compaction_debt_bytes 70\n",
 		"# TYPE gonn_expiry_runs_total counter\n",
 		`gonn_nntp_sessions{state="login"} 4` + "\n",
+		`gonn_logins_total{service="transit",result="ok"} 31` + "\n",
+		`gonn_logins_total{service="reader",result="failed"} 36` + "\n",
+		`gonn_logins_total{service="web_reader",result="locked_out"} 41` + "\n",
+		`gonn_logins_total{service="admin",result="busy"} 46` + "\n",
+		`gonn_logins_total{service="peer",result="ok"} 47` + "\n",
+		"gonn_login_addresses_locked 2\n",
 		`gonn_nntp_sessions{state="peer"} 2` + "\n",
 		"gonn_nntp_sessions_limit 12\n",
 		`gonn_nntp_connections_refused_total{reason="full"} 1` + "\n",
