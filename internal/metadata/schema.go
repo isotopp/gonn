@@ -58,7 +58,7 @@ CREATE TABLE unknown_groups_key (
 `
 
 // addSpam brings a file from version 17 to 18: what the spam filter keeps.
-const addSpam = addSpamRuleHits + addSpamCounts
+const addSpam = addSpamRuleHits + addSpamCounts + addSpamHits
 
 const addSpamRuleHits = `
 CREATE TABLE spam_rule_hits (
@@ -67,6 +67,26 @@ CREATE TABLE spam_rule_hits (
 	hits  INTEGER NOT NULL,
 	last  INTEGER NOT NULL
 ) WITHOUT ROWID;
+`
+
+// spam_hits is the list of hits. id is the place of a hit in the order in which
+// they came, and nth its number among those with the same key.
+const addSpamHits = `
+CREATE TABLE spam_hits (
+	id         INTEGER PRIMARY KEY,
+	at         INTEGER NOT NULL,
+	message_id TEXT NOT NULL,
+	check_name TEXT NOT NULL,
+	rule       TEXT NOT NULL,
+	key        BLOB NOT NULL,
+	nth        INTEGER NOT NULL,
+	hit_count  INTEGER NOT NULL,
+	hit_limit  INTEGER NOT NULL,
+	action     TEXT NOT NULL,
+	result     TEXT NOT NULL,
+	peer       TEXT NOT NULL,
+	account    TEXT NOT NULL
+);
 `
 
 const addSpamCounts = `

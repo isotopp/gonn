@@ -77,6 +77,7 @@ var layers = []layer{
 		"internal/searchlimit",
 		"internal/sitefile",
 		"internal/spamfilter",
+		"internal/spamhits",
 		"internal/spamrules",
 		"internal/spool",
 		"internal/submission",

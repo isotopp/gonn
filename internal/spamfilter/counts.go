@@ -99,6 +99,19 @@ func (t *table) add(k key, date, arrived time.Time) int {
 	return int(min(p.add(date.UnixMilli(), t.quiet), math.MaxInt32))
 }
 
+// next returns what add would return, and changes nothing.
+func (t *table) next(k key, date time.Time) int {
+	s := t.setOf(k)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := s.find(k)
+	if p == nil {
+		return 1
+	}
+	added := *p
+	return int(min(added.add(date.UnixMilli(), t.quiet), math.MaxInt32))
+}
+
 // undo takes back an add with the same key and date. If the key has lost its
 // place meanwhile, there is nothing to take back.
 func (t *table) undo(k key, date time.Time) {
