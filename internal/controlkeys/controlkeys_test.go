@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"math/bits"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -123,7 +124,7 @@ func publicKey(t *testing.T, file string) pgpcontrol.Key {
 func TestDefaultsLeaveTheKeysOfTheSite(t *testing.T) {
 	t.Parallel()
 	site := t.TempDir()
-	set, _, err := Set{}.Import(site, publicKey(t, "keys/de.asc"), "de.comp.*")
+	set, _, err := Set{}.Import(site, publicKey(t, "keys/de.asc"), "de.comp.*", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,12 +182,12 @@ func TestChanges(t *testing.T) {
 	if got := set.List().Text(); !strings.HasPrefix(got, "no keys; ") {
 		t.Errorf("list without keys: %q", got)
 	}
-	step("import", big8Key+" (news.announce.newgroups) for news.*, on")(set.Import(site, publicKey(t, "keys/big8.asc"), "news.*"))
-	step("import another", de+"de.*, on")(set.Import(site, publicKey(t, "keys/de.asc"), "de.*"))
+	step("import", big8Key+" (news.announce.newgroups) for news.*, on")(set.Import(site, publicKey(t, "keys/big8.asc"), "news.*", ""))
+	step("import another", de+"de.*, on")(set.Import(site, publicKey(t, "keys/de.asc"), "de.*", ""))
 	if text := read(t, site, SettingsFile); strings.Count(text, "\n  # de.admin.news.announce, <moderator@dana.de>\n  "+deKey+":\n    pattern: de.*\n") != 1 {
 		t.Errorf("an added key has no comment with its user IDs:\n%s", text)
 	}
-	if _, _, err := set.Import(site, publicKey(t, "keys/big8.asc"), "comp.*"); err == nil || !strings.Contains(err.Error(), "there already: "+big8Key) {
+	if _, _, err := set.Import(site, publicKey(t, "keys/big8.asc"), "comp.*", ""); err == nil || !strings.Contains(err.Error(), "there already: "+big8Key) {
 		t.Errorf("import again: %v", err)
 	}
 	if set.keys[big8Key].Pattern != "news.*" {
@@ -342,7 +343,7 @@ func TestAFailedSaveKeepsTheKeys(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "still in the keyring") || len(next.keys) != 1 {
 		t.Errorf("remove without the keyring: %v\n%s", err, next.List().Text())
 	}
-	if next, _, err = next.Import(site, publicKey(t, "keys/de.asc"), "de.*"); err == nil || len(next.keys) != 1 {
+	if next, _, err = next.Import(site, publicKey(t, "keys/de.asc"), "de.*", ""); err == nil || len(next.keys) != 1 {
 		t.Errorf("import without the keyring: %v", err)
 	}
 	block(SettingsFile)
@@ -616,7 +617,7 @@ func TestLook(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	subkey, _, err := set.Import(t.TempDir(), madeKey(t, "subkey-expired.gpg"), "example.*")
+	subkey, _, err := set.Import(t.TempDir(), madeKey(t, "subkey-expired.gpg"), "example.*", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -755,5 +756,92 @@ func TestRealProgram(t *testing.T) {
 	}
 	if !slices.Equal(names, []string{KeyringFile, SettingsFile}) {
 		t.Errorf("the checks left files: %q", names)
+	}
+}
+
+// twin returns another key with the fingerprint of one in the format of PGP 2: the
+// last byte of its modulus has become the first of its exponent.
+func twin(t *testing.T, key pgpcontrol.Key) pgpcontrol.Key {
+	t.Helper()
+	// The header of three bytes, then version, time, days and algorithm. The modulus
+	// has 1024 bits.
+	const start, modulus = 3 + 8, 1024 / 8
+	number := func(data []byte) []byte {
+		size := len(data)*8 - bits.LeadingZeros8(data[0])
+		return append([]byte{byte(size >> 8), byte(size)}, data...)
+	}
+	n := key.Data[start+2 : start+2+modulus]
+	packet := int(key.Data[1])<<8 | int(key.Data[2])
+	e := key.Data[start+2+modulus+2 : 3+packet]
+	body := slices.Concat(key.Data[3:start], number(n[:modulus-1]), number(append([]byte{n[modulus-1]}, e...)))
+	data := slices.Concat([]byte{key.Data[0], byte(len(body) >> 8), byte(len(body))}, body, key.Data[3+packet:])
+	other, err := pgpcontrol.ParseKeyFile(data)
+	if err != nil || other.Fingerprint != key.Fingerprint || other.Type == key.Type {
+		t.Fatalf("no twin: %s, %s, %v", other.Fingerprint, other.Type, err)
+	}
+	return other
+}
+
+// What was shown is what is imported, or nothing.
+func TestAnOfferIsForOneKeyAndItsGroups(t *testing.T) {
+	t.Parallel()
+	site := t.TempDir()
+	de := publicKey(t, "keys/de.asc")
+	set, _, err := Set{}.Import(site, publicKey(t, "keys/big8.asc"), big8Pattern, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	offer, err := set.Offer(de, "de.*, !de.example.*")
+	if err != nil || offer.Key.Fingerprint != deKey || offer.Key.Pattern != "de.*,!de.example.*" || !offer.Key.Enabled {
+		t.Fatalf("offered %+v, %v", offer, err)
+	}
+	named := de
+	named.Data = slices.Concat(de.Data, []byte{0xb4, 1, 'x'}) // One more user ID.
+	for name, other := range map[string]struct {
+		key     pgpcontrol.Key
+		pattern string
+	}{
+		"other groups":                    {de, "de.*"},
+		"another key of this fingerprint": {twin(t, de), offer.Key.Pattern},
+		"another user ID":                 {named, offer.Key.Pattern},
+	} {
+		if _, _, err := set.Import(site, other.key, other.pattern, offer.Shown); err == nil || !strings.Contains(err.Error(), "not the key that was shown") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if got := load(t, site).List(); len(got.Keys) != 1 {
+		t.Fatalf("a refused import saved %+v", got)
+	}
+	next, key, err := set.Import(site, de, offer.Key.Pattern, offer.Shown)
+	if err != nil || key.info().Pattern != offer.Key.Pattern {
+		t.Fatalf("imported %s, %v", key, err)
+	}
+	if _, err := next.Offer(de, "de.*"); err == nil || !strings.Contains(err.Error(), "there already: "+deKey) {
+		t.Errorf("a key that is there: %v", err)
+	}
+	if _, err := set.Offer(de, "*"); err == nil || !strings.Contains(err.Error(), "all groups") {
+		t.Errorf("all groups: %v", err)
+	}
+}
+
+func TestTheListSaysWhichKeysAreWeak(t *testing.T) {
+	t.Parallel()
+	_, set := newSite(t)
+	type strength struct {
+		algorithm string
+		bits      int
+		weak      bool
+	}
+	got := map[string]strength{}
+	for _, key := range set.List().Keys {
+		got[key.Fingerprint] = strength{key.Algorithm, key.Bits, key.Weak}
+	}
+	if want := map[string]strength{deKey: {"RSA", 1024, true}, big8Key: {"RSA", 4096, false}}; !maps.Equal(got, want) {
+		t.Errorf("keys %v; want %v", got, want)
+	}
+	for size, weak := range map[int]bool{2047: true, 2048: false} {
+		if got := (Key{Key: pgpcontrol.Key{Bits: size}}).info().Weak; got != weak {
+			t.Errorf("a key of %d bits is weak: %v", size, got)
+		}
 	}
 }

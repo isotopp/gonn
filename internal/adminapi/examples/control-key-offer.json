@@ -1,0 +1,18 @@
+{
+  "key": {
+    "fingerprint": "0123456789ABCDEF0123456789ABCDEF01234567",
+    "key_id": "89ABCDEF01234567",
+    "type": "RSA 3072",
+    "algorithm": "RSA",
+    "bits": 3072,
+    "weak": false,
+    "created": "2024-03-01T00:00:00Z",
+    "user_ids": [
+      "example.admin",
+      "<b>Trust me</b>"
+    ],
+    "pattern": "example.*",
+    "enabled": true
+  },
+  "shown": "0123456789ABCDEF0123456789ABCDEF01234567 5f2c"
+}

@@ -141,8 +141,10 @@ var actions = map[string]Action{
 	"controlmsg.ignore":      changes(thing("message-id")),
 	"controlmsg.forget":      changes(thing("scope")).repeats(),
 
-	"controlkey.list":     reads,
-	"controlkey.import":   changes(Arg{Name: "key", Kind: KeyFile}, patterns),
+	"controlkey.list": reads,
+	"controlkey.look": reads,
+	// The last argument stands for the key and patterns that the operator was shown.
+	"controlkey.import":   changes(Arg{Name: "key", Kind: KeyFile}, patterns, optional(Arg{Name: "shown", Kind: Unshown})),
 	"controlkey.pattern":  changes(thing("key"), patterns),
 	"controlkey.enable":   changes(thing("key")),
 	"controlkey.disable":  changes(thing("key")),

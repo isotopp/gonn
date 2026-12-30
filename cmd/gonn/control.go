@@ -186,6 +186,9 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		return s.controlKeys.List().At(time.Now(), s.checks.keys), true, nil
+	case "controlkey.look":
+		offer, err := s.lookAtControlKey(req.Args)
+		return offer, true, err
 	case "group.list":
 		return s.admission.ListGroups(), true, nil
 	case "group.try":
