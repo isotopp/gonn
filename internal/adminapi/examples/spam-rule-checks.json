@@ -1,0 +1,120 @@
+{
+  "elsewhere": {
+    "valid": true,
+    "problems": [],
+    "notes": [],
+    "article": {
+      "in_groups": false,
+      "exempt": false,
+      "text": "🎰 <b>Our</b> \u202eCASINO\u202c\nand more\n",
+      "before": false,
+      "after": false,
+      "place": {
+        "start": 15,
+        "end": 21
+      }
+    }
+  },
+  "fits": {
+    "valid": true,
+    "problems": [],
+    "notes": [],
+    "article": {
+      "in_groups": true,
+      "exempt": false,
+      "text": "🎰 <b>Our</b> \u202eCASINO\u202c\nand more\n",
+      "before": false,
+      "after": false,
+      "place": {
+        "start": 15,
+        "end": 21
+      }
+    }
+  },
+  "no-field": {
+    "valid": true,
+    "problems": [],
+    "notes": [],
+    "article": {
+      "in_groups": true,
+      "exempt": false,
+      "text": "",
+      "before": false,
+      "after": false,
+      "place": null
+    }
+  },
+  "no-hit": {
+    "valid": true,
+    "problems": [],
+    "notes": [],
+    "article": {
+      "in_groups": true,
+      "exempt": false,
+      "text": "Hi",
+      "before": false,
+      "after": false,
+      "place": null
+    }
+  },
+  "no-text": {
+    "valid": true,
+    "problems": [],
+    "notes": [],
+    "article": {
+      "problem": "this is no article that gonn can read: missing header and body separator",
+      "in_groups": false,
+      "exempt": false,
+      "text": "",
+      "before": false,
+      "after": false,
+      "place": null
+    }
+  },
+  "notes": {
+    "valid": true,
+    "problems": [],
+    "notes": [
+      "its last day, 2020-01-31, has passed, so it does nothing",
+      "the pattern has no fixed text of three letters or more, so gonn tries it on every article, which takes time"
+    ],
+    "article": null
+  },
+  "parts": {
+    "valid": false,
+    "problems": [
+      {
+        "part": "name",
+        "text": "a name has only letters of ASCII, digits, and the characters - _ .",
+        "place": null
+      },
+      {
+        "part": "until",
+        "text": "until must be a day such as 2027-01-31, not \"soon\"",
+        "place": null
+      },
+      {
+        "part": "groups",
+        "text": "the groups must be a group pattern: invalid group pattern \"a..b\"",
+        "place": null
+      }
+    ],
+    "notes": [],
+    "article": null
+  },
+  "wrong": {
+    "valid": false,
+    "problems": [
+      {
+        "part": "pattern",
+        "text": "the pattern is not a regular expression: missing closing ): 🎰 casino(",
+        "place": {
+          "start": 9,
+          "end": 10
+        }
+      }
+    ],
+    "notes": [],
+    "article": null
+  }
+}

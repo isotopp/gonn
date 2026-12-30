@@ -24,6 +24,9 @@ import (
 type bufferPlan struct {
 	// BufferBytes is the size of the buffer, or 0 if none is to be made.
 	BufferBytes int64 `json:"buffer_bytes"`
+	// Question is what to ask before spam.drop makes it, without the question mark. It
+	// is empty if there is nothing to ask.
+	Question string `json:"question,omitempty"`
 }
 
 // roomForBuffer says whether a buffer of size bytes leaves gonn enough free
@@ -66,10 +69,7 @@ func runSpamDrop(cmd *cobra.Command, siteDir string, yes bool, request control.R
 	if !yes {
 		err := confirm(cmd, false, func() (string, error) {
 			plan, err := structuredReply[bufferPlan](cmd, siteDir, control.Request{Action: "spam.drop.plan"})
-			if err != nil || plan.BufferBytes == 0 {
-				return "", err
-			}
-			return "Make a buffer of " + sitefile.FormatCapacity(plan.BufferBytes) + " on the disk for copies of dropped articles", nil
+			return plan.Question, err
 		})
 		if err != nil {
 			return err
@@ -94,7 +94,16 @@ func (s *daemon) planSpamDrop(args []string) (bufferPlan, error) {
 		return bufferPlan{}, nil
 	}
 	bytes, err := s.storage.CheckOwnBuffer(groups.Spam, 0, site.SpamBufferBytes, s.roomForBuffer)
-	return bufferPlan{BufferBytes: bytes}, err
+	if err != nil || bytes == 0 {
+		return bufferPlan{}, err
+	}
+	return bufferPlan{bytes, spamBufferQuestion(bytes)}, nil
+}
+
+// spamBufferQuestion is the question before spamDrop makes a buffer, for the commands and
+// the web.
+func spamBufferQuestion(bytes int64) string {
+	return "Make a buffer of " + sitefile.FormatCapacity(bytes) + " on the disk for copies of dropped articles"
 }
 
 // spamDrop carries out the action in args, which sets something to drop, and

@@ -198,7 +198,9 @@ var actions = map[string]Action{
 	"spam.test":      reads,
 	"spam.rule.list": reads,
 	"spam.rule.try":  {Effect: Reads, Long: true},
-	"spam.drop.plan": reads,
+	// It has no command. The web asks while somebody types a rule.
+	"spam.rule.check": reads,
+	"spam.drop.plan":  reads,
 	// It makes a buffer for the copies, and then carries out the action in its arguments.
 	"spam.drop":        {Effect: Changes, Long: true, Carries: true, Args: []Arg{{Name: "action"}, optional(Arg{Name: "argument", Kind: Unshown})}, Repeats: true},
 	"spam.rule.add":    changes(thing("rule"), optional(Arg{Name: "change", Kind: NamedValue})).repeats(),
