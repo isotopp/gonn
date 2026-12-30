@@ -37,7 +37,7 @@ func TestBootstrapExecutable(t *testing.T) {
 	}
 	run("init", "--site", site)
 	t.Run("allocates the cycbuffs", func(t *testing.T) {
-		for name, size := range map[string]int64{"default": 1 << 30, "junk": 256 << 20} {
+		for name, size := range map[string]int64{"default": 1 << 30, "junk": 256 << 20, "spam": 64 << 20} {
 			info, err := os.Stat(filepath.Join(site, "storage", name+".cycbuff"))
 			if err != nil {
 				t.Fatal(err)
@@ -153,7 +153,7 @@ func checkKeepsArticle(t *testing.T, binary, site string) {
 	if stats := control("stats"); !strings.Contains(stats, "\narticles junk: 1\n") {
 		t.Errorf("stats of a new site:\n%s", stats)
 	}
-	if list, want := control("storage", "buffer", "list"), "default\tdefault\t1 GiB\tactive\t1\njunk\tjunk\t256 MiB\tactive\t1\n"; !strings.HasSuffix(list, want) {
+	if list, want := control("storage", "buffer", "list"), "default\tdefault\t1 GiB\tactive\t1\njunk\tjunk\t256 MiB\tactive\t1\nspam\tspam\t64 MiB\tactive\t0\n"; !strings.HasSuffix(list, want) {
 		t.Errorf("buffers of a new site:\n%s\nwant\n%s", list, want)
 	}
 	stop()

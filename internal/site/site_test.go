@@ -16,7 +16,7 @@ func TestInitCreatesSiteThatReads(t *testing.T) {
 	if err := Init(dir, "", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{File, "tls/cert.pem", "tls/key.pem", "storage/default.cycbuff", "storage/junk.cycbuff", storageFile, "peers"} {
+	for _, name := range []string{File, "tls/cert.pem", "tls/key.pem", "storage/default.cycbuff", "storage/junk.cycbuff", "storage/spam.cycbuff", storageFile, "peers"} {
 		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
 			t.Errorf("Init did not create %s: %v", name, err)
 		}

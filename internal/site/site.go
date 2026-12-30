@@ -50,7 +50,7 @@ type newBuffer struct {
 }
 
 // newBuffers are the buffers Init makes. The tests make smaller ones.
-var newBuffers = []newBuffer{{"default", 1 << 30}, {groups.Junk, JunkBufferBytes}}
+var newBuffers = []newBuffer{{"default", 1 << 30}, {groups.Junk, JunkBufferBytes}, {groups.Spam, SpamBufferBytes}}
 
 // Config is the site configuration as site.yaml holds it.
 type Config struct {
@@ -281,7 +281,7 @@ func defaultConfig() Config {
 
 // Init creates a site in the directory site: the TLS certificate, unless
 // cert and key name existing files, the storage directory with a default
-// cycbuff and one for the group junk, storage.yaml, the peers and nnrp directories, the moderators list of INN's
+// cycbuff and one each for the groups junk and spam, storage.yaml, the peers and nnrp directories, the moderators list of INN's
 // sample, the keys that sign the control messages of the Big 8 and of de.*,
 // and site.yaml last, which shows the settings it leaves out as
 // commented-out defaults. The storage directory is storage, which counts
@@ -432,7 +432,7 @@ func Init(site, storage, cert, key string) (err error) {
 }
 
 // newStorage is the storage.yaml of a new site: newBuffers, and one rule that
-// sends every carried group to the first of them. The group junk needs no rule.
+// sends every carried group to the first of them. The own groups need no rule.
 func newStorage() any {
 	type buffer struct{ Name, Size string }
 	type metabuf struct {
