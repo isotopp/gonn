@@ -145,9 +145,9 @@ func TestUserIDsAreSafeToPrint(t *testing.T) {
 		"M\xfcnchen":                         "M?nchen",
 		strings.Repeat("ü", 101):             strings.Repeat("ü", 100) + "...",
 	} {
-		key, err := ParseKeyFile(append(packet(tagPublicKey, body), packet(tagUserID, []byte(id))...))
-		if err != nil || !slices.Equal(key.UserIDs, []string{want}) {
-			t.Errorf("%q: %q, %v; want %q", id, key.UserIDs, err, want)
+		keys, err := ParseKeyring(append(packet(tagPublicKey, body), packet(tagUserID, []byte(id))...))
+		if err != nil || len(keys) != 1 || !slices.Equal(keys[0].UserIDs, []string{want}) {
+			t.Errorf("%q: %+v, %v; want %q", id, keys, err, want)
 		}
 	}
 }

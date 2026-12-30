@@ -1,0 +1,36 @@
+Path: news.eyrie.org!news.killfile.org!.POSTED.ec2-52-90-117-98.compute-1.amazonaws.com!not-for-mail
+From: us-control@lists.killfile.org
+Newsgroups: news.admin.hierarchies,us.config
+Subject: checkgroups - us.*
+Control: checkgroups
+Date: Thu, 01 Oct 2020 22:51:52 +0000
+Organization: Killfiles, Unlimited
+Approved: tskirvin@killfile.org
+Message-ID: <cmsg-20201001225152$2aca@kodiak.killfile.org>
+Injection-Info: flea.killfile.org; posting-host="ec2-52-90-117-98.compute-1.amazonaws.com:52.90.117.98";
+	logging-data="1363"; mail-complaints-to="news@news.killfile.org"
+X-PGP-Sig: GnuPG Subject,Control,Message-ID,Date,From,Sender
+	iF0EARECAB0WIQS7lussz9B1yOnewsIdop2HtzyvGwUCX3ZdiAAKCRAdop2Htzyv
+	G8JPAJ9TxPsWfDeEDpa+AjrW/AZ4FJyPVwCePqdOIkBnLNZl5XKlvsuAmo4wU/c=
+	=WsGF
+
+us.arts			General discussion of US fine & performing arts.
+us.arts.poetry		US poetry; poets; original poems.
+us.config		Planning a USA national network news hierarchy.
+us.issues		National social, economic, environmental issues.
+us.issues.abortion	Abortion and birth control in the USA.
+us.legal		Q & A about US law and legal issues.
+us.legal.self-represent	Representing oneself in legal affairs.
+us.military		General topics related to the US Military.
+us.military.army	Life and work in the US Army.
+us.military.history	History of military forces in the USA.
+us.military.national-guard	National Guard issues, concerns & information.
+us.military.navy	Life and work in the US Navy.
+us.misc			US topics not covered by other newsgroups.
+us.org.bicycle-greenways.nbg	Building a national bicycle greenways system.
+us.politics		General discussion of US politics.
+us.politics.elections	Elections of national interest in the USA.
+us.talk.constitution	The US Constitution & its impact on our lives.
+us.talk.headline-news	Discussion of major US-related non-political events.
+us.taxes		Pros and cons of the US tax system.
+us.test			Test group for the us.* hierarchy.

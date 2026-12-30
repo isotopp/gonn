@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"math/bits"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -260,12 +261,22 @@ func ParseKeyring(data []byte) ([]Key, error) {
 			name, subkey = nil, -1
 			// Many are for encryption, and those of version 3 cannot be bound.
 			if part, err := parsePublicKey(body); err == nil && body[0] == 4 {
-				key.parts = append(key.parts, part.parts[0])
-				subkey = len(key.parts) - 1
+				// If it is there twice, all signatures are on the one subkey:
+				// else the copy without the revocation would count.
+				subkey = slices.IndexFunc(key.parts, func(known signer) bool { return bytes.Equal(known.packet, body) })
+				if subkey < 0 {
+					key.parts = append(key.parts, part.parts[0])
+					subkey = len(key.parts) - 1
+				}
 			}
 		}
 		if tag == tagSignature {
-			if sig, err := parseSignaturePacket(body); err == nil && sig.keyID == key.ID {
+			switch sig, err := parseSignaturePacket(body); {
+			case errors.Is(err, errOtherAlgorithm):
+			case err != nil:
+				// It may have been a revocation.
+				key.parts[0].useless = fmt.Errorf("the key is damaged: a signature in it %w", err)
+			case sig.keyID == key.ID:
 				own = append(own, onKey{signaturePacket: sig, name: name, subkey: subkey})
 			}
 		}
