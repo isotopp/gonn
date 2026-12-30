@@ -29,6 +29,7 @@ import (
 	"gonn/internal/loginguard"
 	"gonn/internal/management"
 	"gonn/internal/metadata"
+	"gonn/internal/metrichistory"
 	"gonn/internal/moderators"
 	"gonn/internal/nntp"
 	"gonn/internal/outbound"
@@ -120,6 +121,11 @@ import (
 // reads the article store and the buffers as a reader does, and nobody waits for
 // it. Its own lock is held only for a moment.
 //
+// The history of metrics (metrichistory) runs in its own goroutine. Once a minute it
+// takes a sample, which takes the daemon's mutex and other locks for a moment, as a
+// scrape does. It writes the sample to its own file after that, without any of these
+// locks, and nobody who holds one of them waits for it.
+//
 // The sync round (sync_round.go) runs in its own goroutine and takes no
 // lock of its own that others wait for. It reads its groups through
 // storage.Manager.Active, which takes no lock, and outbound.Service.OpenQueues,
@@ -201,6 +207,9 @@ type daemon struct {
 
 	// headers keeps the header file, which searches read.
 	headers *headerfollow.Follower
+
+	// metrics keeps the history of the metrics while a web interface shows it.
+	metrics *metrichistory.History
 
 	// logins counts failed logins for transit, reader and management.
 	logins *loginguard.Counter
@@ -453,6 +462,9 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		Version: releaseName(),
 	})
 	server.management.SetLoginWait(cfg.Web.LoginWait)
+	// It ends before all that it takes its samples of.
+	server.metrics = metrichistory.Start(ctx, server.metricsHistoryOptions(storageDir, cfg.Web))
+	defer server.metrics.Stop()
 	listeners, err := server.prepareListeners(cfg)
 	if err != nil {
 		return err

@@ -74,6 +74,16 @@ These fields mean the same in every message:
 | `sync succeeded again` | `INFO` | `store` | The end of either wait. Nothing to do. |
 | `article store: …` | `ERROR` | | An error in the article store, in the words of its database, Pebble. If `admission state changed` follows, go by that. If not, the store goes on; check the disk if it comes again. |
 
+## The history of metrics
+
+These are about [the file with the past of the metrics](site-directory.md#the-history-of-metrics), which only the charts of the web interfaces need. The feed and the readers do not notice.
+
+| Message | Level | Fields | Meaning, and what to do |
+|---|---|---|---|
+| `the history of metrics cannot be written, gonn tries again` | `WARN` | `file`, `error` | The charts have a gap from here on. gonn tries every minute, and logs this once an hour at most. Correct what the error names, often a full disk. |
+| `the history of metrics goes on` | `INFO` | | The end of that. Nothing to do. |
+| `the history of metrics is damaged and is set aside, a new one begins` | `WARN` | `file`, `error` | The charts begin anew. `file` is the damaged file, which you can delete. If the error names a version, the file is from another gonn. Otherwise check the disk if it happens again. |
+
 ## Buffers and expiry
 
 | Message | Level | Fields | Meaning, and what to do |

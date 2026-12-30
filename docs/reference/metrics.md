@@ -289,6 +289,28 @@ Each article a peer's queue did not take, in all these cases, counts in `gonn_ou
 
 A failed sync is also logged once per store as `sync failed store=<store>`. A buffer whose write failed permanently asks for a sync round at once; the round syncs what the buffer wrote before, and reports the write failure the same way, as `sync failed store=cycbuff:<name> error="buffer write failed: …"`, so it reaches `gonn_store_failed` within one round. A failed sync of a cursor reservation, which a filing runs outside the round, asks for a round in the same way and is reported as `sync failed store=cycbuff:<name> error="buffer sync failed: …"`, also on a site with no other writes. Every permanently failed store appears in `gonn_store_failed` and in the `admission` line of `gonn stats`, with its first error, until a restart.
 
+## The history of metrics
+
+gonn keeps a short past of its metrics by itself, for the charts of its web interfaces. It does so while `web.enabled` and `web.peers` are on, and needs nothing from Prometheus. It does not replace Prometheus: nothing raises an alert from it.
+
+Once a minute gonn takes a sample. It keeps a value for each minute for 48 hours, and one for each hour for 90 days, in [`storage/metrics-history.sqlite`](site-directory.md#the-history-of-metrics).
+
+| Of a | It keeps | An hour has |
+|---|---|---|
+| counter | How much it gained in a second | The mean of its minutes |
+| gauge | The value | The last value |
+| histogram | The 99th percentile of what came in that minute, and nothing if nothing came | The highest of its minutes |
+
+The names are those of the series above. Where a label is left out, the value is the sum over it. The history has these:
+
+- **The feed:** `gonn_admission_state` for `running`, `gonn_articles_total`, `gonn_offers_deferred_total`, `gonn_accepted_bytes_total`, `gonn_transit_reply_duration_seconds`.
+- **Storage:** `gonn_storage_free_bytes`, the three `gonn_article_store_…` series, all of `gonn_filing_…`, `gonn_sync_round…` and `gonn_spool_sync_duration_seconds`, `gonn_spool_syncs_total`, and `gonn_database_sync_duration_seconds` for `articles` and `metadata`.
+- **Readers:** `gonn_reader_post_duration_seconds` and its count, the `gonn_posts_…` series, and `gonn_web_reader_…` without the open databases, with the time for menus only.
+- **Searches:** `gonn_searches_total`, `gonn_search_duration_seconds`, `gonn_search_size_bytes`, `gonn_search_behind_articles`, `gonn_search_lag_seconds`.
+- **Each outbound peer:** all `gonn_outbound_…` series.
+
+After a restart there is a gap of a minute or two, and also where gonn did not run. A sample has at most 1,000 series. On a site with more, which takes about a hundred outbound peers, the peers with the fewest replies since the start have no history.
+
 ## `gonn stats`
 
 `gonn stats --output json` prints the same values as one JSON document; its fields are in [JSON output](json-output.md#gonn-stats).
