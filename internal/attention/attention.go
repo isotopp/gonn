@@ -59,7 +59,7 @@ type Item struct {
 	// Text says what is wrong and what that means, for people.
 	Text string `json:"text"`
 	// Page is the page of the app that shows more: feed, peers, storage, readers or
-	// searches. It is empty if there is none. Read-only accounts see them all.
+	// searches, or one of fullPages. It is empty if there is none.
 	Page string `json:"page,omitempty"`
 	// Chapter is the address of the part of the handbook that helps, on this server.
 	Chapter string `json:"chapter"`
@@ -133,8 +133,23 @@ var kinds = []struct {
 	{SearchUnreadable, Warning, "", "handbook/11-monitoring#logs"},
 	{ControlsUnreadable, Warning, "", "handbook/11-monitoring#logs"},
 	{UnknownUnreadable, Warning, "", "handbook/11-monitoring#logs"},
-	{ControlsWait, Notice, "", "handbook/07-groups#the-review-list"},
+	{ControlsWait, Notice, "control-messages", "handbook/07-groups#the-review-list"},
 	{UnknownGroupsWait, Notice, "", "handbook/07-groups#from-the-list-to-the-decision"},
+}
+
+// fullPages are the pages that only an account with full access can open.
+var fullPages = []string{"control-messages"}
+
+// ForReadOnly returns the list for an account that cannot open fullPages. The list
+// itself stays as it is, since others get it too.
+func (l List) ForReadOnly() List {
+	items := slices.Clone(l.Items)
+	for i := range items {
+		if slices.Contains(fullPages, items[i].Page) {
+			items[i].Page = ""
+		}
+	}
+	return List{Items: items}
 }
 
 // The limits that alerts.yml has too. A name with For is how long a state must have

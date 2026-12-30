@@ -182,6 +182,7 @@
       "name": "control-messages-wait",
       "severity": "notice",
       "text": "1 control message waits for your review.",
+      "page": "control-messages",
       "chapter": "/handbooks/operator/handbook/07-groups#the-review-list"
     },
     {

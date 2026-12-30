@@ -1,0 +1,173 @@
+{
+  "count": 14,
+  "messages": [
+    {
+      "mark": "f-sxg98TJkce4umlIniA3A",
+      "state": {
+        "command": "newgroup",
+        "effect": {
+          "after": {
+            "moderated": true,
+            "name": "de.talk",
+            "submission": "wrapped"
+          },
+          "before": {
+            "moderated": false,
+            "name": "de.talk"
+          },
+          "kind": "change"
+        },
+        "message_id": "\u003cgood@example.org\u003e",
+        "moderated": true,
+        "posted": "2026-12-20T09:58:12Z",
+        "received": "2026-12-20T10:00:00Z",
+        "scope": "de.talk",
+        "sender": "Group Admin \u003cadmin@example.org\u003e",
+        "signature": {
+          "key": "5BB05288BF55194F667DC2AE16262825",
+          "reason": "key 5BB05288BF55194F667DC2AE16262825, but not applied: groups.yaml has changes that are not loaded yet; run gonn reload, or undo them",
+          "state": "good signature"
+        },
+        "signed": "2026-12-20T09:14:00Z"
+      }
+    },
+    {
+      "mark": "ejB0Yitf27eHBL54K14Jpg",
+      "state": {
+        "command": "rmgroup",
+        "effect": {
+          "before": {
+            "description": "Old things.",
+            "moderated": false,
+            "name": "alt.old"
+          },
+          "kind": "remove"
+        },
+        "message_id": "\u003coff@example.org\u003e",
+        "moderated": false,
+        "posted": "2026-12-21T09:58:12Z",
+        "received": "2026-12-21T10:00:00Z",
+        "scope": "alt.old",
+        "sender": "Group Admin \u003cadmin@example.org\u003e",
+        "signature": {
+          "reason": "key 5BB05288BF55194F667DC2AE16262825 is switched off",
+          "state": "key switched off"
+        }
+      }
+    },
+    {
+      "mark": "3MkhhbV05mc6qtdilV7ftQ",
+      "state": {
+        "command": "checkgroups",
+        "message_id": "\u003ccg@example.org\u003e",
+        "moderated": false,
+        "new_hierarchies": [
+          "de"
+        ],
+        "posted": "2026-12-22T09:58:12Z",
+        "received": "2026-12-22T10:00:00Z",
+        "scope": "de",
+        "sender": "Group Admin \u003cadmin@example.org\u003e",
+        "serial": "2026121401",
+        "signature": {
+          "reason": "key 5BB05288BF55194F667DC2AE16262825 is only for de.comp.*",
+          "state": "wrong hierarchy"
+        }
+      }
+    },
+    {
+      "mark": "pyUI-DQBpOSjUZ-Y-OTQmg",
+      "state": {
+        "command": "newgroup",
+        "description": "The Zig programming language.",
+        "effect": {
+          "after": {
+            "description": "The Zig programming language.",
+            "moderated": false,
+            "name": "comp.lang.zig"
+          },
+          "kind": "add"
+        },
+        "message_id": "\u003cunknown/key?@example.org\u003e",
+        "moderated": false,
+        "posted": "2026-12-23T09:58:12Z",
+        "received": "2026-12-23T10:00:00Z",
+        "scope": "comp.lang.zig",
+        "sender": "Group Admin \u003cadmin@example.org\u003e",
+        "signature": {
+          "reason": "no key C25D3AD3B88DA9C1",
+          "state": "unknown key"
+        }
+      }
+    },
+    {
+      "mark": "0ZvOnmyqZdmsIDuwcDU6tA",
+      "state": {
+        "command": "newgroup",
+        "description": "Old things.",
+        "effect": {
+          "after": {
+            "description": "Old things.",
+            "moderated": false,
+            "name": "alt.old"
+          },
+          "before": {
+            "description": "Old things.",
+            "moderated": false,
+            "name": "alt.old"
+          },
+          "kind": "none"
+        },
+        "message_id": "\u003cunchecked@example.org\u003e",
+        "moderated": false,
+        "posted": "2026-12-24T09:58:12Z",
+        "received": "2026-12-24T10:00:00Z",
+        "scope": "alt.old",
+        "sender": "Group Admin \u003cadmin@example.org\u003e",
+        "signature": {
+          "reason": "GnuPG is not installed",
+          "state": "cannot be checked"
+        }
+      }
+    },
+    {
+      "mark": "typr4C7ynFdzOIiyTYUjCw",
+      "state": {
+        "command": "newgroup",
+        "effect": {
+          "after": {
+            "moderated": false,
+            "name": "alt.flood"
+          },
+          "kind": "add"
+        },
+        "message_id": "\u003cunsigned@example.org\u003e",
+        "moderated": false,
+        "posted": "2026-12-25T09:58:12Z",
+        "received": "2026-12-25T10:00:00Z",
+        "scope": "alt.flood",
+        "sender": "Group Admin \u003cadmin@example.org\u003e",
+        "signature": {
+          "state": "unsigned"
+        }
+      }
+    },
+    {
+      "mark": "sf_awMsUOFRyNSCpq75fmg",
+      "state": {
+        "command": "newgroup",
+        "effect": {
+          "kind": "refused",
+          "refused": "junk is the group for articles that name no carried group; it cannot be added"
+        },
+        "message_id": "\u003cbefore@example.org\u003e",
+        "moderated": false,
+        "received": "2026-12-26T10:00:00Z",
+        "scope": "junk",
+        "signature": {
+          "state": "not checked"
+        }
+      }
+    }
+  ]
+}
