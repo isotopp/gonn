@@ -361,3 +361,8 @@
 /* A long name breaks, and leaves the button its width. */
 .dialog-title { min-width: 0; overflow-wrap: anywhere; }
 .dialog-header .button { flex: none; }
+
+/* The spam filter (pages/spam.tsx). */
+.spam-text { margin: 0 0 var(--space-3); }
+.spam-quiet { max-width: none; margin: 0 0 var(--space-3); }
+.spam-hits { display: block; white-space: nowrap; }

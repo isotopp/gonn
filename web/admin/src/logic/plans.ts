@@ -163,3 +163,46 @@ export const searchPlans: readonly ChartPlan[] = [
     series: [{ label: "Size", of: ["gonn_search_size_bytes"] }],
   },
 ];
+
+const spamChecks = ["body", "sender", "host", "crosspost", "binary"];
+const spamHits = (check: string, action: string) => `gonn_spam_hits_total{check=${label(check)},action="${action}"}`;
+
+/** A chart has room for five lines, so that of the rules is one of its own. */
+export const spamChecksPlan: ChartPlan = {
+  title: "Hits by check", unit: "per-second",
+  note: "Reported and dropped together. An article counts once for each check that it hits.",
+  series: spamChecks.map((check) => ({ label: check, of: [spamHits(check, "report"), spamHits(check, "drop")] })),
+};
+
+export const spamOfPeer = (peer: string) => `gonn_spam_peer_hits_total{peer=${label(peer)}}`;
+export const spamOfRule = (rule: string) => `gonn_spam_rule_hits_total{rule=${label(rule)}}`;
+
+/** The five of some series with the most hits, the most first. */
+function mostHits(names: readonly string[], seriesOf: (name: string) => string, history: History | undefined): ChartPlan["series"] {
+  const all = names.map((name) => ({ label: name, of: [seriesOf(name)], sum: valuesOf(history, [seriesOf(name)]).reduce<number>((sum, value) => sum + (value ?? 0), 0) }));
+  return all.filter(({ sum }) => sum > 0).sort((a, b) => b.sum - a.sum).slice(0, 5).map(({ label, of }) => ({ label, of }));
+}
+
+export function spamPeersPlan(peers: readonly string[], history: History | undefined): ChartPlan {
+  return {
+    title: "Hits by peer", unit: "per-second", note: `Hits on articles that a peer sent.${peers.length > 5 ? " These are the five peers with the most." : ""}`,
+    empty: peers.length > 0 ? "No article of a peer had a hit in this time." : "No peer sends articles to this site.",
+    series: mostHits(peers, spamOfPeer, history),
+  };
+}
+
+/** The rules by name, or without names, for an account that may not see them, all together. */
+export function spamRulesPlan(rules: readonly string[] | undefined, total: number, history: History | undefined): ChartPlan {
+  const empty = total > 0 ? "No rule had a hit in this time." : "This site has no rules for the filter.";
+  if (!rules || total === 0) {
+    return {
+      title: "Hits of the rules", unit: "per-second", note: "All rules together.", empty,
+      series: total === 0 ? [] : [["reported", "report"], ["dropped", "drop"]].map(([label, action]) => ({ label: label!, of: [spamHits("rule", action!)] })),
+    };
+  }
+  return {
+    title: "Hits by rule", unit: "per-second", empty,
+    note: `Rules that let articles through count too.${total > 5 ? " These are the five rules with the most hits." : ""}`,
+    series: mostHits(rules, spamOfRule, history),
+  };
+}
