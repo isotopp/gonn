@@ -248,7 +248,7 @@ In the browser, these are the pages **Reader accounts** and **Peers**; the staff
 
 Disable reader accounts nobody uses, and remove management logins and [admin accounts](20-admin-interface.md#who-gets-in) of people who have left (`gonn admin list`). Look at the peers marked `legacy`: do the addresses still belong to them, and can they still do no better ([chapter 8](08-peers.md#legacy-peers))? Quarterly, rotate:
 
-- inbound peer passwords, agreed with each peer (`gonn peer inbound set`);
+- inbound peer passwords, agreed with each peer (`gonn peer inbound set`), since the change [ends its open sessions](08-peers.md#rotating-credentials);
 - management logins (`gonn peer user rotate`);
 - admin accounts (`gonn admin rotate`);
 - the metrics token (replace the file; chapter 11).

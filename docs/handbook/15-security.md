@@ -213,7 +213,7 @@ Give every peer and every person their own login. Rotate them (chapter 12):
 
 | Credential | Rotate with | Takes effect |
 |---|---|---|
-| Inbound peer password | `gonn peer inbound set` | At once; open sessions continue |
+| Inbound peer password | `gonn peer inbound set` | At once; open sessions finish their transfers and [end](08-peers.md#rotating-credentials) |
 | Outbound peer password | `gonn peer outbound set` | Next connection |
 | Management login | `gonn peer user rotate` | At once, including requests in progress |
 | Admin password | `gonn admin rotate` | At once; all sessions of the account end |
