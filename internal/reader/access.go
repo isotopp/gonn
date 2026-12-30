@@ -20,7 +20,7 @@ type Settings struct {
 	// and the control groups, that the reader's policy allows.
 	Catalogue groups.Catalogue
 	// Junk is the article setting of that name. If it has effect, a reader whose
-	// policy names groups.Junk sees that too.
+	// policy names groups.Junk sees that too. groups.Spam needs no setting.
 	Junk bool
 	// PathIdentity names the site in Xref and in the Path of a post.
 	PathIdentity string

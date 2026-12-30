@@ -38,6 +38,7 @@ var askingPaths = []string{
 	"gonn peer remove",
 	"gonn reader remove",
 	"gonn search disable",
+	"gonn spam mode",
 	"gonn spam rule add",
 	"gonn spam rule set",
 	"gonn storage buffer drain",
@@ -124,6 +125,8 @@ func recordingControl(t *testing.T, site string) func() []string {
 					resp.Output = ""
 					resp.Data = json.RawMessage(`{"keys":[{"fingerprint":"5BB05288BF55194F667DC2AE16262825","key_id":"7536EAB5D3033C99",` +
 						`"type":"RSA 1024","created":"1996-05-18T00:00:00Z","user_ids":["de.admin"],"pattern":"de.*","enabled":true}]}`)
+				case "spam.drop.plan":
+					resp.Output, resp.Data = "", json.RawMessage(`{"buffer_bytes":67108864}`)
 				case "group.junk.plan":
 					resp.Output = ""
 					bytes := "268435456"
@@ -240,6 +243,31 @@ func TestConfirmation(t *testing.T) {
 			"", false, 0, []string{"group.junk.enable"}},
 		{"junk disable", []string{"group", "junk", "disable"}, "", "n\n",
 			"", false, 0, []string{"group.junk.disable"}},
+		{"spam mode drop, yes", []string{"spam", "mode", "binary", "drop"}, "", "y\n",
+			"Make a buffer of 64 MiB on the disk for copies of dropped articles", false, 0,
+			[]string{"spam.drop.plan", "spam.drop config.set spam.binary drop"}},
+		{"spam mode drop, no", []string{"spam", "mode", "binary", "drop"}, "", "n\n",
+			"Make a buffer of 64 MiB", false, 1, []string{"spam.drop.plan"}},
+		{"spam mode drop --yes", []string{"spam", "mode", "binary", "drop", "--yes"}, "", "n\n",
+			"", false, 0, []string{"spam.drop config.set spam.binary drop"}},
+		{"spam mode report", []string{"spam", "mode", "binary", "report"}, "", "n\n",
+			"", false, 0, []string{"config.set spam.binary report"}},
+		{"spam rule set to drop, yes", []string{"spam", "rule", "set", "casino", "--action", "drop"}, "", "y\n",
+			"Make a buffer of 64 MiB on the disk for copies of dropped articles", false, 0,
+			[]string{"spam.drop.plan", "spam.drop spam.rule.set casino action=drop"}},
+		{"spam rule set to drop, no", []string{"spam", "rule", "set", "casino", "--action", "drop"}, "", "n\n",
+			"Make a buffer of 64 MiB", false, 1, []string{"spam.drop.plan"}},
+		{"spam rule set to drop --yes", []string{"spam", "rule", "set", "casino", "--action", "drop", "--yes"}, "", "n\n",
+			"", false, 0, []string{"spam.drop spam.rule.set casino action=drop"}},
+		{"spam rule add that drops, yes", []string{"spam", "rule", "add", "x", "--field", "from", "--pattern", "y", "--action", "drop"}, "", "y\n",
+			"Make a buffer of 64 MiB", false, 0,
+			[]string{"spam.drop.plan", "spam.drop spam.rule.add x action=drop field=from pattern=y"}},
+		{"spam rule add that drops, no", []string{"spam", "rule", "add", "x", "--field", "from", "--pattern", "y", "--action", "drop"}, "", "n\n",
+			"Make a buffer of 64 MiB", false, 1, []string{"spam.drop.plan"}},
+		{"spam rule add that drops --yes", []string{"spam", "rule", "add", "x", "--field", "from", "--pattern", "y", "--action", "drop", "--yes"}, "", "n\n",
+			"", false, 0, []string{"spam.drop spam.rule.add x action=drop field=from pattern=y"}},
+		{"spam rule add that reports", []string{"spam", "rule", "add", "x", "--field", "from", "--pattern", "y"}, "", "n\n",
+			"", false, 0, []string{"spam.rule.add x field=from pattern=y"}},
 		{"search disable, yes", []string{"search", "disable"}, "", "y\n",
 			"Switch search off and delete the header file with its 5000 rows", false, 0,
 			[]string{"search.status", "config.set search.enabled false"}},

@@ -29,7 +29,8 @@ func spamRuleCommand(site *string) *cobra.Command {
 			Use:   "add <name>",
 			Short: "Add a rule",
 			Long: `Add a rule to spam-rules.yaml. It takes effect at once. Without --action it
-only reports.
+only reports. With --action drop, it first makes a buffer if the group spam has
+none, as gonn spam mode does.
 
 The field is from, subject, body, url, host or path. The pattern is a regular
 expression as Go has them. Case makes no difference unless the pattern has
@@ -44,7 +45,8 @@ An accept rule beats all checks and all other rules.`,
 			Short: "Change a rule",
 			Long: `Change what the flags name, and keep the rest of the rule. It takes effect at
 once. An empty value takes --groups, --comment or --until away. A rule that
-finds other articles than before counts its hits from zero.`,
+finds other articles than before counts its hits from zero. With --action drop,
+it first makes a buffer if the group spam has none, as gonn spam mode does.`,
 			Example: "  gonn spam rule set casino --action drop",
 		}, "spam.rule.set"),
 		&cobra.Command{
@@ -81,6 +83,7 @@ func spamRuleChangeCommand(site *string, change *cobra.Command, action string) *
 		_ = change.MarkFlagRequired("field")
 		_ = change.MarkFlagRequired("pattern")
 	}
+	yes := yesFlag(change)
 	change.Args = cobra.ExactArgs(1)
 	change.RunE = func(cmd *cobra.Command, args []string) error {
 		cmd.Flags().Visit(func(flag *pflag.Flag) {
@@ -88,20 +91,14 @@ func spamRuleChangeCommand(site *string, change *cobra.Command, action string) *
 				args = append(args, flag.Name+"="+flag.Value.String())
 			}
 		})
-		return runControlCommand(cmd, *site, control.Request{Action: action, Args: args})
-	}
-	return asks(change, func(cmd *cobra.Command, _ []string) (string, error) {
-		if cmd.Flag("action").Value.String() != string(spamrules.Drop) {
-			return "", nil
+		request := control.Request{Action: action, Args: args}
+		if cmd.Flag("action").Value.String() == string(spamrules.Drop) {
+			return runSpamDrop(cmd, *site, *yes, request)
 		}
-		return askForSpamBuffer(cmd, *site)
-	})
+		return runControlCommand(cmd, *site, request)
+	}
+	return change
 }
-
-// askForSpamBuffer returns the question to ask before the first check or rule is
-// set to drop, or nothing if there is a buffer for the dropped articles. The
-// buffer comes with the group spam (T-02); until then there is nothing to ask.
-func askForSpamBuffer(*cobra.Command, string) (string, error) { return "", nil }
 
 // spamRuleKeys are the parts of a rule that a command can set.
 var spamRuleKeys = []string{"field", "pattern", "action", "groups", "comment", "until"}

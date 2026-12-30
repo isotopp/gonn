@@ -73,7 +73,7 @@
 // # Articles for unknown groups
 //
 // If State.JunkOff has no objection, an article that names no carried group is
-// filed in groups.Junk (fileUnknown), in a metabuf of its own, after all other
+// filed in groups.Junk (fileUnknown, fileOwn), in a metabuf of its own, after all other
 // checks. For the rest of the site it counts as rejected: it is not relayed, and
 // its Control or Supersedes has an effect only on articles in junk.
 //
@@ -92,9 +92,10 @@
 //
 // An article of a peer that no other check turns down goes to the spam filter
 // (SpamFilter) before it is stored, and before fileUnknown. If the filter drops it
-// (dropped), its Message-ID goes into history and nothing else happens: it is not
-// stored, relayed, applied or counted for unknown groups. No lock is held
-// meanwhile, and the reservation of the Message-ID keeps other copies away.
+// (drop), its Message-ID goes into history, and a copy into groups.Spam, in a
+// metabuf of its own (fileOwn). Nothing else happens: the article is not relayed,
+// applied or counted for unknown groups. If there is no copy, for whatever reason,
+// it is dropped all the same. No lock is held while the filter works, and the reservation of the Message-ID keeps other copies away.
 //
 // A genuine group control message is never dropped. The signature of one that
 // names a carried group is usually checked after the filing. If the filter would

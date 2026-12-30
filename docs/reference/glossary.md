@@ -56,6 +56,8 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **`junk`.** The group for articles that name only unknown groups, with a buffer of its own. Readers do not see it unless their pattern names it.
 
+**`spam`.** The group for copies of the articles that [the spam filter](nntp-responses.md#the-spam-filter) dropped, with a buffer of its own. Readers do not see it unless their pattern names it.
+
 **Junk list.** The unknown groups that the operator decided against, in `junk-groups.txt`.
 
 **Moderated group.** A group whose posts must be approved by a moderator. gonn mails a reader's post to the moderator, and files an approved one from an account that moderates the group.

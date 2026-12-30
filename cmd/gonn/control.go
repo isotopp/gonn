@@ -185,6 +185,9 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 	case "controlmsg.list":
 		list, err := s.admission.ListControls(ctx, req.Args)
 		return list, true, err
+	case "spam.drop.plan":
+		plan, err := s.planSpamDrop(req.Args)
+		return plan, true, err
 	case "spam.status":
 		status, err := s.spamStatus(req.Args)
 		return status, true, err
@@ -319,6 +322,8 @@ func (s *daemon) handle(ctx context.Context, req control.Request) (string, error
 		return s.enableJunk(ctx, req.Args)
 	case "group.junk.disable":
 		return s.disableJunk(ctx, req.Args)
+	case "spam.drop":
+		return s.spamDrop(ctx, req.Args)
 	case "controlmsg.approve":
 		return s.admission.ReviewControl(ctx, req.Args, true)
 	case "controlmsg.applied":

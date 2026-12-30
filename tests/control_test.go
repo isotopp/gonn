@@ -488,25 +488,25 @@ func daemonEnviron(t testing.TB) []string {
 }
 
 // initControlTestSite makes site a new site, as gonn init does, with both
-// NNTP listeners on port 0. It has no group junk: the tests need none, and its
-// buffer would take 256 MiB for each site where files cannot be cloned.
+// NNTP listeners on port 0. It has no groups junk and spam: most tests need none, and
+// their buffers would take 320 MiB for each site where files cannot be cloned.
 func initControlTestSite(t *testing.T, binary, site string) {
 	t.Helper()
 	if !cloneTemplateSite(t, binary, site) {
 		controlTestCommand(t, binary, site, true, "init")
 	}
-	removeJunk(t, site)
+	removeOwnGroups(t, site)
 	configureEphemeralTransit(t, site)
 }
 
-// removeJunk makes a new site one from before gonn had the group junk.
-func removeJunk(t *testing.T, siteDir string) {
+// removeOwnGroups makes a new site one from before gonn had the groups junk and spam.
+func removeOwnGroups(t *testing.T, siteDir string) {
 	t.Helper()
 	if _, err := os.Stat(filepath.Join(siteDir, "storage", "junk.cycbuff")); os.IsNotExist(err) {
 		return // The load tests also measure a gonn that has no junk.
 	}
-	for _, name := range []string{"storage/junk.cycbuff", "storage.yaml"} {
-		if err := os.Remove(filepath.Join(siteDir, name)); err != nil {
+	for _, name := range []string{"storage/junk.cycbuff", "storage/spam.cycbuff", "storage.yaml"} {
+		if err := os.Remove(filepath.Join(siteDir, name)); err != nil && !os.IsNotExist(err) {
 			t.Fatal(err)
 		}
 	}

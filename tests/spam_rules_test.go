@@ -51,7 +51,7 @@ func TestSpamRules(t *testing.T) {
 		t.Errorf("add: %q", out)
 	}
 	expect("reported", "Our CASINO", "1", "0")
-	if out := gonn("spam", "rule", "set", "casino", "--action", "drop", "--yes"); out != "changed rule casino: drop\n" {
+	if out := gonn("spam", "rule", "set", "casino", "--action", "drop", "--yes"); out != "made buffer spam of 64 MiB\nchanged rule casino: drop\n" {
 		t.Errorf("set: %q", out)
 	}
 	expect("dropped", "Our casino", "1", "1")

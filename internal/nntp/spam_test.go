@@ -78,6 +78,26 @@ func TestTransitSpam(t *testing.T) {
 	}
 }
 
+// A copy in the group spam makes no difference to the peers: none is offered it,
+// and none can ask for it.
+func TestTransitCopiesOfSpam(t *testing.T) {
+	s := newTestSite(t, siteOptions{spamBuffer: true, spam: spamFilter(spamfilter.Drop)})
+	c := s.feed()
+	for way, transfer := range transferWays {
+		id := "<" + strings.ToLower(way) + "@example.net>"
+		transfer(c, id, wire(feedArticle(id, carriedGroup, yEncBody)), true)
+		if !s.stored(id) {
+			t.Errorf("%s: no copy", way)
+		}
+		c.do("CHECK "+id, 438)
+		c.do("STAT "+id, 430)
+		c.do("HEAD "+id, 430)
+	}
+	if got := s.admission.Counters(); got.Spam != 2 || got.Accepted != 0 || len(s.delivery.list()) != 0 {
+		t.Errorf("%d dropped, %d accepted, queued %q", got.Spam, got.Accepted, s.delivery.list())
+	}
+}
+
 // Two peers that send the same article at once cause one drop, and later neither
 // can offer it.
 func TestTwoPeersWithTheSameSpam(t *testing.T) {

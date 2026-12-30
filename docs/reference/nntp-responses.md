@@ -163,7 +163,7 @@ An article that also names a carried group is filed there, and not in `junk`.
 
 The filter looks at each article of a peer that gonn would otherwise accept, also into `junk`. A check has a [mode](site-yaml.md#spam): with `off` it does not run, with `report` it changes nothing, and with `drop` gonn drops the articles that it hits.
 
-A dropped article gets `235` or `239`, so the peer does not learn of it. Its Message-ID enters history, and later offers from any peer get `435` or `438`. The article is not stored, not even in `junk`, and not passed on. Its `Control` or `Supersedes` does nothing, and it does not count for unknown groups.
+A dropped article gets `235` or `239`, so the peer does not learn of it. Its Message-ID enters history, and later offers from any peer get `435` or `438`. The article is not filed in its groups, nor in `junk`, and not passed on. Its `Control` or `Supersedes` does nothing, and it does not count for unknown groups. A copy goes to [the group `spam`](#the-group-spam).
 
 | Check | Hits an article that |
 |---|---|
@@ -179,6 +179,16 @@ The filter never drops:
 - an article of a peer with [`gonn peer spam <peer> report`](cli.md#gonn-peer).
 
 If the filter fails, the article goes past it.
+
+### The group `spam`
+
+gonn has this group by itself, for the operator to look at what [the spam filter](#the-spam-filter) dropped.
+
+- A copy is only in `spam`, which has a metabuf of its own. No storage rule applies to it. When the buffer is full, new copies overwrite the oldest ones.
+- It is not passed on, whatever the peers subscribe to. `HEAD` and `STAT` do not find it in transit mode. It never comes back into its groups.
+- An account sees `spam` only if its pattern names it: `*,spam`, but not `*`. Nobody can post there.
+- If the buffer cannot take the copy, or there is none, the article is dropped all the same, with the same reply, and gonn [logs it](log-messages.md#spam-filter).
+- A site that carries an ordinary group `spam` keeps it, and has no copies.
 
 ### Control messages for groups not carried
 
@@ -311,7 +321,7 @@ The whole list must reach the client within 30 seconds, as for the other command
 
 `LIST COUNTS [wildmat]` (RFC 6048 §2.2) gives, for each group the account may see, its name, its high and low water marks and its article count as `GROUP` reports them, and its `LIST ACTIVE` status, separated by single spaces. An empty group has a low water mark one above its high water mark and a count of `0`.
 
-The four [control groups](../handbook/07-groups.md#the-control-groups) are in these lists for an account whose pattern selects them, with status `n`. So is [`junk`](#articles-for-unknown-groups), if it is on and the pattern names it. `LIST ACTIVE.TIMES` and `NEWGROUPS` leave them out. `NEWNEWS` lists cancels and group control messages under them, and not under the groups they name.
+The four [control groups](../handbook/07-groups.md#the-control-groups) are in these lists for an account whose pattern selects them, with status `n`. So are [`junk`](#articles-for-unknown-groups), if it is on, and [`spam`](#the-group-spam), if it has a buffer, for a pattern that names them. `LIST ACTIVE.TIMES` and `NEWGROUPS` leave them out. `NEWNEWS` lists cancels and group control messages under them, and not under the groups they name.
 
 ### Patterns of `XPAT`
 

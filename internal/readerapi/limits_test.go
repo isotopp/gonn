@@ -25,6 +25,7 @@ import (
 	"gonn/internal/counters"
 	"gonn/internal/loginguard"
 	"gonn/internal/reader"
+	"gonn/internal/storage"
 	"gonn/internal/userdb"
 	"gonn/internal/weblogin"
 	"gonn/internal/webserver"
@@ -70,7 +71,7 @@ func testCrowd(t *testing.T, http2 bool, size int, run func(*testing.T, *crowd))
 		defer users.Close()
 		c := &crowd{t: t, web: new(counters.WebReader), release: make(chan struct{})}
 		s := New(Options{
-			Readers: reader.New(reader.Options{}, settings), Users: users, Counters: c.web,
+			Readers: reader.New(reader.Options{Storage: storage.Fixed(storage.Configuration{}, nil, nil)}, settings), Users: users, Counters: c.web,
 			Logins: weblogin.New(loginguard.New(loginguard.Options{}, nil, nil), nil),
 		}).(*service)
 		handle(s, "GET /held", func(_ *service, call *call, _ none) (any, error) {
