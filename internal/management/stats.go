@@ -20,17 +20,21 @@ import (
 // seconds, times are RFC 3339, and a value that could not be read is null
 // with the error in the field named after it with an _error suffix.
 type Counters struct {
-	Started       time.Time        `json:"started"`
-	UptimeSeconds int64            `json:"uptime_seconds"`
-	Admission     Admission        `json:"admission"`
-	Articles      ArticleCounts    `json:"articles"`
-	Offers        OffersDeferred   `json:"offers_deferred"`
-	Transit       CommandLatencies `json:"transit_replies"`
-	ReaderPosts   Latency          `json:"reader_posts"`
-	OverLimit     PostsOverLimit   `json:"posts_over_limit"`
-	Forwarded     int64            `json:"posts_forwarded"`
-	ForwardFailed map[string]int64 `json:"posts_forward_failed"`
-	ControlChecks ControlChecks    `json:"control_checks"`
+	Started       time.Time `json:"started"`
+	UptimeSeconds int64     `json:"uptime_seconds"`
+	Admission     Admission `json:"admission"`
+	// StorageFree is how many bytes may still be written on the filesystem of the
+	// storage directory.
+	StorageFree      *uint64          `json:"storage_free_bytes"`
+	StorageFreeError string           `json:"storage_free_bytes_error,omitempty"`
+	Articles         ArticleCounts    `json:"articles"`
+	Offers           OffersDeferred   `json:"offers_deferred"`
+	Transit          CommandLatencies `json:"transit_replies"`
+	ReaderPosts      Latency          `json:"reader_posts"`
+	OverLimit        PostsOverLimit   `json:"posts_over_limit"`
+	Forwarded        int64            `json:"posts_forwarded"`
+	ForwardFailed    map[string]int64 `json:"posts_forward_failed"`
+	ControlChecks    ControlChecks    `json:"control_checks"`
 	// Proposals is the number of unknown groups that gonn proposes.
 	Proposals      *int               `json:"group_proposals"`
 	ProposalsError string             `json:"group_proposals_error,omitempty"`
@@ -256,6 +260,11 @@ func countersOf(c counters.Snapshot, now time.Time) Counters {
 		LegacyPeers:  []LegacyPeer{},
 		Outbound:     []OutboundCounters{},
 	}
+	if c.StorageFreeErr != nil {
+		out.StorageFreeError = c.StorageFreeErr.Error()
+	} else {
+		out.StorageFree = &c.StorageFree
+	}
 	if c.ProposalsErr != nil {
 		out.ProposalsError = c.ProposalsErr.Error()
 	} else {
@@ -362,6 +371,11 @@ func (c Counters) Text() string {
 	percentiles := func(name string, l Latency) { out.WriteString(l.text(name)) }
 	fmt.Fprintf(&out, "uptime: %s\n", time.Duration(c.UptimeSeconds)*time.Second)
 	fmt.Fprintf(&out, "admission: %s\n", c.Admission.text())
+	if c.StorageFree != nil {
+		fmt.Fprintf(&out, "storage free bytes: %d\n", *c.StorageFree)
+	} else {
+		fmt.Fprintf(&out, "storage free bytes: unknown (%s)\n", oneLine(c.StorageFreeError))
+	}
 	fmt.Fprintf(&out, "articles accepted: %d\narticles accepted bytes: %d\narticles refused: %d\narticles rejected: %d\narticles deferred: %d\narticles junk: %d\n",
 		c.Articles.Accepted, c.Articles.AcceptedBytes, c.Articles.Refused, c.Articles.Rejected, c.Articles.Deferred, c.Articles.Junk)
 	fmt.Fprintf(&out, "offers deferred in transfer: %d\noffers deferred admission stopped: %d\noffers deferred store error: %d\n",

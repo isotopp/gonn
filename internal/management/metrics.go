@@ -20,15 +20,23 @@ import (
 // proposalsWait is how long counters waits for the number of proposals.
 const proposalsWait = 2 * time.Second
 
+// counters reads all that gonn stats and a scrape show.
 func (s *Service) counters() counters.Snapshot {
-	snapshot := s.admission.Counters()
+	snapshot := s.countersInMemory()
 	// It reads the metadata database, which must not hold up the other figures.
 	ctx, cancel := context.WithTimeout(context.Background(), proposalsWait)
 	defer cancel()
 	snapshot.Proposals, snapshot.ProposalsErr = s.admission.CountProposals(ctx)
+	return snapshot
+}
+
+// countersInMemory reads all but the number of proposals, and asks no database.
+func (s *Service) countersInMemory() counters.Snapshot {
+	snapshot := s.admission.Counters()
 	snapshot.Started = s.started
 	snapshot.Filings = s.history.FilingStats()
 	snapshot.ArticleStore = s.history.DiskStats()
+	snapshot.StorageFree, snapshot.StorageFreeErr = s.freeSpace()
 	active := s.storage.Active()
 	var registry peers.Registry
 	s.locked(func(d Daemon) { registry = d.Registry })
@@ -107,6 +115,10 @@ func prometheusText(c counters.Snapshot) string {
 	metric("gonn_store_failed", "gauge", "Stores that failed permanently since the start, each at 1. Only a restart clears them.")
 	for _, failed := range c.Admission.Failed {
 		fmt.Fprintf(&out, "gonn_store_failed{store=%s} 1\n", promLabel(failed.Store))
+	}
+	metric("gonn_storage_free_bytes", "gauge", "Bytes that gonn may still write on the filesystem of the storage directory. Absent if they cannot be read.")
+	if c.StorageFreeErr == nil {
+		fmt.Fprintf(&out, "gonn_storage_free_bytes %d\n", c.StorageFree)
 	}
 	metric("gonn_articles_total", "counter", "Articles offered by peers, by the decision made for them. Reader posts are not counted, except one refused as a duplicate.")
 	for _, d := range []struct {

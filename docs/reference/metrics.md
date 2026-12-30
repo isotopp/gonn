@@ -20,6 +20,7 @@ The plain listener has no authentication. Anyone who can reach it reads every se
 - each peer's queue depth (`gonn_outbound_waiting`) and open connections (`gonn_outbound_connections`), and so when a peer is down or slow;
 - each peer's reply counts (`gonn_outbound_replies_total`) and round-trip times (`gonn_outbound_round_trip_seconds`);
 - each peer queue's sync times (`gonn_database_sync_duration_seconds{database="queue"}`), and the site's own sync rounds;
+- how much space is left on the filesystem of the storage directory;
 - the size of the article store and what it writes, and so how much history the site keeps and how fast it files;
 - the article and byte counts, the admission state and failed stores, and the buffer names;
 - whether gonn can check the signatures of control messages, and how many it found unsigned, forged and so on;
@@ -41,6 +42,7 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_start_time_seconds` | gauge | | Daemon start time, Unix seconds |
 | `gonn_admission_state` | gauge | `state` | One series for each admission state, `running`, `disk_full`, `low_space` and `failed`; the current one is 1, the others 0. See [Admission state](#admission-state) |
 | `gonn_store_failed` | gauge | `store` | 1 for each store that failed permanently since the start (`articles`, `metadata`, `cycbuff:<name>`, `queue:<peer>`); absent for the others |
+| `gonn_storage_free_bytes` | gauge | | Bytes that gonn can still write on the filesystem of the storage directory (`paths.storage`), without what the filesystem reserves for root. Absent from a scrape if they cannot be read. Buffers and stores that you put on other filesystems are not in it |
 | `gonn_articles_total` | counter | `decision` | Transit articles by decision: `accepted`, `refused`, `rejected`, `deferred`, `junk` |
 | `gonn_offers_deferred_total` | counter | `reason` | Offers of peers that gonn put off: `in_transfer`, `admission_stopped`, `store_error`. See [Deferred offers](#deferred-offers) |
 | `gonn_accepted_bytes_total` | counter | | Bytes of accepted transit articles |
@@ -299,6 +301,7 @@ management HTTPS:
 metrics HTTP:
 uptime: 7m11s
 admission: running
+storage free bytes: 412316860416
 articles accepted: 2
 articles accepted bytes: 578
 articles refused: 1
@@ -403,6 +406,7 @@ storage default capacity bytes: 1073741824
 | listener lines | Bound addresses; empty when off |
 | `uptime` | now − `gonn_start_time_seconds` |
 | `admission` | `gonn_admission_state`, `gonn_store_failed`. The state, then `; reason: <reason>` unless running, then `; failed: <store> (<error>), …` for each failed store. For example `admission: failed; reason: article store failed; failed: articles (write …: input/output error)`. The reason is `metadata database failed` for `metadata.sqlite`. |
+| `storage free bytes` | `gonn_storage_free_bytes`; `unknown` and the reason if they cannot be read |
 | `articles accepted`, `refused`, `rejected`, `deferred`, `junk` | `gonn_articles_total` |
 | `offers deferred in transfer`, `admission stopped`, `store error` | `gonn_offers_deferred_total` |
 | `articles accepted bytes` | `gonn_accepted_bytes_total` |

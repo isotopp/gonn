@@ -5,6 +5,7 @@ management HTTPS: *
 metrics HTTP: *
 uptime: *
 admission: running
+storage free bytes: *
 articles accepted: 0
 articles accepted bytes: 0
 articles refused: 0

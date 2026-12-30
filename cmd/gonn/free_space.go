@@ -127,11 +127,16 @@ func (c *freeSpaceCheck) reading(store, path string) (device, free uint64, err e
 	return uint64(st.Dev), free, err // Dev is an int32 on Darwin.
 }
 
+// freeSpaceOf returns the free space of the storage directory's filesystem.
+func freeSpaceOf(hooks *faults.Set, storageDir string) (uint64, error) {
+	return hooks.FreeSpace(admissionstate.ArticlesStore, storageDir)
+}
+
 // roomFor returns how many bytes can be written to the storage directory before
 // gonn takes no more articles. The article store stops at 10 MB whatever the minimum
 // is.
 func roomFor(hooks *faults.Set, storageDir string, minimum int64) (int64, error) {
-	free, err := hooks.FreeSpace(admissionstate.ArticlesStore, storageDir)
+	free, err := freeSpaceOf(hooks, storageDir)
 	return int64(min(free, math.MaxInt64)) - max(minimum, 10<<20), err
 }
 

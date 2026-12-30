@@ -64,6 +64,9 @@ type Options struct {
 	Controls *metadata.Store
 	Storage  *storage.Manager
 	Outbound *outbound.Service
+	// FreeSpace, when set, returns how many bytes gonn may still write on the
+	// filesystem of the storage directory.
+	FreeSpace func() (uint64, error)
 	// SyncRounds, when set, is the daemon's sync round, whose counts
 	// gonn stats and the metrics report.
 	SyncRounds *syncround.Runner
@@ -117,6 +120,7 @@ type Service struct {
 	controls    *metadata.Store
 	storage     *storage.Manager
 	outbound    *outbound.Service
+	freeSpace   func() (uint64, error)
 	syncRounds  *syncround.Runner
 	search      *headerfollow.Follower
 
@@ -165,10 +169,15 @@ func New(options Options) *Service {
 	if verify == nil {
 		verify = peers.ManagementCredential.Verify
 	}
+	freeSpace := options.FreeSpace
+	if freeSpace == nil {
+		freeSpace = func() (uint64, error) { return 0, errors.New("nobody reads it") }
+	}
 	stopping := make(chan struct{})
 	s := &Service{
 		site: options.Site, certificate: options.Certificate, locked: options.Locked, started: options.Started,
 		admission: options.Admission, history: options.History, controls: options.Controls, storage: options.Storage, outbound: options.Outbound,
+		freeSpace:  freeSpace,
 		syncRounds: options.SyncRounds,
 		search:     options.Search,
 		stopping:   stopping,
