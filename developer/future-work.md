@@ -32,12 +32,18 @@ Small, kept on the list without a date:
   - The exclusions for peers are tested against a model of the rules of INN, not against a real INN ([T-04](done/2026-12-29-unknown-groups/reports/T-04.md)).
   - Writing `groups.yaml` holds the groups lock, and so the filing of articles: about 0.5 s with 50,000 groups. `group add` always did ([review](done/2026-12-29-unknown-groups/code-review.md)).
   - `gonn stats` and `/metrics` wait for a `reload` that runs. They did before.
-  - Spam counts like any article. The spam filter decides whether that stays so.
 
 ## Backlog
 
 Larger, each an epic or more:
 
+- **Spam filter, stage 2** (operator, 2026-12-30). [Stage 1](2026-12-29-spam-filter/user-stories.md) comes first, and its reports show what is worth doing:
+  - a limit for floods of `Supersedes`. One with a valid cancel lock does not count. If the replaced article is not here, gonn puts its Message-ID into history, as INN does, and does not count the replacement;
+  - a counter for the same linked domain from many senders in many groups, which only reports;
+  - new limits for the counters, from what was reported.
+- **Spam filter, stage 3** (operator, 2026-12-30), if spam still gets through:
+  - texts that are similar but not equal, for floods that change their text each time. It only reports;
+  - NoCeM: signed lists of spam by others. Trust is set for each issuer and hierarchy, and nobody is trusted by default. Articles on a list that are stored already have to go, and those not here yet go into history. The [findings](2026-12-29-spam-filter/findings.md#nocem) have the issuers that were active in December 2026.
 - **PGP support.** Probably two epics, on one vendored OpenPGP library:
   - sign the articles readers post here;
   - verify signed articles in general, optional; PGP Moose signatures on approved articles may belong here.
