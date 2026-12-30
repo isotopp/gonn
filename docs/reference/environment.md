@@ -59,6 +59,7 @@ Commands other than `gonn serve` ignore these variables, except `GONN_SITE`.
 | `GONN_ARTICLES_CROSSPOST_LIMIT` | `articles.crosspost-limit` | live | Most distinct groups in a reader post. |
 | `GONN_ARTICLES_OWNER_WITHDRAWAL_WINDOW` | `articles.owner-withdrawal-window` | live | How long a reader can cancel or supersede their own post. |
 | `GONN_ARTICLES_JUNK` | `articles.junk` | live | Keep articles of peers that name no carried group in the group `junk`. |
+| `GONN_ARTICLES_STRICT_CANCELS` | `articles.strict-cancels` | live | Cancel and supersede only articles with a `Cancel-Lock`. |
 | `GONN_SPAM_EXEMPT_MODERATED` | `spam.exempt-moderated` | live | Leave articles out of the spam filter if all carried groups that they name are moderated. |
 | `GONN_SPAM_CROSSPOST` | `spam.crosspost` | live | Check of articles of peers in too many groups: `off`, `report` or `drop`. |
 | `GONN_SPAM_CROSSPOST_LIMIT` | `spam.crosspost-limit` | live | Most groups that an article of a peer may name without a hit. |

@@ -85,6 +85,10 @@ Read the commit log for anything else.
 
 **Going back needs your backup.** `metadata.sqlite` gets schema version 21 at the first start, and an older gonn refuses it ([Going back](#going-back)). gonn now keeps the number and the size of the messages on the [review list](07-groups.md#the-review-list) there, so that a long list takes no longer than a short one. There is nothing to do, and nothing is lost on the way up.
 
+### New keys in site.yaml (2026-12-30)
+
+gonn writes `articles.strict-cancels` into `site.yaml` with the next setting that you change. An older gonn refuses a file with this key. To [go back](#going-back), take the file from your backup or delete the line.
+
 ### The hooks for the certificate and the container's unit (2026-12-30)
 
 - **If a hook of certbot or Apache copies the certificate to gonn, replace it** with the one of this version, and give its directory to `gonn` once. [Chapter 4](04-tls.md#who-owns-the-directory) has the commands, and [chapter 18](18-containers.md#the-certificate) what differs in a container. The old hook goes on working, but as root it must not write to a directory that belongs to `gonn`.

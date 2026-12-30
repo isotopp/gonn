@@ -337,9 +337,22 @@ gonn logs no search terms and shows none in its metrics. They are in the address
 Anyone can send a cancel message. gonn decides whether to honour one as INN does with `docancels auth`:
 
 - An incoming cancel or `Supersedes` withdraws the target only if the target has no `Cancel-Lock`, or the request carries a matching `Cancel-Key` (RFC 8315, SHA-256 or SHA-512).
+- So anybody can withdraw an article without a lock. With `articles.strict-cancels` set to `true`, nobody can. See [below](#strict-cancels).
 - If the target is not on the site, the request has no effect here; a later arrival of the target is accepted as usual.
 - Every local post carries a site lock tied to the reader's account, so only that account can withdraw it, through gonn (chapter 10).
 - Cancel messages are relayed to peers like any other article, so peers make their own decision.
+
+### Strict cancels
+
+```sh
+gonn config set --site /var/lib/gonn articles.strict-cancels true
+```
+
+This is `docancels require-auth` of INN, and the default there if INN was built with support for locks. In gonn it is off by default. It takes effect at once, and brings back nothing that is gone already.
+
+- **What you gain:** a forged cancel no longer removes the article of somebody whose server sets no locks.
+- **What you lose:** honest cancels for such articles have no effect either. The old copy of a text that is posted regularly stays beside the new one, and cancels of others against spam do nothing.
+- **What stays:** your readers can still cancel their own posts, since each has a lock.
 
 ## Moderated groups
 

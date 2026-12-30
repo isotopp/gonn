@@ -746,7 +746,7 @@ func (a *Service) Commit(ctx context.Context, active State, incoming Article) (C
 				return err
 			}
 		}
-		return applyWithdrawal(filing, active.Storage, parsed, incoming.own)
+		return applyWithdrawal(filing, active, parsed, incoming.own)
 	})
 	result, err := filingResult(recorded)
 	return Committed{Result: result, body: entry.Body}, err

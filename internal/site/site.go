@@ -201,6 +201,8 @@ type ArticleSettings struct {
 	// Junk files articles that name no carried group in the group junk. It has
 	// no effect without a metabuf for that (storage.Snapshot.JunkOff).
 	Junk bool `yaml:"junk"`
+	// StrictCancels keeps articles without a Cancel-Lock from being withdrawn.
+	StrictCancels bool `yaml:"strict-cancels"`
 }
 
 // DefaultArticleSettings returns the article settings a site has when
