@@ -26,14 +26,15 @@ flowchart TB
   classDef done fill:#2da44e,stroke:#116329,color:#ffffff,stroke-width:1px
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
-  class T01,T02,T03,T04,T05,T06,T07,T08,T09,T10 todo
+  class T01 inflight
+  class T02,T03,T04,T05,T06,T07,T08,T09,T10 todo
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
 
 | Ticket | Stories | Prerequisites | Merge commit |
 |---|---|---|---|
-| 🟥 [T-01: Unloaded edits are safe](#t-01) | US-04 | none | |
+| 🔶 [T-01: Unloaded edits are safe](#t-01) | US-04 | none | |
 | 🟥 [T-02: Pattern field and stale views](#t-02) | US-01, US-05, US-06 | none | |
 | 🟥 [T-03: Groups](#t-03) | US-04 | [T-01](#t-01), [T-02](#t-02) | |
 | 🟥 [T-04: Control messages](#t-04) | US-01 | [T-02](#t-02) | |
@@ -48,7 +49,7 @@ Status: approved by the operator on 2026-12-30. The stories are in [`user-storie
 
 ## Integration
 
-- Branch `epic/web-admin-daily`, started from: *to be recorded*. One worktree and branch for each ticket, merged with `--no-ff`.
+- Branch `epic/web-admin-daily`, started from `epic/web-admin` with T-01 and T-11 of stage 1. T-01 runs beside stage 1, the others after it. One worktree and branch for each ticket, merged with `--no-ff`.
 - Code is written test first. A ticket is done when its criteria hold, its tests pass, and `make check` and `make web-test` pass on the merged result. Tests are package tests where possible, and fast.
 - **Every ticket with a page** adds its calls to `internal/adminapi`, their example answers, the page, and tests on both sides. Where an action still answers with text that the page needs as data, it becomes structured, the command gains `--output json`, and `json-output.md` gets its section.
 - **All calls of this epic need full access**, also those that only read. The test over all calls from stage 1 covers that. Paths below are after `/admin/api`.
