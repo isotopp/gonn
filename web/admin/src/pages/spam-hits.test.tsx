@@ -39,6 +39,7 @@ describe("the hits of the filter", () => {
   it("of one flood are a row that opens, and stays open on the way back", async () => {
     const { all, one, press, asked, address, wait } = await page();
     const button = one(".hit-flood button");
+    expect(one(".hit-flood").textContent).not.toContain("other senders");
     expect(button.getAttribute("aria-expanded")).toBe("false");
     expect(one(".hit-flood").textContent).toMatch(/3 hits since .*, from 2 senders.*40 earlier like these are no longer in the list/);
     await wait(() => button.click());
@@ -73,6 +74,11 @@ describe("the hits of the filter", () => {
     expect(document.activeElement).toBe(one(".journal-filters select"));
   });
 
+  it("with a filter by sender say that the earlier ones can be from others", async () => {
+    const { one } = await page("#/spam/hits?peer=upstream.example");
+    expect(one(".hit-flood").textContent).toContain("40 earlier like these are no longer in the list. Those can be from other senders and with other actions");
+  });
+
   it("without any say so", async () => {
     const none = { ...hits, rows: [], found: 0, total: 0, next: 0 };
     const { one, wait, app } = await page("#/spam/hits", { "GET /spam/hits": none });
@@ -85,7 +91,7 @@ describe("the hits of the filter", () => {
     const answers = { "GET /spam": spam, "GET /metrics/history": () => ({ from: 0, to: 0, step: 60, series: [] }) };
     const { all } = await showApp(answers, "#/spam");
     const links = () => all(".overview-part a").map((link) => link.getAttribute("href")).filter((href) => href!.startsWith("#/spam/hits"));
-    expect(links()).toEqual(["#/spam/hits?check=sender&peer=upstream.example", "#/spam/hits?check=body&account=alice",
+    expect(links()).toEqual(["#/spam/hits?check=sender", "#/spam/hits?check=body",
       ...["crosspost", "binary", "body", "sender", "host"].map((check) => `#/spam/hits?check=${check}`)]);
     expect(all(".pages-link").map((link) => link.textContent)).toContain("Spam hits");
     cleanUp();

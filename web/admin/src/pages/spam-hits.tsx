@@ -6,11 +6,11 @@ import type { PageProps } from "../logic/pages";
 import { addressOf, type Params } from "../logic/place";
 import { findsText } from "../logic/spam";
 import {
-  articleAddress, countText, floodText, foundByText, fromTheStart, groupsText, hitFilters, hitQuery, isFiltered, messageIdOf, rangeText, resultText, rowResultText,
-  sourceText, subjectText, type Hit, type HitPage, type HitRow,
+  articleAddress, countText, earlierText, floodText, foundByText, fromTheStart, groupsText, hitFilters, hitQuery, isFiltered, messageIdOf, rangeText, resultText, rowResultText,
+  subjectText, type Hit, type HitPage, type HitRow,
 } from "../logic/spam-hits";
 import { clock } from "../logic/time";
-import { numberText } from "../logic/words";
+import { sourceText } from "../logic/words";
 import { Field } from "../views/field";
 import { useLoaded } from "../views/load";
 import { Problem } from "../views/problem";
@@ -74,7 +74,7 @@ function Hits({ app, query }: { app: App; query: Params }) {
       </div>
       {data && data.rows.length > 0 && (
         <ul class={classes("hits", loading && "is-old")} aria-label="Hits, the latest first" aria-busy={loading}>
-          {data.rows.map((row) => <Row key={row.id} app={app} row={row} until={data.until} />)}
+          {data.rows.map((row) => <Row key={row.id} app={app} query={query} row={row} until={data.until} />)}
         </ul>
       )}
       {data && (place || data.next > 0) && (
@@ -83,7 +83,7 @@ function Hits({ app, query }: { app: App; query: Params }) {
           {data.next > 0 && <a class="button is-framed" href={addressOf("/spam/hits", {}, { ...query, open: "", until: String(data.until), next: String(data.next) })}>Older</a>}
         </nav>
       )}
-      <p class="spam-text quiet">gonn keeps 10,000 hits, for 30 days at most, and the latest 100 of one flood.</p>
+      <p class="spam-text quiet">gonn keeps 10,000 hits, for 30 days at most. Of these, at most 100 are of the same text, sender or author, 100 of the same rule, and 100 of “crosspost” or “binary” from the same sender.</p>
     </>
   );
 }
@@ -123,7 +123,7 @@ function Filters({ app, query, choices }: { app: App; query: Params; choices: Hi
   );
 }
 
-function Row({ app, row, until }: { app: App; row: HitRow; until: number }) {
+function Row({ app, query, row, until }: { app: App; query: Params; row: HitRow; until: number }) {
   const isFlood = row.hits > 1;
   const list = `hits-${row.id}`;
   return (
@@ -138,7 +138,7 @@ function Row({ app, row, until }: { app: App; row: HitRow; until: number }) {
               <span aria-hidden="true">{row.opened ? "▾" : "▸"}</span> {floodText(row, Date.now())}
             </button>
           )}
-          {row.earlier > 0 && <span class="quiet">{numberText(row.earlier)} earlier like {isFlood ? "these" : "this"} are no longer in the list</span>}
+          {row.earlier > 0 && <span class="quiet">{earlierText(row, query)}</span>}
         </p>
       )}
       {row.opened && <ul id={list} class="hits is-inner" aria-label={`Hits of this flood`}>{row.opened.map((hit) => <li key={hit.id} class="hit-row"><Line hit={hit} result={resultText(hit)} /></li>)}</ul>}
