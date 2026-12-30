@@ -22,6 +22,9 @@ const (
 	// flowedWidth is how many characters of a paragraph are in a line, if
 	// its words allow.
 	flowedWidth = 72
+	// maxSignatureLine is how many characters a line of a signature has at
+	// most to stay whole.
+	maxSignatureLine = 80
 	// maxEncoded is the length of the text in an encoded word. With the rest
 	// of the word and the name of a field it stays below maxHeaderLine.
 	maxEncoded = 52
@@ -256,12 +259,23 @@ func cleanText(text string) string {
 // the end. So a user's own blanks there have to go, but for those of the line
 // before a signature.
 //
+// The lines of a signature stay whole up to maxSignatureLine: readers that do
+// not know the format would show more lines than the user wrote.
+//
 // A ">" at the start of a line is a mark of a quotation, with at most one
 // blank after it, as in text that does not flow.
 func flow(text string) []string {
 	const signatureSeparator = "-- "
 	var lines []string
-	for paragraph := range strings.SplitSeq(strings.TrimRight(cleanText(text), "\n"), "\n") {
+	paragraphs := strings.Split(strings.TrimRight(cleanText(text), "\n"), "\n")
+	// A reader takes the last separator (articletext).
+	separator := len(paragraphs)
+	for i, paragraph := range paragraphs {
+		if paragraph == signatureSeparator {
+			separator = i
+		}
+	}
+	for i, paragraph := range paragraphs {
 		level := 0
 		for strings.HasPrefix(paragraph, ">") {
 			paragraph = strings.TrimPrefix(paragraph[1:], " ")
@@ -272,7 +286,10 @@ func flow(text string) []string {
 			paragraph = strings.TrimRight(paragraph, " ")
 		}
 		for first := true; first || paragraph != ""; first = false {
-			end := lineEnd(paragraph)
+			end := len(paragraph)
+			if i < separator || utf8.RuneCountInString(paragraph) > maxSignatureLine {
+				end = lineEnd(paragraph)
+			}
 			line := paragraph[:end]
 			paragraph = paragraph[end:]
 			// The blank that is put before a line here is no part of it

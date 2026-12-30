@@ -23,6 +23,16 @@ Only groups where you may post offer these. A moderated group does too: see belo
 
 "Posted to comp.lang.go" says that the site took it. If it was refused, the app says why, and your text stays: [the messages](../03-writing.md#when-a-post-is-refused).
 
+## Your signature
+
+A signature is a few lines about you, such as your name and a link, below each article. Everybody who can read the group sees it.
+
+Open **Settings**, enter it under **Signature**, and press **Keep signature**. It can have 4 lines of 80 characters. Leave out the line `-- `: the app adds it. To have no signature, empty the field and keep that.
+
+Each text that you begin then has the signature at its end, below a line `-- `. That line has a blank at its end, by which newsreaders know what follows. Write above it. You can change the signature in the form, or take it out with its line, for this one article.
+
+A new signature is for the texts you begin after that. A text that waits keeps the one it has. Answers by mail have none: that is up to your mail program.
+
 ## Your text waits
 
 Until you post or discard it, the text is kept in this browser, also when you close or reload the page.
