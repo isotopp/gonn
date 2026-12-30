@@ -31,7 +31,7 @@
 // A call whose action takes long starts it as a job, and answers at once:
 //
 //	handle(s, "POST /storage/check", job("storage.check", noArguments))
-//	handle(s, "POST /storage/buffers/{buffer}/drain", stoppableJob("storage.buffer.drain", bufferArgument))
+//	handle(s, "POST /storage/buffers/{buffer}/drain", stoppableJob("storage.buffer.drain", bufferArgument), changes(buffers))
 //
 // Any action can be one. If it reports to control.ReporterOf(ctx), the job has its
 // progress and its results. A function of do can start a job too, with call.start.

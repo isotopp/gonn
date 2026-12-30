@@ -1,0 +1,28 @@
+{
+  "id": 2,
+  "kind": "operator.expire",
+  "about": [],
+  "by": "ann",
+  "state": "done",
+  "can_stop": false,
+  "started": "2000-01-01T00:02:00Z",
+  "ended": "2000-01-01T00:02:05Z",
+  "progress": {
+    "done": 12000,
+    "total": 12000
+  },
+  "result_count": 2,
+  "results": [
+    {
+      "articles": 1200,
+      "buffer": "main"
+    },
+    {
+      "articles": 34,
+      "buffer": "binaries"
+    }
+  ],
+  "answer": {
+    "text": "1234 articles expired\n"
+  }
+}
