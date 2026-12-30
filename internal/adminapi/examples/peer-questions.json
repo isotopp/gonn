@@ -1,0 +1,4 @@
+{
+  "purge": "Discard the 12 articles waiting for peer both.example (transfers in progress finish)",
+  "remove": "Remove peer both.example, discard its 12 waiting articles and 2 in transfer, and move peers/both.example/ to peers/.removed/"
+}

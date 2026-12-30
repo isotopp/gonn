@@ -17,12 +17,18 @@ func register(s *Service) {
 	handle(s, "GET /site", do(getSite), forReadOnly)
 	handle(s, "GET /attention", do(getAttention), forReadOnly)
 	handle(s, "GET /overview", do(getOverview), forReadOnly)
-	handle(s, "GET /stats", act("stats", noArguments), forReadOnly)
+	handle(s, "GET /stats", do(getStats, "stats"), forReadOnly)
 	handle(s, "GET /metrics/history", do(getHistory), forReadOnly)
-	handle(s, "GET /metrics/peers", do(getPeerDirections, "peer.list"), forReadOnly)
 	handle(s, "GET /journal", act("admin.log", journalArguments))
 
 	handle(s, "POST /patterns/try", act("group.try", triedPatterns))
+
+	handle(s, "GET /peers", do(listPeers, "peer.list", "stats"))
+	handle(s, "GET /peers/{peer}", do(showPeer, "peer.list", "peer.status"))
+	handle(s, "POST /peers/{peer}/pause", act("peer.pause", pausedPeer), changes(peerKind))
+	handle(s, "POST /peers/{peer}/resume", act("peer.resume", pausedPeer), changes(peerKind))
+	handle(s, "DELETE /peers/{peer}/queue", act("peer.purge", thePeer), changes(peerKind))
+	handle(s, "DELETE /peers/{peer}", act("peer.remove", thePeer), changes(peerKind))
 }
 
 // sessionInfo is the answer to a login and to GET /session.

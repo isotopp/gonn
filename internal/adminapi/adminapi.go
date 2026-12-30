@@ -12,7 +12,7 @@
 //
 //	handle(s, "POST /peers/{peer}/pause", act("peer.pause", func(c *call, in pauseInput) []string {
 //		return []string{c.PathValue("peer"), in.Direction}
-//	}), changes(peers))
+//	}), changes(peerKind))
 //
 // **A call needs full access, unless it is registered with forReadOnly.** Only
 // statistics are.
@@ -40,10 +40,10 @@
 // happens. marks.go has all of this. A kind says once how the state of its things is
 // read:
 //
-//	var peers = kind{name: "peer", actions: []string{"peer.show"}, state: func(c *call, key string) (any, error) { … }}
+//	var peerKind = kind{name: "peer", actions: []string{"peer.list"}, state: func(c *call, key string) (any, error) { … }}
 //
-//	handle(s, "GET /peers/{peer}", show(peers))
-//	handle(s, "POST /peers/{peer}/pause", act("peer.pause", …), changes(peers))
+//	handle(s, "GET /peers/{peer}", show(peerKind))
+//	handle(s, "POST /peers/{peer}/pause", act("peer.pause", …), changes(peerKind))
 //
 // **New panics if a call that can change something does not say how its thing is
 // marked:** with changes, with changesEach for a call that has several things with
