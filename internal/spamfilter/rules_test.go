@@ -1,0 +1,202 @@
+package spamfilter
+
+import (
+	"net/textproto"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"gonn/internal/article"
+	"gonn/internal/spamrules"
+)
+
+// ruled makes a filter with these rules.
+func ruled(t testing.TB, list ...spamrules.Rule) *Filter {
+	t.Helper()
+	f := New(DefaultSettings())
+	f.PublishRules(rulesOf(t, list...))
+	return f
+}
+
+func rulesOf(t testing.TB, list ...spamrules.Rule) (rules spamrules.Rules) {
+	t.Helper()
+	for _, rule := range list {
+		var err error
+		if rules, err = rules.Put(rule); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return rules
+}
+
+// written is an article for local.test with this header in place of the usual
+// From, Subject and Path, and this body.
+func written(t testing.TB, header, body string) Article {
+	t.Helper()
+	for _, line := range []string{"From: a@example.net", "Subject: Test", "Path: a.example!not-for-mail"} {
+		name, _, _ := strings.Cut(line, ":")
+		if !strings.Contains("\n"+header, "\n"+name+":") {
+			header += line + "\n"
+		}
+	}
+	raw := strings.ReplaceAll(header+"Newsgroups: local.test\nMessage-ID: <1@example.net>\nDate: Tue, 29 Dec 2026 12:00:00 +0000\n\n"+body, "\n", "\r\n")
+	parsed, err := article.Parse([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Article{Parsed: parsed, Raw: []byte(raw), Arrived: parsed.PostedAt}
+}
+
+// Each field is matched as people read it.
+func TestFieldsOfRules(t *testing.T) {
+	html := "MIME-Version: 1.0\nContent-Type: text/html; charset=utf-8\n"
+	for _, c := range []struct {
+		field           spamrules.Field
+		pattern         string
+		header, body    string
+		other, otherOne string // An article without a hit.
+	}{
+		{spamrules.From, `^Jürgen <j@example\.net>$`, "From: =?ISO-8859-1?Q?J=FCrgen?= <j@example.net>\n", "", "From: J <j@example.net>\n", ""},
+		{spamrules.Subject, "günstig kaufen", "Subject: =?UTF-8?B?R8O8bnN0aWc=?= kaufen\n", "", "", "günstig kaufen\n"},
+		{spamrules.Subject, "günstig", "Subject: G\xfcnstig\n", "", "", ""},
+		{spamrules.Body, "^you have won$", "MIME-Version: 1.0\nContent-Type: text/plain\nContent-Transfer-Encoding: base64\n", "SGVsbG8KWW91IGhhdmUgd29uCg==\n", "Subject: you have won\n", "no\n"},
+		{spamrules.Body, "> quoted|quoted", "", "text\n> quoted\n", "", "text\n"},
+		{spamrules.URL, `^https://shop\.example/`, "", "Look at (HTTPS://shop.example/a), now.\n", "", "shop.example/ is not https:// here\n"},
+		{spamrules.URL, `^https://shop\.example/a\?b=1$`, html, "<p>Click <a href=\"https://shop.example/a?b=1\">here</a></p>\n", html, "<p>https shop.example</p>\n"},
+		{spamrules.URL, `^www\.shop\.example$`, "", "see www.shop.example.\n", "", "see shop.example\n"},
+		{spamrules.Host, "^bad@example$", "Injection-Info: site.example; posting-host=\"192.0.2.1\"; posting-account=\"bad@example\"\n", "", "Injection-Info: bad@example\n", ""},
+		{spamrules.Host, `^192\.0\.2\.1$`, "Injection-Info: site.example; posting-host=\"192.0.2.1\"; posting-account=\"bad@example\"\n", "", "Subject: 192.0.2.1\n", ""},
+		{spamrules.Host, `^192\.0\.2\.1$`, "NNTP-Posting-Host: 192.0.2.1\n", "", "NNTP-Posting-Host: 192.0.2.11\n", ""},
+		{spamrules.Path, `!bad\.example!`, "Path: a.example!bad.example!not-for-mail\n", "", "", ""},
+	} {
+		f := ruled(t, spamrules.Rule{Name: "r", Field: c.field, Pattern: c.pattern, Action: spamrules.Drop})
+		want := Verdict{Hits: []Hit{{Check: ByRule, Rule: "r", Action: Drop}}, Drop: true}
+		got := f.Check(written(t, c.header, c.body))
+		got.undo = nil
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s %s: %+v; want %+v", c.field, c.pattern, got, want)
+		}
+		if got := f.Check(written(t, c.other, c.otherOne)); len(got.Hits) != 0 {
+			t.Errorf("%s %s hits the other article too: %+v", c.field, c.pattern, got)
+		}
+	}
+}
+
+func TestActionsOfRules(t *testing.T) {
+	report := spamrules.Rule{Name: "report", Field: spamrules.Body, Pattern: "buy"}
+	drop := spamrules.Rule{Name: "drop", Field: spamrules.Body, Pattern: "buy now", Action: spamrules.Drop}
+	accept := spamrules.Rule{Name: "accept", Field: spamrules.From, Pattern: "poster@example", Action: spamrules.Accept}
+	many := posted(t, manyGroups(15), "Buy now\r\n")
+	crosspost := Hit{Check: Crosspost, Count: 15, Limit: 14, Action: Report}
+	reported, dropped := Hit{Check: ByRule, Rule: "report", Action: Report}, Hit{Check: ByRule, Rule: "drop", Action: Drop}
+	for _, c := range []struct {
+		rules []spamrules.Rule
+		want  Verdict
+	}{
+		{nil, Verdict{Hits: []Hit{crosspost}}},
+		{[]spamrules.Rule{report}, Verdict{Hits: []Hit{crosspost, reported}}},
+		{[]spamrules.Rule{report, drop}, Verdict{Hits: []Hit{crosspost, reported, dropped}, Drop: true}},
+		{[]spamrules.Rule{report, drop, accept}, Verdict{AcceptedBy: "accept"}},
+	} {
+		f := ruled(t, c.rules...)
+		got := f.Check(many)
+		got.undo = nil
+		if !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%d rules: %+v; want %+v", len(c.rules), got, c.want)
+		}
+	}
+	// What a peer or moderated groups change holds for rules too.
+	f := ruled(t, drop)
+	many.ReportOnly = true
+	if got := f.Check(many); got.Drop || len(got.Hits) != 2 || got.Hits[1].Action != Report {
+		t.Errorf("report only: %+v", got)
+	}
+	many.Moderated = true
+	if got := f.Check(many); len(got.Hits) != 0 {
+		t.Errorf("moderated: %+v", got)
+	}
+}
+
+func TestHitsOfRules(t *testing.T) {
+	casino := spamrules.Rule{Name: "casino", Field: spamrules.Body, Pattern: "casino"}
+	bot := spamrules.Rule{Name: "bot", Field: spamrules.From, Pattern: "bot@", Action: spamrules.Accept}
+	f := ruled(t, casino, bot)
+	count := func(f *Filter) string {
+		var out []string
+		for _, hits := range f.RuleHits() {
+			out = append(out, strings.Repeat(hits.Name+" ", int(hits.Hits))+hits.Last.UTC().Format(time.TimeOnly))
+		}
+		return strings.Join(out, ", ")
+	}
+	expect := func(f *Filter, when, want string) {
+		t.Helper()
+		if got := count(f); got != want {
+			t.Errorf("%s: %q; want %q", when, got, want)
+		}
+	}
+	article := written(t, "", "casino\n")
+	f.Check(article)
+	verdict := f.Check(article)
+	f.Check(written(t, "From: bot@example.net\n", "casino\n"))
+	expect(f, "three articles", "bot 12:00:00, casino casino 12:00:00")
+	f.Undo(verdict)
+	expect(f, "after one was taken back", "bot 12:00:00, casino 12:00:00")
+
+	casino.Action, casino.Comment = spamrules.Drop, "seen"
+	f.PublishRules(rulesOf(t, bot, casino))
+	expect(f, "with another action", "bot 12:00:00, casino 12:00:00")
+	saved := f.RuleHits()
+	casino.Pattern = "poker"
+	f.PublishRules(rulesOf(t, bot, casino))
+	expect(f, "with another pattern", "bot 12:00:00")
+
+	next := ruled(t, casino, bot)
+	next.RestoreRuleHits(saved)
+	expect(next, "after a restart", "bot 12:00:00")
+}
+
+func TestPostedFrom(t *testing.T) {
+	for info, want := range map[string][2]string{
+		`site; posting-account="a;b"; posting-host="h:192.0.2.1"`:   {"a;b", "h:192.0.2.1"},
+		`site; logging-data="x\";posting-host=y"; Posting-Host = h`: {"", "h"},
+		`posting-host="h"`:      {"", "old"},
+		`site; posting-host="h`: {"", `"h`},
+		"":                      {"", "old"},
+	} {
+		headers := textproto.MIMEHeader{"Injection-Info": {info}, "Nntp-Posting-Host": {" old "}}
+		if account, host := postedFrom(headers); account != want[0] || host != want[1] {
+			t.Errorf("%s: %q, %q; want %q", info, account, host, want)
+		}
+	}
+}
+
+// The body is cut, at whole characters.
+func TestLongBodies(t *testing.T) {
+	f := ruled(t, spamrules.Rule{Name: "end", Field: spamrules.Body, Pattern: "casino"}, spamrules.Rule{Name: "bad", Field: spamrules.Body, Pattern: "\uFFFD"})
+	long := strings.Repeat("ü", spamrules.MaxText/2)
+	if got := f.Check(written(t, "", "a"+long+"casino\n")); len(got.Hits) != 0 {
+		t.Errorf("behind the limit: %+v", got)
+	}
+	if got := f.Check(written(t, "", "casino\n"+long)); len(got.Hits) != 1 {
+		t.Errorf("before the limit: %+v", got)
+	}
+}
+
+func BenchmarkRules(b *testing.B) {
+	body := strings.Repeat("An ordinary line of text, as people write them.\n", 42)
+	base64 := "MIME-Version: 1.0\nContent-Type: text/plain; charset=utf-8\n"
+	for _, c := range []struct {
+		name  string
+		field spamrules.Field
+	}{{"subject", spamrules.Subject}, {"body", spamrules.Body}, {"url", spamrules.URL}} {
+		b.Run(c.name, func(b *testing.B) {
+			f := ruled(b, spamrules.Rule{Name: "r", Field: c.field, Pattern: "casino"})
+			candidate := written(b, base64, body)
+			b.ReportAllocs()
+			for b.Loop() {
+				f.Check(candidate)
+			}
+		})
+	}
+}

@@ -38,6 +38,8 @@ var askingPaths = []string{
 	"gonn peer remove",
 	"gonn reader remove",
 	"gonn search disable",
+	"gonn spam rule add",
+	"gonn spam rule set",
 	"gonn storage buffer drain",
 	"gonn storage buffer remove",
 }

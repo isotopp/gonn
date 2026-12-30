@@ -188,6 +188,9 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 	case "spam.status":
 		status, err := s.spamStatus(req.Args)
 		return status, true, err
+	case "spam.rule.list":
+		list, err := s.listSpamRules(req.Args)
+		return list, true, err
 	case "search.status":
 		return s.searchStatus(ctx), true, nil
 	default:
@@ -370,6 +373,12 @@ func (s *daemon) handleLocked(req control.Request) (string, error) {
 		return s.removeJunk(req.Args)
 	case "group.unknown.junk":
 		return s.junkUnknown(req.Args)
+	case "spam.rule.add":
+		return s.changeSpamRule(req.Args, true)
+	case "spam.rule.set":
+		return s.changeSpamRule(req.Args, false)
+	case "spam.rule.remove":
+		return s.removeSpamRules(req.Args)
 	case "motd.show", "motd.set", "motd.clear":
 		return s.motdAction(req.Action, req.Args)
 	case "user.add", "user.rotate", "user.groups", "user.moderates", "user.limit", "user.enable", "user.disable", "user.remove":
