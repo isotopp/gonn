@@ -135,6 +135,8 @@
 /* The journal. An entry has columns, and on a phone what was done comes below the rest. */
 .journal-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--width-author), 1fr)); align-items: start; gap: var(--space-3); margin-bottom: var(--space-3); }
 .journal-filters .form-field { min-width: 0; margin: 0; }
+/* The names of actions are long, and a closed list shows only what has room. */
+.journal-kind { grid-column: span 2; }
 .journal-moment { grid-column: span 2; }
 .journal-clear { grid-column: 1 / -1; justify-self: start; }
 /* It has the height of its button, so that nothing moves when that comes. */

@@ -2,6 +2,7 @@
 // whether gonn answers. Views show `state` and call the methods. All requests go
 // through here, so that a page need not think of any of this.
 
+import { loginPatience } from "../../../shared/http";
 import { ApiError, errorText, refreshHeader, unreachable, withQuery, type Caller, type Query, type Session, type Site } from "./api";
 import { Jobs } from "./jobs";
 import { hashOf, placeOf, type Params, type Place } from "./place";
@@ -112,8 +113,11 @@ export class App {
     return this.send("POST", path, { body, signal });
   }
 
-  /** Changes something. `mark` is that of the state that the page shows; a form has it from useEdit. */
-  async change<T = void>(method: "POST" | "PUT" | "DELETE", path: string, body?: unknown, { mark }: { mark?: string } = {}): Promise<T> {
+  /**
+   * Changes something. `mark` is that of the state that the page shows; a form has it from
+   * useEdit. gonn takes a POST only with JSON in it, so one without a body gets an empty one.
+   */
+  async change<T = void>(method: "POST" | "PUT" | "DELETE", path: string, body: unknown = method === "DELETE" ? undefined : {}, { mark }: { mark?: string } = {}): Promise<T> {
     try {
       return await this.send<T>(method, path, { body, timeout: changeTimeout, ...(mark === undefined ? {} : { headers: { "Gonn-Mark": mark } }) });
     } catch (error) {
@@ -212,7 +216,7 @@ export class App {
     }
     this.set({ login: { ...this.state.login, busy: true, error: "", username } });
     try {
-      const session = await this.send<Session>("POST", "/session", { body: { name: username, password } });
+      const session = await this.send<Session>("POST", "/session", { body: { name: username, password }, timeout: loginPatience });
       this.set({ login: noLogin });
       this.enter(session);
     } catch (error) {

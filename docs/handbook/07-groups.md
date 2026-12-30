@@ -50,9 +50,22 @@ Stop carrying a group:
 gonn group remove --site /var/lib/gonn comp.lang.go
 ```
 
+See one group: how it is moderated, where its articles are stored, and which peers get it. For a moderated group it also has the moderator's address:
+
+```console
+$ gonn group show --site /var/lib/gonn comp.lang.go
+comp.lang.go
+description: The Go programming language
+moderation: unmoderated
+articles: by rule default to metabuf default
+peers that get it: downstream.example.com, theirside.example.com
+```
+
+**In the browser,** the page **Groups** of the [admin interface](19-admin-interface.md) does all this. It finds a group by a part of its name, and the page of a group shows what `group show` prints.
+
 Readers see the descriptions with `LIST NEWSGROUPS`, which adds ` (Moderated)` to the description of a moderated group and leaves out groups without one (chapter 10). A description is one line of at most 512 bytes, words separated by spaces or TABs, and may not contain `(Moderated)`; gonn refuses any other and names the group. The full rules, and how to set a description that is not UTF-8, are in the [CLI reference](../reference/cli.md#group-descriptions).
 
-Each command takes effect at once. On a terminal, `remove` asks first (`Stop carrying group comp.lang.go? [y/N]`); answer `y`, or pass `--yes`. Group names follow the usual Netnews rules: dot-separated components of letters, digits, `+`, `-`, and `_`, with no empty components.
+Each command takes effect at once. On a terminal, `remove` first says [what it does](#what-removing-a-group-does) and then asks (`Stop carrying group comp.lang.go? [y/N]`); answer `y`, or pass `--yes`. In the browser you type the name of the group instead. Group names follow the usual Netnews rules: dot-separated components of letters, digits, `+`, `-`, and `_`, with no empty components.
 
 ### What removing a group does
 
@@ -340,6 +353,22 @@ A genuine message waits
 
 gonn does not try such a message again: it stays until you approve or ignore it, or a newer one takes effect.
 
+Read a message before you decide. This shows who sent it, what approving it would change now, and below that the header and the text of the article:
+
+```console
+$ gonn group control show --site /var/lib/gonn '<cg-de.comp-2026121401@example.org>' | head -n 8
+message: <cg-de.comp-2026121401@example.org>
+command: checkgroups de.comp #2026121401
+signature: unsigned
+sender: de.admin <moderator@example.org>
+date: 2026-12-14T06:00:00Z
+received: 2026-12-14T06:00:12Z
+lists: 4 groups, 2 lines skipped
+its script: 2 to add, 1 to remove, 1 to re-moderate, 2 to describe
+```
+
+A `newgroup` or `rmgroup` has the line `approving it:` in place of the last two. Anybody can write any sender.
+
 Apply a `newgroup` or `rmgroup` to your catalogue, by its exact Message-ID:
 
 ```sh
@@ -358,7 +387,9 @@ A `newgroup` usually brings the group's description, which `LIST NEWSGROUPS` sho
 
 Before approving a message without a good signature, check that it is genuine. For the Big-8 hierarchies, compare with the announcements in `news.announce.newgroups` and the hierarchy's official lists; for other hierarchies, with their maintainers' lists.
 
-Review the list weekly (chapter 12).
+**In the browser,** the page **Control messages** has the same list, and each message a page with its text and what approving it would change. You can tick several and approve or ignore them together.
+
+Review the list weekly ([chapter 12](12-maintenance.md#control-messages)).
 
 ### `checkgroups`
 
@@ -397,9 +428,9 @@ pending: 1 of at most 10000
 
 When the site carries no group in a scope hierarchy, the line ends in `(new to this site: <hierarchy>)`.
 
-#### A checkgroups in the web
+#### A checkgroups in the browser
 
-The admin interface at `/admin/` does the same without a script. **Choose the changes** on the page of the message shows all of them. All are ticked but the removals, and a filter finds groups by name or description. gonn makes the ticked changes in one step and records the message as applied. What you left out stays as it is, and comes up again only with a newer `checkgroups`. If one of these groups changes while you choose, gonn changes nothing and shows the new comparison.
+The [admin interface](19-admin-interface.md) does the same without a script. **Choose the changes** on the page of the message shows all of them. All are ticked but the removals, and a filter finds groups by name or description. gonn makes the ticked changes in one step and records the message as applied. What you left out stays as it is, and comes up again only with a newer `checkgroups`. If one of these groups changes while you choose, gonn changes nothing and shows the new comparison.
 
 #### The checkgroups script
 
@@ -589,6 +620,8 @@ Return takes the default, which is in brackets. Each answer takes effect at once
 | `h` | The same for the whole hierarchy. If that is not the default, gonn first says how many proposals it covers, and asks | `gonn group unknown junk --hierarchy odd.group` |
 | `l` | Nothing. The group comes up the next time | |
 
+**In the browser,** the page **Unknown groups** asks the same, with the same letters as keys, and Enter for the default. Below the question is the list of all proposals, where you can take them in another order. It asks again before it creates or junks more than one group, and if a group may be moderated.
+
 **Read a default before you take it.** Anybody can send articles and `newgroup` messages for an invented group, and two addresses are enough for a proposal. Look at the authors, the peers and the last article.
 
 - **In a hierarchy with a key that is on**, such as `de.*` and the Big 8, the default is `j`. The signed list of the hierarchy says which groups exist, so another name is most likely an error or a forgery. `a` and `h` are not offered there.
@@ -623,7 +656,9 @@ removed odd.*
 
 `odd.*` does not match a group that is called just `odd`, so `h` puts both on the list. A group that you take off can become a proposal again, with articles that arrive from then on. The list is in the file [`junk-groups.txt`](../reference/site-directory.md#the-junk-list). You can also edit it by hand and run `gonn reload`; that dismisses the `newgroup` messages that wait too.
 
-**The junk list does not save the transfer.** Peers still send the articles. Only a change of the subscription at the peer does: [chapter 9](09-subscriptions.md#tell-the-upstream-what-you-do-not-want) says how.
+**In the browser,** the page **Unknown groups** leads to **The junk list**. If a new pattern covers groups that wait for your decision, it names them and asks first.
+
+**The junk list does not save the transfer.** Peers still send the articles. Only a change of the subscription at the peer does: [chapter 9](09-subscriptions.md#tell-the-upstream-what-you-do-not-want) says how. The page of the junk list has the exclusions to copy.
 
 ## Group patterns
 

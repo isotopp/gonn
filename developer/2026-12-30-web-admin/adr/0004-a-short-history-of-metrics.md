@@ -11,7 +11,7 @@ gonn counts since its start and keeps no past. A page with only such totals cann
 - While the web port is on with `web.admin` or `web.peers`, gonn takes a sample of chosen series every minute: rates from counters, values from gauges, p99 from what the histograms gained in that minute.
 - It keeps a value for each minute for 48 hours, and one for each hour for 90 days.
 - They are in a SQLite file of their own, `storage/metrics-history.sqlite`, written in one transaction a minute, without a sync to disk each time.
-- The number of series has a limit of 1,000. Beyond it, the peers with the least traffic have none.
+- The number of series has a limit of 1,000. Beyond it, the peers with the least traffic have only the four that the warnings look at, since a peer that takes nothing has the least traffic of all.
 
 ## Consequences
 

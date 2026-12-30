@@ -8,7 +8,7 @@ A command sends a `control.Request` (an action and its arguments) through the co
 
 ## Decision
 
-1. **`internal/adminapi` has one typed JSON call for each thing the app can do.** It translates the call to a control action and gives it to a function of the daemon, which runs it as `respond` does. It has no logic about groups, peers or accounts of its own, and takes no locks of the daemon.
+1. **`internal/adminapi` has one typed JSON call for each thing the app can do.** It translates the call to a control action and gives it to a function of the daemon, which runs it as `respond` does. It has no logic about groups, peers or accounts of its own, and takes no locks of the daemon. What no command shows, such as the list of what needs attention and the history of metrics, comes from functions of the daemon instead.
 2. **There is no call that takes the name of an action.** What the web can do is the list of its calls.
 3. **Where the app needs data and an action gives text, the action becomes a structured one,** and its command gains `--output json`. The app never parses text.
 4. **A refusal of the daemon reaches the user in the words of the command**, with status `422`.
@@ -17,7 +17,7 @@ A command sends a `control.Request` (an action and its arguments) through the co
 ## Consequences
 
 - A check or a lock is written once. A fault in a command and in the page is the same fault.
-- `adminapi` is in the layer of `readerapi` and passes the JSON of structured replies on as it is. So it needs no types of `internal/management`, which is above it.
+- `adminapi` is in the layer of `readerapi` and passes the JSON of structured replies on as it is, but for read-only accounts, which get only the fields named for them. So it needs no types of `internal/management`, which is above it.
 - The app itself is at `/admin/v1/`, as [the rule for apps](../../done/2026-12-17-web-versions-and-handbooks/adr/0001-versions-of-interfaces-and-apps.md) wants. That rule also gives each interface a version. This one has none, because nobody else may rely on it.
 - `internal/apirecord` and the rule in `AGENTS.md` on versions are about `/peers/api/v1/` and `/readers/api/v1/`, and do not cover this interface. `AGENTS.md` gets a line that says so.
 - A change goes on if the browser goes away, as with the commands.
