@@ -21,7 +21,7 @@ type Overview struct {
 }
 
 // ArticlesOfDay is what became of the articles of the last 24 hours. The history has
-// rates for each minute, so the numbers are nearly exact, and up to a minute old.
+// rates for each minute, so the numbers are exact but for rounding, and up to a minute old.
 type ArticlesOfDay struct {
 	// Minutes is how many of the 1440 minutes are known. The numbers are those of
 	// these minutes only.
