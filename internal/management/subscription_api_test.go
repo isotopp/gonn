@@ -191,6 +191,40 @@ func TestAPutBodyIsOneObjectWithARequestedString(t *testing.T) {
 	}
 }
 
+// The refusals of a body, byte for byte. The body is read piece by piece: what is wrong
+// first decides, and only the field requested, spelled so, is taken.
+func TestTheRefusalsOfAPutBody(t *testing.T) {
+	const (
+		badBody  = "expected a JSON object containing only a requested string\n"
+		tooLarge = "http: request body too large\n"
+	)
+	h := newHarness(t)
+	_, tag := h.get()
+	long := strings.Repeat("a", 64<<10)
+	for _, c := range []struct {
+		name, contentType, body string
+		status                  int
+		want                    string
+	}{
+		{"another media type", "text/plain", `{"requested":"local.beta"}`, http.StatusUnsupportedMediaType, "Content-Type must be application/json\n"},
+		{"an empty object", "application/json", `{}`, http.StatusBadRequest, badBody},
+		{"another spelling", "application/json", `{"Requested":"local.beta"}`, http.StatusBadRequest, badBody},
+		{"half", "application/json", `{"requested":"local.beta"`, http.StatusBadRequest, badBody},
+		{"rubbish after it", "application/json", `{"requested":"local.beta"} x`, http.StatusBadRequest, badBody},
+		{"too large", "application/json", `{"requested":"` + long + `"}`, http.StatusRequestEntityTooLarge, tooLarge},
+		{"too large after it", "application/json", `{"requested":"local.beta"}` + strings.Repeat(" ", 64<<10), http.StatusRequestEntityTooLarge, tooLarge},
+		{"another field that is too large", "application/json", `{"allowed":"` + long + `"}`, http.StatusBadRequest, badBody},
+	} {
+		got := h.do(request{
+			method: http.MethodPut, path: subscriptionPath("upstream"), name: feedLogin, secret: feedSecret,
+			header: http.Header{"If-Match": {tag}, "Content-Type": {c.contentType}}, body: strings.NewReader(c.body),
+		})
+		if got.status != c.status || got.body != c.want || got.header.Get("Content-Type") != "text/plain; charset=utf-8" {
+			t.Errorf("%s = %d %q, %v; want %d %q", c.name, got.status, got.body, got.header, c.status, c.want)
+		}
+	}
+}
+
 func TestAPutSavesTheRequestWithinTheActiveLimit(t *testing.T) {
 	h := newHarness(t)
 	// An operator's hand edit of the limit is not active before a reload:

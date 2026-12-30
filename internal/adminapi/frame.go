@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"mime"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -20,6 +18,7 @@ import (
 	"gonn/internal/control"
 	"gonn/internal/loginguard"
 	"gonn/internal/site"
+	"gonn/internal/webapi"
 	"gonn/internal/webserver"
 )
 
@@ -256,7 +255,7 @@ func handle[In any](s *Service, pattern string, w work[In], options ...option) {
 		if err := entry.allows(access); err != nil {
 			return nil, err
 		}
-		if err := checkContentType(r); err != nil {
+		if err := bodies.CheckType(r); err != nil {
 			return nil, err
 		}
 		// Only now, so that nobody without a session takes a place.
@@ -335,11 +334,11 @@ type credentials struct {
 func handleLogin(s *Service, pattern string) {
 	entry := registration{pattern: pattern, login: true, readOnly: true, input: reflect.TypeFor[credentials](), maxBody: maxLogin}
 	s.route(entry, func(w http.ResponseWriter, r *http.Request) (any, error) {
-		if err := checkContentType(r); err != nil {
+		if err := bodies.CheckType(r); err != nil {
 			return nil, err
 		}
 		var in credentials
-		if err := readJSON(w, r, entry.maxBody, &in); err != nil {
+		if err := bodies.Read(w, r, entry.maxBody, &in); err != nil {
 			return nil, err
 		}
 		var identity admins.Identity
@@ -401,16 +400,12 @@ func (s *Service) route(entry registration, run func(http.ResponseWriter, *http.
 			writeError(w, r, err)
 			return
 		}
-		sendJSON(w, http.StatusOK, body)
+		webapi.Send(w, http.StatusOK, body)
 	})
 }
 
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	header := w.Header()
-	header.Set("Cache-Control", "no-store")
-	header.Set("X-Content-Type-Options", "nosniff")
-	header.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
-	header.Set("Cross-Origin-Resource-Policy", "same-origin")
+	webapi.SetHeaders(w.Header())
 	if !s.sessions.offered() {
 		writeError(w, r, errNotFound)
 		return
@@ -424,30 +419,15 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, errReload)
 		return
 	}
-	if handler, pattern := s.mux.Handler(r); pattern == "" {
-		// The mux answers in plain text. Keep only what it found.
-		probe := probe{header: make(http.Header)}
-		handler.ServeHTTP(&probe, r)
-		if probe.status == http.StatusMethodNotAllowed {
-			header.Set("Allow", probe.header.Get("Allow"))
-			writeError(w, r, errWrongMethod)
-			return
-		}
+	switch webapi.Untaken(s.mux, w, r) {
+	case 0:
+		s.mux.ServeHTTP(w, r)
+	case http.StatusMethodNotAllowed:
+		writeError(w, r, errWrongMethod)
+	default:
 		writeError(w, r, errNotFound)
-		return
 	}
-	s.mux.ServeHTTP(w, r)
 }
-
-// probe takes a reply and keeps its status and headers.
-type probe struct {
-	header http.Header
-	status int
-}
-
-func (p *probe) Header() http.Header            { return p.header }
-func (p *probe) Write(data []byte) (int, error) { return len(data), nil }
-func (p *probe) WriteHeader(status int)         { p.status = status }
 
 // fromHere reports whether a request comes from a page of this origin, or from no page
 // at all, such as from a program. Unlike http.CrossOriginProtection, it holds for a GET
@@ -468,18 +448,6 @@ func fromHere(r *http.Request) bool {
 	return err == nil && from.Scheme == "https" && from.Host == r.Host
 }
 
-// checkContentType refuses a changing request that is not declared as JSON.
-func checkContentType(r *http.Request) error {
-	switch r.Method {
-	case http.MethodGet, http.MethodHead, http.MethodDelete:
-		return nil
-	}
-	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {
-		return errNotJSON
-	}
-	return nil
-}
-
 // readInput reads the input of a call: the query of a GET, or the body of any other.
 // Neither may have what the other is for.
 func readInput(w http.ResponseWriter, r *http.Request, limit int64, in any) error {
@@ -496,7 +464,7 @@ func readInput(w http.ResponseWriter, r *http.Request, limit int64, in any) erro
 	if _, empty := in.(*none); empty && (r.Method == http.MethodDelete || r.ContentLength == 0) {
 		return nil
 	}
-	return readJSON(w, r, limit, in)
+	return bodies.Read(w, r, limit, in)
 }
 
 // readQuery puts the query into the fields of in, a pointer to a struct, by their json
@@ -540,35 +508,4 @@ func readQuery(query url.Values, in any) error {
 		}
 	}
 	return nil
-}
-
-// readJSON reads a body of at most limit bytes into value. It refuses fields that
-// value does not have. No error has a value of the body, which can be a password.
-func readJSON(w http.ResponseWriter, r *http.Request, limit int64, value any) error {
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
-	decoder.DisallowUnknownFields()
-	err := decoder.Decode(value)
-	if err == nil {
-		if _, err = decoder.Token(); err == io.EOF {
-			return nil
-		} else if err == nil {
-			return badRequest("The body has more than one JSON value.")
-		}
-	}
-	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-		return errTooLarge
-	}
-	if wrong, ok := errors.AsType[*json.UnmarshalTypeError](err); ok {
-		return badRequest("The field " + strconv.Quote(wrong.Field) + " has the wrong type.")
-	}
-	if unknown, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
-		return badRequest("The body has the unknown field " + unknown + ".")
-	}
-	return badRequest("The body is not valid JSON.")
-}
-
-func sendJSON(w http.ResponseWriter, status int, body []byte) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_, _ = w.Write(append(body, '\n'))
 }

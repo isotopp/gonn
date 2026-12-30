@@ -55,7 +55,7 @@ Any other change, such as another name, type or meaning of a field, gets a new v
 - `POST` and `PUT` need `Content-Type: application/json`. A body has at most 1 MiB, unless the call says otherwise, and holds one JSON value. Unknown fields are refused.
 - A request that changes something is refused when it comes from another site. gonn looks at `Sec-Fetch-Site`, or compares `Origin` with `Host`. Requests without these headers, such as from `curl`, are not from a browser and are accepted.
 - `HEAD` works wherever `GET` does.
-- Every reply has `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`, unless the call says otherwise.
+- Every reply has these headers, unless the call says otherwise: `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` and `Cross-Origin-Resource-Policy: same-origin`. Opened as a page, a reply runs and loads nothing, and pages of other origins cannot embed it.
 
 **Text from strangers.** Subjects, names, header fields and the text of articles are whatever their senders wrote. gonn decodes them and removes control characters, but a `<` in them is only a character. Show them as text and never as HTML. They can also have characters that change the direction of writing: keep each inside its own element with the direction isolated (`<bdi>`).
 
