@@ -160,6 +160,24 @@ func TestFailedLogins(t *testing.T) {
 	}
 }
 
+// A login is in the log with the name, the access and the address, so that a break-in can
+// be found. The use of the session is not.
+func TestLoginsAreInTheLog(t *testing.T) {
+	log := logged(t)
+	testAlone(t, func(t *testing.T, a *api) {
+		login := a.expect(200, "", "POST", "session", loginBody, jsonType)
+		cookie := "Cookie: " + cookieName + "=" + login.cookies[0].Value
+		a.expect(200, "", "GET", "session", "", cookie)
+		a.expect(200, "", "GET", "site", "", cookie)
+	})
+	if n := strings.Count(log.String(), `level=INFO msg="login succeeded" service=admin user=kris access=full addr=`); n != 1 || strings.Count(log.String(), "login succeeded") != 1 {
+		t.Errorf("%d logins in the log; want 1:\n%s", n, log)
+	}
+	if strings.Contains(log.String(), secret) {
+		t.Errorf("the log has a password:\n%s", log)
+	}
+}
+
 // Without an account, the login page can say what to do. The other calls do not.
 func TestWithoutAnAccount(t *testing.T) {
 	test(t, func(t *testing.T, a *api) {

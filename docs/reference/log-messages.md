@@ -239,11 +239,12 @@ A flood is logged when it begins and when it ends, and not for each article. For
 
 ## Logins and connections
 
-gonn does not log successful logins. [Chapter 15](../handbook/15-security.md#the-log-lines) explains these lines, and how fail2ban uses them.
+gonn logs successful logins only for admins, and not those of peers and readers. [Chapter 15](../handbook/15-security.md#the-log-lines) explains these lines, and how fail2ban uses them.
 
 | Message | Level | Fields | Meaning, and what to do |
 |---|---|---|---|
 | `login failed` | `WARN` | `service`, `user`, `addr` | A wrong name or password, or a login from an address that is locked out. With `service=transit` and a reader's name, the password may be right: the newsreader did not send [`MODE READER`](../handbook/10-readers.md#newsreaders-must-send-mode-reader). A few are normal. With many, see [chapter 17](../handbook/17-troubleshooting.md#logins-are-refused-or-slow). |
+| `login succeeded` | `INFO` | `service`, `user`, `access`, `addr` | An admin logged in to the [admin interface](../handbook/20-admin-interface.md), with `access` `full` or `read-only`. `service` is always `admin`. If the owner of the account does not know of it, [somebody else has the password](../handbook/20-admin-interface.md#after-a-break-in). |
 | `login lockout started` | `WARN` | `addr`, `until` | Too many failed logins from this address. All its logins are refused until then, also right ones. If it is one of your users, find the program with the wrong password. |
 | `login lockout ended` | `INFO` | `addr` | The end of that. Nothing to do. |
 | `connection refused` | `INFO` | `service`, `addr`, `reason` | gonn refused a connection, since too many are open or have not logged in. The other side usually got the reason too. At most one line for each address and service in a minute. If it happens to peers or readers you know, see [the limits](environment.md#concurrency). |

@@ -141,6 +141,12 @@ Each failed login, a refused one included, logs one line:
 2026/12/14 15:07:23 INFO login lockout ended addr=127.0.0.1
 ```
 
+A login to the admin interface that succeeds logs a line too, with what the account may do. For peers and readers there is none:
+
+```text
+2026/12/30 18:12:09 INFO login succeeded service=admin user=kris access=full addr=192.0.2.7
+```
+
 gonn looks for ended lockouts once a minute, so the end is logged within a minute even if the address does not come back.
 
 ### fail2ban
@@ -243,7 +249,7 @@ gonn enters each change of the site in a journal: who, what, on which thing, whe
 - **It has names:** of readers, peers, admins and groups. Only admins with full access see it in the browser. Treat the backup of `metadata.sqlite` accordingly.
 - **It does not tell apart who runs commands.** Whoever runs a `gonn` command is `command`. The log of `sudo` has the person.
 - **It is no proof against somebody who has the rights of the daemon user:** they can change the file. The same entries are in the log as `site changed`. Send the log to another machine if you want a record that an intruder on this one cannot change.
-- **It has no logins.** Failed ones are in the [log](#the-log-lines), and gonn does not record successful ones.
+- **It has no logins.** Those of admins and all failed ones are in the [log](#the-log-lines).
 
 **A change in the browser has the name of the admin,** and one by a peer's staff in their own app is not in the journal.
 
@@ -271,9 +277,9 @@ You run the server, so you can see more of your readers than they may think. The
 | Which account made which post | `storage/articles.pebble` | Everybody | [`articles.owner-withdrawal-window`](../reference/site-yaml.md#articles), 30 days by default |
 | Posts that the [spam filter](#the-spam-filter) found or refused: the account, the Message-ID, the time and the reason, without the text | `storage/metadata.sqlite` | Everybody who posts | 30 days at most |
 | The address a post came from | The article, for the whole world | Everybody who posts | As long as the article exists anywhere |
-| Failed logins with name and address; refused connections with the address; posts to moderators, posts over a limit, and floods of posts, with the account | The log | Everybody | As long as you keep the log |
+| Failed logins, and all logins of admins, with name and address; refused connections with the address; posts to moderators, posts over a limit, and floods of posts, with the account | The log | Everybody | As long as you keep the log |
 
-**gonn does not record** what a reader searches for, successful logins, the address of somebody who only reads, or what is read with a newsreader: there the program on the reader's computer keeps the list. It does not log requests of the web interface either. But:
+**gonn does not record** what a reader searches for, successful logins of readers and peers, the address of somebody who only reads, or what is read with a newsreader: there the program on the reader's computer keeps the list. It does not log requests of the web interface either. But:
 
 - **A reverse proxy does.** The access log of Apache or nginx has a line for each request, with the client's address, the group and the number of the article, and for a search the words. That is a record of who read and looked for what and when, in more detail than gonn's own. The [example for Apache](../examples/proxy/apache.conf) leaves `/readers/` out of its log. If you log it, keep the log for a few days only and tell your readers.
 - **Backups** keep all of this for as long as you keep them, also after an account is removed.

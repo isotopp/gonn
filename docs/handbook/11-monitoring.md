@@ -441,7 +441,7 @@ A post that was mailed logs `INFO post sent to the moderator`. These lines name 
 grep -B1 'account-id: f6f2859421fa0b73e7ce6e4432b2e1af' /var/lib/gonn/nnrp/readers.yaml
 ```
 
-The log level and format are fixed. gonn has no debug logging you can turn on, and logs neither successful logins nor the requests of the web interface. Monitor the counters instead.
+The log level and format are fixed. gonn has no debug logging you can turn on, and logs neither the requests of the web interface nor successful logins, except those of [admins](15-security.md#the-log-lines). Monitor the counters instead.
 
 ## Dashboards
 

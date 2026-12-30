@@ -18,6 +18,7 @@ import (
 
 	"gonn/internal/admins"
 	"gonn/internal/control"
+	"gonn/internal/loginguard"
 	"gonn/internal/webserver"
 )
 
@@ -361,6 +362,7 @@ func handleLogin(s *Service, pattern string) {
 		if err != nil {
 			return nil, err
 		}
+		loginguard.LogSuccess(loginService, identity.Name(), string(access), s.options.Logins.ClientAddress(r))
 		setCookie(w, secret)
 		return sessionInfo{identity.Name(), access}, nil
 	})

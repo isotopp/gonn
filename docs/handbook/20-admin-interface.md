@@ -106,7 +106,7 @@ $ curl -s -o /dev/null -w '%{http_code}\n' https://news.example.net/admin/v1/
 
 From an allowed address this prints `200`, and from any other `403`.
 
-**Keep `/admin/` in the access log of the proxy.** gonn logs failed logins but not successful ones, so that log is the only place that tells when somebody got in, and from where. The example leaves only `/readers/` out.
+**Keep `/admin/` in the access log of the proxy.** gonn logs each login, failed or not, with its address. Only the log of the proxy tells what was looked at after that. The example leaves only `/readers/` out.
 
 ### Without a proxy
 
@@ -478,11 +478,11 @@ gonn admin disable --site /var/lib/gonn kris
 
 If you do not know which account it is, close the interface for all: `gonn config set --site /var/lib/gonn web.admin false`. The commands go on working in either case, since nobody can lock them from the browser.
 
-**2. Find out when and from where.** Failed logins are in the log of gonn. Successful ones are only in that of your proxy, if you have one, as `POST /admin/api/session` with status `200`:
+**2. Find out when and from where.** The log of gonn has each login to the interface, with the address. A failed one is `login failed`, and one that got in is `login succeeded`. The log of your proxy, if you have one, has every request after that:
 
 ```sh
-journalctl -u gonn | grep 'login failed service=admin'
-grep 'POST /admin/api/session' /var/log/apache2/news.example.net.log
+journalctl -u gonn | grep -E 'login (failed|succeeded) service=admin'
+grep '/admin/api/' /var/log/apache2/news.example.net.log
 ```
 
 **3. Find out what was changed.**

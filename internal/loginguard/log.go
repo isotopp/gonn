@@ -28,6 +28,15 @@ func LogFailure(service, name string, addr netip.Addr) {
 	slog.Warn("login failed", "service", service, "user", name, "addr", addr.Unmap().String())
 }
 
+// LogSuccess logs a login to an account that can change or see the site:
+//
+//	INFO login succeeded service=<service> user=<name> access=<access> addr=<ip>
+//
+// The name is that of an account, so it needs no care as in LogFailure.
+func LogSuccess(service, name, access string, addr netip.Addr) {
+	slog.Info("login succeeded", "service", service, "user", name, "access", access, "addr", addr.Unmap().String())
+}
+
 // LogEvent logs the start or end of an address lockout. A daemon passes it
 // to New as the report function.
 func LogEvent(ev Event) {

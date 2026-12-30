@@ -193,6 +193,10 @@ func TestWebAdminInterface(t *testing.T) {
 	if lines := matchingLines(log, "login failed"); len(lines) != 1 || !strings.Contains(lines[0], "service=admin user=kris addr=127.0.0.1") {
 		t.Errorf("failed logins in the log: %q", lines)
 	}
+	if lines := matchingLines(log, "login succeeded"); len(lines) != 2 || !strings.Contains(lines[0], "service=admin user=kris access=full addr=127.0.0.1") ||
+		!strings.Contains(lines[1], "service=admin user=zoe access=read-only addr=127.0.0.1") {
+		t.Errorf("logins in the log: %q", lines)
+	}
 	if text := strings.Join(log.lines(), "\n"); strings.Contains(text, "admin-secret") || strings.Contains(text, "wrong-secret") {
 		t.Errorf("the log has a password:\n%s", text)
 	}

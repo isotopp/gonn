@@ -39,7 +39,7 @@ High priority (operator, 2026-12-30). A lasting record of logins, logouts, chang
 The web admin interface has a [journal](../docs/handbook/20-admin-interface.md#the-journal) with who changed what, by command or in the browser. This extends it and builds no second one. Missing there:
 
 - the old and the new value. For a secret, only that it changed;
-- logins and logouts of admins, readers and peers in the web, with the address, and failed ones;
+- logins and logouts of admins (logins are in the log already), readers and peers in the web, with the address, and failed ones;
 - changes that readers and peers make to their own accounts and subscriptions.
 
 Open questions:
@@ -55,7 +55,6 @@ A newsreader in the browser with the flow of nn, served by gonn. The [research](
 
 The four epics are [done](done/2026-12-30-web-admin/plan.md). Small things that were found and left, with the reasons in their reviews:
 
-- Successful logins of admins are not in the log. The [audit log](#audit-log) would have them.
 - Text that is not saved is lost when you leave a page.
 - A port cannot pass from one service to another in one reload.
 - A flood on the page of the spam filter leads to all hits of its check, not to its own.

@@ -2,6 +2,12 @@
 
 What changed in each release of gonn, newest first, for the people who run a site and the people who use one.
 
+## Next release
+
+### Security
+
+- **The log has every login of an admin,** also those that succeed, as [`login succeeded`](docs/reference/log-messages.md#logins-and-connections) with the name, the access and the address. So you can see when somebody got in, and from where, without the log of a proxy.
+
 ## v0.9.1 (2026-12-30)
 
 Epics: [web admin interface](developer/done/2026-12-30-web-admin/) ([demo](developer/done/2026-12-30-web-admin/demo.md)), [its daily work](developer/done/2026-12-30-web-admin-daily/) ([demo](developer/done/2026-12-30-web-admin-daily/demo.md)), [the spam filter in the browser](developer/done/2026-12-30-web-admin-spam/) ([demo](developer/done/2026-12-30-web-admin-spam/demo.md)), [its upkeep of the site](developer/done/2026-12-30-web-admin-upkeep/) ([demo](developer/done/2026-12-30-web-admin-upkeep/demo.md)).
