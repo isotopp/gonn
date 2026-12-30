@@ -24,6 +24,7 @@ import (
 	"gonn/internal/counters"
 	"gonn/internal/handbooks"
 	"gonn/internal/headerfollow"
+	"gonn/internal/journal"
 	"gonn/internal/listen"
 	"gonn/internal/loginguard"
 	"gonn/internal/metadata"
@@ -95,6 +96,8 @@ type Options struct {
 	// Nil selects a counter of the service's own with the default
 	// thresholds.
 	LoginFailures *loginguard.Counter
+	// Journal gets the changes that peers make to their subscriptions. Nil enters nothing.
+	Journal *journal.Writer
 	// VerifyLogin checks a management login's secret against the
 	// credential that ManagementCredential returned for its name, the zero
 	// credential for an unknown name. Nil selects
@@ -159,6 +162,9 @@ type Service struct {
 	search      *headerfollow.Follower
 	spam        *spamfilter.Filter
 	spamStats   *spamstats.Stats
+
+	journal     *journal.Writer
+	peerEntries peerEntries
 
 	management *managementEndpoint
 	// webLimits and metricsLimits bound the open connections of the two
@@ -235,6 +241,7 @@ func New(options Options) *Service {
 		spamStats:  options.SpamStats,
 		stopping:   stopping,
 		logins:     weblogin.New(failures, stopping),
+		journal:    options.Journal,
 		verify:     verify,
 		users:      options.Users,
 		peersApp:   options.PeersApp, readersApp: options.ReadersApp, adminApp: options.AdminApp,

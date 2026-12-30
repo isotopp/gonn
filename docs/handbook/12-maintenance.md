@@ -68,7 +68,7 @@ Run it:
 
 In the browser, this is **Run expiry** on the page **Maintenance**. You can stop it there, and the next run goes on where it ended.
 
-**The daily run is not in the [journal](20-admin-interface.md#the-journal),** since nobody asked for it. Only the log has it. A run by hand is in both.
+**The [journal](20-admin-interface.md#the-journal) has the daily run only if it failed.** The log has each. A run by hand is in both.
 
 Only one expiry runs at a time; a second waits for the first. Expiry reads every body reference, so it takes longer as the site grows. Time a manual run to know how long the nightly one takes.
 

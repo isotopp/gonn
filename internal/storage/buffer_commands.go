@@ -332,6 +332,9 @@ func (m *Manager) RemoveMarkedBuffers(ctx context.Context) []string {
 		if done {
 			slog.Info("removed buffer marked for automatic removal", "buffer", settings.Name)
 			removed = append(removed, settings.Name)
+			if m.removed != nil {
+				m.removed(settings.Name)
+			}
 		}
 	}
 	return removed

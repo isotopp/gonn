@@ -410,7 +410,7 @@ If somebody edited a file by hand, **Reload the files…** loads it. The questio
 
 **Maintenance** has three jobs that gonn otherwise does by itself, or that you need after a fault: [expiry](12-maintenance.md#running-it-by-hand), the [check of the stores](12-maintenance.md#storage), and a new [header file](12-maintenance.md#the-header-file-for-searches). Each says what it does, how long it takes, and what happens if something is wrong.
 
-- When somebody last ran one comes from the journal. **The daily expiry is not there,** since nobody started it. The log has it.
+- When somebody last ran one comes from the journal. **The daily expiry is not there,** since nobody started it. The log has it, and the page **Journal** has it if it failed.
 - The job for the header file ends at once, because it only begins the work. How far that is stands below it, under **The file now**.
 
 ### Jobs: what runs in the background?
@@ -434,7 +434,7 @@ Times are those of your browser, not of the server. The page names the time zone
 
 ## The journal
 
-gonn enters every change of the site in a journal: each command that can change something, also one that failed, with the time, who, and on which thing. The checks of the stores and of the mail server are in it too. **It answers the question "what did we change yesterday, before this began?"** It works whether or not the web interface is on:
+gonn enters every change of the site in a journal: each command that can change something, also one that failed, with the time, who, and on which thing. The checks of the stores and of the mail server are in it too, and so are the changes that nobody of you made: what a peer asks for, and what gonn did by itself. **It answers the question "what did we change yesterday, before this began?"** It works whether or not the web interface is on:
 
 ```console
 $ gonn admin log --site /var/lib/gonn --limit 4
@@ -452,6 +452,7 @@ $ gonn admin log --site /var/lib/gonn --limit 4
 | What somebody did with commands | `gonn admin log --by 'command (alice)'`, and `--by command` for all |
 | All that happened to one group, peer, reader or setting | `gonn admin log --about downstream.example.com` |
 | Which groups one large change removed | `journalctl -u gonn \| grep 'groups removed'` |
+| What gonn did by itself, such as a signed control message that took effect | `gonn admin log --kind own` |
 | The last day | `gonn admin log --since 24h` |
 | Only one kind of change | `gonn admin log --action config.set` |
 
@@ -465,7 +466,7 @@ Of a long list, such as the groups of a reader, the entry has what was removed a
 
 **An entry has at most 20 names.** A list of groups, a `checkgroups` or an approval of a whole hierarchy can change more. Then the entry names the removed groups first and says how many more there are, and `--about` finds only those that it names. The log has every removed group.
 
-**What is not in it:** passwords, commands that only show something, what gonn does by itself, such as the daily expiry or a signed control message that takes effect, and what a peer changes in its own subscription. An edit of a file by hand is not in it either, only the `gonn reload` after it. The [command reference](../reference/cli.md#the-journal-of-changes) has the details.
+**What is not in it:** passwords, commands that only show something, a daily expiry that went well, and what readers do. An edit of a file by hand is not in it either, only the `gonn reload` after it. The [command reference](../reference/cli.md#the-journal-of-changes) has the details.
 
 **How long it lasts:** the last 10,000 changes, and [logins for 90 days](../reference/cli.md#the-kinds-of-entries), in `storage/metadata.sqlite`. So it is in the [backup of that file](13-backup-and-recovery.md#the-metadata-database-while-running), and goes back with it when you restore one. Each entry is also a line `site changed` in the log:
 

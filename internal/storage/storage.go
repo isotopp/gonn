@@ -89,7 +89,14 @@ type Manager struct {
 	// wrap sweep pass, which skips its turn when expiry holds it.
 	expiry sync.Mutex
 	counts referenceCounts
+	// removed is what OnRemoval was given, or nil.
+	removed func(buffer string)
 }
+
+// OnRemoval makes the Manager call do for each buffer that RemoveMarkedBuffers removes. It
+// runs under the Manager's lock, so it must not wait. Call OnRemoval before anything else
+// uses the Manager.
+func (m *Manager) OnRemoval(do func(buffer string)) { m.removed = do }
 
 // Open opens the storage of the site in siteDir: it reads storage.yaml,
 // finishes or undoes interrupted buffer removals, and opens each cycbuff

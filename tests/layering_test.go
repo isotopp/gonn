@@ -63,6 +63,7 @@ var layers = []layer{
 		"internal/handbooks",
 		"internal/headerfile",
 		"internal/headerfollow",
+		"internal/journal",
 		"internal/junklist",
 		"internal/keysource",
 		"internal/latency",

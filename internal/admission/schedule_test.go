@@ -13,6 +13,7 @@ import (
 
 	"gonn/internal/articles"
 	"gonn/internal/articles/articlestest"
+	"gonn/internal/journal"
 	"gonn/internal/metadata"
 	"gonn/internal/site"
 	"gonn/internal/storage"
@@ -133,6 +134,7 @@ func TestScheduledExpiryLogsHowItEnded(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer controls.Close()
+	entries := journal.New(controls)
 	stopped, stop := context.WithCancel(t.Context())
 	stop()
 	for _, c := range []struct {
@@ -148,11 +150,18 @@ func TestScheduledExpiryLogsHowItEnded(t *testing.T) {
 		buf.Reset()
 		a := New(Options{
 			Articles: site.DefaultArticleSettings(), History: db, Delivery: c.delivery,
-			Storage: storage.Fixed(storage.Configuration{}, nil, db), Controls: controls,
+			Storage: storage.Fixed(storage.Configuration{}, nil, db), Controls: controls, Journal: entries,
 		})
 		a.scheduledExpiry(c.ctx, time.Now())
 		if got := buf.String(); !strings.Contains(got, c.want) || c.want == "" && got != "" {
 			t.Errorf("%s: logged %q, want %q", c.name, got, c.want)
 		}
+	}
+	// Only the one that failed is in the journal.
+	entries.Start()()
+	got, err := controls.Journal(t.Context(), metadata.JournalFilter{Limit: 5})
+	if err != nil || len(got) != 1 || got[0].Kind != metadata.OwnEntry || got[0].By != "gonn" || got[0].Action != "operator.expire" ||
+		got[0].Error != "queue fixture fails" {
+		t.Errorf("entered %+v, %v", got, err)
 	}
 }

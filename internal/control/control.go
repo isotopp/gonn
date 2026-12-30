@@ -25,6 +25,10 @@ const (
 	// ByCommand is who asks through the control socket, as the journal of
 	// changes names it. No admin account may have this name.
 	ByCommand = "command"
+	// ByGonn is who does what nobody asked for, as the journal names it. An entry of a
+	// peer has ByPeer before the name of the peer. No account can have a name with a space.
+	ByGonn = "gonn"
+	ByPeer = "peer "
 )
 
 // Request is one control action and its arguments.

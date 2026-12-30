@@ -80,7 +80,7 @@ func TestRefreshOfTheControlKeys(t *testing.T) {
 	if listed(fresh.Fingerprint) != "" {
 		t.Fatal("a new key was installed without a question")
 	}
-	says(s.command("admin", "log"), "controlkey.refresh\t"+deKey)
+	says(s.command("admin", "log"), "controlkey.refresh\t"+deKey+"\told=", deKey[len(deKey)-16:]+".names=")
 	says(controlTestCommand(t, s.binary, s.site, false, append(refresh, "--accept", newer.Fingerprint)...), "none was installed")
 	says(s.command(append(refresh, "--accept", strings.ToLower(fresh.Fingerprint))...), "imported "+fresh.Fingerprint)
 	if line := listed(fresh.Fingerprint); !strings.HasPrefix(line, fresh.Fingerprint+"\ton\tcomp.*,humanities.*") {

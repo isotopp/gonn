@@ -287,7 +287,7 @@ gonn enters each change of the site in a journal: who, what, on which thing, whe
 - **It is no proof against somebody who has the rights of the daemon user:** they can change the file. The same entries are in the log as `site changed`. Send the log to another machine if you want a record that an intruder on this one cannot change.
 - **It has no logins.** Those of admins and all failed ones are in the [log](#the-log-lines).
 
-**A change in the browser has the name of the admin,** and one by a peer's staff in their own app is not in the journal.
+**A change in the browser has the name of the admin,** and one by a peer's staff in their own app that of the peer, with their login. What gonn does by itself, such as a signed control message that takes effect, is by `gonn`.
 
 ## Outbound TLS
 

@@ -132,6 +132,10 @@ func (accounts Accounts) Change(dir, action string, args []string) (Accounts, er
 		if exists {
 			return nil, fmt.Errorf("admin %q already exists", name)
 		}
+		// A site can have one from before gonn made entries itself.
+		if name == control.ByGonn {
+			return nil, fmt.Errorf("no admin may be called %q, which stands for gonn itself in the journal of changes", name)
+		}
 		account.Name = name
 	} else if !exists {
 		return nil, fmt.Errorf("unknown admin %q", name)

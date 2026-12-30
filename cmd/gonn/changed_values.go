@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"gonn/internal/admission"
 	"gonn/internal/control"
 	"gonn/internal/management"
 	"gonn/internal/peers"
@@ -154,11 +155,7 @@ func groupValues(c call) []control.Value {
 	if !found {
 		return nil
 	}
-	values := []control.Value{{Name: "moderated", Text: strconv.FormatBool(group.Moderated)}, {Name: "description", Text: group.Description}}
-	if group.Submission != "" { // Only a moderated group has one.
-		values = append(values, control.Value{Name: "submission", Text: string(group.Submission)})
-	}
-	return values
+	return admission.GroupValues(group)
 }
 
 func controlKeyValues(c call) []control.Value {

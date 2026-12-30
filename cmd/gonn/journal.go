@@ -17,12 +17,6 @@ import (
 	"gonn/internal/site"
 )
 
-// journal takes the entries of changes. It is the metadata store, or a stand-in
-// in tests.
-type journal interface {
-	AddJournalEntry(ctx context.Context, entry metadata.JournalEntry) error
-}
-
 // reportingJournal is the metadata store as the journal. An entry that the store cannot
 // write counts as every other write to it: if it failed for good, gonn takes no more
 // articles until a restart. An entry that had to wait too long does not count.
