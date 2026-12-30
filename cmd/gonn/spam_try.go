@@ -33,8 +33,15 @@ const (
 	tryHits = 1000
 	// tryPage is how many articles are looked up at a time.
 	tryPage = 500
-	// tryPiece is how long the daemon works before it gives way to filing.
+	// tryPiece is how long the daemon works before it gives way to filing, and
+	// tryRest how many times as long it rests at most. A share of a tenth, as the
+	// header file has, cost the fastest feed about a tenth too. That is far more
+	// than the CPU time.
 	tryPiece = 10 * time.Millisecond
+	tryRest  = 50
+	// tryLook is how long the daemon watches the filing before it begins a part. In
+	// less time, a pause between two batches looks like an idle site.
+	tryLook = 50 * time.Millisecond
 	// triedColumns are the hits in the text form. The widths are in characters.
 	triedColumns = "%-19s  %-30.30s  %-50.50s  %-30.30s  %s\n"
 )
@@ -253,7 +260,10 @@ func (s *daemon) trySpamRule(ctx context.Context, args []string) (spamRuleTry, e
 		return spamRuleTry{}, err
 	}
 	began := time.Now()
-	piece, counted := began, began
+	if err := pause(ctx, tryLook); err != nil {
+		return spamRuleTry{}, err
+	}
+	piece, counted := time.Now(), began
 	for {
 		page, next, err := s.articles.ArrivalsSince(ctx, try.Since, try.Before, tryPage)
 		if err != nil {
@@ -275,12 +285,10 @@ func (s *daemon) trySpamRule(ctx context.Context, args []string) (spamRuleTry, e
 				if err != nil {
 					return spamRuleTry{}, err
 				}
-				rest := headerfollow.Rest(took, last-filed, time.Since(counted))
+				rest := headerfollow.Rest(took, last-filed, time.Since(counted), tryRest)
 				filed, counted = last, time.Now()
-				select {
-				case <-ctx.Done():
-					return spamRuleTry{}, ctx.Err()
-				case <-time.After(rest):
+				if err := pause(ctx, rest); err != nil {
+					return spamRuleTry{}, err
 				}
 				piece = time.Now()
 			}
@@ -293,6 +301,15 @@ func (s *daemon) trySpamRule(ctx context.Context, args []string) (spamRuleTry, e
 			return try, nil
 		}
 		try.Before = next
+	}
+}
+
+func pause(ctx context.Context, length time.Duration) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(length):
+		return nil
 	}
 }
 

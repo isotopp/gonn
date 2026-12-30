@@ -692,7 +692,7 @@ func (f *Follower) step(ctx context.Context) (time.Duration, error) {
 	filed, since := last-f.seen, began.Sub(f.seenAt)
 	f.seen, f.seenAt = last, began
 	if behind {
-		return Rest(time.Since(began), filed, since), nil
+		return Rest(time.Since(began), filed, since, mostRest), nil
 	}
 	return lookEvery, nil
 }
@@ -1101,13 +1101,13 @@ func (f *Follower) add(ctx context.Context, to *contents, dir string, page artic
 }
 
 // Rest returns how long to do nothing after a piece of work on the stored articles
-// that took this long, if filed articles were filed since the piece before. So who
-// reads many articles gives way to filing.
-func Rest(took time.Duration, filed int64, since time.Duration) time.Duration {
+// that took this long, if filed articles were filed in the time since. So who reads
+// many articles gives way to filing. The rest is at most most times the work.
+func Rest(took time.Duration, filed int64, since time.Duration, most float64) time.Duration {
 	if filed <= 0 || since <= 0 {
 		return 0
 	}
-	times := min(float64(filed)/since.Seconds()/restRate, mostRest)
+	times := min(float64(filed)/since.Seconds()/restRate, most)
 	return min(time.Duration(times*float64(took)), longestRest)
 }
 
