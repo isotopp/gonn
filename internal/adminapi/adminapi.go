@@ -60,6 +60,7 @@ import (
 	"gonn/internal/admins"
 	"gonn/internal/attention"
 	"gonn/internal/control"
+	"gonn/internal/metrichistory"
 	"gonn/internal/weblogin"
 )
 
@@ -92,6 +93,8 @@ type Options struct {
 	// Attention returns what needs attention, for all accounts. It gives up when the
 	// context of the request ends.
 	Attention func(context.Context) (attention.List, error)
+	// History reads the history of the metrics, as metrichistory.History.Read does.
+	History func(context.Context, metrichistory.Query) (metrichistory.Answer, error)
 }
 
 // Service is the interface. It answers every request with 404 until Offer

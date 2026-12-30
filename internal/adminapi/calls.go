@@ -17,6 +17,8 @@ func register(s *Service) {
 	handle(s, "GET /site", do(getSite), forReadOnly)
 	handle(s, "GET /attention", do(getAttention), forReadOnly)
 	handle(s, "GET /stats", act("stats", noArguments), forReadOnly)
+	handle(s, "GET /metrics/history", do(getHistory), forReadOnly)
+	handle(s, "GET /metrics/peers", do(getPeerDirections, "peer.list"), forReadOnly)
 	handle(s, "GET /journal", act("admin.log", journalArguments))
 }
 
