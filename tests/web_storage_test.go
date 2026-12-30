@@ -93,6 +93,11 @@ func TestWebStorage(t *testing.T) {
 
 	add("POST", "/metabufs/local", "{}")
 	before := look()
+	// The calls after it show that the daemon goes on.
+	tooLong := kris.call(http.StatusUnprocessableEntity, "POST", api+"/buffers/first", `{"size":"1.`+strings.Repeat("0", 1_000_001)+`M","metabuf":"local"}`, "Gonn-Mark: none")
+	if !strings.Contains(tooLong, "invalid capacity") || len(tooLong) > 500 {
+		t.Errorf("a very long size: %.500s", tooLong)
+	}
 	add("POST", "/buffers/first", `{"size":"64KiB","metabuf":"local"}`)
 	add("PUT", "/rules/local", `{"groups":"local.*","to":"local"}`)
 

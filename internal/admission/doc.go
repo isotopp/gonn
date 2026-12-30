@@ -141,7 +141,8 @@
 // serial of the last checkgroups cannot be read, or if the body says something
 // else without the MIME headers that the signature leaves out
 // (readCoveredControl). The real messages do not sign those, so anyone on the
-// way could have written them.
+// way could have written them. Or they took them away: a checkgroups whose body
+// shows another list than the headers announce waits too (readHiddenList).
 //
 // # Messages for groups that nobody carries
 //
