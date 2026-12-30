@@ -1,5 +1,7 @@
 # Working on gonn
 
+Before you write or change a test, read [Writing tests for gonn](developer/testing.md).
+
 ## Versions of the JSON interfaces
 
 `/peers/api/v1/` and `/readers/api/v1/` keep their promises to the authors of clients.
