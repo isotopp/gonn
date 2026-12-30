@@ -16,6 +16,13 @@ site_dir=/var/lib/gonn
 lineage=${RENEWED_LINEAGE:-/etc/letsencrypt/live/$domain}
 [ "$lineage" = "/etc/letsencrypt/live/$domain" ] || exit 0
 
+for file in "$lineage/fullchain.pem" "$lineage/privkey.pem"; do
+    if [ ! -r "$file" ]; then
+        printf '%s\n' "the certificate was not copied: cannot read $file" >&2
+        exit 1
+    fi
+done
+
 # Root only opens the two files, and the user gonn writes the copies. So $tls_dir
 # must belong to gonn. If gonn may write to the directory above, it is made here.
 # fullchain.pem holds the certificate followed by its intermediates.
@@ -27,8 +34,8 @@ if ! /usr/sbin/runuser -u gonn -- /bin/sh -c '
     trap "rm -rf \"\$tmp_dir\"" 0
     cat <&3 > "$tmp_dir/cert.pem"
     cat <&4 > "$tmp_dir/key.pem"
-    mv -f "$tmp_dir/cert.pem" "$1/cert.pem"
-    mv -f "$tmp_dir/key.pem" "$1/key.pem"
+    mv -fT "$tmp_dir/cert.pem" "$1/cert.pem"
+    mv -fT "$tmp_dir/key.pem" "$1/key.pem"
 ' sh "$tls_dir" 3< "$lineage/fullchain.pem" 4< "$lineage/privkey.pem"; then
     printf '%s\n' "the certificate was not copied: $tls_dir must be a directory of the user gonn" >&2
     exit 1
