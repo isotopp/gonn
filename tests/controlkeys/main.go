@@ -96,6 +96,14 @@ func collect(ctx context.Context, fetcher keysource.Fetcher, out io.Writer) ([]p
 			problems = append(problems, notThere(key, answer, others))
 			continue
 		}
+		// gonn would not start a new site with such a key.
+		if err := public.Unusable(); err != nil {
+			problems = append(problems, fmt.Errorf("%s has key %s for %s, but gonn cannot use it: %w", key.Address, key.Fingerprint, key.Hierarchy, err))
+			continue
+		}
+		if public.Revoked {
+			fmt.Fprintf(out, "Look at this: the key for %s is revoked: %s\n", key.Hierarchy, describe(public))
+		}
 		// A hierarchy that prepares a change may publish both.
 		for _, other := range others {
 			fmt.Fprintf(out, "Look at this: %s also has another key for %s: %s\n", key.Address, key.Hierarchy, describe(other))

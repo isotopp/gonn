@@ -72,6 +72,21 @@ func TestFind(t *testing.T) {
 	}
 }
 
+// A copy that is no use does not hide a good one, and is found if it is alone.
+func TestFindPrefersAUsableCopy(t *testing.T) {
+	t.Parallel()
+	known, nl := key(t, "nl.asc")
+	broken := keysourcetest.Unusable(t, nl)
+	for _, published := range [][]pgpcontrol.Key{{broken, nl}, {nl, broken}} {
+		if got, found, others := known.Find(published); !found || got.Unusable() != nil || len(others) != 0 {
+			t.Errorf("found %v, %v, %d others", found, got.Unusable(), len(others))
+		}
+	}
+	if got, found, _ := known.Find([]pgpcontrol.Key{broken}); !found || got.Unusable() == nil {
+		t.Errorf("alone: found %v", found)
+	}
+}
+
 func TestFetch(t *testing.T) {
 	t.Parallel()
 	_, de := key(t, "de.asc")

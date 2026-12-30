@@ -51,10 +51,10 @@ of it.`,
 	}
 	defaults := change("defaults", "Install the keys that come with gonn, unless they are there", "controlkey.defaults", 0)
 	defaults.Long = `Install the keys that come with gonn, as gonn init does for a new site: those
-of the Big 8 and of de.* switched on, and those of at.*, fido7.*, fr.*, nl.*
-and us.* switched off. A key that is there keeps its patterns and stays off if
-it is off. A default key that was removed comes back, so switch it off instead
-to do without it.`
+of the Big 8 and of de.* switched on, and those of at.*, fr.*, nl.* and us.*
+switched off. A key that is there keeps its patterns and stays off if it is
+off. A default key that was removed comes back, so switch it off instead to do
+without it.`
 	remove := asks(change("remove <key>", "Remove a key", "controlkey.remove", 1), func(cmd *cobra.Command, args []string) (string, error) {
 		key, err := findControlKey(cmd, *site, args[0])
 		return fmt.Sprintf("Remove key %s", key), err

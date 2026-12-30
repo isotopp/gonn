@@ -4,10 +4,17 @@ package keysourcetest
 
 import (
 	"bytes"
+	"crypto"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
 	"crypto/x509"
 	"encoding/binary"
+	"encoding/hex"
 	"io"
 	"log"
+	"math/big"
+	"math/bits"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -46,15 +53,36 @@ func Text(keys ...pgpcontrol.Key) http.HandlerFunc {
 	}
 }
 
-// NewKey makes an RSA key of version 4 with the user ID and the size in bits,
-// which must be a multiple of 8. It has the form of a key only: nobody can sign
-// with it, and it has no signatures.
+// NewKey makes an RSA key of version 4 that has signed its user ID, of 1024 bits
+// or more. Its secret part is thrown away.
 func NewKey(t testing.TB, userID string, bits int) pgpcontrol.Key {
 	t.Helper()
-	body := []byte{4, 0, 0, 0, 1, 1}
-	body = append(body, number(bytes.Repeat([]byte{0xc5}, bits/8), bits)...)
-	body = append(body, number([]byte{1, 0, 1}, 17)...)
-	return parse(t, slices.Concat(packet(6, body), packet(13, []byte(userID))))
+	secret, err := rsa.GenerateKey(rand.Reader, bits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const made = 1_600_000_000
+	body := append(binary.BigEndian.AppendUint32([]byte{4}, made), 1)
+	body = append(append(body, number(secret.N.Bytes())...), number(big.NewInt(int64(secret.E)).Bytes())...)
+
+	// The signature on the user ID (RFC 4880 §5.2.4): version 4, class 13, RSA with
+	// SHA-256, and the time as its only signed part. The issuer is not signed.
+	hashed := binary.BigEndian.AppendUint32([]byte{4, 0x13, 1, 8, 0, 6, 5, 2}, made)
+	hash := sha256.New()
+	hash.Write(slices.Concat([]byte{0x99, byte(len(body) >> 8), byte(len(body))}, body))
+	hash.Write(append(binary.BigEndian.AppendUint32([]byte{0xb4}, uint32(len(userID))), userID...))
+	hash.Write(binary.BigEndian.AppendUint32(append(slices.Clone(hashed), 4, 0xff), uint32(len(hashed))))
+	digest := hash.Sum(nil)
+	signed, err := rsa.SignPKCS1v15(nil, secret, crypto.SHA256, digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := hex.DecodeString(parse(t, slices.Concat(packet(6, body), packet(13, []byte(userID)))).ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signature := slices.Concat(hashed, []byte{0, 10, 9, 16}, id, digest[:2], number(bytes.TrimLeft(signed, "\x00")))
+	return parse(t, slices.Concat(packet(6, body), packet(13, []byte(userID)), packet(2, signature)))
 }
 
 // WithUserID returns a copy of the key with one more user ID.
@@ -64,7 +92,7 @@ func WithUserID(t testing.TB, key pgpcontrol.Key, userID string) pgpcontrol.Key 
 }
 
 // SameFingerprint returns another key with the fingerprint of key, which must be
-// in the format of PGP 2 with an exponent of one byte. That fingerprint covers
+// in the format of PGP 2 with an exponent of one byte. Its size is another. That fingerprint covers
 // the digits of the two numbers, but not where the first ends.
 func SameFingerprint(t testing.TB, key pgpcontrol.Key) pgpcontrol.Key {
 	t.Helper()
@@ -73,8 +101,22 @@ func SameFingerprint(t testing.TB, key pgpcontrol.Key) pgpcontrol.Key {
 	size := (int(binary.BigEndian.Uint16(body[fixed:])) + 7) / 8
 	modulus, exponent := body[fixed+2:fixed+2+size], body[len(body)-1]
 	first, second := modulus[:size-1], []byte{modulus[size-1], exponent}
-	other := slices.Concat(body[:fixed], number(first, bitLength(first)), number(second, bitLength(second)))
+	other := slices.Concat(body[:fixed], number(first), number(second))
 	return parse(t, slices.Concat(packet(6, other), packet(13, []byte(key.UserIDs[0]))))
+}
+
+// Unusable returns a copy of the key that gonn refuses to check with, since it
+// has the signature on its user ID too often. The key must be in the format of
+// PGP 2, with one user ID.
+func Unusable(t testing.TB, key pgpcontrol.Key) pgpcontrol.Key {
+	t.Helper()
+	name := 3 + int(binary.BigEndian.Uint16(key.Data[1:]))
+	signatures := name + 2 + int(key.Data[name+1])
+	other := parse(t, slices.Concat(key.Data[:signatures], bytes.Repeat(key.Data[signatures:], 501)))
+	if other.Unusable() == nil {
+		t.Fatal("gonn can use the made key")
+	}
+	return other
 }
 
 func parse(t testing.TB, data []byte) pgpcontrol.Key {
@@ -91,14 +133,8 @@ func packet(tag byte, body []byte) []byte {
 	return append([]byte{0x80 | tag<<2 | 1, byte(len(body) >> 8), byte(len(body))}, body...)
 }
 
-func number(digits []byte, bits int) []byte {
-	return append(binary.BigEndian.AppendUint16(nil, uint16(bits)), digits...)
-}
-
-func bitLength(digits []byte) int {
-	length := len(digits) * 8
-	for mask := byte(0x80); mask != 0 && digits[0]&mask == 0; mask >>= 1 {
-		length--
-	}
-	return length
+// number writes digits, which start with one that is not 0, as in RFC 4880 §3.2.
+func number(digits []byte) []byte {
+	length := len(digits)*8 - bits.LeadingZeros8(digits[0])
+	return append(binary.BigEndian.AppendUint16(nil, uint16(length)), digits...)
 }

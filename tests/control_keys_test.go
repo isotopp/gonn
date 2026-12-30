@@ -50,8 +50,8 @@ func TestControlKeyCommandsAndReload(t *testing.T) {
 			off++
 		}
 	}
-	if off != 5 {
-		t.Fatalf("a new site has %d keys that are off, want 5", off)
+	if off != 4 {
+		t.Fatalf("a new site has %d keys that are off, want 4", off)
 	}
 	gives(de+"\ton\tde.*"+deRest+big8Line, "list")
 	if got := key(true, "list", "--output", "json"); !strings.Contains(got, `"fingerprint": "`+de+`"`) || !strings.Contains(got, `"enabled": true`) {

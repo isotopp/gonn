@@ -123,6 +123,8 @@ func TestRefreshWritesAllOrNothing(t *testing.T) {
 			[]string{"for at.*", "for fr.*", "what became of it"}},
 		{"no source", func(keys map[string]pgpcontrol.Key) { delete(keys, "de.asc") },
 			[]string{keysource.Dana + ": the answer has no key"}},
+		{"a copy that is no use", func(keys map[string]pgpcontrol.Key) { keys["at.asc"] = keysourcetest.Unusable(t, keys["at.asc"]) },
+			[]string{"for at.*, but gonn cannot use it"}},
 	} {
 		keys, directory := published(t), t.TempDir()
 		// Other files show that nothing is written, also for the good keys.

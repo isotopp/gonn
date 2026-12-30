@@ -94,7 +94,7 @@ runuser -u gonn -- gonn init --site /etc/gonn/site --storage /var/spool/news/gon
 | `storage/spam.cycbuff`, beside it | A buffer of 64 MiB for copies of [what the spam filter dropped](19-spam-filter.md#the-copies-in-spam), allocated in full |
 | `storage.yaml` | The three buffers, and the rule that sends the articles of all your groups to the first |
 | `peers/` | Empty; one directory per peer will appear here |
-| `control-keys.yaml`, `control-keys.gpg` | The keys that sign control messages: those of the Big 8 and of `de.*`, switched on, and [five more](07-groups.md#the-keys), switched off |
+| `control-keys.yaml`, `control-keys.gpg` | The keys that sign control messages: those of the Big 8 and of `de.*`, switched on, and [four more](07-groups.md#the-keys), switched off |
 | `nnrp/moderators` | The moderators list of INN's sample: where posts to moderated groups go ([chapter 10](10-readers.md#moderated-groups)) |
 
 `init` refuses to run on a directory that already has a `site.yaml`, so it cannot overwrite a working site.

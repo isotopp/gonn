@@ -95,7 +95,7 @@ Carried groups and pending group control messages. See [chapter 7](../handbook/0
 | `group control key enable <key>` | Switch a key on. |
 | `group control key disable <key>` | Switch a key off, but keep it. |
 | `group control key remove <key> [--yes]` | Remove a key. Asks first on a terminal. |
-| `group control key defaults` | Install the keys that come with gonn and are not there, as `init` does: those of the Big 8 and of `de.*` switched on, and those of `at.*`, `fido7.*`, `fr.*`, `nl.*` and `us.*` switched off. A key that is there keeps its patterns and state. |
+| `group control key defaults` | Install the keys that come with gonn and are not there, as `init` does: those of the Big 8 and of `de.*` switched on, and those of `at.*`, `fr.*`, `nl.*` and `us.*` switched off. A key that is there keeps its patterns and state. |
 | `group junk add <pattern>...` | Put group patterns on [the junk list](#the-junk-list). |
 | `group junk remove <pattern>...` | Take patterns off the junk list. |
 | `group junk list [--as-subscription] [--output json]` | List the patterns, one per line, or print them as [exclusions for a subscription](#the-junk-list). |
