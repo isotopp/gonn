@@ -2,6 +2,7 @@ package adminapi
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -170,5 +171,24 @@ func TestWithoutAnAccount(t *testing.T) {
 			t.Errorf("the text: %s", got.body)
 		}
 		a.expect(401, "no_session", "GET", "site", "")
+	})
+}
+
+// Somebody guesses at an admin, and logs in elsewhere on the web in between.
+func TestALoginElsewhereDoesNotClearTheGuessesAtAnAdmin(t *testing.T) {
+	test(t, func(t *testing.T, a *api) {
+		elsewhere := func() {
+			r := httptest.NewRequest("POST", "/readers/api/v1/session", nil)
+			r.RemoteAddr = "" // The network of the test has no addresses, so all come from the same.
+			if refusal := a.service.options.Logins.Check(httptest.NewRecorder(), r, "reader", "ann", func() bool { return true }); refusal != nil {
+				t.Fatalf("a login elsewhere got %d", refusal.Status)
+			}
+		}
+		const wrong = `{"name":"kris","password":"wrong"}`
+		for range 4 {
+			elsewhere()
+			a.expect(401, "login_failed", "POST", "session", wrong, jsonType)
+		}
+		a.expect(429, "locked_out", "POST", "session", wrong, jsonType)
 	})
 }
