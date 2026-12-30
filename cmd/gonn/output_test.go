@@ -65,8 +65,9 @@ func runGonn(t *testing.T, site string, args ...string) (code int, stdout, stder
 func TestOutputFormatsTheStructuredReply(t *testing.T) {
 	site := shortControlTestDir(t)
 	replyingSocket(t, site, control.Response{Data: json.RawMessage(
-		`{"peers":[{"name":"down","inbound":null,"outbound":{"address":"news.example.org:563","username":"feed","paused":true,"connections":4},` +
-			`"path_identities":["news.example.org"]},{"name":"idle","inbound":null,"outbound":null,"path_identities":["idle"]}]}`)})
+		`{"peers":[{"name":"down","inbound":null,"outbound":{"address":"news.example.org:563","username":"feed","paused":true,"connections":4,"has_password":true,"tls_mode":"implicit","queue_window_seconds":604800},` +
+			`"path_identities":["news.example.org"],"subscription":{"allowed":"*","requested":"comp.*","effective":{"allowed":"*","requested":"comp.*"}},"management_users":["anna"]},` +
+			`{"name":"idle","inbound":null,"outbound":null,"path_identities":["idle"],"management_users":[]}]}`)})
 
 	code, stdout, stderr := runGonn(t, site, "peer", "list")
 	if code != 0 || stdout != "down\toutbound\nidle\tinactive\n" || stderr != "" {
@@ -84,10 +85,24 @@ func TestOutputFormatsTheStructuredReply(t *testing.T) {
         "address": "news.example.org:563",
         "username": "feed",
         "paused": true,
-        "connections": 4
+        "connections": 4,
+        "has_password": true,
+        "tls_mode": "implicit",
+        "queue_window_seconds": 604800
       },
       "path_identities": [
         "news.example.org"
+      ],
+      "subscription": {
+        "allowed": "*",
+        "requested": "comp.*",
+        "effective": {
+          "allowed": "*",
+          "requested": "comp.*"
+        }
+      },
+      "management_users": [
+        "anna"
       ]
     },
     {
@@ -97,7 +112,16 @@ func TestOutputFormatsTheStructuredReply(t *testing.T) {
       "outbound": null,
       "path_identities": [
         "idle"
-      ]
+      ],
+      "subscription": {
+        "allowed": "",
+        "requested": "",
+        "effective": {
+          "allowed": "",
+          "requested": ""
+        }
+      },
+      "management_users": []
     }
   ]
 }
