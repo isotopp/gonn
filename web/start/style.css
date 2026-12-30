@@ -154,6 +154,7 @@ th, td { padding: .5rem .8rem; vertical-align: top; min-width: 7rem; }
 th:not([align]), td:not([align]) { text-align: left; }
 
 tr + tr > td, tbody td { border-top: 1px solid var(--line); }
+tr:target { background: var(--here); }
 
 img { max-width: 100%; height: auto; }
 
