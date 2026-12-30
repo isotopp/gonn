@@ -397,6 +397,10 @@ pending: 1 of at most 10000
 
 When the site carries no group in a scope hierarchy, the line ends in `(new to this site: <hierarchy>)`.
 
+#### A checkgroups in the web
+
+The admin interface at `/admin/` does the same without a script. **Choose the changes** on the page of the message shows all of them. All are ticked but the removals, and a filter finds groups by name or description. gonn makes the ticked changes in one step and records the message as applied. What you left out stays as it is, and comes up again only with a newer `checkgroups`. If one of these groups changes while you choose, gonn changes nothing and shows the new comparison.
+
 #### The checkgroups script
 
 Print the script to a file. This changes nothing:

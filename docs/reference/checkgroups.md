@@ -17,7 +17,7 @@ A `checkgroups` control message (RFC 5537 §5.2.3, `Control: checkgroups [scope�
 
 ## Applied serials
 
-When a `checkgroups` with a serial is recorded as applied (`group control approve --applied`, the last command of its [script](../handbook/07-groups.md#the-checkgroups-script)), gonn records the scope and the serial in `metadata.sqlite`, and when the message was signed if it had a good signature. It does the same when a [genuine](cli.md#genuine-messages) one takes effect. A later `checkgroups` for the same scope with a smaller serial, or without one, is not listed (RFC 5537 §5.2.3). gonn files and relays the article and logs, with `serial=none` for one without a serial:
+When a `checkgroups` with a serial is recorded as applied (`group control approve --applied`, the last command of its [script](../handbook/07-groups.md#the-checkgroups-script), or its page in the [admin interface](../handbook/07-groups.md#a-checkgroups-in-the-web)), gonn records the scope and the serial in `metadata.sqlite`, and when the message was signed if it had a good signature. It does the same when a [genuine](cli.md#genuine-messages) one takes effect. A later `checkgroups` for the same scope with a smaller serial, or without one, is not listed (RFC 5537 §5.2.3). gonn files and relays the article and logs, with `serial=none` for one without a serial:
 
 ```text
 INFO checkgroups older than the applied one, not listed message-id=<cg-old@example.net> scope=de.comp serial=2026110101 applied-serial=2026120101
