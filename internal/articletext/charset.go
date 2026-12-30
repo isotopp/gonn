@@ -225,10 +225,7 @@ func oneLine(text string) string {
 func SafeLine(text string, size int) string {
 	var clean strings.Builder
 	for _, r := range text { // A broken character comes as U+FFFD.
-		switch {
-		case unicode.IsSpace(r), r == '\u2028', r == '\u2029':
-			r = ' '
-		case unicode.IsControl(r), unicode.Is(unicode.Bidi_Control, r):
+		if r = safe(r); r < 0 {
 			continue
 		}
 		if clean.Len()+utf8.RuneLen(r) > size {
@@ -237,6 +234,28 @@ func SafeLine(text string, size int) string {
 		clean.WriteRune(r)
 	}
 	return strings.TrimSpace(clean.String())
+}
+
+// SafeText is SafeLine for a text of several lines, without a limit: line feeds
+// stay, and so do the blanks at the beginning of a line.
+func SafeText(text string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '\n' {
+			return r
+		}
+		return safe(r)
+	}, text)
+}
+
+// safe returns what stands for a character on a terminal, or -1 for nothing.
+func safe(r rune) rune {
+	switch {
+	case unicode.IsSpace(r), r == '\u2028', r == '\u2029':
+		return ' '
+	case unicode.IsControl(r), unicode.Is(unicode.Bidi_Control, r):
+		return -1
+	}
+	return r
 }
 
 // hasBidi reports whether a text has a character that changes the direction

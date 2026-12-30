@@ -162,6 +162,13 @@ func TestRelayPath(t *testing.T) {
 			if !slices.Equal(reparsed.Path, test.identities) {
 				t.Fatalf("parsed relayed Path identities = %q, want %q", reparsed.Path, test.identities)
 			}
+			original := article.BeforeRelay(reparsed, "Gonn.Example")
+			if original.Headers.Get("Path") != before || !slices.Equal(original.Path, parsed.Path) {
+				t.Fatalf("before the relay: Path %q, identities %q; want %q, %q", original.Headers.Get("Path"), original.Path, before, parsed.Path)
+			}
+			if other := article.BeforeRelay(parsed, "gonn.example"); other.Headers.Get("Path") != before || !slices.Equal(other.Path, parsed.Path) {
+				t.Fatalf("an article that was not relayed got the Path %q", other.Headers.Get("Path"))
+			}
 			if parsed.Headers.Get("Path") != before {
 				t.Fatalf("RelayPath changed the original's Path header to %q", parsed.Headers.Get("Path"))
 			}
