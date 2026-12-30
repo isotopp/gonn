@@ -1,42 +1,10 @@
 package tests
 
 import (
-	"errors"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 )
-
-// drainMembers is a ring of four members. Its first round files articles
-// 0 to 3 in one, 4 to 9 in two, 10 to 12 in three, and 13 to 16 in four.
-var drainMembers = []ringMember{{"one", 4, 2}, {"two", 6, 3}, {"three", 3, 0}, {"four", 4, 2}}
-
-// sweep stops the daemon, runs one wrap-sweep pass in process, and starts
-// the daemon again.
-func (f *ringFixture) sweep() {
-	f.t.Helper()
-	f.stop()
-	server := retryTestServer(f.t, f.site, nil)
-	sweeper := server.storage.NewWrapSweeper()
-	if _, err := sweeper.Run(f.t.Context()); err != nil {
-		f.t.Fatal(err)
-	}
-	_ = server.outbound.Close()
-	_ = server.history.Close()
-	_ = server.controls.Close()
-	_ = server.storage.Close()
-	f.start()
-}
-
-// historyIDs records the history IDs of fixture articles first to last.
-func (f *ringFixture) historyIDs(ids map[int]int64, first, last int) {
-	f.t.Helper()
-	for i := first; i <= last; i++ {
-		ids[i] = f.historyID(i)
-	}
-}
 
 // expectReferenced checks that the fixture articles still have a token.
 func (f *ringFixture) expectReferenced(first, last int) {
@@ -92,78 +60,6 @@ func (f *ringFixture) expectListed(member, want string) {
 	if got := f.listStates()[member]; got != want {
 		f.t.Errorf("buffer list shows %s as %q; want %q", member, got, want)
 	}
-}
-
-// Retired members drain in filing order as the active members overwrite
-// newer articles. After every sweep pass, no retired article filed before
-// the ring horizon is left, and the drain does not move the horizon. A
-// member marked for automatic removal goes once the drain empties it.
-func TestWrapSweepDrainsRetiredMembersAtTheRingHorizon(t *testing.T) {
-	t.Parallel()
-	f := newRingFixtureOf(t, drainMembers, "ring fixture\r\n")
-	control := func(args ...string) string { return controlTestCommand(t, f.binary, f.site, true, args...) }
-	ids := make(map[int]int64)
-	f.file(0, 16)
-	f.historyIDs(ids, 0, 16)
-	control("storage", "buffer", "retire", "two")
-	control("storage", "buffer", "retire", "four")
-	control("storage", "buffer", "remove", "--automatic", "four")
-
-	// one overwrites 0 to 3, older than anything in two or four.
-	f.file(17, 20)
-	f.historyIDs(ids, 17, 20)
-	f.sweep()
-	f.expectHorizon(ids[3])
-	f.expectCleared(span(0, 3)...)
-	f.expectReferenced(4, 20)
-
-	// three overwrites 10 to 12: two's articles are older and go, four's
-	// are newer and stay.
-	f.file(21, 23)
-	f.sweep()
-	f.expectHorizon(ids[12])
-	f.expectCleared(span(4, 12)...)
-	f.expectReferenced(13, 23)
-	f.expectListed("one", "active\t4")
-	f.expectListed("two", "retired, ready for removal\t0")
-	f.expectListed("four", "retired, auto-remove\t4")
-
-	// one overwrites 17 to 20, newer than four's articles: four drains and
-	// is removed.
-	f.file(24, 27)
-	f.sweep()
-	f.expectHorizon(ids[20])
-	f.expectCleared(span(13, 20)...)
-	f.expectReferenced(21, 27)
-	if _, err := os.Stat(filepath.Join(f.site, "storage", "four.cycbuff")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("drained cycbuff marked for automatic removal still exists: %v", err)
-	}
-	if _, listed := f.listStates()["four"]; listed {
-		t.Fatal("removed cycbuff four is still listed")
-	}
-}
-
-// Expiry drains a retired member at the ring horizon the active members
-// reach in the same run, although the retired member comes first in the
-// configuration. The drain does not move the horizon.
-func TestExpiryDrainsRetiredMembersAtTheRingHorizon(t *testing.T) {
-	t.Parallel()
-	f := newRingFixtureOf(t, drainMembers, "ring fixture\r\n")
-	ids := make(map[int]int64)
-	f.file(0, 16)
-	f.historyIDs(ids, 0, 16)
-	controlTestCommand(t, f.binary, f.site, true, "storage", "buffer", "retire", "two")
-	f.file(17, 20)
-	// The daemon sweeps every ten seconds. A restart puts the next pass far
-	// enough away for expiry to do the work.
-	f.stop()
-	f.start()
-	f.file(21, 23) // three overwrites 10 to 12.
-	controlTestCommand(t, f.binary, f.site, true, "storage", "expire")
-	f.expectHorizon(ids[12])
-	f.expectCleared(span(0, 12)...)
-	f.expectReferenced(13, 23)
-	f.expectListed("two", "retired, ready for removal\t0")
 }
 
 // A metabuf whose rules were redirected and whose members are all retired

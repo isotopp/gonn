@@ -74,6 +74,17 @@ func store(t *testing.T, manager *Manager, ctx context.Context) (member string, 
 	}
 }
 
+// waitUntilShut returns once somebody has shut the gate of buffer.
+func waitUntilShut(buffer *Buffer) {
+	for {
+		leave, _ := buffer.filings.TryEnter()
+		if leave == nil {
+			return
+		}
+		leave()
+	}
+}
+
 // While drain and retire wait for a filing, everything else goes on, also other
 // commands and a reload. Once the store takes no articles, they give up, and the
 // filings that they kept out go on.
@@ -93,13 +104,7 @@ func TestCommandsWaitForAFilingWithoutALock(t *testing.T) {
 				_, err := command(manager, t.Context(), []string{current})
 				waiting <- err
 			}()
-			for shut := false; !shut; {
-				if leave, _ := buffer.filings.TryEnter(); leave != nil {
-					leave()
-				} else {
-					shut = true
-				}
-			}
+			waitUntilShut(buffer)
 
 			// A filing that the gate keeps out gives up with its context, and
 			// holds no turn lock, which the sync needs.

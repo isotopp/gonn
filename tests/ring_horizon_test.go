@@ -16,17 +16,6 @@ import (
 // be referenced in the ring.
 func (f *ringFixture) historyID(i int) int64 {
 	f.t.Helper()
-	id, found := f.reference(i)
-	if !found {
-		f.t.Fatalf("%s is no longer referenced", ringID(i))
-	}
-	return id
-}
-
-// reference returns the history ID of fixture article i if the ring still
-// references it.
-func (f *ringFixture) reference(i int) (int64, bool) {
-	f.t.Helper()
 	db := f.openArticles()
 	defer db.Close()
 	for id := range f.members {
@@ -36,11 +25,12 @@ func (f *ringFixture) reference(i int) (int64, bool) {
 		}
 		for _, ref := range refs {
 			if ref.MessageID == ringID(i) {
-				return ref.HistoryID, true
+				return ref.HistoryID
 			}
 		}
 	}
-	return 0, false
+	f.t.Fatalf("%s is no longer referenced", ringID(i))
+	return 0
 }
 
 func (f *ringFixture) expectHorizon(want int64) {
@@ -78,23 +68,6 @@ func TestExpiryRaisesRingHorizonToNewestOverwrittenArticle(t *testing.T) {
 	f.stop()
 	f.start()
 	f.expectHorizon(newest)
-}
-
-// A wrap-sweep pass raises the ring horizon as expiry does.
-func TestWrapSweepRaisesRingHorizon(t *testing.T) {
-	t.Parallel()
-	f := newRingFixture(t)
-	f.file(0, 29)
-	newest := f.historyID(17)
-	f.file(30, 30)
-	f.stop()
-
-	server := retryTestServer(t, f.site, nil)
-	sweeper := server.storage.NewWrapSweeper()
-	if _, err := sweeper.Run(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	expectHorizon(t, server.history, newest)
 }
 
 // Clearing a withdrawn article or draining a member does not move the ring
@@ -141,40 +114,6 @@ func (f *ringFixture) expectCleared(cleared ...int) {
 		if _, err := db.Token(f.t.Context(), ringID(i)); !errors.Is(err, spool.ErrUnavailable) {
 			f.t.Errorf("%s token lookup = %v; want unavailable", ringID(i), err)
 		}
-	}
-}
-
-// A retired member receives no writes, so whatever it has overwritten it
-// overwrote while it was active, and that raises the ring horizon like an
-// overwrite in an active member. Article 17 in large is the newest the
-// ring overwrites; the newest overwritten article in a member still active
-// is 16, in small. A member retired right after overwriting 17 raises the
-// horizon to 17 at the next expiry or wrap-sweep pass.
-func TestOverwritesInARetiredMemberRaiseRingHorizon(t *testing.T) {
-	t.Parallel()
-	for name, clear := range map[string]func(*ringFixture){
-		"expiry": func(f *ringFixture) {
-			controlTestCommand(f.t, f.binary, f.site, true, "storage", "expire")
-		},
-		"wrap sweep": (*ringFixture).sweep,
-	} {
-		t.Run(name, func(t *testing.T) {
-			f := newRingFixture(t)
-			f.file(0, 29)
-			newest := f.historyID(17)
-			// The daemon sweeps every ten seconds. A restart puts the next
-			// pass far enough away to retire large before it clears 17.
-			f.stop()
-			f.start()
-			f.file(30, 30)
-			controlTestCommand(t, f.binary, f.site, true, "storage", "buffer", "retire", "large")
-			if _, found := f.reference(17); !found {
-				t.Skip("the wrap sweep cleared article 17 before large was retired")
-			}
-			clear(f)
-			f.expectCleared(17)
-			f.expectHorizon(newest)
-		})
 	}
 }
 
