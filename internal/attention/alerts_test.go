@@ -1,0 +1,107 @@
+package attention
+
+import (
+	"fmt"
+	"io/fs"
+	"strings"
+	"testing"
+	"time"
+
+	"go.yaml.in/yaml/v3"
+
+	"gonn/docs"
+)
+
+// The rules of alerts.yml are the ones that the list has, with its limits: each
+// expression is written here with the constants of the code. So neither can change
+// without the other, and a new alert needs an item, or a reason why it has none.
+func TestTheLimitsAreThoseOfTheAlerts(t *testing.T) {
+	t.Parallel()
+	span := func(d time.Duration) string {
+		if d%time.Hour == 0 {
+			return fmt.Sprintf("%dh", d/time.Hour)
+		}
+		return fmt.Sprintf("%dm", d/time.Minute)
+	}
+	number := func(v float64) string { return strings.Replace(fmt.Sprintf("%g", v), "e+0", "e", 1) }
+	rate := func(decision string, window time.Duration) string {
+		return fmt.Sprintf(`sum without (decision) (rate(gonn_articles_total{decision=%q}[%s]))`, decision, span(window))
+	}
+	type alert struct{ item, expr, lasts string }
+	// atOnce marks a state that the list shows at once, since who looks at the page
+	// wants to know what is so now. An alert must not wake anybody for a moment.
+	const atOnce = "at once"
+	want := map[string]alert{
+		"GonnFeedStopped": {NoArticles, rate("accepted", noArticlesWindow) + " == 0", span(noArticlesFor)},
+		"GonnMostlyRejected": {MostlyRejected, fmt.Sprintf("%s > %s * %s and %s > %s", rate("rejected", rejectedWindow), number(rejectedShare),
+			rate("accepted", rejectedWindow), rate("rejected", rejectedWindow), number(rejectedRate)), span(rejectedFor)},
+		"GonnAdmissionStopped": {AdmissionStopped, `gonn_admission_state{state="running"} == 0`, atOnce},
+		"GonnDeferring":        {ArticlesDeferred, rate("deferred", deferredWindow) + " > " + number(deferredRate), span(deferredFor)},
+		"GonnWriterSaturated":  {WriterBusy, fmt.Sprintf("rate(gonn_filing_busy_seconds_total[%s]) > %s", span(busyWindow), number(busyShare)), span(busyFor)},
+		"GonnSlowSync": {SlowSyncs, fmt.Sprintf("rate(gonn_spool_sync_seconds_total[%[1]s]) / rate(gonn_spool_syncs_total[%[1]s]) > %[2]s",
+			span(slowSyncWindow), number(slowSync)), span(slowSyncFor)},
+		"GonnCompactionBehind": {CompactionBehind, fmt.Sprintf("max_over_time(gonn_article_store_compaction_debt_bytes[%s]) > %s and delta(gonn_article_store_compaction_debt_bytes[%s]) > 0",
+			span(compactionPeak), number(compactionDebt), span(compactionGrowth)), span(compactionFor)},
+		"GonnOutboundBacklog": {LongQueue, "gonn_outbound_waiting > " + number(longQueue), span(longQueueFor)},
+		"GonnOutboundStuck": {PeerTakesNothing, fmt.Sprintf(`gonn_outbound_waiting > 0 unless on (job, instance, peer) rate(gonn_outbound_replies_total{result=~"accepted|refused"}[%s]) > 0`,
+			span(takesNothingWindow)), span(takesNothingFor)},
+		"GonnArticlesNotQueued": {ArticlesNotQueued, fmt.Sprintf("increase(gonn_outbound_not_queued_total[%s]) > 0", span(notQueuedWindow)), ""},
+		"GonnPeerRefusesEverything": {PeerRefusesAll, fmt.Sprintf(`sum without (result) (rate(gonn_outbound_replies_total{result="refused"}[%[1]s])) > 0 unless on (job, instance, peer) rate(gonn_outbound_replies_total{result="accepted"}[%[1]s]) > 0`,
+			span(refusesAllWindow)), span(refusesAllFor)},
+		"GonnModeratorMailFailing": {ModeratorMailFails, fmt.Sprintf("increase(gonn_posts_forward_failed_total[%s]) > 0", span(mailWindow)), ""},
+		"GonnControlChecksOff":     {ControlChecksOff, "gonn_control_check_ready == 0", atOnce},
+		"GonnWebReaderFailing": {WebReaderFails, fmt.Sprintf(`sum without (call, result) (increase(gonn_web_reader_requests_total{result="failed"}[%s])) > 0`,
+			span(webReaderWindow)), ""},
+		"GonnSearchBehind":        {SearchBehind, fmt.Sprintf(`gonn_search_lag_seconds > %d unless on (job, instance) gonn_search_state{state="rebuilding"} == 1`, searchLag), span(searchLagFor)},
+		"GonnCertificateExpiring": {CertificateEnds, fmt.Sprintf(`probe_ssl_earliest_cert_expiry{job="gonn-nntp"} - time() < %d * 86400`, certificateDays), atOnce},
+	}
+	without := map[string]string{
+		"GonnDown":         "a page of gonn cannot say that gonn is down",
+		"GonnListenerDown": "only a probe from outside can tell",
+		"GonnRestarted":    "gonn does not know of its earlier starts",
+		"GonnDiskFilling":  "free-space-low goes by disk.min-free instead, as US-04 says",
+	}
+
+	data, err := fs.ReadFile(docs.Operator, "examples/prometheus/alerts.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file struct {
+		Groups []struct {
+			Rules []struct {
+				Alert, Expr, For string
+				Labels           struct{ Severity string }
+			}
+		}
+	}
+	if err := yaml.Unmarshal(data, &file); err != nil {
+		t.Fatal(err)
+	}
+	severity := map[string]Severity{"page": Urgent, "ticket": Warning}
+	for _, group := range file.Groups {
+		for _, rule := range group.Rules {
+			if _, found := without[rule.Alert]; found {
+				delete(without, rule.Alert)
+				continue
+			}
+			alert, found := want[rule.Alert]
+			if !found {
+				t.Errorf("%s has no item, and no reason for that here", rule.Alert)
+				continue
+			}
+			delete(want, rule.Alert)
+			if got := strings.Join(strings.Fields(rule.Expr), " "); got != alert.expr {
+				t.Errorf("%s is\n%s; the list has\n%s", rule.Alert, got, alert.expr)
+			}
+			if rule.For != alert.lasts && alert.lasts != atOnce {
+				t.Errorf("%s is for %q, and in the list for %q", rule.Alert, rule.For, alert.lasts)
+			}
+			if got := kinds[orderOf(alert.item)].severity; got != severity[rule.Labels.Severity] {
+				t.Errorf("%s has the severity %s, and in the list %s", rule.Alert, rule.Labels.Severity, got)
+			}
+		}
+	}
+	if len(want)+len(without) != 0 {
+		t.Errorf("alerts.yml has no longer: %v %v", want, without)
+	}
+}

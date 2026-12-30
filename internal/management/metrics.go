@@ -20,6 +20,10 @@ import (
 // proposalsWait is how long counters waits for the number of proposals.
 const proposalsWait = 2 * time.Second
 
+// Snapshot returns all that gonn stats and a scrape show, but for the searches. It
+// takes the daemon's mutex for a moment.
+func (s *Service) Snapshot() counters.Snapshot { return s.counters() }
+
 // counters reads all that gonn stats and a scrape show.
 func (s *Service) counters() counters.Snapshot {
 	snapshot := s.countersInMemory()
