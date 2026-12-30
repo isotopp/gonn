@@ -7,8 +7,12 @@ What changed in each release of gonn, newest first, for the people who run a sit
 ### Security
 
 - **Open web connections cannot stop gonn any more.** They could use up the files that gonn may open, and then the next `gonn` command ended the daemon. Now gonn goes on in any case, and [web connections are limited](docs/handbook/15-security.md#web-connections): in all to at most a quarter of these files, and to 100 from one address.
-- **Guessing passwords is harder for somebody with an account.** A login now clears only the [failures of its own name](docs/handbook/15-security.md#failed-logins-and-the-lockout). Of the failures of one name, 5 count towards the lockout of an address (of an admin, all count), so one device with an old password no longer locks out the others behind it.
+- **Guessing passwords is harder for somebody with an account.** A login now clears only the [failures of its own name](docs/handbook/15-security.md#failed-logins-and-the-lockout). Of the failures of one name, 5 count towards the lockout of an address (of an admin, all count), so one device with an old password no longer locks out the others behind it. A reader, a peer and an admin with the same name are counted apart.
 - **Many logins at once no longer hold up others.** Those who wait for a password check are served in turn by network, on the web and over NNTP.
+- **Nobody can take all NNTP sessions.** A peer has at most a quarter of `GONN_MAX_SESSIONS`, all readers together three quarters, and one reader account 16 ([`reader.max-sessions-per-account`](docs/reference/site-yaml.md)). A network that connects and never logs in no longer keeps others out ([chapter 15](docs/handbook/15-security.md)).
+- **Long header requests of readers slow the feeds much less.** `HDR`, `XHDR`, `OVER` and `XOVER` over more than 1,000 articles, and a long `NEWNEWS`, take turns. If a turn does not come within 10 seconds, the command gets `403`.
+- **What follows an article with an unclear end is not run as commands.** If a bare line feed comes just before the final dot, gonn rejects the article and closes the connection.
+- **An article that is too large blocks its Message-ID only if its header has that ID.**
 - **The log stays short.** Values from articles are cut to 200 bytes. Logins refused by a lockout have one line a minute with their number, `login lockout refused attempts`, and no longer a line each.
 - **Large articles no longer hold up your peers.** An article with very many groups, or a `checkgroups` for very many hierarchies, could take seconds to file. A `checkgroups` for more than 1,000 hierarchies is not read now, and the log says so. The same holds for posts to moderators and for answers in the newsreader.
 - **A post with very many quotation marks no longer takes much memory.**
@@ -30,6 +34,7 @@ What changed in each release of gonn, newest first, for the people who run a sit
 - **If a reverse proxy on another host serves the web port, name it in [`web.trusted-proxies`](docs/handbook/05-configuration.md#behind-a-reverse-proxy).** Otherwise all its users together have 100 connections. If many readers share one address, as behind the NAT of a school, raise `web.max-connections-per-address`.
 - **If a hook of certbot or Apache copies your certificate to gonn, replace it,** and give `/etc/gonn/tls` to `gonn` once ([chapter 4](docs/handbook/04-tls.md#who-owns-the-directory), for containers [chapter 18](docs/handbook/18-containers.md#the-certificate)).
 - **If you use fail2ban, keep `maxretry` below `login.lockout-after`,** which is 20 by default. The logins that a lockout refuses no longer have a line that the filter reads.
+- **If a reader account or a peer needs more connections than its share,** raise `reader.max-sessions-per-account` or `GONN_MAX_SESSIONS`. A peer that has only a few sessions on a small site is the likely case: with 16 in all, it gets 4.
 
 ### Features
 
@@ -38,6 +43,7 @@ What changed in each release of gonn, newest first, for the people who run a sit
 
 ### Good to know
 
+- gonn waits up to a minute for a peer to answer its login, and no longer 10 seconds. A peer that runs gonn can take that long after failed logins.
 - The check `body` of the spam filter compares whole texts, with the signature. Very short posts such as "Thanks!" were too short to count. With the same signature below them they can be, and then count as the same text.
 
 ### Infrastructure and cleanup
