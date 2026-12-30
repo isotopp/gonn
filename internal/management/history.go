@@ -34,9 +34,9 @@ func (s *Service) HistoryReadings(ctx context.Context) []metrichistory.Reading {
 // behind.
 func historyReadings(c counters.Snapshot, search *headerfollow.Stats, behindKnown bool) []metrichistory.Reading {
 	var out []metrichistory.Reading
-	peer := ""
+	peer, needed := "", false
 	add := func(kind metrichistory.Kind, value float64, name string, args ...any) {
-		out = append(out, metrichistory.Reading{Name: fmt.Sprintf(name, args...), Peer: peer, Kind: kind, Value: value})
+		out = append(out, metrichistory.Reading{Name: fmt.Sprintf(name, args...), Peer: peer, Kind: kind, Needed: needed, Value: value})
 	}
 	rate := func(total int64, name string, args ...any) {
 		add(metrichistory.Rate, float64(total), name, args...)
@@ -147,13 +147,18 @@ func historyReadings(c counters.Snapshot, search *headerfollow.Stats, behindKnow
 	for _, p := range c.Peers {
 		peer = p.Name
 		label := promLabel(p.Name)
+		// Those that the rules of internal/attention look at.
+		needed = true
 		rate(p.Accepted, `gonn_outbound_replies_total{peer=%s,result="accepted"}`, label)
 		rate(p.Refused, `gonn_outbound_replies_total{peer=%s,result="refused"}`, label)
+		needed = false
 		rate(p.Deferred, `gonn_outbound_replies_total{peer=%s,result="deferred"}`, label)
+		needed = true
 		rate(p.NotQueued, "gonn_outbound_not_queued_total{peer=%s}", label)
 		if p.WaitingErr == nil {
 			gauge(float64(p.Waiting), "gonn_outbound_waiting{peer=%s}", label)
 		}
+		needed = false
 		gauge(float64(p.Connections), "gonn_outbound_connections{peer=%s}", label)
 		for _, command := range counters.Commands {
 			p99(p.RoundTrips[command], "gonn_outbound_round_trip_seconds{peer=%s,command=%q}", label, command.String())

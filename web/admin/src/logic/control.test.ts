@@ -23,7 +23,7 @@ it("has words for every state of a signature, and only one state is genuine", ()
 
 it("says what approving does", () => {
   expect(messages.map(({ state }) => effectText(state))).toEqual([
-    "Changes de.talk: moderation, mail to the moderator", "Removes alt.old", "Needs its script", "Adds comp.lang.zig",
+    "Changes de.talk: moderation, mail to the moderator", "Removes alt.old", "You choose its changes", "Adds comp.lang.zig",
     "Changes nothing", "Adds alt.flood", "Cannot be approved",
   ]);
   expect(messages.map(({ state }) => canApprove(state))).toEqual([true, true, false, true, true, true, false]);

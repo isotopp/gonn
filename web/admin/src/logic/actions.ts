@@ -49,7 +49,7 @@ export const areas: readonly Area[] = [
     "peer.subscription.limit": "Change the groups allowed to a peer",
     "peer.subscription.request": "Change the groups a peer wants",
     "peer.user.add": "Add a peer's web login",
-    "peer.user.rotate": "Change the password of a peer's web login",
+    "peer.user.rotate": "Change a peer's web password",
     "peer.user.remove": "Remove a peer's web login",
   } },
   { title: "Groups", actions: {
@@ -59,7 +59,7 @@ export const areas: readonly Area[] = [
     "group.remove": "Remove a group",
     "group.apply": "Change many groups",
     "group.unknown.create": "Create unknown groups",
-    "group.unknown.create-like": "Create an unknown group and its hierarchy",
+    "group.unknown.create-like": "Create unknown groups of a hierarchy",
     "group.unknown.junk": "Put unknown groups on the junk list",
     "group.junk.add": "Add patterns to the junk list",
     "group.junk.remove": "Remove patterns from the junk list",

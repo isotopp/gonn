@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import article from "../../../../internal/readerapi/testdata/article.json";
 import all from "../../../../internal/readerapi/testdata/groups-all.json";
 import groups from "../../../../internal/readerapi/testdata/groups.json";
@@ -73,6 +73,16 @@ describe("a search", () => {
 });
 
 describe("the calls", () => {
+  // gonn makes a login wait, also because of strangers who guess at the same name.
+  it("give up later on a login than on the rest", async () => {
+    const waits = vi.spyOn(AbortSignal, "timeout");
+    const { api } = server(json(session), json(session));
+    await api.login("anna", "secret");
+    await api.session();
+    expect(waits.mock.calls).toEqual([[60_000], [30_000]]);
+    waits.mockRestore();
+  });
+
   it("send what the reference says and return gonn's answers", async () => {
     const done = () => new Response(null, { status: 204 });
     const { api, sent } = server(

@@ -1,7 +1,7 @@
 // The client of gonn's interface for readers, docs/reference/reader-api.md.
 // Types name only what the app uses; unknown fields are ignored.
 
-import { createCaller, type Fetch } from "../../../shared/http";
+import { createCaller, loginPatience, type Fetch } from "../../../shared/http";
 import type { SearchOptions } from "./query";
 
 export { ApiError } from "../../../shared/http";
@@ -279,7 +279,7 @@ export function createApi(options: ApiOptions = {}): Api {
 
   const query = (charset?: string) => (charset ? `?charset=${encodeURIComponent(charset)}` : "");
   return {
-    login: async (username, password) => (await call("POST", "/session", { username, password })) as Session,
+    login: async (username, password) => (await send("POST", "/session", { body: { username, password }, timeout: loginPatience })) as Session,
     session: async () => (await call("GET", "/session")) as Session,
     logout: async () => void (await call("DELETE", "/session")),
     groups: async () => (await call("GET", "/groups")) as GroupList,

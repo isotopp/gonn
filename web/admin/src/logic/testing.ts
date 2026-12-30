@@ -41,12 +41,15 @@ export function testApp(own: Record<string, Answer> = {}, hash = "") {
   const answers: Record<string, Answer> = { "GET /session": full, "GET /site": site, "DELETE /session": undefined, "GET /jobs": { jobs: [] }, ...own };
   const asked: string[] = [];
   const bodies: unknown[] = [];
-  const api: Caller = async (method, path, { body, headers, signal } = {}) => {
+  /** The last one of each call. */
+  const timeouts: Record<string, number | undefined> = {};
+  const api: Caller = async (method, path, { body, headers, signal, timeout } = {}) => {
     if (path !== "/jobs" || "GET /jobs" in own) {
       asked.push(`${headers?.["Gonn-Refresh"] ? "r " : ""}${method} ${path}`);
       bodies.push(body);
     }
     const name = `${method} ${path.split("?")[0]}`;
+    timeouts[name] = timeout;
     if (!(name in answers)) {
       throw refusal("not_found");
     }
@@ -72,5 +75,5 @@ export function testApp(own: Record<string, Answer> = {}, hash = "") {
   };
   const reload = vi.fn();
   const app = new App({ api, address, reload });
-  return { app, answers, asked, bodies, address, reload };
+  return { app, answers, asked, bodies, timeouts, address, reload };
 }

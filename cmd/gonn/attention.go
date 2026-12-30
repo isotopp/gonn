@@ -11,7 +11,7 @@ import (
 
 // attentionWait is how long the database and the header file may take to say what
 // attention.State needs of them.
-const attentionWait = 2 * time.Second
+const attentionWait = time.Second
 
 // lookForAttention returns what the list of what needs attention goes by. It holds the
 // daemon's mutex only to copy the settings and the peers. An error of one source is in

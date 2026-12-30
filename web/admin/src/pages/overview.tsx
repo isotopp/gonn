@@ -8,6 +8,7 @@ import {
 } from "../logic/overview";
 import type { Page, PageProps } from "../logic/pages";
 import { duration } from "../logic/time";
+import { Fact } from "../views/fact";
 import { useLoaded } from "../views/load";
 import { Problem } from "../views/problem";
 import { Table } from "../views/table";
@@ -84,13 +85,13 @@ function ItemView({ item, pages, access }: { item: Item; pages: readonly Page[];
 function SiteFacts({ site: { name, version, uptime_seconds, listeners } }: { site: Site }) {
   return (
     <Part title="Site">
-      <Fact name="Name">{name}</Fact>
-      <Fact name="Version">{version}</Fact>
-      <Fact name="Uptime">{duration(uptime_seconds)}</Fact>
-      <Fact name="NNTP with implicit TLS">{listeners.nntp_implicit_tls || "off"}</Fact>
-      <Fact name="NNTP with STARTTLS">{listeners.nntp_starttls || "off"}</Fact>
-      <Fact name="Web">{listeners.management_https || "off"}</Fact>
-      <Fact name="Metrics over HTTP">{listeners.metrics_http || "off"}</Fact>
+      <Fact name="Name" value={name} />
+      <Fact name="Version" value={version} />
+      <Fact name="Uptime" value={duration(uptime_seconds)} />
+      <Fact name="NNTP with implicit TLS" value={listeners.nntp_implicit_tls || "off"} />
+      <Fact name="NNTP with STARTTLS" value={listeners.nntp_starttls || "off"} />
+      <Fact name="Web" value={listeners.management_https || "off"} />
+      <Fact name="Metrics over HTTP" value={listeners.metrics_http || "off"} />
     </Part>
   );
 }
@@ -106,11 +107,11 @@ function Day({ articles }: { articles: Articles | null }) {
   }
   return (
     <Part title={title} note={note}>
-      <Fact name="Accepted">{numberText(articles.accepted)}</Fact>
-      <Fact name="Their size">{sizeText(articles.accepted_bytes)}</Fact>
-      <Fact name="Refused" hint="Mostly known already">{numberText(articles.refused)}</Fact>
-      <Fact name="Rejected" hint="Sent, but not wanted here">{numberText(articles.rejected)}</Fact>
-      <Fact name="Deferred" hint="To be sent again later">{numberText(articles.deferred)}</Fact>
+      <Fact name="Accepted" value={numberText(articles.accepted)} />
+      <Fact name="Their size" value={sizeText(articles.accepted_bytes)} />
+      <Fact name="Refused" hint="Mostly known already" value={numberText(articles.refused)} />
+      <Fact name="Rejected" hint="Sent, but not wanted here" value={numberText(articles.rejected)} />
+      <Fact name="Deferred" hint="To be sent again later" value={numberText(articles.deferred)} />
     </Part>
   );
 }
@@ -143,14 +144,5 @@ function Part({ title, note = "", children }: { title: string; note?: string; ch
       {children && <dl class="facts">{children}</dl>}
       {note && <p class="overview-note quiet">{note}</p>}
     </section>
-  );
-}
-
-function Fact({ name, hint, children }: { name: string; hint?: string; children: string }) {
-  return (
-    <div class="fact">
-      <dt class="fact-name">{name}{hint && <span class="fact-hint quiet">{hint}</span>}</dt>
-      <dd class="fact-value"><bdi>{children}</bdi></dd>
-    </div>
   );
 }

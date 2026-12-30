@@ -1,3 +1,5 @@
+import { loginPatience } from "../../shared/http";
+
 // The way of the app to the peers' interface: a login that goes with each request, and
 // the words for what can go wrong.
 
@@ -10,9 +12,6 @@ export class RequestError extends Error {
   }
 }
 
-// A login can wait 30 s because of failed ones before it, and then 20 s for a
-// free slot, with the server's default settings. This is longer than both.
-const patience = 60_000;
 
 /** Returns what sends requests for a peer. It asks nothing yet. */
 export function connect(peer: string, username: string, password: string, request: typeof fetch = fetch): Send {
@@ -25,7 +24,7 @@ export function connect(peer: string, username: string, password: string, reques
     const headers = new Headers(init?.headers);
     headers.set("Authorization", authorization);
     headers.set("Accept", "application/json");
-    const tooLong = AbortSignal.timeout(patience);
+    const tooLong = AbortSignal.timeout(loginPatience);
     return request(base + call, {
       ...init,
       headers,

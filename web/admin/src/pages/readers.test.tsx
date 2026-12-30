@@ -131,6 +131,23 @@ describe("the page of a reader", () => {
     expect(shown.one<HTMLInputElement>(field(shown, "May read and post to")).value).toBe("a..b");
   });
 
+  it("says once what is wrong with a pattern, at its field, and sends nothing", async () => {
+    const shown = await open({ [`POST ${path}/groups`]: undefined });
+    await shown.type(field(shown, "May read and post to"), "lo..cal");
+    shown.answers["POST /patterns/try"] = patterns[1];
+    shown.one(field(shown, "May read and post to")).focus(); // Enter in the field leaves the focus there.
+    await submit(shown, "Groups");
+    expect(form(shown, "Groups").textContent!.split(patterns[1]!.problem!)).toHaveLength(2);
+    expect(shown.one(field(shown, "May read and post to")).getAttribute("aria-invalid")).toBe("true");
+    expect(form(shown, "Groups").textContent).toContain("Nothing was saved: see above.");
+    expect(shown.asked).not.toContain(`POST ${path}/groups`);
+    shown.answers["POST /patterns/try"] = patterns[0];
+    await shown.type(field(shown, "May read and post to"), "local.*,!local.b");
+    expect(shown.one(field(shown, "May read and post to")).getAttribute("aria-invalid")).toBeNull();
+    await submit(shown, "Groups");
+    expect(shown.asked).toContain(`POST ${path}/groups`);
+  });
+
   it("asks before it disables, with what happens to sessions and data", async () => {
     const shown = await open({ [`POST ${path}/disable`]: undefined, [`POST ${path}/enable`]: undefined });
     await shown.press("Disable…");

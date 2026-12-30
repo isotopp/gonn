@@ -316,12 +316,11 @@ export class Review {
     const turn = this.wait({ error: undefined, changed: [], done: "" });
     try {
       const path = pathOf(name);
-      // gonn takes a POST only with JSON in it, so {} says that there is nothing to say.
       const { text } = await (
         decision === "create" ? this.app.change<Done>("POST", `${path}/create`, { shown: proposal.shown, ...(moderated === undefined ? {} : { moderated }) }, { mark: proposal.mark })
         : decision === "like" ? this.app.change<Done>("POST", `${path}/create-like`, { shown: like!.shown })
-        : decision === "junk" ? this.app.change<Done>("POST", `${path}/junk`, {}, { mark: proposal.mark })
-        : this.app.change<Done>("POST", `${path}/junk-hierarchy`, {}, { mark: like!.mark }));
+        : decision === "junk" ? this.app.change<Done>("POST", `${path}/junk`, undefined, { mark: proposal.mark })
+        : this.app.change<Done>("POST", `${path}/junk-hierarchy`, undefined, { mark: like!.mark }));
       if (turn === this.turn) {
         this.drop(wide ? like!.groups.map((group) => group.name) : [name]);
         this.set({ done: briefly(text) });

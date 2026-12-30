@@ -18,7 +18,7 @@ import { EditNotes, useEdit } from "../views/edit";
 import { Choice, Field } from "../views/field";
 import { Part } from "../views/part";
 import { PasswordChoice, sendPassword, ShownPassword, type ChosenPassword } from "../views/password";
-import { BothPatterns, PatternField } from "../views/patterns";
+import { BothPatterns, PatternField, usePatternCheck } from "../views/patterns";
 
 const unchanged = "gonn has this already.";
 const saved = "Saved.";
@@ -160,11 +160,11 @@ function OutboundPart({ name, state, edit, busy, onBusy, first }: FeedProps) {
         <Field label="Login name" hint="The name that the peer gave you." error={wrong.username}>
           {(input) => <input {...input} {...plain} value={value("username")} onInput={(event) => type("username", event.currentTarget.value)} />}
         </Field>
-        <Field label="TLS">
+        <Field label="TLS" hint="The ports are the usual ones.">
           {(input) => (
             <select {...input} value={value("tls_mode")} onChange={(event) => type("tls_mode", event.currentTarget.value)}>
-              <option value="implicit">From the first byte, usually on port 563</option>
-              <option value="starttls">With STARTTLS, usually on port 119</option>
+              <option value="implicit">From the first byte (port 563)</option>
+              <option value="starttls">With STARTTLS (port 119)</option>
             </select>
           )}
         </Field>
@@ -490,15 +490,16 @@ function GroupsPart({ app, name, state, edit, busy, onBusy }: PartProps) {
   const { allowed, requested } = state!.subscription;
   const [limit, request] = [edit.value("limit", allowed), edit.value("request", requested)];
   const form = { busy, onBusy };
+  const checks = { limit: usePatternCheck(app), request: usePatternCheck(app) };
   const save = (what: "limit" | "request", groups: string, present: string) => async () =>
-    groups.trim() === present ? unchanged : await edit.change("POST", `${pathOf(name)}/${what}`, { groups: groups.trim() }, [what]) && `${saved} It holds for articles that arrive from now on.`;
+    groups.trim() === present ? unchanged : !await checks[what].passes(groups) ? seeAbove : await edit.change("POST", `${pathOf(name)}/${what}`, { groups: groups.trim() }, [what]) && `${saved} It holds for articles that arrive from now on.`;
   return (
     <>
       <Part {...form} title="Groups that you allow" action="Save the limit" onSave={save("limit", limit, allowed)}>
-        <PatternField app={app} label="Limit" hint="Such as comp.*,!comp.binaries.*. A ! excludes groups. Empty allows none." value={limit} onInput={(value) => edit.type("limit", value)} />
+        <PatternField app={app} check={checks.limit} label="Limit" hint="Such as comp.*,!comp.binaries.*. A ! excludes groups. Empty allows none." value={limit} onInput={(value) => edit.type("limit", value)} />
       </Part>
       <Part {...form} title="Groups that it requests" action="Save the request" onSave={save("request", request, requested)}>
-        <PatternField app={app} label="Request" hint="The peer can change this too, with its own login. Groups outside the limit do not count." value={request} onInput={(value) => edit.type("request", value)} />
+        <PatternField app={app} check={checks.request} label="Request" hint="The peer can change this too, with its own login. Groups outside the limit do not count." value={request} onInput={(value) => edit.type("request", value)} />
       </Part>
       <section class="account-part" aria-labelledby="both-title">
         <h2 id="both-title" class="account-title">Groups that it gets</h2>
@@ -545,6 +546,8 @@ function StaffPart({ name, state, edit, busy, onBusy }: PartProps) {
   const [chosen, setChosen] = useState<ChosenPassword>();
   const [shown, setShown] = useState<{ readonly login: string; readonly password: string }>();
   const [removing, setRemoving] = useState<string>();
+  /** With each, the form begins anew: what it said last may be about the login that has gone. */
+  const [removed, setRemoved] = useState(0);
   const { wrong, right, check } = useWrong();
   const typed = edit.value("login", "");
   const login = open || typed.trim();
@@ -575,7 +578,7 @@ function StaffPart({ name, state, edit, busy, onBusy }: PartProps) {
         setShown(undefined);
         focusHeading();
       }} />}
-      <Part title="Logins of its staff" action={open ? "Set the password" : "Add the login"} busy={busy} onBusy={onBusy} onSave={save} {...(open ? { onCancel: () => turnTo("") } : {})}>
+      <Part key={removed} title="Logins of its staff" action={open ? "Set the password" : "Add the login"} busy={busy} onBusy={onBusy} onSave={save} {...(open ? { onCancel: () => turnTo("") } : {})}>
         <p class="account-text">With such a login, somebody at the peer can see how the feed does and change its request in the browser, but not feed you.</p>
         {state!.management_users.length > 0 && (
           <ul class="peer-list">
@@ -610,6 +613,7 @@ function StaffPart({ name, state, edit, busy, onBusy }: PartProps) {
             if (done) {
               turnTo("");
               setShown(undefined);
+              setRemoved(removed + 1);
             }
             return done;
           }}>

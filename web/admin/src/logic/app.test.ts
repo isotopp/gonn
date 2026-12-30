@@ -73,6 +73,13 @@ it("counts the time without an answer from the question, or from the last answer
 });
 
 describe("a login", () => {
+  // Or a stranger who guesses at the name keeps the admin out, since gonn makes both wait.
+  it("has the time that gonn may make it wait", async () => {
+    const { app, timeouts } = await started({ "GET /session": refusal("no_session"), "POST /session": full });
+    await app.login("kris", "secret");
+    expect(timeouts["POST /session"]).toBe(60_000);
+  });
+
   it("leads to the page that was there when the session ended", async () => {
     const { app, answers, address, bodies } = await started({ "GET /journal": refusal("no_session"), "POST /session": full }, "#/journal?by=zoe");
     await expect(app.get("/journal")).rejects.toMatchObject({ code: "no_session" });
@@ -173,6 +180,13 @@ describe("while gonn does not answer", () => {
     app.setVisible(true);
     await settled();
     expect(app.state.lost).toBeUndefined();
+  });
+
+  it("a change without a body has an empty one, since gonn takes a POST only with JSON", async () => {
+    const { app, bodies } = await started({ "POST /peers/a/pause": undefined, "DELETE /peers/a": undefined });
+    await app.change("POST", "/peers/a/pause");
+    await app.change("DELETE", "/peers/a");
+    expect(bodies.slice(-2)).toEqual([{}, undefined]);
   });
 
   it("a change says that nobody knows whether it was done", async () => {

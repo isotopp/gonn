@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useState } from "preact/hooks";
 import { classes } from "../../../shared/views/classes";
 import { useApp } from "../../../shared/views/use";
 import type { App } from "../logic/app";
-import { PatternTrial, type PatternAnswer } from "../logic/patterns";
+import { patternProblem, PatternTrial, type PatternAnswer } from "../logic/patterns";
 import { Field } from "./field";
 
 /** How many groups are named before "Show more". */
@@ -29,14 +29,35 @@ export function BothPatterns({ app, patterns, also }: { app: App; patterns: stri
   );
 }
 
+/** The question before patterns are saved. Its field then says what is wrong, also if it has the focus, and the button need not say it again. */
+export interface PatternCheck {
+  readonly problem: string;
+  /** Whether gonn takes the patterns, as far as it can say. */
+  passes(patterns: string): Promise<boolean>;
+  clear(): void;
+}
+
+export function usePatternCheck(app: App): PatternCheck {
+  const [problem, setProblem] = useState("");
+  return {
+    problem,
+    passes: async (patterns) => {
+      const found = await patternProblem(app, patterns);
+      setProblem(found);
+      return found === "";
+    },
+    clear: () => setProblem(""),
+  };
+}
+
 /** A field for group patterns. While one types, it says how many carried groups they give, and which come first. */
-export function PatternField({ app, label, hint = "Such as comp.*,!comp.test. A ! excludes groups.", value, onInput }: {
-  app: App; label: string; hint?: string; value: string; onInput: (value: string) => void;
+export function PatternField({ app, check, label, hint = "Such as comp.*,!comp.test. A ! excludes groups.", value, onInput }: {
+  app: App; check?: PatternCheck; label: string; hint?: string; value: string; onInput: (value: string) => void;
 }) {
   const { answer, current, problem } = useTrial(app, value);
   const [typing, setTyping] = useState(false);
   // What is wrong is an error only when the field is left: half a pattern is no mistake.
-  const wrong = current && !typing && answer?.valid === false ? answer.problem : undefined;
+  const wrong = check?.problem || (current && !typing && answer?.valid === false ? answer.problem : undefined);
   return (
     <Field label={label} hint={hint} error={wrong}
       below={(
@@ -47,7 +68,10 @@ export function PatternField({ app, label, hint = "Such as comp.*,!comp.test. A 
       )}>
       {(input) => (
         <input {...input} autocomplete="off" autocapitalize="none" spellcheck={false} value={value}
-          onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} onInput={(event) => onInput(event.currentTarget.value)} />
+          onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} onInput={(event) => {
+            check?.clear();
+            onInput(event.currentTarget.value);
+          }} />
       )}
     </Field>
   );

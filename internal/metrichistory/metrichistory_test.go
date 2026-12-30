@@ -361,6 +361,30 @@ func TestTheLimitLeavesOutThePeersWithTheLeastTraffic(t *testing.T) {
 	}
 }
 
+// A peer that takes nothing has the least traffic, and is one to warn of.
+func TestTheLimitKeepsWhatWarningsNeedOfEveryPeer(t *testing.T) {
+	var readings []Reading
+	for i := range 200 {
+		peer := fmt.Sprintf("peer%03d", i)
+		readings = append(readings,
+			Reading{Name: "taken " + peer, Peer: peer, Kind: Rate, Needed: true, Value: float64(i)},
+			Reading{Name: "rest " + peer, Peer: peer, Kind: Gauge}, Reading{Name: "more " + peer, Peer: peer, Kind: Gauge})
+	}
+	kept := map[string]bool{}
+	for _, reading := range within(readings, 301) {
+		kept[reading.Name] = true
+	}
+	for i := range 200 {
+		peer, busy := fmt.Sprintf("peer%03d", i), i >= 150
+		if !kept["taken "+peer] || kept["rest "+peer] != busy || kept["more "+peer] != busy {
+			t.Errorf("%s: %t, %t, %t", peer, kept["taken "+peer], kept["rest "+peer], kept["more "+peer])
+		}
+	}
+	if len(kept) != 300 {
+		t.Errorf("%d readings are kept", len(kept))
+	}
+}
+
 func damage(t *testing.T, path string) {
 	t.Helper()
 	if err := os.WriteFile(path, bytes.Repeat([]byte("no database "), 1000), 0o600); err != nil {

@@ -65,6 +65,15 @@ describe("the frame", () => {
     expect(one(".pages-button").getAttribute("aria-expanded")).toBe("false");
   });
 
+  it("keeps the focus if the menu leads to the page that is shown", async () => {
+    const { one, press } = await showApp({}, "", pages);
+    await press("Menu");
+    one(".pages-link").focus();
+    await press("Overview");
+    expect(one(".pages").classList.contains("is-open")).toBe(false);
+    expect(document.activeElement).toBe(one("h1"));
+  });
+
   it("gives the focus back to its button when Escape closes the menu", async () => {
     const { one, press, wait } = await showApp({}, "", pages);
     await press("Menu");
