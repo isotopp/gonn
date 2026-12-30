@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"gonn/internal/articletext"
@@ -306,14 +305,7 @@ func visibleLine(line string) (string, bool) {
 			fmt.Fprintf(&shown, " [%d more characters]", utf8.RuneCountInString(line[at:]))
 			return shown.String(), true
 		}
-		switch {
-		case r == '\t':
-			shown.WriteRune(r)
-		case unicode.IsControl(r), r == '\u2028', r == '\u2029', unicode.Is(unicode.Cf, r) && r != '\u00AD' && r != '\u200C' && r != '\u200D':
-			fmt.Fprintf(&shown, "[U+%04X]", r)
-		default:
-			shown.WriteRune(r)
-		}
+		articletext.WriteVisible(&shown, r)
 	}
 	return shown.String(), false
 }
