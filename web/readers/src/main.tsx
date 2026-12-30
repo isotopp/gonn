@@ -1,4 +1,5 @@
 import { render } from "preact";
+import { releaseFocus } from "../../shared/views/leave";
 import { createApi } from "./logic/api";
 import { App, type Focus } from "./logic/app";
 import { AppView } from "./views/app";
@@ -156,5 +157,6 @@ window.addEventListener("click", (event) => {
   });
 });
 
+releaseFocus();
 render(<AppView app={app} />, document.getElementById("app")!);
 void app.start();
