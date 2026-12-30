@@ -6,6 +6,10 @@ metrics HTTP: *
 uptime: *
 admission: running
 storage free bytes: *
+storage minimum free bytes: 1073741824
+certificate ends: *
+expiry runs ok: 0
+expiry runs failed: 0
 articles accepted: 0
 articles accepted bytes: 0
 articles refused: 0
@@ -45,6 +49,8 @@ reader posts forward failed login: 0
 reader posts forward failed sender: 0
 reader posts forward failed recipient: 0
 reader posts forward failed message: 0
+moderator mail p50: *
+moderator mail p99: *
 control message check: ready
 control messages good signature: 0
 control messages key switched off: 0
@@ -56,6 +62,70 @@ control messages bad signature: 0
 genuine control messages applied: 0
 genuine control messages older than the last one applied: 0
 group proposals: 0
+control messages waiting: 0
+reader commands ok: 0
+reader commands busy: 0
+reader commands failed: 0
+reader commands aborted: 0
+reader command article p50: *
+reader command article p99: *
+reader command overview p50: *
+reader command overview p99: *
+reader command search p50: *
+reader command search p99: *
+reader command list p50: *
+reader command list p99: *
+nntp sessions login: 0
+nntp sessions reader: 0
+nntp sessions peer: 0
+nntp sessions limit: 256
+nntp connections refused full: 0
+nntp connections refused login full: 0
+nntp connections refused address: 0
+nntp connections refused peer: 0
+nntp connections refused account: 0
+nntp connections refused readers: 0
+nntp connections refused displaced: 0
+nntp connections refused accept failed: 0
+web management connections: 0
+web management connections limit: 16384
+web management connections refused full: 0
+web management connections refused address: 0
+web management connections refused accept failed: 0
+web metrics connections: 0
+web metrics connections limit: 32
+web metrics connections refused full: 0
+web metrics connections refused address: 0
+web metrics connections refused accept failed: 0
+logins transit ok: 0
+logins transit failed: 0
+logins transit locked out: 0
+logins transit busy: 0
+logins reader ok: 0
+logins reader failed: 0
+logins reader locked out: 0
+logins reader busy: 0
+logins web reader ok: 0
+logins web reader failed: 0
+logins web reader locked out: 0
+logins web reader busy: 0
+logins admin ok: 0
+logins admin failed: 0
+logins admin locked out: 0
+logins admin busy: 0
+logins peer ok: 0
+logins peer failed: 0
+logins peer locked out: 0
+logins peer busy: 0
+login addresses locked: 0
+web app admin requests ok: 0
+web app admin requests refused: 0
+web app admin requests failed: 0
+web app admin requests aborted: 0
+web app peers requests ok: 0
+web app peers requests refused: 0
+web app peers requests failed: 0
+web app peers requests aborted: 0
 web reader requests ok: 0
 web reader requests refused: 0
 web reader requests failed: 0
@@ -93,10 +163,22 @@ article store log written bytes: *
 article store flush written bytes: *
 article store compaction written bytes: *
 article store compaction debt bytes: *
+inbound both aborted: 0
+inbound up aborted: 0
 outbound both accepted: 0
 outbound both refused: 0
 outbound both deferred: 0
 outbound both not queued: 0
+outbound both aborted: 0
+outbound both failures connect: 0
+outbound both failures login: 0
+outbound both failures negotiate: 0
+outbound both failures session: 0
+outbound both failures timeout: 0
+outbound both dropped expired: 0
+outbound both dropped overwritten: 0
+outbound both dropped malformed: 0
+outbound both dropped withdrawn: 0
 outbound both waiting: 0
 outbound both open connections: 0
 outbound both ihave round trip p50: *
@@ -109,6 +191,16 @@ outbound down accepted: 0
 outbound down refused: 0
 outbound down deferred: 0
 outbound down not queued: 0
+outbound down aborted: 0
+outbound down failures connect: 0
+outbound down failures login: 0
+outbound down failures negotiate: 0
+outbound down failures session: 0
+outbound down failures timeout: 0
+outbound down dropped expired: 0
+outbound down dropped overwritten: 0
+outbound down dropped malformed: 0
+outbound down dropped withdrawn: 0
 outbound down waiting: 0
 outbound down open connections: 0
 outbound down ihave round trip p50: *

@@ -38,10 +38,10 @@ func goldenOutput(t *testing.T, name, got string) {
 }
 
 // volatileStats names the stats lines whose values change from run to run:
-// listener ports, the uptime, latencies, sync counts and times, and the
+// listener ports, the uptime, the end of the certificate, latencies, sync counts and times, and the
 // reference count, which the counting pass fills in later. The article store's
 // size and writes depend on how its log is laid out.
-var volatileStats = regexp.MustCompile(`(?m)^(NNTP (?:implicit TLS|STARTTLS)|management HTTPS|metrics HTTP|uptime|.* p50|.* p99|.* syncs|.* sync time|sync rounds|filing busy|filing batches|filing batch items|article store .*|storage free bytes|storage .*articles): .*$`)
+var volatileStats = regexp.MustCompile(`(?m)^(NNTP (?:implicit TLS|STARTTLS)|management HTTPS|metrics HTTP|uptime|certificate ends|.* p50|.* p99|.* syncs|.* sync time|sync rounds|filing busy|filing batches|filing batch items|article store .*|storage free bytes|storage .*articles): .*$`)
 
 // maskStats replaces the values of the volatile stats lines with "*".
 func maskStats(stats string) string {
