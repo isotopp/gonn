@@ -34,7 +34,7 @@ type signature struct {
 	version string
 	headers []string // the names of the signed headers, in their order
 	armor   []byte   // the signature as an armored file
-	keyID   string   // the long ID of the key that the signature names
+	packet  signaturePacket
 }
 
 // field is a header of an article: its value as pgpverify keeps it, with a
@@ -50,12 +50,12 @@ type field struct {
 
 // signedMessage rebuilds the text that was signed from an article with CRLF
 // line ends and without dot-stuffing, as INN's pgpverify does, and returns it
-// with the armored signature. All errors but errUnsigned, errNotCovered and
+// with the signature. All errors but errUnsigned, errNotCovered and
 // errOtherAlgorithm mean that the article is not as its signer made it.
-func signedMessage(raw []byte) (text, armor []byte, err error) {
+func signedMessage(raw []byte) (sig signature, text []byte, err error) {
 	sig, fields, body, err := readSigned(raw)
 	if err != nil {
-		return nil, nil, err
+		return sig, nil, err
 	}
 
 	var message bytes.Buffer
@@ -67,7 +67,7 @@ func signedMessage(raw []byte) (text, armor []byte, err error) {
 	}
 	message.WriteByte('\n')
 	message.Write(bytes.ReplaceAll(body, []byte("\r\n"), []byte("\n")))
-	return trimLines(message.Bytes()), sig.armor, nil
+	return sig, trimLines(message.Bytes()), nil
 }
 
 // readSigned reads the signature, the headers and the body of an article, and
@@ -175,7 +175,7 @@ func parseSignature(value string) (signature, error) {
 	case !bytes.Equal(decoded, crc24(packet)):
 		return signature{}, errors.New("the signature in X-PGP-Sig is damaged: the checksum is wrong")
 	}
-	if sig.keyID, err = readSignaturePacket(packet); err != nil {
+	if sig.packet, err = readSignaturePacket(packet); err != nil {
 		return sig, err
 	}
 	sig.armor = fmt.Appendf(nil, "-----BEGIN PGP SIGNATURE-----\nVersion: %s\n\n%s\n%s\n-----END PGP SIGNATURE-----\n",

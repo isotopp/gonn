@@ -28,15 +28,15 @@ func article(t testing.TB, name string) []byte {
 
 func TestRealMessagesAreRebuilt(t *testing.T) {
 	for _, name := range messages {
-		text, armor, err := signedMessage(article(t, name))
+		sig, text, err := signedMessage(article(t, name))
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 		if want := testdata(t, name+".signed"); !bytes.Equal(text, want) {
 			t.Errorf("%s: rebuilt text\n%q\nwant\n%q", name, text, want)
 		}
-		if want := testdata(t, name+".sig"); !bytes.Equal(armor, want) {
-			t.Errorf("%s: armor\n%s\nwant\n%s", name, armor, want)
+		if want := testdata(t, name+".sig"); !bytes.Equal(sig.armor, want) {
+			t.Errorf("%s: armor\n%s\nwant\n%s", name, sig.armor, want)
 		}
 	}
 }
@@ -52,7 +52,7 @@ const small = "Subject: \t cmsg \r\n\tnewgroup a.b  \r\n" +
 	"- one \t\r\n.two\r\n\r\nthree \r\n \r\n"
 
 func TestSignedTextFollowsPgpverify(t *testing.T) {
-	text, _, err := signedMessage([]byte(small))
+	_, text, err := signedMessage([]byte(small))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,8 +109,8 @@ func TestHostileSignatureHeaders(t *testing.T) {
 		if test.name == "no end of the headers" {
 			raw = strings.ReplaceAll(small, test.old, test.new)
 		}
-		text, armor, err := signedMessage([]byte(raw))
-		if err == nil || !strings.Contains(err.Error(), test.want) || text != nil || armor != nil {
+		_, text, err := signedMessage([]byte(raw))
+		if err == nil || !strings.Contains(err.Error(), test.want) || text != nil {
 			t.Errorf("%s: error %v, want %q", test.name, err, test.want)
 		}
 		if errors.Is(err, errNotCovered) || errors.Is(err, errUnsigned) != (test.name == "no signature") {
@@ -139,9 +139,9 @@ func FuzzSignedMessage(f *testing.F) {
 		f.Add(article(f, name))
 	}
 	f.Fuzz(func(t *testing.T, raw []byte) {
-		text, armor, err := signedMessage(raw)
+		sig, text, err := signedMessage(raw)
 		if err != nil {
-			if text != nil || armor != nil {
+			if text != nil {
 				t.Fatal("an error comes with a text")
 			}
 			return
@@ -152,14 +152,14 @@ func FuzzSignedMessage(f *testing.F) {
 		if !bytes.HasPrefix(text, []byte("X-Signed-Headers: ")) || bytes.Contains(text, []byte(" \n")) || bytes.Contains(text, []byte("\t\n")) {
 			t.Errorf("malformed text %q", text)
 		}
-		lines := strings.Split(string(armor), "\n")
+		lines := strings.Split(string(sig.armor), "\n")
 		if len(lines) < 7 || lines[0] != "-----BEGIN PGP SIGNATURE-----" || !strings.HasPrefix(lines[1], "Version: ") ||
 			lines[2] != "" || lines[len(lines)-2] != "-----END PGP SIGNATURE-----" || lines[len(lines)-1] != "" {
-			t.Fatalf("malformed armor %q", armor)
+			t.Fatalf("malformed armor %q", sig.armor)
 		}
 		for _, line := range lines[3 : len(lines)-2] {
 			if line == "" || strings.Trim(line, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=") != "" {
-				t.Fatalf("malformed armor %q", armor)
+				t.Fatalf("malformed armor %q", sig.armor)
 			}
 		}
 	})

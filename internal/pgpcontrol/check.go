@@ -89,7 +89,7 @@ func Look(article []byte) (keyID string, result Result, final bool) {
 	if err != nil {
 		return "", refused(err), true
 	}
-	return sig.keyID, Result{}, false
+	return sig.packet.keyID, Result{}, false
 }
 
 // refused is the result for an article with the error err of signedMessage.
@@ -110,7 +110,7 @@ func refused(err error) Result {
 // without dot-stuffing, against the public keys in the file keyring. It only
 // reads that file and writes none. When ctx ends, the result is Unchecked.
 func (p Program) Check(ctx context.Context, keyring string, article []byte) Result {
-	text, armor, err := signedMessage(article)
+	sig, text, err := signedMessage(article)
 	if err != nil {
 		return refused(err)
 	}
@@ -128,7 +128,7 @@ func (p Program) Check(ctx context.Context, keyring string, article []byte) Resu
 	// One limit for all runs of this check.
 	ctx, cancel := p.limited(ctx)
 	defer cancel()
-	answer, err := p.run(ctx, noHome, text, armor, append(withKeyring(keyring),
+	answer, err := p.run(ctx, noHome, text, sig.armor, append(withKeyring(keyring),
 		"--enable-special-filenames", "--verify", "--", "-&3", "-")...)
 	if err != nil {
 		return failed(err)

@@ -64,7 +64,7 @@ func TestOnlyASignatureGetsToTheProgram(t *testing.T) {
 		{"two signatures", join(packed(2, good...), packed(2, good...)), "more than one"},
 		{"followed by a compressed packet", join(packed(2, good...), packed(8, 1, 2, 3)), "more than one"},
 		{"empty", packed(2), "malformed"},
-		{"version 6", packed(2, 6, 1, 1, 1), "version 6"},
+		{"version 6", packed(2, 6, 1, 1, 1), "has the version 6"},
 		{"version 3, short", packed(2, good[:18]...), "malformed"},
 		{"version 3, more is signed", packed(2, append([]byte{3, 6}, good[2:]...)...), "malformed"},
 		{"version 4, short", packed(2, 4, 0, 1), "malformed"},
@@ -84,7 +84,8 @@ func TestOnlyASignatureGetsToTheProgram(t *testing.T) {
 		{"RSA with two", packed(2, signed3(1, algorithmRSA, join(number, number)...)...), "malformed"},
 		{"EdDSA", packed(2, signed3(1, 22, 1, 2, 3)...), "not of RSA or DSA"},
 	} {
-		id, err := readSignaturePacket(test.data)
+		sig, err := readSignaturePacket(test.data)
+		id := sig.keyID
 		if err == nil && id != test.want || err != nil && !strings.Contains(err.Error(), test.want) {
 			t.Errorf("%s: %q, %v; want %q", test.name, id, err, test.want)
 		}

@@ -49,17 +49,28 @@ type Key struct {
 	// fingerprint, but not of the same size.
 	Type    string
 	Created time.Time
+	// Revoked is whether its owner has withdrawn the key, and Expires when it
+	// ends or ended, zero if it does not. Only what the key itself has signed
+	// counts.
+	Revoked bool
+	Expires time.Time
 	// UserIDs are the names in the key, made safe to print. Anyone can put
 	// any name into a key.
 	UserIDs []string
 	// Data are the packets of the key in the form of a keyring, so that
 	// joined Data make up a keyring.
 	Data []byte
+	// parts are the key and those of its subkeys that gonn can read.
+	parts []signer
 }
+
+// Unusable returns why gonn checks no signature with the key, or nil. A keyring
+// may have such a key, but ParseKeyFile refuses it.
+func (k Key) Unusable() error { return k.parts[0].useless }
 
 // ParseKeyFile reads the one public key in a file, armored as text or not.
 // Text around the armor is ignored. It refuses a file with a secret key, with
-// no key or more than one, and a key that GnuPG 1.4 cannot check with.
+// no key or more than one, and a key that gonn cannot check with.
 func ParseKeyFile(data []byte) (Key, error) {
 	if len(data) > MaxKeyBytes {
 		return Key{}, fmt.Errorf("it is larger than %d KiB", MaxKeyBytes>>10)
@@ -83,6 +94,9 @@ func ParseKeyFile(data []byte) (Key, error) {
 			fmt.Fprintf(&list, "\n  %s %s", key.Fingerprint, strings.Join(key.UserIDs, ", "))
 		}
 		return Key{}, fmt.Errorf("it has %d keys; put the one you want into a file of its own:%s", len(keys), list.String())
+	}
+	if err := keys[0].Unusable(); err != nil {
+		return Key{}, err
 	}
 	return keys[0], nil
 }
@@ -176,7 +190,7 @@ const (
 	tagAttribute    = 17
 )
 
-// The algorithms that GnuPG 1.4 checks signatures with (RFC 4880 §9.1).
+// The algorithms that gonn checks signatures with (RFC 4880 §9.1).
 const (
 	algorithmRSA     = 1
 	algorithmRSASign = 3
@@ -187,11 +201,22 @@ const (
 // drops what GnuPG notes there about trust, and photos with their signatures.
 // Anything else that does not belong to a public key is refused.
 //
-// It does not check the signatures in a key. GnuPG does, each time it uses the
-// key: a subkey that the key itself has not signed does not count.
+// It checks the signatures that a key has made on itself, to find out whether it
+// is revoked, when it ends, and which subkeys may sign for it. Those by others
+// are kept, but mean nothing.
 func ParseKeyring(data []byte) ([]Key, error) {
 	var keys []Key
+	var own []onKey
+	// name and subkey are what the next signature is on (onKey).
+	var name []byte
+	subkey := 0
 	photo := false
+	settle := func() {
+		if len(keys) > 0 {
+			keys[len(keys)-1].settle(own)
+		}
+		own, name, subkey = nil, nil, 0
+	}
 	for len(data) > 0 {
 		tag, body, size, err := nextPacket(data)
 		if err != nil {
@@ -207,6 +232,7 @@ func ParseKeyring(data []byte) ([]Key, error) {
 			if err != nil {
 				return nil, err
 			}
+			settle()
 			keys = append(keys, key)
 		case tagTrust, tagAttribute, tagSignature, tagUserID, tagPublicSubkey:
 			if len(keys) == 0 {
@@ -227,12 +253,25 @@ func ParseKeyring(data []byte) ([]Key, error) {
 				return nil, fmt.Errorf("key %s has a user ID of %d bytes", key.Fingerprint, len(body))
 			}
 			key.UserIDs = append(key.UserIDs, printableName(body))
+			name = body
 		}
 		if tag == tagPublicSubkey {
 			key.SubkeyIDs = append(key.SubkeyIDs, subkeyID(body))
+			name, subkey = nil, -1
+			// Many are for encryption, and those of version 3 cannot be bound.
+			if part, err := parsePublicKey(body); err == nil && body[0] == 4 {
+				key.parts = append(key.parts, part.parts[0])
+				subkey = len(key.parts) - 1
+			}
+		}
+		if tag == tagSignature {
+			if sig, err := parseSignaturePacket(body); err == nil && sig.keyID == key.ID {
+				own = append(own, onKey{signaturePacket: sig, name: name, subkey: subkey})
+			}
 		}
 		key.Data = append(key.Data, packet...)
 	}
+	settle()
 	for _, key := range keys {
 		if len(key.UserIDs) == 0 {
 			return nil, fmt.Errorf("key %s has no user ID", key.Fingerprint)
@@ -296,17 +335,21 @@ func parsePublicKey(body []byte) (Key, error) {
 	if len(body) < 6 {
 		return Key{}, errCutShort
 	}
-	version, created, rest := body[0], binary.BigEndian.Uint32(body[1:]), body[5:]
+	version, created, rest := body[0], unixTime(body[1:]), body[5:]
+	var expires time.Time
 	switch version {
 	case 2, 3:
 		// Two bytes say after how many days the key ends.
 		if len(rest) < 3 {
 			return Key{}, errCutShort
 		}
+		if days := binary.BigEndian.Uint16(rest); days > 0 {
+			expires = created.AddDate(0, 0, int(days))
+		}
 		rest = rest[2:]
 	case 4:
 	default:
-		return Key{}, fmt.Errorf("it has a key of version %d, which GnuPG 1.4 cannot read", version)
+		return Key{}, fmt.Errorf("it has a key of version %d, which gonn cannot read", version)
 	}
 	algorithm := rest[0]
 	name, count := "RSA", 2
@@ -315,7 +358,7 @@ func parsePublicKey(body []byte) (Key, error) {
 	case algorithm == algorithmDSA && version == 4:
 		name, count = "DSA", 4
 	default:
-		return Key{}, fmt.Errorf("it has a key with algorithm %d; GnuPG 1.4 checks the signatures of RSA and DSA keys only", algorithm)
+		return Key{}, fmt.Errorf("it has a key with algorithm %d; gonn checks the signatures of RSA and DSA keys only", algorithm)
 	}
 	numbers, err := readNumbers(rest[1:], count)
 	if err != nil {
@@ -324,11 +367,15 @@ func parsePublicKey(body []byte) (Key, error) {
 	size := bitLength(numbers[0])
 	key := Key{
 		Algorithm: name, Bits: size, Type: fmt.Sprintf("%s %d", name, size),
-		Created: time.Unix(int64(created), 0).UTC(),
+		Created: created, Expires: expires,
 	}
+	part := signer{verifier: verifier{algorithm: algorithm, created: created, numbers: numbers, packet: body}, expires: expires}
+	part.useless = part.unusable()
 	if version == 4 {
 		key.Fingerprint = fingerprint4(body)
 		key.ID = key.Fingerprint[24:]
+		part.keyID = key.ID
+		key.parts = []signer{part}
 		return key, nil
 	}
 	modulus := numbers[0]
@@ -337,6 +384,8 @@ func parsePublicKey(body []byte) (Key, error) {
 	}
 	key.Fingerprint = fmt.Sprintf("%X", md5.Sum(bytes.Join(numbers, nil)))
 	key.ID = fmt.Sprintf("%X", modulus[len(modulus)-8:])
+	part.keyID = key.ID
+	key.parts = []signer{part}
 	return key, nil
 }
 
@@ -351,7 +400,7 @@ func fingerprint4(body []byte) string {
 
 // subkeyID returns the key ID of a subkey. One of version 4 has an ID whatever
 // its algorithm; many are for encryption. Any other that gonn cannot read has
-// none: GnuPG 1.4 cannot check with it either.
+// none.
 func subkeyID(body []byte) string {
 	if len(body) > 0 && body[0] == 4 {
 		return fingerprint4(body)[24:]
@@ -376,8 +425,8 @@ func readNumbers(data []byte, count int) ([][]byte, error) {
 			return nil, errCutShort
 		}
 		numbers[i] = data[:size]
-		// GnuPG reads the number and not its length, so the two must agree
-		// for both to see the same fingerprint.
+		// The fingerprint of a key in the format of PGP 2 does not cover the
+		// length, so it must be the right one.
 		if length == 0 || bitLength(numbers[i]) != length {
 			return nil, errors.New("it is damaged: a number in a key has the wrong length")
 		}
