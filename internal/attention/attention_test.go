@@ -397,8 +397,8 @@ func TestTheListForReadOnlyAccounts(t *testing.T) {
 	}
 	for i, item := range list.Items {
 		want := item
-		if item.Name == ControlsWait {
-			if item.Page != "control-messages" {
+		if page, full := map[string]string{ControlsWait: "control-messages", UnknownGroupsWait: "unknown"}[item.Name]; full {
+			if item.Page != page {
 				t.Errorf("%s has the page %q", item.Name, item.Page)
 			}
 			want.Page = ""
