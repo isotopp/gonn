@@ -25,6 +25,7 @@ func register(s *Service) {
 
 	registerControlKeys(s)
 	registerSettings(s)
+	registerMaintenance(s)
 
 	handle(s, "GET /jobs", do(listJobs))
 	handle(s, "GET /jobs/{id}", do(getJob))

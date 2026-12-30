@@ -67,14 +67,26 @@ func (s *daemon) respondToWeb(ctx context.Context, account string, req control.R
 	if err == nil {
 		return resp, nil
 	}
-	words, ok := refusalOf(err)
-	if !ok && (req.Action == "config.set" || req.Action == "reload") {
-		words, ok = siteFault(err)
-	}
-	if ok {
+	if words := wordsForWeb(req.Action, err); words != "" {
 		return resp, &control.Refusal{Words: words, Cause: err}
 	}
 	return resp, err
+}
+
+// wordsForWeb returns what the browser may show of the error with which an action
+// failed, or nothing for a fault that only the log explains.
+func wordsForWeb(action string, err error) string {
+	if words, ok := refusalOf(err); ok {
+		return words
+	}
+	if check, found := errors.AsType[*checkFailure](err); found {
+		return check.words
+	}
+	if action == "config.set" || action == "reload" {
+		words, _ := siteFault(err)
+		return words
+	}
+	return ""
 }
 
 // refuseToWeb returns why an account of the web admin interface may not do what a

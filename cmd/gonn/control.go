@@ -15,6 +15,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"gonn/internal/admission"
 	"gonn/internal/control"
 	"gonn/internal/management"
 	"gonn/internal/peers"
@@ -316,7 +317,7 @@ func (s *daemon) handle(ctx context.Context, req control.Request) (string, error
 		}
 		result, err := s.admission.Expire(ctx, time.Now())
 		if err != nil {
-			return "", fmt.Errorf("expiry incomplete (%s): %w", result, err)
+			return "", expiryIncomplete(result, err)
 		}
 		return result.String() + "\n", nil
 	case "storage.sync":
@@ -395,6 +396,12 @@ func (s *daemon) handle(ctx context.Context, req control.Request) (string, error
 	default:
 		return s.handleLocked(req)
 	}
+}
+
+// expiryIncomplete is the error of an expiry that did only a part. What it did is no
+// secret from the web, whatever the cause.
+func expiryIncomplete(result admission.ExpiryResult, cause error) error {
+	return refuseFor(fmt.Sprintf("expiry incomplete (%s)", result), cause)
 }
 
 // handleLocked runs the control actions that read or change the active
