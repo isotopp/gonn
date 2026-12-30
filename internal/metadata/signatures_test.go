@@ -3,6 +3,7 @@ package metadata
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -67,35 +68,38 @@ func TestSchema15IsMigrated(t *testing.T) {
 	}
 }
 
-// Version 16 was never released, but the operator's sites have it.
-func TestSchema16IsMigrated(t *testing.T) {
+// Version 16 was never released, but the operator's sites have it. Version 17 is
+// that of v0.7.0.
+func TestLaterSchemasAreMigrated(t *testing.T) {
 	fresh, err := Open(t.Context(), filepath.Join(t.TempDir(), Filename))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer fresh.Close()
-	path := filepath.Join(t.TempDir(), Filename)
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.ExecContext(t.Context(), strings.TrimSuffix(schema, addUnknownGroups)+
-		"INSERT INTO group_creations VALUES ('local.admin', 1, 'operator'); PRAGMA user_version = 16"); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
-	store, err := Open(t.Context(), path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	if got, want := columns(t, store), columns(t, fresh); got != want {
-		t.Errorf("migrated columns\n%s\nand those of a new file\n%s", got, want)
-	}
-	if groups, err := store.GroupCreations(t.Context()); err != nil || len(groups) != 1 {
-		t.Errorf("creations after the migration: %v, %v", groups, err)
+	for version, added := range map[int]string{16: addUnknownGroups + addSpamCounts, 17: addSpamCounts} {
+		path := filepath.Join(t.TempDir(), Filename)
+		db, err := sql.Open("sqlite", path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.ExecContext(t.Context(), strings.TrimSuffix(schema, added)+
+			fmt.Sprintf("INSERT INTO group_creations VALUES ('local.admin', 1, 'operator'); PRAGMA user_version = %d", version)); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Close(); err != nil {
+			t.Fatal(err)
+		}
+		store, err := Open(t.Context(), path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer store.Close()
+		if got, want := columns(t, store), columns(t, fresh); got != want {
+			t.Errorf("version %d: migrated columns\n%s\nand those of a new file\n%s", version, got, want)
+		}
+		if groups, err := store.GroupCreations(t.Context()); err != nil || len(groups) != 1 {
+			t.Errorf("version %d: creations after the migration: %v, %v", version, groups, err)
+		}
 	}
 }
 

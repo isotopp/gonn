@@ -16,7 +16,7 @@ import (
 // which package articles keeps now. There is no migration from those versions,
 // so Open refuses them.
 const (
-	schemaVersion = 17
+	schemaVersion = 18
 	oldestSchema  = 15
 )
 
@@ -52,6 +52,21 @@ CREATE TABLE unknown_groups (
 ) WITHOUT ROWID;
 
 CREATE TABLE unknown_groups_key (
+	id  INTEGER PRIMARY KEY CHECK (id = 1),
+	key BLOB NOT NULL
+);
+`
+
+// addSpamCounts brings a file from version 17 to 18.
+const addSpamCounts = `
+CREATE TABLE spam_counts (
+	check_name TEXT NOT NULL COLLATE BINARY,
+	part       INTEGER NOT NULL,
+	counts     BLOB NOT NULL,
+	PRIMARY KEY (check_name, part)
+) WITHOUT ROWID;
+
+CREATE TABLE spam_counts_key (
 	id  INTEGER PRIMARY KEY CHECK (id = 1),
 	key BLOB NOT NULL
 );
@@ -101,6 +116,11 @@ CREATE TABLE unknown_groups_key (
 // key in unknown_groups_key, and never a name or an address. The key is here so
 // that a backup has it with the hashes: with another key, every author would
 // count again. peers is a JSON array of names.
+//
+// spam_counts has the counts of the checks of the spam filter (package
+// spamfilter), which alone reads them. A check has them in numbered parts, so
+// that only those that have changed are written. They hold hashes made with the
+// key in spam_counts_key, and never a name or an address.
 const schema = `
 CREATE TABLE pending_controls (
 	id          INTEGER PRIMARY KEY,
@@ -136,7 +156,7 @@ CREATE TABLE applied_checkgroups (
 	serial TEXT NOT NULL,
 	signed INTEGER NOT NULL DEFAULT 0
 ) WITHOUT ROWID;
-` + appliedGroupControls + addUnknownGroups
+` + appliedGroupControls + addUnknownGroups + addSpamCounts
 
 const appliedGroupControls = `
 CREATE TABLE applied_group_controls (
@@ -206,9 +226,11 @@ func openSchema(ctx context.Context, db *sql.DB, path string) error {
 	case version == schemaVersion:
 		return nil
 	case version == 15:
-		statements = addSignatures + addUnknownGroups
+		statements = addSignatures + addUnknownGroups + addSpamCounts
 	case version == 16:
-		statements = addUnknownGroups
+		statements = addUnknownGroups + addSpamCounts
+	case version == 17:
+		statements = addSpamCounts
 	case version > 0 && version < oldestSchema:
 		return &OldSchemaError{Path: path, Version: version}
 	case version != 0:
