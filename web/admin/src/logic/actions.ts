@@ -108,6 +108,12 @@ export const areas: readonly Area[] = [
 export const checks: Readonly<Record<string, string>> = {
   "mail.check": "Check the mail server",
   "storage.check": "Check the stores",
+  "spam.rule.try": "Try a spam rule",
+};
+
+/** What a job counts, as one and as many: how far it is, and its results. Without an entry, these are plain numbers. */
+export const counted: Readonly<Record<string, { readonly done: readonly [string, string]; readonly results: readonly [string, string] }>> = {
+  "spam.rule.try": { done: ["article", "articles"], results: ["hit", "hits"] },
 };
 
 const words = new Map([...areas.flatMap(({ actions }) => Object.entries(actions)), ...Object.entries(checks)]);

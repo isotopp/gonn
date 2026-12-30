@@ -1,0 +1,22 @@
+{
+  "id": 1,
+  "kind": "spam.rule.try",
+  "about": [],
+  "input": { "rule": "casino", "field": "body", "pattern": "casino", "groups": "local.*", "days": 30 },
+  "by": "kris",
+  "state": "done",
+  "can_stop": true,
+  "started": "2000-01-01T00:00:00Z",
+  "ended": "2000-01-01T00:00:03Z",
+  "progress": { "done": 48211, "total": 0 },
+  "result_count": 2,
+  "results": [
+    { "time": "1999-12-31T09:14:07Z", "message_id": "<c7/a?@example.net>", "groups": ["local.test"], "sender": "Joe <joe@example.net>", "subject": "<img src=x onerror=boom()> Our casino" },
+    { "time": "1999-12-30T21:40:12Z", "message_id": "<mc3@example.org>", "groups": ["local.test", "rec.travel.europe"], "sender": "Ann <ann@example.org>", "subject": "" }
+  ],
+  "answer": {
+    "rule": { "name": "", "field": "body", "pattern": "casino", "action": "", "groups": "local.*", "comment": "", "until": "" },
+    "since": "1999-12-02T00:00:00Z", "articles": 48211, "exempt": 12, "unreadable": 1,
+    "back_to": "1999-12-02T07:00:00Z", "complete": true, "found": 2, "hits": []
+  }
+}

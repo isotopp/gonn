@@ -7,32 +7,33 @@ const rule: Rule = { name: "casino", field: "body", pattern: "casino", action: "
 
 describe("the question before a rule is saved that was not tried", () => {
   it("comes for each drop and accept, but not for a report", () => {
-    expect(untriedText(rule, undefined, undefined)).toBe("");
-    expect(untriedText({ ...rule, action: "drop" }, undefined, undefined)).toContain("in this form");
-    expect(untriedText({ ...rule, action: "accept" }, undefined, undefined)).toContain("past all checks");
+    expect(untriedText(rule, undefined, false)).toBe("");
+    expect(untriedText({ ...rule, action: "drop" }, undefined, false)).toContain("in this form");
+    expect(untriedText({ ...rule, action: "accept" }, undefined, false)).toContain("past all checks");
   });
 
   it("comes again if the rule finds other articles or does something else", () => {
     const drops = { ...rule, action: "drop" };
-    expect(untriedText({ ...drops, comment: "x", until: "2027-01-31" }, drops, undefined)).toBe("");
+    expect(untriedText({ ...drops, comment: "x", until: "2027-01-31" }, drops, false)).toBe("");
     for (const change of [{ pattern: "x" }, { field: "url" }, { groups: "comp.*" }, { action: "accept" }]) {
-      expect(untriedText({ ...drops, ...change }, drops, undefined)).not.toBe("");
+      expect(untriedText({ ...drops, ...change }, drops, false)).not.toBe("");
     }
-    expect(untriedText(drops, rule, undefined)).not.toBe("");
+    expect(untriedText(drops, rule, false)).not.toBe("");
   });
 
   it("does not come for the form that was tried, whatever its action was then", () => {
-    const tried = triedForm(rule);
-    expect(untriedText({ ...rule, action: "drop", comment: "x" }, undefined, tried)).toBe("");
-    expect(untriedText({ ...rule, action: "drop", groups: "comp.*" }, undefined, tried)).not.toBe("");
+    expect(untriedText({ ...rule, action: "drop" }, undefined, true)).toBe("");
+    const other: Rule = { ...rule, action: "drop", comment: "x" };
+    expect(triedForm(other)).toBe(triedForm(rule));
+    expect(triedForm({ ...rule, groups: "comp.*" })).not.toBe(triedForm(rule));
   });
 });
 
 describe("the words for rules", () => {
   it("begins a rule with what a link has, and with report", () => {
     expect(newRule({})).toEqual({ name: "", field: "subject", pattern: "", action: "report", groups: "", comment: "", until: "" });
-    expect(newRule({ field: "url", pattern: "a+b", groups: "comp.*", action: "drop", comment: "c", name: "x" }))
-      .toEqual({ name: "", field: "url", pattern: "a+b", action: "drop", groups: "comp.*", comment: "c", until: "" });
+    expect(newRule({ field: "url", pattern: "a+b", groups: "comp.*", action: "drop", comment: "c", name: "x", until: "2027-01-31" }))
+      .toEqual({ name: "x", field: "url", pattern: "a+b", action: "drop", groups: "comp.*", comment: "c", until: "2027-01-31" });
     expect(newRule({ field: "to", action: "delete" })).toMatchObject({ field: "subject", action: "report" });
   });
 

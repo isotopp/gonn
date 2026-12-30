@@ -64,6 +64,24 @@ func TestWebAdminSpamRules(t *testing.T) {
 		}
 	}
 
+	// A try of another rule finds it as a job, and is not in the journal below.
+	kris.call(http.StatusOK, "POST", rules+"try", `{"field":"from","pattern":"^poster","groups":"local.*","days":7}`)
+	var try struct {
+		State   string
+		Results []struct {
+			MessageID string `json:"message_id"`
+		}
+		Answer struct{ Articles, Found int }
+	}
+	for deadline := time.Now().Add(daemonGuard()); try.State != "done"; time.Sleep(20 * time.Millisecond) {
+		if err := json.Unmarshal([]byte(kris.call(http.StatusOK, "GET", "/admin/api/jobs/1", "")), &try); err != nil || time.Now().After(deadline) {
+			t.Fatalf("the try: %+v, %v", try, err)
+		}
+	}
+	if len(try.Results) != 1 || try.Results[0].MessageID != "<reported@example.net>" || try.Answer.Articles != 1 || try.Answer.Found != 1 {
+		t.Errorf("the try: %+v", try)
+	}
+
 	path := filepath.Join(site, "spam-rules.yaml")
 	edit := func(old, new string) {
 		t.Helper()

@@ -2,6 +2,7 @@
 // for them. Strangers write the articles, so every text of one goes through `visible`.
 
 import type { Marked } from "./app";
+import type { Params } from "./place";
 import { clock } from "./time";
 import { numberText } from "./words";
 
@@ -81,20 +82,34 @@ export const actions: readonly (readonly [string, string])[] = [
 ];
 
 /** What the form begins with. The values come from the address, so a link can fill it in. */
-export function newRule({ field = "", pattern = "", groups = "", action = "", comment = "" }: Readonly<Record<string, string>>): Rule {
-  const known = (list: readonly (readonly [string, string])[], value: string) => list.some(([each]) => each === value);
-  return { name: "", field: known(fields, field) ? field : "subject", pattern, groups, action: known(actions, action) ? action : "report", comment, until: "" };
+export function newRule(query: Params): Rule {
+  return filledIn({ name: query.name ?? "", field: "subject", pattern: "", action: "report", groups: "", comment: "", until: "" }, query);
 }
+
+/** A rule with the values of the address, if that has a pattern or fills in a new rule. Field, pattern and groups go together. */
+export function filledIn(rule: Rule, { field = "", pattern = "", groups = "", action = "", comment = rule.comment, until = "" }: Params): Rule {
+  const known = (list: readonly (readonly [string, string])[], value: string, other: string) => (list.some(([each]) => each === value) ? value : other);
+  return {
+    name: rule.name, field: known(fields, field, rule.field), pattern, groups, action: known(actions, action, rule.action), comment,
+    until: /^\d{4}-\d\d-\d\d$/.test(until) ? until : rule.until,
+  };
+}
+
+/** What the address has while somebody looks at a hit of a try, so that the way back leads to the same form. The name is only for a new rule. */
+export const inAddress = ({ name, ...parts }: Rule, isNew: boolean): Params => ({ ...parts, name: isNew ? name : "" });
+
+/** Takes all of it out of the address. */
+export const outOfAddress: Params = { name: "", field: "", pattern: "", groups: "", action: "", comment: "", until: "" };
 
 /**
  * The form in which a rule was tried: all that decides which articles it finds. A try
  * says nothing about a rule that finds others.
  */
-export const triedForm = ({ field, pattern, groups }: Rule): string => JSON.stringify([field, pattern, groups]);
+export const triedForm = ({ field, pattern, groups }: Pick<Rule, "field" | "pattern" | "groups">): string => JSON.stringify([field, pattern, groups]);
 
 /** What to say before a rule is saved that acts on articles and was not tried like this, or "". `saved` is the rule that gonn has. */
-export function untriedText(rule: Rule, saved: Rule | undefined, tried: string | undefined): string {
-  if (rule.action === "report" || tried === triedForm(rule) || (saved?.action === rule.action && triedForm(saved) === triedForm(rule))) {
+export function untriedText(rule: Rule, saved: Rule | undefined, tried: boolean): string {
+  if (rule.action === "report" || tried || (saved?.action === rule.action && triedForm(saved) === triedForm(rule))) {
     return "";
   }
   return `This rule was not tried on the stored articles in this form. ${rule.action === "drop"

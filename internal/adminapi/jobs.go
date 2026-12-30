@@ -55,6 +55,8 @@ type jobInfo struct {
 	Kind string `json:"kind"`
 	// About has the first things that the action is about, as the journal does.
 	About []string `json:"about"`
+	// Input is what the job was started with, if the call shows it (startShowing).
+	Input any      `json:"input,omitempty"`
 	By    string   `json:"by"`
 	State jobState `json:"state"`
 	// CanStop is set if the action can be stopped, also after its end.
@@ -109,6 +111,13 @@ type runningJob struct {
 // start starts a job for the account. It goes on without the request, and ends with
 // the context of the daemon.
 func (c *call) start(action string, canStop bool, args ...string) (jobInfo, error) {
+	return c.startShowing(nil, action, canStop, args...)
+}
+
+// startShowing is start for a job that shows its input, for a page that has to know what
+// a job of its kind is about. Every account with full access sees it, and it must not
+// change any more.
+func (c *call) startShowing(input any, action string, canStop bool, args ...string) (jobInfo, error) {
 	if !slices.Contains(c.entry.actions, action) || c.Method == http.MethodGet || c.Method == http.MethodHead {
 		return jobInfo{}, fmt.Errorf("the call is not registered for a job with the action %s", action)
 	}
@@ -125,7 +134,7 @@ func (c *call) start(action string, canStop bool, args ...string) (jobInfo, erro
 	}
 	ctx, cancel := context.WithCancelCause(c.service.options.Context)
 	j := &runningJob{call: c.Pattern, cancel: cancel, mu: &c.service.jobs.mu, jobDetails: jobDetails{
-		jobInfo: jobInfo{Kind: action, About: about, By: c.Name, State: jobRunning, CanStop: canStop, Started: time.Now().UTC()},
+		jobInfo: jobInfo{Kind: action, About: about, Input: input, By: c.Name, State: jobRunning, CanStop: canStop, Started: time.Now().UTC()},
 		Results: []json.RawMessage{},
 	}}
 	info, err := c.service.jobs.add(j)

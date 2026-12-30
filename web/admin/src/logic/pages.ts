@@ -24,6 +24,8 @@ export interface Page {
   readonly access: Access;
   /** The chapter of the operators' handbook about it: the name of its file without .md. */
   readonly chapter?: string;
+  /** The page in the menu that it belongs to, if its address is not below that. */
+  readonly entry?: string;
   readonly view: ComponentType<PageProps>;
 }
 
