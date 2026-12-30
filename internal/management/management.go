@@ -26,6 +26,8 @@ import (
 	"gonn/internal/reader"
 	"gonn/internal/readerapi"
 	"gonn/internal/site"
+	"gonn/internal/spamfilter"
+	"gonn/internal/spamstats"
 	"gonn/internal/storage"
 	"gonn/internal/syncround"
 	"gonn/internal/userdb"
@@ -67,6 +69,9 @@ type Options struct {
 	// SyncRounds, when set, is the daemon's sync round, whose counts
 	// gonn stats and the metrics report.
 	SyncRounds *syncround.Runner
+	// Spam and SpamStats, when set, are the spam filter and what it found.
+	Spam      *spamfilter.Filter
+	SpamStats *spamstats.Stats
 	// Search, when set, keeps the header file, whose state and searches the
 	// metrics report.
 	Search *headerfollow.Follower
@@ -119,6 +124,8 @@ type Service struct {
 	outbound    *outbound.Service
 	syncRounds  *syncround.Runner
 	search      *headerfollow.Follower
+	spam        *spamfilter.Filter
+	spamStats   *spamstats.Stats
 
 	management *managementEndpoint
 	// webMux has the routes of the HTTPS listener for the settings in use.
@@ -171,6 +178,8 @@ func New(options Options) *Service {
 		admission: options.Admission, history: options.History, controls: options.Controls, storage: options.Storage, outbound: options.Outbound,
 		syncRounds: options.SyncRounds,
 		search:     options.Search,
+		spam:       options.Spam,
+		spamStats:  options.SpamStats,
 		stopping:   stopping,
 		logins:     weblogin.New(failures, stopping),
 		verify:     verify,

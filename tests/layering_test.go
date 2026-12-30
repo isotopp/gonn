@@ -79,6 +79,7 @@ var layers = []layer{
 		"internal/spamfilter",
 		"internal/spamhits",
 		"internal/spamrules",
+		"internal/spamstats",
 		"internal/spool",
 		"internal/submission",
 		"internal/syncround",

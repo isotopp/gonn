@@ -58,7 +58,7 @@ CREATE TABLE unknown_groups_key (
 `
 
 // addSpam brings a file from version 17 to 18: what the spam filter keeps.
-const addSpam = addSpamRuleHits + addSpamCounts + addSpamHits
+const addSpam = addSpamRuleHits + addSpamCounts + addSpamHits + addSpamHours
 
 const addSpamRuleHits = `
 CREATE TABLE spam_rule_hits (
@@ -87,6 +87,16 @@ CREATE TABLE spam_hits (
 	peer       TEXT NOT NULL,
 	account    TEXT NOT NULL
 );
+`
+
+// spam_hours has the hits of a check in each hour of the last week.
+const addSpamHours = `
+CREATE TABLE spam_hours (
+	check_name TEXT NOT NULL COLLATE BINARY,
+	hour       INTEGER NOT NULL,
+	hits       INTEGER NOT NULL,
+	PRIMARY KEY (check_name, hour)
+) WITHOUT ROWID;
 `
 
 const addSpamCounts = `

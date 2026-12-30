@@ -24,6 +24,20 @@ const (
 	minLetters = 40
 )
 
+// Quiet is the time after which a check that counts articles begins again. It is 0 for
+// the others.
+func (c Check) Quiet() time.Duration {
+	switch c {
+	case Body:
+		return bodyQuiet
+	case Sender:
+		return senderQuiet
+	case Host:
+		return hostQuiet
+	}
+	return 0
+}
+
 // findBody counts the articles with the same text by their arrival.
 func findBody(s *subject) (count, limit int, hit bool) {
 	limit = s.settings.BodyLimit
