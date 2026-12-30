@@ -37,21 +37,6 @@ const (
 	StoreQueue
 )
 
-func (k StoreKind) String() string {
-	switch k {
-	case StoreCycbuff:
-		return "cycbuff"
-	case StoreArticles:
-		return "articles"
-	case StoreMetadata:
-		return "metadata"
-	case StoreQueue:
-		return "queue"
-	default:
-		return "unknown"
-	}
-}
-
 // CycbuffStore returns the store name of the named cycbuff.
 func CycbuffStore(buffer string) string { return cycbuffPrefix + buffer }
 

@@ -1,6 +1,7 @@
 package headerfile
 
 import (
+	"bytes"
 	"fmt"
 	"math/rand/v2"
 	"slices"
@@ -191,4 +192,13 @@ func blockOf(t testing.TB, size int, rows []Row) block {
 		t.Fatal(err)
 	}
 	return b
+}
+
+func (b *block) subject(i int) []byte {
+	return bytes.TrimSuffix(b.part(b.subjects, columnSubject, i), []byte{endOfText})
+}
+
+// author returns the name and the address, with endOfName between them.
+func (b *block) author(i int) []byte {
+	return bytes.TrimSuffix(b.part(b.authors, columnAuthor, i), []byte{endOfText})
 }

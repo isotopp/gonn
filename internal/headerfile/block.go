@@ -251,15 +251,6 @@ func (b *block) part(part []byte, column, i int) []byte {
 	return part[b.short(column, i):end]
 }
 
-func (b *block) subject(i int) []byte {
-	return bytes.TrimSuffix(b.part(b.subjects, columnSubject, i), []byte{endOfText})
-}
-
-// author returns the name and the address, with endOfName between them.
-func (b *block) author(i int) []byte {
-	return bytes.TrimSuffix(b.part(b.authors, columnAuthor, i), []byte{endOfText})
-}
-
 // hits returns rows of the block as hits. They use nothing of the block.
 func (b *block) hits(rows []int) []Hit {
 	if len(rows) == 0 {
