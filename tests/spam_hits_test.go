@@ -186,3 +186,41 @@ func TestSpamHits(t *testing.T) {
 		t.Errorf("after a restart: %+v; want %+v", after, before)
 	}
 }
+
+// The hits of a post have the name of the account. A refused post is in the list,
+// and gonn says that it kept nothing of it.
+func TestSpamHitsOfPosts(t *testing.T) {
+	t.Parallel()
+	binary := buildControlTestBinary(t)
+	site := shortControlTestDir(t)
+	initControlTestSite(t, binary, site)
+	t.Cleanup(startControlTestDaemon(t, binary, site))
+	gonn := func(args ...string) string {
+		t.Helper()
+		return controlTestCommand(t, binary, site, true, args...)
+	}
+	gonn("group", "add", "local.carried")
+	gonn("config", "set", "reader.enabled", "true")
+	secret := filepath.Join(t.TempDir(), "password")
+	if err := os.WriteFile(secret, []byte("fixture-reader\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gonn("reader", "add", "alice", "--groups", "local.carried", "--password-file", secret)
+	gonn("spam", "rule", "add", "casino", "--field", "body", "--pattern", "casino")
+	conn, reader := connectReaderFixture(t, site, transitTestAddress(t, gonn("stats"), "NNTP implicit TLS"), false)
+	defer conn.Close()
+	readerFixtureAuth(t, conn, reader, "alice", "fixture-reader", 281)
+
+	awaitReply(t, startPost(t, conn, reader, readerPostText("<out@gonn>", "", "Our casino")), "240")
+	gonn("spam", "rule", "set", "casino", "--action", "drop", "--yes")
+	awaitReply(t, startPost(t, conn, reader, readerPostText("<refused@gonn>", "", "Our casino")), "441")
+
+	list := gonn("spam", "list", "--account", "alice")
+	if !regexp.MustCompile(`rule casino +- +drop +refused +account alice +<refused@gonn> +\(gone\)`).MatchString(list) ||
+		!regexp.MustCompile(`rule casino +- +report +accepted +account alice +<out@gonn> `).MatchString(list) {
+		t.Errorf("the list:\n%s", list)
+	}
+	if out := gonn("spam", "show", "<refused@gonn>"); !strings.HasPrefix(out, "<refused@gonn>: refused when a reader posted it; no copy is kept\n") {
+		t.Errorf("show:\n%s", out)
+	}
+}

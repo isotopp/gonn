@@ -12,10 +12,10 @@ import (
 	"gonn/internal/spamhits"
 )
 
-// found lists the hits as message-id check action result peer, the oldest first.
+// found lists the hits as message-id check action result peer-or-account, the oldest first.
 func found(s *junkSite, list *spamhits.List) (lines []string) {
 	for _, hit := range list.Latest(s.now) {
-		lines = append(lines, strings.Join([]string{hit.MessageID, hit.Check, hit.Action, hit.Result, hit.Peer}, " "))
+		lines = append(lines, strings.Join([]string{hit.MessageID, hit.Check, hit.Action, hit.Result, hit.Peer + hit.Account}, " "))
 	}
 	slices.Reverse(lines)
 	return lines

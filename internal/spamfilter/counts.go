@@ -77,8 +77,8 @@ func (t *table) setOf(k key) *set {
 }
 
 // add counts an article with the key k and this date, which came at arrived, and
-// returns the count of its run.
-func (t *table) add(k key, date, arrived time.Time) int {
+// returns the count of its run, and the last date in it before, for undo.
+func (t *table) add(k key, date, arrived time.Time) (count int, before int64) {
 	now := arrived.UnixMilli()
 	s := t.setOf(k)
 	s.mu.Lock()
@@ -96,10 +96,11 @@ func (t *table) add(k key, date, arrived time.Time) int {
 		*p = place{key: k, seen: now}
 	}
 	p.seen = max(p.seen, now)
-	return int(min(p.add(date.UnixMilli(), t.quiet), math.MaxInt32))
+	counted, before := p.add(date.UnixMilli(), t.quiet)
+	return int(min(counted, math.MaxInt32)), before
 }
 
-// next returns what add would return, and changes nothing.
+// next returns the count that add would return, and changes nothing.
 func (t *table) next(k key, date time.Time) int {
 	s := t.setOf(k)
 	s.mu.Lock()
@@ -109,12 +110,15 @@ func (t *table) next(k key, date time.Time) int {
 		return 1
 	}
 	added := *p
-	return int(min(added.add(date.UnixMilli(), t.quiet), math.MaxInt32))
+	count, _ := added.add(date.UnixMilli(), t.quiet)
+	return int(min(count, math.MaxInt32))
 }
 
-// undo takes back an add with the same key and date. If the key has lost its
-// place meanwhile, there is nothing to take back.
-func (t *table) undo(k key, date time.Time) {
+// undo takes back an add with the same key and date, which returned count and
+// before. If no other article came since, the run ends where it did, so that an
+// article that is taken back each time does not keep a count from running out. If
+// the key has lost its place meanwhile, there is nothing to take back.
+func (t *table) undo(k key, date time.Time, count int, before int64) {
 	s := t.setOf(k)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -126,6 +130,9 @@ func (t *table) undo(k key, date time.Time) {
 	at := date.UnixMilli()
 	for i := range p.runs {
 		if r := &p.runs[i]; r.count > 0 && r.first <= at && at <= r.last {
+			if r.count == int64(count) && r.last == at {
+				r.last = before
+			}
 			if r.count--; r.count == 0 {
 				*r = run{}
 			}
@@ -180,15 +187,16 @@ func (p *place) worth(now, quiet int64) int64 {
 }
 
 // add counts an article in the run to which its date belongs, or begins a new
-// one, and returns the count. An article can close the gap between two runs. If
-// there are too many runs, the one with the lowest count goes, and of these the
-// oldest.
-func (p *place) add(date, quiet int64) int64 {
+// one, and returns the count, and the last date of the run before. An article can
+// close the gap between two runs. If there are too many runs, the one with the
+// lowest count goes, and of these the oldest.
+func (p *place) add(date, quiet int64) (count, before int64) {
 	for i := range p.runs {
 		r := &p.runs[i]
 		if r.count == 0 || date < r.first-quiet || date > r.last+quiet {
 			continue
 		}
+		before = r.last
 		r.count++
 		r.first, r.last = min(r.first, date), max(r.last, date)
 		for j := range p.runs {
@@ -200,7 +208,7 @@ func (p *place) add(date, quiet int64) int64 {
 			r.first, r.last = min(r.first, other.first), max(r.last, other.last)
 			*other = run{}
 		}
-		return r.count
+		return r.count, before
 	}
 	worst := &p.runs[0]
 	for i := range p.runs {
@@ -210,7 +218,7 @@ func (p *place) add(date, quiet int64) int64 {
 		}
 	}
 	*worst = run{first: date, last: date, count: 1}
-	return 1
+	return 1, date
 }
 
 // placeSize is the size of a stored place: the key, the time seen, and the runs.

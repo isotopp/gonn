@@ -15,6 +15,7 @@ import (
 	"gonn/internal/groups"
 	"gonn/internal/pgpcontrol"
 	"gonn/internal/spamfilter"
+	"gonn/internal/spamhits"
 	"gonn/internal/unknowngroups"
 )
 
@@ -201,6 +202,61 @@ func TestSpamFilterThatFails(t *testing.T) {
 	}
 	if got := strings.Count(log.String(), "the spam filter failed"); got != 1 || !strings.Contains(log.String(), "no such thing") {
 		t.Errorf("%d lines in the log:\n%s", got, log.String())
+	}
+}
+
+// A reader's post counts only if it is filed. The filter does not see one that is
+// refused before, and if it fails, the post goes out.
+func TestPostsAndTheSpamFilter(t *testing.T) {
+	checked, undone, failing := 0, 0, false
+	hits := spamhits.New()
+	s := spamSite(t, filterFunc(func(candidate spamfilter.Article) spamfilter.Verdict {
+		if candidate.Raw == nil {
+			undone++
+			return spamfilter.Verdict{}
+		}
+		checked++
+		if failing {
+			panic("no such thing")
+		}
+		if !candidate.Own || !bytes.Contains(candidate.Raw, []byte("\r\nInjection-Info: news.example")) {
+			t.Errorf("the filter saw %q", candidate.Raw)
+		}
+		return spamfilter.Verdict{Hits: []spamfilter.Hit{{Check: spamfilter.Binary, Action: spamfilter.Report}}}
+	}), func(o *admission.Options) { o.SpamHits = hits })
+	policy, err := groups.Compile("*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	post := func(newsgroups, id string, want counters.TransferDisposition, wantChecked, wantUndone int) {
+		t.Helper()
+		raw := "From: a@example.net\r\nNewsgroups: " + newsgroups + "\r\nSubject: Post\r\nMessage-ID: " + id + "\r\n\r\nText\r\n"
+		post, got, err := s.service.CheckPost(t.Context(), admission.Post{
+			Raw: []byte(raw), AccountID: "secret", Account: "alice", Policy: policy, PathIdentity: "news.example", State: s.service.State(),
+		})
+		if err == nil && !post.NeedsApproval() {
+			var committed admission.Committed
+			_, committed, err = s.service.FilePost(t.Context(), post)
+			got = committed.Result
+		}
+		if got != want || checked != wantChecked || undone != wantUndone {
+			t.Errorf("%s: %v, %v, %d checked, %d undone; want %v, %d and %d", id, got, err, checked, undone, want, wantChecked, wantUndone)
+		}
+	}
+	post(transferGroup, "<1@x.example>", counters.TransferAccepted, 1, 0)
+	post(transferGroup, "<1@x.example>", counters.TransferRejected, 1, 0)
+	post("alt.unknown", "<2@x.example>", counters.TransferRejected, 1, 0)
+	post(transferModeratedGroup, "<3@x.example>", counters.TransferWanted, 2, 1)
+	failing = true
+	post(transferGroup, "<4@x.example>", counters.TransferAccepted, 3, 1)
+	failing = false
+	if err := s.storage.Active().Buffers["default"].Close(); err != nil {
+		t.Fatal(err)
+	}
+	post(transferGroup, "<5@x.example>", counters.TransferDeferred, 4, 2)
+	want := []string{"<1@x.example> binary report accepted alice", "<3@x.example> binary report forwarded alice"}
+	if got := found(s, hits); !slices.Equal(got, want) {
+		t.Errorf("the list has %q; want %q", got, want)
 	}
 }
 

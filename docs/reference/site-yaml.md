@@ -261,11 +261,11 @@ All numbers and durations must be positive.
 
 ### Spam
 
-These are the settings of [the spam filter](nntp-responses.md#the-spam-filter), which looks at the articles of peers. The mode of a check is `off`, `report` or `drop`. `report` leaves the article alone. [`gonn spam mode`](cli.md#gonn-spam) sets a mode too. `config set` refuses `drop` while [the group `spam`](cli.md#the-group-spam) has no buffer; `gonn spam mode` makes it.
+These are the settings of [the spam filter](nntp-responses.md#the-spam-filter), which looks at the articles of peers. `body` and `binary` hold for the [posts of readers](nntp-responses.md#posts-and-the-spam-filter) too. The mode of a check is `off`, `report` or `drop`. `report` leaves the article alone. [`gonn spam mode`](cli.md#gonn-spam) sets a mode too. `config set` refuses `drop` while [the group `spam`](cli.md#the-group-spam) has no buffer; `gonn spam mode` makes it.
 
 | Key | Type | Default | Change | Meaning |
 |---|---|---|---|---|
-| `spam.exempt-moderated` | boolean | `true` | live | Leave an article out of the filter if all carried groups that it names are moderated. |
+| `spam.exempt-moderated` | boolean | `true` | live | Leave an article or post out of the filter if all carried groups that it names are moderated. |
 | `spam.crosspost` | mode | `report` | live | Check for articles in too many groups. |
 | `spam.crosspost-limit` | integer | `14` | live | Most groups that an article may name without a hit, carried or not. Must be positive. |
 | `spam.binary` | mode | `report` | live | Check for binaries in groups that do not take them. |

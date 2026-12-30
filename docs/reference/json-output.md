@@ -163,7 +163,7 @@ With `--output json`, the commands on this page print one JSON document, indente
 | `check`, `rule` | The check that hit, or `rule` and the name of your rule. |
 | `count`, `limit` | The count and the limit that it is above. Both are 0 if there is nothing to count. |
 | `action` | What the check or rule says: `report` or `drop`. |
-| `result` | What became of the article: `accepted`, `junk`, `dropped`, `refused` or `rejected`. |
+| `result` | What became of the article: `accepted`, `junk`, `dropped`, `rejected`, or for a post of a reader `refused` or `forwarded`. |
 | `peer`, `account` | Who sent the article. The other one is empty. |
 | `earlier` | For the oldest hit of a flood in the list, how many hits like it came before and are no longer there. Else 0. |
 | `sender`, `subject` | From the article, `null` if it is gone. |

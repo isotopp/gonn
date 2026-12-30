@@ -17,10 +17,10 @@
 //
 // # Calls
 //
-// Check is called from many goroutines, for each article of a peer, with no
-// lock held. A check that has a state has a lock of its own, holds it for a
-// moment, and releases it with defer: a panic must not leave it locked. The
-// caller recovers from a panic, and accepts the article.
+// Check is called from many goroutines, for each article of a peer and each post
+// of a reader, with no lock held. A check that has a state has a lock of its own,
+// holds it for a moment, and releases it with defer: a panic must not leave it
+// locked. The caller recovers from a panic, and accepts the article.
 //
 // A check that counts does so at once, in Check, so that the copies of a flood
 // that arrive together see each other. If the article is not decided on after all,
@@ -47,6 +47,14 @@
 // Keys are hashes with a secret of the site. Save writes what has changed, one
 // small part of a table after the other, and Open reads it: a crash loses what
 // was counted since.
+//
+// # Posts
+//
+// A post of a reader of this site (Article.Own) goes through the rules and the
+// checks body and binary only. Readers have limits of their own for crossposts and
+// for the number of posts. A post that is to be dropped is refused, so it never
+// existed: Check does not count it, or a reader who tries again would keep the
+// count up. The hits of the rules stay, since they are for the operator.
 package spamfilter
 
 import (
@@ -71,6 +79,8 @@ type Article struct {
 	Moderated bool
 	// ReportOnly turns every drop into a report.
 	ReportOnly bool
+	// Own says that it is a post of a reader of this site.
+	Own bool
 }
 
 // Hit is what a check or a rule found.
@@ -224,10 +234,11 @@ func (f *Filter) check(candidate Article, looking bool) Verdict {
 	if accepted != "" {
 		return Verdict{AcceptedBy: accepted, undo: s.undo}
 	}
+	byRules := len(s.undo)
 	var verdict Verdict
 	for _, check := range f.checks {
 		mode := settings.modes[check.name]
-		if mode == Off {
+		if mode == Off || candidate.Own && !forPosts(check.name) {
 			continue
 		}
 		s.repeated = key{}
@@ -244,12 +255,21 @@ func (f *Filter) check(candidate Article, looking bool) Verdict {
 		verdict.Hits = append(verdict.Hits, hit)
 		verdict.Drop = verdict.Drop || hit.Action == Drop
 	}
+	if candidate.Own && verdict.Drop {
+		for _, undo := range s.undo[byRules:] {
+			undo()
+		}
+		s.undo = s.undo[:byRules]
+	}
 	verdict.undo = s.undo
 	if candidate.ReportOnly {
 		return verdict.Spared()
 	}
 	return verdict
 }
+
+// forPosts reports whether a check looks at the posts of our readers.
+func forPosts(check Check) bool { return check == Body || check == Binary }
 
 // Undo takes the article of a verdict out of the counts. The caller calls it once
 // if the article was not decided on and may come again.

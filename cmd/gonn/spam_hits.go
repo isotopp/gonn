@@ -478,7 +478,9 @@ func (a shownArticle) fate() string {
 	case here:
 		return a.Result + ", and is in " + strings.Join(a.Groups, ", ")
 	case a.Result == spamhits.Refused:
-		return "refused when a reader posted it"
+		return "refused when a reader posted it; no copy is kept"
+	case a.Result == spamhits.Forwarded:
+		return "forwarded to the moderator, and not here"
 	case a.Result == spamhits.Rejected:
 		return "rejected after the filter had seen it"
 	case a.Result != "":

@@ -28,6 +28,9 @@ A program shows the site's answer, such as `441 Posting failed: post exceeds the
 | `post exceeds the crosspost limit` | Too many groups | Post to fewer. |
 | `article exceeds the size limit` | The post is too large. | Shorten it. Binaries, that is pictures, programs and other files encoded as text, do not belong in groups for discussion. |
 | `posts per hour are limited to 60; the next is possible at …`, or `posts to moderated groups per hour are limited to 10; …` | You reached the limit of the hour, for all posts or for those to moderated groups. The time is in UTC, the time of London in winter. | Wait until then. If you did not post much, somebody else may know your password: tell the operator at once. |
+| `the same text was posted too often` | The site has seen this text in several articles in the last hours, from you or from others. | To reach several groups, name them all in one post. Otherwise wait some hours, or change the text. |
+| `binaries are not accepted in one or more of the groups` | The post has a picture, a program or another file encoded as text. | Take it out, and give a link to it. |
+| `this site does not accept the post` | A rule of the operator is against it. | Ask the operator. |
 | `post date is too far in the future` | The clock of your computer is wrong by more than a day. | Correct it. |
 | `Message-ID is already known` | The same post went out twice, and the first one arrived. | Nothing. |
 | `target has no active ownership for this account` | A cancel or replacement of an article that you cannot take back: [below](#when-taking-back-does-not-work). | |

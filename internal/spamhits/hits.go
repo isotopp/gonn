@@ -31,8 +31,9 @@ const (
 
 // What became of an article with a hit.
 const (
-	// Accepted is also a post of a reader that went out, or to a moderator.
 	Accepted = "accepted"
+	// Forwarded is a post of a reader that goes to a moderator.
+	Forwarded = "forwarded"
 	// Junk is an article for unknown groups that went to the group junk.
 	Junk = "junk"
 	// Dropped is an article of a peer.

@@ -589,7 +589,17 @@ func (a *Service) fileArticle(ctx context.Context, transfer Transfer, id string,
 		}
 		decided = a.fileCarried(ctx, transfer, parsed, raw, active, arrived, carried, checked)
 	}
-	a.spamSettled(id, arrived, transfer.Peer, spam, decided)
+	a.spamSettled(id, spam, decided)
+	if decided.settled() {
+		result := spamhits.Rejected
+		switch decided.disposition {
+		case counters.TransferAccepted:
+			result = spamhits.Accepted
+		case counters.TransferJunked:
+			result = spamhits.Junk
+		}
+		a.recordHits(id, arrived, spamhits.Source{Peer: transfer.Peer}, spam, result)
+	}
 	return decided
 }
 

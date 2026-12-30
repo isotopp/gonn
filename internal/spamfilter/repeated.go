@@ -91,8 +91,8 @@ func (s *subject) count(t *table, k key, date time.Time) int {
 	if s.looking {
 		return t.next(k, date)
 	}
-	count := t.add(k, date, s.Arrived)
-	s.onUndo(func() { t.undo(k, date) })
+	count, before := t.add(k, date, s.Arrived)
+	s.onUndo(func() { t.undo(k, date, count, before) })
 	return count
 }
 
