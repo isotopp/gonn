@@ -17,16 +17,16 @@ import (
 // the settings table. Their zero value selects the default, so a site.yaml
 // without them keeps it, and init writes them commented out.
 var newerSiteKeys = map[string]string{
-	"web.login-wait":      "GONN_WEB_LOGIN_WAIT",
-	"web.trusted-proxies": "GONN_WEB_TRUSTED_PROXIES",
-	"login.deadline":      "GONN_LOGIN_DEADLINE",
-	"mail.server":         "GONN_MAIL_SERVER",
-	"mail.username":       "GONN_MAIL_USERNAME",
-	"mail.password-file":  "GONN_MAIL_PASSWORD_FILE",
-	"mail.from":           "GONN_MAIL_FROM",
-	"mail.timeout":        "GONN_MAIL_TIMEOUT",
-	"mail.ca-file":        "GONN_MAIL_CA_FILE",
-	"controls.gpg":        "GONN_CONTROLS_GPG",
+	"web.login-wait":            "GONN_WEB_LOGIN_WAIT",
+	"web.trusted-proxies":       "GONN_WEB_TRUSTED_PROXIES",
+	"login.deadline":            "GONN_LOGIN_DEADLINE",
+	"mail.server":               "GONN_MAIL_SERVER",
+	"mail.username":             "GONN_MAIL_USERNAME",
+	"mail.password-file":        "GONN_MAIL_PASSWORD_FILE",
+	"mail.from":                 "GONN_MAIL_FROM",
+	"mail.timeout":              "GONN_MAIL_TIMEOUT",
+	"mail.ca-file":              "GONN_MAIL_CA_FILE",
+	"controls.check-signatures": "GONN_CONTROLS_CHECK_SIGNATURES",
 }
 
 var siteYAMLKeys = map[string]string{
@@ -182,7 +182,7 @@ var siteKeyValues = map[string][3]string{
 	"mail.from":                        {"a@example.net", "b@example.net", "c@example.net"},
 	"mail.timeout":                     {"5s", "10s", "15s"},
 	"mail.ca-file":                     {"one.pem", "two.pem", "three.pem"},
-	"controls.gpg":                     {"gpg", "off", "/opt/gpg"},
+	"controls.check-signatures":        {"false", "true", "false"},
 }
 
 // shownValue is key's value in cfg as config show prints it.

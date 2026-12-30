@@ -3,11 +3,9 @@ package controlkeys
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"maps"
 	"math/bits"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -385,43 +383,6 @@ func TestAKeyringThatIsNotLoadedIsKept(t *testing.T) {
 	}
 }
 
-// TestMain makes the test binary a stand-in for gpg when it is run like one:
-// it answers a check with the file status in its directory. It is no script,
-// since Linux refuses to run a file that a program started at the same time
-// still has open.
-func TestMain(m *testing.M) {
-	if len(os.Args) > 1 && os.Args[1] == "--homedir" {
-		if slices.Contains(os.Args, "--version") {
-			fmt.Println("gpg (GnuPG) 1.4.23")
-		} else {
-			status, _ := os.ReadFile(filepath.Join(filepath.Dir(os.Args[0]), "status"))
-			fmt.Print(string(status))
-		}
-		os.Exit(0)
-	}
-	os.Exit(m.Run())
-}
-
-// standIn returns a stand-in that gives status as its answer to a check.
-func standIn(t *testing.T, status string) pgpcontrol.Program {
-	t.Helper()
-	dir := t.TempDir()
-	self, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(dir, "gpg")
-	if err := os.Symlink(self, path); err != nil {
-		t.Fatal(err)
-	}
-	write(t, dir, "status", status)
-	return pgpcontrol.Program{Path: path}
-}
-
-func signedBy(fingerprint string) string {
-	return "[GNUPG:] GOODSIG 1 x\n[GNUPG:] VALIDSIG " + fingerprint + " 2026-06-18 1781760789 0 3 0 1 1 01 " + fingerprint + "\n"
-}
-
 func message(t *testing.T, name string) []byte {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join("..", "pgpcontrol", "testdata", name+".article"))
@@ -495,25 +456,45 @@ func TestVerdict(t *testing.T) {
 	}
 }
 
+// The keys of a new site do their job.
 func TestCheck(t *testing.T) {
 	t.Parallel()
 	site, set := newSite(t)
-	article, names := message(t, "de-newgroup"), Names{Groups: []string{"de.test"}}
-	checker := Checker{Program: standIn(t, signedBy(deKey)), Site: site, Keys: set}
-	if got := checker.Check(t.Context(), article, names); !got.Genuine() || got.Key.Fingerprint != deKey {
-		t.Errorf("a good message: %+v", got.Result)
+	off, _, err := set.SetEnabled(site, deKey, false)
+	if err != nil {
+		t.Fatal(err)
 	}
-	checker.Program = pgpcontrol.Program{}
-	if got := checker.Check(t.Context(), article, names); got.Genuine() || got.Outcome != pgpcontrol.Unchecked {
-		t.Errorf("without a program: %+v", got.Result)
-	}
-	if got := checker.Check(t.Context(), []byte("Subject: x\r\n\r\nx\r\n"), names); got.Outcome != pgpcontrol.Unsigned {
-		t.Errorf("an unsigned article without a program: %+v", got.Result)
+	one := func(name string) Names { return Names{Groups: []string{name}} }
+	damaged := bytes.Replace(message(t, "de-newgroup"), []byte("n6Gfi"), []byte("n6Gfj"), 1)
+	const group = "de.comp.hardware.massenspeicher"
+	for _, test := range []struct {
+		what    string
+		checker Checker
+		article []byte
+		names   Names
+		want    State
+	}{
+		{"Big 8", NewChecker(true, set), message(t, "big8-newgroup"), one("comp.lang.go"), GoodSignature},
+		{"de newgroup", NewChecker(true, set), message(t, "de-newgroup"), one(group), GoodSignature},
+		{"de rmgroup", NewChecker(true, set), message(t, "de-rmgroup"), one("de.admin.net-abuse.announce"), GoodSignature},
+		{"de checkgroups", NewChecker(true, set), message(t, "de-checkgroups"), Names{Scope: scope(t, "de")}, GoodSignature},
+		{"wider scope", NewChecker(true, set), message(t, "de-checkgroups"), Names{Scope: scope(t, "de comp")}, WrongHierarchy},
+		{"old key", NewChecker(true, set), message(t, "big8-newgroup-old-key"), one("comp.lang.go"), UnknownKey},
+		{"damaged", NewChecker(true, set), damaged, one(group), BadSignature},
+		{"unsigned", NewChecker(true, set), []byte("Subject: x\r\n\r\nx\r\n"), one(group), Unsigned},
+		{"key off", NewChecker(true, off), message(t, "de-newgroup"), one(group), KeySwitchedOff},
+		{"no keys", NewChecker(true, Set{}), message(t, "de-newgroup"), one(group), UnknownKey},
+		{"check off", NewChecker(false, set), message(t, "de-newgroup"), one(group), CannotBeChecked},
+		{"check off, unsigned", NewChecker(false, set), []byte("Subject: x\r\n\r\nx\r\n"), one(group), Unsigned},
+	} {
+		if got := test.checker.Check(test.article, test.names); got.State() != test.want || got.Genuine() != (test.want == GoodSignature) {
+			t.Errorf("%s: %q, %+v; want %q", test.what, got.State(), got.Result, test.want)
+		}
 	}
 }
 
 // A message that was genuine is judged by the keys of the checker that is asked
-// again, without the program.
+// again.
 func TestAgain(t *testing.T) {
 	t.Parallel()
 	site, set := newSite(t)
@@ -529,19 +510,18 @@ func TestAgain(t *testing.T) {
 	names := Names{Groups: []string{"de.test"}}
 	signed := time.Unix(1781760789, 0)
 	first := set.judge(pgpcontrol.Result{Outcome: pgpcontrol.Good, Fingerprint: deKey, SignedAt: signed}, names)
-	program := pgpcontrol.Program{Path: "/nowhere/gpg1"}
 	for _, test := range []struct {
 		checker Checker
 		verdict Verdict
 		want    State
 	}{
-		{Checker{Program: program, Keys: set}, first, GoodSignature},
-		{Checker{Program: program, Keys: off}, first, KeySwitchedOff},
-		{Checker{Program: program, Keys: narrow}, first, WrongHierarchy},
-		{Checker{Program: program}, first, UnknownKey},
-		{Checker{Keys: set}, first, CannotBeChecked},
-		{Checker{Program: program, Keys: set}, off.judge(first.Result, names), GoodSignature},
-		{Checker{Program: program, Keys: set}, Verdict{Result: pgpcontrol.Result{Outcome: pgpcontrol.Bad}}, BadSignature},
+		{NewChecker(true, set), first, GoodSignature},
+		{NewChecker(true, off), first, KeySwitchedOff},
+		{NewChecker(true, narrow), first, WrongHierarchy},
+		{NewChecker(true, Set{}), first, UnknownKey},
+		{NewChecker(false, set), first, CannotBeChecked},
+		{NewChecker(true, set), off.judge(first.Result, names), GoodSignature},
+		{NewChecker(true, set), Verdict{Result: pgpcontrol.Result{Outcome: pgpcontrol.Bad}}, BadSignature},
 	} {
 		got := test.checker.Again(test.verdict, names)
 		if got.State() != test.want || (got.Reason == "") != (test.want == GoodSignature || test.want == BadSignature) {
@@ -565,23 +545,22 @@ func TestCanCover(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	program := pgpcontrol.Program{Path: "/nowhere/gpg1"}
 	for _, test := range []struct {
 		checker Checker
 		names   Names
 		want    bool
 	}{
-		{Checker{Program: program, Keys: set}, Names{Groups: []string{"de.test"}}, true},
-		{Checker{Program: program, Keys: set}, Names{Groups: []string{"de.test"}, Scope: de}, true},
-		{Checker{Program: program, Keys: set}, Names{Groups: []string{"de.test", "alt.test"}}, false},
-		{Checker{Program: program, Keys: set}, Names{Groups: []string{"alt.test"}}, false},
-		{Checker{Program: program, Keys: set}, Names{}, false},
-		{Checker{Program: program, Keys: off}, Names{Groups: []string{"de.test"}}, false},
-		{Checker{Program: program}, Names{Groups: []string{"de.test"}}, false},
-		{Checker{Keys: set}, Names{Groups: []string{"de.test"}}, false},
+		{NewChecker(true, set), Names{Groups: []string{"de.test"}}, true},
+		{NewChecker(true, set), Names{Groups: []string{"de.test"}, Scope: de}, true},
+		{NewChecker(true, set), Names{Groups: []string{"de.test", "alt.test"}}, false},
+		{NewChecker(true, set), Names{Groups: []string{"alt.test"}}, false},
+		{NewChecker(true, set), Names{}, false},
+		{NewChecker(true, off), Names{Groups: []string{"de.test"}}, false},
+		{NewChecker(true, Set{}), Names{Groups: []string{"de.test"}}, false},
+		{NewChecker(false, set), Names{Groups: []string{"de.test"}}, false},
 	} {
 		if got := test.checker.CanCover(test.names); got != test.want {
-			t.Errorf("%+v with %d keys, program %q: %v", test.names, len(test.checker.Keys.keys), test.checker.Program.Path, got)
+			t.Errorf("%+v with %d keys, on %v: %v", test.names, len(test.checker.public), test.checker.on, got)
 		}
 	}
 }
@@ -607,44 +586,6 @@ func TestPatternFor(t *testing.T) {
 	}
 }
 
-// A signature by a key that the site does not have, and what is wrong with an
-// article itself, show without the program. The others need it, also if the key
-// is off, for the list says so only of a good signature.
-func TestLook(t *testing.T) {
-	t.Parallel()
-	site, set := newSite(t)
-	off, _, err := set.SetEnabled(site, deKey, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	subkey, _, err := set.Import(t.TempDir(), madeKey(t, "subkey-expired.gpg"), "example.*", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	damaged := bytes.Replace(message(t, "de-newgroup"), []byte("n6Gfi"), []byte("n6Gfj"), 1)
-	for _, test := range []struct {
-		name    string
-		keys    Set
-		article []byte
-		final   bool
-		want    State
-	}{
-		{"known key", set, message(t, "de-newgroup"), false, ""},
-		{"key that is off", off, message(t, "de-newgroup"), false, ""},
-		{"subkey", subkey, message(t, "made/subkey"), false, ""},
-		{"unknown subkey", set, message(t, "made/subkey"), true, UnknownKey},
-		{"unknown key", set, message(t, "big8-newgroup-old-key"), true, UnknownKey},
-		{"no keys", Set{}, message(t, "de-newgroup"), true, UnknownKey},
-		{"damaged", set, damaged, true, BadSignature},
-		{"unsigned", set, []byte("Subject: x\r\n\r\nx\r\n"), true, Unsigned},
-	} {
-		got, final := (Checker{Keys: test.keys}).Look(test.article)
-		if final != test.final || final && got.State() != test.want || got.Genuine() {
-			t.Errorf("%s: %+v, final %v", test.name, got.Result, final)
-		}
-	}
-}
-
 // madeKey is one of the keys that were made for the tests of pgpcontrol.
 func madeKey(t *testing.T, file string) pgpcontrol.Key {
 	t.Helper()
@@ -663,31 +604,38 @@ func madeKey(t *testing.T, file string) pgpcontrol.Key {
 // always has.
 func TestListSaysWhichKeysAreRevoked(t *testing.T) {
 	t.Parallel()
-	now := time.Now()
-	_, set := newSite(t)
-	plain := set.List()
-	if text := plain.At(now, KeyStates{deKey: {Expires: now.Add(time.Hour)}}).Text(); text != plain.Text() {
-		t.Errorf("with a key that has not ended yet:\n%s", text)
+	site := t.TempDir()
+	revoked, expired := madeKey(t, "expired-revoked.gpg"), madeKey(t, "subkey-expired.gpg")
+	set, _, err := Set{}.Import(site, revoked, "a.*", "")
+	if err != nil {
+		t.Fatal(err)
 	}
-	list := plain.At(now, KeyStates{deKey: {Expires: now.Add(-time.Hour)}, big8Key: {Revoked: true, Expires: now.Add(-time.Hour)}})
-	lines, before := strings.Split(list.Text(), "\n"), strings.Split(plain.Text(), "\n")
-	if lines[0] != before[0]+"\texpired" || lines[1] != before[1]+"\trevoked" {
-		t.Errorf("list:\n%s", list.Text())
+	if set, _, err = set.Import(site, expired, "b.*", ""); err != nil {
+		t.Fatal(err)
 	}
-	if data, err := json.Marshal(list.Keys[1]); err != nil || !strings.HasSuffix(string(data), `,"validity":"revoked"}`) {
-		t.Errorf("JSON %s, %v", data, err)
-	}
-	if data, _ := json.Marshal(plain.Keys[1]); strings.Contains(string(data), "validity") {
-		t.Errorf("JSON %s", data)
+	const reasonable = 24 * time.Hour // The keys ended when they were made.
+	for now, want := range map[time.Time]map[string]string{
+		expired.Created:                 {revoked.Fingerprint: "\trevoked", expired.Fingerprint: ""},
+		expired.Created.Add(reasonable): {revoked.Fingerprint: "\trevoked", expired.Fingerprint: "\texpired"},
+	} {
+		list := set.ListAt(now)
+		lines, plain := strings.Split(list.Text(), "\n"), strings.Split(set.List().Text(), "\n")
+		for i, key := range list.Keys {
+			if lines[i] != plain[i]+want[key.Fingerprint] {
+				t.Errorf("at %s: %q; want %q", now, lines[i], plain[i]+want[key.Fingerprint])
+			}
+			if data, err := json.Marshal(key); err != nil || strings.Contains(string(data), "validity") != (want[key.Fingerprint] != "") {
+				t.Errorf("JSON %s, %v", data, err)
+			}
+		}
 	}
 }
 
 func TestReady(t *testing.T) {
 	t.Parallel()
 	site, set := newSite(t)
-	program := standIn(t, "")
-	if version, err := (Checker{Program: program, Site: site, Keys: set}).Ready(t.Context()); err != nil || version != "1.4.23" {
-		t.Errorf("ready: %q, %v", version, err)
+	if err := NewChecker(true, set).Ready(); err != nil {
+		t.Errorf("not ready: %v", err)
 	}
 	off := set
 	for _, fingerprint := range []string{deKey, big8Key} {
@@ -696,66 +644,17 @@ func TestReady(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for want, checker := range map[string]Checker{
-		"switched off":              {Site: site, Keys: set},
-		"no key is switched on":     {Program: program, Site: site},
-		"no key is switched on\x00": {Program: program, Site: site, Keys: off},
-		"not found":                 {Program: pgpcontrol.Program{Path: "gonn-has-no-such-gpg"}, Site: site, Keys: set},
-	} {
-		if _, err := checker.Ready(t.Context()); err == nil || !strings.Contains(err.Error(), strings.TrimSuffix(want, "\x00")) {
-			t.Errorf("%v; want %q", err, want)
-		}
-	}
-}
-
-// The keyring that a new site gets does its job with the real program, which
-// had no part in making it.
-func TestRealProgram(t *testing.T) {
-	t.Parallel()
-	path := os.Getenv("GONN_TEST_GPG1")
-	if path == "" {
-		var err error
-		if path, err = exec.LookPath("gpg1"); err != nil {
-			t.Skip("no gpg1 in PATH, and GONN_TEST_GPG1 is not set")
-		}
-	}
-	site, set := newSite(t)
-	checker := Checker{Program: pgpcontrol.Program{Path: path}, Site: site, Keys: set}
-	if version, err := checker.Ready(t.Context()); err != nil {
-		t.Fatalf("ready: %q, %v", version, err)
-	}
-	for _, test := range []struct {
-		name    string
-		names   Names
-		key     string
-		genuine bool
+	for name, test := range map[string]struct {
+		checker Checker
+		want    string
 	}{
-		{"big8-newgroup", Names{Groups: []string{"comp.lang.go"}}, big8Key, true},
-		{"big8-newgroup-old-key", Names{Groups: []string{"comp.lang.go"}}, "", false},
-		{"de-newgroup", Names{Groups: []string{"de.comp.hardware.massenspeicher"}}, deKey, true},
-		{"de-rmgroup", Names{Groups: []string{"de.admin.net-abuse.announce"}}, deKey, true},
-		{"de-checkgroups", Names{Scope: scope(t, "de")}, deKey, true},
-		{"de-checkgroups", Names{Scope: scope(t, "de comp")}, deKey, false},
+		"check off": {NewChecker(false, set), "switched off"},
+		"no keys":   {NewChecker(true, Set{}), "no key is switched on"},
+		"keys off":  {NewChecker(true, off), "no key is switched on"},
 	} {
-		got := checker.Check(t.Context(), message(t, test.name), test.names)
-		t.Log(fmt.Sprintf("%-21s genuine %-5v %s, %s %s", test.name, got.Genuine(), got.Outcome, got.Fingerprint, got.Reason))
-		if got.Fingerprint != test.key || got.Genuine() != test.genuine {
-			t.Errorf("%s: %+v", test.name, got.Result)
+		if err := test.checker.Ready(); err == nil || !strings.Contains(err.Error(), test.want) {
+			t.Errorf("%s: %v; want %q", name, err, test.want)
 		}
-	}
-	if states, err := checker.KeyStates(t.Context()); err != nil || len(states) < 2 || states[big8Key].Revoked {
-		t.Errorf("states %+v, %v", states, err)
-	}
-	entries, err := os.ReadDir(site)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var names []string
-	for _, entry := range entries {
-		names = append(names, entry.Name())
-	}
-	if !slices.Equal(names, []string{KeyringFile, SettingsFile}) {
-		t.Errorf("the checks left files: %q", names)
 	}
 }
 

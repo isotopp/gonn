@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -26,11 +25,11 @@ type keySite struct {
 	entered []metadata.JournalEntry
 }
 
-func newKeySite(t *testing.T, gpg string) *keySite {
+func newKeySite(t *testing.T) *keySite {
 	t.Helper()
 	dir := t.TempDir()
 	s := &keySite{daemon: &daemon{site: dir, admission: admission.New(admission.Options{Site: dir}),
-		cfg: site.Config{Controls: site.ControlSettings{GPG: site.Text(gpg)}}}}
+		cfg: site.Config{Controls: site.ControlSettings{CheckSignatures: true}}}}
 	s.journal = journalFunc(func(_ context.Context, entry metadata.JournalEntry) error {
 		s.entered = append(s.entered, entry)
 		return nil
@@ -61,7 +60,7 @@ func (s *keySite) keyAction(t *testing.T, action string, args ...string) (contro
 // nothing is saved.
 func TestKeyFilesThatAreRefused(t *testing.T) {
 	t.Parallel()
-	s := newKeySite(t, "off")
+	s := newKeySite(t)
 	de, big8 := readFile(t, deKeyFile), readFile(t, big8KeyFile)
 	for _, c := range []struct{ name, file, pattern, want string }{
 		{"a secret key", "-----BEGIN PGP PRIVATE KEY BLOCK-----\n\n-----END PGP PRIVATE KEY BLOCK-----\n", "de.*", "it has a secret key"},
@@ -99,15 +98,10 @@ func TestKeyFilesThatAreRefused(t *testing.T) {
 }
 
 // A key is shown, and then only this one is taken. The text in it reaches no
-// argument of GnuPG, and no file but the two of the keys.
+// file but the two of the keys.
 func TestAHostileKeyIsOnlyData(t *testing.T) {
 	t.Parallel()
-	program, asked := filepath.Join(t.TempDir(), "gpg1"), filepath.Join(t.TempDir(), "asked")
-	script := "#!/bin/sh\nprintf '%s\\n' \"$@\" >>'" + asked + "'\necho 'gpg (GnuPG) 1.4.23'\n"
-	if err := os.WriteFile(program, []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	s := newKeySite(t, program)
+	s := newKeySite(t)
 	names := []string{"--output=/tmp/evil", "x\n  enabled: false\n--import", "$(touch evil) `touch evil` ../../evil", "\u202eevil<script>"}
 	key, err := pgpcontrol.ParseKeyFile([]byte(readFile(t, big8KeyFile)))
 	if err != nil {
@@ -131,8 +125,8 @@ func TestAHostileKeyIsOnlyData(t *testing.T) {
 	if !reflect.DeepEqual(offer.Key.UserIDs, want) || offer.Key.Bits != 4096 || offer.Key.Pattern != "comp.*,!comp.test" {
 		t.Errorf("offered %+v", offer)
 	}
-	if _, err := os.Stat(asked); err == nil || len(s.entered) != 0 || len(s.controlKeys.List().Keys) != 0 {
-		t.Errorf("looking did something: %v, %+v", err, s.entered)
+	if len(s.entered) != 0 || len(s.controlKeys.List().Keys) != 0 {
+		t.Errorf("looking did something: %+v", s.entered)
 	}
 
 	for name, args := range map[string][]string{
@@ -158,9 +152,6 @@ func TestAHostileKeyIsOnlyData(t *testing.T) {
 	if len(s.entered) != 1 || s.entered[0].By != "kris" || !reflect.DeepEqual(s.entered[0].About, []string{key.Fingerprint}) ||
 		s.entered[0].Details != "patterns=comp.*,!comp.test" {
 		t.Errorf("entered %+v", s.entered)
-	}
-	if got := readFile(t, asked); strings.Contains(got, "evil") || strings.Contains(got, "comp") || !strings.Contains(got, "--keyring\n") {
-		t.Errorf("GnuPG got these arguments:\n%s", got)
 	}
 	files, err := os.ReadDir(s.site)
 	if err != nil || len(files) != 2 || files[0].Name() != controlkeys.KeyringFile || files[1].Name() != controlkeys.SettingsFile {

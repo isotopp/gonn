@@ -181,7 +181,7 @@ A `newgroup` or `rmgroup` control message asks every site to create or remove a 
 - **Any other waits for you** on the [review list](#the-review-list), if it could change your catalogue. An `rmgroup` or `checkgroups` whose article names no group you carry does not get there: it is treated like [any article for unknown groups](#unknown-groups).
 - **A message with a bad signature** is forged or damaged. gonn logs it and does not list it.
 
-gonn needs GnuPG 1.4 for this ([chapter 5](05-configuration.md#gnupg-for-signed-control-messages)). Without it, nothing is genuine.
+This needs a key that is switched on ([chapter 5](05-configuration.md#signed-control-messages)). Without one, nothing is genuine.
 
 ### Signed messages take effect at once
 
@@ -341,7 +341,7 @@ The first line counts the entries; `--limit <n>` lists only the first `n`. The o
 | `unknown key` | You do not have the key | See [the keys](#the-keys) |
 | `key switched off` | The signature is good, but you switched the key off | Approve or ignore it |
 | `wrong hierarchy` | The signature is good, but the key's pattern does not select all the groups. For a `checkgroups` it must select the whole scope. | Usually the result of a [narrowed pattern](#carry-only-a-part-of-a-hierarchy) |
-| `cannot be checked` | GnuPG is missing or failed, too many messages came at once, gonn stopped before the check, or the signature leaves out `Message-ID` or `Date`. The reason follows. | See [chapter 17](17-troubleshooting.md#control-messages-do-not-do-what-you-expect) |
+| `cannot be checked` | The check is switched off, no key is on, gonn cannot use the kind of signature, or the signature leaves out `Message-ID` or `Date`. The reason follows. | See [chapter 17](17-troubleshooting.md#control-messages-do-not-do-what-you-expect) |
 | `good signature: … but not applied` | The message is genuine, but gonn leaves it to you, for one of the reasons below | Approve or ignore it; for a `checkgroups`, run its script |
 | `not checked` | It was listed by a gonn that did not check signatures | Check it by other means |
 

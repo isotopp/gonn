@@ -61,7 +61,7 @@ import (
 // # The daemon's mutex
 //
 // mu guards what the daemon owns: cfg, file, peers, readers, motd,
-// moderators, controlKeys, junkList, spamRules, checks and mail, and the order of
+// moderators, controlKeys, junkList, spamRules, controlChecks and mail, and the order of
 // the steps that change them. It is held by reload, config set, the motd,
 // moderators, control key, peer, peer user, subscription, reader account and spam
 // rule commands, by group junk add and remove and group unknown junk, which change
@@ -199,8 +199,8 @@ type daemon struct {
 	// catalogue. Admission never takes the mutex, so the readers' settings are
 	// published in a goroutine, a moment after the peer has its answer.
 	groupsChanged wakeup
-	// checks is how the signatures of control messages are checked.
-	checks controlChecks
+	// controlChecks is what was last logged of the check of control messages.
+	controlChecks string
 	// mail are the settings for submitting mail, from cfg and the files it
 	// names. submitter runs the submissions of mail check and of the
 	// reader service, without the mutex.
@@ -490,8 +490,8 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		Site: siteDir, History: history, Controls: controls, Storage: storageManager, Delivery: server.outbound,
 		Articles: cfg.Articles, Groups: catalogue, MaxPendingControls: settings.PendingControlLimit(), State: state,
 		Checkgroups: checkgroupsLimits, MaxPendingCheckgroupsBytes: settings.PendingCheckgroupsLimit(),
-		Stop: ctx.Done(), GroupsChanged: server.groupsChanged.signal,
-		Unknown: unknown, Spam: server.spam, SpamHits: server.spamHits, SpamStats: server.spamStats,
+		GroupsChanged: server.groupsChanged.signal,
+		Unknown:       unknown, Spam: server.spam, SpamHits: server.spamHits, SpamStats: server.spamStats,
 	})
 	server.useJunkList(junkList)
 	// The last time is after the sessions have ended, and before the final
@@ -507,7 +507,6 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	server.warnJunkOff()
 	server.warnNoSpamCopies()
 	server.renewControlChecks()
-	server.askGnuPG(ctx)
 	server.certificate.Store(&certificate)
 	server.access = nntp.NewAccess(server.sessionSettings())
 	server.users = userdb.Open(filepath.Join(storageDir, usersDir))
@@ -527,7 +526,6 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	defer server.groupsChanged.each(ctx, server.publishSessionSettings)()
 	server.logins = loginguard.New(settings.Login, time.Now, loginguard.LogEvent)
 	defer every(ctx, loginSweepInterval, server.logins.Sweep)()
-	defer every(ctx, controlCheckRetry, func() { server.retryControlChecks(ctx) })()
 	server.addresses = legacyaddr.Start(ctx, registry, net.DefaultResolver)
 	defer server.addresses.Stop()
 	server.nntp = server.newNNTPService(ctx)

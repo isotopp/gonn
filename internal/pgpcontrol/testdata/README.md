@@ -13,11 +13,10 @@ Real group control messages with PGP signatures, and the public keys that check 
 | `de-checkgroups` | `checkgroups` for all of `de.*` | `other.ctl/checkgroups.2026.gz` | `<checkgroups-2026-12@dana.de>` | 2026-12-04 | `de.asc` |
 | `us-checkgroups` | `checkgroups` for `us.*` | `other.ctl/checkgroups.2020.gz` | `<cmsg-20201001225152$2aca@kodiak.killfile.org>` | 2020-10-01 | `us.asc` |
 
-They come from the archive of the ISC, <https://ftp.isc.org/pub/usenet/control/>. Each has three files, but `us-checkgroups` only the first:
+They come from the archive of the ISC, <https://ftp.isc.org/pub/usenet/control/>. Each has two files, but `us-checkgroups` only the first:
 
 - `.article`: the article, with LF line ends and without dot-stuffing. What the archive added is gone: the line `From ` before the message, the header `Xref`, and the empty line after a message that did not end with one.
 - `.signed`: the text that was signed, rebuilt from the article as INN's `pgpverify` does.
-- `.sig`: the signature in `X-PGP-Sig`, as an armored file.
 
 The two of `de.*` with a vote end with an empty line that belongs to the message: without it their signatures are bad.
 
@@ -27,7 +26,7 @@ The two of `de.*` with a vote end with an empty line that belongs to the message
 |---|---|---|---|
 | `big8.asc` | RSA 4096 of 2021, `news.announce.newgroups` | `8E181BEF0BE638962C1A5C98FAFE7B550C18C8B7` | <https://ftp.isc.org/pub/pgpcontrol/PGPKEYS> |
 | `de.asc` | RSA 1024 of 1996, `de.admin.news.announce`, `<moderator@dana.de>`, in the format of PGP 2 | `5BB05288BF55194F667DC2AE16262825` | <https://www.dana.de/pgp/dana.txt> |
-| `us.asc` | DSA 1024 of 1998, `us-control@lists.killfile.org` | `BB96EB2CCFD075C8E9DEC2C21DA29D87B73CAF1B` | <https://ftp.isc.org/pub/pgpcontrol/PGPKEYS> |
+| `us.asc` | DSA 1024 of 2008, `us-control@lists.killfile.org` | `BB96EB2CCFD075C8E9DEC2C21DA29D87B73CAF1B` | <https://ftp.isc.org/pub/pgpcontrol/PGPKEYS> |
 
 ## Made for the tests
 

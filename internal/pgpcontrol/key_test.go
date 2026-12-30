@@ -81,7 +81,7 @@ func TestParseKeyFileRefuses(t *testing.T) {
 	for _, test := range []struct{ name, file, want string }{
 		{"empty", "", "no public key"},
 		{"text", "no key here\n", "no public key"},
-		{"signature", string(testdata(t, "de-newgroup.sig")), "no public key"},
+		{"signature", armored("SIGNATURE", signed3(1, 1, 1)), "no public key"},
 		{"two keys", asc + string(testdata(t, "big8.asc")), "2 keys"},
 		{"the two are named", asc + string(testdata(t, "big8.asc")), deKey + " de.admin.news.announce, <moderator@dana.de>\n  " + big8Key},
 		{"secret key", armored("PRIVATE KEY BLOCK", packet(tagSecretKey, body)), "secret key"},
@@ -178,76 +178,4 @@ func FuzzParseKeyring(f *testing.F) {
 			}
 		}
 	})
-}
-
-func TestVersion(t *testing.T) {
-	t.Parallel()
-	for stdout, want := range map[string]string{
-		"gpg (GnuPG) 1.4.23\nCopyright (C) 2015\n": "",
-		"gpg (GnuPG) 2.5.24\nlibgcrypt 1.12.5\n":   "is GnuPG 2.5.24, and only GnuPG 1.4",
-		"gpgv (GnuPG) 1.4.23\n":                    "is not GnuPG",
-		"BusyBox v1.37\n":                          "is not GnuPG",
-		"":                                         "is not GnuPG",
-		"gpg (GnuPG) 1.40.0\n":                     "only GnuPG 1.4",
-	} {
-		program, _ := newStandIn(t, map[string]string{"stdout": stdout})
-		version, err := program.Version(t.Context())
-		if want == "" && (err != nil || version != "1.4.23") || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
-			t.Errorf("%q: %q, %v; want %q", stdout, version, err, want)
-		}
-	}
-	if _, err := (Program{Path: "gonn-has-no-such-gpg"}).Version(t.Context()); err == nil || !strings.Contains(err.Error(), "not found in $PATH") {
-		t.Errorf("a missing program: %v", err)
-	}
-	failing, _ := newStandIn(t, map[string]string{"stdout": "gpg (GnuPG) 1.4.23\n", "exit": "x"})
-	if _, err := failing.Version(t.Context()); err == nil {
-		t.Error("a program that fails is taken")
-	}
-}
-
-// writeKeyring joins data to a keyring as gonn does, without the program.
-func writeKeyring(t *testing.T, data ...[]byte) string {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "keys.gpg")
-	if err := os.WriteFile(path, slices.Concat(data...), 0o400); err != nil {
-		t.Fatal(err)
-	}
-	return path
-}
-
-// The packets of the key files, joined, are a keyring for the real program.
-func TestRealProgramReadsOurKeyring(t *testing.T) {
-	t.Parallel()
-	program := realProgram(t)
-	if version, err := program.Version(t.Context()); err != nil || !strings.HasPrefix(version, "1.4.") {
-		t.Fatalf("version %q, %v", version, err)
-	}
-	big8, de := parsed(t, "big8.asc"), parsed(t, "de.asc")
-	body := keyBody(t, big8)
-	junk := slices.Concat(packet(tagPublicKey, body), packet(tagSignature, []byte("junk")), packet(tagUserID, []byte("x")), packet(tagSignature, nil))
-	for _, test := range []struct {
-		name    string
-		keyring string
-		article string
-		want    Outcome
-		key     string
-	}{
-		{"both, Big 8", writeKeyring(t, big8.Data, de.Data), "big8-newgroup", Good, big8Key},
-		{"both, de", writeKeyring(t, big8.Data, de.Data), "de-checkgroups", Good, deKey},
-		{"other order, Big 8", writeKeyring(t, de.Data, big8.Data), "big8-newgroup", Good, big8Key},
-		{"both, old key", writeKeyring(t, big8.Data, de.Data), "big8-newgroup-old-key", UnknownKey, ""},
-		{"only de, Big 8", writeKeyring(t, de.Data), "big8-newgroup", UnknownKey, ""},
-		{"empty", writeKeyring(t), "de-newgroup", UnknownKey, ""},
-		{"signatures that are junk", writeKeyring(t, junk, de.Data), "de-newgroup", Good, deKey},
-		// A key file can hold a stranger's key as a subkey of a genuine one.
-		// The genuine key has not signed it, so it must not count.
-		{"planted subkey", writeKeyring(t, de.Data, packet(tagPublicSubkey, body)), "big8-newgroup", Unchecked, ""},
-	} {
-		start := time.Now()
-		got := program.Check(t.Context(), test.keyring, article(t, test.article))
-		t.Logf("%-25s %s %s %s (%s)", test.name, got.Outcome, got.Fingerprint, got.Reason, time.Since(start).Round(100*time.Microsecond))
-		if got.Outcome != test.want || got.Fingerprint != test.key {
-			t.Errorf("%s: %+v, want %s", test.name, got, test.want)
-		}
-	}
 }

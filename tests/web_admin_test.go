@@ -121,7 +121,7 @@ func TestWebAdminInterface(t *testing.T) {
 		t.Errorf("the site: %+v, %v", present, err)
 	}
 	// The site is new, so gonn can read all, and the feed cannot have stopped yet. What
-	// else is true depends on the machine: its GnuPG and its free space.
+	// else is true depends on the machine: its free space.
 	var attention struct {
 		Items []struct{ Name, Severity, Text, Chapter string }
 	}

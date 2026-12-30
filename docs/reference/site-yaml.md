@@ -17,7 +17,7 @@ The file must contain exactly one YAML document. Unknown keys are errors. `confi
 The file `gonn init` writes. Every setting it does not set appears as a commented-out key with its default, after a line describing it, under its section; a section it leaves out, such as `login`, is commented out as a whole. To set one, remove the `# ` before its key, and before its section line if the section is commented out:
 
 ```yaml
-version: 2
+version: 3
 path-identity: gonn
 # Abuse address added to Injection-Info on local posts; empty for none.
 # mail-complaints-to: ""
@@ -104,8 +104,8 @@ paths:
 #   # Memory for the tables of the article store; defaults to 16 MiB per thread, at least 256 MiB and at most 1 GiB.
 #   article-cache:
 # controls:
-#   # GnuPG 1.4, which checks the signatures of control messages, as a name in PATH or a path; off to check none.
-#   gpg: gpg1
+#   # Check the signatures of control messages, so that genuine ones take effect at once; false to check none.
+#   check-signatures: true
 #   # Most newgroup, rmgroup and checkgroups control messages pending review.
 #   max-pending: 10000
 #   # Largest checkgroups body that is listed.
@@ -146,14 +146,15 @@ paths:
 
 ## Version
 
-`version` is the format of the file, a whole number at the top: `version: 2` in the files this gonn writes. It is not a setting: `gonn config show --sources` does not list it, and `config set` and the variables don't change it. `gonn init` and every save write the current version.
+`version` is the format of the file, a whole number at the top: `version: 3` in the files this gonn writes. It is not a setting: `gonn config show --sources` does not list it, and `config set` and the variables don't change it. `gonn init` and every save write the current version.
 
 | Version | Format |
 |---|---|
 | 1 | No `version` key. Separate listeners for transit, `transit.implicit-tls` and `transit.starttls`, and for readers, `reader.implicit-tls` and `reader.starttls`, and `transit.enabled`. |
 | 2 | One NNTP listener pair, `nntp.enabled`, `nntp.implicit-tls` and `nntp.starttls`, for peers and readers. `concurrency.max-sessions` counts the sessions of both. |
+| 3 | `controls.check-signatures` in place of `controls.gpg`: `off` became `false`, and the name of a program is gone. |
 
-A file without `version` is version 1. `gonn serve` migrates an older file on start: it writes the current version, keeps the original as `site.yaml.v1`, unless that file is there already, and logs each change. `gonn config set` does the same, and `gonn reload` reads an older file as if it had been migrated and writes nothing. A version gonn does not know, or one that is not a whole number, is refused with the version in the message, and nothing changes. The handbook chapter on [upgrading](../handbook/16-upgrading.md#what-happens-on-start) has the details and how to go back.
+A file without `version` is version 1. `gonn serve` migrates an older file on start: it writes the current version, keeps the original as `site.yaml.v1` or `site.yaml.v2`, by its version, unless that file is there already, and logs each change. `gonn config set` does the same, and `gonn reload` reads an older file as if it had been migrated and writes nothing. A version gonn does not know, or one that is not a whole number, is refused with the version in the message, and nothing changes. The handbook chapter on [upgrading](../handbook/16-upgrading.md#what-happens-on-start) has the details and how to go back.
 
 ## Keys
 
@@ -342,7 +343,7 @@ These keys tune the daemon. `gonn init` writes them commented out, with their de
 | `metadata.check-at-start` | boolean | `true` | restart | Check both stores for damage at start: every page of `metadata.sqlite` (`PRAGMA quick_check`) and every block of `articles.pebble`. A damaged store stops the start. The check reads all the files, so it takes longer as they grow ([details](environment.md#checking-the-stores-at-start)). |
 | `metadata.article-cache` | size | 16 MiB × threads, 256 MiB to 1 GiB | restart | Memory for the tables of the article store ([details](environment.md#memory-of-the-article-store)). |
 | `metrics.storage-interval` | duration | `1m` | restart | How often the article count of each buffer in `gonn stats` is refreshed. |
-| `controls.gpg` | program | `gpg1` | live | GnuPG 1.4, which checks the signatures of control messages with the [keys](site-directory.md#the-keys-of-control-messages). A name is looked up in `PATH`; a relative path counts from the site directory. `off` checks none; an empty value is refused. gonn also starts without the program. |
+| `controls.check-signatures` | bool | `true` | live | Whether gonn checks the signatures of control messages with the [keys](site-directory.md#the-keys-of-control-messages). With `false`, none takes effect by itself. |
 | `controls.max-pending` | integer | `10000` | restart | Most control messages pending review. |
 | `controls.checkgroups-max-bytes` | size | `1MiB` | restart | Largest `checkgroups` body that is listed. |
 | `controls.checkgroups-max-lines` | integer | `20000` | restart | Most lines in a `checkgroups` body that is listed. |

@@ -17,6 +17,11 @@ import (
 // today is the time of the checks in these tests, unless they say another.
 var today = time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
 
+const (
+	deKey   = "5BB05288BF55194F667DC2AE16262825"
+	big8Key = "8E181BEF0BE638962C1A5C98FAFE7B550C18C8B7"
+)
+
 // keysIn reads the keys of a file in testdata.
 func keysIn(t testing.TB, names ...string) (keys []Key) {
 	t.Helper()

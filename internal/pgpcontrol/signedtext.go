@@ -33,7 +33,6 @@ var (
 type signature struct {
 	version string
 	headers []string // the names of the signed headers, in their order
-	armor   []byte   // the signature as an armored file
 	packet  signaturePacket
 }
 
@@ -71,7 +70,7 @@ func signedMessage(raw []byte) (sig signature, text []byte, err error) {
 }
 
 // readSigned reads the signature, the headers and the body of an article, and
-// checks all that shows without the program.
+// checks all that shows without a key.
 func readSigned(raw []byte) (sig signature, fields map[string]field, body []byte, err error) {
 	head, body, found := bytes.Cut(raw, []byte("\r\n\r\n"))
 	if !found {
@@ -128,8 +127,7 @@ func readFields(head string) map[string]field {
 // parseSignature reads the value of X-PGP-Sig: the version of the program that
 // signed, the names of the signed headers with commas between them, and the
 // signature in lines of base64, the last of which is its checksum. The value
-// is from a stranger, and only what passes here gets into the armor and to the
-// program.
+// is from a stranger.
 func parseSignature(value string) (signature, error) {
 	if len(value) > maxSignatureHeader {
 		return signature{}, errors.New("the X-PGP-Sig header is too long")
@@ -175,12 +173,8 @@ func parseSignature(value string) (signature, error) {
 	case !bytes.Equal(decoded, crc24(packet)):
 		return signature{}, errors.New("the signature in X-PGP-Sig is damaged: the checksum is wrong")
 	}
-	if sig.packet, err = readSignaturePacket(packet); err != nil {
-		return sig, err
-	}
-	sig.armor = fmt.Appendf(nil, "-----BEGIN PGP SIGNATURE-----\nVersion: %s\n\n%s\n%s\n-----END PGP SIGNATURE-----\n",
-		sig.version, strings.Join(lines, "\n"), checksum)
-	return sig, nil
+	sig.packet, err = readSignaturePacket(packet)
+	return sig, err
 }
 
 // validToken reports whether s is short and has only printable ASCII.

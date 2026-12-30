@@ -16,7 +16,6 @@ var allowed = map[string]string{
 	"ghcr.io":          "the registry with gonn's container image",
 	"docker.io":        "the registry of the Alpine image that has a current sqlite3",
 	"httpd.apache.org": "the manual of Apache",
-	"gnupg.org":        "the source of the GnuPG in the image, which its licence wants named",
 	"www.w3.org":       "the namespace of SVG pictures",
 
 	// INN's public list of moderators, which the format of nnrp/moderators

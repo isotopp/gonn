@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -15,86 +14,43 @@ import (
 )
 
 // Whether signatures can be checked is in the log at the start and after a
-// change, and in gonn stats, with the reason. A stand-in for GnuPG that knows
-// its version is enough here.
+// change, and in gonn stats, with the reason.
 func TestStatsSayWhetherControlMessagesAreChecked(t *testing.T) {
 	t.Parallel()
-	program := filepath.Join(t.TempDir(), "gpg1")
-	writeFile(t, program, "#!/bin/sh\necho 'gpg (GnuPG) 1.4.23'\n")
-	if err := os.Chmod(program, 0700); err != nil {
-		t.Fatal(err)
-	}
-	const missing = "/nowhere/gpg1"
-	s := startControlSite(t, func(site string) {
-		path := filepath.Join(site, "site.yaml")
-		data, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		writeFile(t, path, string(data)+"\ncontrols:\n  gpg: "+missing+"\n")
-	})
-	const notChecked = "WARN signatures of control messages are not checked"
-	if lines := waitLogLines(t, s.log, notChecked); len(lines) != 1 || !strings.Contains(lines[0], missing) {
-		t.Fatalf("at the start: %q", lines)
-	}
+	s := startControlSite(t, nil)
+	const isChecked = "INFO signatures of control messages are checked"
+	waitLogLines(t, s.log, isChecked)
 	says := func(want string) {
 		t.Helper()
 		if stats := s.command("stats"); !strings.Contains(stats, "\ncontrol message check: "+want) {
 			t.Fatalf("stats lack %q:\n%s", want, stats)
 		}
 	}
-	says("not ready; reason: ")
-	s.command("config", "set", "controls.gpg", program)
-	waitLogLines(t, s.log, "INFO signatures of control messages are checked gnupg=1.4.23")
-	says("ready; GnuPG 1.4.23\n")
+	says("ready\n")
 	// Another setting changes nothing here, and is not worth a line.
 	s.command("config", "set", "articles.expire-at", "04:00")
 	s.command("reload")
 	s.command("group", "control", "key", "disable", "16262825")
-	says("ready; GnuPG 1.4.23\n")
+	says("ready\n")
 	s.command("group", "control", "key", "disable", "0C18C8B7")
-	waitLogLines(t, s.log, `are not checked reason="no key is switched on"`)
+	waitLogLines(t, s.log, `WARN signatures of control messages are not checked reason="no key is switched on"`)
 	says("not ready; reason: no key is switched on\n")
 	s.command("group", "control", "key", "enable", "0C18C8B7")
-	if lines := waitLogged(t, s.log, "signatures of control messages are checked", 2); len(lines) != 2 {
+	if lines := waitLogged(t, s.log, isChecked, 2); len(lines) != 2 {
 		t.Fatalf("logged %q", lines)
 	}
-	if stats := s.command("stats", "--output", "json"); !strings.Contains(stats, `"gnupg_version": "1.4.23"`) {
-		t.Fatalf("stats as JSON:\n%s", stats)
-	}
-	s.command("config", "set", "controls.gpg", "off")
+	s.command("config", "set", "controls.check-signatures", "false")
 	waitLogLines(t, s.log, `INFO signatures of control messages are not checked reason="the check of signatures is switched off"`)
 	says("not ready; reason: the check of signatures is switched off\n")
 }
 
-// realGnuPG returns the GnuPG 1.4 for the tests, or skips the test.
-func realGnuPG(t *testing.T) string {
-	t.Helper()
-	program := findGnuPG()
-	if program == "" {
-		t.Skip("no gpg1 in PATH, and GONN_TEST_GPG1 is not set")
-	}
-	return program
-}
-
-// findGnuPG returns the GnuPG 1.4 for the tests, or "" if there is none.
-func findGnuPG() string {
-	if program := os.Getenv("GONN_TEST_GPG1"); program != "" {
-		return program
-	}
-	program, _ := exec.LookPath("gpg1")
-	return program
-}
-
 const deKey, big8Key = "5BB05288BF55194F667DC2AE16262825", "8E181BEF0BE638962C1A5C98FAFE7B550C18C8B7"
 
-// startSignedSite is a control site that checks signatures with the program
-// and carries the groups. send passes on one of the real messages over IHAVE,
+// startSignedSite is a control site with the keys of a new site that carries the groups. send passes on one of the real messages over IHAVE,
 // with the replacements given, and returns its Message-ID.
-func startSignedSite(t *testing.T, program string, carried ...string) (s *controlSite, send func(name string, change ...string) string) {
+func startSignedSite(t *testing.T, carried ...string) (s *controlSite, send func(name string, change ...string) string) {
 	t.Helper()
 	s = startControlSite(t, nil)
-	s.command("config", "set", "controls.gpg", program)
 	// The messages keep their dates, which are signed.
 	s.command("config", "set", "articles.history-window", "876000h")
 	for _, group := range carried {
@@ -132,12 +88,12 @@ func signedMessage(t *testing.T, name string, change ...string) (id, raw string)
 }
 
 // Real control messages of de.* and the Big 8 pass through a daemon with the
-// real GnuPG and the keys of a new site. The genuine ones have taken effect
+// keys of a new site. The genuine ones have taken effect
 // once they are accepted. The review list has the state of the others but the
 // forged one, which is accepted all the same.
 func TestRealSignatures(t *testing.T) {
 	t.Parallel()
-	s, send := startSignedSite(t, realGnuPG(t), "de.admin.news.announce", "de.admin.net-abuse.announce")
+	s, send := startSignedSite(t, "de.admin.news.announce", "de.admin.net-abuse.announce")
 	s.command("group", "add", "comp.lang.go", "--moderated")
 	listed := func(id, want string) {
 		t.Helper()
@@ -201,7 +157,7 @@ func TestRealSignatures(t *testing.T) {
 
 	stats := s.command("stats")
 	for _, want := range []string{
-		"control message check: ready; GnuPG 1.4.", "control messages good signature: 2\n", "control messages key switched off: 1\n",
+		"control message check: ready\n", "control messages good signature: 2\n", "control messages key switched off: 1\n",
 		"control messages wrong hierarchy: 1\n", "control messages unknown key: 1\n", "control messages cannot be checked: 0\n",
 		"control messages unsigned: 0\n", "control messages bad signature: 1\n",
 		"genuine control messages applied: 2\n", "articles accepted: 6\n",
@@ -218,9 +174,8 @@ func TestRealSignatures(t *testing.T) {
 // not undo what the operator does.
 func TestRealCheckgroupsTakesEffect(t *testing.T) {
 	t.Parallel()
-	program := realGnuPG(t)
 	carried := []string{"de.admin.news.announce", "de.admin.net-abuse.announce", "de.alt.admin", "de.gone", "local.talk", "dev.local"}
-	s, send := startSignedSite(t, program, carried...)
+	s, send := startSignedSite(t, carried...)
 	id := send("de-checkgroups")
 	if got := s.pending(); got != "pending: 0 of at most 10000\napplied checkgroups de signed 2026-12-04T19:53:52Z\n" {
 		t.Fatalf("list:\n%s", got)
@@ -263,7 +218,7 @@ func TestRealCheckgroupsTakesEffect(t *testing.T) {
 		t.Fatalf("stats:\n%s", stats)
 	}
 
-	byHand, sendByHand := startSignedSite(t, program, carried...)
+	byHand, sendByHand := startSignedSite(t, carried...)
 	byHand.command("group", "control", "key", "disable", deKey)
 	byHand.runScript(byHand.command("group", "control", "checkgroups", sendByHand("de-checkgroups")))
 	if file, _ := byHand.groupFile(); file != before {
@@ -281,9 +236,8 @@ func TestRealCheckgroupsTakesEffect(t *testing.T) {
 // rejected as every article for a group that is not carried.
 func TestRealNewgroupForAGroupNobodyCarries(t *testing.T) {
 	t.Parallel()
-	program := realGnuPG(t)
 	downstream := newDownstreamFixture(t, false, nil)
-	s, send := startSignedSite(t, program)
+	s, send := startSignedSite(t)
 	setDownstream(t, s.binary, s.site, downstream.address, "--tls-ca", downstream.ca)
 	subscribeDownstream(t, s.binary, s.site)
 	const line = "comp.lang.go\tunmoderated\tThe Go programming language (Golang).\n"
@@ -334,7 +288,7 @@ func TestRealNewgroupForAGroupNobodyCarries(t *testing.T) {
 // although it is past its date too. The list of keys says which is which.
 func TestRevokedAndExpiredKeys(t *testing.T) {
 	t.Parallel()
-	s, send := startSignedSite(t, realGnuPG(t), "local.talk")
+	s, send := startSignedSite(t, "local.talk")
 	const expired, revoked = "subkey-expired.gpg", "expired-revoked.gpg"
 	for _, file := range []string{expired, revoked} {
 		path := filepath.Join("..", "internal", "pgpcontrol", "testdata", "made", file)
@@ -364,35 +318,21 @@ func TestRevokedAndExpiredKeys(t *testing.T) {
 }
 
 // Readers see a group that a genuine message creates, and no longer one that it
-// removes, without a command in between. A stand-in for GnuPG that finds every
-// signature good is enough here.
+// removes, without a command in between.
 func TestReadersSeeWhatGenuineMessagesChange(t *testing.T) {
 	t.Parallel()
-	program := filepath.Join(t.TempDir(), "gpg1")
-	writeFile(t, program, `#!/bin/sh
-case "$*" in
-*--verify*)
-	# The rmgroup is signed after the newgroup.
-	case "$(cat)" in *rmgroup*) later=60 ;; *) later=0 ;; esac
-	echo '[GNUPG:] GOODSIG 0C18C8B7 x'
-	echo "[GNUPG:] VALIDSIG `+big8Key+` 2026-12-01 $(($(date +%s) + later)) 0 4 0 1 8 00 `+big8Key+`" ;;
-*) echo 'gpg (GnuPG) 1.4.23' ;;
-esac
-`)
-	if err := os.Chmod(program, 0700); err != nil {
-		t.Fatal(err)
-	}
-	s, send := startSignedSite(t, program)
+	const created, removed = "de.comp.hardware.massenspeicher", "de.admin.net-abuse.announce"
+	s, send := startSignedSite(t, removed)
 	secret := filepath.Join(t.TempDir(), "secret")
 	writeFile(t, secret, "fixture-reader\n")
 	s.command("config", "set", "reader.enabled", "true")
 	s.command("reader", "add", "reader-fixture", "--groups", "*", "--password-file", secret)
 	address := transitTestAddress(t, s.command("stats"), "NNTP implicit TLS")
 	conn, reader := dialReader(t, s.site, address, false)
-	becomes := func(code string) {
+	becomes := func(group, code string) {
 		t.Helper()
 		for deadline := time.Now().Add(daemonGuard()); ; time.Sleep(5 * time.Millisecond) {
-			if _, err := fmt.Fprint(conn, "GROUP comp.lang.go\r\n"); err != nil {
+			if _, err := fmt.Fprintf(conn, "GROUP %s\r\n", group); err != nil {
 				t.Fatal(err)
 			}
 			line, err := reader.ReadString('\n')
@@ -403,13 +343,14 @@ esac
 				return
 			}
 			if time.Now().After(deadline) {
-				t.Fatalf("GROUP answers %q, want %s", line, code)
+				t.Fatalf("GROUP %s answers %q, want %s", group, line, code)
 			}
 		}
 	}
-	becomes("411")
-	send("big8-newgroup")
-	becomes("211")
-	send("big8-newgroup", "newgroup comp.lang.go", "rmgroup comp.lang.go", "Message-ID: <", "Message-ID: <rm-")
-	becomes("411")
+	becomes(created, "411")
+	becomes(removed, "211")
+	send("de-newgroup")
+	becomes(created, "211")
+	send("de-rmgroup")
+	becomes(removed, "411")
 }

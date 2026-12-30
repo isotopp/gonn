@@ -46,8 +46,8 @@ func listControlKeys(c *call) (list controlkeys.List, err error) {
 	return list, err
 }
 
-// controlKeyState leaves out the validity. A key expires by itself, and GnuPG may
-// answer later.
+// controlKeyState leaves out the validity. A key expires by itself, which is no change
+// that somebody made.
 func controlKeyState(key controlkeys.Info) controlkeys.Info {
 	key.Validity = ""
 	return key

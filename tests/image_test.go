@@ -1,9 +1,7 @@
 package tests
 
 import (
-	"archive/tar"
 	"bufio"
-	"bytes"
 	"fmt"
 	"io/fs"
 	"net"
@@ -28,7 +26,6 @@ const imageStopLimit = "60"
 // it makes the site on two empty mounts, posts an article, stops, and reads
 // the article from a second container on the same mounts. All data is on the
 // mount of the storage directory, and none among the settings in /etc/gonn.
-// It also has the image's GnuPG check a control message.
 // `make image-test` runs it.
 //
 // On Linux the mounts are directories below TMPDIR, which need a little over
@@ -43,7 +40,6 @@ func TestImage(t *testing.T) {
 	}
 	s := newImageSite(t, image)
 	s.checkImage()
-	s.checkGnuPG()
 	s.init()
 
 	s.start()
@@ -204,59 +200,6 @@ func (s *imageSite) checkImage() {
 	// Any other variable would beat site.yaml.
 	if !slices.Equal(settings, []string{"GONN_SITE=/etc/gonn/site"}) {
 		s.t.Errorf("the image sets %q; want only GONN_SITE=/etc/gonn/site", settings)
-	}
-}
-
-// checkGnuPG has the image's GnuPG 1.4 check a real message of de.*, signed
-// with a key of PGP 2 and with MD5, and the same message with a change. The
-// container has no network.
-func (s *imageSite) checkGnuPG() {
-	s.t.Helper()
-	const testdata = "../internal/pgpcontrol/testdata"
-	var files bytes.Buffer
-	archive := tar.NewWriter(&files)
-	add := func(name string, content []byte) {
-		if err := archive.WriteHeader(&tar.Header{Name: name, Mode: 0600, Size: int64(len(content))}); err != nil {
-			s.t.Fatal(err)
-		}
-		if _, err := archive.Write(content); err != nil {
-			s.t.Fatal(err)
-		}
-	}
-	for _, name := range []string{"de.asc", "de-rmgroup.sig", "de-rmgroup.signed"} {
-		content, err := os.ReadFile(filepath.Join(testdata, name))
-		if err != nil {
-			s.t.Fatal(err)
-		}
-		add(name, content)
-		if name == "de-rmgroup.signed" {
-			altered := bytes.Replace(content, []byte("35:2 votes"), []byte("35:3 votes"), 1)
-			if bytes.Equal(altered, content) {
-				s.t.Fatal("the message lacks the text to alter")
-			}
-			add("altered.signed", altered)
-		}
-	}
-	if err := archive.Close(); err != nil {
-		s.t.Fatal(err)
-	}
-	// Only the status lines go to standard output, which the script keeps.
-	const script = `cd /tmp
-tar -x
-mkdir -m 700 home
-gpg="gpg1 --homedir home --no-options --batch --no-tty --trust-model always --allow-weak-digest-algos"
-$gpg --allow-non-selfsigned-uid --import de.asc 2>log || { cat log; exit 1; }
-for text in de-rmgroup.signed altered.signed; do
-	$gpg --status-fd 1 --verify de-rmgroup.sig $text >status 2>log && code=0 || code=$?
-	echo "$text: exit code $code"
-	grep -o -E '(VALIDSIG [0-9A-F]+|BADSIG|ERRSIG)' status || cat status log
-done`
-	got := s.podman(files.String(), "run", "--rm", "--interactive", "--network", "none", "--userns", s.userns,
-		"--read-only", "--read-only-tmpfs=false", "--tmpfs", "/tmp:rw,mode=1777", "--entrypoint", "sh", s.image, "-ec", script)
-	want := "de-rmgroup.signed: exit code 0\nVALIDSIG 5BB05288BF55194F667DC2AE16262825\n" +
-		"altered.signed: exit code 1\nBADSIG\n"
-	if got != want {
-		s.t.Errorf("GnuPG in the image says\n%swant\n%s", got, want)
 	}
 }
 

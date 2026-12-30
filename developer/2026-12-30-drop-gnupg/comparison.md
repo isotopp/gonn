@@ -51,4 +51,4 @@ For a hash that gonn does not know, it says `cannot be checked` even if the text
 
 ## Run it again
 
-The messages are not in the repository. `internal/pgpcontrol/compare_test.go` compares real messages when `GONN_COMPARE` names a directory with `*.gz` of the archive and `PGPKEYS`, and `GONN_TEST_GPG1` names the program. The damaged keyrings came from a test that was not kept.
+The messages are not in the repository. `internal/pgpcontrol/compare_test.go` went with the program; commit `4b174ac8` has it. It compares real messages when `GONN_COMPARE` names a directory with `*.gz` of the archive and `PGPKEYS`, and `GONN_TEST_GPG1` names the program. The damaged keyrings came from a test that was not kept.

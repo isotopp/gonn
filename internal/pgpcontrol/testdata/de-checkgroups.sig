@@ -1,9 +1,0 @@
------BEGIN PGP SIGNATURE-----
-Version: v1.4.23
-
-iQCVAwUBaxMaUHU26rXTAzyZAQEQ9QQAjRzRzRXzrNSBCBz68LXe7WmCazrsrUGs
-qC/uJhwWf/juAsrdcyrmDlKNTqR7eGM/P0ZLSypVzMhYth3zQZ1/Mau27VKF0ZmL
-kGOy/j63Ps/lylJJ3WzDUyTyS+ijUaliGc6oGbFlSsffgDfXKV6itLxoGYfyWLPp
-mv8cdu9Ov/4=
-=o0oe
------END PGP SIGNATURE-----

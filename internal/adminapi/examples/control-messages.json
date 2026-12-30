@@ -112,7 +112,7 @@
       }
     },
     {
-      "mark": "0ZvOnmyqZdmsIDuwcDU6tA",
+      "mark": "xeaUVOhxM3tEcULmaSmVcQ",
       "state": {
         "command": "newgroup",
         "description": "Old things.",
@@ -136,7 +136,7 @@
         "scope": "alt.old",
         "sender": "Group Admin \u003cadmin@example.org\u003e",
         "signature": {
-          "reason": "GnuPG is not installed",
+          "reason": "the key has only 512 bits",
           "state": "cannot be checked"
         }
       }

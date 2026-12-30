@@ -86,7 +86,6 @@
     },
     "control_checks": {
       "ready": false,
-      "gnupg_version": "",
       "reason": "no key is switched on",
       "messages": {
         "bad_signature": 0,
@@ -98,8 +97,7 @@
         "wrong_hierarchy": 0
       },
       "applied": 3,
-      "older": 1,
-      "queue_full": 4
+      "older": 1
     },
     "group_proposals": 7,
     "web_reader": {

@@ -123,11 +123,10 @@ func TestPeerThatIsOnlyReported(t *testing.T) {
 	}
 }
 
-// A genuine control message is never dropped, for a carried group or not, and the
-// program checks it once. One that cannot be checked now is kept for review.
+// A genuine control message is never dropped, for a carried group or not, and
+// is checked once.
 func TestGenuineControlMessagesAreNotDropped(t *testing.T) {
 	bad := controlkeys.Verdict{Result: pgpcontrol.Result{Outcome: pgpcontrol.Bad, Reason: "bad"}}
-	later := controlkeys.Verdict{Result: pgpcontrol.Result{Reason: "later", Temporary: true}}
 	for name, c := range map[string]struct {
 		newsgroups, command string
 		verdict             func(s *junkSite) controlkeys.Verdict
@@ -138,7 +137,7 @@ func TestGenuineControlMessagesAreNotDropped(t *testing.T) {
 		"genuine":              {transferGroup + ",comp.new", "newgroup comp.new", func(s *junkSite) controlkeys.Verdict { return s.signedNow() }, counters.TransferAccepted, true, 0},
 		"genuine, not carried": {"comp.new,comp.other", "newgroup comp.new", func(s *junkSite) controlkeys.Verdict { return s.signedNow() }, counters.TransferAccepted, true, 0},
 		"forged":               {transferGroup + ",comp.new", "newgroup comp.new", func(*junkSite) controlkeys.Verdict { return bad }, counters.TransferSpam, false, 0},
-		"cannot be checked":    {transferGroup + ",comp.new", "newgroup comp.new", func(*junkSite) controlkeys.Verdict { return later }, counters.TransferAccepted, false, 1},
+		"cannot be checked":    {transferGroup + ",comp.new", "newgroup comp.new", func(*junkSite) controlkeys.Verdict { return unchecked }, counters.TransferSpam, false, 0},
 	} {
 		s := spamSite(t, spamfilter.New(dropAll()))
 		checker := &gateChecker{verdict: c.verdict(s)}

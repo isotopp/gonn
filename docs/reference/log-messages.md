@@ -117,8 +117,8 @@ These are about [the file with the past of the metrics](site-directory.md#the-hi
 
 | Message | Level | Fields | Meaning, and what to do |
 |---|---|---|---|
-| `article transfer deferred` | `WARN`, `DEBUG` | `message-id`, `error` | An article that came with `IHAVE` could not be filed, for the reason given. The peer sends it again. Correct the cause ([chapter 17](../handbook/17-troubleshooting.md#articles-arrive-but-are-not-accepted)). |
-| `streaming article transfer deferred` | `WARN`, `DEBUG` | `message-id`, `error` | The same with `TAKETHIS`. gonn also closes the connection. With `the offer was put off`, gonn did not look at the article: see the `admission:` line and `offers deferred` in `gonn stats`. |
+| `article transfer deferred` | `WARN` | `message-id`, `error` | An article that came with `IHAVE` could not be filed, for the reason given. The peer sends it again. Correct the cause ([chapter 17](../handbook/17-troubleshooting.md#articles-arrive-but-are-not-accepted)). |
+| `streaming article transfer deferred` | `WARN` | `message-id`, `error` | The same with `TAKETHIS`. gonn also closes the connection. With `the offer was put off`, gonn did not look at the article: see the `admission:` line and `offers deferred` in `gonn stats`. |
 | `streaming article transfer failed` | `WARN` | `message-id`, `error` | A `TAKETHIS` ended without a decision. This should not happen; report it. |
 | `article rejected: no Approved header for moderated group` | `INFO`, `DEBUG` | `group`, `message-id`, `peer` | A peer sent an unapproved article for a moderated group. At most one line for each peer in a minute. If one peer sends many, tell its administrator ([chapter 17](../handbook/17-troubleshooting.md#articles-arrive-but-are-not-accepted)). |
 | `rejected article not entered in history` | `WARN` | `message-id`, `error` | gonn rejected the article but could not note that, so peers will send it again. Look at the `admission:` line of `gonn stats`, and at the disk. |
@@ -174,10 +174,8 @@ These are about [the file with the past of the metrics](site-directory.md#the-hi
 
 | Message | Level | Fields | Meaning, and what to do |
 |---|---|---|---|
-| `signatures of control messages are checked` | `INFO` | `gnupg` | GnuPG works. At the start, and when that changes. Nothing to do. |
-| `signatures of control messages are not checked` | `WARN`, `INFO` | `reason` | No message can take effect by itself. `INFO` if you set `controls.gpg` to `off`. Else correct what the reason names, often a missing GnuPG 1.4 or that no key is on ([chapter 5](../handbook/05-configuration.md#gnupg-for-signed-control-messages)). gonn looks again every minute. |
-| `whether control message keys are revoked or expired is not known` | `WARN` | `reason` | GnuPG works but did not list the keys, so `gonn group key list` cannot show it. Messages are checked all the same. Look at the reason. |
-| `signatures of control messages cannot be checked at the moment` | `WARN` | `message-id`, `reason` | Too many messages came at once, or GnuPG failed or was too slow. At most one line in a minute. If it stays, see [the reference](metrics.md#control-messages). |
+| `signatures of control messages are checked` | `INFO` | | At the start, and when that changes. Nothing to do. |
+| `signatures of control messages are not checked` | `WARN`, `INFO` | `reason` | No message can take effect by itself. `INFO` if you set `controls.check-signatures` to `false`. Else no key is on: see [chapter 7](../handbook/07-groups.md#the-keys). |
 | `genuine group control message applied` | `INFO` | `command`, `group`, `scope`, `changes`, `added`, `changed`, `removed`, `no-longer-pending`, `message-id`, `key` | A signed message changed your groups as listed, or nothing (`changes=none`). Nothing to do. |
 | `genuine group control message applied, it removed many groups` | `WARN` | `command`, `group`, `scope`, `changes`, `added`, `changed`, `removed`, `no-longer-pending`, `message-id`, `key` | Look whether that is right. If not, add the groups again soon ([chapter 7](../handbook/07-groups.md#signed-messages-take-effect-at-once)). |
 | `genuine group control message not applied, a newer one was` | `INFO` | `message-id`, `command`, `group`, `scope`, `signed`, `key` | An old message came again. Nothing to do. |

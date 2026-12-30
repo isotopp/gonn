@@ -8,10 +8,8 @@ import (
 	"time"
 
 	"gonn/internal/article"
-	"gonn/internal/controlkeys"
 	"gonn/internal/counters"
 	"gonn/internal/groups"
-	"gonn/internal/pgpcontrol"
 	"gonn/internal/spamfilter"
 	"gonn/internal/spamhits"
 	"gonn/internal/spamrules"
@@ -229,14 +227,12 @@ func (a *Service) guardSpam(id string, run func()) {
 }
 
 // keepControl looks at an article for carried groups that the spam filter would
-// drop. It returns the group control message in it if that is genuine, or if its
-// signature cannot be checked at the moment: a drop is final, and would lose a
-// genuine message for good. The message is checked then, and Finish does not check
-// it again. For any other article it returns nil.
+// drop. It returns the group control message in it if that is genuine: a drop is
+// final, and would lose it for good. Finish does not check it again. For any
+// other article it returns nil.
 //
-// Only what would be dropped comes here, so no other article waits for the check
-// of a signature before it is filed.
-func (a *Service) keepControl(ctx context.Context, transfer Transfer, parsed article.Parsed, raw []byte) *checkedControl {
+// Only what would be dropped comes here.
+func (a *Service) keepControl(parsed article.Parsed, raw []byte) *checkedControl {
 	if _, isControl := groups.ControlGroup(controlCommand(parsed)); !isControl || !signed(parsed) {
 		return nil
 	}
@@ -244,13 +240,8 @@ func (a *Service) keepControl(ctx context.Context, transfer Transfer, parsed art
 	if !ok {
 		return nil
 	}
-	verdict, err := a.checkControl(ctx, transfer.Apart, parsed, raw, checked.names)
-	switch {
-	case errors.Is(err, errNoControlChecker):
-		return nil
-	case err != nil:
-		verdict = controlkeys.Verdict{Result: pgpcontrol.Result{Reason: err.Error()}}
-	case !verdict.Genuine() && !verdict.Temporary && !verdict.Unfinished:
+	verdict, ok := a.checkControl(raw, checked.names)
+	if !ok || !verdict.Genuine() {
 		return nil
 	}
 	checked.verdict, checked.checked = verdict, true

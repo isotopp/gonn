@@ -86,7 +86,7 @@ With `--output json`, the commands on this page print one JSON document, indente
 | `posts_over_limit` | `posts`, `moderated`: reader posts refused by each [post limit](site-yaml.md#post-limits). |
 | `posts_forwarded` | Reader posts [mailed to a moderator](nntp-responses.md#posts-to-moderated-groups). |
 | `posts_forward_failed` | Those that could not be mailed, by the step that failed: `prepare`, `wait`, `connect`, `tls`, `login`, `sender`, `recipient`, `message`. |
-| `control_checks` | The [check of control messages](metrics.md#control-messages): `ready`, `gnupg_version` (`""` if not ready), `reason` why not (`""` if ready), `messages`, the number checked for each state, and `applied` and `older`, the [genuine messages](cli.md#genuine-messages) that took effect, and those that did not because a newer one had (a `checkgroups` with an [older serial](checkgroups.md#applied-serials) is not checked, and counts nowhere), and `queue_full`, those that were not checked because too many others waited. |
+| `control_checks` | The [check of control messages](metrics.md#control-messages): `ready`, `reason` why not (`""` if ready), `messages`, the number checked for each state, and `applied` and `older`, the [genuine messages](cli.md#genuine-messages) that took effect, and those that did not because a newer one had (a `checkgroups` with an [older serial](checkgroups.md#applied-serials) is not checked, and counts nowhere). |
 | `group_proposals` | The number of [unknown groups](cli.md#unknown-groups) that gonn proposes, or `null` with `group_proposals_error`. |
 | `web_reader` | The [web newsreader](metrics.md#web-reader-results): `requests` (`ok`, `refused`, `failed`, `aborted`), `running`, `over_limit` (`user`, `site`), `menu` (a latency), `sessions_active`, `databases_open`, and `calls`, a list of `{"call", "requests", "duration"}` with the same for each call; `duration` is a latency. |
 | `filing` | `batches`, `items`, `busy_seconds`, and `batch`, the latency of a batch. |
@@ -512,7 +512,7 @@ The first four fields are those of [`gonn group list`](#gonn-group-list). `stora
 }
 ```
 
-`keys` is sorted by fingerprint. `pattern` is the list of group patterns the key is good for. `algorithm`, `RSA` or `DSA`, and `bits` are the two parts of `type`. `weak` is true for a key of fewer than 2048 bits, which is [too weak for new signatures](../handbook/15-security.md#control-messages) and counts all the same. In `user_ids`, characters that cannot be printed are replaced by `?`, and a long one is cut. `validity` is `"revoked"` or `"expired"`, and is left out for any other key. An expired key counts, a revoked one [does not](site-directory.md#the-keys-of-control-messages). It is what GnuPG last said, so it is also left out while GnuPG does not work.
+`keys` is sorted by fingerprint. `pattern` is the list of group patterns the key is good for. `algorithm`, `RSA` or `DSA`, and `bits` are the two parts of `type`. `weak` is true for a key of fewer than 2048 bits, which is [too weak for new signatures](../handbook/15-security.md#control-messages) and counts all the same. In `user_ids`, characters that cannot be printed are replaced by `?`, and a long one is cut. `validity` is `"revoked"` or `"expired"`, and is left out for any other key. An expired key counts, a revoked one [does not](site-directory.md#the-keys-of-control-messages).
 
 ## `gonn moderators show`
 

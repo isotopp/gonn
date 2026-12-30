@@ -156,7 +156,7 @@ func TestVersion1BecomesVersion2(t *testing.T) {
 			if tc.change != nil && !containsAll(changes, tc.change...) {
 				t.Errorf("no change names all of %q; changes:\n%s", tc.change, strings.Join(changes, "\n"))
 			}
-			if !containsAll(changes, "version", "2") {
+			if !containsAll(changes, "version: 3") {
 				t.Errorf("no change names the version; changes:\n%s", strings.Join(changes, "\n"))
 			}
 			out, _, _, err := migrateText(t, minimalSite+tc.v1)
@@ -166,8 +166,8 @@ func TestVersion1BecomesVersion2(t *testing.T) {
 			if strings.Contains(out, "transit:") || strings.Contains(out, "implicit-tls") && !strings.Contains(out, "nntp:") {
 				t.Errorf("the migrated file keeps a listener key of version 1:\n%s", out)
 			}
-			if !strings.HasPrefix(out, "version: 2\n") {
-				t.Errorf("the migrated file does not start with version: 2:\n%s", out)
+			if !strings.HasPrefix(out, "version: 3\n") {
+				t.Errorf("the migrated file does not start with version: 3:\n%s", out)
 			}
 		})
 	}
@@ -251,7 +251,7 @@ concurrency:
 	}
 	// The listener pair takes the place of the transit section, and the
 	// other keys keep their order.
-	order := []string{"version: 2", "path-identity:", "nntp:", "  enabled: true", "  implicit-tls: 127.0.0.1:1563", "  starttls: 127.0.0.1:1119", "reader:", "  enabled: false", "  posts-per-hour: 60", "concurrency:", "  max-sessions: 128", "tls:", "paths:"}
+	order := []string{"version: 3", "path-identity:", "nntp:", "  enabled: true", "  implicit-tls: 127.0.0.1:1563", "  starttls: 127.0.0.1:1119", "reader:", "  enabled: false", "  posts-per-hour: 60", "concurrency:", "  max-sessions: 128", "tls:", "paths:"}
 	at := 0
 	for _, want := range order {
 		i := strings.Index(out[at:], want)
@@ -283,7 +283,8 @@ func TestTheVersionOfSiteYAML(t *testing.T) {
 		{"missing", minimalSite + v1, 1, ""},
 		{"1", "version: 1\n" + minimalSite + v1, 1, ""},
 		{"2", "version: 2\n" + minimalSite + v2, 2, ""},
-		{"3", "version: 3\n" + minimalSite + v2, 0, "version 3"},
+		{"3", "version: 3\n" + minimalSite + v2, 3, ""},
+		{"4", "version: 4\n" + minimalSite + v2, 0, "version 4"},
 		{"0", "version: 0\n" + minimalSite + v2, 0, "version 0"},
 		{"not a number", "version: two\n" + minimalSite + v2, 0, `"two"`},
 	} {
@@ -319,8 +320,8 @@ func TestTheVersionOfSiteYAML(t *testing.T) {
 	}
 }
 
-// A version 2 file that holds a removed key is refused, naming the key that
-// replaces it, as before migrations; only version 1 is migrated.
+// A version 2 file that holds a key of version 1 is refused, naming the key that
+// replaces it, since only a file of version 1 may have it.
 func TestAVersion2FileWithARemovedKeyIsRefused(t *testing.T) {
 	dir := writeSite(t, "version: 2\n"+minimalSite+"transit:\n  starttls: 127.0.0.1:1118\n")
 	if _, err := Read(dir); err == nil || !strings.Contains(err.Error(), "nntp.starttls") {
@@ -328,9 +329,9 @@ func TestAVersion2FileWithARemovedKeyIsRefused(t *testing.T) {
 	}
 }
 
-// Migrate writes the version 2 file and keeps the original as
+// Migrate writes the current version and keeps the original as
 // site.yaml.v1, but never overwrites an older copy.
-func TestMigrateWritesVersion2AndKeepsTheOriginal(t *testing.T) {
+func TestMigrateKeepsTheOriginal(t *testing.T) {
 	v1 := minimalSite + "# The peers.\ntransit:\n  enabled: true\n  implicit-tls: 127.0.0.1:1564\n"
 	for _, existing := range []string{"", "an older copy\n"} {
 		dir := writeSite(t, v1)
@@ -351,7 +352,7 @@ func TestMigrateWritesVersion2AndKeepsTheOriginal(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.HasPrefix(string(data), "version: 2\n") || !strings.Contains(string(data), "# The peers.") || strings.Contains(string(data), "transit") {
+		if !strings.HasPrefix(string(data), "version: 3\n") || !strings.Contains(string(data), "# The peers.") || strings.Contains(string(data), "transit") {
 			t.Errorf("site.yaml after Migrate:\n%s", data)
 		}
 		saved, err := os.ReadFile(backup)
@@ -376,7 +377,7 @@ func TestMigrateWritesVersion2AndKeepsTheOriginal(t *testing.T) {
 // gonn init and every save write the current version.
 func TestInitAndSavesWriteVersion2(t *testing.T) {
 	_, text := initSiteYAML(t)
-	if !strings.HasPrefix(text, "version: 2\n") {
+	if !strings.HasPrefix(text, "version: 3\n") {
 		t.Errorf("init wrote\n%s", text)
 	}
 	path := filepath.Join(t.TempDir(), File)
@@ -390,7 +391,7 @@ func TestInitAndSavesWriteVersion2(t *testing.T) {
 	if err := sitefile.UpdateYAML(path, cfg); err != nil {
 		t.Fatal(err)
 	}
-	if data, _ := os.ReadFile(path); !strings.Contains(string(data), "version: 2\n") {
+	if data, _ := os.ReadFile(path); !strings.Contains(string(data), "version: 3\n") {
 		t.Errorf("a save wrote\n%s", data)
 	}
 }
@@ -404,6 +405,7 @@ func TestTheRemovedVariablesAreRefused(t *testing.T) {
 		"GONN_TRANSIT_STARTTLS":     "GONN_NNTP_STARTTLS",
 		"GONN_READER_IMPLICIT_TLS":  "GONN_NNTP_IMPLICIT_TLS",
 		"GONN_READER_STARTTLS":      "GONN_NNTP_STARTTLS",
+		"GONN_CONTROLS_GPG":         "GONN_CONTROLS_CHECK_SIGNATURES",
 	} {
 		env := func(name string) (string, bool) { return "", name == old }
 		err := RefuseRemovedVariables(env)
@@ -415,5 +417,57 @@ func TestTheRemovedVariablesAreRefused(t *testing.T) {
 		return "x", name == "GONN_NNTP_STARTTLS" || name == "GONN_READER_ENABLED"
 	}); err != nil {
 		t.Errorf("with current variables: %v", err)
+	}
+}
+
+// Of controls.gpg only off lives on, since gonn needs no GnuPG any more. The
+// comments of the operator stay.
+func TestVersion3HasNoGnuPG(t *testing.T) {
+	const others = "  # Ours.\n  max-pending: 7\n"
+	for name, test := range map[string]struct {
+		controls string
+		on       bool
+		want     string // in the file
+		change   string
+	}{
+		"off":                 {"controls:\n  # No checks here.\n  gpg: off # for now\n" + others, false, "  # No checks here.\n  check-signatures: false # for now\n" + others, "controls.check-signatures: false"},
+		"off, quoted":         {"controls:\n  gpg: \"off\"\n", false, "  check-signatures: false\n", "controls.check-signatures: false"},
+		"a path":              {"controls:\n  gpg: /opt/gpg1 # built by hand\n" + others, true, others, "controls.gpg: removed, was /opt/gpg1"},
+		"a path, alone":       {"controls:\n  gpg: gpg1\n", true, "", "controls.gpg: removed, was gpg1"},
+		"nothing":             {"controls:\n" + others, true, others, ""},
+		"no such section":     {"", true, "", ""},
+		"off, from version 1": {"controls:\n  gpg: off\ntransit:\n  enabled: true\n  starttls: 127.0.0.1:1119\n", false, "check-signatures: false", "controls.check-signatures: false"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			version := "version: 2\n"
+			if strings.Contains(test.controls, "transit:") {
+				version = ""
+			}
+			dir := writeSite(t, version+minimalSite+test.controls)
+			before, err := Read(dir)
+			if err != nil || before.Controls.CheckSignatures != test.on {
+				t.Fatalf("read as %v, %v", before.Controls.CheckSignatures, err)
+			}
+			migration, err := Migrate(dir)
+			if err != nil || test.change != "" && !containsAll(migration.Changes, test.change) {
+				t.Errorf("changes %q, %v; want %q", migration.Changes, err, test.change)
+			}
+			data, err := os.ReadFile(filepath.Join(dir, File))
+			if err != nil || !strings.Contains(string(data), "version: 3\n") || !strings.Contains(string(data), test.want) || strings.Contains(string(data), "gpg") {
+				t.Errorf("site.yaml, %v:\n%s", err, data)
+			}
+			after, err := Read(dir)
+			if err != nil || after.Controls != before.Controls {
+				t.Errorf("read again as %+v, %v; want %+v", after.Controls, err, before.Controls)
+			}
+		})
+	}
+	for text, want := range map[string]string{
+		"version: 2\n" + minimalSite + "controls:\n  gpg: off\n  check-signatures: true\n": "both controls.check-signatures and controls.gpg",
+		"version: 3\n" + minimalSite + "controls:\n  gpg: off\n":                           "controls.check-signatures replaces it",
+	} {
+		if _, err := Read(writeSite(t, text)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%v; want %q in it for\n%s", err, want, text)
+		}
 	}
 }

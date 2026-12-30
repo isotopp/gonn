@@ -456,9 +456,7 @@ type checkedControl struct {
 // A signed one that would change nothing is checked all the same, since older
 // ones must not take effect after it.
 //
-// The check runs without a lock, since it takes as long as the program does. If
-// too many messages wait for theirs, this one is listed as one that cannot be
-// checked: the article is filed already and will not come again.
+// The check runs without a lock.
 func (a *Service) checkGroupControl(ctx context.Context, incoming Article) (checked checkedControl, ok bool) {
 	parsed, raw := incoming.Parsed, incoming.Raw
 	checked, ok = a.readCoveredControl(slog.Default(), parsed, raw)
@@ -471,11 +469,7 @@ func (a *Service) checkGroupControl(ctx context.Context, incoming Article) (chec
 	if !matters && (checked.control.Checkgroups != nil || !signed(parsed)) {
 		return checkedControl{}, false
 	}
-	verdict, err := a.checkControl(ctx, incoming.checkApart, parsed, raw, checked.names)
-	if err != nil && !errors.Is(err, errNoControlChecker) {
-		verdict, err = controlkeys.Verdict{Result: pgpcontrol.Result{Reason: err.Error()}}, nil
-	}
-	checked.verdict, checked.checked = verdict, err == nil
+	checked.verdict, checked.checked = a.checkControl(raw, checked.names)
 	return checked, true
 }
 

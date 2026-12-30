@@ -91,10 +91,6 @@ type Options struct {
 	// expiry consult and filing commits update. New makes one when it is
 	// nil.
 	State *admissionstate.Tracker
-	// Stop is closed when the daemon begins to stop. Control messages that
-	// wait for the check of their signature then give up, so that they do not
-	// hold up the end of the sessions. Nil never closes.
-	Stop <-chan struct{}
 	// GroupsChanged, if set, is called after a genuine control message has
 	// changed the catalogue. Whoever keeps a copy then reads it again. It runs
 	// under the groups lock, so it must neither wait nor call the Service. The
@@ -128,14 +124,11 @@ type Service struct {
 	// unapprovedLogged is when an unapproved article from each peer was
 	// last logged at INFO; mu guards it.
 	unapprovedLogged map[string]time.Time
-	// checkFailed is when a message without a carried group was first deferred
-	// for a failed check, by Message-ID; mu guards it.
-	checkFailed map[string]time.Time
 
-	// These bound the warnings that strangers can cause: a control message that
-	// could not be checked, an article that the junk buffer did not take, a full
-	// list of pending controls, and its full size cap for checkgroups.
-	uncheckedWarned, junkWarned, fullWarned, sizeWarned everyMinute
+	// These bound the warnings that strangers can cause: an article that the
+	// junk buffer did not take, a full list of pending controls, and its full size
+	// cap for checkgroups.
+	junkWarned, fullWarned, sizeWarned everyMinute
 	// spamWarned does the same for a spam filter that fails, and copyWarned for a
 	// dropped article of which no copy is kept.
 	spamWarned, copyWarned everyMinute
@@ -150,8 +143,6 @@ type Service struct {
 	unknown       *unknowngroups.Table
 	unknownFailed atomic.Bool
 
-	// checks bounds the checks of signatures.
-	checks checkQueue
 	// groupsChanged is Options.GroupsChanged.
 	groupsChanged func()
 
@@ -220,7 +211,7 @@ func New(options Options) *Service {
 	}
 	service := &Service{
 		site: options.Site, history: options.History, controls: options.Controls, storage: options.Storage, delivery: options.Delivery, state: state,
-		pending: make(map[string]struct{}), checkFailed: make(map[string]time.Time), checks: newCheckQueue(options.Stop), groupsChanged: options.GroupsChanged,
+		pending: make(map[string]struct{}), groupsChanged: options.GroupsChanged,
 		unknown:  options.Unknown,
 		spam:     options.Spam,
 		spamHits: options.SpamHits, spamStats: options.SpamStats,
@@ -408,10 +399,6 @@ type Transfer struct {
 	PathIdentity string
 	// SpamReportOnly has the spam filter only report the article (peers.Peer).
 	SpamReportOnly bool
-	// Apart, if set, runs the check of a control message's signature. That can
-	// take seconds, so the session gives back what others wait for until check
-	// returns, and runs one check at a time.
-	Apart func(check func())
 }
 
 // errPathNamesSite refuses an article that has passed through this site.
@@ -558,10 +545,7 @@ func (a *Service) fileArticle(ctx context.Context, transfer Transfer, id string,
 	var found uncarried
 	var unlisted []string // The unknown groups that count, if no group is carried.
 	if len(carried) == 0 {
-		found = a.checkUncarried(ctx, transfer, parsed, raw, active.Storage)
-		if found.later != nil {
-			return deferred(found.later)
-		}
+		found = a.checkUncarried(transfer, parsed, raw, active.Storage)
 		if found.genuine == nil {
 			if unlisted = a.unlisted(parsed, active); len(unlisted) == 0 {
 				return rejected(errNoCarriedGroup)
@@ -576,7 +560,7 @@ func (a *Service) fileArticle(ctx context.Context, transfer Transfer, id string,
 	checked := found.genuine
 	if spam.Drop {
 		if len(carried) > 0 {
-			checked = a.keepControl(ctx, transfer, parsed, raw)
+			checked = a.keepControl(parsed, raw)
 		}
 		if checked == nil {
 			a.recordHits(id, arrived, spamhits.Source{Peer: transfer.Peer}, spam, spamhits.Dropped)
@@ -588,11 +572,6 @@ func (a *Service) fileArticle(ctx context.Context, transfer Transfer, id string,
 	if len(carried) == 0 && checked == nil {
 		decided = a.fileUnknown(ctx, transfer, parsed, raw, active, unlisted, found.newgroup)
 	} else {
-		if checked != nil {
-			// The check may have taken a while. The article arrives now, so that
-			// it comes after those that were filed meanwhile.
-			active, arrived = a.State(), a.now()
-		}
 		decided = a.fileCarried(ctx, transfer, parsed, raw, active, arrived, carried, checked)
 	}
 	a.spamSettled(id, spam, decided)
@@ -640,7 +619,7 @@ func (a *Service) fileCarried(ctx context.Context, transfer Transfer, parsed art
 	}
 
 	incoming := Article{Source: transfer.Peer, Parsed: parsed, Raw: raw, Arrived: arrived, Filed: filed, Destination: destination,
-		checked: checked, checkApart: transfer.Apart}
+		checked: checked}
 	committed, err := a.Commit(ctx, active, incoming)
 	a.Finish(ctx, incoming, committed)
 	if errors.Is(err, spool.ErrRecordDoesNotFit) {
@@ -678,9 +657,8 @@ type Article struct {
 	ownership   *articles.PostOwnership
 	withdrawal  *readerWithdrawal
 	// checked is the control message in the article, if it was checked before
-	// the article was filed. checkApart is Transfer.Apart.
-	checked    *checkedControl
-	checkApart func(check func())
+	// the article was filed.
+	checked *checkedControl
 	// own is the own group that the article is filed in (fileOwn), or empty.
 	own string
 }

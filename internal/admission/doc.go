@@ -167,28 +167,12 @@
 //
 // # Checking signatures
 //
-// The signature of a message is checked in the filing path before the reply, so that the message has taken effect, is on the
-// list, or has been logged as forged, once the peer has its answer. A check
-// takes a few milliseconds, and at most the time limit of the program. What
-// needs no program is found first, with no place in the queue
-// (ControlChecker.Look): no signature, a malformed one, or a key that the site
-// does not have. Two checks run
-// at a time for the whole site and eight wait (checkQueue), as strangers can
-// send as many messages as they like. Whoever checks or waits holds no lock of
-// the Service, but keeps the reservation of the Message-ID. A streaming session
-// has one message there at a time and gives back its ingest worker meanwhile
-// (Transfer.Apart). What waits is therefore the reply to the message, the replies
-// after it in the same session, and that session's other control messages.
-//
-// A message that finds the queue full is deferred if it names no carried group,
-// and is still wanted. One that names a carried group is filed already: it
-// becomes pending as one that cannot be checked. The same happens when the daemon
-// stops (Options.Stop), to those that wait then or come later, so that a program
-// that hangs does not hold up the stop.
-//
-// If the program cannot run, a message for no carried group is deferred for five
-// minutes. If it does not get to its end, the message may be the reason, and is
-// deferred once (checkUncarried).
+// The signature of a message is checked in the filing path before the reply, so
+// that the message has taken effect, is on the list, or has been logged as forged,
+// once the peer has its answer. A check takes well under a millisecond with the
+// keys in use, and package pgpcontrol bounds it for all others, so it has no queue
+// and no limit of its own: it is one more step of filing an article. Whoever checks
+// holds no lock of the Service, but keeps the reservation of the Message-ID.
 //
 // # Pending control messages
 //

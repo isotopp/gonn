@@ -85,7 +85,7 @@ Read it from the top:
 - **Spool.** Sync time divided by syncs is the cost of one flush. Here about 4 ms; the p99 shows how slow the slow ones are.
 - **Outbound.** For each downstream, `waiting` should stay small. A growing `waiting` with a still `accepted` means the peer is not taking articles. The round trips are the network distance plus the downstream's own reply time; here about 24 ms. A streaming peer shows `none` for `ihave`, an `IHAVE` peer for `check` and `takethis`. `open connections` is the number open now; the other lines are sums over all connections to the peer.
 - **Reader posts.** The lines that start with `reader` count posts over a [post limit](10-readers.md#post-limits) and posts mailed to moderators ([below](#posts-to-moderators)).
-- **Control messages.** `control message check` should be `ready` ([chapter 5](05-configuration.md#gnupg-for-signed-control-messages)). The lines after it count [what gonn found](../reference/metrics.md#control-messages).
+- **Control messages.** `control message check` should be `ready` ([chapter 5](05-configuration.md#signed-control-messages)). The lines after it count [what gonn found](../reference/metrics.md#control-messages).
 - **Unknown groups.** `group proposals` is the number of groups that wait for [your decision](07-groups.md#from-the-list-to-the-decision). Look at them once a week.
 - **Web interface.** The lines that start with `web reader` count its requests ([below](#the-web-interface-for-readers)).
 
@@ -288,7 +288,6 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | Posts that did not reach a moderator | `sum by (step) (increase(gonn_posts_forward_failed_total[1h]))` | Zero |
 | Posts over a limit | `sum by (limit) (increase(gonn_posts_over_limit_total[1h]))` | Zero or a few |
 | Check of control messages | `gonn_control_check_ready` | 1, unless you switched it off |
-| Control messages not checked | `increase(gonn_control_messages_queue_full_total[1h])` | Zero; otherwise somebody sends very many, or GnuPG hangs |
 | Web interface errors | `sum by (call) (increase(gonn_web_reader_requests_total{result="failed"}[1h]))` | Zero |
 | Web interface over a limit | `sum by (limit) (increase(gonn_web_reader_over_limit_total[1h]))` | Zero or a few |
 | Refused web logins | `increase(gonn_web_reader_requests_total{call="POST /session",result="refused"}[1h])` | A few; many mean that somebody guesses passwords, or a proxy that is not [trusted](05-configuration.md#behind-a-reverse-proxy) |
@@ -318,7 +317,7 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | `GonnArticlesNotQueued` | Accepted articles were not queued for a peer in the last 15 minutes | Disk full or failing, or the queue's files cannot be opened ([chapter 17](17-troubleshooting.md#a-queue-does-not-take-articles)) |
 | `GonnPeerRefusesEverything` | A peer refuses every offer for two hours | Peer has another feed for everything you send |
 | `GonnModeratorMailFailing` | A post could not be mailed to a moderator in the last hour | Mail server down, password changed, no address for a group (chapter 17) |
-| `GonnControlChecksOff` | gonn cannot check signatures of control messages for an hour. Remove the rule if you set `controls.gpg` to `off`. | GnuPG 1.4 missing, or no key switched on ([chapter 5](05-configuration.md#gnupg-for-signed-control-messages)) |
+| `GonnControlChecksOff` | gonn cannot check signatures of control messages for an hour. Remove the rule if you set `controls.check-signatures` to `false`. | No key switched on ([chapter 5](05-configuration.md#signed-control-messages)) |
 | `GonnWebReaderFailing` | The web interface answered a reader with an error of the server in the last hour | Damaged user database, disk full or failing (chapter 17) |
 | `GonnSpamFilterFailing` | The [spam filter](#the-spam-filter) failed on an article in the last hour, and let it through | An error in gonn: report it, with the line of the log |
 | `GonnSearchBehind` | The header file has been more than 10 minutes behind the feed for 15 minutes, and is not being made for the first time | Disk too full or failing; a feed at full speed for long ([chapter 17](17-troubleshooting.md#searches-fail-or-find-too-little)) |
@@ -425,7 +424,6 @@ After that, most lines are warnings or errors about something that went wrong. T
 | `genuine group control message not applied, left for review` | It waits for you, for the reason given ([chapter 7](07-groups.md#the-review-list)). |
 | `genuine group control message not applied, a newer one was` | An old message came again. Nothing to do. |
 | `group control message signed with a key past its expiry date` | It took effect all the same. Look for a new key ([chapter 7](07-groups.md#the-keys)). |
-| `signatures of control messages cannot be checked at the moment` | Too many came at once, or GnuPG failed ([reference](../reference/metrics.md#control-messages)). |
 | `group control message with a bad signature, not listed` | A forged or damaged control message. Nothing to do. |
 | `a spam flood begins`, `a spam flood ended` | One line each for a flood, with the check, the peer or the account, and the number. If the check only reports, the flood gets through ([chapter 19](19-spam-filter.md#floods)). |
 | `more spam floods began or ended than the log shows` | More than 10 floods began or ended within a minute. `gonn spam list` has the hits. |

@@ -8,7 +8,6 @@ import (
 	"io"
 	"net"
 	"os"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -202,7 +201,7 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 	case "controlkey.list":
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		return s.controlKeys.List().At(time.Now(), s.checks.keys), true, nil
+		return s.controlKeys.ListAt(time.Now()), true, nil
 	case "controlkey.look":
 		offer, err := s.lookAtControlKey(req.Args)
 		return offer, true, err
@@ -330,21 +329,9 @@ func changesReaderPostPolicy(action string) bool {
 	}
 }
 
-// renewsControlChecks identifies the control operations that can change the keys
-// of control messages or the program that checks their signatures. The others
-// must not wait for the daemon's mutex, which askGnuPG takes.
-func renewsControlChecks(action string) bool {
-	return action == "reload" || action == "config.set" || strings.HasPrefix(action, "controlkey.")
-}
-
 // handle runs a control action for by, as respond has it. Actions on state a subsystem owns run
 // without the daemon's mutex; handleLocked runs the rest under it.
 func (s *daemon) handle(ctx context.Context, by string, req control.Request) (string, error) {
-	if renewsControlChecks(req.Action) {
-		// Runs last, without the mutex and the post lock, but before the reply:
-		// what the operator asks next has the answer.
-		defer s.askGnuPG(ctx)
-	}
 	if changesReaderPostPolicy(req.Action) {
 		release, err := s.readerCore.HoldPosts(ctx, func() error {
 			_, err := s.articles.State()

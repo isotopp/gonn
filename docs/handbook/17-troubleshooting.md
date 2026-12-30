@@ -107,7 +107,7 @@ journalctl -u gonn --since '1 week ago' | grep 'group control message'
 
 **An expected group did not come.**
 
-1. `control message check: not ready` gives its reason: [install GnuPG 1.4](05-configuration.md#gnupg-for-signed-control-messages), or switch a key on.
+1. `control message check: not ready` gives its reason: [switch the check on](05-configuration.md#signed-control-messages), or a [key](07-groups.md#the-keys).
 2. The message is on the review list: it [waits](07-groups.md#the-review-list), for the reason in the third field.
 3. The log says `a newer one was`: a newer message for the group or its hierarchy had taken effect before, and says otherwise.
 4. There is no trace of it. Then it did not arrive, its signature was bad, the review list was full, or your [junk list](07-groups.md#the-junk-list) has the group. An `rmgroup` or `checkgroups` that is not genuine and names no carried group is not listed either. Look whether you have a key for the hierarchy, whether it is on, and whether its pattern selects the group. If so, ask your upstream whether [it sends you](09-subscriptions.md#asking-an-upstream-to-change-your-feed) control messages for groups you do not carry yet.
@@ -116,7 +116,7 @@ A rejected message does not come again after you have fixed the cause. Add the g
 
 **A group is gone, or came back.** The log line `genuine group control message applied` names the message and the groups. Add the group again, and its articles are back, if you do it [soon enough](07-groups.md#what-removing-a-group-does). To prevent it next time, [change the pattern of the key](07-groups.md#carry-only-a-part-of-a-hierarchy).
 
-**A signed message waits as `cannot be checked`.** The reason follows. If GnuPG was missing, install it; gonn does not check the message again, so approve it yourself or ignore it. The same goes for `gonn stopped before the check`. If too many messages came at once, look in the log for who sends them.
+**A signed message waits as `cannot be checked`.** The reason follows. If the check or all keys were off, switch them on. gonn does not check the message again, so approve it yourself or ignore it. An algorithm that gonn does not know, such as RIPEMD-160, stays that way: compare the message with what the hierarchy publishes.
 
 **A message waits because `the signature leaves out` a header.** The message says something else with that header than without it, and anyone on the way can have written it. The list shows the reading with the header. Compare it with the article, and approve the message only if both say what you want.
 
@@ -131,7 +131,7 @@ A rejected message does not come again after you have fixed the cause. Add the g
 | `unknown key` | A hierarchy you have no key for, [a new key](07-groups.md#the-keys), or a forger |
 | `key switched off`, `wrong hierarchy` | What you set for the key |
 | `bad signature` | Forged or damaged messages, or a revoked key. If all from one hierarchy fail, look at its key: `gonn group control key list` ends its line with `revoked` if it is. |
-| `cannot be checked`, `not checked, queue full` | GnuPG fails or is too slow, or very many messages came. The log has the reason. |
+| `cannot be checked` | The check is off, no key is on, or a hierarchy signs in a way that gonn cannot check. The review list has the reason. |
 
 ## Unknown groups
 

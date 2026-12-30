@@ -2,7 +2,6 @@ package nntp
 
 import (
 	"bufio"
-	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -59,21 +58,6 @@ type replyPipeline struct {
 	// reservation. Each transfer removes its own entry when it finishes.
 	mu        sync.Mutex
 	transfers map[string]chan struct{}
-	// checking is held while a control message of the session waits for the
-	// check of its signature or is checked.
-	checking sync.Mutex
-}
-
-// checkApart is admission.Transfer.Apart for a transfer that holds one of the
-// ingest workers. The check runs without the worker, which articles of all
-// sessions need, and after the other checks of this session, so that no session
-// fills the site's queue of checks.
-func (p *replyPipeline) checkApart(workers chan struct{}, check func()) {
-	<-workers
-	p.checking.Lock()
-	check()
-	p.checking.Unlock()
-	workers <- struct{}{}
 }
 
 func (s *nntpSession) pipeline() *replyPipeline {
@@ -212,7 +196,6 @@ func (s *nntpSession) pipelineTake(args string) (bool, error) {
 	pipe.transfers[id] = finished
 	pipe.mu.Unlock()
 	ctx, transfer, link, workers := s.service.ctx, s.transfer(), s.inbound, s.service.ingest
-	transfer.Apart = func(check func()) { pipe.checkApart(workers, check) }
 	go func() {
 		defer func() {
 			pipe.mu.Lock()
@@ -265,7 +248,7 @@ func takeReply(id string, transfer func() (counters.TransferDisposition, bool, e
 			// sender retries it.
 			return newReply(439, id)
 		}
-		slog.Log(context.Background(), deferredLevel(err), "streaming article transfer deferred", "message-id", id, "error", err)
+		slog.Warn("streaming article transfer deferred", "message-id", id, "error", err)
 		return newReply(400, "Article transfer temporarily unavailable").closing()
 	default:
 		slog.Warn("streaming article transfer failed", "message-id", id, "error", err)

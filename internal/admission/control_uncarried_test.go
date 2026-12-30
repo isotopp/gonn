@@ -1,7 +1,6 @@
 package admission_test
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -29,28 +28,22 @@ type gateChecker struct {
 	running   chan string
 	gate      chan struct{}
 
-	mu                 sync.Mutex
-	now, most, checked int
+	mu      sync.Mutex
+	checked int
 }
 
-func (c *gateChecker) Check(context.Context, []byte, controlkeys.Names) controlkeys.Verdict {
+func (c *gateChecker) Check(article []byte, _ controlkeys.Names) controlkeys.Verdict {
+	if !strings.Contains(string(article), "\nX-PGP-Sig: ") {
+		return controlkeys.Verdict{Result: pgpcontrol.Result{Outcome: pgpcontrol.Unsigned}}
+	}
 	c.mu.Lock()
 	c.checked++
-	c.now++
-	c.most = max(c.most, c.now)
 	c.mu.Unlock()
 	if c.gate != nil {
 		c.running <- "running"
 		<-c.gate
 	}
-	c.mu.Lock()
-	c.now--
-	c.mu.Unlock()
 	return c.verdict
-}
-
-func (*gateChecker) Look(article []byte) (controlkeys.Verdict, bool) {
-	return unsigned, !strings.Contains(string(article), "\r\nX-PGP-Sig: ")
 }
 
 func (c *gateChecker) Again(verdict controlkeys.Verdict, _ controlkeys.Names) controlkeys.Verdict {
@@ -81,7 +74,7 @@ func (s *transferSite) checkedBy(checker admission.ControlChecker) {
 	if _, err := s.service.SetGroup([]string{"local.saved", "false"}, true); err != nil {
 		s.t.Fatal(err)
 	}
-	s.service.PublishControlChecks(admission.ControlChecks{Checker: checker, GnuPG: "1.4.23"})
+	s.service.PublishControlChecks(admission.ControlChecks{Checker: checker})
 }
 
 const signatureHeader = "X-PGP-Sig: 1 Control AAAA =AAAA\r\n"
@@ -94,8 +87,8 @@ func (s *transferSite) control(command string) string {
 const notCarried = "article has no carried newsgroup"
 
 // A genuine message that names only groups which nobody carries is filed in the
-// group of its command, applied, and offered by the groups that it names. The
-// program runs once for it.
+// group of its command, applied, and offered by the groups that it names. Its
+// signature is checked once.
 func TestGenuineMessagesForUncarriedGroupsAreFiled(t *testing.T) {
 	offered := &offers{}
 	s := newTransferSiteWith(t, t.TempDir(), articles.Options{}, offered)
@@ -150,7 +143,7 @@ func TestOtherMessagesForUncarriedGroupsAreRejected(t *testing.T) {
 		"unknown key":       {"Control: newgroup comp.new\r\n" + signatureHeader, unknown, 1, "unknown key: no key C25D3AD3B88DA9C1"},
 		"key off":           {"Control: newgroup comp.new\r\n" + signatureHeader, keyOff, 1, "key switched off: key K is switched off"},
 		"wrong hierarchy":   {"Control: newgroup comp.new\r\n" + signatureHeader, otherKey, 1, "wrong hierarchy: key K is only for comp.*"},
-		"cannot be checked": {"Control: newgroup comp.new\r\n" + signatureHeader, unchecked, 1, "cannot be checked: the program took longer than 3s"},
+		"cannot be checked": {"Control: newgroup comp.new\r\n" + signatureHeader, unchecked, 1, "cannot be checked: the key has only 512 bits"},
 		"unsigned":          {"Control: newgroup comp.new\r\n", genuine, 0, "unsigned"},
 		"no key for it":     {"Control: newgroup local.new\r\n" + signatureHeader, genuine, 0, "cannot be checked: no key that is on is for this group"},
 		"carried group":     {"Control: newgroup " + transferGroup + " moderated\r\n", genuine, 0, ""},
@@ -192,16 +185,11 @@ func TestOtherMessagesForUncarriedGroupsAreRejected(t *testing.T) {
 	}
 }
 
-// knownAtOnce is a checker that needs no program to see that it lacks the key.
-type knownAtOnce struct{ gateChecker }
-
-func (*knownAtOnce) Look([]byte) (controlkeys.Verdict, bool) { return unknown, true }
-
-// A signed message counts by its signature also if the program is not needed, but
-// only if a key that is on is for its groups.
-func TestAnUnknownKeyIsCountedWithoutTheProgram(t *testing.T) {
+// A signed message counts by its signature, but only if a key that is on is for
+// its groups.
+func TestOnlyMessagesForAKeyAreCounted(t *testing.T) {
 	s := newTransferSite(t)
-	s.checkedBy(&knownAtOnce{gateChecker{uncovered: "local.new"}})
+	s.checkedBy(&gateChecker{verdict: unknown, uncovered: "local.new"})
 	for _, group := range []string{"comp.new", "local.new"} {
 		headers := s.date("Date", 0) + "Control: newgroup " + group + "\r\n" + signatureHeader
 		if got, err := s.fileIn(group, "<"+group+"@example.net>", headers); got != counters.TransferRejected {
@@ -214,8 +202,8 @@ func TestAnUnknownKeyIsCountedWithoutTheProgram(t *testing.T) {
 	}
 }
 
-// The program does not run for an article that is rejected anyway.
-func TestCheapChecksComeBeforeTheProgram(t *testing.T) {
+// The signature of an article that is rejected anyway is not checked.
+func TestCheapChecksComeFirst(t *testing.T) {
 	s := newTransferSite(t)
 	checker := &gateChecker{verdict: s.signedNow()}
 	s.checkedBy(checker)
@@ -239,8 +227,8 @@ func TestCheapChecksComeBeforeTheProgram(t *testing.T) {
 			t.Errorf("%v, %v; want %q", got, err, reason)
 		}
 	}
-	// No program, no key that is on, or no check at all.
-	for _, checks := range []admission.ControlChecks{{Checker: checker, Err: errors.New("no program")}, {}} {
+	// Checks that are off, no key that is on, or no check at all.
+	for _, checks := range []admission.ControlChecks{{Checker: checker, Err: errors.New("switched off")}, {}} {
 		s.service.PublishControlChecks(checks)
 		if got, err := s.fileRaw("<cheap@example.net>", good); got != counters.TransferRejected || err.Error() != notCarried {
 			t.Errorf("without a check: %v, %v", got, err)
@@ -248,192 +236,6 @@ func TestCheapChecksComeBeforeTheProgram(t *testing.T) {
 	}
 	if checker.checks() != 0 {
 		t.Errorf("%d checks, want none", checker.checks())
-	}
-}
-
-// A check that cannot run defers the message, for five minutes. One that does
-// not get to its end defers it once, since the message may be the reason: a
-// stranger must not cut off peers with it again and again. Then it is rejected
-// for good. The log has one line a minute.
-func TestFailedChecksDefer(t *testing.T) {
-	logged := captureLog(t)
-	s := newTransferSite(t)
-	missing := controlkeys.Verdict{Result: pgpcontrol.Result{Reason: "no such file", Temporary: true}}
-	slow := controlkeys.Verdict{Result: pgpcontrol.Result{Reason: "the program took longer than 3s", Unfinished: true}}
-	checker := &gateChecker{}
-	s.checkedBy(checker)
-	message := s.control("newgroup comp.new")
-	try := func(id string, verdict controlkeys.Verdict, want counters.TransferDisposition) {
-		t.Helper()
-		reason := verdict.Reason
-		if want == counters.TransferRejected {
-			reason = notCarried
-		}
-		checker.verdict = verdict
-		if got, err := s.fileIn("comp.new", id, message); got != want || err == nil || !strings.Contains(err.Error(), reason) {
-			t.Fatalf("%s: %v, %v; want %v for %q", id, got, err, want, reason)
-		}
-		offer := counters.TransferWanted
-		if want == counters.TransferRejected {
-			offer = counters.TransferRefused
-		}
-		if got := s.offer(id); got != offer {
-			t.Fatalf("next offer of %s = %v, want %v", id, got, offer)
-		}
-	}
-	const missed, slowly, later = "<missed@example.net>", "<slow@example.net>", "<later@example.net>"
-	try(missed, missing, counters.TransferDeferred)
-	try(missed, missing, counters.TransferDeferred)
-	try(slowly, slow, counters.TransferDeferred)
-	try(slowly, slow, counters.TransferRejected)
-	if got := logged.count("signatures of control messages cannot be checked at the moment"); got != 1 {
-		t.Errorf("%d warnings, want one:\n%s", got, logged.data.String())
-	}
-	s.now = s.now.Add(5*time.Minute - time.Second)
-	try(missed, missing, counters.TransferDeferred)
-	try(later, slow, counters.TransferDeferred)
-	s.now = s.now.Add(time.Second)
-	try(missed, missing, counters.TransferRejected)
-	// The program works again: the other one is not lost.
-	checker.verdict = s.signedNow()
-	if got, err := s.fileIn("comp.new", later, message); got != counters.TransferAccepted {
-		t.Fatalf("%v, %v; want accepted", got, err)
-	}
-}
-
-// When the daemon stops, the messages that wait for their check end at once,
-// also behind a program that hangs. They stay on the review list. Those for
-// groups that nobody carries come again.
-func TestChecksThatWaitEndWithTheDaemon(t *testing.T) {
-	stop := make(chan struct{})
-	s := newTransferSiteWith(t, t.TempDir(), articles.Options{}, discardDelivery{}, func(options *admission.Options) { options.Stop = stop })
-	checker := &gateChecker{verdict: s.signedNow(), running: make(chan string, 2), gate: make(chan struct{})}
-	s.checkedBy(checker)
-	results := make(chan counters.TransferDisposition, 10)
-	send := func(i int) {
-		id, command := fmt.Sprintf("<%d@example.net>", i), fmt.Sprintf("newgroup comp.g%d", i)
-		got, _ := s.file(id, s.control(command))
-		results <- got
-	}
-	go send(0)
-	go send(1)
-	<-checker.running
-	<-checker.running
-	for i := 2; i < 6; i++ {
-		go send(i)
-	}
-	close(stop)
-	for i := 6; i < 10; i++ { // Not a free turn, but the stop decides.
-		go send(i)
-	}
-	for range 8 {
-		if got := <-results; got != counters.TransferAccepted {
-			t.Errorf("a waiting message: %v, want accepted", got)
-		}
-	}
-	if got, err := s.fileIn("comp.new", "<again@example.net>", s.control("newgroup comp.new")); got != counters.TransferDeferred {
-		t.Errorf("%v, %v; want deferred", got, err)
-	}
-	close(checker.gate)
-	<-results
-	<-results
-	if got, err := s.file("<late@example.net>", s.control("newgroup comp.late")); got != counters.TransferAccepted {
-		t.Errorf("%v, %v; want accepted", got, err)
-	}
-	list, err := s.service.ListControls(t.Context(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := strings.Count(list.Text(), "\tcannot be checked: gonn stopped before the check\n"); got != 9 || list.Count != 9 || checker.checks() != 2 {
-		t.Errorf("%d checks, list:\n%s", checker.checks(), list.Text())
-	}
-}
-
-// Two checks run at a time and eight wait. The next message is deferred and
-// not remembered, but one for a carried group is filed and listed as not
-// checked. Ordinary articles and unsigned messages do not wait.
-func TestTheQueueOfChecksIsBounded(t *testing.T) {
-	logged := captureLog(t)
-	s := newTransferSite(t)
-	const queue = 10
-	checker := &gateChecker{verdict: s.signedNow(), running: make(chan string, queue), gate: make(chan struct{})}
-	s.checkedBy(checker)
-	results := make(chan counters.TransferDisposition, queue)
-	send := func(i int) {
-		id := fmt.Sprintf("<queued-%d@example.net>", i)
-		got, _ := s.fileIn(fmt.Sprintf("comp.g%d", i), id, s.control(fmt.Sprintf("newgroup comp.g%d", i)))
-		results <- got
-	}
-	go send(0)
-	go send(1)
-	<-checker.running
-	<-checker.running
-	full := func() bool {
-		got, err := s.fileIn("comp.probe", "<probe@example.net>", s.control("newgroup comp.probe"))
-		return got == counters.TransferDeferred && errors.Is(err, admission.ErrCheckLater)
-	}
-	// Of the messages that wait nothing shows but the full queue.
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	for i := 2; i < queue; i++ {
-		go send(i)
-	}
-	for began := time.Now(); s.service.Counters().ControlChecks.QueueFull == 0; time.Sleep(time.Millisecond) {
-		// With ctx at its end, a message that finds a place leaves it at once.
-		transfer := admission.Transfer{Peer: "upstream", Identities: []string{"upstream.example"}, PathIdentity: "news.example"}
-		raw := transferArticle("comp.probe", "<probe@example.net>", s.control("newgroup comp.probe"))
-		if got, err := s.service.File(ctx, transfer, "<probe@example.net>", []byte(raw)); got != counters.TransferDeferred {
-			t.Fatalf("%v, %v; want deferred", got, err)
-		}
-		if time.Since(began) > 10*time.Second {
-			t.Fatal("the queue does not get full")
-		}
-	}
-	if !full() || s.offer("<probe@example.net>") != counters.TransferWanted {
-		t.Fatal("a message that finds the queue full is not deferred")
-	}
-
-	if got, err := s.file("<ordinary@example.net>", s.date("Date", 0)); got != counters.TransferAccepted {
-		t.Fatalf("ordinary article: %v, %v", got, err)
-	}
-	for id, headers := range map[string]string{
-		"<carried@example.net>":  s.control("newgroup comp.carried"),
-		"<unsigned@example.net>": s.date("Date", 0) + "Control: newgroup comp.unsigned\r\n",
-	} {
-		if got, err := s.file(id, headers); got != counters.TransferAccepted {
-			t.Fatalf("%s: %v, %v", id, got, err)
-		}
-	}
-	list, err := s.service.ListControls(t.Context(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{
-		"<carried@example.net>\tnewgroup comp.carried\tcannot be checked: too many control messages wait for the check of their signature\n",
-		"<unsigned@example.net>\tnewgroup comp.unsigned\tunsigned\n",
-	} {
-		if !strings.Contains(list.Text(), want) {
-			t.Errorf("the list lacks %q:\n%s", want, list.Text())
-		}
-	}
-
-	close(checker.gate)
-	for range queue {
-		if got := <-results; got != counters.TransferAccepted {
-			t.Errorf("a queued message: %v, want accepted", got)
-		}
-	}
-	if checker.most != 2 {
-		t.Errorf("%d checks at a time, want 2", checker.most)
-	}
-	if got := s.service.Counters().ControlChecks; got.QueueFull != 3 || got.Applied != queue {
-		t.Errorf("counters %+v, want 3 with a full queue and %d applied", got, queue)
-	}
-	if got := logged.count("signatures of control messages cannot be checked at the moment"); got != 1 {
-		t.Errorf("%d warnings, want one:\n%s", got, logged.data.String())
-	}
-	if got, err := s.fileIn("comp.probe", "<probe@example.net>", s.control("newgroup comp.probe")); got != counters.TransferAccepted {
-		t.Errorf("the deferred message again: %v, %v; want accepted", got, err)
 	}
 }
 

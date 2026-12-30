@@ -229,7 +229,7 @@ login:
 func writeRuntimeSite(t *testing.T, transit, metrics, extra string) string {
 	t.Helper()
 	dir := t.TempDir()
-	data := `version: 2
+	data := `version: 3
 path-identity: gonn
 nntp:
     enabled: true
@@ -301,7 +301,7 @@ func TestASiteWithoutRuntimeKeysKeepsTheDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"concurrency", "sync", "disk", "controls", "login", "outbound-window", "storage-interval"} {
+	for _, key := range []string{"concurrency", "sync", "disk", "max-pending", "login", "outbound-window", "storage-interval"} {
 		if strings.Contains(string(data), key+":") {
 			t.Errorf("saving a site without runtime keys added %s:\n%s", key, data)
 		}

@@ -1,11 +1,9 @@
 package controlkeys
 
 import (
-	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
-	"slices"
+	"time"
 
 	"gonn/internal/checkgroups"
 	"gonn/internal/pgpcontrol"
@@ -13,15 +11,22 @@ import (
 
 var errSwitchedOff = errors.New("the check of signatures is switched off")
 
-// Checker checks control messages with the program and the keys of a site. It
-// may be used from many goroutines. After a change of the keys or of the
-// program, make a new one.
+// Checker checks control messages with the keys of a site. It may be used from
+// many goroutines. After a change of the keys or of the setting, make a new one.
 type Checker struct {
-	// Program is the GnuPG 1.4 to use. With an empty path, checking is off.
-	Program pgpcontrol.Program
-	// Site is the site directory, whose keyring the program reads.
-	Site string
-	Keys Set
+	on     bool
+	keys   Set
+	public []pgpcontrol.Key
+}
+
+// NewChecker returns a Checker with the keys. If on is false, it finds no
+// message genuine.
+func NewChecker(on bool, keys Set) Checker {
+	checker := Checker{on: on, keys: keys}
+	for _, key := range keys.sorted() {
+		checker.public = append(checker.public, key.Key)
+	}
+	return checker
 }
 
 // Names are the groups that a control message is about.
@@ -53,23 +58,13 @@ func (v Verdict) Genuine() bool {
 	return v.Outcome == pgpcontrol.Good && v.Key.Enabled && v.Covers
 }
 
-// Ready runs the program and returns its version, or an error that says why no
-// message can be found genuine: checking is off, no key is on, or the program
-// is missing or no GnuPG 1.4.
-func (c Checker) Ready(ctx context.Context) (version string, err error) {
-	if err := c.Usable(); err != nil {
-		return "", err
-	}
-	return c.Program.Version(ctx)
-}
-
-// Usable is the part of Ready that takes no time: checking is on, and so is a
-// key.
-func (c Checker) Usable() error {
-	if c.Program.Path == "" {
+// Ready returns nil, or an error that says why no message can be found genuine:
+// the check is off, or no key is on.
+func (c Checker) Ready() error {
+	if !c.on {
 		return errSwitchedOff
 	}
-	for _, key := range c.Keys.keys {
+	for _, key := range c.keys.keys {
 		if key.Enabled {
 			return nil
 		}
@@ -77,62 +72,43 @@ func (c Checker) Usable() error {
 	return errors.New("no key is switched on")
 }
 
-// Look checks an article as far as that goes without the program. final is
-// false if the program must say more, and the verdict is then empty. It takes no
-// time. A signature by a key that the site does not have ends here, as most of
-// what strangers make up does.
-func (c Checker) Look(article []byte) (verdict Verdict, final bool) {
-	keyID, result, final := pgpcontrol.Look(article)
-	if !final && !c.Keys.has(keyID) {
-		result, final = pgpcontrol.Result{Outcome: pgpcontrol.UnknownKey, Reason: "no key " + keyID}, true
+// Check checks the signature of an article, as pgpcontrol.Check does, and
+// compares its key with the names that the article is about. The caller takes
+// the names from the same article.
+func (c Checker) Check(article []byte, names Names) Verdict {
+	result := pgpcontrol.Check(c.public, article, time.Now())
+	if !c.on && result.Outcome != pgpcontrol.Unsigned {
+		return switchedOff()
 	}
-	return Verdict{Result: result}, final
+	return c.keys.judge(result, names)
 }
 
-// has reports whether a key or subkey has the long ID.
-func (s Set) has(keyID string) bool {
-	for _, key := range s.keys {
-		if key.ID == keyID || slices.Contains(key.SubkeyIDs, keyID) {
-			return true
-		}
-	}
-	return false
-}
-
-// KeyStates asks the program which keys are revoked and when they end.
-func (c Checker) KeyStates(ctx context.Context) (KeyStates, error) {
-	return c.Program.KeyStates(ctx, filepath.Join(c.Site, KeyringFile))
-}
-
-// Check checks the signature of an article, as pgpcontrol.Program.Check does,
-// and compares its key with the names that the article is about. The caller
-// takes the names from the same article.
-func (c Checker) Check(ctx context.Context, article []byte, names Names) Verdict {
-	return c.Keys.judge(c.Program.Check(ctx, filepath.Join(c.Site, KeyringFile), article), names)
+func switchedOff() Verdict {
+	return Verdict{Result: pgpcontrol.Result{Reason: errSwitchedOff.Error()}}
 }
 
 // Again judges the names once more by the keys that c has, for a message that
 // an earlier Checker found to have a good signature. The keys may have changed
-// since. It does not run the program. Any other verdict stays as it is.
+// since. Any other verdict stays as it is.
 func (c Checker) Again(verdict Verdict, names Names) Verdict {
 	if verdict.Outcome != pgpcontrol.Good {
 		return verdict
 	}
-	if c.Program.Path == "" {
-		return Verdict{Result: pgpcontrol.Result{Reason: errSwitchedOff.Error()}}
+	if !c.on {
+		return switchedOff()
 	}
 	result := verdict.Result
 	result.Reason = ""
-	return c.Keys.judge(result, names)
+	return c.keys.judge(result, names)
 }
 
 // CanCover reports whether a message about names can be genuine at all: a key
-// that is on is good for all of them. It does not run the program.
+// that is on is good for all of them.
 func (c Checker) CanCover(names Names) bool {
-	if c.Program.Path == "" {
+	if !c.on {
 		return false
 	}
-	for _, key := range c.Keys.keys {
+	for _, key := range c.keys.keys {
 		if key.Enabled && key.covers(names) {
 			return true
 		}

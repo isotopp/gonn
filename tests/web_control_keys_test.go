@@ -37,35 +37,11 @@ func openAdminBrowser(t *testing.T, binary, site string) *adminBrowser {
 	return b
 }
 
-// checkingGnuPG is the GnuPG 1.4 for the tests, or without one a stand-in that finds
-// each signature good and made with the key of de.*.
-func checkingGnuPG(t *testing.T) string {
-	t.Helper()
-	if program := findGnuPG(); program != "" {
-		return program
-	}
-	t.Log("with a stand-in for GnuPG 1.4")
-	program := filepath.Join(t.TempDir(), "gpg1")
-	writeFile(t, program, `#!/bin/sh
-case "$*" in
-*--verify*)
-	cat >/dev/null
-	echo '[GNUPG:] GOODSIG D3033C99 x'
-	echo "[GNUPG:] VALIDSIG `+deKey+` 2026-12-01 $(date +%s) 0 3 0 1 1 01 `+deKey+`" ;;
-*) echo 'gpg (GnuPG) 1.4.23' ;;
-esac
-`)
-	if err := os.Chmod(program, 0700); err != nil {
-		t.Fatal(err)
-	}
-	return program
-}
-
 // The key of de.* is removed, imported, switched and narrowed in the browser. Real
 // messages show what each means, and the journal has each change.
 func TestControlKeysInTheBrowser(t *testing.T) {
 	t.Parallel()
-	s, send := startSignedSite(t, checkingGnuPG(t), "de.admin.news.announce", "de.admin.net-abuse.announce")
+	s, send := startSignedSite(t, "de.admin.news.announce", "de.admin.net-abuse.announce")
 	b := openAdminBrowser(t, s.binary, s.site)
 	const path = "/admin/api/control-keys"
 	// key returns the state of the key of de.*, whose mark the next change sends.

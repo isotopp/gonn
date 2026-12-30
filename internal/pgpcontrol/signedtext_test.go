@@ -28,15 +28,12 @@ func article(t testing.TB, name string) []byte {
 
 func TestRealMessagesAreRebuilt(t *testing.T) {
 	for _, name := range messages {
-		sig, text, err := signedMessage(article(t, name))
+		_, text, err := signedMessage(article(t, name))
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 		if want := testdata(t, name+".signed"); !bytes.Equal(text, want) {
 			t.Errorf("%s: rebuilt text\n%q\nwant\n%q", name, text, want)
-		}
-		if want := testdata(t, name+".sig"); !bytes.Equal(sig.armor, want) {
-			t.Errorf("%s: armor\n%s\nwant\n%s", name, sig.armor, want)
 		}
 	}
 }
@@ -89,7 +86,7 @@ func TestHostileSignatureHeaders(t *testing.T) {
 		{"short line before the last", sig, "iBYDBQFqM4MVdTbqtdMDPJkBAetoAAj/\r\n\t" + sig, "wrong length"},
 		{"long line", sig, line + sig, "wrong length"},
 		{"not base64", sig, "iQ-V\r\n\t=ybqn", "not base64"},
-		{"end of the armor", sig, "-----END\r\n\t=ybqn", "not base64"},
+		{"not base64 at all", sig, "-----END\r\n\t=ybqn", "not base64"},
 		{"padding in the middle", sig, line[:63] + "=\r\n\t" + sig, "not base64"},
 		{"no checksum", sig, "iBYDBQFqM4MVdTbqtdMDPJkBAetoAAj/\r\n\tiBYDBQFqM4MVdTbqtdMDPJkBAetoAAj/", "no checksum"},
 		{"long checksum", sig, "iBYDBQFqM4MVdTbqtdMDPJkBAetoAAj/\r\n\t=ybqnybqn", "no checksum"},
@@ -131,15 +128,15 @@ func TestReplayHeadersMustBeSigned(t *testing.T) {
 	}
 }
 
-// FuzzSignedMessage checks what must hold for any article: the text and the
-// armor keep their form, and both are bounded by the article.
+// FuzzSignedMessage checks what must hold for any article: the text
+// keeps its form, and is bounded by the article.
 func FuzzSignedMessage(f *testing.F) {
 	f.Add([]byte(small))
 	for _, name := range messages {
 		f.Add(article(f, name))
 	}
 	f.Fuzz(func(t *testing.T, raw []byte) {
-		sig, text, err := signedMessage(raw)
+		_, text, err := signedMessage(raw)
 		if err != nil {
 			if text != nil {
 				t.Fatal("an error comes with a text")
@@ -151,16 +148,6 @@ func FuzzSignedMessage(f *testing.F) {
 		}
 		if !bytes.HasPrefix(text, []byte("X-Signed-Headers: ")) || bytes.Contains(text, []byte(" \n")) || bytes.Contains(text, []byte("\t\n")) {
 			t.Errorf("malformed text %q", text)
-		}
-		lines := strings.Split(string(sig.armor), "\n")
-		if len(lines) < 7 || lines[0] != "-----BEGIN PGP SIGNATURE-----" || !strings.HasPrefix(lines[1], "Version: ") ||
-			lines[2] != "" || lines[len(lines)-2] != "-----END PGP SIGNATURE-----" || lines[len(lines)-1] != "" {
-			t.Fatalf("malformed armor %q", sig.armor)
-		}
-		for _, line := range lines[3 : len(lines)-2] {
-			if line == "" || strings.Trim(line, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=") != "" {
-				t.Fatalf("malformed armor %q", sig.armor)
-			}
 		}
 	})
 }

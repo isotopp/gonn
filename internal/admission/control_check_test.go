@@ -1,7 +1,6 @@
 package admission_test
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -16,7 +15,7 @@ import (
 	"gonn/internal/pgpcontrol"
 )
 
-// fakeChecker stands in for the keys and GnuPG. It answers with the next of
+// fakeChecker stands in for the keys. It answers with the next of
 // its verdicts and keeps what it was asked. With during, it calls that while
 // it checks.
 type fakeChecker struct {
@@ -28,7 +27,7 @@ type fakeChecker struct {
 	again func(controlkeys.Verdict, controlkeys.Names) controlkeys.Verdict
 }
 
-func (c *fakeChecker) Check(_ context.Context, article []byte, names controlkeys.Names) controlkeys.Verdict {
+func (c *fakeChecker) Check(article []byte, names controlkeys.Names) controlkeys.Verdict {
 	c.names = append(c.names, names)
 	c.articles = append(c.articles, string(article))
 	if c.during != nil {
@@ -46,8 +45,6 @@ func (c *fakeChecker) Again(verdict controlkeys.Verdict, names controlkeys.Names
 	return verdict
 }
 
-func (*fakeChecker) Look([]byte) (controlkeys.Verdict, bool) { return controlkeys.Verdict{}, false }
-
 func (*fakeChecker) CanCover(controlkeys.Names) bool { return true }
 
 const checkedKey = "8E181BEF0BE638962C1A5C98FAFE7B550C18C8B7"
@@ -58,7 +55,7 @@ var (
 	keyOff    = controlkeys.Verdict{Result: pgpcontrol.Result{Outcome: pgpcontrol.Good, Fingerprint: checkedKey, Reason: "key K is switched off"}, Covers: true}
 	otherKey  = controlkeys.Verdict{Result: pgpcontrol.Result{Outcome: pgpcontrol.Good, Fingerprint: checkedKey, Reason: "key K is only for comp.*"}, Key: controlkeys.Key{Enabled: true}}
 	unknown   = controlkeys.Verdict{Result: pgpcontrol.Result{Outcome: pgpcontrol.UnknownKey, Reason: "no key C25D3AD3B88DA9C1"}}
-	unchecked = controlkeys.Verdict{Result: pgpcontrol.Result{Reason: "the program took longer than 3s"}}
+	unchecked = controlkeys.Verdict{Result: pgpcontrol.Result{Reason: "the key has only 512 bits"}}
 	unsigned  = controlkeys.Verdict{Result: pgpcontrol.Result{Outcome: pgpcontrol.Unsigned, Reason: "no X-PGP-Sig"}}
 	forged    = controlkeys.Verdict{Result: pgpcontrol.Result{Outcome: pgpcontrol.Bad, Reason: "the signature does not fit the article"}}
 )
@@ -68,7 +65,7 @@ func newCheckedSite(t *testing.T, verdicts ...controlkeys.Verdict) (*reviewSite,
 	t.Helper()
 	s := newReviewSite(t, 100)
 	checker := &fakeChecker{verdicts: verdicts}
-	s.service.PublishControlChecks(admission.ControlChecks{Checker: checker, GnuPG: "1.4.23"})
+	s.service.PublishControlChecks(admission.ControlChecks{Checker: checker})
 	return s, checker
 }
 
@@ -91,8 +88,8 @@ func TestControlListSaysWhatTheSignatureIs(t *testing.T) {
 			`{"state":"unknown key","reason":"no key C25D3AD3B88DA9C1"}`},
 		{"wrong hierarchy", otherKey, controlkeys.WrongHierarchy, "wrong hierarchy: key K is only for comp.*",
 			`{"state":"wrong hierarchy","key":"` + checkedKey + `","reason":"key K is only for comp.*"}`},
-		{"unchecked", unchecked, controlkeys.CannotBeChecked, "cannot be checked: the program took longer than 3s",
-			`{"state":"cannot be checked","reason":"the program took longer than 3s"}`},
+		{"unchecked", unchecked, controlkeys.CannotBeChecked, "cannot be checked: the key has only 512 bits",
+			`{"state":"cannot be checked","reason":"the key has only 512 bits"}`},
 		{"key off", keyOff, controlkeys.KeySwitchedOff, "key switched off: key K is switched off",
 			`{"state":"key switched off","key":"` + checkedKey + `","reason":"key K is switched off"}`},
 		{"good, from another time", genuine, controlkeys.GoodSignature,
@@ -224,38 +221,6 @@ func TestCheckHoldsNoLock(t *testing.T) {
 	}
 }
 
-// The check goes on after the session has ended, since the article will not
-// come again.
-func TestCheckOutlivesTheSession(t *testing.T) {
-	s, _ := newCheckedSite(t)
-	s.service.PublishControlChecks(admission.ControlChecks{Checker: contextChecker{}})
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	parsed := parsedControl("<ng@example.net>", "newgroup local.test")
-	s.service.Finish(ctx, admission.Article{Parsed: parsed}, admission.Committed{Result: counters.TransferAccepted})
-	if got := s.list(); !strings.Contains(got, "\tunsigned\n") {
-		t.Fatalf("list = %q", got)
-	}
-}
-
-// contextChecker finds messages unsigned while its context lasts.
-type contextChecker struct{}
-
-func (contextChecker) Check(ctx context.Context, _ []byte, _ controlkeys.Names) controlkeys.Verdict {
-	if ctx.Err() != nil {
-		return unchecked
-	}
-	return unsigned
-}
-
-func (contextChecker) Again(verdict controlkeys.Verdict, _ controlkeys.Names) controlkeys.Verdict {
-	return verdict
-}
-
-func (contextChecker) Look([]byte) (controlkeys.Verdict, bool) { return controlkeys.Verdict{}, false }
-
-func (contextChecker) CanCover(controlkeys.Names) bool { return true }
-
 // A checkgroups script says what the signature is before the change lines.
 func TestCheckgroupsScriptNamesTheSignature(t *testing.T) {
 	s, _ := newCheckedSite(t, otherKey)
@@ -287,12 +252,12 @@ func TestCountersSayWhetherControlsAreChecked(t *testing.T) {
 	if got := s.service.Counters().ControlChecks; got.Ready || got.Reason == "" {
 		t.Fatalf("without a checker: %+v", got)
 	}
-	s.service.PublishControlChecks(admission.ControlChecks{Checker: contextChecker{}, Err: errors.New("no key is switched on")})
+	s.service.PublishControlChecks(admission.ControlChecks{Checker: &fakeChecker{}, Err: errors.New("no key is switched on")})
 	if got := s.service.Counters().ControlChecks; got.Ready || got.Reason != "no key is switched on" {
 		t.Fatalf("without a key: %+v", got)
 	}
-	s.service.PublishControlChecks(admission.ControlChecks{Checker: contextChecker{}, GnuPG: "1.4.23"})
-	if got := s.service.Counters().ControlChecks; !got.Ready || got.GnuPG != "1.4.23" || got.Reason != "" {
+	s.service.PublishControlChecks(admission.ControlChecks{Checker: &fakeChecker{}})
+	if got := s.service.Counters().ControlChecks; !got.Ready || got.Reason != "" {
 		t.Fatalf("ready: %+v", got)
 	}
 }

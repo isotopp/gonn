@@ -245,43 +245,24 @@ Expiry runs daily at `expire-at`. Pick a quiet time that does not collide with b
 
 `tls.certificate` and `tls.key` are the paths to the site's certificate chain and key, relative to the site directory or absolute. Change them together by editing `site.yaml` and reloading; setting one at a time with `config set` fails because the pair would not match. Chapter 4 covers certificates.
 
-### GnuPG for signed control messages
+### Signed control messages
 
-gonn has GnuPG 1.4 check the signatures of the messages that create and remove groups ([chapter 7](07-groups.md#control-messages)). `controls.gpg` names the program: a name to look up in `PATH`, or a path. The default is `gpg1`; `off` checks nothing.
-
-**It must be GnuPG 1.4.** `de.*` signs with a key of 1996 in the format of PGP 2, and with MD5. GnuPG 2.1 and later cannot check that, so gonn refuses them. 1.4 can be installed beside the `gpg` your system has; it does not replace it.
-
-| System | How to get it |
-|---|---|
-| Debian 11 to 13 | `apt install gnupg1` |
-| Enterprise Linux 8 and 9 | `dnf install gnupg1`, from the EPEL repository, which you have to enable first |
-| Enterprise Linux 10 | We know of no package. Take the program from gonn's container image, as below. |
-| gonn's container image | It [has the program](18-containers.md#gnupg-in-the-image). Nothing to do. |
-
-The Debian package calls the program `gpg1`, so the default finds it. On Enterprise Linux, `rpm -ql gnupg1` shows its path. The one in the image (of versions after 0.6.0) is linked statically and needs nothing else from the image. With Podman, copy it out as root, on a machine of the same architecture:
-
-```sh
-podman create --name gonn-gpg1 ghcr.io/isotopp/gonn:<version>
-podman cp gonn-gpg1:/usr/local/bin/gpg1 /usr/local/bin/gpg1
-podman rm gonn-gpg1
-```
-
-For a program with another name or place, set the path. It takes effect at once:
-
-```sh
-gonn config set --site /var/lib/gonn controls.gpg /opt/gnupg1/bin/gpg
-```
-
-**See that it works:**
+gonn checks the signatures of the messages that create and remove groups ([chapter 7](07-groups.md#control-messages)), with the keys in the site directory. It does so by itself: there is no program to install. The check is on from the start.
 
 ```console
 $ gonn stats --site /var/lib/gonn | grep 'control message check'
-control message check: ready; GnuPG 1.4.23
+control message check: ready
 ```
 
-Otherwise the line gives the reason, for example `not ready; reason: exec: "gpg1": executable file not found in $PATH`. The log has the same as `signatures of control messages are checked`, or `are not checked`, and Prometheus has [`gonn_control_check_ready`](../reference/metrics.md#control-messages). While the program does not work, gonn looks again every minute, so you need no reload after you have installed it.
+If it is not ready, the line gives the reason: `no key is switched on`, or `the check of signatures is switched off`. The log says the same with `signatures of control messages are not checked`, and Prometheus has [`gonn_control_check_ready`](../reference/metrics.md#control-messages).
 
-**Until it works, signed messages have no effect.** Those that name a group you carry wait for review. The others are rejected, and do not come again. So install GnuPG before you connect the first peer.
+To decide on every message yourself, switch the check off. It takes effect at once:
+
+```sh
+gonn config set --site /var/lib/gonn controls.check-signatures false
+```
+
+Then no signed message takes effect by itself. Those that name a group you carry wait for review. The others are rejected, and do not come again. To trust only some hierarchies, leave the check on and [switch keys off](07-groups.md#the-keys) instead.
 
 ### Data paths
 

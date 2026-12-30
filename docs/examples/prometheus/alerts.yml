@@ -154,7 +154,7 @@ groups:
           summary: "gonn on {{ $labels.instance }} could not mail posts to moderators (step {{ $labels.step }})"
           description: "Readers got 441. Run gonn mail check and look for 'post not sent to the moderator' in the log."
 
-      # Remove this rule if you set controls.gpg to off.
+      # Remove this rule if you set controls.check-signatures to false.
       - alert: GonnControlChecksOff
         expr: gonn_control_check_ready == 0
         for: 1h

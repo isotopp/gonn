@@ -18,7 +18,7 @@ import (
 // CurrentVersion is the format of site.yaml that this gonn reads and
 // writes, in the file's top-level key version. A file without the key is
 // version 1. The version describes the file's format, not gonn's release.
-const CurrentVersion = 2
+const CurrentVersion = 3
 
 const versionKey = "version"
 
@@ -28,6 +28,7 @@ const versionKey = "version"
 // something the operator must choose.
 var migrationSteps = map[int]func(root *yaml.Node) ([]string, error){
 	1: toVersion2,
+	2: toVersion3,
 }
 
 // Migration is what Migrate did to bring site.yaml to CurrentVersion.
@@ -374,6 +375,30 @@ func toVersion2(root *yaml.Node) ([]string, error) {
 		removeOld(root, o)
 	}
 	return changes, nil
+}
+
+// toVersion3 is the step from version 2 to 3: gonn checks the signatures of
+// control messages itself, so of controls.gpg only the word off still says
+// something.
+func toVersion3(root *yaml.Node) ([]string, error) {
+	controls := sectionOf(root, "controls")
+	old := findOld(controls, "controls", "gpg")
+	if old == nil {
+		return nil, nil
+	}
+	const replacement = "check-signatures"
+	if keyIndex(controls, replacement) >= 0 {
+		return nil, fmt.Errorf("it has both controls.%s and %s; remove %s", replacement, old.name, old.name)
+	}
+	if old.value.Kind == yaml.ScalarNode && old.value.Value == "off" {
+		old.key.Value = replacement
+		old.value.SetString("false")
+		old.value.Tag, old.value.Style = "!!bool", 0
+		return []string{"controls." + replacement + ": false, from controls.gpg off"}, nil
+	}
+	was := old.value.Value
+	removeOld(root, old)
+	return []string{fmt.Sprintf("controls.gpg: removed, was %s; gonn checks signatures itself and needs no GnuPG", was)}, nil
 }
 
 // writeNNTP adds the keys to the nntp section, which it makes in front of

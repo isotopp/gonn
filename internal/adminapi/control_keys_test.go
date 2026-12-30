@@ -109,7 +109,7 @@ func TestControlKeyCalls(t *testing.T) {
 			a.expect(409, "changed", "POST", "control-keys/"+name+"/enable", "", full, jsonType, markHeader(noMark))
 		}
 		a.expect(409, "changed", "PUT", "control-keys/"+deKey, take, full, jsonType, markHeader(noMark))
-		// GnuPG answers later. That is no change, and one of the groups is.
+		// The key expires. That is no change, and one of the groups is.
 		list.Keys[1].Validity = "expired"
 		a.expect(200, "", "POST", "control-keys/"+deKey+"/enable", "", full, jsonType, markHeader(de.Mark))
 		list.Keys[1].Pattern = "de.alt.*"

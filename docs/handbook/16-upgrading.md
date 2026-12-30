@@ -73,13 +73,24 @@ git diff --stat <running revision>..<new revision> -- '*.go' README.md docs/
 The new version may:
 
 - **Refuse a store it cannot use.** The stores hold the version of their format. If gonn cannot use one, it does not start, changes nothing, and says why. For a `metadata.sqlite` of schema version 14 or older, it also lists [what to delete](../reference/site-directory.md#a-metadata-database-from-an-older-gonn).
-- **Migrate `site.yaml`.** The file has a format version in its top-level key `version`; a file without one is version 1. The version describes the file's format, not gonn's release, and changes only when keys move. On start, `gonn serve` brings an older file to the current version step by step, writes the result, and keeps the original next to it as `site.yaml.v1` (for version 1). If that copy is already there, gonn never overwrites it. Your comments and the order of the keys stay; a removed key's comments move to the key that replaces it. The journal has one `site.yaml migrated` line per change, key by key, and one that names the copy. `gonn config set` does the same if it finds an older file; `gonn reload` reads one as if it had been migrated and writes nothing. If a step can't decide something, gonn does not start, changes nothing, and says what you have to choose. A file with a version this gonn doesn't know, such as one a newer gonn wrote, is refused with the version in the message.
+- **Migrate `site.yaml`.** The file has a format version in its top-level key `version`; a file without one is version 1. The version describes the file's format, not gonn's release, and changes only when keys move. On start, `gonn serve` brings an older file to the current version step by step, writes the result, and keeps the original next to it as `site.yaml.v1` or `site.yaml.v2`, by its version. If that copy is already there, gonn never overwrites it. Your comments and the order of the keys stay; a removed key's comments move to the key that replaces it. The journal has one `site.yaml migrated` line per change, key by key, and one that names the copy. `gonn config set` does the same if it finds an older file; `gonn reload` reads one as if it had been migrated and writes nothing. If a step can't decide something, gonn does not start, changes nothing, and says what you have to choose. A file with a version this gonn doesn't know, such as one a newer gonn wrote, is refused with the version in the message.
 - **Rewrite `nnrp/readers.yaml`** to add account identities to accounts that lack them.
 - **Drop retired settings.** For example, gonn ignores the old `withdrawal` section of `site.yaml` and leaves it out the next time it saves the file.
 
 Read the commit log for anything else.
 
 ## Notes for particular upgrades
+
+### gonn checks signatures itself (2026-12-30)
+
+gonn needs no GnuPG any more to check [control messages](07-groups.md#control-messages). The rules are the same as before: a revoked key does not count, and an expired one does, with a warning.
+
+- **`site.yaml` becomes version 3** on the first start. `controls.gpg: off` becomes `controls.check-signatures: false`. The name of a program goes, and the check is on. The original stays as `site.yaml.v2`.
+- **Remove the variable `GONN_CONTROLS_GPG`** from the unit or the container's environment before the restart: gonn does not start while it is set. If it was `off`, set `GONN_CONTROLS_CHECK_SIGNATURES=false` instead.
+- **If gonn found no GnuPG before,** signed messages took no effect. Now they do, for each key that is on. **The first genuine `checkgroups` then adds every group of its hierarchy, and removes yours that are not on its list.** Look at `gonn group control key list` before the upgrade, and [narrow or switch off](07-groups.md#carry-only-a-part-of-a-hierarchy) what you do not want.
+- **You can uninstall GnuPG 1.4** if nothing else uses it. The container image no longer has it.
+- **RSA keys of fewer than 1024 bits** are refused, since anyone can break them. Messages of `hun.*`, `relcom.*` or `opennews.*` signed with such keys wait for review.
+- **Scripts and dashboards:** `gonn stats` says only `control message check: ready`, without a version. The line `control messages not checked, queue full`, the metric `gonn_control_messages_queue_full_total`, and `gnupg_version` and `queue_full` in the JSON output are gone, as is the log line `signatures of control messages cannot be checked at the moment`.
 
 ### The admin interface, the journal and the history of metrics (2026-12-30)
 
@@ -147,17 +158,16 @@ gonn now checks the signatures of `newgroup`, `rmgroup` and `checkgroups`, and g
 To switch it on:
 
 1. Decide what you want from the Big 8 and `de.*`. **The first genuine `checkgroups` adds every group of its hierarchy, and removes yours that are not on its list.** If you carry only a part, or have groups of your own there, you need [another pattern](07-groups.md#carry-only-a-part-of-a-hierarchy).
-2. [Install GnuPG 1.4](05-configuration.md#gnupg-for-signed-control-messages). The container image has it.
-3. Install the keys, and change them at once if you decided so in step 1:
+2. Install the keys, and change them at once if you decided so in step 1:
 
    ```sh
    gonn group control key defaults --site /var/lib/gonn
    gonn group control key pattern --site /var/lib/gonn D3033C99 'de.comp.*'
    ```
 
-4. Check that `gonn stats` says `control message check: ready`.
+3. Check that `gonn stats` says `control message check: ready`.
 
-If you leave it off, the log has the warning `signatures of control messages are not checked` at each start. With `gonn config set controls.gpg off` it is only an `INFO` line.
+If you leave it off, the log has the warning `signatures of control messages are not checked` at each start. With `gonn config set controls.check-signatures false` it is only an `INFO` line.
 
 **These things change for every site:**
 
@@ -221,7 +231,7 @@ To go back after a schema upgrade:
 
 Articles accepted while the new version ran are still in the buffers, but the restored stores do not know them. Readers cannot see them, and peers may offer them again; they are accepted as new. Reader posts made since the backup lose their ownership.
 
-**`site.yaml` goes back too.** An older binary refuses a key it doesn't know, `version` included (and `admin` below `web`, and `spam`, before 2026-12-30; `gpg` below `controls`, `junk` below `articles`, `search`, and `show-version` below `web`, before 2026-12-29), so a site whose file was migrated needs the original: after step 1, `mv /var/lib/gonn/site.yaml.v1 /var/lib/gonn/site.yaml`. Changes made since the upgrade, such as with `gonn config set`, are lost with it; make them again in the restored file. Remove the old variables from the environment again, if you replaced them. Without the copy, remove `version` and write the old keys back by hand, with the table of the upgrade's note read from right to left.
+**`site.yaml` goes back too.** An older binary refuses a key it doesn't know, `version` included (and `admin` below `web`, and `spam`, before 2026-12-30; `gpg` below `controls`, `junk` below `articles`, `search`, and `show-version` below `web`, before 2026-12-29), so a site whose file was migrated needs the original: after step 1, for example, `mv /var/lib/gonn/site.yaml.v2 /var/lib/gonn/site.yaml`, with the version that the older gonn knows. Changes made since the upgrade, such as with `gonn config set`, are lost with it; make them again in the restored file. Remove the old variables from the environment again, if you replaced them. Without the copy, remove `version` and write the old keys back by hand, with the table of the upgrade's note read from right to left.
 
 If the upgrade did not change the schema, the old binary starts on the same stores, and step 2 is not needed. Try starting the old binary first; it refuses cleanly if it cannot use one of them.
 

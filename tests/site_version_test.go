@@ -29,7 +29,7 @@ func version1Site(t *testing.T, dir string) string {
 	}
 	v1 := string(data)
 	for _, edit := range [][2]string{
-		{"version: 2\n", ""},
+		{"version: 3\n", ""},
 		{"nntp:\n  enabled: true\n  implicit-tls: 127.0.0.1:0\n  starttls: 127.0.0.1:0\n",
 			"# The peers.\ntransit:\n  enabled: true\n  implicit-tls: '[::1]:0'\n  starttls: 127.0.0.1:0\n"},
 		{"reader:\n  enabled: false\n", "reader:\n  enabled: false\n  implicit-tls: 127.0.0.1:0\n  starttls: \"\"\n"},
@@ -55,7 +55,7 @@ func checkVersion2(t *testing.T, dir, v1 string) {
 		t.Fatal(err)
 	}
 	text := string(data)
-	if !strings.HasPrefix(text, "version: 2\n") || strings.Contains(text, "transit") || strings.Contains(text, "[::1]") ||
+	if !strings.HasPrefix(text, "version: 3\n") || strings.Contains(text, "transit") || strings.Contains(text, "[::1]") ||
 		!strings.Contains(text, "# The peers.\nnntp:\n  enabled: true\n  implicit-tls: 127.0.0.1:0\n  starttls: 127.0.0.1:0\n") ||
 		!strings.Contains(text, "max-sessions: 40") {
 		t.Errorf("site.yaml after the migration:\n%s", text)
@@ -100,7 +100,7 @@ func TestServeMigratesAVersion1Site(t *testing.T) {
 	}
 	controlTestCommand(t, binary, dir, true, "reload")
 	show := controlTestCommand(t, binary, dir, true, "config", "show")
-	if !strings.HasPrefix(show, "version: 2\n") || !strings.Contains(show, "nntp:\n  enabled: true\n  implicit-tls: 127.0.0.1:0\n  starttls: 127.0.0.1:0\n") || strings.Contains(show, "[::1]") {
+	if !strings.HasPrefix(show, "version: 3\n") || !strings.Contains(show, "nntp:\n  enabled: true\n  implicit-tls: 127.0.0.1:0\n  starttls: 127.0.0.1:0\n") || strings.Contains(show, "[::1]") {
 		t.Errorf("config show after a reload of a version 1 file:\n%s", show)
 	}
 	if data, _ := os.ReadFile(path); string(data) != v1 {

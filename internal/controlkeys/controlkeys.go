@@ -3,7 +3,7 @@
 // checks a message against them.
 //
 // The keys are in two files in the site directory. The keyring has the keys as
-// GnuPG reads them, and the settings file has the patterns and states, one
+// OpenPGP programs read them, and the settings file has the patterns and states, one
 // entry for each fingerprint. A key counts only if it is in both. The files are
 // replaced one after the other, in the order that leaves a key without an entry
 // if gonn is stopped between the two, and never an entry without a key.
@@ -386,21 +386,17 @@ type Info struct {
 	UserIDs []string  `json:"user_ids"`
 	Pattern string    `json:"pattern"`
 	Enabled bool      `json:"enabled"`
-	// Validity is "revoked" or "expired", as far as GnuPG was asked, else empty.
+	// Validity is "revoked" or "expired" (ListAt), else empty.
 	// A revoked key does not count; an expired one does.
 	Validity string `json:"validity,omitempty"`
 }
 
-// KeyStates is what GnuPG says of the keys, by fingerprint.
-type KeyStates map[string]pgpcontrol.KeyState
-
 // validity is Info.Validity of a key at the time now.
-func (s KeyStates) validity(fingerprint string, now time.Time) string {
-	state := s[fingerprint]
+func (k Key) validity(now time.Time) string {
 	switch {
-	case state.Revoked:
+	case k.Revoked:
 		return "revoked"
-	case !state.Expires.IsZero() && state.Expires.Before(now):
+	case !k.Expires.IsZero() && k.Expires.Before(now):
 		return "expired"
 	default:
 		return ""
@@ -433,7 +429,7 @@ type List struct {
 	Keys []Info `json:"keys"`
 }
 
-// List returns the keys to show, without their validity.
+// List returns the keys to show, without their validity, which changes with the time.
 func (s Set) List() List {
 	list := List{Keys: []Info{}}
 	for _, key := range s.sorted() {
@@ -442,13 +438,13 @@ func (s Set) List() List {
 	return list
 }
 
-// At fills in the validity of each key at the time now, by what states says.
-func (l List) At(now time.Time, states KeyStates) List {
-	keys := slices.Clone(l.Keys)
-	for i := range keys {
-		keys[i].Validity = states.validity(keys[i].Fingerprint, now)
+// ListAt returns the keys to show, with their validity at the time now.
+func (s Set) ListAt(now time.Time) List {
+	list := s.List()
+	for i, key := range s.sorted() {
+		list.Keys[i].Validity = key.validity(now)
 	}
-	return List{Keys: keys}
+	return list
 }
 
 // Text is the list with one key per line: fingerprint, on or off, pattern,

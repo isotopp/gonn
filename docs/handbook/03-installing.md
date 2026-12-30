@@ -18,7 +18,6 @@ Before you start, decide your site's Netnews name (its Path identity) and the ho
 - Linux or macOS. gonn uses platform-specific calls to preallocate and flush article storage and supports only these two.
 - Go 1.27.5 or later, to build; earlier releases lack two fixes in the standard library that gonn needs. The build needs no network access: dependencies are vendored.
 - Disk space for article storage. A new site creates buffers of 1 GiB, 256 MiB and 64 MiB; a real feed needs far more (chapter 6).
-- GnuPG 1.4, if gonn shall act on signed control messages by itself ([chapter 5](05-configuration.md#gnupg-for-signed-control-messages)). gonn runs without it too.
 - A host name with forward and reverse DNS, and a TLS certificate for it, if peers or readers connect over the internet.
 
 ## Build the executable

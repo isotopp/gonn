@@ -65,7 +65,7 @@ func TestTheSettingsOfTheSpamFilter(t *testing.T) {
 			last(control.Request{Action: "config.set", Args: []string{name, value}})
 		}
 		a.expect(400, "bad_request", "POST", "spam/settings/spam.body", `{}`, jsonType, cookie, mark)
-		for _, other := range []string{"web.admin", "controls.gpg", "spam", "spam.", "body", "spam.new", "--site"} {
+		for _, other := range []string{"web.admin", "mail.ca-file", "spam", "spam.", "body", "spam.new", "--site"} {
 			a.expect(404, "not_found", "POST", "spam/settings/"+other, `{"value":"x"}`, jsonType, cookie, mark)
 			a.expect(404, "not_found", "GET", "spam/settings/"+other+"/limit?value=5", "", cookie)
 			a.expect(404, "not_found", "POST", "spam/checks/"+other+"x/drop", `{}`, jsonType, cookie, mark)

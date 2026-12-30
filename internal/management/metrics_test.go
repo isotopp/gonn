@@ -46,7 +46,7 @@ func latencyFixture() counters.Snapshot {
 	c.Forwarded = 5
 	c.ForwardFailed[slices.Index(submission.Steps[:], submission.StepPrepare)] = 2
 	c.ForwardFailed[slices.Index(submission.Steps[:], submission.StepConnect)] = 1
-	c.ControlChecks = counters.ControlChecks{Reason: "no key is switched on", Applied: 3, Older: 1, QueueFull: 4}
+	c.ControlChecks = counters.ControlChecks{Reason: "no key is switched on", Applied: 3, Older: 1}
 	c.ControlChecks.States[slices.Index(controlkeys.States[:], controlkeys.Unsigned)] = 6
 	c.ControlChecks.States[slices.Index(controlkeys.States[:], controlkeys.CannotBeChecked)] = 2
 	c.Proposals = 7
@@ -175,8 +175,6 @@ func TestPrometheusTextHasHistograms(t *testing.T) {
 		"# TYPE gonn_control_messages_genuine_total counter\n",
 		`gonn_control_messages_genuine_total{result="applied"} 3` + "\n",
 		`gonn_control_messages_genuine_total{result="older"} 1` + "\n",
-		"# TYPE gonn_control_messages_queue_full_total counter\n",
-		"gonn_control_messages_queue_full_total 4\n",
 		"# TYPE gonn_group_proposals gauge\n",
 		"gonn_group_proposals 7\n",
 		"# TYPE gonn_web_reader_requests_total counter\n",
@@ -245,8 +243,8 @@ func TestPrometheusTextHasHistograms(t *testing.T) {
 // With a working program, stats name its version and the gauge is 1.
 func TestCountersReportThatControlMessagesAreChecked(t *testing.T) {
 	c := latencyFixture()
-	c.ControlChecks = counters.ControlChecks{Ready: true, GnuPG: "1.4.23"}
-	if text := textOf(c); !strings.Contains(text, "\ncontrol message check: ready; GnuPG 1.4.23\n") {
+	c.ControlChecks = counters.ControlChecks{Ready: true}
+	if text := textOf(c); !strings.Contains(text, "\ncontrol message check: ready\n") {
 		t.Errorf("stats do not say that messages are checked:\n%s", text)
 	}
 	if text := prometheusText(c); !strings.Contains(text, "\ngonn_control_check_ready 1\n") {

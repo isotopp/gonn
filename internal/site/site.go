@@ -75,7 +75,7 @@ type Config struct {
 	Sync        SyncSettings        `yaml:"sync,omitempty"`
 	Disk        DiskSettings        `yaml:"disk,omitempty"`
 	Metadata    MetadataSettings    `yaml:"metadata,omitempty"`
-	Controls    ControlSettings     `yaml:"controls,omitempty"`
+	Controls    ControlSettings     `yaml:"controls"`
 	Login       LoginSettings       `yaml:"login,omitempty"`
 
 	// Mail is part of the site configuration; reload applies it.
@@ -127,12 +127,13 @@ type MetadataSettings struct {
 	ArticleCache Text `yaml:"article-cache,omitempty"`
 }
 
-// ControlSettings are the program that checks the signatures of control
-// messages, and the runtime settings that bound those pending review.
+// ControlSettings switch the check of the signatures of control messages, and
+// are the runtime settings that bound those pending review.
 type ControlSettings struct {
-	// GPG is a setting of the site configuration, which reload applies;
-	// Program returns the value in use.
-	GPG                        Text `yaml:"gpg,omitempty"`
+	// CheckSignatures is a setting of the site configuration, which reload
+	// applies. It is on by default, so a site.yaml without the key is read with
+	// it on.
+	CheckSignatures            bool `yaml:"check-signatures"`
 	MaxPending                 Text `yaml:"max-pending,omitempty"`
 	CheckgroupsMaxBytes        Text `yaml:"checkgroups-max-bytes,omitempty"`
 	CheckgroupsMaxLines        Text `yaml:"checkgroups-max-lines,omitempty"`
@@ -271,6 +272,7 @@ func defaultConfig() Config {
 		NNTP:         NNTPSettings{Enabled: true, Implicit: "127.0.0.1:1563", StartTLS: "127.0.0.1:1119"},
 		Reader:       ReaderSettings{PostsPerHour: DefaultPostsPerHour, ModeratedPostsPerHour: DefaultModeratedPostsPerHour},
 		Search:       SearchSettings{Enabled: true},
+		Controls:     ControlSettings{CheckSignatures: true},
 		Web:          WebSettings{Address: "127.0.0.1:8443", Peers: true, ShowVersion: true},
 		Metrics:      MetricsSettings{Address: "127.0.0.1:9564"},
 		Articles:     articles,
@@ -572,8 +574,8 @@ func loadSiteFile(site string) (siteFile, *yaml.Node, error) {
 	file := siteFile{name: sitefile.Path(site, File), cfg: Config{
 		PathIdentity: "gonn", Articles: DefaultArticleSettings(), Spam: spamfilter.DefaultSettings(),
 		Reader: ReaderSettings{PostsPerHour: DefaultPostsPerHour, ModeratedPostsPerHour: DefaultModeratedPostsPerHour},
-		Search: SearchSettings{Enabled: true},
-		Web:    WebSettings{Peers: true, ShowVersion: true},
+		Search: SearchSettings{Enabled: true}, Controls: ControlSettings{CheckSignatures: true},
+		Web: WebSettings{Peers: true, ShowVersion: true},
 	}}
 	filename := file.name
 	data, err := os.ReadFile(filename)
@@ -673,11 +675,6 @@ func (cfg Config) Validate() error {
 	}
 	if err := cfg.Mail.validate(); err != nil {
 		return err
-	}
-	if cfg.Controls.GPG != "" {
-		if err := checkGPG("controls.gpg", string(cfg.Controls.GPG)); err != nil {
-			return err
-		}
 	}
 	if err := cfg.validateRuntime(); err != nil {
 		return err

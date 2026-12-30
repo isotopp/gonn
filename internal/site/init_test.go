@@ -148,7 +148,7 @@ func TestInitWritesEveryOtherSettingAsACommentedDefault(t *testing.T) {
 		}
 	}
 	file := every
-	file.Concurrency, file.Sync, file.Disk, file.Controls, file.Login = ConcurrencySettings{}, SyncSettings{}, DiskSettings{}, ControlSettings{}, LoginSettings{}
+	file.Concurrency, file.Sync, file.Disk, file.Controls, file.Login = ConcurrencySettings{}, SyncSettings{}, DiskSettings{}, cfg.Controls, LoginSettings{}
 	file.Metadata, file.Web.LoginWait, file.Mail = MetadataSettings{}, 0, MailSettings{}
 	file.Transit.OutboundWindow, file.Metrics.StorageInterval = "", ""
 	if !reflect.DeepEqual(file, cfg) {

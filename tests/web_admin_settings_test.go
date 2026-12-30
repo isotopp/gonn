@@ -90,8 +90,8 @@ func TestWebAdminSettings(t *testing.T) {
 	if got := put(http.StatusUnprocessableEntity, "articles.max-bytes", "lots"); !strings.Contains(got, "articles.max-bytes must be") {
 		t.Errorf("a wrong value: %s", got)
 	}
-	if got := put(http.StatusUnprocessableEntity, "controls.gpg", "/tmp/evil"); !strings.Contains(got, "the web may not change controls.gpg") {
-		t.Errorf("a program: %s", got)
+	if got := put(http.StatusUnprocessableEntity, "mail.ca-file", "/tmp/evil"); !strings.Contains(got, "the web may not change mail.ca-file") {
+		t.Errorf("a file: %s", got)
 	}
 	taken := transitTestAddress(t, gonn("stats"), "NNTP implicit TLS")
 	if got := put(http.StatusUnprocessableEntity, "nntp.starttls", taken); !strings.Contains(got, "gonn cannot listen on "+taken) {

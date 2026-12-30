@@ -139,20 +139,16 @@ type PostsOverLimit struct {
 }
 
 // ControlChecks says whether the signatures of group control messages can be
-// checked, by which GnuPG or why not, and counts the messages checked by what
+// checked, or why not, and counts the messages checked by what
 // was found, under the labels of controlkeys.States.
 type ControlChecks struct {
 	Ready    bool             `json:"ready"`
-	GnuPG    string           `json:"gnupg_version"`
 	Reason   string           `json:"reason"`
 	Messages map[string]int64 `json:"messages"`
 	// Applied counts the genuine messages that took effect, and Older those
 	// that came after a newer one.
 	Applied int64 `json:"applied"`
 	Older   int64 `json:"older"`
-	// QueueFull counts the messages that were not checked, because too many
-	// others waited for that.
-	QueueFull int64 `json:"queue_full"`
 }
 
 // CommandLatencies holds one latency per transit command, in the order
@@ -277,9 +273,9 @@ func countersOf(c counters.Snapshot, now time.Time) Counters {
 		ReaderPosts: latencyOf(c.ReaderPosts),
 		OverLimit:   PostsOverLimit{Posts: c.PostsOverLimit[postlimit.Posts], Moderated: c.PostsOverLimit[postlimit.Moderated]},
 		Forwarded:   c.Forwarded, ForwardFailed: map[string]int64{},
-		ControlChecks: ControlChecks{Ready: c.ControlChecks.Ready, GnuPG: c.ControlChecks.GnuPG,
+		ControlChecks: ControlChecks{Ready: c.ControlChecks.Ready,
 			Reason: c.ControlChecks.Reason, Messages: map[string]int64{},
-			Applied: c.ControlChecks.Applied, Older: c.ControlChecks.Older, QueueFull: c.ControlChecks.QueueFull},
+			Applied: c.ControlChecks.Applied, Older: c.ControlChecks.Older},
 		WebReader: webReaderOf(c.WebReader),
 		Filing: Filing{
 			Batches: c.Filings.Batches, Items: c.Filings.Items,
@@ -435,16 +431,15 @@ func (c Counters) Text() string {
 		fmt.Fprintf(&out, "reader posts forward failed %s: %d\n", step, c.ForwardFailed[string(step)])
 	}
 	if c.ControlChecks.Ready {
-		fmt.Fprintf(&out, "control message check: ready; GnuPG %s\n", c.ControlChecks.GnuPG)
+		out.WriteString("control message check: ready\n")
 	} else {
 		fmt.Fprintf(&out, "control message check: not ready; reason: %s\n", oneLine(c.ControlChecks.Reason))
 	}
 	for _, state := range controlkeys.States {
 		fmt.Fprintf(&out, "control messages %s: %d\n", state, c.ControlChecks.Messages[state.Label()])
 	}
-	fmt.Fprintf(&out, "genuine control messages applied: %d\ngenuine control messages older than the last one applied: %d\n"+
-		"control messages not checked, queue full: %d\n",
-		c.ControlChecks.Applied, c.ControlChecks.Older, c.ControlChecks.QueueFull)
+	fmt.Fprintf(&out, "genuine control messages applied: %d\ngenuine control messages older than the last one applied: %d\n",
+		c.ControlChecks.Applied, c.ControlChecks.Older)
 	if c.Proposals != nil {
 		fmt.Fprintf(&out, "group proposals: %d\n", *c.Proposals)
 	} else {

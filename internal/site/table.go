@@ -98,7 +98,7 @@ type Setting struct {
 	Secret bool
 
 	// place is the setting's field in Config: a *Text for a runtime
-	// setting and controls.gpg, else a typed field, an *int for a count, a *time.Duration
+	// setting, else a typed field, an *int for a count, a *time.Duration
 	// for a duration, a *bool for a boolean and a *string for a string or
 	// an address.
 	place func(*Config) any
@@ -267,9 +267,9 @@ var siteTable = []Setting{
 	{Key: "mail.ca-file", Env: "GONN_MAIL_CA_FILE", Kind: String, Reload: true, Web: WebNamesFile,
 		Description: "PEM certificates to trust for the mail server in place of the system's; empty for the system's.",
 		place:       func(c *Config) any { return &c.Mail.CAFile }},
-	{Key: "controls.gpg", Env: "GONN_CONTROLS_GPG", Kind: String, Default: defaultGPG, Reload: true, Web: WebNamesFile,
-		Description: "GnuPG 1.4, which checks the signatures of control messages, as a name in PATH or a path; off to check none.",
-		place:       func(c *Config) any { return &c.Controls.GPG }, check: checkGPG},
+	{Key: "controls.check-signatures", Env: "GONN_CONTROLS_CHECK_SIGNATURES", Kind: Bool, Default: "true", Reload: true, Web: WebMay,
+		Description: "Check the signatures of control messages, so that genuine ones take effect at once; false to check none.",
+		place:       func(c *Config) any { return &c.Controls.CheckSignatures }},
 }
 
 // runtimeTable lists the runtime settings, in the order of the
@@ -724,13 +724,15 @@ func (s Setting) copyPlace(dst, src *Config) {
 
 // removedKeys are the keys of earlier site.yaml formats that no setting
 // has any more, each with the key that replaced it. The listener keys of the
-// transit and reader services became the one NNTP listener pair.
+// transit and reader services became the one NNTP listener pair, and gonn checks
+// signatures without GnuPG.
 var removedKeys = map[string]string{
 	"transit.enabled":      "nntp.enabled",
 	"transit.implicit-tls": "nntp.implicit-tls",
 	"transit.starttls":     "nntp.starttls",
 	"reader.implicit-tls":  "nntp.implicit-tls",
 	"reader.starttls":      "nntp.starttls",
+	"controls.gpg":         "controls.check-signatures",
 }
 
 // removedKey refuses key if it is one of removedKeys, naming its

@@ -218,8 +218,6 @@ func prometheusText(c counters.Snapshot) string {
 	metric("gonn_control_messages_genuine_total", "counter", "Genuine group control messages that were applied, or not applied because a newer one was.")
 	fmt.Fprintf(&out, "gonn_control_messages_genuine_total{result=\"applied\"} %d\n", c.ControlChecks.Applied)
 	fmt.Fprintf(&out, "gonn_control_messages_genuine_total{result=\"older\"} %d\n", c.ControlChecks.Older)
-	metric("gonn_control_messages_queue_full_total", "counter", "Group control messages not checked, because too many others waited for that.")
-	fmt.Fprintf(&out, "gonn_control_messages_queue_full_total %d\n", c.ControlChecks.QueueFull)
 	metric("gonn_group_proposals", "gauge", "Groups that the site does not carry and gonn proposes. Absent if they cannot be counted.")
 	if c.ProposalsErr == nil {
 		fmt.Fprintf(&out, "gonn_group_proposals %d\n", c.Proposals)

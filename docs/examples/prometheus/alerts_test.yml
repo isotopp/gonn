@@ -241,7 +241,7 @@ tests:
               description: "Readers got 441. Run gonn mail check and look for 'post not sent to the moderator' in the log."
       - {eval_time: 100m, alertname: GonnModeratorMailFailing}
 
-  # GnuPG is missing for over an hour, then installed. A short gap at an
+  # No key is on for over an hour, then one is. A short gap at an
   # upgrade is no reason for an alert.
   - interval: 1m
     input_series:

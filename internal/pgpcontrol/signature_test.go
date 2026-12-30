@@ -1,14 +1,10 @@
 package pgpcontrol
 
 import (
-	"bytes"
 	"encoding/base64"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 )
 
 // packed returns a packet in the old format, with a length of two bytes.
@@ -28,8 +24,8 @@ func signed4(signed, unsigned []byte, numbers ...byte) []byte {
 	return append(append(body, 0xeb, 0x68), numbers...)
 }
 
-// Only one complete signature of a text gets to the program.
-func TestOnlyASignatureGetsToTheProgram(t *testing.T) {
+// Only one complete signature of a text is taken.
+func TestOnlyASignatureIsRead(t *testing.T) {
 	number := []byte{0, 9, 1, 0xff}
 	issuer := []byte{9, 16, 1, 2, 3, 4, 5, 6, 7, 8}
 	other := []byte{9, 16, 8, 7, 6, 5, 4, 3, 2, 1}
@@ -105,16 +101,8 @@ func signedWith(data []byte) []byte {
 	return []byte(start + "Sender\r\n\t" + lines.String() + encoded + "\r\n\t=" + base64.StdEncoding.EncodeToString(crc24(data)) + "\r\n\r\n" + rest)
 }
 
-// Look says what Check does, and Check does not run the program for it.
-func TestLook(t *testing.T) {
-	t.Parallel()
-	for name, want := range map[string]string{"big8-newgroup": "FAFE7B550C18C8B7", "big8-newgroup-old-key": "C25D3AD3B88DA9C1",
-		"de-newgroup": "7536EAB5D3033C99", "de-rmgroup": "7536EAB5D3033C99", "de-checkgroups": "7536EAB5D3033C99"} {
-		if id, result, final := Look(article(t, name)); id != want || final {
-			t.Errorf("%s: key %s, %+v, final %v; want key %s", name, id, result, final, want)
-		}
-	}
-	program := Program{Path: "gonn-has-no-such-gpg"}
+// What an article shows of its signature is judged without a key.
+func TestRefusedWithoutAKey(t *testing.T) {
 	for _, test := range []struct {
 		raw  []byte
 		want Outcome
@@ -124,9 +112,8 @@ func TestLook(t *testing.T) {
 		{[]byte(strings.Replace(small, "X-PGP-Sig:", "X-Sig:", 1)), Unsigned},
 		{[]byte(strings.Replace(small, ",Date", "", 1)), Unchecked},
 	} {
-		_, look, final := Look(test.raw)
-		if check := program.Check(t.Context(), emptyFile(t), test.raw); !final || look != check || look.Outcome != test.want || look.Reason == "" {
-			t.Errorf("look %+v, final %v, check %+v; want %s", look, final, check, test.want)
+		if got := Check(nil, test.raw, today); got.Outcome != test.want || got.Reason == "" {
+			t.Errorf("%+v; want %s", got, test.want)
 		}
 	}
 }
@@ -139,77 +126,5 @@ func TestSigns(t *testing.T) {
 	}
 	if Signs([]byte("Subject: x\r\n\r\n"), "Subject") {
 		t.Error("an unsigned article signs a header")
-	}
-}
-
-// A key that is past its date is good, unless it is revoked: GnuPG 1.4 does not
-// say that itself. Only a revocation by the key counts.
-func TestRevokedKeysPastTheirDate(t *testing.T) {
-	t.Parallel()
-	program := realProgram(t)
-	made := func(name string) []byte { return testdata(t, filepath.Join("made", name)) }
-	expired, revoked := made("expired.gpg"), made("expired-revoked.gpg")
-	// The key is the first packet, and its revocation the second.
-	_, _, key, err := nextPacket(revoked)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, _, size, err := nextPacket(revoked[key:])
-	if err != nil {
-		t.Fatal(err)
-	}
-	forged := bytes.Clone(revoked)
-	forged[key+size-1] ^= 1
-	_, _, lasting, _ := nextPacket(made("revoked.gpg"))
-	_, _, foreign, _ := nextPacket(made("revoked.gpg")[lasting:])
-	others := slices.Concat(expired[:key], made("revoked.gpg")[lasting:lasting+foreign], expired[key:])
-	for _, test := range []struct {
-		name, article string
-		keyring       []byte
-		want          Outcome
-	}{
-		{"expired", "primary", expired, Good},
-		{"expired and revoked", "primary", revoked, Bad},
-		{"expired, with a forged revocation", "primary", forged, Good},
-		{"expired, with the revocation of another key", "primary", others, Good},
-		{"revoked", "lasting", made("revoked.gpg"), Bad},
-		{"subkey expired", "subkey", made("subkey-expired.gpg"), Good},
-		{"subkey expired and revoked", "subkey", made("subkey-expired-revoked.gpg"), Bad},
-	} {
-		keyring := filepath.Join(t.TempDir(), "keys.gpg")
-		if err := os.WriteFile(keyring, test.keyring, 0o600); err != nil {
-			t.Fatal(err)
-		}
-		// What gonn keeps of the key is enough.
-		keys, err := ParseKeyring(test.keyring)
-		if err != nil || len(keys) != 1 || !bytes.Equal(keys[0].Data, test.keyring) {
-			t.Fatalf("%s: %+v, %v", test.name, keys, err)
-		}
-		raw := article(t, "made/"+test.article)
-		got := program.Check(t.Context(), keyring, raw)
-		if got.Outcome != test.want || got.KeyExpired != (test.want == Good) || test.want == Bad && got.Reason != "the key is revoked" {
-			t.Errorf("%s: %+v, want %s", test.name, got, test.want)
-		}
-		if id, _, _ := Look(raw); id != keys[0].ID && !slices.Contains(keys[0].SubkeyIDs, id) {
-			t.Errorf("%s: signed by %s, which is not in %s, %s", test.name, id, keys[0].ID, keys[0].SubkeyIDs)
-		}
-	}
-}
-
-func TestReadKeyStates(t *testing.T) {
-	const a, b, c, d = "AA", "BB", "CC", "DD"
-	fpr := func(id string) string { return "fpr:::::::::" + id + ":\n" }
-	got := readKeyStates("tru:t:0:0:0:0:0:0\n[GNUPG:] KEYEXPIRED 100\n" +
-		"pub:e:1024:1:1:50:100:::::sc:\n" + fpr(a) + "sub:r:1024:1:2:50:100:::::s:\n" + fpr(b) +
-		"pub:r:1024:1:3:50::::::sc:\n" + fpr(c) + "sub:e:1024:1:4:50:100:::::s:\n" + fpr(d))
-	end := time.Unix(100, 0).UTC()
-	want := map[string]KeyState{a: {Expires: end}, b: {Revoked: true, Expires: end}, c: {Revoked: true}, d: {Revoked: true, Expires: end}}
-	if len(got) != len(want) {
-		t.Errorf("states %+v", got)
-	}
-	for id, state := range want {
-		if got[id] != state {
-			t.Errorf("%s: %+v, want %+v", id, got[id], state)
-		}
 	}
 }

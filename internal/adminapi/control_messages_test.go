@@ -100,7 +100,7 @@ func exampleMessages() []admission.ListedControl {
 			Signature: admission.ListedSignature{State: string(controlkeys.UnknownKey), Reason: "no key C25D3AD3B88DA9C1"},
 			Effect:    &admission.ControlEffect{Kind: "add", After: &zig}},
 		{MessageID: "<unchecked@example.org>", Command: "newgroup", Scope: "alt.old", Description: old.Description,
-			Signature: admission.ListedSignature{State: string(controlkeys.CannotBeChecked), Reason: "GnuPG is not installed"},
+			Signature: admission.ListedSignature{State: string(controlkeys.CannotBeChecked), Reason: "the key has only 512 bits"},
 			Effect:    &admission.ControlEffect{Kind: "none", Before: &old, After: &old}},
 		{MessageID: "<unsigned@example.org>", Command: "newgroup", Scope: "alt.flood",
 			Signature: admission.ListedSignature{State: string(controlkeys.Unsigned)},

@@ -158,7 +158,7 @@ ALTER TABLE spam_hours ADD COLUMN dropped INTEGER NOT NULL DEFAULT 0;
 // entry that was not checked. signature_rank is its worth: a control never
 // replaces one with a higher rank. signature_key is the fingerprint of the
 // key, if the signature is good, and signature_reason what else the operator
-// should know. signed is when such a message was signed, as GnuPG found it.
+// should know. signed is when such a message was signed.
 //
 // yields says how readily an entry goes when the list is full, 0 for never
 // (PendingControl.Yields).

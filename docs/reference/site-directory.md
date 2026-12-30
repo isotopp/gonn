@@ -152,7 +152,7 @@ Without the file, as after `gonn moderators clear`, there is no list, and `LIST 
 
 ## The keys of control messages
 
-`control-keys.gpg` holds the public keys that sign `newgroup`, `rmgroup` and `checkgroups` messages, in the form that GnuPG 1.4 reads as a keyring. `control-keys.yaml` says for each fingerprint which groups the key is good for, and whether it is on:
+`control-keys.gpg` holds the public keys that sign `newgroup`, `rmgroup` and `checkgroups` messages, one after the other, in the binary form of OpenPGP. `control-keys.yaml` says for each fingerprint which groups the key is good for, and whether it is on:
 
 ```yaml
 keys:

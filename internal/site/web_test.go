@@ -11,7 +11,6 @@ import (
 // not change: those of ADR 0003 of the epic web-admin, and two that it did not think of,
 // mail.from and web.trusted-proxies.
 var refusedToTheWeb = map[string]WebRule{
-	"controls.gpg":        WebNamesFile,
 	"tls.certificate":     WebNamesFile,
 	"tls.key":             WebNamesFile,
 	"metrics.token-file":  WebNamesFile,

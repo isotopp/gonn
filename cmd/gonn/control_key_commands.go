@@ -167,8 +167,7 @@ func (s *daemon) lookAtControlKey(args []string) (controlkeys.Offer, error) {
 	return s.controlKeys.Offer(public, args[1])
 }
 
-// decodeControlKey reads a key file that came in base64. The file is only read by
-// gonn itself. GnuPG gets no more of it than the packets in the keyring.
+// decodeControlKey reads a key file that came in base64.
 func decodeControlKey(text string) (pgpcontrol.Key, error) {
 	data, err := base64.StdEncoding.DecodeString(text)
 	if err != nil {

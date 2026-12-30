@@ -22,7 +22,7 @@ func (s *daemon) lookForAttention(ctx context.Context) attention.State {
 	s.mu.Unlock()
 	state := attention.State{
 		Now: time.Now(), Counters: s.management.Snapshot(), CertificateEnds: firstEnd(s.certificate.Load()),
-		MinFree: s.runtime.MinFree, ControlChecksOff: cfg.Controls.Program(s.site) == "", Paused: map[string]bool{},
+		MinFree: s.runtime.MinFree, ControlChecksOff: !cfg.Controls.CheckSignatures, Paused: map[string]bool{},
 	}
 	state.Floods, state.SpamRulesOver, state.DropsWithoutCopies = s.spamStats.Floods(state.Now), rulesOver(rules, state.Now), without != nil
 	for _, peer := range registry.Entries() {

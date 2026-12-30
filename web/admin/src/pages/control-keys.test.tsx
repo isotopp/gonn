@@ -54,8 +54,8 @@ it("shows each key with what it is good for, how strong it is, and what a signat
 });
 
 it("says so if gonn cannot check any signature, or has no key", async () => {
-  const { root } = await open({ "GET /stats": { control_checks: { ready: false, reason: "no gpg1" } } });
-  expect(root.textContent).toContain("gonn cannot check signatures now, so no message takes effect by itself: no gpg1");
+  const { root } = await open({ "GET /stats": { control_checks: { ready: false, reason: "no key is switched on" } } });
+  expect(root.textContent).toContain("gonn cannot check signatures now, so no message takes effect by itself: no key is switched on");
   cleanUp();
   const empty = await showApp({ "GET /control-keys": { keys: [] }, "GET /stats": ready }, "#/control-keys");
   expect(empty.root.textContent).toContain("There are no keys.");
