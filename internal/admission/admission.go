@@ -49,6 +49,7 @@ type ArticleStore interface {
 	Remember(ctx context.Context, entry articles.History) error
 	KnownForOffer(ctx context.Context, id string, now time.Time) (bool, error)
 	Token(ctx context.Context, messageID string) (spool.Token, error)
+	IndexedArticle(ctx context.Context, messageID string) (articles.IndexedArticle, error)
 	OwnedPostKey(ctx context.Context, id, accountID string, now time.Time) ([32]byte, bool, error)
 	// PruneHistory forgets the weeks of history that are older than cutoff,
 	// and returns how many.

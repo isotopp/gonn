@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -11,10 +10,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"gonn/internal/articletext"
 	"gonn/internal/control"
 	"gonn/internal/groups"
 	"gonn/internal/headerfollow"
+	"gonn/internal/spamdesk"
 	"gonn/internal/spamrules"
 )
 
@@ -375,13 +374,11 @@ func (t *spamRuleTry) look(s *daemon, rules spamrules.Rules, id string, filed []
 	if !fits {
 		return false
 	}
-	header, _, _ := bytes.Cut(raw, []byte("\r\n\r\n"))
-	fields := articletext.Fields(header, "from", "subject")
+	sender, subject := spamdesk.SenderAndSubject(raw)
 	t.Found++
 	t.Hits = append(t.Hits, triedHit{
 		Time: *t.BackTo, MessageID: id, Groups: filed,
-		Sender:  *hitField("From", fields["from"], maxHitSender),
-		Subject: *hitField("Subject", fields["subject"], maxHitSubject),
+		Sender: sender, Subject: subject,
 	})
 	return true
 }

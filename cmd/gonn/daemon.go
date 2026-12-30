@@ -42,6 +42,7 @@ import (
 	"gonn/internal/reader"
 	"gonn/internal/site"
 	"gonn/internal/sitefile"
+	"gonn/internal/spamdesk"
 	"gonn/internal/spamfilter"
 	"gonn/internal/spamhits"
 	"gonn/internal/spamrules"
@@ -233,6 +234,8 @@ type daemon struct {
 	spamHits *spamhits.List
 	// spamStats counts it, and logs floods. Admission fills it too.
 	spamStats *spamstats.Stats
+	// desk answers the operator's questions about spam.
+	desk *spamdesk.Desk
 	// spamUnsaved says that the last saveSpamCounts failed.
 	spamUnsaved atomic.Bool
 	// nntp serves peers and readers on one listener pair: a session
@@ -501,6 +504,10 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		Checkgroups: checkgroupsLimits, MaxPendingCheckgroupsBytes: settings.PendingCheckgroupsLimit(),
 		GroupsChanged: server.groupsChanged.signal,
 		Unknown:       unknown, Spam: server.spam, SpamHits: server.spamHits, SpamStats: server.spamStats,
+	})
+	server.desk = spamdesk.New(spamdesk.Options{
+		Articles: history, Admission: server.admission, Hits: server.spamHits,
+		PathIdentity: func() string { return server.config().PathIdentity },
 	})
 	server.useJunkList(junkList)
 	// The last time is after the sessions have ended, and before the final

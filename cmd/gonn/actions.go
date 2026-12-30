@@ -212,10 +212,10 @@ func init() {
 
 		"spam.status":      {run: func(c call) (any, error) { return c.s.spamStatus(c.Args) }},
 		"spam.list":        {run: func(c call) (any, error) { return c.s.listSpamHits(c.ctx, c.Args) }},
-		"spam.show":        {run: func(c call) (any, error) { return c.s.showSpam(c.ctx, c.Args) }},
+		"spam.show":        {run: func(c call) (any, error) { return c.s.desk.Show(c.ctx, shownID(c.Args)) }},
 		"spam.test":        {run: func(c call) (any, error) { return c.s.testSpam(c.ctx, c.Args) }},
 		"spam.find":        {run: func(c call) (any, error) { return c.s.findSpamHits(c.ctx, c.Args) }},
-		"spam.view":        {run: func(c call) (any, error) { return c.s.viewSpamArticle(c.ctx, c.Args) }},
+		"spam.view":        {run: func(c call) (any, error) { return c.s.desk.View(c.ctx, shownID(c.Args)) }},
 		"spam.rule.list":   {run: func(c call) (any, error) { return c.s.listSpamRules(c.Args) }},
 		"spam.rule.try":    {run: func(c call) (any, error) { return c.s.trySpamRule(c.ctx, c.Args) }},
 		"spam.rule.check":  {run: func(c call) (any, error) { return c.s.checkSpamRule(c.ctx, c.Args) }},

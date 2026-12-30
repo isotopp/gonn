@@ -15,7 +15,6 @@ import (
 	"gonn/internal/checkgroups"
 	"gonn/internal/groups"
 	"gonn/internal/metadata"
-	"gonn/internal/spool"
 )
 
 // The article of a control message comes from a stranger, so what is shown of it has
@@ -241,7 +240,7 @@ func (a *Service) ShowControl(ctx context.Context, args []string) (ControlDetail
 		comparison := checkgroups.Compare(catalogue, scope, cg.Groups)
 		details.Checkgroups = &CheckgroupsSummary{len(cg.Groups), cg.Skipped, checkgroups.CountsOf(comparison.Changes)}
 	}
-	raw, err := a.storedArticle(ctx, control.MessageID)
+	raw, _, err := a.StoredArticle(ctx, control.MessageID)
 	switch {
 	case err != nil:
 		slog.Warn("the article of a pending control message cannot be read", "message-id", control.MessageID, "error", err)
@@ -255,16 +254,27 @@ func (a *Service) ShowControl(ctx context.Context, args []string) (ControlDetail
 	return details, nil
 }
 
-// storedArticle returns the article with a Message-ID, or nil if it is not here.
-func (a *Service) storedArticle(ctx context.Context, id string) ([]byte, error) {
-	token, err := a.history.Token(ctx, id)
-	if errors.Is(err, spool.ErrUnavailable) {
-		return nil, nil
+// ErrUnreadable is for one article that the disk does not give. Others may be all right.
+var ErrUnreadable = errors.New("the article cannot be read")
+
+// StoredArticle returns the article with a Message-ID and the groups that it is filed in,
+// or nil if it is not here any more. With ErrUnreadable it returns the groups.
+func (a *Service) StoredArticle(ctx context.Context, id string) (raw []byte, filed []string, err error) {
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
 	}
+	found, err := a.history.IndexedArticle(ctx, id)
+	if err != nil || len(found.Memberships) == 0 {
+		return nil, nil, err
+	}
+	for _, membership := range found.Memberships {
+		filed = append(filed, membership.Group)
+	}
+	raw, err = a.storage.ReadArticle(found.Token)
 	if err != nil {
-		return nil, err
+		return nil, filed, fmt.Errorf("%w: %w", ErrUnreadable, err)
 	}
-	return a.storage.ReadArticle(token)
+	return raw, filed, nil
 }
 
 // showArticle decodes the article of a control message.

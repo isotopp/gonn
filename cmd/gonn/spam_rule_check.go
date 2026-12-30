@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"gonn/internal/admission"
 	"gonn/internal/article"
 	"gonn/internal/spamrules"
 )
@@ -136,10 +137,10 @@ func (s *daemon) articleToCheck(ctx context.Context, id, text *string) (raw []by
 	case !article.ValidMessageID(*id):
 		return nil, "this is no Message-ID, such as <a1@example.net>", nil
 	}
-	raw, _, err = s.storedArticle(ctx, *id)
+	raw, _, err = s.admission.StoredArticle(ctx, *id)
 	switch {
-	case errors.Is(err, errUnreadable):
-		return nil, errUnreadable.Error(), nil
+	case errors.Is(err, admission.ErrUnreadable):
+		return nil, admission.ErrUnreadable.Error(), nil
 	case err == nil && raw == nil:
 		return nil, "the article " + *id + " is not here", nil
 	}
