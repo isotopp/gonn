@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import connected from "../../../../internal/adminapi/examples/connected.json";
 import example from "../../../../internal/adminapi/examples/settings.json";
-import { bySection, costsOf, partsOf, secondsOf, sectionOf, sections, textOf, valueOf, waitingForReload, type Setting, type Settings } from "./settings";
+import { allOf, bySection, costsOf, movedPaths, partsOf, secondsOf, sectionOf, sections, textOf, valueOf, waitingForReload, type Setting, type Settings } from "./settings";
 
-const { site_yaml_error: _, settings } = example as Settings & { site_yaml_error?: string };
-const all = settings.map(({ state }) => state!);
+const all = allOf(example as Settings);
 const one = (key: string) => all.find((setting) => setting.key === key)!;
 const reference: Record<string, string> = import.meta.glob("../../../../docs/reference/site-yaml.md", { query: "?raw", import: "default", eager: true });
 const table: Record<string, string> = import.meta.glob("../../../../internal/site/table.go", { query: "?raw", import: "default", eager: true });
@@ -64,7 +63,9 @@ describe("a value", () => {
 
 describe("before a change", () => {
   const costs = (key: string, value: string, host = "news.example.net:8443", more: Record<string, string> = {}) =>
-    costsOf(key, value, { value: (name) => more[name] ?? one(name)?.value ?? "", connected, protocol: "https:", host });
+    together({ [key]: value }, host, more);
+  const together = (changes: Record<string, string>, host = "news.example.net:8443", more: Record<string, string> = {}) =>
+    costsOf(changes, { value: (name) => more[name] ?? one(name)?.value ?? "", connected, protocol: "https:", host });
   const words = (key: string, value: string, more?: Record<string, string>) => costs(key, value, undefined, more).warnings.join(" ");
 
   it("the page says who loses the connection", () => {
@@ -75,7 +76,7 @@ describe("before a change", () => {
     expect(words("web.readers", "false", { "web.readers": "true" })).toMatch(/4 sessions/);
     expect(words("metrics.address", "0.0.0.0:1", { "metrics.enabled": "true", "metrics.address": "127.0.0.1:1" })).toMatch(/at 127\.0\.0\.1:1 has to be told.*2 peers/);
     expect(words("metrics.enabled", "false", { "metrics.enabled": "true" })).toMatch(/2 peers/);
-    expect(costsOf("nntp.enabled", "false", { value: () => "true", connected: undefined, protocol: "", host: "" }).warnings.join()).toContain("did not say who is connected");
+    expect(costsOf({ "nntp.enabled": "false" }, { value: () => "true", connected: undefined, protocol: "", host: "" }).warnings.join()).toContain("did not say who is connected");
   });
 
   it("asks also where the values are gone or nobody could log in", () => {
@@ -83,6 +84,35 @@ describe("before a change", () => {
     expect(words("articles.history-window", "24h")).toContain("forgets");
     expect(words("web.login-wait", "1ms")).toContain("gonn config set web.login-wait 20s");
     expect(words("login.deadline", "1s")).toContain("Peers and readers");
+  });
+
+  it("judges the settings of a reload as they will be together", () => {
+    const words = (changes: Record<string, string>, more?: Record<string, string>) => together(changes, undefined, more).warnings.join(" ");
+    const metrics = { "metrics.enabled": "false", "metrics.address": "127.0.0.1:9564" };
+    // In both orders.
+    for (const changes of [{ "metrics.enabled": "true", "metrics.address": "0.0.0.0:9999" }, { "metrics.address": "0.0.0.0:9999", "metrics.enabled": "true" }]) {
+      expect(words(changes, metrics)).toMatch(/^Whoever reaches 0\.0\.0\.0:9999 can read.*2 peers/);
+      expect(words(changes, metrics)).not.toContain("9564");
+    }
+    expect(words({ "metrics.enabled": "false", "metrics.address": "0.0.0.0:9999" }, { ...metrics, "metrics.enabled": "true" })).not.toContain("9999");
+    // Nobody stays connected, and nobody needs the new address.
+    const closed = words({ "nntp.enabled": "false", "nntp.starttls": "0.0.0.0:1119", "reader.enabled": "false", "metrics.enabled": "true" }, metrics);
+    expect(closed).toContain("Peers and readers cannot connect any more");
+    expect(closed).not.toMatch(/Peers stay connected|not affected|new address/);
+    // Readers were not connected before.
+    expect(words({ "reader.enabled": "false" }, { "nntp.enabled": "false" })).toBe("");
+    // The two listeners change places, so nobody is cut off.
+    const swapped = words({ "nntp.starttls": "0.0.0.0:563", "nntp.implicit-tls": "0.0.0.0:119" }, { "nntp.implicit-tls": "0.0.0.0:563" });
+    expect(swapped).toMatch(/0\.0\.0\.0:119 is for implicit TLS then.*0\.0\.0\.0:563 is for STARTTLS then/);
+    expect(swapped).not.toContain("cut off");
+    expect(words({ "web.enabled": "false", "web.readers": "false", "web.peers": "false", "web.address": "0.0.0.0:9443" })).toMatch(/^This closes the web service[^.]*\.[^.]*\.$/);
+  });
+
+  it("does not promise a new address for a page that is switched off as well", () => {
+    expect(together({ "web.address": "0.0.0.0:9443", "web.admin": "false" }).cut).toEqual({
+      undo: "gonn config set web.address 0.0.0.0:8443 && gonn config set web.admin true", unknown: "Only a command brings it back.",
+    });
+    expect(together({ "web.enabled": "false", "web.admin": "false" }).cut!.undo).toBe("gonn config set web.admin true && gonn config set web.enabled true");
   });
 
   it("asks nothing if nobody loses anything", () => {
@@ -115,4 +145,5 @@ it("a reload brings what waits in the file, but not what a flag hides or a resta
   expect(one("articles.max-bytes").set_by && one("articles.max-bytes").waiting && one("sync.interval").waiting).toBeTruthy();
   const ready = { ...one("web.login-wait"), waiting: "30s" };
   expect(waitingForReload([...all, ready]).map(({ key }) => key)).toEqual(["metrics.token-file", "web.login-wait"]);
+  expect(movedPaths(all).map(({ key }) => key)).toEqual(["paths.storage"]);
 });

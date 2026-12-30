@@ -23,7 +23,8 @@ function gonn(changes: Record<string, Change> = {}, more: object = {}) {
     Object.assign(one, { mark: `${one.mark}+`, state: { ...one.state, ...change } });
   };
   Object.entries(changes).forEach(([key, change]) => alter(key, change));
-  const answers: Record<string, unknown> = { "GET /settings": () => ({ settings: structuredClone(now), ...more }), "GET /connected": connected };
+  const paths = example.paths.map((path) => ({ ...path, waiting: undefined }));
+  const answers: Record<string, unknown> = { "GET /settings": () => ({ settings: structuredClone(now), paths, ...more }), "GET /connected": connected };
   for (const { state: { key } } of now) {
     answers[`GET /settings/${key}`] = () => structuredClone(find(key));
     answers[`PUT /settings/${key}`] = ({ value }: { value: string }, _path: string, headers: Record<string, string>) => {
@@ -48,9 +49,9 @@ const said = (element: HTMLElement) => element.textContent!.replace(/\s+/g, " ")
 
 it("shows each setting in its section, with value, source and description, and a link to the reference", async () => {
   const { all, one } = await open();
-  expect(all(".setting")).toHaveLength(example.settings.length);
+  expect(all(".setting")).toHaveLength(example.settings.length + example.paths.length);
   expect(all(".settings-title").map((title) => title.textContent)).toEqual(
-    ["Site", "NNTP listeners", "Reader mode", "Web service", "Search", "Metrics", "Articles", "TLS", "Login", "Mail", "Resources"]);
+    ["Site", "NNTP listeners", "Reader mode", "Web service", "Search", "Metrics", "Articles", "TLS", "Login", "Mail", "Resources", "Paths"]);
   expect((all(".settings-header a") as HTMLAnchorElement[])[1]!.getAttribute("href")).toBe("/handbooks/operator/reference/site-yaml#nntp-listeners");
   expect(said(one(line("web.login-wait")))).toMatch(/^web\.login-wait.+20 secondsthe defaultChange web\.login-wait$/);
   expect(said(one(line("nntp.starttls")))).toContain("0.0.0.0:119from site.yaml; the default is 127.0.0.1:1119");
@@ -78,7 +79,7 @@ it("searches by name and words, and keeps the search in the address", async () =
   expect(address.hash).toBe("#/settings?q=STARTTLS+port");
   await type("input[type=search]", "nntp listener");
   expect(all(".setting-key").map((key) => key.textContent)).toContain("nntp.starttls");
-  expect(one("[role=status].table-count").textContent).toMatch(/^\d of 20$/);
+  expect(one("[role=status].table-count").textContent).toMatch(/^\d of 24$/);
 });
 
 it("changes a duration in its unit, and asks nothing if nobody loses anything", async () => {
@@ -91,8 +92,7 @@ it("changes a duration in its unit, and asks nothing if nobody loses anything", 
   await type(".setting-number", "45");
   await press("Save");
   expect(all("dialog")).toHaveLength(0);
-  expect(asked[0]).toBe("PUT /settings/web.login-wait");
-  expect(bodies[0]).toEqual({ value: "45s" });
+  expect(bodies[asked.indexOf("PUT /settings/web.login-wait")]).toEqual({ value: "45s" });
   expect(said(one(line("web.login-wait")))).toContain("45 seconds");
   expect(said(one(line("web.login-wait")))).toContain("Saved.");
   expect(document.activeElement?.textContent).toBe("Change web.login-wait");
@@ -129,10 +129,10 @@ it("says who loses the connection before it changes anything", async () => {
   await wait(() => one<HTMLInputElement>("[role=switch]").click());
   asked.length = 0;
   await press("Save");
-  expect(asked).toEqual(["GET /connected"]);
+  expect(asked).toEqual(["GET /settings", "GET /connected"]);
   expect(said(one("dialog"))).toContain("2 peers that feed gonn, and 1 reader over NNTP");
   await wait(() => one("dialog .is-main").click());
-  expect(asked).toHaveLength(1);
+  expect(asked).toHaveLength(2);
   await press("Save");
   await press("Change it");
   expect(asked).toContain("PUT /settings/nntp.enabled");
@@ -183,6 +183,65 @@ it("saves nothing over what somebody else has changed meanwhile", async () => {
   await press("Save");
   expect(said(one(".stale"))).toMatch(/This was changed meanwhile.*Value in use20s30s/);
   expect(one<HTMLInputElement>(".setting-number").value).toBe("45");
+});
+
+it("asks by what gonn has now, and not by what the page showed first", async () => {
+  const { answers, alter } = gonn({ "nntp.enabled": { value: "false" } });
+  const { one, all, press, wait } = await start(answers, "");
+  alter("nntp.enabled", { value: "true" }); // Somebody else, before the form is open.
+  await press("Change nntp.enabled");
+  await wait(() => one<HTMLInputElement>("[role=switch]").click());
+  await press("Save");
+  expect(said(one("dialog"))).toContain("Peers and readers cannot connect any more.");
+  await wait(() => one("dialog .is-main").click());
+  // What changes under the open form is shown, and nothing is asked about the old one.
+  alter("nntp.enabled", { value: "false" });
+  await press("Save");
+  expect(all("dialog")).toHaveLength(0);
+  expect(said(one(".stale"))).toContain("This was changed meanwhile");
+});
+
+it("names the value that gonn has now in the command that undoes a change", async () => {
+  const { answers, alter } = gonn();
+  const { one, press, type } = await start(answers, "");
+  alter("web.address", { value: "0.0.0.0:7443" });
+  await press("Change web.address");
+  await type(".form-input", "0.0.0.0:9443");
+  await press("Save");
+  expect(said(one("dialog"))).toContain("gonn config set web.address 0.0.0.0:7443");
+});
+
+it("looks into the files again before it asks about a reload", async () => {
+  const { answers, alter } = gonn();
+  const { one, all, press } = await start({ ...answers, "POST /reload": { text: "" } }, "");
+  alter("web.admin", { waiting: "false" }); // In site.yaml, over ssh.
+  await press("Reload the files…");
+  expect(said(one("dialog"))).toMatch(/web\.admin from on to off.*You lose this page/);
+  await press("Cancel");
+  expect(said(one(line("web.admin")))).toContain("site.yaml has off.");
+  await press("Reload the files…");
+  await press("Reload and lose this page");
+  expect(all(".setting-moved")).toHaveLength(1);
+});
+
+it("changes nothing if it cannot look again", async () => {
+  const { answers, one, all, press, type, asked } = await open("?open=web.login-wait");
+  await type(".setting-number", "45");
+  answers["GET /settings"] = refusal("internal");
+  await press("Save");
+  expect(one(".setting-form .problem-text").textContent).not.toBe("");
+  await press("Reload the files…");
+  expect(all("dialog")).toHaveLength(0);
+  expect(asked.filter((each) => /^(PUT|POST)/.test(each))).toEqual([]);
+});
+
+it("shows the paths, and how to change them", async () => {
+  const { one, press } = await open("?q=paths", {}, { paths: example.paths });
+  expect(said(one(line("paths.storage")))).toMatch(/\/srv\/gonnfrom site\.yaml; the default is storage.*site\.yaml has \/srv\/news\. It takes effect when gonn starts again\.Change it in site\.yaml and start gonn again\.$/);
+  expect(said(one("[aria-label=Paths]"))).toContain("stop it, move them, change the path in site.yaml and start it again");
+  expect(one(line("paths.storage")).querySelector("button")).toBeNull();
+  await press("Reload the files…");
+  expect(said(one("dialog"))).toContain("The reload will fail, since site.yaml has another path for paths.storage than gonn uses.");
 });
 
 it("reloads the files, after it said what that brings, and shows gonn's words", async () => {

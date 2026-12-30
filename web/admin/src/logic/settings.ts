@@ -29,9 +29,13 @@ export interface Setting {
 /** The answer of GET /settings. */
 export interface Settings {
   readonly settings: readonly Marked<Setting>[];
+  /** The keys below paths, which nothing but the file changes. */
+  readonly paths: readonly Setting[];
   /** Why gonn cannot read site.yaml as it is now. */
   readonly site_yaml_error?: string;
 }
+
+export const allOf = ({ settings, paths }: Settings): readonly Setting[] => [...settings.flatMap(({ state }) => state ?? []), ...paths];
 
 /** The answer of GET /connected. */
 export interface Connected {
@@ -66,6 +70,7 @@ export const sections: readonly Section[] = [
   { title: "Mail", reference: "mail", prefixes: ["mail"] },
   { title: "Control messages", reference: "runtime-settings", prefixes: ["controls"] },
   { title: "Resources", reference: "runtime-settings", prefixes: ["concurrency", "transit", "sync", "disk", "metadata"] },
+  { title: "Paths", reference: "paths", prefixes: ["paths"] },
 ];
 /** For keys that a newer gonn has and this list does not. */
 const others: Section = { title: "Others", reference: "keys", prefixes: [] };
@@ -102,8 +107,8 @@ export function secondsOf(text: string): number | undefined {
 
 const sizes = [["TiB", 2 ** 40], ["GiB", 2 ** 30], ["MiB", 2 ** 20], ["KiB", 2 ** 10]] as const;
 
-/** Bytes in the largest unit that leaves at most two places after the point. */
-export function sizeText(bytes: number): string {
+/** Bytes in the largest unit that leaves at most two places after the point, since a setting has to be shown as it is. */
+export function exactSizeText(bytes: number): string {
   for (const [unit, size] of sizes) {
     const count = bytes / size;
     if (count >= 1 && Number(count.toFixed(2)) === count) {
@@ -139,7 +144,7 @@ export function textOf({ key, kind, secret }: Setting, value: string): string {
   }
   const bytes = kind.startsWith("size") || inBytes(key) ? bytesOf(value) : undefined;
   if (bytes !== undefined && bytes > 0) {
-    return sizeText(bytes);
+    return exactSizeText(bytes);
   }
   return value;
 }
@@ -229,65 +234,95 @@ export interface Present {
 const count = (number: number, one: string, many = `${one}s`) => `${number} ${number === 1 ? one : many}`;
 const are = (number: number) => (number === 1 ? "is" : "are");
 
-/** What is lost if the setting gets the value. */
-export function costsOf(key: string, value: string, present: Present): Costs {
-  const { connected } = present;
-  const before = present.value(key);
-  const undo = `gonn config set ${key} ${quoted(before)}`;
-  const nothing: Costs = { warnings: [], cut: undefined };
-  const only = (...warnings: string[]): Costs => ({ warnings, cut: undefined });
-  if (value === before) {
-    return nothing;
-  }
+/** The values that settings get together, by key. */
+export type Changes = Readonly<Record<string, string>>;
+
+/**
+ * What is lost if the settings get these values. They are judged together, as they will be
+ * afterwards: who opens the metrics and moves them has to know the new address.
+ */
+export function costsOf(changes: Changes, present: Present): Costs {
+  const before = (key: string) => present.value(key);
+  const after = (key: string) => changes[key] ?? before(key);
+  const changed = Object.keys(changes).filter((key) => after(key) !== before(key));
+  const undo = (...keys: string[]) => keys.filter((key) => changed.includes(key)).map((key) => `gonn config set ${key} ${quoted(before(key))}`).join(" && ");
+  /** Whether a service is there before and afterwards. If not, its other settings cost nothing more. */
+  const stays = (service: string) => before(`${service}.enabled`) !== "false" && after(`${service}.enabled`) !== "false";
+  const moves = changed.includes("web.address") && stays("web");
+  const closes = ["web.enabled", "web.admin"].some((key) => changed.includes(key) && after(key) === "false") && before("web.enabled") !== "false";
+  return {
+    warnings: changed.flatMap((key) => warningsOf(key, { before, after, changed, stays, undo, connected: present.connected })),
+    cut: closes ? { undo: undo("web.address", "web.admin", "web.enabled"), unknown: "Only a command brings it back." }
+      : moves ? { undo: undo("web.address"), ...movedTo(before("web.address"), after("web.address"), present) }
+      : undefined,
+  };
+}
+
+interface Change {
+  before(key: string): string;
+  after(key: string): string;
+  readonly changed: readonly string[];
+  stays(service: string): boolean;
+  undo(...keys: string[]): string;
+  readonly connected: Connected | undefined;
+}
+
+/** What to say about one of the settings that change. */
+function warningsOf(key: string, { before, after, changed, stays, undo, connected }: Change): readonly string[] {
+  const [old, value] = [before(key), after(key)];
+  const off = value === "false";
   const nntp = !connected ? "gonn did not say who is connected now."
     : `Connected now: ${count(connected.inbound_peers, "peer")} that ${connected.inbound_peers === 1 ? "feeds" : "feed"} gonn, and ${count(connected.readers, "reader")} over NNTP.`;
   const web = !connected ? "gonn did not say who uses the web service now."
     : `In use now: ${count(connected.web_readers, "session")} of readers in the last ten minutes, and ${count(connected.admins, "session")} of admins, with yours.`;
-  const off = value === "false";
+  // Another of the changes may well cut them off.
+  const unaffected = changed.some((key) => /^(nntp|reader)\./.test(key)) ? [] : [`Peers and readers are not affected. ${nntp}`];
   switch (key) {
     case "nntp.enabled":
-      return !off ? nothing : only(
+      return !off ? [] : [
         `Peers and readers cannot connect any more. ${nntp}`,
-        `Readers are cut off at once. Peers can finish what they have open. gonn also stops feeding other sites${connected ? `: ${connected.outbound_peers} ${are(connected.outbound_peers)} connected now` : ""}.`);
+        `Readers are cut off at once. Peers can finish what they have open. gonn also stops feeding other sites${connected ? `: ${connected.outbound_peers} ${are(connected.outbound_peers)} connected now` : ""}.`];
     case "nntp.implicit-tls":
-    case "nntp.starttls":
-      return before === "" || present.value("nntp.enabled") === "false" ? nothing : only(
-        `Nobody can connect to ${before} any more. ${nntp}`,
-        "Readers who came over this port are cut off at once, and peers can finish what they have open. All who use it need the new address in their settings.");
+    case "nntp.starttls": {
+      if (old === "" || !stays("nntp")) {
+        return [];
+      }
+      const [other, kind] = key === "nntp.starttls" ? ["nntp.implicit-tls", "implicit TLS"] : ["nntp.starttls", "STARTTLS"];
+      return after(other) === old ? [`${old} is for ${kind} then. Those connected stay, but all who use it need that in their settings before they connect again. ${nntp}`] : [
+        `Nobody can connect to ${old} any more. ${nntp}`,
+        "Readers who came over this port are cut off at once, and peers can finish what they have open. All who use it need the new address in their settings."];
+    }
     case "reader.enabled":
-      return !off ? nothing : only(`Newsreaders cannot connect any more, and those connected are cut off at once. ${nntp}`, "Peers stay connected.");
+      return !off || !stays("nntp") ? [] : [`Newsreaders cannot connect any more, and those connected are cut off at once. ${nntp}`, "Peers stay connected."];
     case "web.enabled":
-      return !off ? nothing : { warnings: [`This closes the web service with all its pages, for readers, peers and admins. ${web}`], cut: { undo, unknown: "Only a command brings it back." } };
+      return !off ? [] : [`This closes the web service with all its pages, for readers, peers and admins. ${web}`];
     case "web.address":
-      return present.value("web.enabled") === "false" ? nothing : {
-        warnings: [`The web service moves from ${before} to ${value || "nowhere"}, for readers, peers and admins. ${web}`], cut: { undo, ...movedTo(before, value, present) },
-      };
+      return !stays("web") ? [] : [`The web service moves from ${old} to ${value || "nowhere"}, for readers, peers and admins. ${web}`];
     case "web.admin":
-      return !off ? nothing : { warnings: [`This switches off the admin interface, this page too, and ends the sessions of all admins. ${web}`], cut: { undo, unknown: "Only a command brings it back." } };
+      return !off || !stays("web") ? [] : [`This switches off the admin interface, this page too, and ends the sessions of all admins. ${web}`];
     case "web.readers":
-      return !off ? nothing : only(`Readers cannot use the newsreader in the browser any more. ${web}`);
+      return !off || !stays("web") ? [] : [`Readers cannot use the newsreader in the browser any more. ${web}`];
     case "web.peers":
-      return !off ? nothing : only("Peers cannot change their subscriptions over the web any more. Their feeds go on.");
+      return !off || !stays("web") ? [] : ["Peers cannot change their subscriptions over the web any more. Their feeds go on."];
     case "metrics.enabled":
-      return off
-        ? only(`Whatever collects the metrics over HTTP gets none any more. Peers and readers are not affected. ${nntp}`)
-        : only(`Whoever reaches ${present.value("metrics.address")} can read the metrics without a login, and they name every peer. Peers and readers are not affected. ${nntp}`);
+      return [off ? "Whatever collects the metrics over HTTP gets none any more."
+        : `Whoever reaches ${after("metrics.address")} can read the metrics without a login, and they name every peer.`, ...unaffected];
     case "metrics.address":
-      return present.value("metrics.enabled") === "false" ? nothing : only(
-        `Whatever collects the metrics at ${before} has to be told the new address. Whoever reaches that can read them without a login, and they name every peer.`,
-        `Peers and readers are not affected. ${nntp}`);
+      return !stays("metrics") ? [] : [
+        `Whatever collects the metrics at ${old} has to be told the new address. Whoever reaches ${value} can read them without a login, and they name every peer.`, ...unaffected];
     case "search.enabled":
-      return !off ? nothing : only("This switches search off and deletes the header file, which has the subjects and authors of all articles. The articles stay, and gonn makes the file again when search is switched on. Until then, readers in the browser can search only one group at a time, and more slowly.");
+      return !off ? [] : ["This switches search off and deletes the header file, which has the subjects and authors of all articles. The articles stay, and gonn makes the file again when search is switched on. Until then, readers in the browser can search only one group at a time, and more slowly."];
     case "articles.history-window":
-      return shorter(before, value) ? only("gonn forgets the Message-IDs of older articles, and refuses articles that are older than this. Forgotten ones do not come back if the time is made longer again.") : nothing;
+      return !shorter(old, value) ? [] : ["gonn forgets the Message-IDs of older articles, and refuses articles that are older than this. Forgotten ones do not come back if the time is made longer again."];
     case "login.deadline":
     case "web.login-wait":
-      return tiny(value) ? only(`${key === "login.deadline" ? "Peers and readers" : "Readers, peers and admins, you too,"} may not be able to log in any more if that is shorter than gonn needs to check a password on a busy machine.`,
-        `To undo it: ${undo}`) : nothing;
+      return !tiny(value) ? [] : [
+        `${key === "login.deadline" ? "Peers and readers" : "Readers, peers and admins, you too,"} may not be able to log in any more if that is shorter than gonn needs to check a password on a busy machine.`,
+        `To undo it: ${undo(key)}`];
     case "path-identity":
-      return only("Peers know this site by its name in Path. Those that check it, or that use it not to send articles back, have to change it at their side too.");
+      return ["Peers know this site by its name in Path. Those that check it, or that use it not to send articles back, have to change it at their side too."];
   }
-  return nothing;
+  return [];
 }
 
 /** For a shell. */
@@ -330,3 +365,6 @@ function movedTo(before: string, now: string, here: Present): Pick<Cut, "address
 export function waitingForReload(settings: readonly Setting[]): Setting[] {
   return settings.filter(({ waiting, change, set_by }) => waiting !== undefined && change !== "restart" && !set_by);
 }
+
+/** The paths that make a reload fail, since site.yaml has others than gonn uses. */
+export const movedPaths = (settings: readonly Setting[]) => settings.filter(({ kind, waiting }) => kind === "path" && waiting !== undefined);
