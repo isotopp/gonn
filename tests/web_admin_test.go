@@ -113,6 +113,14 @@ func TestWebAdminInterface(t *testing.T) {
 			t.Errorf("a new site needs attention: %+v", item)
 		}
 	}
+	var overview struct {
+		Articles *struct{ Accepted *int64 }
+		Peers    []any
+	}
+	if err := json.Unmarshal([]byte(zoe.call(http.StatusOK, "GET", "/admin/api/overview", "")), &overview); err != nil ||
+		overview.Articles == nil || overview.Articles.Accepted == nil || overview.Peers == nil {
+		t.Errorf("the overview: %+v, %v", overview, err)
+	}
 	var stats, command map[string]any
 	if err := json.Unmarshal([]byte(zoe.call(http.StatusOK, "GET", "/admin/api/stats", "")), &stats); err != nil {
 		t.Fatal(err)

@@ -92,6 +92,9 @@ type Options struct {
 	// Attention returns what needs attention, for all accounts. It gives up when the
 	// context of the request ends.
 	Attention func(context.Context) (attention.List, error)
+	// Overview returns the articles of the last day and the state of each peer, for all
+	// accounts. It is sent as JSON.
+	Overview func(context.Context) any
 }
 
 // Service is the interface. It answers every request with 404 until Offer
