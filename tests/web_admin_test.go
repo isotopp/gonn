@@ -132,12 +132,15 @@ func TestWebAdminInterface(t *testing.T) {
 		t.Errorf("the overview: %+v, %v", overview, err)
 	}
 	var stats, command map[string]any
-	if err := json.Unmarshal([]byte(zoe.call(http.StatusOK, "GET", "/admin/api/stats", "")), &stats); err != nil {
+	if err := json.Unmarshal([]byte(kris.call(http.StatusOK, "GET", "/admin/api/stats", "")), &stats); err != nil {
 		t.Fatal(err)
 	}
 	decodeOne(t, gonn("stats", "--output", "json"), &command)
 	if len(stats) == 0 || len(stats) != len(command) {
 		t.Errorf("the statistics have %d fields; those of gonn stats have %d", len(stats), len(command))
+	}
+	if got := zoe.call(http.StatusOK, "GET", "/admin/api/stats", ""); !strings.Contains(got, `"admission":{"state":"running"`) || strings.Contains(got, "legacy_peers") {
+		t.Errorf("the statistics for a read-only account: %s", got)
 	}
 	// There is no value yet, but the free space is a series that the history will have.
 	var history struct {

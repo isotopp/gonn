@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"gonn/internal/admins"
 	"gonn/internal/metrichistory"
 )
 
@@ -128,4 +129,44 @@ func getPeerDirections(c *call, _ none) (any, error) {
 		return nil, err
 	}
 	return answer, nil
+}
+
+// getStats answers with what gonn stats prints. A read-only account gets readOnlyStats.
+func getStats(c *call, _ none) (any, error) {
+	data, err := c.run("stats")
+	if err != nil || c.Access == admins.Full {
+		return data, err
+	}
+	var answer readOnlyStats
+	if err := json.Unmarshal(data, &answer); err != nil {
+		return nil, err
+	}
+	answer.Admission.Reason = ""
+	return answer, nil
+}
+
+// readOnlyStats is what a read-only account sees of gonn stats: the numbers that its
+// pages show. The action has more, such as the addresses of legacy peers, and errors with
+// paths in them. What is added to it later gets out only if somebody enters it here.
+type readOnlyStats struct {
+	UptimeSeconds int64 `json:"uptime_seconds"`
+	Admission     struct {
+		State string `json:"state"`
+		// Reason is left empty, since it can quote an error. The page shows the state then.
+		Reason string `json:"reason"`
+	} `json:"admission"`
+	ArticleStore struct {
+		SizeBytes *int64 `json:"size_bytes"`
+	} `json:"article_store"`
+	Spools []struct {
+		Name string `json:"name"`
+	} `json:"spools"`
+	Outbound []struct {
+		Name            string `json:"name"`
+		Accepted        int64  `json:"accepted"`
+		Refused         int64  `json:"refused"`
+		Deferred        int64  `json:"deferred"`
+		Waiting         *int64 `json:"waiting"`
+		OpenConnections int    `json:"open_connections"`
+	} `json:"outbound"`
 }
