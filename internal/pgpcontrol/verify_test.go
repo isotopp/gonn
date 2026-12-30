@@ -498,6 +498,84 @@ func TestKeysThatAreNoUse(t *testing.T) {
 	}
 }
 
+// A revocation that gonn cannot check, or that is not where it belongs, must not
+// be passed over.
+func TestRevocationsThatAreEasyToMiss(t *testing.T) {
+	t.Parallel()
+	m, sub, other := newMaker(t), newMaker(t), newMaker(t)
+	key := m.part.asSigned()
+	pair := [][]byte{key, sub.part.asSigned()}
+	photo := []byte{0xc0 | tagAttribute, 1, 1}
+	revocation := m.sign(classRevocation, 8, nil, nil, key)
+	// The part that names the key is in the unsigned area, alone.
+	withoutID := func(m maker, signature []byte) []byte {
+		id := append([]byte{0, 10}, part(partIssuer, m.id...)...)
+		if !bytes.Contains(signature, id) {
+			t.Fatal("no key ID")
+		}
+		return packed(tagSignature, bytes.Replace(signature, id, []byte{0, 0}, 1)...)
+	}
+	fingerprint := make([]byte, 20)
+	n, _ := new(big.Int).SetString(fingerprint4(other.part.packet), 16)
+	n.FillBytes(fingerprint)
+	names := packed(tagSignature, m.sign(classDirect, 8, part(partRevoker, append([]byte{0x80, algorithmRSA}, fingerprint...)...), nil, key)...)
+	byOther := packed(tagSignature, other.sign(classRevocation, 8, nil, nil, key)...)
+	byOtherAlgorithm := bytes.Replace(byOther, []byte{4, classRevocation, algorithmRSA}, []byte{4, classRevocation, 19}, 1)
+	subkey := slices.Concat(packed(tagPublicSubkey, sub.part.packet...))
+	back := sub.sign(classBack, 8, nil, nil, pair...)
+	bound := packed(tagSignature, m.sign(classBinding, 8, part(partKeyFlags, 2),
+		slices.Concat([]byte{255, 0, 0, byte((len(back) + 1) >> 8), byte(len(back) + 1), partSignature}, back), pair...)...)
+	for _, test := range []struct {
+		name    string
+		by      maker
+		packets [][]byte
+		want    Outcome
+		reason  string
+	}{
+		{"behind a photo", m, [][]byte{aName, photo, packed(tagSignature, revocation...)}, Bad, "revoked"},
+		{"with RIPEMD-160", m, [][]byte{packed(tagSignature, m.sign(classRevocation, 3, nil, nil, key)...)}, Unchecked, "may be revoked: gonn does not know the hash 3"},
+		{"with RIPEMD-160 and with another hash", m, [][]byte{packed(tagSignature, m.sign(classRevocation, 3, nil, nil, key)...), packed(tagSignature, revocation...)}, Bad, "revoked"},
+		{"without a key ID", m, [][]byte{withoutID(m, revocation)}, Bad, "revoked"},
+		{"without a key ID, by another key", m, [][]byte{withoutID(other, other.sign(classRevocation, 8, nil, nil, key))}, Good, ""},
+		{"by a key that may revoke it", m, [][]byte{byOther, names}, Unchecked, "may be revoked by the key " + other.part.keyID},
+		{"by such a key with another algorithm", m, [][]byte{names, byOtherAlgorithm}, Unchecked, "may be revoked by the key " + other.part.keyID},
+		{"another key may revoke it and has not", m, [][]byte{names}, Good, ""},
+		{"by a key that may not", m, [][]byte{byOther}, Good, ""},
+		{"subkey, with RIPEMD-160", sub, [][]byte{subkey, bound, packed(tagSignature, m.sign(classSubkeyRevoked, 3, nil, nil, pair...)...)}, Unchecked, "may be revoked"},
+		{"subkey, without a key ID", sub, [][]byte{subkey, bound, withoutID(m, m.sign(classSubkeyRevoked, 8, nil, nil, pair...))}, Bad, "revoked"},
+		{"subkey, by a key that may revoke", sub, [][]byte{names, byOther, subkey, bound}, Unchecked, "may be revoked by"},
+	} {
+		keys := m.ring(append(m.signedName(), test.packets...)...)
+		// It must still be there when the keyring is read again.
+		again, err := ParseKeyring(keys[0].Data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, keys := range [][]Key{keys, again} {
+			if got := Check(keys, test.by.signedNow(), today); got.Outcome != test.want || !strings.Contains(got.Reason, test.reason) {
+				t.Errorf("%s: %+v, want %s with %q", test.name, got, test.want, test.reason)
+			}
+		}
+	}
+}
+
+// Two names signed in the same second must not give one end today and the other
+// tomorrow. GnuPG takes the earlier.
+func TestTheEarlierEndCounts(t *testing.T) {
+	t.Parallel()
+	m := newMaker(t)
+	cert := func(name byte, lasts uint32) []byte {
+		return slices.Concat(packed(tagUserID, name), packed(tagSignature, m.sign(0x13, 8, seconds(partKeyLasts, lasts), nil, m.part.asSigned(), []byte{0xb4, 0, 0, 0, 1, name})...))
+	}
+	for range 10 {
+		for _, packets := range [][][]byte{{cert('a', 5), cert('b', 7)}, {cert('a', 7), cert('b', 5)}, {cert('a', 5), cert('b', 0)}} {
+			if key := m.ring(packets...)[0]; key.Expires.Unix() != madeAt+5 {
+				t.Fatalf("ends %s", key.Expires)
+			}
+		}
+	}
+}
+
 // FuzzCheck checks that no change to a signature packet makes a good signature
 // for another text, and that none crashes the check.
 func FuzzCheck(f *testing.F) {

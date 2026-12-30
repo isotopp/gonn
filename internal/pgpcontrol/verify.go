@@ -236,14 +236,15 @@ type onKey struct {
 }
 
 // settle finds out what the key says of itself and its subkeys. It needs parts,
-// with the key first, and own. Only signatures that the key has made count.
-func (k *Key) settle(own []onKey) {
+// with the key first, own, and the IDs of the keys that have signed to revoke this
+// one. Only signatures that the key has made count.
+func (k *Key) settle(own []onKey, revokedBy []string) {
 	key := &k.parts[0]
 	if key.useless == nil && len(own) > maxOwnSignatures {
 		key.useless = fmt.Errorf("the key has more than %d signatures of its own", maxOwnSignatures)
 	}
 	if key.useless == nil {
-		k.settleKey(own)
+		k.settleKey(own, revokedBy)
 	}
 	k.Revoked, k.Expires = key.revoked, key.expires
 	if key.useless != nil {
@@ -260,23 +261,33 @@ func (k *Key) settle(own []onKey) {
 // settleKey finds the revocation and the end of the key. As with GnuPG, a
 // signature on the key itself sets the end before those on its names, and of
 // these the newest does.
-func (k *Key) settleKey(own []onKey) {
+//
+// A key that may be revoked, but gonn cannot find out, is useless.
+func (k *Key) settleKey(own []onKey, revokedBy []string) {
 	key := &k.parts[0]
 	signed := key.asSigned()
 	var direct, named onKey
 	perName := map[string]onKey{}
 	signs := false
+	var doubt error
+	var revokers []string
 	for _, sig := range own {
 		switch {
 		case sig.class == classRevocation:
 			// It counts for good, whatever its date and conditions.
-			key.revoked = key.revoked || key.verify(sig.signaturePacket, signed) == nil
+			switch err := key.verify(sig.signaturePacket, signed); {
+			case err == nil:
+				key.revoked = true
+			case errors.Is(err, errNoHash):
+				doubt = fmt.Errorf("the key may be revoked: %w", err)
+			}
 		case sig.critical != 0:
 		case sig.class == classDirect:
 			if key.verify(sig.signaturePacket, signed) != nil {
 				continue
 			}
 			signs = signs || sig.lasts == 0
+			revokers = append(revokers, sig.revokers...)
 			if sig.keyLasts > 0 && !sig.created.Before(direct.created) {
 				direct = sig
 			}
@@ -296,8 +307,20 @@ func (k *Key) settleKey(own []onKey) {
 		key.useless = errors.New("the key has signed neither itself nor a name in it")
 		return
 	}
+	for _, id := range revokedBy {
+		// A keyring rarely has the other key, so gonn does not check with it.
+		if slices.Contains(revokers, id) {
+			doubt = fmt.Errorf("the key may be revoked by the key %s", id)
+		}
+	}
+	if !key.revoked && doubt != nil {
+		key.useless = doubt
+		return
+	}
 	for _, sig := range perName {
-		if sig.class != classNameRevoked && !sig.created.Before(named.created) {
+		// Of two from the same second, the one with the earlier end counts.
+		sooner := sig.created.Equal(named.created) && sig.keyLasts > 0 && (named.keyLasts == 0 || sig.keyLasts < named.keyLasts)
+		if sig.class != classNameRevoked && (sig.created.After(named.created) || sooner) {
 			named = sig
 		}
 	}
@@ -328,11 +351,16 @@ func (k *Key) settleSubkey(index int, own []onKey) {
 	}
 	signed := [][]byte{key.asSigned(), subkey.asSigned()}
 	var binding *onKey
+	var doubt error
 	for i, sig := range own {
-		if sig.subkey != index || key.verify(sig.signaturePacket, signed...) != nil {
+		if sig.subkey != index {
 			continue
 		}
+		err := key.verify(sig.signaturePacket, signed...)
 		switch {
+		case errors.Is(err, errNoHash) && sig.class == classSubkeyRevoked:
+			doubt = fmt.Errorf("the subkey may be revoked: %w", err)
+		case err != nil:
 		case sig.class == classSubkeyRevoked:
 			subkey.revoked = true
 		case sig.class == classBinding && sig.critical == 0 && (binding == nil || !sig.created.Before(binding.created)):
@@ -341,6 +369,9 @@ func (k *Key) settleSubkey(index int, own []onKey) {
 	}
 	subkey.revoked = subkey.revoked || key.revoked
 	switch {
+	case !subkey.revoked && doubt != nil:
+		subkey.useless = doubt
+		return
 	case binding == nil:
 		subkey.useless = errors.New("the key has not signed the subkey")
 		return

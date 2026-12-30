@@ -199,7 +199,8 @@ const (
 )
 
 // ParseKeyring reads the public keys in a keyring that is not armored. It
-// drops what GnuPG notes there about trust, and photos with their signatures.
+// drops what GnuPG notes there about trust, and photos with the signatures on
+// them.
 // Anything else that does not belong to a public key is refused.
 //
 // It checks the signatures that a key has made on itself, to find out whether it
@@ -208,15 +209,17 @@ const (
 func ParseKeyring(data []byte) ([]Key, error) {
 	var keys []Key
 	var own []onKey
+	// revokedBy are the IDs of other keys that say to revoke this one.
+	var revokedBy []string
 	// name and subkey are what the next signature is on (onKey).
 	var name []byte
 	subkey := 0
 	photo := false
 	settle := func() {
 		if len(keys) > 0 {
-			keys[len(keys)-1].settle(own)
+			keys[len(keys)-1].settle(own, revokedBy)
 		}
-		own, name, subkey = nil, nil, 0
+		own, revokedBy, name, subkey = nil, nil, nil, 0
 	}
 	for len(data) > 0 {
 		tag, body, size, err := nextPacket(data)
@@ -245,7 +248,14 @@ func ParseKeyring(data []byte) ([]Key, error) {
 		if tag != tagTrust && tag != tagSignature {
 			photo = tag == tagAttribute
 		}
-		if tag == tagTrust || photo {
+		var sig signaturePacket
+		var sigErr error
+		if tag == tagSignature {
+			sig, sigErr = parseSignaturePacket(body)
+		}
+		// A signature on the key itself may stand behind a photo too.
+		onPhoto := photo && !(tag == tagSignature && (sig.class == classRevocation || sig.class == classDirect))
+		if tag == tagTrust || onPhoto {
 			continue
 		}
 		key := &keys[len(keys)-1]
@@ -271,13 +281,15 @@ func ParseKeyring(data []byte) ([]Key, error) {
 			}
 		}
 		if tag == tagSignature {
-			switch sig, err := parseSignaturePacket(body); {
-			case errors.Is(err, errOtherAlgorithm):
-			case err != nil:
+			revokes := sig.class == classRevocation || sig.class == classSubkeyRevoked
+			switch {
+			case sigErr != nil && !errors.Is(sigErr, errOtherAlgorithm):
 				// It may have been a revocation.
-				key.parts[0].useless = fmt.Errorf("the key is damaged: a signature in it %w", err)
-			case sig.keyID == key.ID:
+				key.parts[0].useless = fmt.Errorf("the key is damaged: a signature in it %w", sigErr)
+			case sigErr == nil && (sig.keyID == key.ID || sig.keyID == noKeyID && revokes):
 				own = append(own, onKey{signaturePacket: sig, name: name, subkey: subkey})
+			case sig.class == classRevocation:
+				revokedBy = append(revokedBy, sig.keyID)
 			}
 		}
 		key.Data = append(key.Data, packet...)
