@@ -23,6 +23,9 @@ type Check string
 const (
 	Crosspost Check = "crosspost"
 	Binary    Check = "binary"
+	Body      Check = "body"
+	Sender    Check = "sender"
+	Host      Check = "host"
 )
 
 // ByRule stands for the rules of the operator in a Hit. It is no check, and has no
@@ -41,11 +44,23 @@ type Settings struct {
 	// BinaryGroups is a group pattern (groups.Compile). The groups that it
 	// selects take binaries, as those with "binaries" in their name do.
 	BinaryGroups string `yaml:"binary-groups,omitempty"`
+	Body         Mode   `yaml:"body"`
+	// The limits of body, sender and host are the largest counts without a hit.
+	// BodyFollowupLimit is that of a follow-up.
+	BodyLimit         int  `yaml:"body-limit"`
+	BodyFollowupLimit int  `yaml:"body-followup-limit"`
+	Sender            Mode `yaml:"sender"`
+	SenderLimit       int  `yaml:"sender-limit"`
+	Host              Mode `yaml:"host"`
+	HostLimit         int  `yaml:"host-limit"`
 }
 
 // DefaultSettings are the settings of a site whose site.yaml has none.
 func DefaultSettings() Settings {
-	return Settings{ExemptModerated: true, Crosspost: Report, CrosspostLimit: 14, Binary: Report}
+	return Settings{
+		ExemptModerated: true, Crosspost: Report, CrosspostLimit: 14, Binary: Report,
+		Body: Report, BodyLimit: 5, BodyFollowupLimit: 10, Sender: Report, SenderLimit: 20, Host: Report, HostLimit: 20,
+	}
 }
 
 // CheckMode checks the mode text of the setting name.
@@ -98,5 +113,8 @@ func (s Settings) Checks() []CheckSettings {
 	return []CheckSettings{
 		{Crosspost, s.Crosspost, []Limit{{"spam.crosspost-limit", s.CrosspostLimit}}},
 		{Binary, s.Binary, []Limit{}},
+		{Body, s.Body, []Limit{{"spam.body-limit", s.BodyLimit}, {"spam.body-followup-limit", s.BodyFollowupLimit}}},
+		{Sender, s.Sender, []Limit{{"spam.sender-limit", s.SenderLimit}}},
+		{Host, s.Host, []Limit{{"spam.host-limit", s.HostLimit}}},
 	}
 }

@@ -21,6 +21,13 @@ func posted(t testing.TB, newsgroups, body string) Article {
 	return Article{Parsed: parsed, Raw: []byte(raw), Arrived: parsed.PostedAt}
 }
 
+// countless are the settings without the checks that count.
+func countless() Settings {
+	settings := DefaultSettings()
+	settings.Body, settings.Sender, settings.Host = Off, Off, Off
+	return settings
+}
+
 // manyGroups names n groups.
 func manyGroups(n int) string {
 	names := make([]string, n)
@@ -51,7 +58,7 @@ func TestCrosspost(t *testing.T) {
 
 // All checks run, and one that drops is enough. New settings take effect at once.
 func TestModes(t *testing.T) {
-	settings := DefaultSettings()
+	settings := countless()
 	f := New(settings)
 	both := posted(t, manyGroups(15), yEnc)
 	for _, c := range []struct {
@@ -114,6 +121,8 @@ func TestInvalidSettings(t *testing.T) {
 		"spam.crosspost must be off, report or drop": func(s *Settings) { s.Crosspost = "on" },
 		"spam.binary must be off, report or drop":    func(s *Settings) { s.Binary = "" },
 		"spam.crosspost-limit must be positive":      func(s *Settings) { s.CrosspostLimit = 0 },
+		"spam.body-followup-limit must be positive":  func(s *Settings) { s.BodyFollowupLimit = 0 },
+		"spam.host-limit must be positive":           func(s *Settings) { s.HostLimit = -1 },
 		"spam.binary-groups must be a group pattern": func(s *Settings) { s.BinaryGroups = "a..b" },
 	} {
 		settings := DefaultSettings()

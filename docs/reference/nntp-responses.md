@@ -169,6 +169,17 @@ A dropped article gets `235` or `239`, so the peer does not learn of it. Its Mes
 |---|---|
 | `crosspost` | names more groups than `spam.crosspost-limit`, carried or not |
 | `binary` | has a binary in yEnc or uuencode, or more than 150 lines of base64 that are neither text nor a signature, unless every group that it names [takes binaries](site-yaml.md#spam) |
+| `body` | has the same text as more than `spam.body-limit` articles, or `spam.body-followup-limit` if it is a follow-up |
+| `sender` | has the same address in `From`, subject and number of lines as more than `spam.sender-limit` articles |
+| `host` | has the same author and number of lines as more than `spam.host-limit` articles |
+
+The last three count articles, the one at hand included. Dropped ones count too, so a flood stays blocked while it runs. A count starts again when nothing came for a while: for 2 hours with `body`, 30 minutes with `sender` and an hour with `host`. `body` goes by the arrival, the others by the date of the article, so a peer that delivers a backlog does not look like a flood. Control messages do not count.
+
+- **The text** is the decoded body without quoted lines, compared by its letters and digits, in any case. Attachments are left out. A text with fewer than 40 letters and digits does not count. Of a body of more than 8 KiB, only the first 8 KiB and the length are compared. An article with a binary, as `binary` finds it, does not count for `body`, in any group and also if `binary` is `off`.
+- **The subject** is compared without digits at its end.
+- **The author** for `host` is what the injecting site says in `Injection-Info`: its name with `posting-account`, or else with `posting-host`. If the article has no `Injection-Info`, it is `NNTP-Posting-Host` with the last site in `Path`. An article does not count if no author is named, or if the posting host is the site itself.
+
+Each of these checks remembers at most 100,000 keys. If there are more, new ones take the place of those with a low count that were quiet for long. gonn keeps only hashes made with a secret of the site, no names or addresses. The counts are in `metadata.sqlite`, written once a minute and at the stop, so they survive a restart.
 
 Then come [your own rules](cli.md#spam-rules), each with its action: `report`, `drop` or `accept`. An `accept` rule beats all checks and all other rules, but not the reasons to reject an article: those come before the filter. An article that it lets through is not counted by any check.
 

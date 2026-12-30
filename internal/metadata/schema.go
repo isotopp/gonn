@@ -58,7 +58,7 @@ CREATE TABLE unknown_groups_key (
 `
 
 // addSpam brings a file from version 17 to 18: what the spam filter keeps.
-const addSpam = addSpamRuleHits
+const addSpam = addSpamRuleHits + addSpamCounts
 
 const addSpamRuleHits = `
 CREATE TABLE spam_rule_hits (
@@ -67,6 +67,20 @@ CREATE TABLE spam_rule_hits (
 	hits  INTEGER NOT NULL,
 	last  INTEGER NOT NULL
 ) WITHOUT ROWID;
+`
+
+const addSpamCounts = `
+CREATE TABLE spam_counts (
+	check_name TEXT NOT NULL COLLATE BINARY,
+	part       INTEGER NOT NULL,
+	counts     BLOB NOT NULL,
+	PRIMARY KEY (check_name, part)
+) WITHOUT ROWID;
+
+CREATE TABLE spam_counts_key (
+	id  INTEGER PRIMARY KEY CHECK (id = 1),
+	key BLOB NOT NULL
+);
 `
 
 // schema is the whole database.
@@ -113,6 +127,11 @@ CREATE TABLE spam_rule_hits (
 // key in unknown_groups_key, and never a name or an address. The key is here so
 // that a backup has it with the hashes: with another key, every author would
 // count again. peers is a JSON array of names.
+//
+// spam_counts has the counts of the checks of the spam filter (package
+// spamfilter), which alone reads them. A check has them in numbered parts, so
+// that only those that have changed are written. They hold hashes made with the
+// key in spam_counts_key, and never a name or an address.
 //
 // spam_rule_hits has how often each rule of the spam filter hit, and when it last
 // did (SpamRuleHits).

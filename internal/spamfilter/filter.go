@@ -25,15 +25,35 @@
 // A check that counts does so at once, in Check, so that the copies of a flood
 // that arrive together see each other. If the article is not decided on after all,
 // because it is deferred and will come again, the caller says so with Undo.
+//
+// # Counts
+//
+// The checks body, sender and host count the articles that have something in
+// common, in a table of fixed size each. A count starts again when its key was
+// quiet for a while. For body that goes by the arrival. For sender and host it
+// goes by the dates of the articles, so a peer that delivers a backlog of many
+// days at once does not look like a flood.
+//
+// Articles come out of order, and from several peers. So a key has not one count,
+// but one for each of up to three runs: a run is a row of dates without a gap of
+// more than the quiet time, and an article counts in the run that its date falls
+// into or extends. If it closes the gap between two runs, they become one. For a
+// fourth run, the one with the lowest count goes. So a backlog and the articles of
+// today do not disturb each other, and a flood is found in whatever order it
+// comes.
+//
+// Keys are hashes with a secret of the site. Save writes what has changed, one
+// small part of a table after the other, and Open reads it: a crash loses what
+// was counted since.
 package spamfilter
 
 import (
 	"slices"
+	"sync"
 	"sync/atomic"
 	"time"
 
 	"gonn/internal/article"
-	"gonn/internal/articletext"
 	"gonn/internal/groups"
 )
 
@@ -93,6 +113,13 @@ type Filter struct {
 	rules   atomic.Pointer[countedRules]
 	// rulesCut counts the articles that were not tried against all rules.
 	rulesCut atomic.Int64
+
+	// key is the secret in the keys of the tables.
+	key                []byte
+	body, sender, host *table
+	// store is nil if nothing is saved, and saving lets one Save run at a time.
+	store  Store
+	saving sync.Mutex
 }
 
 // compiled are settings made ready for the checks. They do not change.
@@ -102,9 +129,12 @@ type compiled struct {
 	binaryGroups groups.Policy
 }
 
-// New makes a filter with valid settings (Settings.Validate).
+// New makes a filter with valid settings (Settings.Validate) that saves nothing.
 func New(settings Settings) *Filter {
-	f := &Filter{checks: checks}
+	f := &Filter{
+		checks: checks, key: newSecret(),
+		body: newTable(bodyQuiet, bodyQuiet), sender: newTable(senderQuiet, keepRuns), host: newTable(hostQuiet, keepRuns),
+	}
 	f.rules.Store(new(countedRules))
 	f.Publish(settings)
 	return f
@@ -131,16 +161,29 @@ type check struct {
 var checks = []check{
 	{Crosspost, findCrosspost},
 	{Binary, findBinary},
+	{Body, findBody},
+	{Sender, findSender},
+	{Host, findHost},
 }
 
 // subject is an article on its way through the checks.
 type subject struct {
 	Article
+	filter   *Filter
 	settings *compiled
 	undo     []func()
-	// decoded says that body has the decoded body (parts).
-	decoded bool
-	body    []articletext.Part
+	// decodedBody is what text returns, once decoded is true.
+	decodedBody string
+	decoded     bool
+	// scan is what binary returns, once scanned is true.
+	scan struct {
+		count, limit int
+		hit          bool
+	}
+	scanned bool
+	// bodyLines is what lines returns, once counted is true.
+	bodyLines int
+	counted   bool
 }
 
 // onUndo has Undo call undo for this article.
@@ -154,7 +197,7 @@ func (f *Filter) Check(candidate Article) Verdict {
 	if settings.ExemptModerated && candidate.Moderated {
 		return Verdict{}
 	}
-	s := subject{Article: candidate, settings: settings}
+	s := subject{Article: candidate, filter: f, settings: settings}
 	ruled, accepted := f.findRules(&s)
 	if accepted != "" {
 		return Verdict{AcceptedBy: accepted, undo: s.undo}

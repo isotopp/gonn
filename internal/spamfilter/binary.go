@@ -37,8 +37,16 @@ func findBinary(s *subject) (count, limit int, hit bool) {
 	if !s.wantsText() {
 		return 0, 0, false
 	}
-	_, body, _ := bytes.Cut(s.Raw, []byte("\r\n\r\n"))
-	return scanBinary(body)
+	return s.binary()
+}
+
+// binary returns what scanBinary finds in the body, which it scans once.
+func (s *subject) binary() (count, limit int, hit bool) {
+	if !s.scanned {
+		s.scan.count, s.scan.limit, s.scan.hit = scanBinary(s.rawBody())
+		s.scanned = true
+	}
+	return s.scan.count, s.scan.limit, s.scan.hit
 }
 
 // wantsText reports whether the article names a group that does not take

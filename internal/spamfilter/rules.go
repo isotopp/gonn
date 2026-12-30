@@ -115,12 +115,15 @@ func (s *subject) ruleText(field spamrules.Field) string {
 	case spamrules.From, spamrules.Subject, spamrules.Path:
 		return headerText(s.Parsed.Headers, string(field))
 	case spamrules.Host:
-		account, host := postedFrom(s.Parsed.Headers)
+		_, account, host := injectionInfo(s.Parsed.Headers)
+		if account == "" && host == "" {
+			host = strings.TrimSpace(s.Parsed.Headers.Get("Nntp-Posting-Host"))
+		}
 		return clean(strings.Trim(account+"\n"+host, "\n"), maxField)
 	case spamrules.Body:
-		return joinTexts(s.parts())
+		return clean(s.text(), spamrules.MaxText)
 	case spamrules.URL:
-		return links(joinTexts(s.parts()))
+		return links(clean(s.text(), spamrules.MaxText))
 	}
 	return ""
 }
@@ -133,25 +136,6 @@ func headerText(headers textproto.MIMEHeader, name string) string {
 		return value
 	}
 	return articletext.DecodeField(name, []byte(value))
-}
-
-// joinTexts returns the texts of a decoded body, up to the limit of the rules.
-func joinTexts(parts []articletext.Part) string {
-	var out strings.Builder
-	var add func([]articletext.Part)
-	add = func(parts []articletext.Part) {
-		for _, part := range parts {
-			if part.Text != "" && out.Len() < spamrules.MaxText {
-				if out.Len() > 0 {
-					out.WriteByte('\n')
-				}
-				out.WriteString(part.Text[:min(len(part.Text), spamrules.MaxText)])
-			}
-			add(part.Parts)
-		}
-	}
-	add(parts)
-	return clean(out.String(), spamrules.MaxText)
 }
 
 // clean cuts a text to size, and makes it valid.
@@ -205,50 +189,4 @@ func linkStart(word string) int {
 // hasPrefix is strings.HasPrefix for ASCII without case.
 func hasPrefix(text, prefix string) bool {
 	return len(text) >= len(prefix) && strings.EqualFold(text[:len(prefix)], prefix)
-}
-
-// postedFrom returns the account and the host that the injecting site names for
-// the poster, in Injection-Info (RFC 5536 section 3.2.8) or, as old servers do, in
-// NNTP-Posting-Host. Each is empty if it is not named.
-func postedFrom(headers textproto.MIMEHeader) (account, host string) {
-	info := headers.Get("Injection-Info")
-	info = info[:min(len(info), maxField)]
-	for first := true; info != ""; first = false {
-		var parameter string
-		parameter, info = cutParameter(info)
-		if first {
-			continue // The name of the site.
-		}
-		name, value, _ := strings.Cut(parameter, "=")
-		value = strings.TrimSpace(value)
-		if len(value) >= 2 && value[0] == '"' && value[len(value)-1] == '"' {
-			value = value[1 : len(value)-1]
-		}
-		switch strings.ToLower(strings.TrimSpace(name)) {
-		case "posting-account":
-			account = value
-		case "posting-host":
-			host = value
-		}
-	}
-	if account == "" && host == "" {
-		host = strings.TrimSpace(headers.Get("Nntp-Posting-Host"))
-	}
-	return account, host
-}
-
-// cutParameter cuts a header field at the first semicolon that is not in quotes.
-func cutParameter(field string) (parameter, rest string) {
-	quoted := false
-	for i := 0; i < len(field); i++ {
-		switch c := field[i]; {
-		case c == '\\' && quoted:
-			i++
-		case c == '"':
-			quoted = !quoted
-		case c == ';' && !quoted:
-			return field[:i], field[i+1:]
-		}
-	}
-	return field, ""
 }

@@ -1,7 +1,6 @@
 package spamfilter
 
 import (
-	"net/textproto"
 	"reflect"
 	"strings"
 	"testing"
@@ -68,6 +67,7 @@ func TestFieldsOfRules(t *testing.T) {
 		{spamrules.Host, "^bad@example$", "Injection-Info: site.example; posting-host=\"192.0.2.1\"; posting-account=\"bad@example\"\n", "", "Injection-Info: bad@example\n", ""},
 		{spamrules.Host, `^192\.0\.2\.1$`, "Injection-Info: site.example; posting-host=\"192.0.2.1\"; posting-account=\"bad@example\"\n", "", "Subject: 192.0.2.1\n", ""},
 		{spamrules.Host, `^192\.0\.2\.1$`, "NNTP-Posting-Host: 192.0.2.1\n", "", "NNTP-Posting-Host: 192.0.2.11\n", ""},
+		{spamrules.Host, "^192\\.0\\.2\\.1$", "Injection-Info: site.example\nNNTP-Posting-Host: 192.0.2.1\n", "", "Injection-Info: 192.0.2.1\n", ""},
 		{spamrules.Path, `!bad\.example!`, "Path: a.example!bad.example!not-for-mail\n", "", "", ""},
 	} {
 		f := ruled(t, spamrules.Rule{Name: "r", Field: c.field, Pattern: c.pattern, Action: spamrules.Drop})
@@ -156,21 +156,6 @@ func TestHitsOfRules(t *testing.T) {
 	expect(next, "after a restart", "bot 12:00:00")
 }
 
-func TestPostedFrom(t *testing.T) {
-	for info, want := range map[string][2]string{
-		`site; posting-account="a;b"; posting-host="h:192.0.2.1"`:   {"a;b", "h:192.0.2.1"},
-		`site; logging-data="x\";posting-host=y"; Posting-Host = h`: {"", "h"},
-		`posting-host="h"`:      {"", "old"},
-		`site; posting-host="h`: {"", `"h`},
-		"":                      {"", "old"},
-	} {
-		headers := textproto.MIMEHeader{"Injection-Info": {info}, "Nntp-Posting-Host": {" old "}}
-		if account, host := postedFrom(headers); account != want[0] || host != want[1] {
-			t.Errorf("%s: %q, %q; want %q", info, account, host, want)
-		}
-	}
-}
-
 // The body is cut, at whole characters.
 func TestLongBodies(t *testing.T) {
 	f := ruled(t, spamrules.Rule{Name: "end", Field: spamrules.Body, Pattern: "casino"}, spamrules.Rule{Name: "bad", Field: spamrules.Body, Pattern: "\uFFFD"})
@@ -198,5 +183,20 @@ func BenchmarkRules(b *testing.B) {
 				f.Check(candidate)
 			}
 		})
+	}
+}
+
+// An article that an accept rule lets through does not count, whatever it repeats.
+func TestAcceptedArticlesDoNotCount(t *testing.T) {
+	f := ruled(t, spamrules.Rule{Name: "bot", Field: spamrules.From, Pattern: "bot@", Action: spamrules.Accept})
+	for range 50 {
+		if got := f.Check(post{from: "bot@example.net", headers: account, body: words, date: noon}.article(t)); len(got.Hits) != 0 || got.AcceptedBy != "bot" {
+			t.Fatalf("%+v", got)
+		}
+	}
+	for _, table := range f.Tables() {
+		if table.Keys != 0 {
+			t.Errorf("%+v", table)
+		}
 	}
 }

@@ -441,7 +441,7 @@ The [spam filter](nntp-responses.md#the-spam-filter) looks at the articles of pe
 
 | Command | Does |
 |---|---|
-| `spam mode <check> <off\|report\|drop> [--yes]` | Set `spam.<check>`, as `config set` does. The checks are `crosspost` and `binary`. With `drop`, first make a buffer if [`spam`](#the-group-spam) has none. Says how much space that takes and asks first on a terminal. |
+| `spam mode <check> <off\|report\|drop> [--yes]` | Set `spam.<check>`, as `config set` does. The checks are `crosspost`, `binary`, `body`, `sender` and `host`. With `drop`, first make a buffer if [`spam`](#the-group-spam) has none. Says how much space that takes and asks first on a terminal. |
 | `spam status [--output json]` | Show the mode and the limits of each check, and which groups are left out. |
 | `spam rule add <name> --field <field> --pattern <pattern> [--action <action>] [--groups <pattern>] [--comment <text>] [--until <day>] [--yes]` | Add [a rule of your own](#spam-rules). Without `--action` it only reports. With `--action drop`, first make a buffer if [`spam`](#the-group-spam) has none, as `spam mode` does. |
 | `spam rule set <name> [--field <field>] [--pattern <pattern>] [--action <action>] [--groups <pattern>] [--comment <text>] [--until <day>] [--yes]` | Change what the flags name, and keep the rest. An empty value takes `--groups`, `--comment` or `--until` away. `--action drop` makes the buffer, as with `add`. |
@@ -457,6 +457,9 @@ $ gonn spam status
 CHECK      MODE    LIMITS
 crosspost  drop    spam.crosspost-limit 14
 binary     report  none
+body       report  spam.body-limit 5, spam.body-followup-limit 10
+sender     report  spam.sender-limit 20
+host       report  spam.host-limit 20
 moderated groups: exempt
 groups that take binaries: those with binaries as a part of their name
 ```

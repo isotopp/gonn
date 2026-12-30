@@ -63,6 +63,13 @@ spam:
   crosspost: report
   crosspost-limit: 14
   binary: report
+  body: report
+  body-limit: 5
+  body-followup-limit: 10
+  sender: report
+  sender-limit: 20
+  host: report
+  host-limit: 20
 tls:
   certificate: tls/cert.pem
   key: tls/key.pem
@@ -263,6 +270,13 @@ These are the settings of [the spam filter](nntp-responses.md#the-spam-filter), 
 | `spam.crosspost-limit` | integer | `14` | live | Most groups that an article may name without a hit, carried or not. Must be positive. |
 | `spam.binary` | mode | `report` | live | Check for binaries in groups that do not take them. |
 | `spam.binary-groups` | group pattern | none | live | Groups that take binaries, besides those with `binaries` as a part of their name. |
+| `spam.body` | mode | `report` | live | Check for articles with the same text, by their arrival. |
+| `spam.body-limit` | integer | `5` | live | Most articles with the same text without a hit. The count starts again after 2 hours without one. Must be positive. |
+| `spam.body-followup-limit` | integer | `10` | live | The same limit for a follow-up, which has `References`. Must be positive. |
+| `spam.sender` | mode | `report` | live | Check for articles with the same sender, subject and number of lines, by their date. |
+| `spam.sender-limit` | integer | `20` | live | Most of them without a hit. The count starts again after 30 minutes without one. Must be positive. |
+| `spam.host` | mode | `report` | live | Check for articles with the same posting host or account and number of lines, by their date. |
+| `spam.host-limit` | integer | `20` | live | Most of them without a hit. The count starts again after an hour without one. Must be positive. |
 
 ### TLS
 

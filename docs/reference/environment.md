@@ -61,6 +61,13 @@ Commands other than `gonn serve` ignore these variables, except `GONN_SITE`.
 | `GONN_SPAM_CROSSPOST_LIMIT` | `spam.crosspost-limit` | live | Most groups that an article of a peer may name without a hit. |
 | `GONN_SPAM_BINARY` | `spam.binary` | live | Check of binaries in groups that do not take them: `off`, `report` or `drop`. |
 | `GONN_SPAM_BINARY_GROUPS` | `spam.binary-groups` | live | Group pattern of the groups that take binaries, besides those with `binaries` as a part of their name. |
+| `GONN_SPAM_BODY` | `spam.body` | live | Check for the same text again and again: `off`, `report` or `drop`. |
+| `GONN_SPAM_BODY_LIMIT` | `spam.body-limit` | live | Most articles with the same text without a hit. |
+| `GONN_SPAM_BODY_FOLLOWUP_LIMIT` | `spam.body-followup-limit` | live | Most articles with the same text without a hit, if they are follow-ups. |
+| `GONN_SPAM_SENDER` | `spam.sender` | live | Check for many articles with the same sender, subject and number of lines: `off`, `report` or `drop`. |
+| `GONN_SPAM_SENDER_LIMIT` | `spam.sender-limit` | live | Most articles with the same sender, subject and number of lines without a hit. |
+| `GONN_SPAM_HOST` | `spam.host` | live | Check for many articles with the same posting host and number of lines: `off`, `report` or `drop`. |
+| `GONN_SPAM_HOST_LIMIT` | `spam.host-limit` | live | Most articles with the same posting host and number of lines without a hit. |
 | `GONN_TLS_CERTIFICATE` | `tls.certificate` | reload | PEM certificate chain, leaf first. |
 | `GONN_TLS_KEY` | `tls.key` | reload | PEM private key matching the certificate. |
 | `GONN_LOGIN_DEADLINE` | `login.deadline` | live | How long an NNTP session may take from connecting to logging in. Applies to sessions accepted after a change. |

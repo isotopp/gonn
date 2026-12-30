@@ -2,10 +2,13 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -67,6 +70,24 @@ pattern names it.`,
 		return fmt.Errorf("%q is not a check; the checks are %s", args[0], strings.Join(names, ", "))
 	}
 	return mode
+}
+
+// saveSpamCounts writes the counts of the spam filter to the metadata database. A
+// failure is logged once, until it works again; the counts stay in memory until
+// then.
+func (s *daemon) saveSpamCounts(ctx context.Context) {
+	if !s.state.WritesStores() {
+		return
+	}
+	err := s.spam.Save(ctx, time.Now())
+	s.state.ControlWrite(err)
+	if failed := err != nil; s.spamUnsaved.Swap(failed) != failed {
+		if failed {
+			slog.Warn("write the counts of the spam filter", "error", err)
+		} else {
+			slog.Info("the counts of the spam filter are written again")
+		}
+	}
 }
 
 // spamStatus is the reply of gonn spam status: the settings in use.

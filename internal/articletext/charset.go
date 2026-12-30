@@ -141,6 +141,19 @@ func cleanText(content []byte, limit int) (text string, complete bool) {
 	var clean strings.Builder
 	clean.Grow(min(len(content), limit))
 	for i := 0; i < len(content); {
+		// Most characters stay as they are, so they are copied in runs.
+		run := i
+		for i < len(content) && (content[i] >= ' ' && content[i] < 0x7F || content[i] == '\n' || content[i] == '\t') {
+			i++
+		}
+		if room := limit - clean.Len(); i-run > room {
+			clean.Write(content[run : run+room])
+			return clean.String(), false
+		}
+		clean.Write(content[run:i])
+		if i == len(content) {
+			break
+		}
 		r, size := utf8.DecodeRune(content[i:])
 		i += size
 		if r == '\r' {
