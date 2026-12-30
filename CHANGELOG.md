@@ -13,9 +13,18 @@ What changed in each release of gonn, newest first, for the people who run a sit
 - **The script of a `checkgroups` shows no hidden characters.** Descriptions with characters that cannot be seen are left out.
 - **The newsreader in the browser goes through long articles much faster.** Very long runs of brackets, blanks or empty lines, or a very long `From`, could stop the page for seconds or minutes. In a quotation, a text of more than 4,000 characters without a blank is cut, and ends with `[…]`: Safari stood still with it. The article itself is shown whole.
 
+- **A new name or password for a peer's feed ends its [open sessions](docs/handbook/08-peers.md#rotating-credentials).** They finish the transfers in progress and close. Before, they went on with the old login.
+- **Commands send nothing to the gonn of another user.** Without `--site` and `GONN_SITE`, a command looks in the current directory, which can be somebody else's.
+- **The hooks for the certificate no longer write as root** in a directory that can belong to gonn.
+- **The journal leaves out the value of a setting that gonn does not know,** since it can be a password.
+- **gonn warns at the start if others can write to the site directory.**
+- **The container runs without rights of root,** with two more lines in its unit. The example for Apache sends `Strict-Transport-Security`.
+
 ### ⚠️ Action required
 
 - **If a reverse proxy on another host serves the web port, name it in [`web.trusted-proxies`](docs/handbook/05-configuration.md#behind-a-reverse-proxy).** Otherwise all its users together have 100 connections. If many readers share one address, as behind the NAT of a school, raise `web.max-connections-per-address`.
+- **If a hook of certbot or Apache copies your certificate to gonn, replace it,** and give `/etc/gonn/tls` to `gonn` once ([chapter 4](docs/handbook/04-tls.md#who-owns-the-directory), for containers [chapter 18](docs/handbook/18-containers.md#the-certificate)).
+- **In a container, add `NoNewPrivileges=true` and `DropCapability=all`** to your unit ([chapter 16](docs/handbook/16-upgrading.md#the-hooks-for-the-certificate-and-the-containers-unit-2026-12-30)).
 
 ### Features
 
