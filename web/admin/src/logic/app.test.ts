@@ -73,6 +73,13 @@ it("counts the time without an answer from the question, or from the last answer
 });
 
 describe("a login", () => {
+  // Or a stranger who guesses at the name keeps the admin out, since gonn makes both wait.
+  it("has the time that gonn may make it wait", async () => {
+    const { app, timeouts } = await started({ "GET /session": refusal("no_session"), "POST /session": full });
+    await app.login("kris", "secret");
+    expect(timeouts["POST /session"]).toBe(60_000);
+  });
+
   it("leads to the page that was there when the session ended", async () => {
     const { app, answers, address, bodies } = await started({ "GET /journal": refusal("no_session"), "POST /session": full }, "#/journal?by=zoe");
     await expect(app.get("/journal")).rejects.toMatchObject({ code: "no_session" });

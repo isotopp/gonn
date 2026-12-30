@@ -12,8 +12,9 @@ import (
 const (
 	// interval is how old a list may be. Until then everybody gets the same one.
 	interval = 5 * time.Second
-	// historyWait is how long the history may take to answer.
-	historyWait = 2 * time.Second
+	// historyWait is how long the history may take to answer. With the waits of what
+	// Look asks, the overview has an answer after 4 seconds, and gives up after 5.
+	historyWait = time.Second
 )
 
 // Sources are what a Watch asks.

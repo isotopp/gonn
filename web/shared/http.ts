@@ -1,4 +1,4 @@
-// The way of both apps to gonn's JSON interfaces: one request, one answer or ApiError.
+// The way of the apps to gonn's JSON interfaces: one request, one answer or ApiError.
 
 /** An error of gonn, status 0 with the code `offline` without an answer, or 499 with `replaced` for a request that the app gave up. */
 export class ApiError extends Error {
@@ -46,6 +46,14 @@ export interface Sending {
   /** The request outlives the page, and has no timeout. */
   readonly keepalive?: boolean;
 }
+
+/**
+ * How long to wait for the answer to a login, in milliseconds. It can wait 30 s because of
+ * failed ones before it, also of strangers who guess, and then 20 s for a free slot, with
+ * gonn's default settings. This is longer than both. Whoever gives up earlier lets
+ * strangers keep people out.
+ */
+export const loginPatience = 60_000;
 
 export type Caller = (method: string, path: string, sending?: Sending) => Promise<unknown>;
 

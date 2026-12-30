@@ -12,7 +12,7 @@ gonn has one HTTPS listener, for the peers' app, the newsreader, the handbooks a
 2. **Admin accounts are separate**, in `admins.yaml`, and are managed with `gonn admin`, which has the operations of `gonn reader`. A reader or peer login never works there, whatever its name.
 3. **An account has full access, which is the default, or is read-only.** Read-only means statistics: the overview and the metrics, and nothing else. It sees no journal, account, message or article, and changes nothing.
 4. **Each call says which access it needs, and full is the default.** gonn checks it, not the page.
-5. **Sessions are in memory only.** They end after an hour without use, after 12 hours in any case, when the account changes, and when gonn restarts.
+5. **Sessions are in memory only.** They end after an hour without use, after 12 hours in any case, when the account gets another password, is disabled or removed, and when gonn restarts.
 6. **Logins go through the same gate as those of peers and web readers** (`internal/weblogin`), with its waits, lockouts and places for password checks.
 
 ## Consequences
