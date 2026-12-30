@@ -8,6 +8,24 @@
       "chapter": "/handbooks/operator/handbook/17-troubleshooting#admission-paused-or-stopped"
     },
     {
+      "name": "sync-stalled",
+      "severity": "urgent",
+      "text": "For 7 minutes, gonn could not finish writing to disk what it has taken. A disk hangs, or is far too slow. A crash now would lose those articles. The log says which sync takes long.",
+      "page": "storage",
+      "chapter": "/handbooks/operator/handbook/17-troubleshooting#slow-filing-or-syncs"
+    },
+    {
+      "name": "buffer-failed",
+      "severity": "urgent",
+      "about": {
+        "kind": "buffer",
+        "name": "main"
+      },
+      "text": "The buffer main has failed, and takes no articles until gonn is started again. Peers send its articles again for a while, and then they are lost. Look at the disk first.",
+      "page": "storage",
+      "chapter": "/handbooks/operator/handbook/17-troubleshooting#admission-paused-or-stopped"
+    },
+    {
       "name": "certificate-ends",
       "severity": "urgent",
       "text": "The TLS certificate, or one in its chain, ended on 2026-12-30 11:00 UTC. Peers and readers refuse to connect.",
@@ -26,6 +44,17 @@
       "text": "The storage directory has 1.5 GiB left. Below 1 GiB, gonn takes no more articles.",
       "page": "storage",
       "chapter": "/handbooks/operator/handbook/06-storage#disk-space"
+    },
+    {
+      "name": "queue-failed",
+      "severity": "warning",
+      "about": {
+        "kind": "peer",
+        "name": "down.example"
+      },
+      "text": "The queue for down.example has failed, and takes no articles until gonn is started again. So down.example does not get new ones from here. Look at the disk first.",
+      "page": "peers",
+      "chapter": "/handbooks/operator/handbook/17-troubleshooting#a-queue-does-not-take-articles"
     },
     {
       "name": "articles-not-queued",

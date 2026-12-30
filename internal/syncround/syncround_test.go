@@ -498,3 +498,39 @@ func TestAfterRoundRunsAfterEveryRoundEvenWithNothingToSync(t *testing.T) {
 		t.Fatalf("journal %v, want %v: AfterRound after each round's syncs, the final round's included", got, want)
 	}
 }
+
+// A sync that takes long is reported once while it runs, by the name of its store, and
+// the time since the last round grows meanwhile. A quick one is not reported.
+func TestASyncThatTakesLongIsReportedOnce(t *testing.T) {
+	t.Parallel()
+	j := &journal{}
+	quick, held := newStore("quick", j), hold(newStore("held", j))
+	slow := make(chan string, 16)
+	runner := start(t, syncround.Config{
+		Interval: never, Groups: []syncround.Group{fixed(quick, held)},
+		SlowAfter: 50 * time.Millisecond, OnSlow: func(name string) { slow <- name },
+	})
+	t.Cleanup(held.free)
+	for run := range 2 {
+		quick.touch()
+		held.touch()
+		runner.Kick()
+		receive(t, "the sync", held.entered)
+		if name := receive(t, "the report", slow); name != "held" {
+			t.Errorf("run %d: %s takes long; want held", run, name)
+		}
+		if stats := runner.Stats(); stats.Rounds != int64(run) || stats.SinceRound < 50*time.Millisecond {
+			t.Errorf("run %d, while the sync hangs: %d rounds, the last %s ago", run, stats.Rounds, stats.SinceRound)
+		}
+		time.Sleep(120 * time.Millisecond)
+		before := runner.Stats().SinceRound
+		held.release <- struct{}{}
+		eventually(t, "the end of the round", func() bool { return runner.Stats().Rounds == int64(run)+1 })
+		if since := runner.Stats().SinceRound; since >= before {
+			t.Errorf("run %d: the last round ended %s ago, after %s in it", run, since, before)
+		}
+	}
+	if len(slow) != 0 {
+		t.Errorf("reported again: %s", <-slow)
+	}
+}

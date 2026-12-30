@@ -65,6 +65,16 @@ func lately(minutes int, value, before float64) func(int) float64 {
 	}
 }
 
+// stop is an admission that stopped for some minutes, and has gone on for others.
+func stop(goesOn, stopped int) func(int) float64 {
+	return func(ago int) float64 {
+		if ago >= goesOn && ago < goesOn+stopped {
+			return 0
+		}
+		return 1
+	}
+}
+
 var gap = math.NaN()
 
 // healthy is a site with a peer and a feed, for which there is nothing to do.
@@ -80,6 +90,7 @@ func healthy() *site {
 	for _, name := range Query(s.State).Series {
 		s.history[name] = always(0)
 	}
+	s.history[admissionSeries] = always(1)
 	s.history[articles("accepted")] = always(10)
 	s.history[spoolSyncs(buffer)] = always(1)
 	s.history[spoolSeconds(buffer)] = always(0.01)
@@ -110,6 +121,19 @@ func TestEachItemOnBothSidesOfItsLimit(t *testing.T) {
 		below, above func(*site)
 	}{
 		{"admission", AdmissionStopped, func(s *site) {}, func(s *site) { s.Counters.Admission.State = admissionstate.LowSpace }},
+		{"admission, by share", AdmissionStopped,
+			func(s *site) { s.history[admissionSeries] = func(ago int) float64 { return min(float64(ago%4), 1) } }, // 3 of 4.
+			func(s *site) { s.history[admissionSeries] = func(ago int) float64 { return float64(ago % 2) } }},
+		{"admission, by time", AdmissionStopped, // The minutes of one stop, which is over.
+			func(s *site) { s.history[admissionSeries] = stop(3, 2) },
+			func(s *site) { s.history[admissionSeries] = stop(3, 6) }},
+		{"rounds", SyncStalled,
+			func(s *site) { s.Counters.SinceSyncRound = 5*time.Minute - time.Second },
+			func(s *site) { s.Counters.SinceSyncRound = 5 * time.Minute }},
+		{"failed buffer", BufferFailed + " " + buffer,
+			func(s *site) { failed(s, "metadata") }, // It stops admission, which says enough.
+			func(s *site) { failed(s, "cycbuff:"+buffer) }},
+		{"failed queue", QueueFailed + " " + peer, func(s *site) {}, func(s *site) { failed(s, "queue:"+peer) }},
 		{"certificate", CertificateEnds,
 			func(s *site) { s.CertificateEnds = now.Add(14 * 24 * time.Hour) },
 			func(s *site) { s.CertificateEnds = now.Add(14*24*time.Hour - time.Second) }},
@@ -169,6 +193,13 @@ func TestEachItemOnBothSidesOfItsLimit(t *testing.T) {
 			func(s *site) { s.history[spoolSyncs(buffer)], s.history[spoolSeconds(buffer)] = always(0), always(0) },
 			func(s *site) {
 				s.history[spoolSyncs(buffer)], s.history[spoolSeconds(buffer)] = always(0.1), always(0.06)
+			}},
+		{"syncs of a database", SlowSyncs + " articles",
+			func(s *site) {
+				s.history[databaseSyncs("articles")], s.history[databaseSeconds("articles")] = always(1), always(0.5)
+			},
+			func(s *site) {
+				s.history[databaseSyncs("articles")], s.history[databaseSeconds("articles")] = always(1), always(0.51)
 			}},
 		{"mail", ModeratorMailFails,
 			func(s *site) { s.history[mailSeries] = lately(60, 0, 1) },
@@ -237,6 +268,10 @@ func TestEachItemOnBothSidesOfItsLimit(t *testing.T) {
 	}
 }
 
+func failed(s *site, store string) {
+	s.Counters.Admission.Failed = []admissionstate.FailedStore{{Store: store, Err: errDisk}}
+}
+
 var errDisk = errors.New("read /var/lib/gonn/storage: input/output error")
 
 // A site that was just made has no history, no peer and no article.
@@ -254,6 +289,7 @@ func TestANewSiteNeedsOnlyWhatIsTrue(t *testing.T) {
 	for _, name := range Query(s.State).Series {
 		s.history[name] = always(0)
 	}
+	s.history[admissionSeries] = always(1)
 	if got := names(s.find()); len(got) != 0 {
 		t.Errorf("idle: %q", got)
 	}
@@ -324,7 +360,8 @@ func TestTheTextOfFloods(t *testing.T) {
 func broken() List {
 	bad := healthy()
 	bad.Counters.Admission = admissionstate.Snapshot{State: admissionstate.Failed, Reason: errDisk.Error(),
-		Failed: []admissionstate.FailedStore{{Store: "articles", Err: errDisk}}}
+		Failed: []admissionstate.FailedStore{{Store: "articles", Err: errDisk}, {Store: "cycbuff:" + buffer, Err: errDisk}, {Store: "queue:" + peer, Err: errDisk}}}
+	bad.Counters.SinceSyncRound = 7 * time.Minute
 	bad.CertificateEnds = now.Add(-time.Hour)
 	bad.Counters.StorageFree = 1500 << 20
 	bad.Counters.ControlChecks.Reason = errDisk.Error()

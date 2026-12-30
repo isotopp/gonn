@@ -322,7 +322,7 @@ Once a minute gonn takes a sample. It keeps a value for each minute for 48 hours
 The names are those of the series above. Where a label is left out, the value is the sum over it. The history has these:
 
 - **The feed:** `gonn_admission_state` for `running`, `gonn_articles_total`, `gonn_offers_deferred_total`, `gonn_accepted_bytes_total`, `gonn_transit_reply_duration_seconds`.
-- **Storage:** `gonn_storage_free_bytes`, the three `gonn_article_store_…` series, all of `gonn_filing_…`, `gonn_sync_round…` and `gonn_spool_sync_duration_seconds`, `gonn_spool_syncs_total`, `gonn_spool_sync_seconds_total`, both `gonn_metabuf_…` series, and `gonn_database_sync_duration_seconds` for `articles` and `metadata`.
+- **Storage:** `gonn_storage_free_bytes`, the three `gonn_article_store_…` series, all of `gonn_filing_…`, `gonn_sync_round…` and `gonn_spool_sync_duration_seconds`, `gonn_spool_syncs_total`, `gonn_spool_sync_seconds_total`, both `gonn_metabuf_…` series, and `gonn_database_sync_duration_seconds` with its count and sum for `articles` and `metadata`.
 - **Readers:** `gonn_reader_post_duration_seconds` and its count, the `gonn_posts_…` series, and `gonn_web_reader_…` without the open databases, with the time for menus only.
 - **Searches:** `gonn_searches_total`, `gonn_search_duration_seconds`, `gonn_search_size_bytes`, `gonn_search_behind_articles`, `gonn_search_lag_seconds`.
 - **The spam filter:** `gonn_spam_hits_total`, `gonn_spam_errors_total`, and `gonn_spam_rule_hits_total` for the 50 rules with the most hits. If a rule is no longer among them, its line ends.

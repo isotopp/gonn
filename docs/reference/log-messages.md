@@ -82,6 +82,7 @@ These fields mean the same in every message:
 | `sync waits for space` | `WARN` | `store`, `error` | The disk is full. Nothing is lost, but reader posts are refused meanwhile. Free some space; each round tries again. |
 | `sync waits, too many files are open` | `WARN` | `store`, `error` | The same, but for want of open files. Raise `LimitNOFILE` or the limit of the system. |
 | `sync succeeded again` | `INFO` | `store` | The end of either wait. Nothing to do. |
+| `sync takes long` | `WARN` | `store` | The sync of this store has run for 10 seconds and has not ended. No store is synced meanwhile, and a crash would lose what gonn took since. Look at the disk ([chapter 17](../handbook/17-troubleshooting.md#slow-filing-or-syncs)). Logged once for each such sync. |
 | `article store: …` | `ERROR` | | An error in the article store, in the words of its database, Pebble. If `admission state changed` follows, go by that. If not, the store goes on; check the disk if it comes again. |
 
 ## The history of metrics

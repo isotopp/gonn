@@ -395,6 +395,12 @@ journalctl -u gonn --since '1 hour ago' | grep -E 'login (failed|lockout)'
 4. `article store compaction debt bytes` that grows for hours: the disk cannot keep up with the article store ([chapter 11](11-monitoring.md#the-article-store)).
 5. On macOS, syncs are much slower than on Linux by design (chapter 14).
 
+**`GonnSyncStalled` fires, and `sync rounds` in `gonn stats` stands still.** A sync hangs, and no other store is synced meanwhile. `WARN sync takes long store=<store>` in the log names it. gonn goes on taking articles for a while, up to about `GONN_SPOOL_RESERVE` (64 MiB) for each buffer. Until the round ends, a crash of the system or a power loss can cost them, although the peers believe them delivered. Reader posts wait.
+
+1. Look at the disk, its controller, and the kernel log (`dmesg`, `journalctl -k`). For a network or virtual disk, look at the server behind it.
+2. Once the disk works again, the round ends by itself, and gonn needs no restart. If the sync ends with an error, that store has failed ([below](#admission-paused-or-stopped)).
+3. If you cannot repair the disk soon, stop the feed first, with `gonn peer pause <peer> inbound` for each peer that sends.
+
 ## The certificate is not renewed
 
 `GonnCertificateExpiring` fires, or clients report an expired certificate.
@@ -440,7 +446,7 @@ To avoid this, keep the filesystem below 80 % full ([chapter 6](06-storage.md#di
 2. If the error is `article store is damaged: …` or `database disk image is malformed`, the file itself is damaged, and a restart alone does not help: see chapter 13, [A damaged article store](13-backup-and-recovery.md#a-damaged-article-store) or [A damaged metadata database](13-backup-and-recovery.md#a-damaged-metadata-database).
 3. Fix the cause, then restart gonn. Only a restart ends `failed`. gonn recovers as after a power loss (chapter 13).
 
-**`failed: cycbuff:<name> (<error>)` with `admission: running`.** A sync of that buffer failed, or a write to it failed with an I/O error or on a read-only filesystem. The buffer takes no more writes until a restart, and filings to it are deferred. Its articles stay readable. The journal has `ERROR sync failed store=cycbuff:<name>`; for a failed write the error starts `buffer write failed`. Check the disk as above, then restart. A buffer write that fails for lack of space (`ENOSPC`) only defers that filing and does not fail the buffer.
+**`failed: cycbuff:<name> (<error>)` with `admission: running`.** `GonnStoreFailed` fires. A sync of that buffer failed, or a write to it failed with an I/O error or on a read-only filesystem. The buffer takes no more writes until a restart, and filings to it are deferred. Its articles stay readable. The journal has `ERROR sync failed store=cycbuff:<name>`; for a failed write the error starts `buffer write failed`. Check the disk as above, then restart. A buffer write that fails for lack of space (`ENOSPC`) only defers that filing and does not fail the buffer.
 
 **`failed: queue:<peer> (<error>)` with `admission: running`.** gonn cannot write or sync one peer's queue: see the [next section](#a-queue-does-not-take-articles).
 
