@@ -50,7 +50,7 @@ gonn prompts for the password without echoing it. In scripts, use `--password-fi
 
 Commands that change accounts print nothing on success.
 
-**In the browser,** the page **Reader accounts** of the [admin interface](19-admin-interface.md) does the same for one account at a time. It can make up a password. It shows it once, so copy it before you leave the page: gonn cannot show it again. While you type a pattern, it counts the groups that match.
+**In the browser,** the page **Reader accounts** of the [admin interface](20-admin-interface.md) does the same for one account at a time. It can make up a password. It shows it once, so copy it before you leave the page: gonn cannot show it again. While you type a pattern, it counts the groups that match.
 
 ### Group access
 
@@ -58,7 +58,7 @@ Commands that change accounts print nothing on success.
 
 **Without `--groups`, the account sees nothing.** The login succeeds, but every group is hidden and every post is refused. Use `'*'` for full access.
 
-`'*'` also shows the four [control groups](07-groups.md#the-control-groups), such as `control.cancel`, with status `n`: nobody can post there. It does not show [`junk`](07-groups.md#the-group-junk), which an account sees only if its pattern names it. To hide the control groups, add `!control.*`:
+`'*'` also shows the four [control groups](07-groups.md#the-control-groups), such as `control.cancel`, with status `n`: nobody can post there. It does not show [`junk`](07-groups.md#the-group-junk) and [`spam`](19-spam-filter.md#the-copies-in-spam), which an account sees only if its pattern names them. To hide the control groups, add `!control.*`:
 
 ```sh
 gonn reader groups --site /var/lib/gonn alice '*,!control.*'
@@ -261,7 +261,8 @@ A post is accepted only if:
 - it does not already carry injection headers (`Injection-Info`, `Xref`, or `.POSTED` in `Path`);
 - the storage rules send it to a buffer, not to `trash`;
 - the account has not reached its [post limit](#post-limits);
-- if it has an `Approved` header, the account [moderates](#accounts-that-moderate) every moderated group it names.
+- if it has an `Approved` header, the account [moderates](#accounts-that-moderate) every moderated group it names;
+- the [spam filter](#posts-and-the-spam-filter) does not drop it. On a new site, the filter only reports.
 
 Otherwise the reader gets `441 Posting failed:` with the reason, such as `posting is prohibited in one or more destinations` or `post exceeds the crosspost limit` ([all reasons](17-troubleshooting.md#posts-are-rejected)). The whole post is refused; gonn never posts to the allowed groups only.
 
@@ -292,6 +293,19 @@ gonn reader limit --site /var/lib/gonn mona --reset
 ```
 
 Changes apply at once. A post over a limit gets `441` with the limit and the time when the next post is possible, and sends no mail. The [`site.yaml` reference](../reference/site-yaml.md#post-limits) says what counts.
+
+### Posts and the spam filter
+
+The [spam filter](19-spam-filter.md#posts-of-your-own-readers) looks at each post for a text that was posted again and again, for binaries in groups that take none, and by your own rules. If one of these is set to `drop`, the reader gets `441` with one of these reasons, and keeps the text:
+
+- `the same text was posted too often`
+- `binaries are not accepted in one or more of the groups`
+- `this site does not accept the post`
+
+The last one stands for a rule of yours. The reader cannot know which, so they will ask you. `gonn spam list --account <name>` shows the hits of an account, also of posts that went out because the check only reports. A post that is refused does not count for the post limits, and can be corrected and sent again.
+
+- **A program that posts the same text again and again,** such as a bot with a status report, may need a [rule that lets it through](19-spam-filter.md#let-something-through).
+- **Cancels are never refused by the filter.**
 
 ### What gonn adds to a post
 
@@ -447,6 +461,8 @@ gonn has no command for the operator to cancel a reader's post. What you can do:
 3. Posts outside the window, or already relayed to sites that ignore cancels, cannot be withdrawn.
 
 To slow an account down without closing it, lower its [post limit](#post-limits): `gonn reader limit <name> --posts 5 --moderated-posts 1`.
+
+An account that sends the same text to many groups shows up in `gonn spam list --account <name>`, and in the log as `a spam flood begins` with `user=<name>`. If the check `body` is set to `drop`, gonn refuses the sixth copy.
 
 Keep a record of what you did and why.
 

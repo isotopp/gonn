@@ -114,6 +114,8 @@ type PeerDirections struct {
 	// PathIdentities are the identities the loop check looks for in Path:
 	// the configured list, or else the peer's name.
 	PathIdentities []string `json:"path_identities"`
+	// SpamReportOnly says that the spam filter drops no article of the peer.
+	SpamReportOnly bool `json:"spam_report_only"`
 	// Subscription is what the operator allows and the peer requests.
 	Subscription SubscriptionView `json:"subscription"`
 	// ManagementUsers are the names of the dedicated subscription logins, sorted.
@@ -162,7 +164,7 @@ func ListPeers(registry peers.Registry) PeerList {
 
 // DirectionsOf is the peer's feed directions.
 func DirectionsOf(peer peers.Peer) PeerDirections {
-	directions := PeerDirections{Name: peer.Name, Legacy: peer.Legacy != nil, PathIdentities: peer.Identities(),
+	directions := PeerDirections{Name: peer.Name, Legacy: peer.Legacy != nil, PathIdentities: peer.Identities(), SpamReportOnly: peer.SpamReportOnly,
 		Subscription: viewOfSubscription(peer.Subscription), ManagementUsers: managementUsernames(peer)}
 	window := int64(peer.QueueRetention() / time.Second)
 	if peer.Inbound != nil {
@@ -231,7 +233,7 @@ type PeerStatus struct {
 	OutboundOpenConnections int `json:"outbound_open_connections"`
 }
 
-// Text describes the peer on six lines, and on one more the connections
+// Text describes the peer on seven lines, and on one more the connections
 // of its outbound agreement when it has one.
 func (s PeerStatus) Text() string {
 	inbound, outbound, connections := "disabled", "disabled", ""
@@ -250,8 +252,12 @@ func (s PeerStatus) Text() string {
 		outbound = fmt.Sprintf("%s (%s %s)", directionState(s.Outbound.Paused), s.Outbound.Address, how)
 		connections = fmt.Sprintf("outbound connections: %d open, at most %d\n", s.OutboundOpenConnections, s.Outbound.Connections)
 	}
-	return fmt.Sprintf("%s\npath identities: %s\ninbound: %s\noutbound: %s\n%soutbound queue: %d waiting\noutbound in flight: %d\n",
-		s.Name, strings.Join(s.PathIdentities, ", "), inbound, outbound, connections, s.OutboundQueueWaiting, s.OutboundInFlight)
+	spam := "check"
+	if s.SpamReportOnly {
+		spam = "report"
+	}
+	return fmt.Sprintf("%s\npath identities: %s\nspam filter: %s\ninbound: %s\noutbound: %s\n%soutbound queue: %d waiting\noutbound in flight: %d\n",
+		s.Name, strings.Join(s.PathIdentities, ", "), spam, inbound, outbound, connections, s.OutboundQueueWaiting, s.OutboundInFlight)
 }
 
 func directionState(paused bool) string {
@@ -443,6 +449,21 @@ func PeerWithoutDirection(registry peers.Registry, args []string, inbound bool) 
 		}
 		peer.Outbound = nil
 	}
+	return peer, nil
+}
+
+// PeerWithSpam returns the peer args name with what the spam filter does with
+// its articles: report them only, or check them as the site's settings say. The
+// caller saves it with SavePeer.
+func PeerWithSpam(registry peers.Registry, args []string) (peers.Peer, error) {
+	if len(args) != 2 || args[1] != "report" && args[1] != "check" {
+		return peers.Peer{}, errors.New("expected a peer name, and report or check")
+	}
+	peer, found := registry.Lookup(args[0])
+	if !found {
+		return peers.Peer{}, fmt.Errorf("unknown peer %q", args[0])
+	}
+	peer.SpamReportOnly = args[1] == "report"
 	return peer, nil
 }
 

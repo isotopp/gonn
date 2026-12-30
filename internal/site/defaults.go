@@ -13,6 +13,8 @@ const (
 	// JunkBufferBytes is the size of the buffer for the group junk, unless the
 	// operator gives another.
 	JunkBufferBytes = 256 << 20
+	// SpamBufferBytes is the size of the buffer for the group spam.
+	SpamBufferBytes = 64 << 20
 	// ExpiryBatch is how many cycbuff references expiry and drain change per
 	// commit. Small batches keep the writer free for arriving articles.
 	ExpiryBatch = 128

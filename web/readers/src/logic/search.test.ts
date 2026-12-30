@@ -83,9 +83,9 @@ describe("the address", () => {
 });
 
 describe("a search", () => {
-  it("begins with S, in the group that is open, and asks only when it is sent", async () => {
+  it("begins with F, in the group that is open, and asks only when it is sent", async () => {
     const { app, api, press, search, address } = await site("#/group/a");
-    await press("S");
+    await press("F");
     expect([app.screen, app.state.searching.form, app.state.searching.typing, app.goText]).toEqual(["search", { ...noQuery, groups: "a" }, true, "Search"]);
     changeForm(app, { subject: "h" });
     changeForm(app, { subject: "helmet" });
@@ -379,9 +379,25 @@ describe("the whole thread", () => {
   });
 });
 
-it("S on an article that was found leads to the fields of its search", async () => {
+it("S on an article of a group that the reader does not have names that group, and Escape leads back", async () => {
+  const { app, press, address } = await site("#/search?subject=helmet");
+  app.unsubscribe("a");
+  await press("SPACE");
+  const { hash } = address;
+  await press("S");
+  expect([app.screen, app.state.filter]).toEqual(["all", "a"]);
+  await press("S");
+  expect(app.state.filter).toBe("a");
+  await press("Escape");
+  expect([app.screen, app.shown, address.hash]).toEqual(["article", { group: "a", number: 5 }, hash]);
+  app.go({ screen: "groups" });
+  await press("S");
+  expect(app.state.filter).toBe("");
+});
+
+it("/ on an article that was found leads to the fields of its search", async () => {
   const { app, press } = await site("#/search?subject=helmet");
-  await press("SPACE", "S");
+  await press("SPACE", "/");
   expect([app.screen, app.state.searching.form.subject, app.state.searching.typing]).toEqual(["search", "helmet", true]);
 });
 

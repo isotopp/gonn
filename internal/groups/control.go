@@ -32,7 +32,7 @@ func controlIndex(name string) int {
 }
 
 // Readable is Lookup for a reader with the policy, who finds the groups that it
-// lets them see, the control groups and Junk among them. If the catalogue names
+// lets them see, the control groups and those of WithOwn among them. If the catalogue names
 // a control group, that gives it another description and nothing else.
 //
 // What an account may see is decided here and in ReadableEntries alone.
@@ -48,8 +48,8 @@ func (c Catalogue) readable(name string) (Group, bool) {
 	if i := controlIndex(name); i >= 0 {
 		return c.controlGroup(controlGroups[i]), true
 	}
-	if name == Junk && c.junk {
-		return Group{Name: Junk, Description: junkDescription}, true
+	if group, own := c.ownGroup(name); own {
+		return group, true
 	}
 	return c.Lookup(name)
 }
@@ -62,11 +62,7 @@ func (c Catalogue) ReadableEntries(policy Policy) []Group {
 
 func (c Catalogue) readableEntries() []Group {
 	entries := c.Entries()
-	own := controlGroups
-	if c.junk {
-		own = append(slices.Clone(own), Group{Name: Junk, Description: junkDescription})
-	}
-	for _, group := range own {
+	for _, group := range slices.Concat(controlGroups, c.own) {
 		i, named := slices.BinarySearchFunc(entries, group.Name, func(entry Group, name string) int {
 			return strings.Compare(entry.Name, name)
 		})
@@ -78,7 +74,7 @@ func (c Catalogue) readableEntries() []Group {
 	return entries
 }
 
-// controlGroup returns a control group, or Junk, with the description that the
+// controlGroup returns a control group, or an own group, with the description that the
 // catalogue has for it, if any.
 func (c Catalogue) controlGroup(group Group) Group {
 	if own := c.groups[group.Name]; own.Description != "" {

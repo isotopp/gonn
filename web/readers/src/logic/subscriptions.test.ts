@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import conflict from "../../../../internal/readerapi/testdata/subscriptions-conflict.json";
 import { ApiError, type GroupList, type Subscriptions } from "./api";
-import { key, offline, refusal, settled, testApp } from "./testing";
+import { fakeSite, key, offline, refusal, settled, testApp } from "./testing";
 import { texts } from "./texts";
 
 /** A gonn that keeps one list, as the real one does. */
@@ -140,5 +140,32 @@ describe("the list of all groups", () => {
     expect(app.state.cursor).toBe("local.announce");
     app.press(key("Escape"), "page");
     expect(app.state.place.screen).toBe("groups");
+  });
+
+  it("opens from an article, and Escape leads back to the same one", async () => {
+    const { app, api, address } = testApp(fakeSite({ a: [1, 3] }).site, "#/group/a");
+    await app.start();
+    await settled();
+    app.measure(9);
+    for (const name of ["b", " ", "n"]) {
+      app.press(key(name), "page");
+      await settled();
+    }
+    const { shown } = app;
+    expect([app.screen, shown]).toMatchObject(["article", { group: "a" }]);
+    const menus = api.menu.mock.calls.length;
+    app.press(key("S"), "page");
+    await settled();
+    expect([app.screen, app.state.filter]).toEqual(["all", ""]);
+    app.press(key("Escape"), "filter");
+    await settled();
+    expect([app.screen, app.shown, address.hash, api.menu.mock.calls.length]).toEqual(["article", shown, "#/group/a", menus]);
+  });
+
+  it("leads to the groups on Escape if it was the first page", async () => {
+    const { app, address } = testApp(fakeSite({ a: [1] }).site, "#/all");
+    await app.start();
+    app.press(key("Escape"), "page");
+    expect([app.screen, address.hash]).toEqual(["groups", "#/"]);
   });
 });

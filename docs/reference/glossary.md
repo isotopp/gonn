@@ -58,6 +58,14 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **`junk`.** The group for articles that name only unknown groups, with a buffer of its own. Readers do not see it unless their pattern names it.
 
+**`spam`.** The group for copies of the articles that [the spam filter](nntp-responses.md#the-spam-filter) dropped, with a buffer of its own. Readers do not see it unless their pattern names it.
+
+**Spam filter.** Five checks and your own rules, which [report or drop](nntp-responses.md#the-spam-filter) unwanted articles. See [chapter 19](../handbook/19-spam-filter.md).
+
+**Hit.** What a check or a rule of the spam filter found in one article. gonn keeps a [list](cli.md#the-list-of-hits) of them.
+
+**Flood.** Many hits of the same kind in a short time, for example articles with the same text.
+
 **Junk list.** The unknown groups that the operator decided against, in `junk-groups.txt`.
 
 **Moderated group.** A group whose posts must be approved by a moderator. gonn mails a reader's post to the moderator, and files an approved one from an account that moderates the group.
@@ -138,9 +146,9 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **Header file.** The directory `storage/headers/`: subject, author, date and groups of each stored article, which the searches of the web newsreader read. gonn makes it from the articles, and can make it again at any time.
 
-**Metadata database.** `storage/metadata.sqlite`: pending controls, the last applied control messages, the creation times of groups, the counts of unknown groups, and the journal of changes.
+**Metadata database.** `storage/metadata.sqlite`: pending controls, the last applied control messages, the creation times of groups, the counts of unknown groups and of the spam filter, with the list of its hits, and the journal of changes.
 
-**Journal of changes.** Who changed what on the site, when, and whether it worked: the last 10,000 changes, in `metadata.sqlite`. Not to be confused with the journal of systemd, which has gonn's log ([chapter 19](../handbook/19-admin-interface.md#the-journal)).
+**Journal of changes.** Who changed what on the site, when, and whether it worked: the last 10,000 changes, in `metadata.sqlite`. Not to be confused with the journal of systemd, which has gonn's log ([chapter 20](../handbook/20-admin-interface.md#the-journal)).
 
 **History of metrics.** The file `storage/metrics-history.sqlite`: chosen metrics of the last 90 days, for the charts in the web interfaces. It has nothing to do with the history of articles ([metrics reference](metrics.md#the-history-of-metrics)).
 

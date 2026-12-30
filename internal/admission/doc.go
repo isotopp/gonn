@@ -73,7 +73,7 @@
 // # Articles for unknown groups
 //
 // If State.JunkOff has no objection, an article that names no carried group is
-// filed in groups.Junk (fileUnknown), in a metabuf of its own, after all other
+// filed in groups.Junk (fileUnknown, fileOwn), in a metabuf of its own, after all other
 // checks. For the rest of the site it counts as rejected: it is not relayed, and
 // its Control or Supersedes has an effect only on articles in junk.
 //
@@ -87,6 +87,35 @@
 // newgroup for a listed group is not listed for review unless it is genuine. The
 // daemon hands the list over with PublishJunkList, and then has DismissJunked take
 // the newgroups off the review list that wait already.
+//
+// # The spam filter
+//
+// An article of a peer that no other check turns down goes to the spam filter
+// (SpamFilter) before it is stored, and before fileUnknown. If the filter drops it
+// (drop), its Message-ID goes into history, and a copy into groups.Spam, in a
+// metabuf of its own (fileOwn). Nothing else happens: the article is not relayed,
+// applied or counted for unknown groups. If there is no copy, for whatever reason,
+// it is dropped all the same. No lock is held while the filter works, and the reservation of the Message-ID keeps other copies away.
+//
+// A genuine group control message is never dropped. The signature of one that
+// names a carried group is usually checked after the filing. If the filter would
+// drop it, keepControl checks it before.
+//
+// A reader's post goes to the filter too (checkPostSpam), after everything else that
+// can refuse it: one to file in FilePost, and one for a moderator in CheckPost. The
+// reader is told if the filter refuses it, and nothing is kept, so that a corrected
+// post can have the same Message-ID.
+//
+// The filter has counted the article when it answers. spamSettled takes it out of
+// the counts again if it was deferred, and postSpamSettled does the same for a post
+// that was not filed. A panic in the filter counts and is logged,
+// and the article goes past it (guardSpam).
+//
+// recordHits enters the hits into the operator's list (package spamhits), with the
+// peer or the account, once it is known what became of the article, and counts them
+// (package spamstats), which also logs floods. An article that may come again leaves
+// none. A post for a moderator has its hits entered once the mail server took the
+// mail (RecordForwarded), and none if that failed.
 //
 // # Genuine control messages
 //

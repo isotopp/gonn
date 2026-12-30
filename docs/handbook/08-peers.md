@@ -22,7 +22,7 @@ This chapter has six recipes, step by step. In all of them your site is `ourside
 
 Each step says on which side it runs. Steps for theirside are what you send its administrator; for INN, the [INN peer handout](../handouts/peers/inn-peer.md) has those of C and D on one page, and the [handout for legacy feeds](../handouts/peers/inn-legacy-peer.md) those of E and F. In A to D, both sites have certificates from a public CA, ideally from Let's Encrypt (chapter 4). After the recipes come the details of an outbound agreement, the control of a running feed, and removing a peer. Chapter 9 covers which groups flow in each direction.
 
-**In the browser,** the [admin interface](19-admin-interface.md) does what the `gonn peer` commands of these recipes do. **Peers**, **Add a peer** sets up the first direction, and the page of its settings has the other one, the groups and the rest. gonn can make up the password for a feed to you. It shows it once, so copy it before you leave the page. Two things are not there: [`--tls-ca`](#options) needs the command, since it names a file on the server, and the [queue window](#the-queue-window) is an edit of `identity.yaml` and a reload.
+**In the browser,** the [admin interface](20-admin-interface.md) does what the `gonn peer` commands of these recipes do. **Peers**, **Add a peer** sets up the first direction, and the page of its settings has the other one, the groups and the rest. gonn can make up the password for a feed to you. It shows it once, so copy it before you leave the page. Two things are not there: [`--tls-ca`](#options) needs the command, since it names a file on the server, and the [queue window](#the-queue-window) is an edit of `identity.yaml` and a reload.
 
 ## Before you start
 
@@ -94,6 +94,7 @@ gonn peer subscription request --site /var/lib/gonn ourside.example.com 'comp.*,
 $ gonn peer status --site /var/lib/gonn ourside.example.com
 ourside.example.com
 path identities: ourside.example.com
+spam filter: check
 inbound: disabled
 outbound: active (ourside.example.com:563 as theirside)
 outbound connections: 1 open, at most 4
@@ -524,6 +525,7 @@ theirside.example.com	legacy,inbound,outbound	theirside.example.com
 $ gonn peer status --site /var/lib/gonn theirside.example.com
 theirside.example.com
 path identities: theirside.example.com
+spam filter: check
 inbound: active (legacy, from theirside.example.com)
 outbound: active (theirside.example.com:119 legacy)
 outbound connections: 0 open, at most 4
@@ -617,7 +619,7 @@ A peer login works in transit mode, and on the management service to manage the 
 
 ### What the inbound counters mean
 
-`articles accepted` in `gonn stats` rises as a feed runs. A high `articles refused` count is normal at first: the peer offers articles you already have from other feeds. Articles whose `Path` already names your Path identity are refused too: they have been here before. `articles rejected` counts articles gonn will not take at all, because it is too old or malformed, or because no group is carried and [`junk`](07-groups.md#unknown-groups) is off or its junk list has the groups. `articles junk` counts those in `junk`. Articles over `articles.max-bytes` are rejected too, but not counted. A rejected article is transferred only once: gonn [remembers its Message-ID](09-subscriptions.md#your-catalogue-is-the-filter), and later offers count as `refused`. See chapter 17 if most articles are rejected.
+`articles accepted` in `gonn stats` rises as a feed runs. A high `articles refused` count is normal at first: the peer offers articles you already have from other feeds. Articles whose `Path` already names your Path identity are refused too: they have been here before. `articles rejected` counts articles gonn will not take at all, because it is too old or malformed, or because no group is carried and [`junk`](07-groups.md#unknown-groups) is off or its junk list has the groups. `articles junk` counts those in `junk`. `articles spam` counts what the [spam filter](19-spam-filter.md) dropped, and `articles spam reported` what it only reported; the second kind is in `accepted` too, or in `junk`. The peer counts a dropped article as accepted, so its numbers can be higher than yours. Articles over `articles.max-bytes` are rejected too, but not counted. A rejected article is transferred only once: gonn [remembers its Message-ID](09-subscriptions.md#your-catalogue-is-the-filter), and later offers count as `refused`. See chapter 17 if most articles are rejected.
 
 ### What gonn does with an outbound feed
 
@@ -684,6 +686,16 @@ gonn peer outbound set --site /var/lib/gonn theirside.example.com --connections 
 | The agreed number for hours, and more and more articles waiting | The peer does not keep up. Agree on more connections, or look for the limit at the peer (chapter 14). |
 
 **`additional outbound connection failed`** means that the peer serves the open connections but another could not be opened. The `error` gives the reason. Most often the peer refused it because you have reached its limit. No article is lost or delayed by that, but the feed is slower than you agreed. If it is the limit, ask the peer to raise it, or set `--connections` to the number it allows, and the message stops.
+
+### The spam filter and a peer
+
+`spam filter: check` in `gonn peer status` means that the modes of the [spam filter](19-spam-filter.md) hold for what the peer sends. For a peer that you trust, let gonn only report:
+
+```sh
+gonn peer spam --site /var/lib/gonn theirside.example.com report
+```
+
+The status then says `spam filter: report`. `gonn peer spam <peer> check` goes back. **gonn does not tell the peer about a dropped article:** the reply is that of an accepted one. If a peer asks where an article went, `gonn spam show <message-id>` knows ([chapter 19](19-spam-filter.md#peers)).
 
 ## Controlling a running feed
 

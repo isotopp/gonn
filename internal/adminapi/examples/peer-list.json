@@ -23,6 +23,7 @@
         "news.both.example",
         "old.both.example"
       ],
+      "spam_report_only": false,
       "subscription": {
         "allowed": "*,!alt.binaries.*",
         "requested": "comp.*,sci.*",
@@ -52,6 +53,7 @@
       "path_identities": [
         "down.example"
       ],
+      "spam_report_only": false,
       "subscription": {
         "allowed": "*",
         "requested": "*",
@@ -70,6 +72,7 @@
       "path_identities": [
         "idle.example"
       ],
+      "spam_report_only": false,
       "subscription": {
         "allowed": "",
         "requested": "",
@@ -92,6 +95,7 @@
       "path_identities": [
         "in.example"
       ],
+      "spam_report_only": false,
       "subscription": {
         "allowed": "",
         "requested": "",
@@ -123,6 +127,7 @@
       "path_identities": [
         "inn.example"
       ],
+      "spam_report_only": false,
       "subscription": {
         "allowed": "*",
         "requested": "comp.*",

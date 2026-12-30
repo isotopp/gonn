@@ -49,7 +49,9 @@ func newShelf(t testing.TB, size int64) (*shelf, *storage.Manager) {
 	}
 	// The buffer counts as that of junk, for the tests that switch that on.
 	config := storage.Configuration{
-		Buffers: []storage.BufferSettings{{Name: "default"}}, Metabufs: []storage.MetabufSettings{{Name: groups.Junk, Members: []string{"default"}}},
+		Buffers: []storage.BufferSettings{{Name: "default"}}, Metabufs: []storage.MetabufSettings{
+			{Name: groups.Junk, Members: []string{"default"}}, {Name: groups.Spam, Members: []string{"default"}},
+		},
 	}
 	return s, storage.Fixed(config, map[string]*spool.Buffer{"default": s.spool}, s.index)
 }

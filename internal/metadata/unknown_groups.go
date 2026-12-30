@@ -28,13 +28,19 @@ type UnknownGroup struct {
 // UnknownGroupsKey returns the key of the hashes in UnknownGroup.Authors. The
 // first call makes it.
 func (s *Store) UnknownGroupsKey(ctx context.Context) ([]byte, error) {
+	return s.secret(ctx, "unknown_groups_key")
+}
+
+// secret returns the random key of 32 bytes in a table that has nothing else. The
+// first call makes it.
+func (s *Store) secret(ctx context.Context, table string) ([]byte, error) {
 	fresh := make([]byte, 32)
 	_, _ = rand.Read(fresh) // It never fails.
-	if _, err := s.db.ExecContext(ctx, "INSERT INTO unknown_groups_key (id, key) VALUES (1, ?) ON CONFLICT DO NOTHING", fresh); err != nil {
+	if _, err := s.db.ExecContext(ctx, "INSERT INTO "+table+" (id, key) VALUES (1, ?) ON CONFLICT DO NOTHING", fresh); err != nil {
 		return nil, err
 	}
 	var key []byte
-	err := s.db.QueryRowContext(ctx, "SELECT key FROM unknown_groups_key").Scan(&key)
+	err := s.db.QueryRowContext(ctx, "SELECT key FROM "+table).Scan(&key)
 	return key, err
 }
 

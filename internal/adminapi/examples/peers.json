@@ -1,7 +1,7 @@
 {
   "peers": [
     {
-      "mark": "G860NuPnpSQEcKjmutO4-g",
+      "mark": "zb-VKM8jrHynrTtOWv--AA",
       "state": {
         "name": "both.example",
         "legacy": false,
@@ -25,6 +25,7 @@
           "news.both.example",
           "old.both.example"
         ],
+        "spam_report_only": false,
         "subscription": {
           "allowed": "*,!alt.binaries.*",
           "requested": "comp.*,sci.*",
@@ -44,7 +45,7 @@
       }
     },
     {
-      "mark": "2wHY2KZ2Zk9lFL1DcEgVVA",
+      "mark": "yWB87K--zI9OA9yZ1hgjGw",
       "state": {
         "name": "down.example",
         "legacy": false,
@@ -61,6 +62,7 @@
         "path_identities": [
           "down.example"
         ],
+        "spam_report_only": false,
         "subscription": {
           "allowed": "*",
           "requested": "*",
@@ -77,7 +79,7 @@
       }
     },
     {
-      "mark": "49r0PqG-DGAiGgjNjFg2SQ",
+      "mark": "2eDhddQYI2AMI-FZwqTc4g",
       "state": {
         "name": "idle.example",
         "legacy": false,
@@ -86,6 +88,7 @@
         "path_identities": [
           "idle.example"
         ],
+        "spam_report_only": false,
         "subscription": {
           "allowed": "",
           "requested": "",
@@ -99,7 +102,7 @@
       "now": null
     },
     {
-      "mark": "jftFq8loYjYKRUTq4Semfw",
+      "mark": "rNxQJ5AOdQybHzG5TkQPQA",
       "state": {
         "name": "in.example",
         "legacy": false,
@@ -112,6 +115,7 @@
         "path_identities": [
           "in.example"
         ],
+        "spam_report_only": false,
         "subscription": {
           "allowed": "",
           "requested": "",
@@ -125,7 +129,7 @@
       "now": null
     },
     {
-      "mark": "guSwG0WXV3WuJGNQ5fkHEA",
+      "mark": "DcLmVPcSS5afLXGy12_yww",
       "state": {
         "name": "inn.example",
         "legacy": true,
@@ -147,6 +151,7 @@
         "path_identities": [
           "inn.example"
         ],
+        "spam_report_only": false,
         "subscription": {
           "allowed": "*",
           "requested": "comp.*",

@@ -1,5 +1,5 @@
 {
-  "mark": "G860NuPnpSQEcKjmutO4-g",
+  "mark": "zb-VKM8jrHynrTtOWv--AA",
   "state": {
     "name": "both.example",
     "legacy": false,
@@ -23,6 +23,7 @@
       "news.both.example",
       "old.both.example"
     ],
+    "spam_report_only": false,
     "subscription": {
       "allowed": "*,!alt.binaries.*",
       "requested": "comp.*,sci.*",

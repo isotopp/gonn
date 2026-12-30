@@ -103,12 +103,12 @@ Turning `reader.enabled` off ends the sessions in reader mode; those in transit 
 | `435` | `Article not wanted` | `IHAVE` for a Message-ID in history: gonn has the article, had it, or [rejected it](#rejected-articles) |
 | `435` | `<message-id> Article not wanted` | `IHAVE` with a [Message-ID no article may have](#message-ids) |
 | `436` | `Article transfer deferred` | `IHAVE` while the same article is in transfer from another peer, while admission is stopped ([admission state](metrics.md#admission-state)), or after the transfer when it could not be filed or its [signature](#control-messages-for-groups-not-carried) could not be checked now |
-| `235` | `Article transferred` | Stored, perhaps only in [`junk`](#articles-for-unknown-groups) |
+| `235` | `Article transferred` | Stored, perhaps only in [`junk`](#articles-for-unknown-groups), or dropped by [the spam filter](#the-spam-filter) |
 | `437` | `Article rejected: <reason>` | Not stored: `Path already names this site` (see [Path](#path)), `article has no carried newsgroup`, `article is older than the posting cutoff`, `article date is more than 24 hours in the future` (see [Dates](#dates)), `no Approved header for moderated group <name>` (see [Approval](#approval)), `article exceeds the size limit`, `article does not fit in buffer: length <n>`, `invalid article framing`, a missing, repeated or [malformed](#malformed-headers) header, or `article Message-ID differs from offer` |
 | `238` | `<message-id>` | `CHECK`: send it |
 | `438` | `<message-id>` | `CHECK`: already have it, have [rejected it](#rejected-articles) before, or a [Message-ID no article may have](#message-ids) |
 | `431` | `<message-id>` | `CHECK`: in transfer from another peer, admission is stopped ([admission state](metrics.md#admission-state)), or history lookup failed; try later |
-| `239` | `<message-id>` | `TAKETHIS`: stored, perhaps only in [`junk`](#articles-for-unknown-groups) |
+| `239` | `<message-id>` | `TAKETHIS`: stored, perhaps only in [`junk`](#articles-for-unknown-groups), or dropped by [the spam filter](#the-spam-filter) |
 | `439` | `<message-id>` | `TAKETHIS`: not stored (already known, a [Message-ID no article may have](#message-ids), its `Path` already names this site, rejected for a `437` reason such as a [malformed header](#malformed-headers) or a [date](#dates) more than 24 hours ahead, not [approved](#approval) for a moderated group, or in transfer from another peer at that moment) |
 | `400` | `Article transfer temporarily unavailable` | `TAKETHIS` while admission is stopped ([admission state](metrics.md#admission-state)), or whose article could not be filed because of a local error, or whose [signature](#control-messages-for-groups-not-carried) could not be checked now; the connection closes and the peer retries |
 
@@ -158,6 +158,58 @@ With [`articles.junk`](site-yaml.md#articles) on, an article that names no carri
 - If [the junk list](cli.md#the-junk-list) has all groups of the article, or the group of a `newgroup`, the article is rejected as with `junk` off.
 
 An article that also names a carried group is filed there, and not in `junk`.
+
+### The spam filter
+
+The filter looks at each article of a peer that gonn would otherwise accept, also into `junk`, and at the [posts of readers](#posts-and-the-spam-filter). A check has a [mode](site-yaml.md#spam): with `off` it does not run, with `report` it changes nothing, and with `drop` gonn drops the articles that it hits.
+
+A dropped article gets `235` or `239`, so the peer does not learn of it. Its Message-ID enters history, and later offers from any peer get `435` or `438`. The article is not filed in its groups, nor in `junk`, and not passed on. Its `Control` or `Supersedes` does nothing, and it does not count for unknown groups. A copy goes to [the group `spam`](#the-group-spam).
+
+| Check | Hits an article that |
+|---|---|
+| `crosspost` | names more groups than `spam.crosspost-limit`, carried or not |
+| `binary` | has a binary in yEnc or uuencode, or more than 150 lines of base64 that are neither text nor a signature, unless every group that it names [takes binaries](site-yaml.md#spam) |
+| `body` | has the same text as more than `spam.body-limit` articles, or `spam.body-followup-limit` if it is a follow-up |
+| `sender` | has the same address in `From`, subject and number of lines as more than `spam.sender-limit` articles |
+| `host` | has the same author and number of lines as more than `spam.host-limit` articles |
+
+The last three count articles, the one at hand included. Dropped ones count too, so a flood stays blocked while it runs. A count starts again when nothing came for a while: for 2 hours with `body`, 30 minutes with `sender` and an hour with `host`. `body` goes by the arrival, the others by the date of the article, so a peer that delivers a backlog does not look like a flood. Control messages do not count.
+
+- **The text** is the decoded body without quoted lines, compared by its letters and digits, in any case. Attachments are left out. Of a text in several forms, the plain one is compared, or all if that has fewer than 40 letters and digits. A text with fewer than 40 in all does not count. Of a body of more than 8 KiB, only the first 8 KiB and the length are compared. Of an article with a binary, as `binary` finds it, the text around the binary is compared, also if `binary` is `off`. But if its body has more than 8 KiB and all its groups [take binaries](site-yaml.md#spam), it does not count, since the parts of a file may have the same text.
+- **The subject** is compared without digits at its end.
+- **The author** for `host` is what the injecting site says in `Injection-Info`: its name with `posting-account`, or else with `posting-host`. If the article has no `Injection-Info`, it is `NNTP-Posting-Host` with the last site in `Path`. An article does not count if no author is named, or if the posting host is the site itself.
+
+Each of these checks remembers at most 100,000 keys. If there are more, new ones take the place of those with a low count that were quiet for long. gonn keeps only hashes made with a secret of the site, no names or addresses. The counts are in `metadata.sqlite`, written once a minute and at the stop, so they survive a restart.
+
+Then come [your own rules](cli.md#spam-rules), each with its action: `report`, `drop` or `accept`. An `accept` rule beats all checks and all other rules, but not the reasons to reject an article: those come before the filter. An article that it lets through is not counted by any check.
+
+The filter never drops:
+
+- an article or post whose carried groups are all moderated, unless `spam.exempt-moderated` is `false`;
+- a `newgroup`, `rmgroup` or `checkgroups` with a [good signature](cli.md#signatures), or with one that gonn cannot check at the moment;
+- an article of a peer with [`gonn peer spam <peer> report`](cli.md#gonn-peer).
+
+If the filter fails, the article goes past it.
+
+### Posts and the spam filter
+
+A post of a reader, by a program or in the browser, goes through `body`, `binary` and your rules. The other checks leave it alone, since readers have [`articles.crosspost-limit`](site-yaml.md#articles) and the [post limits](site-yaml.md#post-limits). It counts for `body` together with the articles of peers.
+
+A post that would be dropped is refused with `441` and [a reason](#reasons-for-refusing-a-post) that names no rule. gonn keeps no copy, and the Message-ID does not enter history, so the corrected post can have the same one. A refused post does not count for `body` nor for the post limits. In `spam rule list` it does count as a hit of its rules.
+
+- **A post for a moderator** is checked before the mail, unless all its groups are moderated and `spam.exempt-moderated` is on. It does not count then: the approved article is checked and counted when it comes back.
+- **A cancel** always goes past the filter, so that readers can take back their articles. A post with `Supersedes` is checked and counted like any other. A corrected text is a new one, but a replacement with the same text counts as one more article with it.
+- **An `accept` rule** lets a post through, for example those of a bot that posts the same text each day.
+
+### The group `spam`
+
+gonn has this group by itself, for the operator to look at what [the spam filter](#the-spam-filter) dropped.
+
+- A copy is only in `spam`, which has a metabuf of its own. No storage rule applies to it. When the buffer is full, new copies overwrite the oldest ones.
+- It is not passed on, whatever the peers subscribe to. `HEAD` and `STAT` do not find it in transit mode. It never comes back into its groups.
+- An account sees `spam` only if its pattern names it: `*,spam`, but not `*`. Nobody can post there.
+- If the buffer cannot take the copy, or there is none, the article is dropped all the same, with the same reply, and gonn [logs it](log-messages.md#spam-filter).
+- A site that carries an ordinary group `spam` keeps it, and has no copies.
 
 ### Control messages for groups not carried
 
@@ -290,7 +342,7 @@ The whole list must reach the client within 30 seconds, as for the other command
 
 `LIST COUNTS [wildmat]` (RFC 6048 §2.2) gives, for each group the account may see, its name, its high and low water marks and its article count as `GROUP` reports them, and its `LIST ACTIVE` status, separated by single spaces. An empty group has a low water mark one above its high water mark and a count of `0`.
 
-The four [control groups](../handbook/07-groups.md#the-control-groups) are in these lists for an account whose pattern selects them, with status `n`. So is [`junk`](#articles-for-unknown-groups), if it is on and the pattern names it. `LIST ACTIVE.TIMES` and `NEWGROUPS` leave them out. `NEWNEWS` lists cancels and group control messages under them, and not under the groups they name.
+The four [control groups](../handbook/07-groups.md#the-control-groups) are in these lists for an account whose pattern selects them, with status `n`. So are [`junk`](#articles-for-unknown-groups), if it is on, and [`spam`](#the-group-spam), if it has a buffer, for a pattern that names them. `LIST ACTIVE.TIMES` and `NEWGROUPS` leave them out. `NEWNEWS` lists cancels and group control messages under them, and not under the groups they name.
 
 ### Patterns of `XPAT`
 
@@ -319,6 +371,9 @@ Besides [malformed headers](#malformed-headers), [`Approved`](#approved-in-posts
 | `article does not fit in buffer: length <n>` | Larger than the buffer it would go to. A post with `Supersedes` may also get `article does not fit in buffer without overwriting the superseded article`. |
 | `article is older than the posting cutoff` | `Injection-Date`, or `Date` without it, is older than `articles.history-window` |
 | `post date is too far in the future` | More than 24 hours ahead |
+| `the same text was posted too often` | [The spam filter](#posts-and-the-spam-filter): `spam.body` is `drop`, and more articles than `spam.body-limit`, or `spam.body-followup-limit` for a follow-up, have this text |
+| `binaries are not accepted in one or more of the groups` | The spam filter: `spam.binary` is `drop`, and the post has a binary |
+| `this site does not accept the post` | The spam filter: a [rule](cli.md#spam-rules) with the action `drop` hits the post |
 | `Message-ID is already known` | The article is here, was here, or was [rejected](#rejected-articles) |
 | `post contains an existing injection trace` | The post has `Injection-Info`, `Xref`, or a `Path` with `.POSTED` |
 | `expected at most one Path header` | `Path` is repeated |
@@ -440,6 +495,7 @@ Where gonn's replies differ from those of INN 2.8.0 (prerelease), from a compari
 | `TAKETHIS` whose article has another Message-ID | `439`, stores nothing | `239`, stores it under the article's own ID | The history must agree with what was offered |
 | Article whose [`Path`](#path) names the receiving site | `437`, `439` | Accepts it | It has been here before |
 | Article whose `Path` ends in an entry with a dot, such as `!host.example` | `437 Article rejected: invalid Path tail`, `439` | Accepts it | RFC 5536 section 3.1.5 allows no dot in the tail entry |
+| Article that a spam filter drops | `235`, `239`: [the peer is not told](#the-spam-filter) | `437`, `439`, if a filter such as Cleanfeed is installed | Nobody can try out what gets past the filter. This is by design, not from the comparison; INN has no filter of its own. |
 | Cancels for a peer whose pattern is `control.cancel` | None: a pattern selects by the groups an article names | All cancels | A peer gets the cancels for the groups it takes, without a pattern for them. INN's side is from its manual (`innd`), not from the comparison. |
 
 INN also lists the commands and `LIST` keywords under [Not provided](#not-provided) in its `CAPABILITIES` or `HELP`, except `OVER` by Message-ID and `AUTHINFO SASL`, which were not compared.

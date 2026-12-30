@@ -6,13 +6,13 @@ Keys are written as the app shows them. `Shift+K` is the capital K, and `k` the 
 
 ## Everywhere
 
-These work on every screen but the form for writing.
+These work on every screen but the form for writing. `Shift+F` and `/` search all groups on most screens. While reading, `Shift+F` answers, and in the menu and in a search `/` has a use of its own, so the tables below name the search for each screen.
 
 | Key | Does |
 |---|---|
 | `Ctrl/Cmd+Z` | Take back the last action, up to ten times |
 | `Shift+G` | Go to a group by its name |
-| `Shift+S` | Search all groups by subject and author |
+| `Shift+S` | Find groups, to subscribe |
 | `?` | Show the keys of this screen |
 
 ## My groups
@@ -28,19 +28,20 @@ The list of your groups, the screen to start from.
 | `Shift+↓` | Move the group down |
 | `Shift+U` | Unsubscribe from the group |
 | `,` | Open the menu of the group |
-| `Shift+A` | Find and choose groups |
 | `Shift+L` | Show what I kept for later, in all groups |
 | `Shift+C` | After a long time: one decision for each group |
+| `Shift+F`, `/` | Search all groups by subject and author |
 
 ## Find groups
 
-The list of all groups, to subscribe.
+The list of all groups, to subscribe. In the field above the list, letters and signs are text: `↓` leads into the list, where the keys work.
 
 | Key | Does |
 |---|---|
 | `↑` | Previous group |
 | `↓` | Next group |
-| `Esc` | Show my groups |
+| `Esc` | Back to where you were |
+| `Shift+F`, `/` | Search all groups by subject and author |
 
 ## The menu
 
@@ -72,6 +73,7 @@ The unread threads of a group.
 | `Shift+N` | Next group. What you passed over is marked read |
 | `Shift+P` | Previous group. What you passed over is marked read |
 | `Shift+U` | Unsubscribe from this group |
+| `Shift+F` | Search all groups by subject and author |
 
 ## Reading
 
@@ -101,6 +103,7 @@ One article.
 | `=`, `Esc` | Back to the menu |
 | `Shift+N` | Next group. What you passed over is marked read |
 | `Shift+P` | Previous group. What you passed over is marked read |
+| `/` | Search all groups by subject and author |
 
 ## Search
 
@@ -118,6 +121,7 @@ What a search over all groups found.
 | `l` | Keep the article for later, or no longer |
 | `,` | Open the menu of the row: thread, group, read, unread and more |
 | `=`, `Esc` | Show my groups |
+| `Shift+F` | Search all groups by subject and author |
 
 In the fields, Enter searches, and Esc or the arrow down leads to what was found.
 
@@ -134,6 +138,7 @@ All articles of the thread of a hit, also those that you have read.
 | `l` | Keep the article for later, or no longer |
 | `,` | Open the menu of the row: group, read, unread and more |
 | `=`, `Esc` | Back to what the search found |
+| `Shift+F`, `/` | Search all groups by subject and author |
 
 ## Kept for later
 
@@ -148,6 +153,7 @@ What you kept for later, in all groups.
 | `l` | Keep the article no longer |
 | `,` | Open the menu of the row |
 | `=`, `Esc` | Show my groups |
+| `Shift+F`, `/` | Search all groups by subject and author |
 
 ## Rules
 
@@ -158,6 +164,7 @@ The list of your rules.
 | `↑` | Previous rule |
 | `↓` | Next rule |
 | `=`, `Esc` | Show my groups |
+| `Shift+F`, `/` | Search all groups by subject and author |
 
 ## Catch up
 
@@ -167,6 +174,7 @@ One decision for each group with news.
 |---|---|
 | `Space` | Do what is chosen, or show my groups |
 | `=`, `Esc` | Show my groups, and do nothing |
+| `Shift+F`, `/` | Search all groups by subject and author |
 
 ## Writing
 

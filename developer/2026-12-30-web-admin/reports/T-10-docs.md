@@ -4,7 +4,7 @@ Built on `6de3f4d5`, in the branch `web-admin/t-10`. This is the documentation o
 
 ## What was written
 
-- **A new chapter, [19. The admin interface](../../../docs/handbook/19-admin-interface.md):** switching it on, accounts and access, limiting `/admin/` to some addresses, sessions, how to read each page, the journal, what to do after a break-in, and why programs use the commands. It is the last chapter, so no number or file name of another one changed. Later stages can add their pages below "Read the pages", and have to change the sentences that say that the pages change nothing (at the top, in "After a break-in", and in the table of chapter 15).
+- **A new chapter, [19. The admin interface](../../../docs/handbook/20-admin-interface.md):** switching it on, accounts and access, limiting `/admin/` to some addresses, sessions, how to read each page, the journal, what to do after a break-in, and why programs use the commands. It is the last chapter, so no number or file name of another one changed. Later stages can add their pages below "Read the pages", and have to change the sentences that say that the pages change nothing (at the top, in "After a break-in", and in the table of chapter 15).
 - **Other chapters:** configuration, monitoring, maintenance, backup, security, upgrading, troubleshooting and containers each got their part. Chapter 15 now has a section on the journal of changes, and the interface in its tables.
 - **References:** see "Mended" below. `metrics.md`, `json-output.md` and `log-messages.md` needed no change.
 - **Examples:** `apache.conf` has lines that limit `/admin`, commented out. The Quadlet file names the switches of the apps.
