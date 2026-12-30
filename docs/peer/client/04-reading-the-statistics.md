@@ -3,7 +3,7 @@
 A program can read what the [statistics in the app](../05-your-statistics.md) show, for example to warn you when articles wait for a long time. The address ends with `statistics` instead of `subscription`, and you can only read there:
 
 ```sh
-curl --fail-with-body --max-time 60 --netrc-file login.netrc --cacert news.example.net.pem \
+curl --fail-with-body --max-time 120 --netrc-file login.netrc --cacert news.example.net.pem \
     'https://news.example.net:8443/peers/api/v1/downstream.example.com/statistics?period=hour'
 ```
 
@@ -22,7 +22,7 @@ Each number is an object with `now`, the present, and `values`, the past:
 This prints a line if more than 1,000 articles wait for you:
 
 ```sh
-curl --fail-with-body --max-time 60 --silent --show-error \
+curl --fail-with-body --max-time 120 --silent --show-error \
     --netrc-file login.netrc --cacert news.example.net.pem \
     'https://news.example.net:8443/peers/api/v1/downstream.example.com/statistics?period=hour' |
 python3 -c '

@@ -350,6 +350,9 @@ func (c *Counter) succeed(addr netip.Addr, name string, admin bool) {
 	defer c.mu.Unlock()
 	now := c.now()
 	key := nameKey(name)
+	if l := c.lines[lineKey{AddressKey(addr), key}]; l != nil {
+		l.slow = false
+	}
 	if a := c.addressEntry(AddressKey(addr), now, &events); a != nil && a.until.IsZero() {
 		if n := a.names[key]; n != nil {
 			a.failures -= min(n.users, maxPerName)

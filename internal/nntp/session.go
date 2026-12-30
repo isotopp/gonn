@@ -256,18 +256,23 @@ func (s *nntpSession) authInfo(args string) (bool, error) {
 // by sending its password late, and refusing would lock a name out, which
 // the counter never does. The wait also goes on when the client has gone:
 // a peer that gave up gets in the next time, since the login still succeeds
-// and clears the count. A session that waited past its deadline is closed
-// after its answer, unless it logged in.
+// and clears the count. That holds for the attempt whose turn it is and for
+// the latest behind it. Others give way with 400, unchecked and uncounted, or
+// what clients left behind would take the places before login of their address.
+// A session that waited past its deadline is closed after its answer, unless
+// it logged in.
 func (s *nntpSession) authenticate(login, secret string) (bool, error) {
 	failures := s.service.failures
 	addr := remoteAddr(s.conn.RemoteAddr())
 	if _, lockedOut := failures.Check(addr, login); lockedOut {
 		return s.rejectLogin()
 	}
-	place := failures.Join(addr, login)
+	place := failures.JoinLatest(addr, login)
 	defer place.Leave()
 	select {
 	case <-place.Ready():
+	case <-place.Lost():
+		return true, s.loginReply(400, "Authentication temporarily unavailable")
 	case <-s.ctx.Done():
 		return true, nil
 	}
@@ -286,6 +291,10 @@ func (s *nntpSession) authenticate(login, secret string) (bool, error) {
 		return true, s.loginReply(400, "Authentication temporarily unavailable")
 	}
 	defer free()
+	// Others from this address may have failed during the wait.
+	if _, lockedOut := failures.Check(addr, login); lockedOut {
+		return s.rejectLogin()
+	}
 	fail := func() (bool, error) {
 		loginguard.LogFailure(string(s.mode), login, addr)
 		failures.Fail(addr, login)

@@ -132,3 +132,68 @@ func TestLeavingTheLine(t *testing.T) {
 		t.Fatal("the fourth is not ready")
 	}
 }
+
+// Once a name has a delay, only the latest attempt that can lose its place waits.
+// Attempts of Join keep theirs.
+func TestOnlyTheLatestWaitsForADelay(t *testing.T) {
+	c := loginguard.New(loginguard.Options{DelayAfter: 1}, nil, nil)
+	a := addr("192.0.2.1")
+	state := func(p *loginguard.Place) string {
+		select {
+		case <-p.Ready():
+			return "ready"
+		case <-p.Lost():
+			return "lost"
+		default:
+			return "waiting"
+		}
+	}
+	places := []*loginguard.Place{c.JoinLatest(a, "alice"), c.JoinLatest(a, "alice"), c.Join(a, "alice"), c.JoinLatest(a, "alice"), c.JoinLatest(a, "alice")}
+	want := func(when string, states ...string) {
+		t.Helper()
+		for i, p := range places {
+			if got := state(p); got != states[i] {
+				t.Errorf("%s: place %d is %s; want %s", when, i, got, states[i])
+			}
+		}
+	}
+	want("without failures", "ready", "waiting", "waiting", "waiting", "waiting")
+	c.Fail(a, "alice")
+	places[0].Leave()
+	want("after a failure", "ready", "ready", "waiting", "lost", "waiting")
+	places[3].Leave()
+	places = append(places, c.JoinLatest(a, "alice"))
+	want("after another came", "ready", "ready", "waiting", "lost", "lost", "waiting")
+	places[1].Leave()
+	want("after the second left", "ready", "ready", "ready", "lost", "lost", "waiting")
+	places[2].Leave()
+	want("after the third left", "ready", "ready", "ready", "lost", "lost", "ready")
+}
+
+// A line that waits for a delay goes on one by one when the count of the address
+// ends, since the name keeps its delay. A login ends that.
+func TestALineStaysSlowUntilALogin(t *testing.T) {
+	c, clock, _ := newCounter(loginguard.Options{DelayAfter: 2, Window: time.Minute})
+	a := addr("192.0.2.1")
+	ready := func(p *loginguard.Place) bool {
+		select {
+		case <-p.Ready():
+			return true
+		default:
+			return false
+		}
+	}
+	c.Fail(a, "alice")
+	c.Fail(a, "alice")
+	first, second := c.JoinLatest(a, "alice"), c.JoinLatest(a, "alice")
+	clock.Advance(time.Hour)
+	third := c.JoinLatest(a, "alice")
+	if !ready(first) || ready(second) || ready(third) {
+		t.Fatal("want only the first to be ready after the count ended")
+	}
+	c.Succeed(a, "alice")
+	first.Leave()
+	if fourth := c.JoinLatest(a, "alice"); !ready(third) || !ready(fourth) {
+		t.Error("attempts wait for each other after a login")
+	}
+}

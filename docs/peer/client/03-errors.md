@@ -41,6 +41,6 @@ elif status in (401, 403, 404):
 
 ## Be patient with a login
 
-An answer usually comes in a fraction of a second. It can take much longer and still be right: after failed logins from your address the server waits up to 30 seconds before it looks at the next one, and then up to 20 for a free slot if it is busy. If you send several requests at once after such failures, they wait for each other. So **wait a minute before you give up.** A program that gives up after ten seconds and tries again never gets in. With `curl`, that is `--max-time 60`.
+An answer usually comes in a fraction of a second. It can take much longer and still be right: after failed logins from your address the server waits up to 30 seconds before it looks at the next one, and then up to 20 for a free slot if it is busy. If you send several requests at once after such failures, they wait for each other, up to 50 seconds more. Together that is 100 seconds. So **wait two minutes before you give up.** A program that gives up after ten seconds and tries again never gets in. With `curl`, that is `--max-time 120`.
 
 The operator can change these times ([login failures](../../reference/environment.md#login-failures), [`web.login-wait`](../../reference/site-yaml.md)).
