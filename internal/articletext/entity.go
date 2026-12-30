@@ -258,13 +258,7 @@ func (d *decoder) show(e *entity) {
 func (d *decoder) showMultipart(e *entity) {
 	switch e.mediaType {
 	case "multipart/alternative":
-		// The best form is the plainest, and of these the last.
-		best := e.children[0]
-		for _, child := range e.children {
-			if child.plainness >= best.plainness {
-				best = child
-			}
-		}
+		best := e.plainest()
 		for _, child := range e.children {
 			if child == best {
 				d.show(child)
@@ -285,6 +279,18 @@ func (d *decoder) showMultipart(e *entity) {
 			d.show(child)
 		}
 	}
+}
+
+// plainest gives the best form of a multipart/alternative, which is the plainest
+// child, and of these the last.
+func (e *entity) plainest() *entity {
+	best := e.children[0]
+	for _, child := range e.children {
+		if child.plainness >= best.plainness {
+			best = child
+		}
+	}
+	return best
 }
 
 // showAttachments adds the attachments in an entity that is not shown.

@@ -121,6 +121,9 @@ type subject struct {
 	Article
 	settings *compiled
 	undo     []func()
+	// bodyText is what text returns, once decoded is true.
+	bodyText string
+	decoded  bool
 }
 
 // onUndo has Undo call undo for this article.
