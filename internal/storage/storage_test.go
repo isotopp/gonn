@@ -162,7 +162,7 @@ func TestSyncActivatesStagedChanges(t *testing.T) {
 		t.Fatal("a staged cycbuff is active before sync")
 	}
 
-	if err := manager.Sync(t.Context()); err != nil {
+	if err := manager.Sync(t.Context(), "", enoughRoom); err != nil {
 		t.Fatal(err)
 	}
 	active := manager.Active()
@@ -189,7 +189,7 @@ func TestSyncActivatesStagedChanges(t *testing.T) {
 	if _, err := manager.RemoveMetabuf([]string{"default"}); err == nil || !strings.Contains(err.Error(), "still has members") {
 		t.Fatalf("RemoveMetabuf of a metabuf with members = %v", err)
 	}
-	if err := manager.Sync(t.Context()); err != nil {
+	if err := manager.Sync(t.Context(), "", enoughRoom); err != nil {
 		t.Fatal(err)
 	}
 	if cfg := manager.Active().Config; len(cfg.Rules) != 1 || MetabufIndex(cfg.Metabufs, "spare") >= 0 {
@@ -238,7 +238,7 @@ func TestRetireAutoRemoveAndDeleteBuffer(t *testing.T) {
 	if _, err := manager.AddBuffer([]string{"extra", "64KiB", "default"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := manager.Sync(t.Context()); err != nil {
+	if err := manager.Sync(t.Context(), "", enoughRoom); err != nil {
 		t.Fatal(err)
 	}
 
@@ -316,7 +316,7 @@ func TestWrapSweepSkipsWhileExpiryRuns(t *testing.T) {
 	if _, err := manager.AddBuffer([]string{"extra", "64KiB", "default"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := manager.Sync(t.Context()); err != nil {
+	if err := manager.Sync(t.Context(), "", enoughRoom); err != nil {
 		t.Fatal(err)
 	}
 	if out, err := manager.RetireBuffer(t.Context(), []string{"extra"}); err != nil || out != "retired buffer extra\n" {

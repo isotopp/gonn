@@ -30,7 +30,8 @@ func (m *Manager) retire(ctx context.Context, name string, buffer *Buffer) error
 	active := m.Active()
 	if metabuf := active.metabufOf(name); metabuf != "" {
 		if err := m.rotation.leave(ctx, active, metabuf, name); err != nil {
-			return fmt.Errorf("retired buffer %s, but could not switch metabuf %s to its next member: %w", name, metabuf, err)
+			done := fmt.Sprintf("retired buffer %s, but could not switch metabuf %s to its next member", name, metabuf)
+			return &Fault{done, fmt.Errorf("%s: %w", done, err)}
 		}
 	}
 	return nil
@@ -83,7 +84,8 @@ func (m *Manager) deleteBuffer(name string, buffer *Buffer) error {
 	marker := bufferRemovalPath(path)
 	if info, err := existingRegularFile(marker); err != nil || info != nil {
 		if err == nil {
-			err = fmt.Errorf("buffer removal path %s already exists", marker)
+			err = &Fault{fmt.Sprintf("the storage directory has a file from an earlier removal of buffer %s, so nothing was deleted; the next start of gonn deals with it", name),
+				fmt.Errorf("buffer removal path %s already exists", marker)}
 		}
 		return err
 	}
@@ -105,12 +107,13 @@ func (m *Manager) deleteBuffer(name string, buffer *Buffer) error {
 	m.activate(active)
 	buffer.reading.Lock() // Until the file is closed.
 	defer buffer.reading.Unlock()
+	left := fmt.Sprintf("gonn does not use buffer %s any more, but could not delete its file; the next start of gonn does that", name)
 	// Keep the data file recoverable until the manifest change is durable.
 	if err := syncDirectory(m.site); err != nil {
-		return errors.Join(fmt.Errorf("confirm buffer removal in the active manifest: %w", err), buffer.Close())
+		return &Fault{left, errors.Join(fmt.Errorf("confirm buffer removal in the active manifest: %w", err), buffer.Close())}
 	}
 	if err := errors.Join(buffer.Close(), os.Remove(marker)); err != nil {
-		return fmt.Errorf("removed buffer %q from configuration but could not finish deleting its file: %w", name, err)
+		return &Fault{left, fmt.Errorf("removed buffer %q from configuration but could not finish deleting its file: %w", name, err)}
 	}
 	return nil
 }

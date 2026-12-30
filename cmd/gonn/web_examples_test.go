@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	"gonn/internal/storage"
 )
 
 // The tests of the web admin app use this answer of GET /site. See
@@ -39,6 +41,31 @@ func TestTheExampleOfThePeerQuestions(t *testing.T) {
 	t.Parallel()
 	checkWebExample(t, "peer-questions.json", map[string]string{
 		"purge": purgeQuestion("both.example", 12), "remove": removeQuestion("both.example", 12, 2),
+	})
+}
+
+// The question before a sync, with every kind of change.
+func TestTheExampleOfTheStoragePlan(t *testing.T) {
+	t.Parallel()
+	const gib = 1 << 30
+	size := func(n int64) *int64 { return &n }
+	active := storage.ListedConfiguration{
+		Rules:    []storage.ListedRule{{Name: "default", Groups: "*", To: "main"}},
+		Metabufs: []storage.ListedMetabuf{{Name: "main", Members: []string{"main1"}}, {Name: "old", Members: []string{}}},
+		Buffers:  []storage.ConfiguredBuffer{{Name: "main1", CapacityBytes: size(100 * gib), State: "active"}},
+	}
+	proposed := storage.ListedConfiguration{
+		Rules:    []storage.ListedRule{{Name: "local", Groups: "local.*", To: "local"}, active.Rules[0]},
+		Metabufs: []storage.ListedMetabuf{active.Metabufs[0], {Name: "local", Members: []string{"local"}}},
+		Buffers:  []storage.ConfiguredBuffer{active.Buffers[0], {Name: "local", CapacityBytes: size(10 * gib), State: "active"}},
+	}
+	checkWebExample(t, "storage-plan.json", syncPlan{
+		SyncPlan: storage.SyncPlan{
+			Shown: "Zm9vYmFyYmF6cXV4MTIzNA", Rules: &storage.RuleList{Active: active, Proposed: &proposed},
+			Makes: []storage.PlannedBuffer{{Name: "local", Metabuf: "local", Bytes: 10 * gib}}, Bytes: 10 * gib,
+			MakesMetabufs: []string{"local"}, DeletesMetabufs: []string{"old"},
+		},
+		FreeBytes: 30 * gib, KeepFreeBytes: gib,
 	})
 }
 

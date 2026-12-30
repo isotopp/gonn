@@ -46,9 +46,14 @@ func (m *Manager) shutGate(ctx context.Context, args []string) (buffer *Buffer, 
 	return buffer, open, nil
 }
 
-func (m *Manager) visitRetained(ctx context.Context, buffer *Buffer, visit func(articles.BufferReference)) (int, error) {
+// visitRetained counts the articles in a buffer that can still be read, and calls visit
+// for each. It calls looked, if that is not nil, for every reference to the buffer.
+func (m *Manager) visitRetained(ctx context.Context, buffer *Buffer, visit func(articles.BufferReference), looked func()) (int, error) {
 	count := 0
 	err := m.history.VisitBufferReferences(ctx, buffer.ID(), func(ref articles.BufferReference) error {
+		if looked != nil {
+			looked()
+		}
 		if ref.Unavailable {
 			return nil
 		}
@@ -76,7 +81,7 @@ func (m *Manager) RetireBuffer(ctx context.Context, args []string) (string, erro
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.syncing {
-		return "", errors.New("storage sync is in progress")
+		return "", errSyncing
 	}
 	name := args[0]
 	if err := m.retire(ctx, name, buffer); err != nil {
@@ -109,15 +114,33 @@ func (m *Manager) clearBuffer(ctx context.Context, args []string) (int, error) {
 	}
 	defer open()
 
-	count, err := m.visitRetained(ctx, buffer, nil)
+	// Each reference is looked at twice: here, and when it is cleared.
+	references, err := m.history.CountBufferReferences(ctx, buffer.ID())
 	if err != nil {
 		return 0, err
 	}
-	if err := m.history.MarkBufferUnavailable(ctx, buffer.ID()); err != nil {
+	var done int64
+	progress := func(more int) {
+		// One that is counted, and overwritten and cleared by the sweep before its turn, is
+		// not missed.
+		before := done / site.ExpiryBatch
+		if done += int64(more); done/site.ExpiryBatch != before {
+			control.ReporterOf(ctx).Progress(min(done, 2*references), 2*references)
+		}
+	}
+	if references > 0 {
+		control.ReporterOf(ctx).Progress(0, 2*references)
+	}
+	count, err := m.visitRetained(ctx, buffer, nil, func() { progress(1) })
+	if err != nil {
 		return 0, err
 	}
-	if err := clearBufferReferences(ctx, m.history, buffer.ID()); err != nil {
-		return 0, fmt.Errorf("clear drained references in buffer %s: %w", args[0], err)
+	partly := fmt.Sprintf("gonn could not finish draining buffer %s; some or all of its articles are gone for readers, so drain it again", args[0])
+	if err := m.history.MarkBufferUnavailable(ctx, buffer.ID()); err != nil {
+		return 0, &Fault{partly, err}
+	}
+	if err := clearBufferReferences(ctx, m.history, buffer.ID(), progress); err != nil {
+		return 0, &Fault{partly, fmt.Errorf("clear drained references in buffer %s: %w", args[0], err)}
 	}
 	return count, nil
 }
@@ -125,8 +148,8 @@ func (m *Manager) clearBuffer(ctx context.Context, args []string) (int, error) {
 // clearBufferReferences deletes every reference to a drained buffer the way
 // expiry clears unavailable ones: in bounded transactions, keeping history
 // for the posting cutoff to prune. The caller has shut the buffer's gate, so no
-// new reference appears behind the cursor.
-func clearBufferReferences(ctx context.Context, history ArticleStore, bufferID [16]byte) error {
+// new reference appears behind the cursor. It calls cleared after each batch.
+func clearBufferReferences(ctx context.Context, history ArticleStore, bufferID [16]byte, cleared func(int)) error {
 	last, err := history.LastBufferReference(ctx, bufferID)
 	if err != nil {
 		return err
@@ -141,6 +164,7 @@ func clearBufferReferences(ctx context.Context, history ArticleStore, bufferID [
 		if _, err := history.ClearBodyReferences(ctx, refs); err != nil {
 			return err
 		}
+		cleared(len(refs))
 	}
 	return nil
 }
@@ -153,7 +177,7 @@ func (m *Manager) RemoveBuffer(ctx context.Context, args []string) (string, erro
 		return "", err
 	}
 	if m.syncing {
-		return "", errors.New("storage sync is in progress")
+		return "", errSyncing
 	}
 	name := args[0]
 	removed, readiness, err := m.removeIfReady(ctx, name)
@@ -177,7 +201,7 @@ func (m *Manager) AutoRemoveBuffer(ctx context.Context, args []string) (string, 
 		return "", err
 	}
 	if m.syncing {
-		return "", errors.New("storage sync is in progress")
+		return "", errSyncing
 	}
 	name := args[0]
 	removed, readiness, err := m.removeIfReady(ctx, name)
@@ -204,7 +228,7 @@ func (m *Manager) CleanupBuffers(ctx context.Context, args []string) (string, er
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.syncing {
-		return "", errors.New("storage sync is in progress")
+		return "", errSyncing
 	}
 	var out strings.Builder
 	for _, settings := range m.Active().Config.Buffers {

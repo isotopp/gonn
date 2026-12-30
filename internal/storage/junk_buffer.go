@@ -10,7 +10,7 @@ import (
 	"gonn/internal/sitefile"
 )
 
-var errStaged = errors.New("other storage changes are staged; carry them out first with gonn storage sync, or drop them by deleting " + draftFilename)
+var errStaged = errors.New("other storage changes are staged; carry them out first with gonn storage sync, or drop them with gonn storage discard")
 
 // JunkBuffer is the place for articles of groups.Junk: the active buffers of its
 // metabuf.

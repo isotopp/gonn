@@ -133,12 +133,15 @@ func freeSpaceOf(hooks *faults.Set, storageDir string) (uint64, error) {
 }
 
 // roomFor returns how many bytes can be written to the storage directory before
-// gonn takes no more articles. The article store stops at 10 MB whatever the minimum
-// is.
+// gonn takes no more articles.
 func roomFor(hooks *faults.Set, storageDir string, minimum int64) (int64, error) {
 	free, err := freeSpaceOf(hooks, storageDir)
-	return int64(min(free, math.MaxInt64)) - max(minimum, 10<<20), err
+	return int64(min(free, math.MaxInt64)) - keptFree(minimum), err
 }
+
+// keptFree is how much of the disk has to stay free, or gonn takes no more articles.
+// The article store stops at 10 MB whatever the minimum is.
+func keptFree(minimum int64) int64 { return max(minimum, 10<<20) }
 
 // describe lists the filesystems with their free space and the minimum,
 // for the log and the admission line.

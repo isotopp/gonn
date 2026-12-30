@@ -208,9 +208,13 @@ var actions = map[string]Action{
 	"search.status":  reads,
 	"search.rebuild": changes(),
 
-	"operator.expire":           changes().long(),
-	"storage.check":             {Effect: Checks, Long: true},
-	"storage.sync":              changes().long(),
+	"operator.expire": changes().long(),
+	"storage.check":   {Effect: Checks, Long: true},
+	// The plan says what a sync does, for the question before it. The argument stands for the
+	// plan that the operator was shown.
+	"storage.sync.plan":         reads,
+	"storage.sync":              changes(optional(Arg{Name: "shown", Kind: Unshown})).long(),
+	"storage.discard":           changes(optional(Arg{Name: "shown", Kind: Unshown})),
 	"storage.buffer.list":       {Effect: Reads, Long: true},
 	"storage.buffer.add":        changes(thing("buffer"), Arg{Name: "size"}, Arg{Name: "metabuf", Kind: ShownIfSet}),
 	"storage.buffer.retire":     changes(thing("buffer")),

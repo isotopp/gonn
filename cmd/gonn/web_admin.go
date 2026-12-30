@@ -23,6 +23,7 @@ import (
 	"gonn/internal/peers"
 	"gonn/internal/site"
 	"gonn/internal/sitefile"
+	"gonn/internal/storage"
 	"gonn/internal/submission"
 )
 
@@ -88,14 +89,78 @@ func wordsForWeb(action string, err error) string {
 	if check, found := errors.AsType[*checkFailure](err); found {
 		return check.words
 	}
+	if fault, found := errors.AsType[*storage.Fault](err); found && !errors.Is(err, context.Canceled) {
+		if why := diskFault(err); why != "" {
+			return fmt.Sprintf("%s (%s)", fault.Words, why)
+		}
+		return fault.Words
+	}
 	words := ""
 	switch action {
 	case "config.set", "reload":
 		words, _ = siteFault(err)
 	case "mail.check":
 		words, _ = mailFault(err)
+	default:
+		words = storageFault(action, err)
 	}
 	return words
+}
+
+// storageEnds say what became of the storage when the disk or the system failed an
+// action. A failure after which something else is true is a storage.Fault.
+var storageEnds = map[string]string{
+	"storage.sync":              "gonn could not apply the staged changes%s; the storage is as before, and they are still staged",
+	"storage.discard":           "gonn could not drop the staged changes%s",
+	"storage.buffer.add":        "gonn could not stage the change%s; nothing was changed",
+	"storage.metabuf.add":       "gonn could not stage the change%s; nothing was changed",
+	"storage.metabuf.remove":    "gonn could not stage the change%s; nothing was changed",
+	"storage.rule.set":          "gonn could not stage the change%s; nothing was changed",
+	"storage.rule.remove":       "gonn could not stage the change%s; nothing was changed",
+	"storage.buffer.retire":     "gonn could not retire the buffer%s; nothing was changed",
+	"storage.buffer.drain":      "gonn could not read the buffer to its end%s; no article was removed",
+	"storage.buffer.remove":     "gonn could not delete the buffer%s; it is still there",
+	"storage.buffer.autoremove": "gonn could not delete the buffer%s; it is still there",
+	"storage.rule.list":         "gonn cannot read what is staged%s",
+	"storage.sync.plan":         "gonn cannot say what is staged and how much space is free%s",
+}
+
+// diskFault says why the disk or the system refuses to read or write, or nothing if err is
+// something else.
+func diskFault(err error) string {
+	for _, known := range []struct {
+		err   error
+		words string
+	}{
+		{syscall.ENOSPC, "the disk is full"}, {fs.ErrPermission, "the system does not let it use a file in the site or storage directory"},
+		{syscall.EROFS, "the disk is read-only"}, {syscall.EIO, "the disk failed to read or write"},
+	} {
+		if errors.Is(err, known.err) {
+			return known.words
+		}
+	}
+	return ""
+}
+
+// storageFault returns the words for a fault of the disk or the system with which an
+// action for the storage fails, or nothing. They have no path and no text of the system.
+// The journal has those, but not of an action that only reads: a fault without a name
+// here then stays one, for the log.
+func storageFault(action string, err error) string {
+	end, found := storageEnds[action]
+	if !found || errors.Is(err, context.Canceled) {
+		return ""
+	}
+	why := diskFault(err)
+	if why != "" {
+		why = ": " + why
+	}
+	if known, _ := control.ActionOf(action); why == "" && known.Effect == control.Reads {
+		return ""
+	} else if why == "" {
+		why = " (the journal has the reason)"
+	}
+	return fmt.Sprintf(end, why)
 }
 
 // refuseToWeb returns why an account of the web admin interface may not do what a

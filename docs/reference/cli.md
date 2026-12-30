@@ -344,7 +344,7 @@ Groups outside the pattern of the key, the control groups and a group called `ju
 
 ## `gonn storage`
 
-Changes to buffers, metabufs, and rules are staged in `storage-proposed.yaml` and take effect with `storage sync`. Retiring, draining, and removing buffers act at once. See [chapter 6](../handbook/06-storage.md).
+Changes to buffers, metabufs, and rules are staged in `storage-proposed.yaml` and take effect with `storage sync`; `storage discard` drops them. Retiring, draining, and removing buffers act at once. See [chapter 6](../handbook/06-storage.md).
 
 | Command | Does |
 |---|---|
@@ -363,7 +363,8 @@ Changes to buffers, metabufs, and rules are staged in `storage-proposed.yaml` an
 | `storage rule list [--output json]` | Show the active rules, and the staged ones if anything is staged. The JSON form has the metabufs and buffers of both too. |
 | `storage expire` | Run expiry now and print what it cleared: body references, whole weeks of history, queued deliveries and ownership records ([chapter 12](../handbook/12-maintenance.md)). |
 | `storage check` | Check every page of `metadata.sqlite` (`PRAGMA quick_check`), then the checksum of every block in the tables of the article store (`articles.pebble`), and print the time each took. Damage is reported, and fails the store: admission stops until a restart. The log and the manifest of the article store are checked at every start, not here ([details](environment.md#checking-the-stores-at-start)). |
-| `storage sync` | Create staged buffers, then activate the staged configuration. New members of a metabuf in use go after its current member and become current. |
+| `storage sync` | Create staged buffers, then activate the staged configuration. New members of a metabuf in use go after its current member and become current. The new buffers have to leave [`disk.min-free`](site-yaml.md) on the disk (at least 10 MiB). Otherwise it refuses, nothing changes, and the changes stay staged. |
+| `storage discard` | Drop everything that is staged, also if `storage-proposed.yaml` cannot be read, and delete what a `storage sync` that was cut short has made of new buffers. The active configuration stays. |
 
 ## `gonn search`
 

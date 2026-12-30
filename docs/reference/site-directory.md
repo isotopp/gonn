@@ -74,7 +74,7 @@ By default everything a gonn site needs is in one directory, given to every comm
 | `nnrp/motd.txt` | `motd set` | `motd set`; `motd clear` removes it | Yes, then `reload`. See [the message of the day](#the-message-of-the-day). |
 | `nnrp/moderators` | `moderators set` | `moderators set`; `moderators clear` removes it | Yes, then `reload`. See [the moderators list](#the-moderators-list). |
 | `storage.yaml` | `init`; on an older site the first change of the storage | Storage commands, `group junk enable` | Rules only, then `reload`. See [`storage.yaml` reference](storage-yaml.md). Without it, gonn uses one `default` buffer and a `*` rule. |
-| `storage-proposed.yaml` | First staged storage change | Storage commands | No. |
+| `storage-proposed.yaml` | First staged storage change | Storage commands; `storage sync` and `storage discard` delete it | No. |
 | `tls/cert.pem`, `tls/key.pem` | `init`, unless `--tls-cert` and `--tls-key` point elsewhere | You or your ACME hook | Replace, then `reload`. |
 | `storage/*.cycbuff` | `init` (`default` and `junk`; `--storage` puts the directory elsewhere), `storage sync`, `group junk enable` | The daemon | Never. |
 | `storage/articles.pebble/` | First `serve` | The daemon | Never, and delete no file in it. Copy the whole directory, and only while gonn is stopped or from a snapshot ([chapter 13](../handbook/13-backup-and-recovery.md#the-article-store-after-a-brief-stop)). Without it, every stored article is lost to readers. |
