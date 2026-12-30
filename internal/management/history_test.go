@@ -6,7 +6,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
+	"gonn/internal/attention"
 	"gonn/internal/metrichistory"
 )
 
@@ -115,6 +117,29 @@ func TestTheHistoryLeavesOutWhatIsNotKnown(t *testing.T) {
 	for _, reading := range historyReadings(c, nil, false) {
 		if strings.HasPrefix(reading.Name, "gonn_search") {
 			t.Errorf("%s is there without searches", reading.Name)
+		}
+	}
+}
+
+// The rules for what needs attention ask the history for series that it keeps, of the
+// kind that they expect. A wrong name would only be a rule that never holds.
+func TestTheHistoryHasWhatAttentionAsksFor(t *testing.T) {
+	c, search := goldenCountersFixture(), rebuildFixture()
+	c.Peers[1].WaitingErr = nil
+	kept := map[string]metrichistory.Kind{}
+	for _, reading := range historyReadings(c, &search, true) {
+		kept[reading.Name] = reading.Kind
+	}
+	if len(c.Spools) == 0 {
+		t.Fatal("the fixture has no buffer")
+	}
+	for _, name := range attention.Query(attention.State{Now: time.Now(), Counters: c, Search: search}).Series {
+		want := metrichistory.Gauge
+		if metric, _ := seriesName(name); strings.HasSuffix(metric, "_total") {
+			want = metrichistory.Rate
+		}
+		if kept[name] != want {
+			t.Errorf("%s is a %q in the history; want %s", name, kept[name], want)
 		}
 	}
 }
