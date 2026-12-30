@@ -16,6 +16,7 @@ import (
 // say which groups the site keeps for how long, which is configuration and no statistics.
 func registerStorage(s *Service) {
 	handle(s, "GET /storage", do(getStorage, "stats", "storage.rule.list"))
+	registerStorageChanges(s)
 }
 
 // storageAnswer joins what gonn stats and gonn storage rule list say.
