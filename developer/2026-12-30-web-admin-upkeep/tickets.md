@@ -17,8 +17,8 @@ flowchart TB
   classDef done fill:#2da44e,stroke:#116329,color:#ffffff,stroke-width:1px
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
-  class T03 done
-  class T01,T02,T04,T06 inflight
+  class T01,T03 done
+  class T02,T04,T06 inflight
   class T05,T07 todo
 ```
 
@@ -26,7 +26,7 @@ flowchart TB
 
 | Ticket | Stories | Prerequisites | Merge commit |
 |---|---|---|---|
-| 🔶 [T-01: Settings](#t-01) | US-01 | none | |
+| 🟢 [T-01: Settings](#t-01) | US-01 | none | `0a2c2229` |
 | 🔶 [T-02: Moderators, message, mail](#t-02) | US-02 | none | |
 | 🟢 [T-03: Control keys](#t-03) | US-03 | none | `743f4ac9` |
 | 🔶 [T-04: Storage, look](#t-04) | US-04 | none | |
