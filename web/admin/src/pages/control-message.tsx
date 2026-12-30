@@ -143,7 +143,7 @@ function Effect({ message, details, over }: { message: ControlMessage; details: 
       {counts && (
         <>
           <p class="decide-text">
-            A <code class="code">checkgroups</code> lists all groups of a hierarchy. This one has {counts.listed.toLocaleString("en")}{counts.skipped > 0 && `, and ${counts.skipped.toLocaleString("en")} lines that gonn cannot use`}.
+            A <code class="code">checkgroups</code> lists all groups of a hierarchy. This one has {counts.listed.toLocaleString("en")}{counts.skipped > 0 && `, and ${counts.skipped.toLocaleString("en")} ${counts.skipped === 1 ? "line" : "lines"} that gonn cannot use`}.
             To bring your groups in line with it, gonn would:
           </p>
           <dl class="facts message-facts">

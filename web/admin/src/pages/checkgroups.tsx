@@ -20,10 +20,10 @@ import { Proof } from "../views/signature";
 export const pageSize = 50;
 
 const parts: Readonly<Record<PartName, { readonly title: string; readonly short: string; readonly text: string }>> = {
-  add: { title: "Groups to add", short: "Add", text: "It lists them, and you do not carry them." },
-  remove: { title: "Groups to remove", short: "Remove", text: "You carry them, and it does not list them. They have no ticks at first. Readers no longer see a removed group or its articles." },
-  moderate: { title: "Moderation to change", short: "Moderation", text: "You carry them with the other moderation." },
-  describe: { title: "Descriptions to change", short: "Descriptions", text: "It has other descriptions for them." },
+  add: { title: "Groups to add", short: "Add", text: "The message lists them, and you do not carry them." },
+  remove: { title: "Groups to remove", short: "Remove", text: "You carry them, and the message does not list them. They have no ticks at first. Readers no longer see a removed group or its articles." },
+  moderate: { title: "Moderation to change", short: "Moderation", text: "You carry them, and the message has them the other way." },
+  describe: { title: "Descriptions to change", short: "Descriptions", text: "The message has other descriptions for them." },
 };
 
 const number = (count: number) => count.toLocaleString("en");

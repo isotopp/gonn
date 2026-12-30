@@ -157,6 +157,6 @@ export function workOn(comparison: Comparison, before?: Work): Work {
 }
 
 /** The first names, and how many more there are. */
-export function someNames(names: readonly string[], most = 20): string {
+export function someNames(names: readonly string[], most = 10): string {
   return names.slice(0, most).join(", ") + (names.length > most ? ` and ${(names.length - most).toLocaleString("en")} more` : "");
 }
