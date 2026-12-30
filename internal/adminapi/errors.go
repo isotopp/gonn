@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	"gonn/internal/control"
+	"gonn/internal/webapi"
 )
 
 // apiError is an error as the app gets it. The app goes by the code, and may show
@@ -53,6 +54,12 @@ var (
 	errUnavailable  = &apiError{status: http.StatusServiceUnavailable, code: "unavailable", text: "Temporarily unavailable. Try again.", retryAfter: 1}
 	errStillRunning = &apiError{status: http.StatusServiceUnavailable, code: "still_running", text: "This takes longer, and goes on. The journal shows when it is done."}
 )
+
+// bodies reads the bodies of the calls.
+var bodies = webapi.Bodies{
+	NotJSON: errNotJSON, TooLarge: errTooLarge,
+	Malformed: func(text string) error { return badRequest(text) },
+}
 
 func refused(words string) *apiError {
 	return &apiError{status: http.StatusUnprocessableEntity, code: "refused", text: words}
@@ -108,5 +115,5 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	}
 	// Strings, a number, and a state that has been JSON before, are always JSON.
 	body, _ := json.Marshal(errorAnswer{errorDetails{reply.code, reply.text}, reply.present, reply.line})
-	sendJSON(w, reply.status, body)
+	webapi.Send(w, reply.status, body)
 }
