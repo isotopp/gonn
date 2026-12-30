@@ -38,10 +38,10 @@ function Floods({ floods: { running, largest } }: { floods: SpamFilter["floods"]
       {running > 0 && <>
         <Table<Flood & { id: string }> label="Floods that run now" empty="" rowId={({ id }) => id}
           rows={largest.map((flood, at) => ({ ...flood, id: `${flood.first} ${flood.check} ${at}` }))} columns={[
-            { title: "Found by", text: ({ check }) => check, show: ({ check }) => <>{check}<span class="fact-hint quiet">{findsText(check)}</span></> },
-            { title: "First sent by", long: true, text: senderText },
-            { title: "Over the limit", number: true, text: ({ articles }) => numberText(articles) },
-            { title: "Its articles", text: fateText },
+            { title: "Found by", text: ({ check }) => check, show: (flood) => <>{flood.check}<span class="fact-hint quiet">{findsText(flood.check)}</span><span class="spam-below">From <bdi>{senderText(flood)}</bdi></span></> },
+            { title: "First sent by", wide: true, long: true, text: senderText },
+            { title: "Over limit", number: true, text: ({ articles }) => numberText(articles) },
+            { title: "What happens", text: fateText },
             { title: "Since", wide: true, text: ({ first }) => clock(Date.parse(first), Date.now()) },
             { title: "Latest", wide: true, text: ({ last }) => clock(Date.parse(last), Date.now()) },
           ]} />
@@ -66,7 +66,7 @@ function Checks({ filter }: { filter: SpamFilter }) {
     ...checks.map((check) => ({ check: check.check, mode: check.mode, about: [findsText(check.check), limitText(check)].filter(Boolean).join(": "), hits: check.hits })),
     {
       check: "rules", mode: "–", hits: rule_hits,
-      about: rules.total === 0 ? "none yet" : `${numberText(rules.total)} in all${rules.over > 0 ? `, ${numberText(rules.over)} past ${rules.over === 1 ? "its" : "their"} last day` : ""}`,
+      about: rules.total === 0 ? "none" : `${numberText(rules.total)} in all${rules.over > 0 ? `, ${numberText(rules.over)} past ${rules.over === 1 ? "its" : "their"} last day` : ""}`,
     },
   ];
   return (
@@ -74,8 +74,8 @@ function Checks({ filter }: { filter: SpamFilter }) {
       <h2 id="checks" class="overview-title">Checks</h2>
       {quiet && <p class="notice notice-text spam-quiet">{quiet}</p>}
       <Table label="Checks of the spam filter" rows={rows} rowId={({ check }) => check} empty="" columns={[
-        { title: "Check", text: ({ check, about }) => `${check} ${about}`, show: ({ check, about }) => <>{check}<span class="fact-hint quiet">{about}</span></> },
-        { title: "Mode", text: ({ mode }) => mode },
+        { title: "Check", text: ({ check, about }) => `${check} ${about}`, show: ({ check, about, mode }) => <>{check}<span class="fact-hint quiet">{about}</span>{mode !== "–" && <span class="spam-below">Mode: {mode}</span>}</> },
+        { title: "Mode", wide: true, text: ({ mode }) => mode },
         { title: "Last day", number: true, text: ({ hits }) => apart(hits.last_day, hits.dropped_last_day).join(", "), show: ({ hits }) => <Hits texts={apart(hits.last_day, hits.dropped_last_day)} /> },
         { title: "Last week", number: true, text: ({ hits }) => apart(hits.last_week, hits.dropped_last_week).join(", "), show: ({ hits }) => <Hits texts={apart(hits.last_week, hits.dropped_last_week)} /> },
       ]} />

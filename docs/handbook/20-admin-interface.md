@@ -181,6 +181,8 @@ Below it is the list, the worst first. **What to do** leads to the part of this 
 
 - free space below twice [`disk.min-free`](../reference/environment.md#free-space). Below `disk.min-free` itself, gonn takes no more articles.
 - [control messages](07-groups.md#the-review-list) that wait for review, and [unknown groups](07-groups.md#from-the-list-to-the-decision) that wait for a decision.
+- a [flood of spam](19-spam-filter.md#floods) that runs now, and whether its articles get into the groups. It leaves the list when the flood is over.
+- [rules of the spam filter](19-spam-filter.md#keep-something-out) past their last day. They no longer do anything.
 - what gonn could not read, since then the list may lack something.
 
 **The list cannot say that gonn is down,** nor that the port cannot be reached from outside: gonn cannot see either. For that you need a [check from another machine](11-monitoring.md#external-checks).
@@ -271,6 +273,23 @@ The page has no names. Who posts what is not in the statistics.
 | Size of the header file | It grows until your buffers are full. |
 
 If searches are [switched off](12-maintenance.md#the-header-file-for-searches), the page says that it has no values.
+
+### Spam filter: what does it find?
+
+The page has what [`gonn spam status`](19-spam-filter.md#read-the-reports) shows, and the past.
+
+- **Floods** that run now are at the top, the largest first, with who sent the first article. "They get through" means that no check or rule drops them: [decide what to do](19-spam-filter.md#floods).
+- **Checks** has the mode and limit of each check, and its hits of the last day and week, those that were only reported and those that were dropped apart. If nothing was found, or all checks are off, the page says so.
+
+| Chart | Look for |
+|---|---|
+| Hits by check | A sudden rise is a flood, or a check that is wrong about something new. |
+| Hits by peer | A peer that stands out for long. Tell its operator. |
+| Hits by rule | A rule that hits far more than you meant it to, or one that no longer hits and can go. |
+
+The last two have the five with the most hits in the time that you see. gonn keeps the past of the 50 rules with the most hits.
+
+A read-only account sees all rules together and not their names, since a name can say whom a rule is about. For a flood that a reader sends, it sees "a reader".
 
 ### Groups, control messages, unknown groups and reader accounts
 

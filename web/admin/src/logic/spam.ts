@@ -81,8 +81,8 @@ export function senderText({ peer, account }: Flood): string {
 /** What becomes of the articles of a flood. */
 export function fateText({ articles, dropped, drops_now }: Flood): string {
   return drops_now
-    ? dropped === articles ? "all dropped" : `dropped by now, ${numberText(articles - dropped)} got through`
-    : dropped === 0 ? "they get through" : `they get through, ${numberText(dropped)} dropped before`;
+    ? dropped === articles ? "all dropped" : `now dropped, after ${numberText(articles - dropped)} got through`
+    : dropped === 0 ? "they get through" : `they get through, after ${numberText(dropped)} dropped`;
 }
 
 /** What to know if the filter finds nothing, or "" if it did. */

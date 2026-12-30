@@ -25,8 +25,8 @@ const noRules = { total: 0, over: 0, most_hits: [] };
 const with_ = (change: Partial<SpamFilter>): SpamFilter => ({ ...(spam as SpamFilter), ...change });
 const quiet = with_({ checks: spam.checks.map((check) => ({ ...check, hits: none })), rule_hits: none, floods: { running: 0, largest: [] } });
 const off = with_({ ...quiet, checks: quiet.checks.map((check) => ({ ...check, mode: "off" })), rules: noRules });
-/** The text of each cell, row by row. */
-const cells = (all: (selector: string) => HTMLElement[], table: string) => all(`[aria-label="${table}"] tbody .table-row`).map((row) => [...row.children].map((cell) => cell.textContent));
+/** The text of each cell, row by row. A phone shows some of it below the first one. */
+const cells = (all: (selector: string) => HTMLElement[], table: string) => all(`[aria-label="${table}"] tbody .table-row`).map((row) => [...row.children].map((cell) => [...cell.childNodes].filter((part) => !(part as Element).classList?.contains("spam-below")).map((part) => part.textContent).join(" / ")));
 
 describe("the page of the spam filter", () => {
   it("has the floods on top, with who sends them and whether they get in", async () => {
@@ -34,20 +34,21 @@ describe("the page of the spam filter", () => {
     expect(all("h2").slice(0, 2).map((title) => title.textContent)).toEqual(["Floods", "Checks"]);
     expect(one("[aria-labelledby=floods] [role=status]").textContent).toBe("2 floods run now.");
     expect(cells(all, "Floods that run now").map((row) => row.slice(0, 4))).toEqual([
-      ["senderthe same sender and subject again", "upstream.example", "95", "dropped by now, 5 got through"],
-      ["bodythe same text again", "alice, a reader", "6", "they get through"],
+      ["sender / the same sender and subject again", "upstream.example", "95", "now dropped, after 5 got through"],
+      ["body / the same text again", "alice, a reader", "6", "they get through"],
     ]);
+    expect(all(".spam-below").slice(0, 2).map((text) => text.textContent)).toEqual(["From upstream.example", "From alice, a reader"]);
   });
 
   it("has each check with its mode and limits, and what was reported and dropped apart", async () => {
     const { all } = await showApp(answers(), "#/spam");
     expect(cells(all, "Checks of the spam filter")).toEqual([
-      ["crosspostan article in too many groups: more than 14 groups", "report", "3 reported", "41 reported"],
-      ["binarya file in a group for text", "report", "none", "none"],
-      ["bodythe same text again: more than 5 articles, or 10 follow-ups", "report", "120 reported", "310 reported"],
-      ["senderthe same sender and subject again: more than 20 articles", "drop", "5 reported90 dropped", "5 reported90 dropped"],
-      ["hostthe same author again: more than 20 articles", "off", "none", "none"],
-      ["rules3 in all, 1 past its last day", "–", "1 reported", "1 reported6 dropped"],
+      ["crosspost / an article in too many groups: more than 14 groups", "report", "3 reported", "41 reported"],
+      ["binary / a file in a group for text", "report", "none", "none"],
+      ["body / the same text again: more than 5 articles, or 10 follow-ups", "report", "120 reported", "310 reported"],
+      ["sender / the same sender and subject again: more than 20 articles", "drop", "5 reported / 90 dropped", "5 reported / 90 dropped"],
+      ["host / the same author again: more than 20 articles", "off", "none", "none"],
+      ["rules / 3 in all, 1 past its last day", "–", "1 reported", "1 reported / 6 dropped"],
     ]);
   });
 
