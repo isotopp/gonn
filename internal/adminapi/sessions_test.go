@@ -154,8 +154,8 @@ func TestFailedLogins(t *testing.T) {
 			t.Error("a lockout without Retry-After")
 		}
 	})
-	if n := strings.Count(log.String(), `msg="login failed" service=admin user=`); n != 6 {
-		t.Errorf("%d failures in the log; want 6:\n%s", n, log)
+	if n := strings.Count(log.String(), `msg="login failed" service=admin user=`); n != 4 {
+		t.Errorf("%d failures in the log; want 4, without those during the lockout:\n%s", n, log)
 	}
 	if strings.Contains(log.String(), "wrong-one") || strings.Contains(log.String(), secret) {
 		t.Errorf("the log has a password:\n%s", log)

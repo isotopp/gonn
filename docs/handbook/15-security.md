@@ -146,7 +146,7 @@ The settings are [runtime settings](05-configuration.md#runtime-tuning), listed 
 
 ### The log lines
 
-Each failed login, a refused one included, logs one line:
+Each failed login logs one line, but for those that a lockout refuses:
 
 ```text
 2026/12/14 15:06:33 WARN login failed service=reader user=mallory addr=127.0.0.1
@@ -158,8 +158,11 @@ Each failed login, a refused one included, logs one line:
 
 ```text
 2026/12/14 15:06:40 WARN login lockout started addr=127.0.0.1 until=2026-12-14T15:07:10.745+01:00
+2026/12/14 15:06:58 WARN login lockout refused attempts addr=127.0.0.1 count=57
 2026/12/14 15:07:23 INFO login lockout ended addr=127.0.0.1
 ```
+
+**A lockout does not fill the log.** The attempts that it refuses, over NNTP and on the web, have one line a minute for each address, with their `count` since the line before. The client sees no difference.
 
 A login to the admin interface that succeeds logs a line too, with what the account may do. For peers and readers there is none:
 
@@ -181,6 +184,8 @@ journalmatch = _SYSTEMD_UNIT=gonn.service
 ```
 
 The `user` part matches a plain name and a quoted one. `addr` is the last field of the line and a name cannot contain a line break, so the address fail2ban takes is always the client's, even when a hostile name contains `addr=`.
+
+The attempts that a lockout refuses are not among these lines. By then the address has failed `GONN_LOGIN_LOCKOUT_AFTER` times or more, 20 by default, each with a line of its own. So keep `maxretry` below that number.
 
 Then add a jail in `/etc/fail2ban/jail.d/gonn.local`, with the ports of your listeners:
 

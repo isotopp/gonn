@@ -1,11 +1,14 @@
 package weblogin_test
 
 import (
+	"bytes"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -170,4 +173,42 @@ func TestGuessesAtOneNameWaitInLine(t *testing.T) {
 			t.Errorf("answers %v; want at most 13 guesses checked", answers)
 		}
 	})
+}
+
+// The attempts of a locked-out address leave one line a minute in the log, with their
+// number. Each failure before has its own line, for fail2ban. The client sees no
+// difference. The test needs the log for itself.
+func TestALockedOutAddressDoesNotFillTheLog(t *testing.T) {
+	var log bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	synctest.Test(t, func(t *testing.T) {
+		failures := loginguard.New(loginguard.Options{DelayAfter: 100, LockoutAfter: 20}, nil, loginguard.LogEvent)
+		gate := weblogin.New(failures, nil)
+		login := func(i int) int {
+			r := httptest.NewRequest(http.MethodPost, "/", nil)
+			return gate.Check(httptest.NewRecorder(), r, "web-reader", fmt.Sprintf("name%d", i), func() bool { return false }).Status
+		}
+		for i := range 20 {
+			if status := login(i); status != http.StatusUnauthorized {
+				t.Fatalf("failure %d got %d", i+1, status)
+			}
+		}
+		for i := range 1000 {
+			if status := login(i); status != http.StatusTooManyRequests {
+				t.Fatalf("attempt %d of the locked-out address got %d", i+1, status)
+			}
+			if i%500 == 499 {
+				failures.Sweep() // As the daemon does each minute.
+			}
+		}
+	})
+	for text, want := range map[string]int{
+		`msg="login failed"`: 20, `msg="login lockout refused attempts" addr=192.0.2.1 count=500`: 2, "\n": 23,
+	} {
+		if got := strings.Count(log.String(), text); got != want {
+			t.Errorf("%q is %d times in the log; want %d", text, got, want)
+		}
+	}
 }

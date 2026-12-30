@@ -21,6 +21,7 @@ import (
 
 	"gonn/internal/articletext"
 	"gonn/internal/groups"
+	"gonn/internal/logtext"
 )
 
 const (
@@ -124,7 +125,7 @@ func ParseScope(text string) (Scope, error) {
 	for _, token := range strings.Fields(text) {
 		name, excluded := strings.CutPrefix(token, "!")
 		if !groups.ValidName(name) {
-			return Scope{}, fmt.Errorf("invalid checkgroups scope %q", token)
+			return Scope{}, fmt.Errorf("invalid checkgroups scope %q", logtext.Value(token))
 		}
 		if excluded {
 			exclude[name] = struct{}{}
@@ -214,7 +215,7 @@ func Parse(control string, body []byte, limits Limits) (Message, error) {
 	if n := len(args); n > 0 && strings.HasPrefix(args[n-1], "#") {
 		digits := args[n-1][1:]
 		if len(digits) == 0 || strings.Trim(digits, "0123456789") != "" {
-			return Message{}, fmt.Errorf("invalid checkgroups serial number %q", args[n-1])
+			return Message{}, fmt.Errorf("invalid checkgroups serial number %q", logtext.Value(args[n-1]))
 		}
 		message.Serial = strings.TrimLeft(digits, "0")
 		if message.Serial == "" {

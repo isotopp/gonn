@@ -261,12 +261,8 @@ func (s *nntpSession) authInfo(args string) (bool, error) {
 func (s *nntpSession) authenticate(login, secret string) (bool, error) {
 	failures := s.service.failures
 	addr := remoteAddr(s.conn.RemoteAddr())
-	refuse := func() (bool, error) {
-		loginguard.LogFailure(string(s.mode), login, addr)
-		return s.rejectLogin()
-	}
 	if _, lockedOut := failures.Check(addr, login); lockedOut {
-		return refuse()
+		return s.rejectLogin()
 	}
 	place := failures.Join(addr, login)
 	defer place.Leave()
@@ -278,7 +274,7 @@ func (s *nntpSession) authenticate(login, secret string) (bool, error) {
 	// Those before it in line may have failed.
 	delay, lockedOut := failures.Check(addr, login)
 	if lockedOut {
-		return refuse()
+		return s.rejectLogin()
 	}
 	if !s.wait(delay) {
 		return true, nil

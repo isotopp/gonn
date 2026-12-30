@@ -72,6 +72,7 @@ func (r *Refusal) RetryAfterSeconds() int {
 // service names the interface in the log. It returns nil when verify accepts
 // the login. An address that is locked out during the wait is refused too. A
 // wait moves the request's deadlines on, so it does not cut the reply short.
+// The log has the refused logins of a locked-out address only by their number.
 func (g *Gate) Check(w http.ResponseWriter, r *http.Request, service, name string, verify func() bool) *Refusal {
 	return g.check(w, r, service, name, verify, g.failures.Fail, g.failures.Succeed)
 }
@@ -85,7 +86,6 @@ func (g *Gate) CheckAdmin(w http.ResponseWriter, r *http.Request, service, name 
 func (g *Gate) check(w http.ResponseWriter, r *http.Request, service, name string, verify func() bool, fail, succeed func(netip.Addr, string)) *Refusal {
 	addr := g.ClientAddress(r)
 	refuse := func() *Refusal {
-		loginguard.LogFailure(service, name, addr)
 		return &Refusal{http.StatusTooManyRequests, g.failures.Options().Lockout}
 	}
 	if _, lockedOut := g.failures.Check(addr, name); lockedOut {

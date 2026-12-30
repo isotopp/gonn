@@ -94,8 +94,9 @@ func DefaultOptions() Options {
 	}
 }
 
-// Event reports that an address entered or left a lockout. Each lockout is
-// reported once when it starts and once when it ends.
+// Event reports that an address entered or left a lockout, or how many attempts
+// a lockout refused. Each lockout is reported once when it starts and once when
+// it ends.
 type Event struct {
 	// Address is the address key, as AddressKey returns it.
 	Address string
@@ -107,6 +108,9 @@ type Event struct {
 	At time.Time
 	// Until is, for a start, when the lockout will end.
 	Until time.Time
+	// Refused, if it is not 0, makes this a report on a lockout that goes on: so
+	// many attempts were refused since the last such report.
+	Refused int
 }
 
 // entry is the count of one address or name.
@@ -118,7 +122,8 @@ type entry struct {
 
 	// The rest is for addresses only.
 
-	until time.Time // end of the lockout; zero when not locked out
+	until   time.Time // end of the lockout; zero when not locked out
+	refused int       // attempts refused by the lockout and not reported yet
 	// recent is how many of the failures delay the next attempt: those since
 	// the latest success, and all of admins.
 	recent int
@@ -232,8 +237,9 @@ func nameKey(name string) string {
 
 // Check returns how long an attempt from addr for name must wait before its
 // answer, and whether addr is locked out. The delay is the largest of those of
-// the address, of the name, and of the name from this address. It counts
-// nothing.
+// the address, of the name, and of the name from this address. The caller
+// refuses an attempt from a locked-out address without a log line: Check counts
+// it, and Sweep reports how many there were. It counts nothing else.
 func (c *Counter) Check(addr netip.Addr, name string) (delay time.Duration, lockedOut bool) {
 	var events []Event
 	defer func() { c.emit(events) }()
@@ -245,7 +251,9 @@ func (c *Counter) Check(addr netip.Addr, name string) (delay time.Duration, lock
 	n := c.nameEntry(key, now)
 	if a != nil {
 		delay = max(c.delay(a.recent), c.delay(a.names[key].failures()))
-		lockedOut = !a.until.IsZero()
+		if lockedOut = !a.until.IsZero(); lockedOut {
+			a.refused++
+		}
 	}
 	if n != nil {
 		delay = max(delay, c.delay(n.failures))
@@ -365,8 +373,9 @@ func (c *Counter) succeed(addr netip.Addr, name string, admin bool) {
 	}
 }
 
-// Sweep drops every expired count and reports every lockout that has
-// ended. Without it, an entry goes only when it is next looked up or when
+// Sweep drops every expired count, reports every lockout that has ended, and
+// for each that goes on how many attempts it refused since the last call, if
+// there were any. Without it, an entry goes only when it is next looked up or when
 // a full table drops it, and a lockout's end is reported only at the next
 // attempt from that address; the daemon calls it periodically.
 func (c *Counter) Sweep() {
@@ -376,7 +385,9 @@ func (c *Counter) Sweep() {
 	defer c.mu.Unlock()
 	now := c.now()
 	for key := range c.addresses.entries {
-		c.addressEntry(key, now, &events)
+		if a := c.addressEntry(key, now, &events); a != nil {
+			reportRefused(a, now, &events)
+		}
 	}
 	for key := range c.names.entries {
 		c.nameEntry(key, now)
@@ -395,6 +406,7 @@ func (c *Counter) addressEntry(key string, now time.Time, events *[]Event) *entr
 		if now.Before(e.until) {
 			return e
 		}
+		reportRefused(e, e.until, events)
 		*events = append(*events, Event{Address: key, Locked: false, At: e.until})
 		c.addresses.remove(e)
 		return nil
@@ -404,6 +416,15 @@ func (c *Counter) addressEntry(key string, now time.Time, events *[]Event) *entr
 		return nil
 	}
 	return e
+}
+
+// reportRefused reports the attempts that the lockout of a refused since the last
+// report, if there are any.
+func reportRefused(a *entry, now time.Time, events *[]Event) {
+	if a.refused > 0 {
+		*events = append(*events, Event{Address: a.key, Locked: true, At: now, Until: a.until, Refused: a.refused})
+		a.refused = 0
+	}
 }
 
 // nameEntry returns the live entry of a name key, or nil. It drops an
@@ -440,6 +461,7 @@ func (c *Counter) insert(t *table, key string, now time.Time, events *[]Event) *
 func (c *Counter) dropOldest(t *table, now time.Time, events *[]Event) {
 	oldest := t.order.Front().Value.(*entry)
 	if !oldest.until.IsZero() {
+		reportRefused(oldest, now, events)
 		*events = append(*events, Event{Address: oldest.key, Locked: false, At: now})
 	}
 	t.remove(oldest)

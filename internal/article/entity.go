@@ -11,6 +11,8 @@ import (
 	"mime/quotedprintable"
 	"net/textproto"
 	"strings"
+
+	"gonn/internal/logtext"
 )
 
 // ErrNoEntity is returned by Entity for a multipart/mixed body that holds
@@ -37,7 +39,7 @@ func Entity(headers textproto.MIMEHeader, body []byte, mediaType string) (conten
 		kind, _, _ = strings.Cut(value, ";")
 		kind = strings.ToLower(strings.TrimSpace(kind))
 		if strings.HasPrefix(kind, "multipart/") {
-			return nil, false, fmt.Errorf("Content-Type %q: %w", value, err)
+			return nil, false, fmt.Errorf("Content-Type %q: %w", logtext.Value(value), err)
 		}
 	}
 	switch {
@@ -58,7 +60,7 @@ func Entity(headers textproto.MIMEHeader, body []byte, mediaType string) (conten
 			return nil, false, ErrNoEntity
 		}
 		if err != nil {
-			return nil, false, fmt.Errorf("multipart/mixed body: %w", err)
+			return nil, false, fmt.Errorf("multipart/mixed body: %w", logtext.Error(err))
 		}
 		partKind, _, err := mime.ParseMediaType(part.Header.Get("Content-Type"))
 		if err != nil || partKind != mediaType {
@@ -66,7 +68,7 @@ func Entity(headers textproto.MIMEHeader, body []byte, mediaType string) (conten
 		}
 		raw, err := io.ReadAll(part)
 		if err != nil {
-			return nil, false, fmt.Errorf("multipart/mixed body: %w", err)
+			return nil, false, fmt.Errorf("multipart/mixed body: %w", logtext.Error(err))
 		}
 		content, err := decodeTransfer(part.Header.Get("Content-Transfer-Encoding"), raw)
 		return content, err == nil, err
@@ -88,6 +90,6 @@ func decodeTransfer(encoding string, body []byte) ([]byte, error) {
 		}
 		return decoded, nil
 	default:
-		return nil, fmt.Errorf("unknown Content-Transfer-Encoding %q", encoding)
+		return nil, fmt.Errorf("unknown Content-Transfer-Encoding %q", logtext.Value(encoding))
 	}
 }

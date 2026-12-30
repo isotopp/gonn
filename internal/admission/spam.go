@@ -10,6 +10,7 @@ import (
 	"gonn/internal/article"
 	"gonn/internal/counters"
 	"gonn/internal/groups"
+	"gonn/internal/logtext"
 	"gonn/internal/spamfilter"
 	"gonn/internal/spamhits"
 	"gonn/internal/spamrules"
@@ -219,7 +220,7 @@ func (a *Service) guardSpam(id string, run func()) {
 		if failure := recover(); failure != nil {
 			a.inbound.SpamError()
 			if a.spamWarned.due(a.now()) {
-				slog.Error("the spam filter failed, the article goes past it", "message-id", id, "error", fmt.Sprint(failure))
+				slog.Error("the spam filter failed, the article goes past it", "message-id", id, "error", logtext.Value(fmt.Sprint(failure)))
 			}
 		}
 	}()

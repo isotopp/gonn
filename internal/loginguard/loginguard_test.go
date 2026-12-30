@@ -31,15 +31,21 @@ func (c *clock) Advance(d time.Duration) {
 	c.now = c.now.Add(d)
 }
 
-// events collects the lockout reports of a counter.
+// events collects the lockout reports of a counter, those of refused attempts
+// apart.
 type events struct {
-	mu   sync.Mutex
-	list []loginguard.Event
+	mu      sync.Mutex
+	list    []loginguard.Event
+	refused []loginguard.Event
 }
 
 func (e *events) report(ev loginguard.Event) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if ev.Refused > 0 {
+		e.refused = append(e.refused, ev)
+		return
+	}
 	e.list = append(e.list, ev)
 }
 
@@ -174,6 +180,46 @@ func TestSweepReportsTheEndOfALockoutWithoutAFurtherAttempt(t *testing.T) {
 	if len(got) != 1 || got[0].Locked || got[0].Address != "198.51.100.1" {
 		t.Fatalf("sweep after the lockout reported %+v, want one end", got)
 	}
+}
+
+// Attempts during a lockout are reported with their number, once for each sweep
+// that finds some, and the rest at the end. Other attempts are not.
+func TestAttemptsDuringALockoutAreReportedByNumber(t *testing.T) {
+	c, clk, evs := newCounter(testOptions)
+	a, other := addr("2001:db8::1"), addr("2001:db8:0:1::1")
+	for i := range 20 {
+		c.Check(a, "x")
+		c.Fail(a, fmt.Sprintf("x%d", i))
+	}
+	want := func(when string, refused ...int) {
+		t.Helper()
+		if len(evs.refused) != len(refused) {
+			t.Fatalf("%s: %+v; want %v", when, evs.refused, refused)
+		}
+		for i, ev := range evs.refused {
+			if ev.Refused != refused[i] || ev.Address != "2001:db8::/64" {
+				t.Fatalf("%s: %+v; want %v for 2001:db8::/64", when, evs.refused, refused)
+			}
+		}
+		evs.refused = nil
+	}
+	c.Sweep()
+	want("before a refused attempt")
+	for range 1000 {
+		c.Check(a, "x")
+		c.Check(other, "x")
+	}
+	want("before the sweep")
+	c.Sweep()
+	want("the sweep", 1000)
+	clk.Advance(time.Minute)
+	c.Sweep()
+	want("a quiet minute")
+	c.Check(a, "x")
+	c.Check(a, "y")
+	clk.Advance(testOptions.Lockout)
+	c.Check(a, "x") // The lockout is over, so this one is not refused.
+	want("the end", 2)
 }
 
 func TestLockoutAfterZeroTurnsTheLockoutOff(t *testing.T) {
