@@ -348,8 +348,8 @@ func TestTheExampleForTheApp(t *testing.T) {
 	}
 }
 
-// All items at once: each is there, in the order of the table, with a page that a
-// read-only account sees and a chapter that exists. No text of an error is in any.
+// All items at once: each is there, in the order of the table, with a page of the app
+// and a chapter that exists. No text of an error is in any.
 func TestTheWholeList(t *testing.T) {
 	t.Parallel()
 	pages, err := handbooks.Render(handbooks.Published, "")
@@ -360,7 +360,7 @@ func TestTheWholeList(t *testing.T) {
 	var got, want []string
 	for _, item := range list.Items {
 		got = append(got, item.Name)
-		if !slices.Contains([]string{"", "feed", "peers", "storage", "readers", "searches"}, item.Page) {
+		if !slices.Contains([]string{"", "feed", "peers", "storage", "readers", "searches", "unknown"}, item.Page) {
 			t.Errorf("%s has the page %q", item.Name, item.Page)
 		}
 		path, heading, _ := strings.Cut(item.Chapter, "#")

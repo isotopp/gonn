@@ -83,6 +83,8 @@ type UnknownGroups struct {
 	// others too.
 	Proposals int            `json:"proposal_count"`
 	Groups    []UnknownGroup `json:"groups"`
+	// Shown is the ChoiceOf the groups. Only GroupsLike sets it.
+	Shown string `json:"shown,omitempty"`
 }
 
 // UnknownGroup is a group that the site does not carry. The fields of a last

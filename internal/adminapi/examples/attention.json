@@ -188,6 +188,7 @@
       "name": "unknown-groups-wait",
       "severity": "notice",
       "text": "12 groups that the site does not carry wait for your decision.",
+      "page": "unknown",
       "chapter": "/handbooks/operator/handbook/07-groups#from-the-list-to-the-decision"
     }
   ]

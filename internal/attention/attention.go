@@ -59,7 +59,8 @@ type Item struct {
 	// Text says what is wrong and what that means, for people.
 	Text string `json:"text"`
 	// Page is the page of the app that shows more: feed, peers, storage, readers or
-	// searches. It is empty if there is none. Read-only accounts see them all.
+	// searches, which read-only accounts see too, or unknown. It is empty if there is
+	// none.
 	Page string `json:"page,omitempty"`
 	// Chapter is the address of the part of the handbook that helps, on this server.
 	Chapter string `json:"chapter"`
@@ -134,7 +135,7 @@ var kinds = []struct {
 	{ControlsUnreadable, Warning, "", "handbook/11-monitoring#logs"},
 	{UnknownUnreadable, Warning, "", "handbook/11-monitoring#logs"},
 	{ControlsWait, Notice, "", "handbook/07-groups#the-review-list"},
-	{UnknownGroupsWait, Notice, "", "handbook/07-groups#from-the-list-to-the-decision"},
+	{UnknownGroupsWait, Notice, "unknown", "handbook/07-groups#from-the-list-to-the-decision"},
 }
 
 // The limits that alerts.yml has too. A name with For is how long a state must have
