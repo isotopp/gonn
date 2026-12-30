@@ -33,6 +33,8 @@ LOADENV    = GONN_LOAD_ARTICLES=$(ARTICLES) GONN_LOAD_CONNS=$(CONNS) \
 	$(if $(UNKNOWN),GONN_LOAD_UNKNOWN=$(UNKNOWN)) \
 	$(if $(JUNK),GONN_LOAD_JUNK=$(JUNK)) \
 	$(if $(TRIES),GONN_LOAD_TRIES=$(TRIES)) \
+	$(if $(TEXT),GONN_LOAD_TEXT=$(TEXT)) \
+	$(if $(RULES),GONN_LOAD_RULES=$(RULES)) \
 	$(if $(PREFILL),GONN_LOAD_PREFILL="$(abspath $(PREFILL))")
 # READERS=n for n people who read the web newsreader meanwhile, GREEDY=n for n
 # users who ask for AT_ONCE large menus at once without a pause.
@@ -123,10 +125,10 @@ test-race: ## Run all tests with the race detector, daemons race-built too (abou
 	CGO_ENABLED=$(RACE_CGO) GONN_TEST_DAEMON_RACE=1 $(GO) test $(GOFLAGS) -race -parallel $(PARALLEL) -timeout 60m ./...
 	CGO_ENABLED=$(RACE_CGO) $(GO) test $(GOFLAGS) -race $(FAULTS) ./internal/faults
 
-load: ## Measure transit ingest in articles/s (ARTICLES, CONNS, RANDOM_IDS, GROUPS, UNKNOWN, JUNK, TRIES, PREFILL, READERS, GREEDY, AT_ONCE)
+load: ## Measure transit ingest in articles/s (ARTICLES, CONNS, RANDOM_IDS, GROUPS, UNKNOWN, JUNK, TRIES, TEXT, RULES, PREFILL, READERS, GREEDY, AT_ONCE)
 	$(LOADENV) $(LOADWEB) $(GO) test $(GOFLAGS) -count=1 -run 'TestTransitLoad$$' -v $(TESTS)
 
-relay-load: ## Measure relaying between two daemons in articles/s (ARTICLES, CONNS, RANDOM_IDS, GROUPS, JUNK, PREFILL, READERS, GREEDY, AT_ONCE)
+relay-load: ## Measure relaying between two daemons in articles/s (ARTICLES, CONNS, RANDOM_IDS, GROUPS, JUNK, TEXT, RULES, PREFILL, READERS, GREEDY, AT_ONCE)
 	$(LOADENV) $(LOADWEB) $(GO) test $(GOFLAGS) -count=1 -run 'TestRelayLoad$$' -v $(TESTS)
 
 reader-load: ARTICLES = 400000

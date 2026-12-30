@@ -173,6 +173,8 @@ Options, as environment variables:
 | `GONN_LOAD_UNKNOWN` | For `TestTransitLoad`: 1 for groups that the site does not carry, so that all articles go to [`junk`](07-groups.md#the-group-junk) | 0 |
 | `GONN_LOAD_JUNK` | 1 switches `junk` on for articles of carried groups | 0 |
 | `GONN_LOAD_TRIES` | 1 keeps a [`gonn spam rule try`](../reference/cli.md#trying-a-rule) running beside the load (`make load` only, with `TRIES=1`) | 0 |
+| `GONN_LOAD_TEXT` | 1 gives each article a text, subject and sender of its own; without it all are alike (`TEXT=1`) | 0 |
+| `GONN_LOAD_RULES` | Rules of the [spam filter](../reference/cli.md#spam-rules) to add, none of which fits (`RULES=100`) | 0 |
 | `GONN_LOAD_PREFILL` | A site with a large history, made by `make prefill`; the test uses a copy | |
 | `GONN_LOAD_SECONDS` | Ends the feed after so many seconds, also if articles are left | |
 | `GONN_LOAD_READERS` | People who [read in the web newsreader](#readers-of-the-web-newsreader-beside-a-load) meanwhile | 0 |
