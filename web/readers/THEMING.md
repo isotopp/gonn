@@ -35,6 +35,7 @@ A name on this page stays. A test fails when one is gone from the app, and when 
 | `--symbol-size`, `--button-height` | Symbols and labels, and buttons and fields |
 | `--height-text` | The least height of the field for a text |
 | `--width-list`, `--width-article`, `--width-form`, `--width-dialog` | The greatest widths |
+| `--width-pages` | The menu of the admin app. The newsreader does not use it. |
 | `--popup-x`, `--popup-y` | Where the menu of a row opens. The app sets them; a theme does not. |
 | `--edge-top`, `--edge-bottom`, `--edge-left`, `--edge-right` | What a phone keeps for itself at the edges of its screen |
 | `--width-author`, `--width-number`, `--indent` | Columns of the menu, and how much an answer is indented |
