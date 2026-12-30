@@ -113,5 +113,6 @@ Evidence: the docs tests; review and round in reports.
 
 ## Notes
 
+- **The journal has no entry for `storage check` and `mail check`,** since they change nothing. T-06 needs the last result of the check, and enters it.
 - T-01 is the most useful of these, and can go to `main` by itself.
 - `gonn storage discard` is the only new command. Today no command drops staged changes.

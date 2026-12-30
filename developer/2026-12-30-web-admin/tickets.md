@@ -31,17 +31,17 @@ flowchart TB
   classDef done fill:#2da44e,stroke:#116329,color:#ffffff,stroke-width:1px
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
-  class T11 done
-  class T01,T04 inflight
-  class T02,T03,T05,T06,T07,T08,T09,T10,T12 todo
+  class T01,T11 done
+  class T02,T04 inflight
+  class T03,T05,T06,T07,T08,T09,T10,T12 todo
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
 
 | Ticket | Stories | Prerequisites | Merge commit |
 |---|---|---|---|
-| 🔶 [T-01: Action table and journal](#t-01) | US-03 | none | |
-| 🟥 [T-02: Admin accounts](#t-02) | US-01 | [T-01](#t-01) | |
+| 🟢 [T-01: Action table and journal](#t-01) | US-03 | none | `19171861` |
+| 🔶 [T-02: Admin accounts](#t-02) | US-01 | [T-01](#t-01) | |
 | 🟥 [T-03: `/admin/`, login, calls](#t-03) | US-01, US-02 | [T-02](#t-02) | |
 | 🔶 [T-04: History of metrics](#t-04) | US-05 | none | |
 | 🟥 [T-05: What needs attention](#t-05) | US-04 | [T-03](#t-03) | |
