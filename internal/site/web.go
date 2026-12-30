@@ -36,7 +36,7 @@ func (r WebRule) Refusal() string {
 	case WebNamesFile:
 		return "it names a file that gonn reads or a program that it runs"
 	case WebGetsMailPassword:
-		return "gonn sends its mail password there"
+		return "it decides where, or as whom, gonn logs in with its mail password"
 	case WebSendsMail:
 		return "gonn's mail account could then send mail in the name of others"
 	case WebTrustsAddresses:

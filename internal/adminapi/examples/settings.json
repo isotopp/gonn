@@ -246,7 +246,7 @@
       }
     },
     {
-      "mark": "Y_7dW6L1_njuP_KxcuaBmQ",
+      "mark": "-C6-QY17IKZxlxKoowk0bQ",
       "state": {
         "key": "mail.server",
         "kind": "string",
@@ -257,7 +257,7 @@
         "change": "live",
         "secret": false,
         "web": false,
-        "web_refusal": "gonn sends its mail password there"
+        "web_refusal": "it decides where, or as whom, gonn logs in with its mail password"
       }
     },
     {
