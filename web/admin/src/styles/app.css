@@ -198,12 +198,15 @@
 .proof.is-genuine { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-on-accent); font-weight: var(--weight-strong); }
 .proof.is-rejected { border-color: var(--color-error); color: var(--color-error); }
 .proof.is-unproven { border-style: dashed; }
+.proof.is-unsigned { border-color: transparent; padding-inline: 0; }
 .proof-box { margin-bottom: var(--space-4); padding: var(--space-3) var(--space-4); border: var(--border) solid var(--color-line); border-inline-start: var(--border-strong) dashed var(--color-field-line); border-radius: var(--radius); background: var(--color-panel); }
 .proof-box.is-genuine { border-inline-start: var(--border-strong) solid var(--color-accent); }
 .proof-box.is-rejected { border-inline-start: var(--border-strong) solid var(--color-error); }
+.proof-box.is-unsigned { border-inline-start: var(--border-strong) solid var(--color-field-line); }
 .proof-line { margin: 0 0 var(--space-2); }
 .pick { display: inline-flex; align-items: flex-start; gap: var(--space-2); min-width: var(--width-author); }
 .pick-box { flex: none; width: var(--space-4); height: var(--space-4); margin: var(--space-1) 0 0; accent-color: var(--color-accent); }
+.cell-note { display: block; overflow-wrap: anywhere; margin-top: var(--space-1); font-size: var(--text-small); }
 .pick-name { max-width: var(--width-form); overflow-wrap: anywhere; }
 .decide { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: 0 0 var(--space-4); }
 .decide-text { margin: 0 0 var(--space-2); }

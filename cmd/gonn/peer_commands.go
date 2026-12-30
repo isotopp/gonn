@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -132,8 +133,8 @@ func peerDirectionCommand(site *string, direction, setUsage string, setArgCount 
 					args = append(args, option.name, option.value)
 				}
 			}
-			if paused {
-				args = append(args, "paused", "true")
+			if cmd.Flags().Changed("paused") {
+				args = append(args, "paused", strconv.FormatBool(paused)) // The daemon says what ends a pause.
 			}
 			if cmd.Flags().Changed("path-identity") {
 				for _, identity := range pathIdentities {

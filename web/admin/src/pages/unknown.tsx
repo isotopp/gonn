@@ -8,6 +8,7 @@ import { commandKey, keepSingleKeys, singleKeys } from "../logic/keys";
 import type { PageProps } from "../logic/pages";
 import { clock } from "../logic/time";
 import { defaultOf, keys, noteOf, offers, Review, type Decision, type Like, type LikeGroup, type Listed, type Proposal, type Reviewing } from "../logic/unknown";
+import { plural } from "../logic/words";
 import { Fact } from "../views/fact";
 import { PageLink } from "../views/link";
 import { Problem } from "../views/problem";
@@ -117,7 +118,7 @@ export function UnknownGroups({ app }: PageProps) {
       {list && !proposal && !busy && error === undefined && (
         <section class="unknown">
           <h2 ref={heading} class="unknown-name" tabIndex={-1} aria-describedby="unknown-end">{list.length === 0 ? "No group waits for your decision" : "That was all"}</h2>
-          <p id="unknown-end">{later.size > 0 ? `You left ${count(later.size, "group", "groups")} for later.` : "A group is proposed when a newgroup for it waits, or after 3 articles of 2 authors."}</p>
+          <p id="unknown-end">{later.size > 0 ? `You left ${plural(later.size, "group")} for later.` : "A group is proposed when a newgroup for it waits, or after 3 articles of 2 authors."}</p>
           <button class="button is-main" onClick={() => void review.again()}>Look again</button>
         </section>
       )}
@@ -132,10 +133,8 @@ export function UnknownGroups({ app }: PageProps) {
   );
 }
 
-const count = (number: number, one: string, many: string) => `${number.toLocaleString("en")} ${number === 1 ? one : many}`;
-
 function leftText({ list = [], later }: Reviewing): string {
-  return `${count(list.length - later.size, "group", "groups")} to decide on${later.size > 0 ? `, ${later.size.toLocaleString("en")} left for later` : ""}`;
+  return `${plural(list.length - later.size, "group")} to decide on${later.size > 0 ? `, ${later.size.toLocaleString("en")} left for later` : ""}`;
 }
 
 function proposedText({ state }: Proposal): ComponentChildren {
@@ -247,7 +246,7 @@ function Ask({ question, proposal: { state: { name, hierarchy } }, like, proposa
     </Dialog>
   ) : (
     <Dialog id="ask" title={`Junk all of ${hierarchy}?`} onClose={onClose}>
-      <p class="dialog-text">That is {all} of the {count(proposals, "proposal", "proposals")}, and every new group in <bdi>{hierarchy}</bdi> that comes later:</p>
+      <p class="dialog-text">That is {all} of the {plural(proposals, "proposal")}, and every new group in <bdi>{hierarchy}</bdi> that comes later:</p>
       <Names groups={groups} />
       <p class="dialog-actions">{cancel}<button class="button is-framed is-danger" onClick={() => onAnswer("hierarchy")}>Junk all of <bdi>{hierarchy}</bdi></button></p>
     </Dialog>

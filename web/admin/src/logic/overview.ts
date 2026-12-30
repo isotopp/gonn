@@ -4,6 +4,7 @@
 import type { Access } from "./api";
 import { findPage, mayOpen, type Page } from "./pages";
 import { addressOf, placeOf } from "./place";
+import { numberText, plural } from "./words";
 
 export type Severity = "urgent" | "warning" | "notice";
 
@@ -77,7 +78,7 @@ export interface Verdict {
   readonly text: string;
 }
 
-const count = (n: number, one: string, many: string) => (n === 0 ? [] : [`${n} ${n === 1 ? one : many}`]);
+const some = (count: number, one: string, many?: string) => (count === 0 ? [] : [plural(count, one, many)]);
 
 /**
  * The whole list in a few words. gonn warns of a peer that takes nothing only after an
@@ -93,11 +94,11 @@ export function verdictOf(items: readonly Item[], peers: readonly Peer[] = []): 
   if (items.length === 0) {
     return { mood: "well", title: "All is well", text: "Nothing needs your attention." };
   }
-  const waiting = count(notices, "thing waits for your decision.", "things wait for your decision.").join("");
+  const waiting = some(notices, "thing waits for your decision.", "things wait for your decision.").join("");
   if (urgent + warnings === 0) {
     return { mood: "notice", title: "Nothing is wrong", text: waiting };
   }
-  const title = [...count(urgent, "urgent problem", "urgent problems"), ...count(warnings, "warning", "warnings")].join(", ");
+  const title = [...some(urgent, "urgent problem"), ...some(warnings, "warning")].join(", ");
   return { mood: urgent > 0 ? "urgent" : "warning", title, text: waiting };
 }
 
@@ -152,11 +153,6 @@ export function outboundText(peer: Peer): string {
 
 export function waitingText({ outbound }: Peer): string {
   return outbound === null ? "–" : outbound.waiting === null ? "not known" : numberText(outbound.waiting);
-}
-
-/** 1,204,332: as in the rest of the page, whatever the language of the browser is. */
-export function numberText(value: number): string {
-  return value.toLocaleString("en");
 }
 
 const units = ["bytes", "KiB", "MiB", "GiB", "TiB", "PiB"];

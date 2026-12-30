@@ -197,10 +197,14 @@ func (m *Manager) readActive() (Configuration, error) {
 // checkRulesLoaded requires mu. It refuses to save over changes to storage.yaml
 // that are not loaded.
 func (m *Manager) checkRulesLoaded() error {
-	return sitefile.CheckLoaded(sitefile.Path(m.site, rulesFilename), func() (bool, error) {
+	err := sitefile.CheckLoaded(sitefile.Path(m.site, rulesFilename), func() (bool, error) {
 		cfg, err := m.readActive()
 		return equalConfigurations(cfg, m.Active().Config), err
 	})
+	if err == nil {
+		m.unloadedWarned = false
+	}
+	return err
 }
 
 // draft requires mu.

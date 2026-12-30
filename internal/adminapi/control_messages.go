@@ -49,6 +49,8 @@ type controlMessageList struct {
 	// Count is the number of all that wait, of which Messages has the first.
 	Count    int      `json:"count"`
 	Messages []marked `json:"messages"`
+	// Applied has the last checkgroups applied for each scope, by scope.
+	Applied json.RawMessage `json:"applied_checkgroups"`
 }
 
 func listControlMessages(c *call, _ none) (any, error) {
@@ -59,11 +61,12 @@ func listControlMessages(c *call, _ none) (any, error) {
 	var list struct {
 		Count   int               `json:"pending_count"`
 		Pending []json.RawMessage `json:"pending"`
+		Applied json.RawMessage   `json:"applied_checkgroups"`
 	}
 	if err := json.Unmarshal(data, &list); err != nil {
 		return nil, err
 	}
-	answer := controlMessageList{Count: list.Count, Messages: make([]marked, len(list.Pending))}
+	answer := controlMessageList{Count: list.Count, Messages: make([]marked, len(list.Pending)), Applied: list.Applied}
 	for i, message := range list.Pending {
 		var id struct {
 			MessageID string `json:"message_id"`
