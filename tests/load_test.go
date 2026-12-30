@@ -61,6 +61,9 @@ import (
 // GONN_LOAD_RULES adds that many rules of the spam filter, for the subject, the
 // sender, the body and the addresses in it by turns. None of them fits.
 //
+// GONN_LOAD_ADMINS keeps that many browsers with the overview of the web admin interface
+// open beside the load. Only TestTransitLoad has it.
+//
 // GONN_LOAD_SECONDS ends the feed after that time, also if not all articles
 // were sent.
 //
@@ -100,18 +103,24 @@ func transitLoad(t *testing.T, articles int, beside webLoad) loadResult {
 	prepareLoadStorage(t, binary, site)
 	readers := newWebReaders(t, binary, site, beside)
 	var watch func() processUse
-	stopTries := func() int { return 0 }
+	stopTries, stopAdmins := func() int { return 0 }, func() int { return 0 }
 	_, rate := feedLoad(t, binary, site, articles, beside.threads, func() {
 		watch = watchProcess(t, pid)
 		readers.start()
 		if loadSetting(t, "GONN_LOAD_TRIES", 0) != 0 {
 			stopTries = startTries(t, binary, site)
 		}
+		if n := loadSetting(t, "GONN_LOAD_ADMINS", 0); n > 0 {
+			stopAdmins = startAdmins(t, binary, site, n)
+		}
 	})
 	result := loadResult{rate: rate, use: watch()}
 	result.report(t)
 	if looked := stopTries(); looked > 0 {
 		t.Logf("the tries of a rule looked at %d articles", looked)
+	}
+	if answers := stopAdmins(); answers > 0 {
+		t.Logf("the web admin interface gave %d answers", answers)
 	}
 	result.calls = readers.stop()
 	return result

@@ -184,7 +184,7 @@ If a file has an edit that is not loaded, gonn refuses the change in the browser
 | `gonn spam list`, `gonn spam show` | **Spam hits** | |
 | `gonn spam mode` | **Checks and limits** | |
 | `gonn peer spam` | **Peers** | |
-| `gonn spam test` | **Spam hits** | Only for an article that gonn has, not for a file. |
+| `gonn spam test` | No | To see what one rule finds, try it on its page. The page of an article shows what the filter found when it came. |
 | `gonn spam rule list`, `gonn spam rule add`, `gonn spam rule set`, `gonn spam rule remove`, `gonn spam rule try` | **Spam rules** | |
 | `gonn search enable`, `gonn search disable` | **Settings** | The setting is `search.enabled`. |
 
