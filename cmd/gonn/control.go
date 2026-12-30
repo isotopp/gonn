@@ -115,12 +115,32 @@ func (s *daemon) serveConn(ctx context.Context, conn *net.UnixConn) {
 		// control deadline.
 		_ = conn.SetDeadline(time.Time{})
 	}
-	_ = json.NewEncoder(conn).Encode(s.respond(ctx, req))
+	_ = json.NewEncoder(conn).Encode(s.respond(ctx, byCommand, req))
 }
 
-// respond runs req and puts its result in a reply: the data of a
-// structured action, or the text of any other.
-func (s *daemon) respond(ctx context.Context, req control.Request) control.Response {
+// byCommand is who asks through the control socket. No account may have this
+// name.
+const byCommand = "command"
+
+// respond runs req for by, and enters it in the journal if it can change
+// something. by is byCommand or the name of an account, and comes from whoever
+// calls respond, never from the request. The caller holds none of the daemon's
+// locks.
+func (s *daemon) respond(ctx context.Context, by string, req control.Request) control.Response {
+	action, found := control.ActionOf(req.Action)
+	if !found {
+		return control.Response{Error: fmt.Sprintf("unknown control action %q", req.Action)}
+	}
+	resp := s.run(ctx, req)
+	if action.Effect != control.Reads {
+		s.enter(ctx, by, req, resp.Error)
+	}
+	return resp
+}
+
+// run runs req and puts its result in a reply: the data of a structured
+// action, or the text of any other.
+func (s *daemon) run(ctx context.Context, req control.Request) control.Response {
 	var resp control.Response
 	data, structured, err := s.handleStructured(ctx, req)
 	if structured {
@@ -143,6 +163,9 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 	switch req.Action {
 	case "stats":
 		return s.stats(ctx), true, nil
+	case "admin.log":
+		log, err := s.readJournal(ctx, req.Args)
+		return log, true, err
 	case "peer.list":
 		s.mu.Lock()
 		defer s.mu.Unlock()

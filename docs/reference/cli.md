@@ -11,7 +11,7 @@ gonn [command] [--site <dir>] [--output text|json]
 | Flag | Default | Meaning |
 |---|---|---|
 | `--site <dir>` | `$GONN_SITE`, else `.` | The site directory. Every command takes it. |
-| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list`, `peer status`, `storage buffer list`, `search status`, `reader list`, `group list`, `group junk list`, `group unknown list`, `group control list` and `group control key list`; see [JSON output](json-output.md). Every other command refuses it with exit 2 before it does anything. |
+| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list`, `peer status`, `storage buffer list`, `search status`, `reader list`, `group list`, `group junk list`, `group unknown list`, `group control list`, `group control key list` and `admin log`; see [JSON output](json-output.md). Every other command refuses it with exit 2 before it does anything. |
 
 The site directory comes from `--site`, else the `GONN_SITE` environment variable, else the current directory. An empty `GONN_SITE` counts as unset.
 
@@ -545,6 +545,28 @@ A failure exits 1 and starts with the step that failed:
 | `hand the message to the mail server:` | The server refused the message, or the connection ended. If it ended after the whole message was sent, the error adds `the server may have taken the message`. |
 
 `out of time` after the step means that `mail.timeout` ran out there. A server that expects TLS from the first byte, as on port 465, gives `connect to the mail server: out of time`.
+
+## `gonn admin`
+
+The journal of changes: who changed what on the site, and when.
+
+| Command | Does |
+|---|---|
+| `admin log [--by <name>] [--about <thing>] [--limit <n>] [--output json]` | List the changes, the latest first, one per line. `--by` lists only those of one name. `--about` lists only those of one thing, such as a group, peer, reader, buffer or setting, by its exact name. `--limit` is `50` if not given. Prints `no entries` if there are none. |
+
+```console
+$ gonn admin log --limit 3
+2026-12-30T14:05:12Z	command	user.rotate	alice	-	done
+2026-12-30T14:03:05Z	command	group.apply	local.a, local.b	changes=2	done
+2026-12-30T14:01:40Z	command	config.set	web.colour	value=blue	failed: "web.colour" is not a setting; gonn config set --help lists them
+```
+
+The columns are separated by tabs: the time in UTC, who, the action, what it is about, details, and whether it worked. `-` stands for nothing. `command` means that somebody ran a `gonn` command. Text with a line break or another control character is in quotes.
+
+- **What is entered:** each action that can change the site, after it ran, also if it failed. Commands that only show something are not entered, nor are changes that gonn makes by itself, that a peer makes to its own subscription, or that you make in the files. Of the last, you see the `reload`. The names of the actions are close to the commands, but `user` is a reader, `controlmsg` is `group control`, and `operator.expire` is `storage expire`.
+- **What is left out:** passwords, always. An error that quotes one is replaced by a sentence that says so, and `config set` shows no value if the name of the setting has `password`, `secret` or `token` in it. Of a message of the day and a moderators list, only the size is kept. `group apply` gives the number of changes. At most 20 names are kept, with the number of the others, and each text is cut to 1 KiB.
+- **How much:** the last 10,000 entries, in `metadata.sqlite`. They survive a restart.
+- **The log has each entry too**, as [`site changed`](log-messages.md#changes-of-the-site). If the journal cannot be written, the change still happens, and gonn logs that.
 
 ## Not provided
 
