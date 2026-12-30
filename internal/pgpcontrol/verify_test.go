@@ -40,7 +40,7 @@ func keysIn(t testing.TB, names ...string) (keys []Key) {
 }
 
 func TestRealMessages(t *testing.T) {
-	keys := keysIn(t, "de.asc", "big8.asc")
+	keys := keysIn(t, "de.asc", "big8.asc", "us.asc")
 	for _, test := range []struct {
 		name, old, new string
 		want           Outcome
@@ -52,6 +52,9 @@ func TestRealMessages(t *testing.T) {
 		{"de-newgroup", "", "", Good, deKey, 1781760789},
 		{"de-rmgroup", "", "", Good, deKey, 1782544708},
 		{"de-checkgroups", "", "", Good, deKey, 1796414032},
+		// With DSA and SHA-1.
+		{"us-checkgroups", "", "", Good, "BB96EB2CCFD075C8E9DEC2C21DA29D87B73CAF1B", 1601592712},
+		{"us-checkgroups", "us.arts\t", "us.arms\t", Bad, "", 0},
 		// Not signed, so of no weight.
 		{"de-newgroup", "Lines: 40", "Lines: 41", Good, deKey, 1781760789},
 		{"de-newgroup", "Control: newgroup de.comp", "Control: newgroup de.camp", Bad, "", 0},
@@ -174,15 +177,19 @@ func (m maker) signedNow() []byte {
 	return m.message(func(text []byte) []byte { return m.sign(classBinary, 8, nil, nil, text) })
 }
 
-// ring puts packets after the key into a keyring and reads it. A name comes
-// first, with a signature that names no end.
+// ring makes a keyring of the key, packets, and a name that the key has signed
+// when it was made, and reads it.
 func (m maker) ring(packets ...[]byte) []Key {
 	m.t.Helper()
-	keys, err := ParseKeyring(slices.Concat(append([][]byte{packed(tagPublicKey, m.part.packet...)}, packets...)...))
+	keys, err := ParseKeyring(slices.Concat(append([][]byte{packed(tagPublicKey, m.part.packet...)}, append(packets, m.signedName()...)...)...))
 	if err != nil {
 		m.t.Fatal(err)
 	}
 	return keys
+}
+
+func (m maker) signedName() [][]byte {
+	return [][]byte{packed(tagUserID, 'z'), packed(tagSignature, m.sign(0x13, 8, seconds(partCreated, madeAt), nil, m.part.asSigned(), []byte{0xb4, 0, 0, 0, 1, 'z'})...)}
 }
 
 var aName = packed(tagUserID, 'a')
@@ -407,12 +414,13 @@ func TestSubkeys(t *testing.T) {
 		{"unknown condition", [][]byte{subkey, bind(m, slices.Concat(forSigning, part(0x80|100, 1)), back)}, Unchecked, "has not signed the subkey", false},
 		{"revoked", [][]byte{subkey, bind(m, forSigning, back), packed(tagSignature, m.sign(classSubkeyRevoked, 8, nil, nil, pair...)...)}, Bad, "revoked", false},
 		{"revoked, bound again", [][]byte{subkey, packed(tagSignature, m.sign(classSubkeyRevoked, 8, nil, nil, pair...)...), bind(m, slices.Concat(later, forSigning), back)}, Bad, "revoked", false},
+		{"there twice, once revoked", [][]byte{subkey, packed(tagSignature, m.sign(classSubkeyRevoked, 8, nil, nil, pair...)...), subkey, bind(m, forSigning, back)}, Bad, "revoked", false},
 		{"revoked by another key", [][]byte{subkey, bind(m, forSigning, back), packed(tagSignature, other.sign(classSubkeyRevoked, 8, nil, nil, pair...)...)}, Good, "", false},
 		{"expired", [][]byte{subkey, bind(m, slices.Concat(forSigning, seconds(partKeyLasts, 100)), back)}, Good, "", true},
 		{"bound for a time", [][]byte{subkey, bind(m, slices.Concat(forSigning, seconds(partLasts, 100)), back)}, Unchecked, "no longer belongs", false},
 		{"the key is revoked", [][]byte{packed(tagSignature, m.sign(classRevocation, 8, nil, nil, pair[0])...), subkey, bind(m, forSigning, back)}, Bad, "revoked", false},
 	} {
-		keys := m.ring(append([][]byte{aName}, test.packets...)...)
+		keys := m.ring(append(m.signedName(), test.packets...)...)
 		got := Check(keys, raw, today)
 		if got.Outcome != test.want || !strings.Contains(got.Reason, test.reason) || got.KeyExpired != test.expired ||
 			test.want == Good && got.Fingerprint != keys[0].Fingerprint {
@@ -435,8 +443,9 @@ func TestKeysThatAreNoUse(t *testing.T) {
 		body       []byte
 	}{
 		{"1023 bits", "only 1023 bits", rsaKey(1023, 65537, true)},
-		{"1024 bits", "", rsaKey(1024, 65537, true)},
-		{"16384 bits", "", rsaKey(16384, 65537, true)},
+		// Only the signature of its own is missing.
+		{"1024 bits", "neither itself nor a name", rsaKey(1024, 65537, true)},
+		{"16384 bits", "neither itself nor a name", rsaKey(16384, 65537, true)},
 		{"16385 bits", "has 16385 bits", rsaKey(16385, 65537, true)},
 		{"exponent 1", "not for RSA", rsaKey(2048, 1, true)},
 		{"even exponent", "not for RSA", rsaKey(2048, 4, true)},
@@ -450,17 +459,40 @@ func TestKeysThatAreNoUse(t *testing.T) {
 			continue
 		}
 		_, err = ParseKeyFile(data)
-		if unusable := keys[0].Unusable(); test.want == "" && (err != nil || unusable != nil) ||
-			test.want != "" && (err == nil || unusable == nil || !strings.Contains(err.Error(), test.want) || err.Error() != unusable.Error()) {
+		if unusable := keys[0].Unusable(); err == nil || unusable == nil || !strings.Contains(err.Error(), test.want) || err.Error() != unusable.Error() {
 			t.Errorf("%s: %v, %v; want %q", test.name, err, unusable, test.want)
 		}
 	}
-	m := newMaker(t)
+	m, other := newMaker(t), newMaker(t)
+	bare := packed(tagPublicKey, m.part.packet...)
+	name := []byte{0xb4, 0, 0, 0, 1, 'a'}
+	for _, test := range []struct {
+		name string
+		by   []byte
+		want bool
+	}{
+		{"by the key, on its name", m.sign(0x10, 8, nil, nil, m.part.asSigned(), name), true},
+		{"by the key, on itself", m.sign(classDirect, 8, nil, nil, m.part.asSigned()), true},
+		{"by another key", other.sign(0x10, 8, nil, nil, m.part.asSigned(), name), false},
+		{"on another name", m.sign(0x10, 8, nil, nil, m.part.asSigned(), []byte{0xb4, 0, 0, 0, 1, 'b'}), false},
+		{"for a time", m.sign(0x10, 8, seconds(partLasts, 9), nil, m.part.asSigned(), name), false},
+	} {
+		keys, err := ParseKeyring(slices.Concat(bare, aName, packed(tagSignature, test.by...)))
+		if err != nil || (keys[0].Unusable() == nil) != test.want {
+			t.Errorf("signature %s: %v, %v", test.name, err, keys[0].Unusable())
+		}
+	}
+	// Who damages a revocation must not bring the key back.
+	for name, damaged := range map[string][]byte{"cut short": m.sign(classRevocation, 8, nil, nil, m.part.asSigned())[:40], "of version 6": {6, classRevocation, 1, 8}} {
+		if got := Check(m.ring(packed(tagSignature, damaged...)), m.signedNow(), today); got.Outcome != Unchecked || !strings.Contains(got.Reason, "the key is damaged") {
+			t.Errorf("a revocation %s: %+v", name, got)
+		}
+	}
 	own := packed(tagSignature, m.sign(0x13, 8, nil, nil, []byte("nothing"))...)
-	if keys := m.ring(aName, bytes.Repeat(own, maxOwnSignatures)); keys[0].Unusable() != nil {
+	if keys := m.ring(aName, bytes.Repeat(own, maxOwnSignatures-1)); keys[0].Unusable() != nil {
 		t.Error(keys[0].Unusable())
 	}
-	keys := m.ring(aName, bytes.Repeat(own, maxOwnSignatures+1))
+	keys := m.ring(aName, bytes.Repeat(own, maxOwnSignatures))
 	if got := Check(keys, m.signedNow(), today); got.Outcome != Unchecked || !strings.Contains(got.Reason, "more than 500 signatures") {
 		t.Errorf("a key with too many signatures: %+v", got)
 	}

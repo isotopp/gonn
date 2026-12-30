@@ -242,17 +242,19 @@ func (k *Key) settle(own []onKey) {
 	if key.useless == nil && len(own) > maxOwnSignatures {
 		key.useless = fmt.Errorf("the key has more than %d signatures of its own", maxOwnSignatures)
 	}
+	if key.useless == nil {
+		k.settleKey(own)
+	}
+	k.Revoked, k.Expires = key.revoked, key.expires
 	if key.useless != nil {
 		for i := range k.parts {
 			k.parts[i].useless = key.useless
 		}
 		return
 	}
-	k.settleKey(own)
 	for i := 1; i < len(k.parts); i++ {
 		k.settleSubkey(i, own)
 	}
-	k.Revoked, k.Expires = key.revoked, key.expires
 }
 
 // settleKey finds the revocation and the end of the key. As with GnuPG, a
@@ -263,6 +265,7 @@ func (k *Key) settleKey(own []onKey) {
 	signed := key.asSigned()
 	var direct, named onKey
 	perName := map[string]onKey{}
+	signs := false
 	for _, sig := range own {
 		switch {
 		case sig.class == classRevocation:
@@ -270,7 +273,11 @@ func (k *Key) settleKey(own []onKey) {
 			key.revoked = key.revoked || key.verify(sig.signaturePacket, signed) == nil
 		case sig.critical != 0:
 		case sig.class == classDirect:
-			if sig.keyLasts > 0 && !sig.created.Before(direct.created) && key.verify(sig.signaturePacket, signed) == nil {
+			if key.verify(sig.signaturePacket, signed) != nil {
+				continue
+			}
+			signs = signs || sig.lasts == 0
+			if sig.keyLasts > 0 && !sig.created.Before(direct.created) {
 				direct = sig
 			}
 		case sig.name != nil && (sig.class&^3 == classCertification || sig.class == classNameRevoked):
@@ -278,9 +285,16 @@ func (k *Key) settleKey(own []onKey) {
 				continue
 			}
 			if key.verify(sig.signaturePacket, signed, sig.nameAsSigned()) == nil {
+				signs = signs || sig.lasts == 0
 				perName[string(sig.name)] = sig
 			}
 		}
+	}
+	if !signs {
+		// GnuPG takes no such key either, and all but one of the ISC's have
+		// such a signature.
+		key.useless = errors.New("the key has signed neither itself nor a name in it")
+		return
 	}
 	for _, sig := range perName {
 		if sig.class != classNameRevoked && !sig.created.Before(named.created) {
