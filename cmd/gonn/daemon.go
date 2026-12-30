@@ -499,7 +499,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	})
 	server.management.SetLoginWait(cfg.Web.LoginWait)
 	// It ends before all that it takes its samples of.
-	server.metrics = metrichistory.Start(ctx, server.metricsHistoryOptions(storageDir, cfg.Web))
+	server.metrics = metrichistory.Start(ctx, server.metricsHistoryOptions(hooks, storageDir, cfg.Web))
 	defer server.metrics.Stop()
 	// Only requests ask it, and management.Close waits for them.
 	server.attention = attention.NewWatch(attention.Sources{
