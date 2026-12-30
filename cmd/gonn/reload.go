@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"strings"
 
+	"gonn/internal/admins"
 	"gonn/internal/admission"
 	"gonn/internal/controlkeys"
 	"gonn/internal/groups"
@@ -250,7 +251,7 @@ func (s *daemon) setConfig(args []string) (string, error) {
 }
 
 // reload requires the daemon's mutex. It reads the site's configuration,
-// group file, reader accounts, message of the day, moderators list,
+// group file, reader and admin accounts, message of the day, moderators list,
 // control message keys, junk list, storage rules and peers again, and activates
 // them all or, on any error, none. A restart-only setting that site.yaml changes keeps its running
 // value; the output and one log line name each.
@@ -270,6 +271,10 @@ func (s *daemon) reload() (string, error) {
 	// prepareSite refuses a changed paths.nnrp, so the running one is read.
 	nnrpDir := s.nnrpDir()
 	readers, err := reader.LoadAccounts(nnrpDir, s.readers)
+	if err != nil {
+		return "", err
+	}
+	adminAccounts, err := admins.Load(s.site)
 	if err != nil {
 		return "", err
 	}
@@ -312,6 +317,7 @@ func (s *daemon) reload() (string, error) {
 	s.activate(change)
 	before := s.readers
 	s.readers = readers
+	s.admins.Publish(adminAccounts)
 	s.motd = motd
 	s.moderators = moderatorsList
 	s.controlKeys = controlKeys

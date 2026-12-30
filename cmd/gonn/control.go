@@ -115,17 +115,13 @@ func (s *daemon) serveConn(ctx context.Context, conn *net.UnixConn) {
 		// control deadline.
 		_ = conn.SetDeadline(time.Time{})
 	}
-	_ = json.NewEncoder(conn).Encode(s.respond(ctx, byCommand, req))
+	_ = json.NewEncoder(conn).Encode(s.respond(ctx, control.ByCommand, req))
 }
 
-// byCommand is who asks through the control socket. No account may have this
-// name.
-const byCommand = "command"
-
 // respond runs req for by, and enters it in the journal if it can change
-// something. by is byCommand or the name of an account, and comes from whoever
-// calls respond, never from the request. The caller holds none of the daemon's
-// locks.
+// something. by is control.ByCommand or the name of an account, and comes from
+// whoever calls respond, never from the request. The caller holds none of the
+// daemon's locks.
 func (s *daemon) respond(ctx context.Context, by string, req control.Request) control.Response {
 	action, found := control.ActionOf(req.Action)
 	if !found {
@@ -176,6 +172,8 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 	case "storage.buffer.list":
 		list, err := s.listBuffers(ctx, req.Args)
 		return list, true, err
+	case "admin.list":
+		return s.admins.Accounts().List(), true, nil
 	case "user.list":
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -366,8 +364,8 @@ func (s *daemon) handle(ctx context.Context, req control.Request) (string, error
 }
 
 // handleLocked runs the control actions that read or change the active
-// configuration, the peer registry or the reader accounts, under the
-// daemon's mutex.
+// configuration, the peer registry, or the reader or admin accounts, under
+// the daemon's mutex.
 func (s *daemon) handleLocked(req control.Request) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -394,6 +392,8 @@ func (s *daemon) handleLocked(req control.Request) (string, error) {
 		return s.motdAction(req.Action, req.Args)
 	case "user.add", "user.rotate", "user.groups", "user.moderates", "user.limit", "user.enable", "user.disable", "user.remove":
 		return s.changeReaders(req.Action, req.Args)
+	case "admin.add", "admin.rotate", "admin.access", "admin.enable", "admin.disable", "admin.remove":
+		return s.changeAdmins(req.Action, req.Args)
 	case "peer.pause":
 		return s.pausePeer(req.Args, true)
 	case "peer.resume":

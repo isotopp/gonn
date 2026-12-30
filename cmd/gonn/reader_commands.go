@@ -11,31 +11,14 @@ import (
 
 func readerCommand(site *string) *cobra.Command {
 	user := &cobra.Command{Use: "reader", Short: "Manage reader accounts and group access"}
-	for _, operation := range []struct {
-		name  string
-		args  string
-		count int
-		short string
-	}{
-		{"groups", " <username> <patterns>", 2, "Replace a reader's group patterns"},
-		{"moderates", " <username> <patterns>", 2, "Replace the patterns of the moderated groups a reader may approve posts for"},
-		{"enable", " <username>", 1, "Enable reader login"},
-		{"disable", " <username>", 1, "Disable reader login"},
-		{"remove", " <username>", 1, "Remove a reader account"},
-	} {
-		command := &cobra.Command{
-			Use:   operation.name + operation.args,
-			Short: operation.short,
-			Args:  cobra.ExactArgs(operation.count),
-			RunE: func(cmd *cobra.Command, args []string) error {
-				return runControlCommand(cmd, *site, control.Request{Action: "user." + operation.name, Args: args})
-			},
-		}
-		if operation.name == "remove" {
-			asks(command, says("Remove reader %s and its post ownership (a new account of that name cannot cancel or supersede its posts), and its web reader data"))
-		}
-		user.AddCommand(command)
-	}
+	user.AddCommand(accountCommands(site, "user.", []accountOperation{
+		{name: "groups", args: " <username> <patterns>", count: 2, short: "Replace a reader's group patterns"},
+		{name: "moderates", args: " <username> <patterns>", count: 2, short: "Replace the patterns of the moderated groups a reader may approve posts for"},
+		{name: "enable", args: " <username>", count: 1, short: "Enable reader login"},
+		{name: "disable", args: " <username>", count: 1, short: "Disable reader login"},
+		{name: "remove", args: " <username>", count: 1, short: "Remove a reader account",
+			question: "Remove reader %s and its post ownership (a new account of that name cannot cancel or supersede its posts), and its web reader data"},
+	})...)
 	user.AddCommand(
 		withJSONOutput(&cobra.Command{
 			Use:   "list",
@@ -46,8 +29,8 @@ func readerCommand(site *string) *cobra.Command {
 			},
 		}),
 		readerLimitCommand(site),
-		readerPasswordCommand(site, "add", "Provision a reader account"),
-		readerPasswordCommand(site, "rotate", "Replace a reader's password"),
+		readerAddCommand(site),
+		sendsPassword(site, &cobra.Command{Use: "rotate <username>", Short: "Replace a reader's password"}, "user.rotate", onlyName),
 	)
 	return user
 }
@@ -85,30 +68,15 @@ reader.posts-per-hour and reader.moderated-posts-per-hour of the site.`,
 	return cmd
 }
 
-func readerPasswordCommand(site *string, action, description string) *cobra.Command {
-	var passwordFile, patterns, moderates string
-	cmd := &cobra.Command{
-		Use:   action + " <username>",
-		Short: description,
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			secret, err := readPassword(cmd, passwordFile)
-			if err != nil {
-				return err
-			}
-			if action == "add" {
-				args = append(args, patterns)
-				if moderates != "" {
-					args = append(args, moderates)
-				}
-			}
-			return runControlCommand(cmd, *site, control.Request{Action: "user." + action, Args: append(args, secret)})
-		},
-	}
-	cmd.Flags().StringVar(&passwordFile, "password-file", "", "read the password from a file, or use - for standard input")
-	if action == "add" {
-		cmd.Flags().StringVar(&patterns, "groups", "", "comma-separated group access patterns")
-		cmd.Flags().StringVar(&moderates, "moderates", "", "comma-separated patterns of the moderated groups the reader may approve posts for")
-	}
-	return cmd
+func readerAddCommand(site *string) *cobra.Command {
+	var patterns, moderates string
+	cmd := &cobra.Command{Use: "add <username>", Short: "Provision a reader account"}
+	cmd.Flags().StringVar(&patterns, "groups", "", "comma-separated group access patterns")
+	cmd.Flags().StringVar(&moderates, "moderates", "", "comma-separated patterns of the moderated groups the reader may approve posts for")
+	return sendsPassword(site, cmd, "user.add", func(name string) []string {
+		if moderates == "" {
+			return []string{name, patterns}
+		}
+		return []string{name, patterns, moderates}
+	})
 }

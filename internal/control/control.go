@@ -26,6 +26,9 @@ const (
 	// of a few hundred thousand lines; the socket admits only the daemon's
 	// user, so the bound limits memory, not trust.
 	RequestSize = 8 << 20
+	// ByCommand is who asks through the control socket, as the journal of
+	// changes names it. No admin account may have this name.
+	ByCommand = "command"
 )
 
 // Request is one control action and its arguments.

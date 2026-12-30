@@ -130,8 +130,7 @@ func (s *daemon) readJournal(ctx context.Context, args []string) (changeLog, err
 	return log, nil
 }
 
-func adminCommand(site *string) *cobra.Command {
-	admin := &cobra.Command{Use: "admin", Short: "See who changed the site"}
+func adminLogCommand(site *string) *cobra.Command {
 	var by, about string
 	var limit int
 	log := withJSONOutput(&cobra.Command{
@@ -152,6 +151,5 @@ keeps the last ` + strconv.Itoa(metadata.MaxJournalEntries) + ` entries.`,
 	log.Flags().StringVar(&by, "by", "", "only changes by this `name`")
 	log.Flags().StringVar(&about, "about", "", "only changes of this `thing`, such as a group, peer, reader or setting")
 	log.Flags().IntVar(&limit, "limit", 50, "list at most this many, the latest")
-	admin.AddCommand(log)
-	return admin
+	return log
 }

@@ -61,6 +61,7 @@ func TestDescribe(t *testing.T) {
 		{"group.unknown.junk", []string{"hierarchy", "local.a"}, []string{"local.a"}, "what=hierarchy"},
 		{"motd.set", []string{"hello\n"}, nil, `message="6 bytes"`},
 		{"user.limit", []string{"alice", "", "0"}, []string{"alice"}, "moderated-posts=0"},
+		{"admin.access", []string{"kris", "read-only"}, []string{"kris"}, "access=read-only"},
 		{"peer.legacy.inbound.set", []string{"up", "from", "192.0.2.1", "from", "192.0.2.2"}, []string{"up"}, "from=192.0.2.1 from=192.0.2.2"},
 		{"group.remove", []string{"a", "b"}, nil, `arguments="2 that do not fit"`},
 	} {
@@ -102,12 +103,15 @@ func TestASecretIsNeverDescribed(t *testing.T) {
 		{Action: "user.add", Args: []string{"alice", "local.*", secret}},
 		{Action: "user.add", Args: []string{"alice", "local.*", "local.mod", secret}},
 		{Action: "user.rotate", Args: []string{"alice", secret}},
+		{Action: "admin.add", Args: []string{"kris", "full", secret}},
+		{Action: "admin.rotate", Args: []string{"kris", secret}},
 		{Action: "config.set", Args: []string{"mail.password", secret}},
 		// Nobody sends these, but then any argument can be the password.
 		{Action: "peer.inbound.set", Args: []string{"up", secret}},
 		{Action: "peer.inbound.set", Args: []string{"up", "login", "other", secret, "path-identity"}},
 		{Action: "peer.outbound.set", Args: []string{"down", "news.example:563", "login", "", secret, "x"}},
 		{Action: "user.rotate", Args: []string{"alice", "x", secret}},
+		{Action: "admin.add", Args: []string{"kris", secret}},
 	} {
 		for _, form := range []string{"%s", "%q", "%+q", "%#v"} {
 			failure := fmt.Sprintf("refused: "+form+" is no good", secret)

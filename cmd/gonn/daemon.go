@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"gonn/internal/admins"
 	"gonn/internal/admission"
 	"gonn/internal/admissionstate"
 	"gonn/internal/articles"
@@ -155,6 +156,9 @@ type daemon struct {
 
 	peers   peers.Registry
 	readers reader.Accounts
+	// admins has the accounts of the web admin interface, which it reads
+	// without the mutex. They are changed under it.
+	admins admins.Registry
 	// motd is the message of the day, from motd.txt.
 	motd reader.Motd
 	// moderators is the moderators list, from the file moderators.
@@ -268,6 +272,10 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	if err != nil {
 		return err
 	}
+	adminAccounts, err := admins.Load(siteDir)
+	if err != nil {
+		return err
+	}
 	motd, err := reader.LoadMotd(nnrpDir)
 	if err != nil {
 		return err
@@ -378,6 +386,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		return err
 	})
 	server := &daemon{groupsChanged: newWakeup(), socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, motd: motd, moderators: moderatorsList, controlKeys: controlKeys, junkList: junkList, mail: mail, submitter: submission.New(), articles: history, controls: controls, journal: controls, storage: storageManager, state: state, runtime: settings, started: time.Now()}
+	server.admins.Publish(adminAccounts)
 	server.storageRoom = func() (int64, error) { return roomFor(hooks, storageDir, settings.MinFree) }
 	server.outbound = outbound.New(outbound.Options{
 		Site: siteDir, QueueRoot: filepath.Join(storageDir, outbound.QueueDir), QueueOptions: queueWithFaults(hooks),

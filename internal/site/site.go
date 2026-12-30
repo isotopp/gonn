@@ -201,11 +201,12 @@ func DefaultArticleSettings() ArticleSettings {
 type WebSettings struct {
 	Enabled bool   `yaml:"enabled"`
 	Address string `yaml:"address"`
-	// Peers switches the peers' app and its subscription API, and Readers
-	// the newsreader. The peers' app is on by default, so a site.yaml
-	// without the key is read with it on.
+	// Peers switches the peers' app and its subscription API, Readers the
+	// newsreader, and Admin the web admin interface. The peers' app is on
+	// by default, so a site.yaml without the key is read with it on.
 	Peers   bool `yaml:"peers"`
 	Readers bool `yaml:"readers"`
+	Admin   bool `yaml:"admin"`
 	// ShowVersion puts the version of gonn on the welcome page, which needs no
 	// login. It is on by default, as Peers is.
 	ShowVersion bool `yaml:"show-version"`
