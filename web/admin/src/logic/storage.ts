@@ -71,6 +71,57 @@ export interface StagedBuffer {
   readonly state: string;
 }
 
+/** The answer of GET /storage/plan: what applying the staged changes would do now. */
+export interface StoragePlan {
+  /** Stands for the storage and what is staged. It goes along when somebody applies or drops that. */
+  readonly shown: string;
+  /** null if the staged changes cannot be read. */
+  readonly rules: Rules | null;
+  readonly makes: readonly { readonly name: string; readonly metabuf: string; readonly bytes: number }[];
+  readonly bytes: number;
+  readonly makes_metabufs: readonly string[];
+  readonly deletes_metabufs: readonly string[];
+  /** Why gonn would refuse it. */
+  readonly refusal?: string;
+  readonly free_bytes: number;
+  /** With less free than this, gonn takes no more articles. */
+  readonly keep_free_bytes: number;
+}
+
+// The state of one thing, as its mark covers it. That of a rule or metabuf is the staged one.
+
+export interface RuleState extends Rule {
+  /** The rule after it, or "" for the last. */
+  readonly before: string;
+}
+
+export interface MetabufState {
+  readonly name: string;
+  readonly members: readonly string[];
+}
+
+export interface BufferState extends StagedBuffer {
+  readonly auto_remove: boolean;
+  readonly metabuf: string;
+}
+
+/** The answer of GET /storage/buffers/{name}. */
+export interface OneBuffer {
+  readonly mark: string;
+  readonly state: BufferState;
+  /** null if the buffer is only staged. */
+  readonly now: { readonly articles: number | null; readonly ready_for_removal: boolean | null; readonly current: boolean } | null;
+}
+
+export const rulePath = (name: string) => `/storage/rules/${encodeURIComponent(name)}`;
+export const metabufPath = (name: string) => `/storage/metabufs/${encodeURIComponent(name)}`;
+export const buffersPath = (name: string) => `/storage/buffers/${encodeURIComponent(name)}`;
+
+/** A name that gonn takes for a rule, metabuf or buffer, for the attribute "pattern". */
+export const namePattern = "[A-Za-z0-9][A-Za-z0-9._\\-]{0,127}";
+/** Those of gonn storage buffer add. */
+export const units = ["GiB", "MiB", "KiB"] as const;
+
 export interface Rule {
   readonly name: string;
   readonly groups: string;
@@ -242,4 +293,20 @@ export function stagedSpace({ active, proposed }: Rules): StagedSpace {
       return !next || next.capacity_bytes !== now.capacity_bytes || next.state !== now.state;
     }).map(({ name }) => name),
   };
+}
+
+/** The metabufs that a rule may name: those that have a buffer to write to. */
+export function choicesFor({ metabufs, buffers }: Configuration): readonly string[] {
+  const active = new Set(buffers.filter(({ state }) => state === "active").map(({ name }) => name));
+  return metabufs.filter(({ name, members }) => name !== junk && members.some((member) => active.has(member))).map(({ name }) => name);
+}
+
+/** What a drain costs. */
+export function lostText(articles: number | null): string {
+  switch (articles) {
+    case null: return "All articles in it are lost at once. gonn has not counted them yet.";
+    case 0: return "gonn counted no articles in it. Those that came since are lost at once.";
+    case 1: return "1 article in it is lost at once.";
+  }
+  return `${whole.format(articles)} articles in it are lost at once.`;
 }

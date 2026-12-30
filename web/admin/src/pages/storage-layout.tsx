@@ -1,4 +1,5 @@
 import type { ComponentChildren } from "preact";
+import { useState } from "preact/hooks";
 import { classes } from "../../../shared/views/classes";
 import type { App } from "../logic/app";
 import {
@@ -12,22 +13,89 @@ import { useLoaded } from "../views/load";
 import { Problem } from "../views/problem";
 import { useQuery } from "../views/query";
 import { Table, type Column } from "../views/table";
+import { BufferActions, JobPanels, MetabufRemoval, NewBuffer, NewMetabuf, RuleForm, Said, StagedActions, useOpenForm, useStorageJobs } from "./storage-changes";
 
-/** The metabufs with their buffers, the rules, and what is staged for both. It needs full access. */
+/** What the buttons in the tables open. */
+interface Openers {
+  form(form: string): void;
+  buffer(name: string): void;
+  removal(metabuf: string): void;
+}
+
+/** The metabufs with their buffers, the rules, what is staged for them, and all that changes them. It needs full access. */
 export function StorageLayout({ app }: { app: App }) {
   const { data, error, reload } = useLoaded<StorageAnswer>(app, "/storage", { every: refresh });
+  const load = () => void reload();
+  const jobs = useStorageJobs(app, load);
+  const [what, name, open] = useOpenForm(app);
+  /** The buffer or metabuf in a dialog. If it had changed, the page says that instead, until something else is asked. */
+  const [asking, setAsking] = useState<{ readonly buffer?: string; readonly metabuf?: string; readonly at: number }>();
+  /** What was done last, in words. `at` tells two of the same apart. */
+  const [said, setSaid] = useState<{ readonly text: string; readonly at: number }>();
+  const say = (text: string | undefined) => {
+    setSaid((last) => (text === undefined ? undefined : { text, at: (last?.at ?? 0) + 1 }));
+    load();
+  };
+  const closeForm = (text?: string) => {
+    open("");
+    say(text);
+  };
+  const ask = (about: { readonly buffer: string } | { readonly metabuf: string }) => {
+    setSaid(undefined);
+    setAsking((last) => ({ ...about, at: (last?.at ?? 0) + 1 }));
+  };
+  const quiet = () => {
+    setSaid(undefined);
+    setAsking(undefined);
+  };
+  const opens: Openers = {
+    form: (form) => {
+      quiet();
+      open(form);
+    },
+    buffer: (buffer) => ask({ buffer }),
+    removal: (metabuf) => ask({ metabuf }),
+  };
   const rules = data?.rules ?? undefined;
+  const next = rules && (rules.proposed ?? rules.active);
+  const form = next && { app, next, onClose: closeForm };
+  const dropped = () => say("What was staged is dropped.");
   return (
     <>
-      <Problem error={error} onRetry={() => void reload()} />
+      <Problem error={error} onRetry={load} />
       {data === undefined && error === undefined && <p class="quiet">Loading…</p>}
-      {data?.rules_error !== undefined && (
-        <div class="notice problem"><p class="notice-text problem-text error">gonn cannot read the rules and what is staged: <bdi>{data.rules_error}</bdi></p></div>
+      {said && <Said key={said.at} text={said.text} />}
+      <JobPanels app={app} jobs={jobs} />
+      {asking?.buffer !== undefined && (
+        <BufferActions key={asking.at} app={app} name={asking.buffer} jobs={jobs} onClose={() => setAsking(undefined)} onDone={(text) => {
+          setAsking(undefined);
+          say(text);
+        }} />
       )}
-      {rules?.proposed && <Staged rules={rules} />}
-      {data && <Metabufs metabufs={data.metabufs} staged={rules && stagedSpace(rules)} />}
-      {rules && <RuleTable app={app} rules={rules} metabufs={data!.metabufs} />}
-      {data && <Commands />}
+      {asking?.metabuf !== undefined && (
+        <MetabufRemoval key={asking.at} app={app} name={asking.metabuf} onClose={(text) => {
+          setAsking(undefined);
+          say(text);
+        }} />
+      )}
+      {data?.rules_error !== undefined && (
+        <div class="notice staged">
+          <p class="problem-text error">gonn cannot read the rules and what is staged: <bdi>{data.rules_error}</bdi></p>
+          <StagedActions app={app} run={jobs.sync} readable={false} onAsk={quiet} onDropped={dropped} />
+        </div>
+      )}
+      {rules?.proposed && <Staged rules={rules}><StagedActions app={app} run={jobs.sync} readable onAsk={quiet} onDropped={dropped} /></Staged>}
+      {data && (
+        <Metabufs metabufs={data.metabufs} staged={rules && stagedSpace(rules)} opens={rules && opens}>
+          {form && what === "metabuf" && <NewMetabuf {...form} />}
+          {form && what === "buffer" && <NewBuffer key={name} {...form} metabuf={name} />}
+        </Metabufs>
+      )}
+      {rules && (
+        <RuleTable app={app} rules={rules} metabufs={data!.metabufs} opens={opens}>
+          {form && what === "rule" && <RuleForm key={name} {...form} name={name} />}
+        </RuleTable>
+      )}
     </>
   );
 }
@@ -42,7 +110,7 @@ function Part({ id, title, children }: { id: string; title: string; children: Co
 }
 
 /** What "apply" would change, in words. The tables below have it at its place. */
-function Staged({ rules }: { rules: Rules }) {
+function Staged({ rules, children }: { rules: Rules; children: ComponentChildren }) {
   const { newMetabufs, oldMetabufs, newBuffers, wrongBuffers } = stagedSpace(rules);
   const changes = ruleRows(rules).filter(({ staged }) => staged);
   return (
@@ -59,14 +127,9 @@ function Staged({ rules }: { rules: Rules }) {
         {oldMetabufs.map((name) => <li key={`old ${name}`}>Metabuf <bdi>{name}</bdi> goes</li>)}
         {wrongBuffers.map((name) => <li key={`wrong ${name}`} class="error">Buffer <bdi>{name}</bdi> is gone or different in the staged state. gonn does not apply that.</li>)}
       </ul>
-      <StagedActions />
+      {children}
     </section>
   );
-}
-
-/** How the staged changes take effect. The commands have to do for now. */
-function StagedActions() {
-  return <p class="staged-actions"><span class="code">gonn storage sync</span> applies them.</p>;
 }
 
 function RuleChange({ row: { rule, now, staged, moved, place, next } }: { row: RuleRow }) {
@@ -98,12 +161,19 @@ function Badge({ text, kind }: { text: string; kind?: "on" | "bad" | "staged" })
 const columns = ["Buffer", "Size", "In use", "Articles"];
 
 /** One table for all, since a site can have thirty buffers. Each metabuf has a line above its buffers. */
-function Metabufs({ metabufs, staged }: { metabufs: readonly Metabuf[]; staged: StagedSpace | undefined }) {
+function Metabufs({ metabufs, staged, opens, children }: { metabufs: readonly Metabuf[]; staged: StagedSpace | undefined; opens: Openers | undefined; children: ComponentChildren }) {
   const unmeasured = metabufs.length > 0 && metabufs.every(({ keeps }) => keeps.why === "no_history" || keeps.why === "no_active_buffer");
   const added = (name: string) => staged?.newBuffers.filter(({ metabuf }) => metabuf === name) ?? [];
   return (
     <Part id="metabufs" title="Metabufs">
       <p class="storage-intro quiet">Rules send articles to a metabuf. It writes its buffers in turn, and when it is full, a new article overwrites the oldest. How long it keeps them is an estimate: its size by what came in the last day.{unmeasured && " gonn has not measured a whole day yet, so there is none."}</p>
+      {opens && (
+        <p class="group-actions">
+          <button class="button is-framed" onClick={() => opens.form("buffer")}>New buffer…</button>
+          <button class="button is-framed" onClick={() => opens.form("metabuf")}>New metabuf…</button>
+        </p>
+      )}
+      {children}
       {metabufs.length === 0 && !staged?.newMetabufs.length ? <p class="table-empty quiet">There are no metabufs.</p> : (
         <div class="table-scroll space" tabIndex={0} role="group" aria-label="Metabufs and their buffers">
           <table class="table-rows">
@@ -112,14 +182,14 @@ function Metabufs({ metabufs, staged }: { metabufs: readonly Metabuf[]; staged: 
             </thead>
             {metabufs.map((metabuf) => (
               <tbody key={metabuf.name}>
-                <MetabufRow metabuf={metabuf} goes={staged?.oldMetabufs.includes(metabuf.name) ?? false} />
-                {metabuf.buffers.map((buffer) => <BufferRow key={buffer.name} buffer={buffer} />)}
+                <MetabufRow metabuf={metabuf} goes={staged?.oldMetabufs.includes(metabuf.name) ?? false} filled={added(metabuf.name).length > 0} opens={opens} />
+                {metabuf.buffers.map((buffer) => <BufferRow key={buffer.name} buffer={buffer} opens={opens} />)}
                 {added(metabuf.name).map((buffer) => <NewBufferRow key={buffer.name} buffer={buffer} />)}
               </tbody>
             ))}
             {staged?.newMetabufs.map((name) => (
               <tbody key={`new ${name}`}>
-                <tr class="table-row space-metabuf is-staged"><th class="table-cell" scope="rowgroup" colSpan={columns.length}><span class="space-name"><bdi>{name}</bdi><Badge text="staged: new" kind="staged" /></span></th></tr>
+                <tr class="table-row space-metabuf is-staged"><th class="table-cell" scope="rowgroup" colSpan={columns.length}><span class="space-name"><bdi>{name}</bdi><Badge text="staged: new" kind="staged" />{opens && <MetabufButtons name={name} empty={added(name).length === 0} opens={opens} />}</span></th></tr>
                 {added(name).map((buffer) => <NewBufferRow key={buffer.name} buffer={buffer} />)}
               </tbody>
             ))}
@@ -130,14 +200,23 @@ function Metabufs({ metabufs, staged }: { metabufs: readonly Metabuf[]; staged: 
   );
 }
 
-function MetabufRow({ metabuf, goes }: { metabuf: Metabuf; goes: boolean }) {
+function MetabufButtons({ name, empty, opens }: { name: string; empty: boolean; opens: Openers }) {
+  return (
+    <span class="space-buttons">
+      <button class="button is-framed is-small" aria-label={`Add a buffer to ${name}…`} onClick={() => opens.form(`buffer ${name}`)}>Add a buffer…</button>
+      {empty && <button class="button is-framed is-small" aria-label={`Remove metabuf ${name}…`} onClick={() => opens.removal(name)}>Remove…</button>}
+    </span>
+  );
+}
+
+function MetabufRow({ metabuf, goes, filled, opens }: { metabuf: Metabuf; goes: boolean; filled: boolean; opens: Openers | undefined }) {
   const { name, keeps, oldest, buffers } = metabuf;
   const troubles = troublesOf(metabuf);
   return (
     <tr class={classes("table-row space-metabuf", goes && "is-staged")}>
       <th class="table-cell" scope="rowgroup" colSpan={columns.length}>
         <span class="space-head">
-          <span class="space-name"><bdi>{name}</bdi>{goes && <Badge text="staged: goes" kind="staged" />}</span>
+          <span class="space-name"><bdi>{name}</bdi>{goes && <Badge text="staged: goes" kind="staged" />}{opens && !goes && <MetabufButtons name={name} empty={buffers.length === 0 && !filled} opens={opens} />}</span>
           <span class="space-facts">
             {keeps.why !== "no_active_buffer" && <span class="quiet">Keeps articles: </span>}<KeepsText keeps={keeps} short={keeps.why === "no_history"} />
             {name === junk && <span class="space-note quiet">Only for articles whose groups are all unknown. No rule applies to them.</span>}
@@ -153,11 +232,11 @@ function MetabufRow({ metabuf, goes }: { metabuf: Metabuf; goes: boolean }) {
 
 const ago = (time: string) => duration(Math.max(0, (Date.now() - Date.parse(time)) / 1000));
 
-function BufferRow({ buffer }: { buffer: Buffer }) {
+function BufferRow({ buffer, opens }: { buffer: Buffer; opens: Openers | undefined }) {
   const { name, missing, capacity_bytes, used_bytes, data_bytes, articles } = buffer;
   return (
     <tr class="table-row">
-      <th class="table-cell space-buffer" scope="row"><span class="space-name"><bdi>{name}</bdi>{buffersState(buffer).map((state) => <Badge key={state.text} {...state} />)}</span></th>
+      <th class="table-cell space-buffer" scope="row"><span class="space-name"><bdi>{name}</bdi>{buffersState(buffer).map((state) => <Badge key={state.text} {...state} />)}{opens && !missing && <button class="button is-framed is-small" aria-label={`Change buffer ${name}…`} onClick={() => opens.buffer(name)}>Change…</button>}</span></th>
       <td class="table-cell is-number">{missing ? "–" : sizeText(capacity_bytes)}</td>
       <td class="table-cell is-number">{missing ? "–" : fillText(used_bytes, data_bytes)}</td>
       <td class="table-cell is-number">{missing ? "–" : countText(articles)}</td>
@@ -179,7 +258,7 @@ function NewBufferRow({ buffer: { name, capacity_bytes } }: { buffer: StagedSpac
 /** So many rules get a field to look for one. */
 const many = 12;
 
-function RuleTable({ app, rules, metabufs }: { app: App; rules: Rules; metabufs: readonly Metabuf[] }) {
+function RuleTable({ app, rules, metabufs, opens, children }: { app: App; rules: Rules; metabufs: readonly Metabuf[]; opens: Openers; children: ComponentChildren }) {
   const filter = useQuery(app, "rule");
   const rows = ruleRows(rules);
   const keeps = (to: string) => {
@@ -196,6 +275,7 @@ function RuleTable({ app, rules, metabufs }: { app: App; rules: Rules; metabufs:
           <bdi>{rule.name}</bdi>
           {what && <Badge text={staged[what]} kind="staged" />}
           {what && place !== undefined && next !== undefined && place !== next && <span class="rule-now quiet">now {place}.</span>}
+          {what !== "removed" && <button class="button is-framed is-small" aria-label={`Change rule ${rule.name}…`} onClick={() => opens.form(`rule ${rule.name}`)}>Change…</button>}
         </span>
       ),
     },
@@ -222,26 +302,11 @@ function RuleTable({ app, rules, metabufs }: { app: App; rules: Rules; metabufs:
   return (
     <Part id="rules" title="Rules">
       <p class="storage-intro quiet">gonn asks them in this order. The first that takes one of an article’s groups decides for the whole article.</p>
+      <p class="group-actions"><button class="button is-framed" onClick={() => opens.form("rule")}>New rule…</button></p>
+      {children}
       <div class="rules">
         <Table label="Storage rules" columns={ruleColumns} rows={rows} rowId={({ rule, staged }) => `${rule.name} ${staged === "removed"}`} empty="There are no rules." {...(rows.length > many ? { filter } : {})} />
       </div>
     </Part>
-  );
-}
-
-/** The commands that change the storage, as long as the page has nothing for it. */
-function Commands() {
-  return (
-    <details class="storage-commands">
-      <summary>Commands that change this</summary>
-      <dl class="storage-command-list">
-        {([
-          ["gonn storage buffer add", "stages a new buffer"], ["gonn storage metabuf add", "stages a metabuf, and metabuf remove its removal"],
-          ["gonn storage rule set", "stages a new or changed rule, and rule remove its removal"], ["gonn storage sync", "applies what is staged"],
-          ["gonn storage buffer retire", "closes a buffer to new articles, at once"], ["gonn storage buffer drain", "throws away all articles in a buffer, at once"],
-          ["gonn storage buffer remove", "deletes an empty retired buffer, at once"],
-        ] as const).map(([command, what]) => <div key={command} class="storage-command"><dt class="code">{command}</dt><dd class="storage-command-text">{what}</dd></div>)}
-      </dl>
-    </details>
   );
 }
