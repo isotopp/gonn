@@ -22,7 +22,7 @@ type rotation struct {
 func (a *api) addRotate() {
 	handle(a.service, "POST /readers/{name}/password", act("user.rotate", func(c *call, in rotation) []string {
 		return []string{c.PathValue("name"), in.Password}
-	}))
+	}), unmarked("a test"))
 }
 
 const (
@@ -140,7 +140,10 @@ func TestAnActionOutlastsItsRequest(t *testing.T) {
 		if len(a.service.places) != 1 {
 			t.Errorf("%d places are taken; want that of the action", len(a.service.places))
 		}
+		close(release)
+		synctest.Wait()
 		// The next one takes longer than a request waits.
+		release = make(chan struct{})
 		began := time.Now()
 		a.expect(503, "still_running", "POST", rotatePath, rotateBody, jsonType, cookie)
 		if took := time.Since(began); took != workTime {

@@ -17,6 +17,8 @@ func register(s *Service) {
 	handle(s, "GET /site", do(getSite), forReadOnly)
 	handle(s, "GET /stats", act("stats", noArguments), forReadOnly)
 	handle(s, "GET /journal", act("admin.log", journalArguments))
+
+	handle(s, "POST /patterns/try", act("group.try", triedPatterns))
 }
 
 // sessionInfo is the answer to a login and to GET /session.
@@ -58,3 +60,10 @@ func journalArguments(_ *call, in journalFilter) []string {
 	}
 	return []string{in.By, in.About, strconv.Itoa(limit)}
 }
+
+// patternTrial is a group pattern that somebody types.
+type patternTrial struct {
+	Patterns string `json:"patterns"`
+}
+
+func triedPatterns(_ *call, in patternTrial) []string { return []string{in.Patterns} }

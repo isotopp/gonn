@@ -111,6 +111,7 @@ var actions = map[string]Action{
 	"config.set":     changes(thing("setting"), Arg{Name: "value", Kind: Setting}),
 
 	"group.list":     reads,
+	"group.try":      reads,
 	"group.add":      changes(thing("group"), Arg{Name: "moderated"}, optional(Arg{Name: "description", Kind: ShownIfSet}), optional(Arg{Name: "submission"})),
 	"group.moderate": changes(thing("group"), Arg{Name: "moderated"}, optional(Arg{Name: "submission"})),
 	"group.describe": changes(thing("group"), Arg{Name: "description"}),
