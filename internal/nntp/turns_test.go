@@ -2,6 +2,7 @@ package nntp_test
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"testing"
 	"time"
@@ -70,13 +71,15 @@ func TestLongRangesWaitForTheirTurn(t *testing.T) {
 		c.exchange(command, tooMany)
 	}
 
-	// A command whose client has gone waits no longer.
-	s.service.SetSearchWait(sessionWait)
+	// A client that has gone looks like one that only ends its side, so its command
+	// waits as long as others, and no longer.
+	s.service.SetSearchWait(100 * time.Millisecond)
 	gone := open()
 	gone.write("OVER 1-\r\n")
 	s.waitForSearches(2)
 	_ = gone.raw.Close()
 	s.waitForSearches(1)
+	s.service.SetSearchWait(sessionWait)
 
 	c.write("OVER 1-\r\n")
 	s.waitForSearches(2)
@@ -146,5 +149,26 @@ func TestLongRangesOfSlowClientsKeepNobodyWaiting(t *testing.T) {
 	c.do("GROUP "+carriedGroup, 211)
 	if lines := c.doBlock("OVER 1-", "224 Overview information follows"); len(lines) != shortRange+2 {
 		t.Errorf("%d lines", len(lines))
+	}
+}
+
+// A script can send all its commands, end its side of the connection and then read.
+func TestLongRangesForAClientThatOnlyReads(t *testing.T) {
+	s := longSite(t)
+	for command, reply := range longCommands {
+		c := s.reader()
+		c.do("GROUP "+carriedGroup, 211)
+		// gonn takes this while it waits for the client to read.
+		if _, err := c.conn.Write([]byte(command + "\r\nQUIT\r\n")); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.conn.(*tls.Conn).CloseWrite(); err != nil {
+			t.Fatal(err)
+		}
+		c.expectLine(reply)
+		if lines := c.block(); len(lines) < shortRange {
+			t.Errorf("%s gives %d lines", command, len(lines))
+		}
+		c.expect(205)
 	}
 }

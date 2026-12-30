@@ -1,14 +1,17 @@
 package nntp
 
 import (
+	"bufio"
 	"context"
 	"errors"
+	"net"
 	"strings"
 	"testing"
 	"time"
 
 	"gonn/internal/articles"
 	"gonn/internal/reader"
+	"gonn/internal/searchlimit"
 )
 
 // A match of a huge header ends with the command. Without that, this one
@@ -36,5 +39,28 @@ func TestXPATSurvivesAPanic(t *testing.T) {
 	}
 	if left := len(s.searchReading); left != 0 {
 		t.Errorf("%d places are taken", left)
+	}
+}
+
+// A command that ends in the middle of its turn leaves the turn to others.
+func TestALongRangeThatFailsGivesItsTurnBack(t *testing.T) {
+	conn, client := net.Pipe()
+	defer func() { _, _ = conn.Close(), client.Close() }()
+	service := &Service{searchReading: make(chan struct{}, 1), searches: searchlimit.New()}
+	s := &nntpSession{service: service, conn: conn, reader: bufio.NewReader(conn)}
+	broken := errors.New("a broken disk")
+	for range 3 {
+		err := s.inTurns(t.Context(), func(ctx context.Context, turns *turns) error {
+			if err := turns.take(ctx); err != nil {
+				return err
+			}
+			return broken
+		})
+		if !errors.Is(err, broken) {
+			t.Fatal(err)
+		}
+	}
+	if len(service.searchReading) != 0 || service.searches.Searches() != 0 {
+		t.Errorf("%d places are taken by %d commands", len(service.searchReading), service.searches.Searches())
 	}
 }
