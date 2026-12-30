@@ -55,9 +55,13 @@ func noArguments(*call, none) []string { return nil }
 
 // journalFilter is that of gonn admin log.
 type journalFilter struct {
-	By    string `json:"by"`
-	About string `json:"about"`
-	Limit *int   `json:"limit"` // 50 if it is left out.
+	By     string `json:"by"`
+	About  string `json:"about"`
+	Action string `json:"action"`
+	Since  string `json:"since"` // As in RFC 3339, like Until.
+	Until  string `json:"until"`
+	Before string `json:"before"` // The id of an entry.
+	Limit  *int   `json:"limit"`  // 50 if it is left out.
 }
 
 func journalArguments(_ *call, in journalFilter) []string {
@@ -65,7 +69,13 @@ func journalArguments(_ *call, in journalFilter) []string {
 	if in.Limit != nil {
 		limit = *in.Limit
 	}
-	return []string{in.By, in.About, strconv.Itoa(limit)}
+	args := []string{in.By, in.About, strconv.Itoa(limit)}
+	for _, option := range [][]string{{"action", in.Action}, {"since", in.Since}, {"until", in.Until}, {"before", in.Before}} {
+		if option[1] != "" {
+			args = append(args, option...)
+		}
+	}
+	return args
 }
 
 // patternTrial is a group pattern that somebody types.

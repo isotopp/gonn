@@ -349,11 +349,79 @@ func TestTheChangeLogAsText(t *testing.T) {
 	}
 }
 
-func TestReadJournalRefusesAWrongLimit(t *testing.T) {
+func TestReadJournalRefusesWrongArguments(t *testing.T) {
 	t.Parallel()
-	for _, args := range [][]string{nil, {"", "", "0"}, {"", "", "-1"}, {"", "", "x"}} {
+	for _, args := range [][]string{nil, {"", "", "0"}, {"", "", "-1"}, {"", "", "x"},
+		{"", "", "1", "since"}, {"", "", "1", "no-such", "x"}, {"", "", "1", "since", "yesterday"}, {"", "", "1", "until", "2026-12-30"},
+		{"", "", "1", "before", "0"}, {"", "", "1", "before", "x"}} {
 		if _, err := (&daemon{}).readJournal(t.Context(), args); err == nil {
 			t.Errorf("%q was taken", args)
 		}
+	}
+}
+
+func TestReadJournalFilters(t *testing.T) {
+	t.Parallel()
+	store, err := metadata.Open(t.Context(), filepath.Join(t.TempDir(), metadata.Filename))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	at := time.Date(2026, 12, 30, 14, 0, 0, 0, time.UTC)
+	for i, action := range []string{"reload", "group.add", "reload", "reload"} {
+		if err := store.AddJournalEntry(t.Context(), metadata.JournalEntry{At: at.Add(time.Duration(i) * time.Minute), By: "kris", Action: action}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, test := range []struct {
+		options []string
+		want    []int64
+	}{
+		{nil, []int64{4, 3, 2, 1}},
+		{[]string{"action", "reload"}, []int64{4, 3, 1}},
+		{[]string{"action", "reload", "before", "4"}, []int64{3, 1}},
+		{[]string{"since", "2026-12-30T15:01:00+01:00", "until", "2026-12-30T14:03:00Z"}, []int64{3, 2}},
+		{[]string{"since", "", "until", "", "before", "", "action", ""}, []int64{4, 3, 2, 1}},
+	} {
+		log, err := (&daemon{controls: store}).readJournal(t.Context(), append([]string{"", "", "50"}, test.options...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := []int64{}
+		for _, entry := range log.Entries {
+			got = append(got, entry.ID)
+		}
+		if !slices.Equal(got, test.want) {
+			t.Errorf("%q gives %v; want %v", test.options, got, test.want)
+		}
+	}
+}
+
+func TestTheTimesOfAdminLog(t *testing.T) {
+	t.Parallel()
+	zone := time.FixedZone("", 3600)
+	now := time.Date(2026, 12, 30, 14, 5, 0, 0, zone)
+	for text, want := range map[string]string{
+		"":                          "",
+		"2026-12-30T14:03:05Z":      "2026-12-30T14:03:05Z",
+		"2026-12-30T14:03:05+02:00": "2026-12-30T12:03:05Z",
+		"2026-12-30":                "2026-12-29T23:00:00Z", // Midnight here.
+		"90m":                       "2026-12-30T11:35:00Z",
+	} {
+		if got, err := parseLogTime("since", text, now); err != nil || got != want {
+			t.Errorf("%q is %q, %v; want %q", text, got, err, want)
+		}
+	}
+	for _, text := range []string{"yesterday", "-1h", "0s", "2026-13-01", "2026-12-30 14:00", "7"} {
+		if _, err := parseLogTime("since", text, now); err == nil || !strings.Contains(err.Error(), "--since") {
+			t.Errorf("%q: %v", text, err)
+		}
+	}
+	root := command()
+	root.SetOut(new(bytes.Buffer))
+	root.SetErr(new(bytes.Buffer))
+	root.SetArgs([]string{"--site", t.TempDir(), "admin", "log", "--until", "yesterday"})
+	if err := root.ExecuteContext(t.Context()); exitCode(err) != 2 {
+		t.Errorf("a wrong time: %v", err)
 	}
 }

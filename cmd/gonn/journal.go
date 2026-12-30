@@ -122,16 +122,43 @@ func printable(text string) string {
 }
 
 // readJournal lists entries of the journal, the latest first. args are the
-// account, the thing and the limit; an empty account or thing takes all.
+// account, the thing and the limit, and after them pairs of an option and its value:
+// action, since, until (times as in RFC 3339) and before (the ID of an entry). What
+// is empty takes all.
 func (s *daemon) readJournal(ctx context.Context, args []string) (changeLog, error) {
-	if len(args) != 3 {
-		return changeLog{}, errors.New("expected an account, a thing and a limit")
+	if len(args) < 3 || len(args)%2 == 0 {
+		return changeLog{}, errors.New("expected an account, a thing, a limit, and options with their values")
 	}
 	limit, err := strconv.Atoi(args[2])
 	if err != nil || limit < 1 {
 		return changeLog{}, fmt.Errorf("the limit must be a positive number, not %q", args[2])
 	}
-	entries, err := s.controls.Journal(ctx, metadata.JournalFilter{By: args[0], About: args[1], Limit: limit})
+	filter := metadata.JournalFilter{By: args[0], About: args[1], Limit: limit}
+	for i := 3; i < len(args); i += 2 {
+		name, value := args[i], args[i+1]
+		var err error
+		switch name {
+		case "action":
+			filter.Action = value
+		case "since":
+			filter.Since, err = journalTime(name, value)
+		case "until":
+			filter.Until, err = journalTime(name, value)
+		case "before":
+			if value == "" {
+				continue
+			}
+			if filter.Before, err = strconv.ParseInt(value, 10, 64); err != nil || filter.Before < 1 {
+				err = fmt.Errorf("%s must be the id of an entry, not %q", name, value)
+			}
+		default:
+			err = fmt.Errorf("unknown option %q", name)
+		}
+		if err != nil {
+			return changeLog{}, err
+		}
+	}
+	entries, err := s.controls.Journal(ctx, filter)
 	if err != nil {
 		return changeLog{}, err
 	}
@@ -143,8 +170,42 @@ func (s *daemon) readJournal(ctx context.Context, args []string) (changeLog, err
 	return log, nil
 }
 
+// journalTime reads a time of the action admin.log. An empty one is the zero time.
+func journalTime(name, text string) (time.Time, error) {
+	if text == "" {
+		return time.Time{}, nil
+	}
+	t, err := time.Parse(time.RFC3339, text)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("%s must be a time such as 2026-12-30T14:00:00Z, not %q", name, text)
+	}
+	return t, nil
+}
+
+// parseLogTime reads the flag name of gonn admin log, and returns the time for the
+// action. The daemon may have another time zone, so a date is resolved here.
+func parseLogTime(name, text string, now time.Time) (string, error) {
+	if text == "" {
+		return "", nil
+	}
+	t, err := time.Parse(time.RFC3339, text)
+	if err != nil {
+		t, err = time.ParseInLocation(time.DateOnly, text, now.Location())
+	}
+	if err != nil {
+		var ago time.Duration
+		if ago, err = time.ParseDuration(text); err == nil && ago > 0 {
+			t = now.Add(-ago)
+		} else {
+			return "", usageErrorf("--%s must be a time such as 2026-12-30T14:00:00Z, a date such as 2026-12-30, or a duration before now such as 24h, not %q", name, text)
+		}
+	}
+	return t.UTC().Format(time.RFC3339), nil
+}
+
 func adminLogCommand(site *string) *cobra.Command {
-	var by, about string
+	var by, about, action, since, until string
+	var before int64
 	var limit int
 	log := withJSONOutput(&cobra.Command{
 		Use:   "log",
@@ -155,14 +216,34 @@ by tabs. "command" stands for whoever ran a gonn command.
 
 Actions that failed are listed too. The journal never has a password, and of
 long input only the size, or the number of changes and the first groups. It
-keeps the last ` + strconv.Itoa(metadata.MaxJournalEntries) + ` entries.`,
+keeps the last ` + strconv.Itoa(metadata.MaxJournalEntries) + ` entries.
+
+--since and --until take a time such as 2026-12-30T14:00:00Z, a date, which is
+its midnight here, or a duration such as 24h, which is so long before now.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runStructuredCommand[changeLog](cmd, *site, control.Request{Action: "admin.log", Args: []string{by, about, strconv.Itoa(limit)}})
+			now := time.Now()
+			from, err := parseLogTime("since", since, now)
+			if err != nil {
+				return err
+			}
+			to, err := parseLogTime("until", until, now)
+			if err != nil {
+				return err
+			}
+			args := []string{by, about, strconv.Itoa(limit), "action", action, "since", from, "until", to}
+			if cmd.Flags().Changed("before") {
+				args = append(args, "before", strconv.FormatInt(before, 10))
+			}
+			return runStructuredCommand[changeLog](cmd, *site, control.Request{Action: "admin.log", Args: args})
 		},
 	})
 	log.Flags().StringVar(&by, "by", "", "only changes by this `name`")
 	log.Flags().StringVar(&about, "about", "", "only changes of this `thing`, such as a group, peer, reader or setting")
+	log.Flags().StringVar(&action, "action", "", "only this `action`, such as group.add")
+	log.Flags().StringVar(&since, "since", "", "only changes at or after this `time`")
+	log.Flags().StringVar(&until, "until", "", "only changes before this `time`")
+	log.Flags().Int64Var(&before, "before", 0, "only entries before the one with this `id`, which the JSON output has")
 	log.Flags().IntVar(&limit, "limit", 50, "list at most this many, the latest")
 	return log
 }

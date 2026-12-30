@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import actions from "../../../../internal/control/actions.go?raw";
 import details from "../../../../internal/adminapi/examples/job.json";
 import list from "../../../../internal/adminapi/examples/jobs.json";
-import { jobNames, jobTitle } from "./job-names";
+import { checks, jobTitle } from "./actions";
 import { idleWait, JobRun, runningWait, type Job, type JobDetails } from "./jobs";
 import { full, offline, refusal, settled, testApp, type Answer } from "./testing";
 
@@ -163,7 +163,7 @@ describe("a job on a page", () => {
 it("a job has words, or the name of its action", () => {
   expect(jobTitle(drain)).toBe("Drain a buffer: b2");
   expect(jobTitle({ kind: "constructor", about: [] })).toBe("constructor");
-  for (const name of Object.keys(jobNames)) {
+  for (const name of Object.keys(checks)) {
     expect(actions).toContain(`"${name}":`);
   }
 });

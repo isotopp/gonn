@@ -35,7 +35,7 @@ describe("the line on every page", () => {
     const { one, all, later } = await open([done]);
     expect([one(".jobs-bar").textContent, all(".jobs-line").length]).toEqual(["", 0]);
     await later(...jobs);
-    expect(texts(all(".jobs-line:not(.is-ended)"))).toEqual(["3 jobs are runningRemove a buffer: b3 · 1,700 so farRemove empty retired buffersDrain a buffer: b2 · 37 %"]);
+    expect(texts(all(".jobs-line:not(.is-ended)"))).toEqual(["3 jobs are runningDelete a buffer: b3 · 1,700 so farDelete all buffers that are readyDrain a buffer: b2 · 37 %"]);
     expect(one(".jobs-line a").getAttribute("href")).toBe("#/jobs");
   });
 
@@ -74,7 +74,7 @@ describe("the page with the jobs", () => {
   it("says what each does, who started it, how far it is and how it ended", async () => {
     const { all } = await open(jobs, "#/jobs");
     expect(texts(all(".job-title"))).toEqual([
-      "Remove a buffer: b3", "Remove empty retired buffers", "Drain a buffer: b2", "Drain a buffer: b1", "Expire old articles", "Check the stores",
+      "Delete a buffer: b3", "Delete all buffers that are ready", "Drain a buffer: b2", "Drain a buffer: b1", "Run expiry", "Check the stores",
     ]);
     expect(texts(all(".job-title + .job-text"))).toEqual([
       "Stopping · 1,700 so far · 1 result", "Running", "Running · 4,500 of 12,000, 37 %", "Stopped by ann", "Done · 2 results", "Failed",

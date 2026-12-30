@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"time"
 )
 
@@ -26,12 +27,32 @@ type JournalEntry struct {
 	Error string
 }
 
-// JournalFilter chooses entries of the journal. An empty By or About takes all.
+// JournalFilter chooses entries of the journal. A field with its zero value takes
+// all, but for Limit.
 type JournalFilter struct {
-	By string
+	By     string
+	Action string
 	// About is one of the things that an entry names.
 	About string
-	Limit int
+	// Since is the first time, and Until the first one after the last.
+	Since, Until time.Time
+	// Before takes the entries with a lower ID, which are those that follow in the
+	// list. Entries that are added meanwhile do not move them, as they would with a
+	// number of entries to skip.
+	Before int64
+	Limit  int
+}
+
+// nanoseconds is t as the journal has it. A time that 64 bits do not reach is the
+// first or last that they do.
+func nanoseconds(t time.Time) int64 {
+	switch {
+	case t.Before(time.Unix(0, math.MinInt64)):
+		return math.MinInt64
+	case t.After(time.Unix(0, math.MaxInt64)):
+		return math.MaxInt64
+	}
+	return t.UnixNano()
 }
 
 // AddJournalEntry adds an entry to the journal, and drops the oldest if there are
@@ -64,10 +85,18 @@ func (s *Store) AddJournalEntry(ctx context.Context, entry JournalEntry) error {
 
 // Journal lists the entries that filter chooses, the latest first.
 func (s *Store) Journal(ctx context.Context, filter JournalFilter) ([]JournalEntry, error) {
+	until, before := int64(math.MaxInt64), int64(math.MaxInt64)
+	if !filter.Until.IsZero() {
+		until = nanoseconds(filter.Until)
+	}
+	if filter.Before != 0 {
+		before = filter.Before
+	}
 	rows, err := s.db.QueryContext(ctx, `
 SELECT id, at, by, action, about, about_count, details, error FROM journal
 WHERE (?1 = '' OR by = ?1) AND (?2 = '' OR EXISTS (SELECT 1 FROM json_each(about) WHERE value = ?2))
-ORDER BY id DESC LIMIT ?3`, filter.By, filter.About, filter.Limit)
+	AND (?3 = '' OR action = ?3) AND at >= ?4 AND at < ?5 AND id < ?6
+ORDER BY id DESC LIMIT ?7`, filter.By, filter.About, filter.Action, nanoseconds(filter.Since), until, before, filter.Limit)
 	if err != nil {
 		return nil, err
 	}

@@ -568,7 +568,7 @@ Admin accounts are for the [web admin interface](management-api.md#the-admin-int
 
 | Command | Does |
 |---|---|
-| `admin log [--by <name>] [--about <thing>] [--limit <n>] [--output json]` | List the changes, the latest first, one per line. `--by` lists only those of one name. `--about` lists only those of one thing, such as a group, peer, reader, admin, buffer or setting, by its exact name. `--limit` is `50` if not given. Prints `no entries` if there are none. |
+| `admin log [--by <name>] [--about <thing>] [--action <action>] [--since <time>] [--until <time>] [--before <id>] [--limit <n>] [--output json]` | List the changes, the latest first, one per line. `--by` lists only those of one name. `--about` lists only those of one thing, such as a group, peer, reader, admin, buffer or setting, by its exact name. `--action` lists only those of one action, such as `group.add`. `--since` lists those at or after a time, and `--until` those before one. `--before` lists those that come after the entry with this `id` in the list. `--limit` is `50` if not given. Prints `no entries` if there are none. |
 
 ```console
 $ gonn admin log --limit 3
@@ -579,6 +579,8 @@ $ gonn admin log --limit 3
 
 The columns are separated by tabs: the time in UTC, who, the action, what it is about, details, and whether it worked. `-` stands for nothing. `command` means that somebody ran a `gonn` command. Text with a line break or another control character is in quotes.
 
+- **Times:** `--since` and `--until` take a time as in the output, such as `2026-12-30T14:00:00Z`; a date, such as `2026-12-30`, which is its midnight in the time zone of the command; or a duration, such as `24h`, which is so long before now.
+- **More than one page:** the [JSON output](json-output.md#gonn-admin-log) has the `id` of each entry. Give that of the last one to `--before`, with the same filters, for the next page. Entries that arrive meanwhile do not move it.
 - **What is entered:** each action that can change the site, after it ran, also if it failed. Commands that only show something are not entered, nor are changes that gonn makes by itself, that a peer makes to its own subscription, or that you make in the files. Of the last, you see the `reload`. The names of the actions are close to the commands, but `user` is a reader, `controlmsg` is `group control`, and `operator.expire` is `storage expire`.
 - **What is left out:** passwords, always. An error that quotes one is replaced by a sentence that says so, and `config set` shows no value if the name of the setting has `password`, `secret` or `token` in it. Of a message of the day and a moderators list, only the size is kept. `group apply` gives the number of changes. At most 20 names are kept, with the number of the others, and each text is cut to 1 KiB.
 - **How much:** the last 10,000 entries, in `metadata.sqlite`. They survive a restart.

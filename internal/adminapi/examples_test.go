@@ -49,11 +49,35 @@ func TestTheExamplesOfSessions(t *testing.T) {
 	})
 }
 
+// All actions that the journal can have. The app has words for each, and its test
+// takes them from this example.
+func TestTheExampleOfTheActions(t *testing.T) {
+	t.Parallel()
+	var names []string
+	for _, name := range control.ActionNames() {
+		if action, _ := control.ActionOf(name); action.Effect == control.Changes {
+			names = append(names, name)
+		}
+	}
+	answer, err := json.Marshal(names)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkExample(t, "actions.json", answer)
+	if t.Failed() {
+		t.Log("After a change of the example, the app needs words in web/admin/src/logic/actions.ts, and a new build.")
+	}
+}
+
 func TestTheExamplesOfErrors(t *testing.T) {
 	t.Parallel()
+	present, err := readerKind.mark("alice", map[string]any{"name": "alice", "groups": "comp.*", "limits": map[string]int{"posts": 20}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	var answers []map[string]any
 	for _, err := range []error{
-		errNoSession, errNoAccounts, errLoginFailed, errReadOnly, errOtherSite, errNotFound, errReload,
+		errNoSession, errNoAccounts, errLoginFailed, errReadOnly, errOtherSite, errNotFound, errReload, errChanged(present),
 		&control.Refusal{Words: "the group local.test does not exist"}, errInternal, errBusy, errUnavailable, errStillRunning,
 	} {
 		recorder := httptest.NewRecorder()

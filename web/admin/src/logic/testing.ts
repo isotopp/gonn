@@ -15,13 +15,13 @@ export { site };
 
 /** An error as gonn sends it. */
 export function refusal(code: string): ApiError {
-  const { status, error } = errors.find(({ error }) => error.code === code)!;
-  return new ApiError(status, code, error.text);
+  const { status, error, present } = errors.find(({ error }) => error.code === code)!;
+  return new ApiError(status, code, error.text, 0, present);
 }
 
 export const offline = () => new ApiError(0, "offline", "No connection to the server.");
 
-/** An answer, an error to throw, or what makes one from the body. */
+/** An answer, an error to throw, or what makes one from the body, the path and the headers. */
 export type Answer = unknown;
 
 /** All that has been asked for is there: the answers of the fake come without a delay. */
@@ -51,7 +51,7 @@ export function testApp(own: Record<string, Answer> = {}, hash = "") {
       throw refusal("not_found");
     }
     const found = answers[name];
-    const answer = await (typeof found === "function" ? found(body, path) : found);
+    const answer = await (typeof found === "function" ? found(body, path, headers ?? {}) : found);
     if (signal?.aborted) {
       throw new ApiError(499, "replaced", "");
     }

@@ -48,6 +48,15 @@ export interface Asking {
   readonly signal?: AbortSignal;
 }
 
+/** A state of a thing that can be changed, with its mark. The state is null if there is no such thing. */
+export interface Marked<S> {
+  readonly mark: string;
+  readonly state: S | null;
+}
+
+/** The mark of a thing that is not there yet. */
+export const noMark = "none";
+
 /** How long the app waits before it asks again whether gonn answers. */
 export const probeWait = 5_000;
 /** gonn answers a change after two minutes at the latest. */
@@ -62,6 +71,9 @@ export class App {
   };
   /** The background jobs. The frame starts and stops the watch. */
   readonly jobs = new Jobs(this);
+  /** What was typed into forms when the session ended (edit.ts), until the same account logs in again. */
+  readonly kept = new Map<string, unknown>();
+  private owner = "";
   private readonly listeners = new Set<() => void>();
   /** Counts logins and their ends. The answer to a request of an earlier one says nothing about this one. */
   private turn = 0;
@@ -91,10 +103,15 @@ export class App {
     return this.send("GET", withQuery(path, query), { signal, ...(refresh ? { headers: refreshHeader } : {}) });
   }
 
-  /** Changes something. */
-  async change<T = void>(method: "POST" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T> {
+  /** As get, for a question that is too long for an address. */
+  ask<T>(path: string, body: unknown, signal: AbortSignal): Promise<T> {
+    return this.send("POST", path, { body, signal });
+  }
+
+  /** Changes something. `mark` is that of the state that the page shows; a form has it from useEdit. */
+  async change<T = void>(method: "POST" | "PUT" | "DELETE", path: string, body?: unknown, { mark }: { mark?: string } = {}): Promise<T> {
     try {
-      return await this.send<T>(method, path, { body, timeout: changeTimeout });
+      return await this.send<T>(method, path, { body, timeout: changeTimeout, ...(mark === undefined ? {} : { headers: { "Gonn-Mark": mark } }) });
     } catch (error) {
       if (unreachable(error)) {
         const { status, code } = error as ApiError;
@@ -206,6 +223,7 @@ export class App {
       return;
     }
     this.turn++;
+    this.kept.clear();
     // The next one at this browser need not see where this one was.
     this.ports.address.replace("#/");
     this.set({ phase: "login", login: noLogin, session: undefined, site: undefined, place: placeOf("#/") });
@@ -221,6 +239,10 @@ export class App {
     }
     // Also if somebody else has logged in with this browser: nothing of the one before stays.
     this.turn++;
+    if (session.name !== this.owner) {
+      this.kept.clear();
+      this.owner = session.name;
+    }
     this.set({
       phase: "in", problem: "", session, site: undefined, logoutError: undefined,
       arrivals: this.state.arrivals + (this.state.phase === "starting" ? 0 : 1),

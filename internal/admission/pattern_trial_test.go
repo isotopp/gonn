@@ -3,6 +3,8 @@ package admission_test
 import (
 	"encoding/json"
 	"fmt"
+	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -27,6 +29,20 @@ func TestTryPatterns(t *testing.T) {
 		trial, err := s.service.TryPatterns([]string{patterns})
 		if got, _ := json.Marshal(trial); err != nil || string(got) != want {
 			t.Errorf("%q: %s, %v; want %s", patterns, got, err, want)
+		}
+	}
+	// The tests of the web admin app use these answers.
+	example, err := os.ReadFile("../adminapi/examples/patterns.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var examples []admission.PatternTrial
+	if err := json.Unmarshal(example, &examples); err != nil {
+		t.Fatal(err)
+	}
+	for i, patterns := range []string{"comp.*", "lo..cal"} {
+		if got, err := s.service.TryPatterns([]string{patterns}); err != nil || !reflect.DeepEqual(got, examples[i]) {
+			t.Errorf("%+v is not the example %+v", got, examples[i])
 		}
 	}
 	trial, err := s.service.TryPatterns([]string{"local.*"})

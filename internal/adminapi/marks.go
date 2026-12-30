@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
-	"net/http"
 	"slices"
 	"time"
 
@@ -148,8 +147,7 @@ func (c *call) check(key, mark string) error {
 		return err
 	}
 	if present.Mark != mark {
-		return &apiError{status: http.StatusConflict, code: "changed",
-			text: "This is no longer as the page showed it. Nothing was changed.", present: &present}
+		return errChanged(present)
 	}
 	c.checked = true
 	return nil
