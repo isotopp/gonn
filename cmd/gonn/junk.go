@@ -204,7 +204,8 @@ that arrive from then on count again for the groups that they covered.`,
 }
 
 // junkPatterns and junkSubscription are the two forms of the junk list. The
-// daemon sends both together, as a junkList.
+// daemon sends both together, as a junkList, with a word for the web admin interface
+// on whether it keeps the articles that the list is about.
 type (
 	junkPatterns struct {
 		Patterns []string `json:"patterns"`
@@ -215,6 +216,8 @@ type (
 	junkList struct {
 		junkPatterns
 		junkSubscription
+		// NotKept says why articles for unknown groups are rejected, or is empty.
+		NotKept string `json:"not_kept,omitempty"`
 	}
 )
 
@@ -268,7 +271,11 @@ func (s *daemon) listJunk(args []string) (junkList, error) {
 	if patterns == nil {
 		patterns = []string{} // JSON has a list in any case.
 	}
-	return junkList{junkPatterns{patterns}, junkSubscription{list.Subscription(s.carriedGroups())}}, nil
+	reply := junkList{junkPatterns: junkPatterns{patterns}, junkSubscription: junkSubscription{list.Subscription(s.carriedGroups())}}
+	if err := s.admission.State().JunkOff(); err != nil {
+		reply.NotKept = err.Error()
+	}
+	return reply, nil
 }
 
 // carriedGroups returns the names of the groups that the site carries.
