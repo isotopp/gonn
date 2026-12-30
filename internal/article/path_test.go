@@ -42,6 +42,39 @@ func TestPathIdentitiesForTheLoopCheck(t *testing.T) {
 	}
 }
 
+// RFC 5536 section 3.1.5: what may stand in Path. An entry that is only an IPv4
+// address is a diagnostic, an old form; an IPv6 address has to follow a keyword.
+func TestPathEntries(t *testing.T) {
+	for _, test := range []struct {
+		path string
+		want []string // nil if the article is refused
+	}{
+		{"azAZ09-_.example!b!azAZ09-_", []string{"azAZ09-_.example", "b"}},
+		{"a.example!192.0.2.1!b!x", []string{"a.example", "b"}},
+		{"a!.SEEN.192.0.2.1!b!x", []string{"a", "b"}},
+		{"a!.SEEN.2001:db8::1!b!x", []string{"a", "b"}},
+		{"a!.azAZ!b!x", []string{"a", "b"}},
+		{"a!2001:db8::1!b!x", nil},
+		{"a!.SEEN1.c!b!x", nil},
+		{"a!.!b!x", nil},
+		{"a!.SEEN.b..c!b!x", nil},
+		{"a!.SEEN.b/c!b!x", nil},
+		{"a..b!x", nil},
+		{"!a!x", nil},
+		{"a!", nil},
+		{"a!b.example", nil}, // The tail entry has no dot.
+		{"/b!x", nil}, {"a!.1SEEN.c!b!x", nil},
+		{"a/b!x", nil}, {"a:b!x", nil}, {"a@b!x", nil}, {"a[b!x", nil}, {"a`b!x", nil}, {"a{b!x", nil},
+		{"a!b\u00e9", nil}, {"b\u00e9!x", nil},
+	} {
+		raw := strings.Replace(string(transitHeaders("")), "source.example!not-for-mail", test.path, 1)
+		parsed, err := article.Parse([]byte(raw))
+		if (err == nil) != (test.want != nil) || !slices.Equal(parsed.Path, test.want) {
+			t.Errorf("Path %q has the identities %q, %v; want %q", test.path, parsed.Path, err, test.want)
+		}
+	}
+}
+
 // TestPathNames checks the loop check's match: any of a peer's identities,
 // compared without case, among the Path identities that count (RFC 5537
 // sections 3.2 and 3.6).
@@ -123,6 +156,9 @@ func TestRelayPath(t *testing.T) {
 		{"value after a fold", "Path:\r\n source.example!not-for-mail\r\n",
 			"Path:\r\n gonn.example!!source.example!not-for-mail\r\n",
 			[]string{"gonn.example", "source.example"}},
+		{"value after a fold and an empty line of blanks", "Path:\r\n \t\r\n source.example!not-for-mail\r\n",
+			"Path:\r\n \t\r\n gonn.example!!source.example!not-for-mail\r\n",
+			[]string{"gonn.example", "source.example"}},
 		{"no blank after the colon", "Path:source.example!not-for-mail\r\n",
 			"Path: gonn.example!!source.example!not-for-mail\r\n",
 			[]string{"gonn.example", "source.example"}},
@@ -176,6 +212,40 @@ func TestRelayPath(t *testing.T) {
 	}
 }
 
+// Only an article that this site relayed has the site's identity at the start of
+// Path with the diagnostic of RelayPath. In all others, Path stays: those that the
+// site stored as they came, and the posts of its own readers (RFC 5537 section
+// 3.2.1).
+func TestBeforeRelay(t *testing.T) {
+	for _, test := range []struct {
+		path, want string
+		identities []string
+	}{
+		{"me.example!!a.example!x", "a.example!x", []string{"a.example"}},
+		{"ME.Example!!a.example!x", "a.example!x", []string{"a.example"}},
+		{"me.example!.MISMATCH.b.example!a.example!x", "a.example!x", []string{"a.example"}},
+		{"me.example!.MISMATCH.b.example!x", "x", nil},
+		{"me.example!!me.example!!a.example!x", "me.example!!a.example!x", []string{"me.example", "a.example"}},
+
+		{"other.example!!a.example!x", "other.example!!a.example!x", []string{"other.example", "a.example"}},
+		{"other.example!.MISMATCH.b.example!a.example!x", "other.example!.MISMATCH.b.example!a.example!x", []string{"other.example", "a.example"}},
+		{"me.example!a.example!x", "me.example!a.example!x", []string{"me.example", "a.example"}},
+		{"me.example!.POSTED!x", "me.example!.POSTED!x", []string{"me.example"}},
+		{"me.example!.SEEN.b.example!a.example!x", "me.example!.SEEN.b.example!a.example!x", []string{"me.example", "a.example"}},
+		{"me.example!x", "me.example!x", []string{"me.example"}},
+		{"x", "x", nil},
+	} {
+		parsed := parseWithPath(t, test.path)
+		got := article.BeforeRelay(parsed, "me.example")
+		if path := got.Headers.Get("Path"); path != test.want || !slices.Equal(got.Path, test.identities) {
+			t.Errorf("Path %q was %q with %q; want %q with %q", test.path, path, got.Path, test.want, test.identities)
+		}
+		if parsed.Headers.Get("Path") != test.path {
+			t.Errorf("BeforeRelay changed the Path it was given from %q to %q", test.path, parsed.Headers.Get("Path"))
+		}
+	}
+}
+
 // TestRelayPathNeedsASourceIdentity checks that RelayPath refuses to guess
 // a diagnostic without the source's identities.
 func TestRelayPathNeedsASourceIdentity(t *testing.T) {
@@ -186,5 +256,18 @@ func TestRelayPathNeedsASourceIdentity(t *testing.T) {
 	}
 	if _, _, err := article.RelayPath(raw, parsed, "gonn.example", nil); err == nil {
 		t.Fatal("RelayPath without source identities succeeded")
+	}
+}
+
+// Parse refuses an article without a Path, or with an empty one. RelayPath does so
+// too, instead of writing the trace to a wrong place.
+func TestRelayPathNeedsAPath(t *testing.T) {
+	for _, raw := range []string{
+		"Subject: x\r\n\r\n", "Path:\r\nSubject: x\r\n\r\n", "Path: \t\r\n\r\n",
+		"Subject: x\r\n\r\nPath: a!b\r\n", "Path: a!b\r\n",
+	} {
+		if got, _, err := article.RelayPath([]byte(raw), article.Parsed{}, "gonn.example", []string{"a"}); err == nil {
+			t.Errorf("RelayPath(%q) = %q, want an error", raw, got)
+		}
 	}
 }

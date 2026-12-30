@@ -375,7 +375,7 @@ func TestMigrateKeepsTheOriginal(t *testing.T) {
 }
 
 // gonn init and every save write the current version.
-func TestInitAndSavesWriteVersion2(t *testing.T) {
+func TestInitAndSavesWriteTheCurrentVersion(t *testing.T) {
 	_, text := initSiteYAML(t)
 	if !strings.HasPrefix(text, "version: 3\n") {
 		t.Errorf("init wrote\n%s", text)

@@ -176,7 +176,8 @@ func TestReleasedEntriesAreNextInLine(t *testing.T) {
 	q.Release(taken[2:3])
 	q.Release(taken[:1])
 	want(t, "released", take(t, q, 2), "b1 b3")
-	want(t, "released, then the rest", take(t, q, 10), "a1 a2")
+	want(t, "released, and no more than asked for", take(t, q, 1), "a1")
+	want(t, "the rest", take(t, q, 10), "a2")
 }
 
 func TestOpenMakesNothing(t *testing.T) {
@@ -597,6 +598,71 @@ func TestSyncWithTooManyOpenFiles(t *testing.T) {
 	}
 	if err := q.Sync(); err != nil || synced != 3 || q.Changed() {
 		t.Errorf("the next sync: %v, %d files synced, changed %v; want the segment and two directories", err, synced, q.Changed())
+	}
+}
+
+// Without a free file descriptor no segment can be read. Take says so only if it has
+// nothing to return, and the next one finds what is there.
+func TestTakeWithTooManyOpenFiles(t *testing.T) {
+	q := open(t, filepath.Join(t.TempDir(), "peer"), peerqueue.Options{})
+	add(t, q, 0, "a1", "a2")
+	q.Release(take(t, q, 1))
+	var limit syscall.Rlimit
+	if err := syscall.Getrlimit(syscall.RLIMIT_NOFILE, &limit); err != nil {
+		t.Fatal(err)
+	}
+	none := limit
+	none.Cur = 3
+	if err := syscall.Setrlimit(syscall.RLIMIT_NOFILE, &none); err != nil {
+		t.Fatal(err)
+	}
+	some, someErr := q.Take(start, time.Time{}, 10)
+	nothing, nothingErr := q.Take(start, time.Time{}, 10)
+	if err := syscall.Setrlimit(syscall.RLIMIT_NOFILE, &limit); err != nil {
+		t.Fatal(err)
+	}
+	if someErr != nil {
+		t.Errorf("Take with an entry that is known = %v", someErr)
+	}
+	want(t, "Take with an entry that is known", some, "a1")
+	if !errors.Is(nothingErr, syscall.EMFILE) || len(nothing) != 0 {
+		t.Errorf("Take with nothing to return = %d entries, %v; want EMFILE", len(nothing), nothingErr)
+	}
+	want(t, "the next Take", take(t, q, 10), "a2")
+}
+
+// Files that are not of the queue are left alone, and nobody is told of them.
+func TestForeignFiles(t *testing.T) {
+	log := captureLog(t)
+	dir := filepath.Join(t.TempDir(), "peer")
+	q := open(t, dir, peerqueue.Options{})
+	add(t, q, 0, "a1")
+	if err := q.Close(); err != nil {
+		t.Fatal(err)
+	}
+	foreign := []string{"notes.txt", "notes.segment", ".segment", "123", "123.segment.old"}
+	for _, name := range foreign {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("not a queue\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want(t, "Read", read(t, dir), "a1")
+	q = open(t, dir, peerqueue.Options{})
+	want(t, "Take", take(t, q, 10), "a1")
+	if _, err := q.Purge(nil); err != nil {
+		t.Fatal(err)
+	}
+	left := files(t, dir)
+	for _, name := range foreign {
+		if left[name] != "not a queue\n" {
+			t.Errorf("%s was changed or deleted", name)
+		}
+	}
+	if len(left) != len(foreign) {
+		t.Errorf("a purge leaves %q", slices.Sorted(maps.Keys(left)))
+	}
+	if log.Len() != 0 {
+		t.Errorf("logged:\n%s", log)
 	}
 }
 

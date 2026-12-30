@@ -30,6 +30,16 @@ func TestValidMailboxList(t *testing.T) {
 		"Moderators: a@example.net, b@example.net;":       false,
 		"mod@example.net, Others: second@example.net;":    false,
 		`"The; Moderator" <mod@example.net>, M: a@b.net;`: false,
+		`"a\"b;c" <mod@example.net>`:                      true,
+		"\"J\u00fc\\\"rgen\" <mod@example.net>":           true,
+		"mod@[192.0.2.1]":                                 true,
+		"mod@[192.0.2.1], second@example.net":             true,
+		"mod@[192.0.2.1];":                                false,
+		`mod@example.net \`:                               false,
+		`\`:                                               false,
+		")mod@example.net(":                               false,
+		"mod@example.net)":                                false,
+		"mod@example(comment)net":                         false,
 	} {
 		if got := article.ValidMailboxList(value); got != want {
 			t.Errorf("ValidMailboxList(%q) = %v, want %v", value, got, want)

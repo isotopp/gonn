@@ -104,6 +104,7 @@ func TestHeaderValueRefusesCRNULAndControlBytes(t *testing.T) {
 		{"NUL", "X-Note: a\x00b\r\n"},
 		{"bare CR", "X-Note: a\rb\r\n"},
 		{"bare LF", "X-Note: a\nb\r\n"},
+		{"bare LF at the end of the header", "X-Note: a\n\r\n"},
 		{"bare LF starting a field", "X-Note: a\nControl: cancel <victim@example.net>\r\n"},
 		{"control", "X-Note: a\x01b\r\n"},
 		{"escape", "X-Note: a\x1b[2Jb\r\n"},
