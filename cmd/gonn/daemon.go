@@ -541,7 +541,8 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	server.management = management.New(management.Options{
 		Site: siteDir, Certificate: server.currentCertificate, Locked: server.managementLocked, Started: server.started,
 		Admission: server.admission, History: history, Controls: controls, Storage: storageManager, Outbound: server.outbound,
-		FreeSpace:  func() (uint64, error) { return freeSpaceOf(hooks, storageDir) },
+		FreeSpace: func() (uint64, error) { return freeSpaceOf(hooks, storageDir) },
+		MinFree:   settings.MinFree, CertificateEnds: func() time.Time { return firstEnd(server.certificate.Load()) },
 		NNTP:       server.nntp.Connections,
 		SyncRounds: server.rounds, Spam: server.spam, SpamStats: server.spamStats, Search: server.headers, LoginFailures: server.logins, Readers: server.readerCore, Users: server.users,
 		Admins: &server.admins, AdminContext: webActions, AdminAct: server.respondToWeb, AdminSite: server.webSite, AdminConnected: server.webConnected,

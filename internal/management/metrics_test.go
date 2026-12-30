@@ -40,7 +40,9 @@ func latencyFixture() counters.Snapshot {
 	c.Web = []counters.WebConnections{{Service: "management", Open: 9, Limit: 256, OverTotal: 1, OverAddress: 2, AcceptFailed: 3}, {Service: "metrics", Open: 1}}
 	c.Logins = loginguard.Stats{Locked: 2, Logins: [5][4]int64{{31, 32, 33, 34}, {35, 36, 37, 38}, {39, 40, 41, 42}, {43, 44, 45, 46}, {47, 48, 49, 50}}}
 	open, most := uint64(47), uint64(1024)
-	c.Process = process.Stats{OpenFiles: &open, MaxFiles: &most}
+	memory, cpu := uint64(98<<20), 1234*time.Second+500*time.Millisecond
+	c.Process = process.Stats{OpenFiles: &open, MaxFiles: &most, Memory: &memory, CPU: &cpu, Goroutines: 53}
+	c.MinFree, c.CertificateEnds = 1<<30, time.Date(2027, 3, 1, 10, 0, 0, 0, time.UTC)
 	c.Expiries = counters.Expiries{OK: 6, Failed: 2, LastFailed: time.Now()}
 	c.Replies[counters.CommandTAKETHIS] = observed(150*time.Microsecond, 150*time.Microsecond, 30*time.Millisecond)
 	c.Filings = articles.FilingStats{Batches: 2, Items: 3, Busy: 3 * time.Millisecond, Durations: observed(time.Millisecond+500*time.Microsecond, time.Millisecond+500*time.Microsecond)}
@@ -151,6 +153,7 @@ func TestCountersReportPercentiles(t *testing.T) {
 		"logins web reader busy: 42\n",
 		"logins peer failed: 48\n",
 		"login addresses locked: 2\n",
+		"storage minimum free bytes: 1073741824\ncertificate ends: 2027-03-01T10:00:00Z\n",
 		"outbound down.example failures connect: 11\noutbound down.example failures login: 12\n",
 		"outbound down.example dropped overwritten: 22\n",
 	} {
@@ -268,6 +271,11 @@ func TestPrometheusTextHasHistograms(t *testing.T) {
 		`gonn_web_connections_refused_total{service="management",reason="accept_failed"} 3` + "\n",
 		"# TYPE process_open_fds gauge\nprocess_open_fds 47\n",
 		"process_max_fds 1024\n",
+		"process_resident_memory_bytes 102760448\n",
+		"# TYPE process_cpu_seconds_total counter\nprocess_cpu_seconds_total 1234.5\n",
+		"go_goroutines 53\n",
+		"gonn_storage_min_free_bytes 1073741824\n",
+		"gonn_certificate_expiry_timestamp_seconds 1803895200\n",
 		`gonn_expiry_runs_total{result="ok"} 6` + "\n",
 		`gonn_expiry_runs_total{result="failed"} 2` + "\n",
 		"# TYPE gonn_metabuf_size_bytes gauge\n" + `gonn_metabuf_size_bytes{metabuf="default"} 1073741824` + "\n" + `gonn_metabuf_size_bytes{metabuf="junk"} 268435456` + "\n",

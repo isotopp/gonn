@@ -173,6 +173,15 @@ groups:
           summary: "the article store of gonn on {{ $labels.instance }} has {{ $value | humanize1024 }}B still to compact, and it grows"
           description: "The disk is too slow for the feed, or nearly full. Filing may have to wait."
 
+      - alert: GonnFreeSpaceLow
+        expr: gonn_storage_free_bytes < 2 * clamp_min(gonn_storage_min_free_bytes, 10485760)
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "the storage directory of gonn on {{ $labels.instance }} has {{ $value | humanize1024 }}B left"
+          description: "Below disk.min-free, gonn takes no more articles. This is less than twice as much. See docs/handbook/06-storage.md, Disk space."
+
       # From the node exporter. Set mountpoint to the filesystem of your storage
       # directory.
       - alert: GonnDiskFilling
@@ -281,6 +290,17 @@ groups:
           summary: "searches on {{ $labels.instance }} miss the articles of the last {{ $value | humanizeDuration }}"
           description: "The header file is behind the feed. gonn search status shows its state and the reason."
 
+      # From gonn itself: the certificate that it has loaded, with its chain.
+      - alert: GonnCertificateEnding
+        expr: gonn_certificate_expiry_timestamp_seconds - time() < 14 * 86400
+        for: 1h
+        labels:
+          severity: ticket
+        annotations:
+          summary: "the TLS certificate that gonn uses on {{ $labels.instance }} ends in {{ $value | humanizeDuration }}"
+          description: "Either it was not renewed, or gonn has not loaded the new one."
+
+      # From the blackbox exporter: the certificate that peers and readers see.
       - alert: GonnCertificateExpiring
         expr: probe_ssl_earliest_cert_expiry{job="gonn-nntp"} - time() < 14 * 86400
         for: 1h

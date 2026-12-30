@@ -26,18 +26,21 @@ type Counters struct {
 	Admission     Admission `json:"admission"`
 	// StorageFree is how many bytes may still be written on the filesystem of the
 	// storage directory.
-	StorageFree      *uint64          `json:"storage_free_bytes"`
-	StorageFreeError string           `json:"storage_free_bytes_error,omitempty"`
-	Expiries         ExpiryRuns       `json:"expiry_runs"`
-	Articles         ArticleCounts    `json:"articles"`
-	SpamFilter       SpamFilter       `json:"spam_filter"`
-	Offers           OffersDeferred   `json:"offers_deferred"`
-	Transit          CommandLatencies `json:"transit_replies"`
-	ReaderPosts      Latency          `json:"reader_posts"`
-	OverLimit        PostsOverLimit   `json:"posts_over_limit"`
-	Forwarded        int64            `json:"posts_forwarded"`
-	ForwardFailed    map[string]int64 `json:"posts_forward_failed"`
-	ControlChecks    ControlChecks    `json:"control_checks"`
+	StorageFree      *uint64 `json:"storage_free_bytes"`
+	StorageFreeError string  `json:"storage_free_bytes_error,omitempty"`
+	StorageMinFree   int64   `json:"storage_min_free_bytes"`
+	// CertificateEnds is when the first certificate of the chain in use ends.
+	CertificateEnds *time.Time       `json:"certificate_ends"`
+	Expiries        ExpiryRuns       `json:"expiry_runs"`
+	Articles        ArticleCounts    `json:"articles"`
+	SpamFilter      SpamFilter       `json:"spam_filter"`
+	Offers          OffersDeferred   `json:"offers_deferred"`
+	Transit         CommandLatencies `json:"transit_replies"`
+	ReaderPosts     Latency          `json:"reader_posts"`
+	OverLimit       PostsOverLimit   `json:"posts_over_limit"`
+	Forwarded       int64            `json:"posts_forwarded"`
+	ForwardFailed   map[string]int64 `json:"posts_forward_failed"`
+	ControlChecks   ControlChecks    `json:"control_checks"`
 	// Proposals is the number of unknown groups that gonn proposes.
 	Proposals      *int               `json:"group_proposals"`
 	ProposalsError string             `json:"group_proposals_error,omitempty"`
@@ -348,6 +351,11 @@ func countersOf(c counters.Snapshot, now time.Time) Counters {
 	} else {
 		out.StorageFree = &c.StorageFree
 	}
+	out.StorageMinFree = c.MinFree
+	if !c.CertificateEnds.IsZero() {
+		ends := c.CertificateEnds.UTC()
+		out.CertificateEnds = &ends
+	}
 	if c.ProposalsErr != nil {
 		out.ProposalsError = c.ProposalsErr.Error()
 	} else {
@@ -486,6 +494,12 @@ func (c Counters) Text() string {
 	} else {
 		fmt.Fprintf(&out, "storage free bytes: unknown (%s)\n", oneLine(c.StorageFreeError))
 	}
+	fmt.Fprintf(&out, "storage minimum free bytes: %d\n", c.StorageMinFree)
+	ends := "unknown"
+	if c.CertificateEnds != nil {
+		ends = c.CertificateEnds.Format(time.RFC3339)
+	}
+	fmt.Fprintf(&out, "certificate ends: %s\n", ends)
 	fmt.Fprintf(&out, "expiry runs ok: %d\nexpiry runs failed: %d\n", c.Expiries.OK, c.Expiries.Failed)
 	fmt.Fprintf(&out, "articles accepted: %d\narticles accepted bytes: %d\narticles refused: %d\narticles rejected: %d\narticles deferred: %d\narticles junk: %d\narticles spam: %d\narticles spam reported: %d\nspam filter failures: %d\n",
 		c.Articles.Accepted, c.Articles.AcceptedBytes, c.Articles.Refused, c.Articles.Rejected, c.Articles.Deferred, c.Articles.Junk, c.Articles.Spam, c.Articles.SpamReported, c.Articles.SpamFilterFailures)

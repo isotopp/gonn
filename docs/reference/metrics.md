@@ -44,6 +44,8 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_admission_state` | gauge | `state` | One series for each admission state, `running`, `disk_full`, `low_space` and `failed`; the current one is 1, the others 0. See [Admission state](#admission-state) |
 | `gonn_store_failed` | gauge | `store` | 1 for each store that failed permanently since the start (`articles`, `metadata`, `cycbuff:<name>`, `queue:<peer>`); absent for the others |
 | `gonn_storage_free_bytes` | gauge | | Bytes that gonn can still write on the filesystem of the storage directory (`paths.storage`), without what the filesystem reserves for root. Absent from a scrape if they cannot be read. Buffers and stores that you put on other filesystems are not in it |
+| `gonn_storage_min_free_bytes` | gauge | | [`disk.min-free`](environment.md#free-space), below which gonn takes no articles. 0 if it is off. |
+| `gonn_certificate_expiry_timestamp_seconds` | gauge | | When the TLS certificate that gonn uses ends, Unix seconds. With a chain, it is the first end of all in it. It changes when gonn loads a renewed one, at a reload or by itself. |
 | `gonn_expiry_runs_total` | counter | `result` | Runs of the daily [expiry](../handbook/12-maintenance.md#expiry): `ok`, and `failed` for one that stopped early. `gonn storage expire` and a run that ends because gonn stops are not counted |
 | `gonn_nntp_sessions` | gauge | `state` | Open NNTP sessions: `login` has not logged in, `reader` is one of a reader, `peer` of a peer |
 | `gonn_nntp_sessions_limit` | gauge | | How many there may be in all, [`GONN_MAX_SESSIONS`](environment.md#concurrency) |
@@ -55,6 +57,9 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `process_max_fds` | gauge | | How many files gonn may have open. Absent if the system does not tell. |
 | `gonn_logins_total` | counter | `service`, `result` | [Logins](#logins) that had their answer |
 | `gonn_login_addresses_locked` | gauge | | Addresses that are [locked out](../handbook/15-security.md#failed-logins-and-the-lockout) now, an IPv6 /64 as one |
+| `process_resident_memory_bytes` | gauge | | Memory of gonn that is in RAM. Absent if the system does not tell, as on macOS. |
+| `process_cpu_seconds_total` | counter | | Time that gonn has used the processors, also in the system |
+| `go_goroutines` | gauge | | Goroutines that exist. They follow the sessions; a number that only rises is a fault of gonn. |
 | `gonn_articles_total` | counter | `decision` | Transit articles by decision: `accepted`, `refused`, `rejected`, `deferred`, `junk`, `spam` |
 | `gonn_spam_errors_total` | counter | | Articles that went past the [spam filter](nntp-responses.md#the-spam-filter) because it failed. See [the log](log-messages.md) |
 | `gonn_spam_hits_total` | counter | `check`, `action` | [Hits of the spam filter](#hits-of-the-spam-filter) on articles of peers and posts of readers |
@@ -411,6 +416,8 @@ metrics HTTP:
 uptime: 7m11s
 admission: running
 storage free bytes: 412316860416
+storage minimum free bytes: 1073741824
+certificate ends: 2027-03-01T10:00:00Z
 expiry runs ok: 0
 expiry runs failed: 0
 articles accepted: 2
@@ -539,6 +546,8 @@ storage default capacity bytes: 1073741824
 | `uptime` | now − `gonn_start_time_seconds` |
 | `admission` | `gonn_admission_state`, `gonn_store_failed`. The state, then `; reason: <reason>` unless running, then `; failed: <store> (<error>), …` for each failed store. For example `admission: failed; reason: article store failed; failed: articles (write …: input/output error)`. The reason is `metadata database failed` for `metadata.sqlite`. |
 | `storage free bytes` | `gonn_storage_free_bytes`; `unknown` and the reason if they cannot be read |
+| `storage minimum free bytes` | `gonn_storage_min_free_bytes` |
+| `certificate ends` | `gonn_certificate_expiry_timestamp_seconds`, as a date in UTC |
 | `expiry runs ok`, `failed` | `gonn_expiry_runs_total` |
 | `nntp sessions login`, `reader`, `peer` | `gonn_nntp_sessions` |
 | `nntp sessions limit` | `gonn_nntp_sessions_limit` |

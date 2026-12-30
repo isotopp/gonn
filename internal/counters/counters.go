@@ -390,6 +390,10 @@ type Snapshot struct {
 	// ProposalsErr is set.
 	Proposals    int
 	ProposalsErr error
+	// MinFree is disk.min-free in bytes, or 0 if it is off, and CertificateEnds when the
+	// first certificate of the chain in use ends, if there is one.
+	MinFree         int64
+	CertificateEnds time.Time
 	// Expiries counts the daily expiry runs.
 	Expiries Expiries
 	Filings  articles.FilingStats

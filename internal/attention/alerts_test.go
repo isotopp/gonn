@@ -45,10 +45,12 @@ func TestTheLimitsAreThoseOfTheAlerts(t *testing.T) {
 		"GonnSessionsFull": {SessionsFull, fmt.Sprintf("sum without (state) (gonn_nntp_sessions) > %s * gonn_nntp_sessions_limit", number(sessionsShare)), span(sessionsFor)},
 		"GonnAcceptFailing": {AcceptFails, fmt.Sprintf(`increase(gonn_nntp_connections_refused_total{reason="accept_failed"}[%[1]s]) > 0 or increase(gonn_web_connections_refused_total{reason="accept_failed"}[%[1]s]) > 0`,
 			span(acceptWindow)), ""},
-		"GonnLoginsBusy":       {LoginsFindNoPlace, fmt.Sprintf(`sum without (service, result) (increase(gonn_logins_total{result="busy"}[%s])) > 0`, span(busyLoginsWindow)), span(busyLoginsFor)},
-		"GonnManyFailedLogins": {ManyFailedLogins, fmt.Sprintf(`sum without (service, result) (increase(gonn_logins_total{result="failed"}[%s])) > %d`, span(failedLoginsWindow), manyFailedLogins), ""},
-		"GonnDeferring":        {ArticlesDeferred, rate("deferred", deferredWindow) + " > " + number(deferredRate), span(deferredFor)},
-		"GonnWriterSaturated":  {WriterBusy, fmt.Sprintf("rate(gonn_filing_busy_seconds_total[%s]) > %s", span(busyWindow), number(busyShare)), span(busyFor)},
+		"GonnLoginsBusy":        {LoginsFindNoPlace, fmt.Sprintf(`sum without (service, result) (increase(gonn_logins_total{result="busy"}[%s])) > 0`, span(busyLoginsWindow)), span(busyLoginsFor)},
+		"GonnManyFailedLogins":  {ManyFailedLogins, fmt.Sprintf(`sum without (service, result) (increase(gonn_logins_total{result="failed"}[%s])) > %d`, span(failedLoginsWindow), manyFailedLogins), ""},
+		"GonnFreeSpaceLow":      {FreeSpaceLow, fmt.Sprintf("gonn_storage_free_bytes < 2 * clamp_min(gonn_storage_min_free_bytes, %d)", leastMinimum), atOnce},
+		"GonnCertificateEnding": {CertificateEnds, fmt.Sprintf("gonn_certificate_expiry_timestamp_seconds - time() < %d * 86400", certificateDays), atOnce},
+		"GonnDeferring":         {ArticlesDeferred, rate("deferred", deferredWindow) + " > " + number(deferredRate), span(deferredFor)},
+		"GonnWriterSaturated":   {WriterBusy, fmt.Sprintf("rate(gonn_filing_busy_seconds_total[%s]) > %s", span(busyWindow), number(busyShare)), span(busyFor)},
 		"GonnSlowSync": {SlowSyncs, fmt.Sprintf("rate(gonn_spool_sync_seconds_total[%[1]s]) / rate(gonn_spool_syncs_total[%[1]s]) > %[2]s"+
 			" or rate(gonn_database_sync_duration_seconds_sum{database=~%[3]q}[%[1]s]) / rate(gonn_database_sync_duration_seconds_count{database=~%[3]q}[%[1]s]) > %[2]s",
 			span(slowSyncWindow), number(slowSync), databases[0].name+"|"+databases[1].name), span(slowSyncFor)},
@@ -73,7 +75,7 @@ func TestTheLimitsAreThoseOfTheAlerts(t *testing.T) {
 		"GonnDown":         "a page of gonn cannot say that gonn is down",
 		"GonnListenerDown": "only a probe from outside can tell",
 		"GonnRestarted":    "gonn does not know of its earlier starts",
-		"GonnDiskFilling":  "free-space-low goes by disk.min-free instead, as US-04 says",
+		"GonnDiskFilling":  "free-space-low goes by disk.min-free instead, as GonnFreeSpaceLow does",
 	}
 
 	data, err := fs.ReadFile(docs.Operator, "examples/prometheus/alerts.yml")

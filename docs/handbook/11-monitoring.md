@@ -24,6 +24,8 @@ metrics HTTP: 127.0.0.1:9564
 uptime: 26h3m12s
 admission: running
 storage free bytes: 412316860416
+storage minimum free bytes: 1073741824
+certificate ends: 2027-03-01T10:00:00Z
 articles accepted: 1180411
 articles accepted bytes: 4410983317
 articles refused: 2290118
@@ -285,6 +287,8 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | Bytes written for each article | `sum without (source) (increase(gonn_article_store_written_bytes_total[1d])) / increase(gonn_filing_items_total[1d])` | About 1,000 with ten million articles in history, less with a smaller one; it does not grow from week to week |
 | Compaction debt | `gonn_article_store_compaction_debt_bytes` | Goes up and down, and does not grow for hours |
 | Free space | `gonn_storage_free_bytes` | Well above [`disk.min-free`](../reference/environment.md#free-space), below which gonn takes no articles; it does not fall for weeks |
+| Days until the certificate ends | `(gonn_certificate_expiry_timestamp_seconds - time()) / 86400` | Above 14 |
+| Memory and processor time of gonn | `process_resident_memory_bytes`, `rate(process_cpu_seconds_total[5m])` | Steady from week to week ([chapter 14](14-performance.md)) |
 | How full the disk is | `1 - node_filesystem_avail_bytes{mountpoint="/var/lib/gonn"} / node_filesystem_size_bytes` (node exporter) | Below 0.8 |
 | Reply time to upstreams | `histogram_quantile(0.99, sum by (command, le) (rate(gonn_transit_reply_duration_seconds_bucket[5m])))` | Milliseconds; steady under load |
 | Slow batches | `histogram_quantile(0.99, rate(gonn_filing_batch_duration_seconds_bucket[5m]))` | Well below the sync interval |
@@ -327,6 +331,7 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | `GonnWriterSaturated` | Writer busy over 80 % for 30 minutes | Disk too slow for the feed (chapter 14) |
 | `GonnSlowSync` | Over 0.5 s for each sync of a buffer, the article store or `metadata.sqlite`, for 15 minutes | Slow or failing disk |
 | `GonnCompactionBehind` | The article store's compaction debt is over 1 GB, and higher than three hours ago, for an hour | Disk too slow for the feed, or too full (chapter 14) |
+| `GonnFreeSpaceLow` | The filesystem of the storage directory has less than twice [`disk.min-free`](../reference/environment.md#free-space) left, for 5 minutes. Needs no other exporter | As for the next one |
 | `GonnDiskFilling` | The filesystem is more than 80 % full for 30 minutes. Needs the node exporter; set `mountpoint` to your own | Long queues, a feed that has grown, too large a buffer (chapter 6) |
 | `GonnOutboundBacklog` | More than 10,000 waiting for a peer for 30 minutes | Peer down or slow |
 | `GonnOutboundStuck` | Articles waiting and nothing delivered for 30 minutes | Peer refuses login, TLS name or CA wrong, peer paused, or a legacy peer that does not know your address |
@@ -338,6 +343,7 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | `GonnWebReaderFailing` | The web interface answered a reader with an error of the server in the last hour | Damaged user database, disk full or failing (chapter 17) |
 | `GonnSpamFilterFailing` | The [spam filter](#the-spam-filter) failed on an article in the last hour, and let it through | An error in gonn: report it, with the line of the log |
 | `GonnSearchBehind` | The header file has been more than 10 minutes behind the feed for 15 minutes, and is not being made for the first time | Disk too full or failing; a feed at full speed for long ([chapter 17](17-troubleshooting.md#searches-fail-or-find-too-little)) |
+| `GonnCertificateEnding` | The certificate that gonn uses, or one in its chain, ends within 14 days. Needs no probe | Renewal hook not running, or gonn could not load the new files ([chapter 17](17-troubleshooting.md#the-certificate-is-not-renewed)) |
 | `GonnCertificateExpiring` | Certificate expires within 14 days | Renewal hook not running (chapter 4) |
 | `GonnListenerDown` | NNTP probe fails for 5 minutes | Listener off, firewall, certificate invalid |
 

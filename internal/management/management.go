@@ -87,6 +87,10 @@ type Options struct {
 	SyncRounds *syncround.Runner
 	// NNTP, when set, returns the numbers of the NNTP connections.
 	NNTP func() counters.NNTPConnections
+	// MinFree is disk.min-free in bytes, or 0 if it is off. CertificateEnds, when set,
+	// returns when the first certificate of the chain in use ends.
+	MinFree         int64
+	CertificateEnds func() time.Time
 	// Spam and SpamStats, when set, are the spam filter and what it found.
 	Spam      *spamfilter.Filter
 	SpamStats *spamstats.Stats
@@ -146,23 +150,25 @@ type Daemon struct {
 // Service serves the web apps, the peers' subscription API, and the
 // metrics endpoints, and renders the stats and metrics text.
 type Service struct {
-	site        string
-	certificate func(*tls.ClientHelloInfo) (*tls.Certificate, error)
-	locked      func(func(Daemon))
-	started     time.Time
-	admission   *admission.Service
-	history     ArticleStore
-	controls    *metadata.Store
-	storage     *storage.Manager
-	outbound    *outbound.Service
-	metrics     func(context.Context, metrichistory.Query) (metrichistory.Answer, error)
-	freeSpace   func() (uint64, error)
-	syncRounds  *syncround.Runner
-	search      *headerfollow.Follower
-	nntp        func() counters.NNTPConnections
-	failures    *loginguard.Counter
-	spam        *spamfilter.Filter
-	spamStats   *spamstats.Stats
+	site            string
+	certificate     func(*tls.ClientHelloInfo) (*tls.Certificate, error)
+	locked          func(func(Daemon))
+	started         time.Time
+	admission       *admission.Service
+	history         ArticleStore
+	controls        *metadata.Store
+	storage         *storage.Manager
+	outbound        *outbound.Service
+	metrics         func(context.Context, metrichistory.Query) (metrichistory.Answer, error)
+	freeSpace       func() (uint64, error)
+	syncRounds      *syncround.Runner
+	search          *headerfollow.Follower
+	nntp            func() counters.NNTPConnections
+	minFree         int64
+	certificateEnds func() time.Time
+	failures        *loginguard.Counter
+	spam            *spamfilter.Filter
+	spamStats       *spamstats.Stats
 
 	management *managementEndpoint
 	// webLimits and metricsLimits bound the open connections of the two
@@ -235,15 +241,16 @@ func New(options Options) *Service {
 		freeSpace:  freeSpace,
 		syncRounds: options.SyncRounds,
 		nntp:       options.NNTP,
-		search:     options.Search,
-		spam:       options.Spam,
-		spamStats:  options.SpamStats,
-		stopping:   stopping,
-		logins:     weblogin.New(failures, stopping),
-		failures:   failures,
-		verify:     verify,
-		users:      options.Users,
-		peersApp:   options.PeersApp, readersApp: options.ReadersApp, adminApp: options.AdminApp,
+		minFree:    options.MinFree, certificateEnds: options.CertificateEnds,
+		search:    options.Search,
+		spam:      options.Spam,
+		spamStats: options.SpamStats,
+		stopping:  stopping,
+		logins:    weblogin.New(failures, stopping),
+		failures:  failures,
+		verify:    verify,
+		users:     options.Users,
+		peersApp:  options.PeersApp, readersApp: options.ReadersApp, adminApp: options.AdminApp,
 		handbooks: options.Handbooks, version: options.Version,
 		webLimits:     webserver.NewLimits(managementService, options.MaxConnections),
 		metricsLimits: webserver.NewLimits("metrics", metricsConnections),

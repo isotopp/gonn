@@ -258,6 +258,44 @@ tests:
               summary: "Logins on guessed find no free place for their password check"
               description: "gonn refuses them, also with the right password. Look for 'login failed' in the log: somebody may be guessing."
 
+  # Free space and the certificate, by what gonn itself tells. The clock of this test
+  # begins at 0. A site without disk.min-free warns before the article store stops.
+  - interval: 1m
+    input_series:
+      - series: 'gonn_storage_free_bytes{job="gonn",instance="low"}'
+        values: '3000000000x30 2000000000x90'
+      - series: 'gonn_storage_min_free_bytes{job="gonn",instance="low"}'
+        values: '1073741824x120'
+      - series: 'gonn_storage_free_bytes{job="gonn",instance="off"}'
+        values: '30000000x30 20000000x90'
+      - series: 'gonn_storage_min_free_bytes{job="gonn",instance="off"}'
+        values: '0x120'
+      - series: 'gonn_certificate_expiry_timestamp_seconds{job="gonn",instance="late"}'
+        values: '864000x120'
+      - series: 'gonn_certificate_expiry_timestamp_seconds{job="gonn",instance="low"}'
+        values: '864000x30 8640000x90'
+    alert_rule_test:
+      - {eval_time: 30m, alertname: GonnFreeSpaceLow}
+      - eval_time: 40m
+        alertname: GonnFreeSpaceLow
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: gonn, instance: low}
+            exp_annotations:
+              summary: "the storage directory of gonn on low has 1.863GiB left"
+              description: "Below disk.min-free, gonn takes no more articles. This is less than twice as much. See docs/handbook/06-storage.md, Disk space."
+          - exp_labels: {severity: ticket, job: gonn, instance: "off"}
+            exp_annotations:
+              summary: "the storage directory of gonn on off has 19.07MiB left"
+              description: "Below disk.min-free, gonn takes no more articles. This is less than twice as much. See docs/handbook/06-storage.md, Disk space."
+      - {eval_time: 59m, alertname: GonnCertificateEnding}
+      - eval_time: 60m
+        alertname: GonnCertificateEnding
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: gonn, instance: late}
+            exp_annotations:
+              summary: "the TLS certificate that gonn uses on late ends in 9d 23h 0m 0s"
+              description: "Either it was not renewed, or gonn has not loaded the new one."
+
   # Nearly all sessions are taken, on one site for long and on one for a moment. One
   # site has too few files, and one closes connections over a limit, which is no fault.
   - interval: 1m
@@ -610,6 +648,12 @@ tests:
         values: '1x180'
       - series: 'gonn_expiry_runs_total{job="gonn",instance="ok",result="failed"}'
         values: '0x180'
+      - series: 'gonn_storage_free_bytes{job="gonn",instance="ok"}'
+        values: '100000000000x180'
+      - series: 'gonn_storage_min_free_bytes{job="gonn",instance="ok"}'
+        values: '1073741824x180'
+      - series: 'gonn_certificate_expiry_timestamp_seconds{job="gonn",instance="ok"}'
+        values: '7776000x180'
       - series: 'gonn_logins_total{job="gonn",instance="ok",service="reader",result="failed"}'
         values: '0+1x180'
       - series: 'gonn_logins_total{job="gonn",instance="ok",service="reader",result="busy"}'
@@ -630,6 +674,8 @@ tests:
       - {eval_time: 179m, alertname: GonnExpiryFailed}
       - {eval_time: 179m, alertname: GonnSessionsFull}
       - {eval_time: 179m, alertname: GonnAcceptFailing}
+      - {eval_time: 179m, alertname: GonnFreeSpaceLow}
+      - {eval_time: 179m, alertname: GonnCertificateEnding}
       - {eval_time: 179m, alertname: GonnArticlesLost}
       - {eval_time: 179m, alertname: GonnManyFailedLogins}
       - {eval_time: 179m, alertname: GonnLoginsBusy}

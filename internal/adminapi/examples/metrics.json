@@ -17,6 +17,8 @@
       ]
     },
     "storage_free_bytes": 123456789012,
+    "storage_min_free_bytes": 1073741824,
+    "certificate_ends": "2027-03-01T10:00:00Z",
     "expiry_runs": {
       "ok": 6,
       "failed": 2

@@ -425,9 +425,9 @@ gonn stats | grep -E '^nntp (sessions|connections)'
 
 ## The certificate is not renewed
 
-`GonnCertificateExpiring` fires, or clients report an expired certificate.
+`GonnCertificateEnding` or `GonnCertificateExpiring` fires, or clients report an expired certificate.
 
-1. `openssl s_client ... | openssl x509 -noout -enddate` shows what gonn serves.
+1. `certificate ends` in `gonn stats` is the first end in the chain that gonn uses, and `openssl s_client ... | openssl x509 -noout -enddate` shows what clients see. They differ if a proxy or stunnel is in between.
 2. Check the files at `tls.certificate` and `tls.key`: are they the renewed ones?
 3. The journal shows `TLS certificate refresh failed` if gonn could not load them. Fix the files, then `gonn reload`.
 4. Check that the renewal hook ran (chapter 4).

@@ -79,6 +79,8 @@ With `--output json`, the commands on this page print one JSON document, indente
 | `started`, `uptime_seconds` | When the daemon started, and for how many whole seconds it has run. |
 | `admission` | `state` (`running`, `disk_full`, `low_space`, `failed`), `reason` (`""` while running), and `failed`: a list of `{"store", "error"}`. |
 | `storage_free_bytes` | The bytes that can still be written on the filesystem of the storage directory, or `null` with `storage_free_bytes_error`. |
+| `storage_min_free_bytes` | [`disk.min-free`](environment.md#free-space) in bytes, or 0 if it is off. |
+| `certificate_ends` | When the first certificate of the chain in use ends, in UTC. |
 | `expiry_runs` | `ok`, `failed`: the runs of the daily [expiry](../handbook/12-maintenance.md#expiry). |
 | `nntp_connections` | `sessions`: the open sessions by state, `login`, `reader` and `peer`. `sessions_limit`: how many there may be in all. `refused`: the connections turned away, by [reason](metrics.md#refused-connections). |
 | `web_connections` | A list of `{"service", "open", "limit", "refused"}`, for the web listener (`management`) and the plain metrics listener (`metrics`). `limit` is 0 if there is none. `refused` counts by [reason](metrics.md#refused-connections): `full`, `address`, `accept_failed`. |

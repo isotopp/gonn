@@ -2,13 +2,18 @@ package main
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
 	"io"
+	"math/big"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -89,6 +94,58 @@ func TestCertificateRotation(t *testing.T) {
 	tick()
 	tick() // The previous check saw the complete replacement.
 	expect(third)
+}
+
+// The number for the end of the certificate is that of the one in use, so it changes when
+// gonn loads a renewed one.
+func TestARenewedCertificateChangesWhenItEnds(t *testing.T) {
+	binary := buildControlTestBinary(t)
+	dir := shortControlTestDir(t)
+	initControlTestSite(t, binary, dir)
+	replace := func(ends time.Time) {
+		t.Helper()
+		cert, key := certificateUntil(t, ends)
+		for name, data := range map[string][]byte{"tls/cert.pem": cert, "tls/key.pem": key} {
+			if err := sitefile.ReplaceFile(sitefile.Path(dir, name), data); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	first := time.Date(2090, 1, 2, 3, 4, 5, 0, time.UTC)
+	second := first.AddDate(1, 0, 0)
+	replace(first)
+	stop := startCertificateTestDaemon(t, dir, make(chan time.Time))
+	defer stop()
+	expect := func(when string, ends time.Time) {
+		t.Helper()
+		if want, stats := "\ncertificate ends: "+ends.Format(time.RFC3339)+"\n", controlTestCommand(t, binary, dir, true, "stats"); !strings.Contains(stats, want) {
+			t.Errorf("%s, stats lacks %q:\n%s", when, want, stats)
+		}
+	}
+	expect("at the start", first)
+	replace(second)
+	expect("before the reload", first)
+	controlTestCommand(t, binary, dir, true, "reload")
+	expect("after the reload", second)
+}
+
+// certificateUntil makes a certificate for localhost with its key.
+func certificateUntil(t *testing.T, ends time.Time) (cert, key []byte) {
+	t.Helper()
+	private, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	template := &x509.Certificate{SerialNumber: big.NewInt(1), DNSNames: []string{"localhost"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: ends}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &private.PublicKey, private)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := x509.MarshalPKCS8PrivateKey(private)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: encoded})
 }
 
 func startCertificateTestDaemon(t *testing.T, site string, ticks <-chan time.Time) func() {

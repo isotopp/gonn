@@ -1,6 +1,8 @@
 uptime: 1h2m3s
 admission: failed; reason: metadata database failed; failed: cycbuff:default (buffer sync failed: input/output error), metadata (database sync failed: sync metadata.sqlite-wal: input/output error)
 storage free bytes: 123456789012
+storage minimum free bytes: 1073741824
+certificate ends: 2027-03-01T10:00:00Z
 expiry runs ok: 6
 expiry runs failed: 2
 articles accepted: 12

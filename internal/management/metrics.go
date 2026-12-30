@@ -86,6 +86,10 @@ func (s *Service) countersInMemory() counters.Snapshot {
 		snapshot.Web = append(snapshot.Web, counters.WebConnections{Service: stats.Service, Open: stats.Open, Limit: stats.Total,
 			OverTotal: int64(stats.OverTotal), OverAddress: int64(stats.OverAddress), AcceptFailed: stats.AcceptFailed})
 	}
+	snapshot.MinFree = s.minFree
+	if s.certificateEnds != nil {
+		snapshot.CertificateEnds = s.certificateEnds()
+	}
 	snapshot.Logins = s.failures.Stats()
 	snapshot.Process = process.Read()
 	snapshot.WebReader = s.webReader.Snapshot()
@@ -166,6 +170,12 @@ func prometheusText(c counters.Snapshot) string {
 	metric("gonn_storage_free_bytes", "gauge", "Bytes that gonn may still write on the filesystem of the storage directory. Absent if they cannot be read.")
 	if c.StorageFreeErr == nil {
 		fmt.Fprintf(&out, "gonn_storage_free_bytes %d\n", c.StorageFree)
+	}
+	metric("gonn_storage_min_free_bytes", "gauge", "Free space in bytes below which gonn takes no articles (disk.min-free), or 0 if it is off.")
+	fmt.Fprintf(&out, "gonn_storage_min_free_bytes %d\n", c.MinFree)
+	metric("gonn_certificate_expiry_timestamp_seconds", "gauge", "When the first certificate of the chain in use ends, in Unix seconds.")
+	if !c.CertificateEnds.IsZero() {
+		fmt.Fprintf(&out, "gonn_certificate_expiry_timestamp_seconds %d\n", c.CertificateEnds.Unix())
 	}
 	metric("gonn_expiry_runs_total", "counter", "Daily expiry runs, by result. Those that somebody asked for are not counted.")
 	fmt.Fprintf(&out, "gonn_expiry_runs_total{result=\"ok\"} %d\ngonn_expiry_runs_total{result=\"failed\"} %d\n", c.Expiries.OK, c.Expiries.Failed)
@@ -398,6 +408,13 @@ func prometheusText(c counters.Snapshot) string {
 	}
 	optional("process_open_fds", "Open files of gonn, sockets included. Absent if the system does not tell.", c.Process.OpenFiles)
 	optional("process_max_fds", "Files that gonn may have open. Absent if the system does not tell.", c.Process.MaxFiles)
+	optional("process_resident_memory_bytes", "Memory of gonn that is in RAM. Absent if the system does not tell.", c.Process.Memory)
+	metric("process_cpu_seconds_total", "counter", "Time that gonn has used the processors, also in the system. Absent if the system does not tell.")
+	if c.Process.CPU != nil {
+		fmt.Fprintf(&out, "process_cpu_seconds_total %s\n", strconv.FormatFloat(c.Process.CPU.Seconds(), 'f', -1, 64))
+	}
+	metric("go_goroutines", "gauge", "Goroutines that exist.")
+	fmt.Fprintf(&out, "go_goroutines %d\n", c.Process.Goroutines)
 	return out.String()
 }
 
