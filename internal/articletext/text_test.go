@@ -31,6 +31,43 @@ func TestText(t *testing.T) {
 	}
 }
 
+// AppendTexts has each form of a text, that which is shown first.
+func TestTextsOfAllForms(t *testing.T) {
+	t.Parallel()
+	part := func(mediaType, body string) string { return "Content-Type: " + mediaType + "\r\n\r\n" + body + "\r\n" }
+	multipart := func(kind, boundary string, parts ...string) string {
+		return part("multipart/"+kind+"; boundary="+boundary, "--"+boundary+"\r\n"+strings.Join(parts, "--"+boundary+"\r\n")+"--"+boundary+"--")
+	}
+	plain, html := part("text/plain", "plain"), part("text/html", "<a href=https://shop.example/>rich</a>")
+	const rich = "rich <https://shop.example/>\n"
+	for _, test := range []struct{ name, raw, shown, others string }{
+		{"one form", plain, "plain\n", ""},
+		{"HTML alone", html, rich, ""},
+		{"two forms", multipart("alternative", "b", plain, html), "plain\n", rich},
+		{"HTML first", multipart("alternative", "b", html, plain), "plain\n", rich},
+		{"in base64", multipart("alternative", "b", plain, "Content-Transfer-Encoding: base64\r\n"+part("text/html", "PGI+aGk8L2I+")), "plain\n", "hi\n"},
+		{"no plain form", multipart("alternative", "b", part("text/plain", " "), html), rich, " \n"},
+		{"beside others", multipart("mixed", "a", plain, multipart("alternative", "b", plain, html), html), "plain\nplain\n" + rich, rich},
+		{"forms inside forms", multipart("alternative", "a", plain, multipart("related", "b", html, multipart("alternative", "c", plain, html))), rich + "plain\n", "plain\n" + rich},
+		{"attached", multipart("alternative", "b", plain, "Content-Disposition: attachment\r\n"+html), "plain\n", ""},
+		{"article inside", part("message/rfc822", multipart("alternative", "b", plain, html)), "plain\n", rich},
+	} {
+		texts, others := articletext.AppendTexts([]byte("before"), []byte(test.raw), 1000)
+		if got := string(texts); got != "before"+test.shown+test.others || got[:others] != "before"+test.shown {
+			t.Errorf("%s: %q and %q; want %q and %q", test.name, got[:others], got[others:], test.shown, test.others)
+		}
+		if got := articletext.Text([]byte(test.raw), 1000); got != test.shown {
+			t.Errorf("%s: Text returns %q", test.name, got)
+		}
+	}
+	long := []byte(multipart("alternative", "b", part("text/plain", strings.Repeat("ü", 200)), part("text/html", "<blockquote>"+strings.Repeat("ü<br>", 200))))
+	for _, limit := range []int{0, 101, 501, 601, 1001} {
+		if texts, others := articletext.AppendTexts(nil, long, limit); len(texts) > limit || others > len(texts) || !utf8.Valid(texts) {
+			t.Errorf("limit %d: %d bytes, others from %d", limit, len(texts), others)
+		}
+	}
+}
+
 // The limit holds for what is read and for what comes out, and cuts no character.
 func TestTextIsLimited(t *testing.T) {
 	t.Parallel()

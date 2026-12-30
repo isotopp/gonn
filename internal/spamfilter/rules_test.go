@@ -50,6 +50,8 @@ func written(t testing.TB, header, body string) Article {
 // Each field is matched as people read it.
 func TestFieldsOfRules(t *testing.T) {
 	html := "MIME-Version: 1.0\nContent-Type: text/html; charset=utf-8\n"
+	forms := "MIME-Version: 1.0\nContent-Type: multipart/alternative; boundary=b\n"
+	const hello = "--b\n\nHello\n--b\nContent-Type: text/html\nContent-Transfer-Encoding: quoted-printable\n\n"
 	for _, c := range []struct {
 		field           spamrules.Field
 		pattern         string
@@ -63,6 +65,9 @@ func TestFieldsOfRules(t *testing.T) {
 		{spamrules.Body, "> quoted|quoted", "", "text\n> quoted\n", "", "text\n"},
 		{spamrules.URL, `^https://shop\.example/`, "", "Look at (HTTPS://shop.example/a), now.\n", "", "shop.example/ is not https:// here\n"},
 		{spamrules.URL, `^https://shop\.example/a\?b=1$`, html, "<p>Click <a href=\"https://shop.example/a?b=1\">here</a></p>\n", html, "<p>https shop.example</p>\n"},
+		// What only the HTML behind a plain text has.
+		{spamrules.URL, `^https://shop\.example/$`, forms, hello + "<a href=3D\"https://shop.exa=\nmple/\">here</a>\n--b--\n", forms, hello + "<b>here</b>\n--b--\n"},
+		{spamrules.Body, `^cheap pills`, forms, hello + "<p>Cheap <b>pills</b>\n--b--\n", forms, hello + "<!-- cheap pills -->\n--b--\n"},
 		{spamrules.URL, `^www\.shop\.example$`, "", "see www.shop.example.\n", "", "see shop.example\n"},
 		{spamrules.Host, "^bad@example$", "Injection-Info: site.example; posting-host=\"192.0.2.1\"; posting-account=\"bad@example\"\n", "", "Injection-Info: bad@example\n", ""},
 		{spamrules.Host, `^192\.0\.2\.1$`, "Injection-Info: site.example; posting-host=\"192.0.2.1\"; posting-account=\"bad@example\"\n", "", "Subject: 192.0.2.1\n", ""},

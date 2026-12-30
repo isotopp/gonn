@@ -175,7 +175,7 @@ A dropped article gets `235` or `239`, so the peer does not learn of it. Its Mes
 
 The last three count articles, the one at hand included. Dropped ones count too, so a flood stays blocked while it runs. A count starts again when nothing came for a while: for 2 hours with `body`, 30 minutes with `sender` and an hour with `host`. `body` goes by the arrival, the others by the date of the article, so a peer that delivers a backlog does not look like a flood. Control messages do not count.
 
-- **The text** is the decoded body without quoted lines, compared by its letters and digits, in any case. Attachments are left out. A text with fewer than 40 letters and digits does not count. Of a body of more than 8 KiB, only the first 8 KiB and the length are compared. An article with a binary, as `binary` finds it, does not count for `body`, in any group and also if `binary` is `off`.
+- **The text** is the decoded body without quoted lines, compared by its letters and digits, in any case. Attachments are left out. Of a text in several forms, the plain one is compared, or all if that has fewer than 40 letters and digits. A text with fewer than 40 in all does not count. Of a body of more than 8 KiB, only the first 8 KiB and the length are compared. An article with a binary, as `binary` finds it, does not count for `body`, in any group and also if `binary` is `off`.
 - **The subject** is compared without digits at its end.
 - **The author** for `host` is what the injecting site says in `Injection-Info`: its name with `posting-account`, or else with `posting-host`. If the article has no `Injection-Info`, it is `NNTP-Posting-Host` with the last site in `Path`. An article does not count if no author is named, or if the posting host is the site itself.
 

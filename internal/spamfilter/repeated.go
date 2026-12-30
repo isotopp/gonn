@@ -56,7 +56,13 @@ func findBody(s *subject) (count, limit int, hit bool) {
 	if size := len(s.rawBody()); size > maxCompared {
 		b.add(strconv.Itoa(size))
 	}
-	if letters := b.addLetters(s.compared()); letters < minLetters {
+	texts, others := s.compared()
+	letters := b.addLetters(texts[:others])
+	if letters < minLetters {
+		// A plain text such as "Hello" may stand before the real one in HTML.
+		letters += b.addLetters(texts[others:])
+	}
+	if letters < minLetters {
 		return 0, limit, false
 	}
 	count = s.count(s.filter.body, b.sum(), s.Arrived)

@@ -138,26 +138,41 @@ func (d *decoder) toText(content []byte, declared string) (text, unknown string)
 // without control characters but that and the tab. It stops at limit bytes,
 // and reports whether that was enough.
 func cleanText(content []byte, limit int) (text string, complete bool) {
-	var clean strings.Builder
-	clean.Grow(min(len(content), limit))
-	for i := 0; i < len(content); {
+	if run := cleanRun(content); run == len(content) && run <= limit {
+		return string(content), true
+	}
+	clean, complete := appendClean(make([]byte, 0, min(len(content), limit)), content, limit)
+	return string(clean), complete
+}
+
+// cleanRun returns how many bytes at the beginning of content cleanText leaves as
+// they are, as far as that is quick to see.
+func cleanRun(content []byte) int {
+	for i, c := range content {
+		if (c < ' ' || c >= 0x7F) && c != '\n' && c != '\t' {
+			return i
+		}
+	}
+	return len(content)
+}
+
+// appendClean appends to dst what cleanText gives.
+func appendClean(dst, content []byte, limit int) (clean []byte, complete bool) {
+	end := len(dst) + limit
+	for len(content) > 0 {
 		// Most characters stay as they are, so they are copied in runs.
-		run := i
-		for i < len(content) && (content[i] >= ' ' && content[i] < 0x7F || content[i] == '\n' || content[i] == '\t') {
-			i++
+		run := cleanRun(content)
+		if room := end - len(dst); run > room {
+			return append(dst, content[:room]...), false
 		}
-		if room := limit - clean.Len(); i-run > room {
-			clean.Write(content[run : run+room])
-			return clean.String(), false
-		}
-		clean.Write(content[run:i])
-		if i == len(content) {
+		dst = append(dst, content[:run]...)
+		if content = content[run:]; len(content) == 0 {
 			break
 		}
-		r, size := utf8.DecodeRune(content[i:])
-		i += size
+		r, size := utf8.DecodeRune(content)
+		content = content[size:]
 		if r == '\r' {
-			if i < len(content) && content[i] == '\n' {
+			if len(content) > 0 && content[0] == '\n' {
 				continue
 			}
 			r = '\n'
@@ -165,12 +180,12 @@ func cleanText(content []byte, limit int) (text string, complete bool) {
 		if isControl(r) && r != '\n' && r != '\t' {
 			continue
 		}
-		if clean.Len()+utf8.RuneLen(r) > limit {
-			return clean.String(), false
+		if len(dst)+utf8.RuneLen(r) > end {
+			return dst, false
 		}
-		clean.WriteRune(r)
+		dst = utf8.AppendRune(dst, r)
 	}
-	return clean.String(), true
+	return dst, true
 }
 
 // truncate gives the characters of a text that fit into size bytes.

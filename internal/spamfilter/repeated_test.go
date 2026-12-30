@@ -155,6 +155,10 @@ func TestEqualTexts(t *testing.T) {
 	}
 	const base64Text = "Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n"
 	const quotedText = "Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n"
+	const forms = "Content-Type: multipart/alternative; boundary=b\r\n"
+	inForms := func(plain, html string) string {
+		return multipart("\r\n"+plain, "Content-Type: text/html\r\n\r\n<p>"+html+"</p>")
+	}
 	encoded := func(text string) string { return inLines(base64.StdEncoding.EncodeToString([]byte(text)), 76) }
 	for name, c := range map[string]struct {
 		a, b post
@@ -171,6 +175,9 @@ func TestEqualTexts(t *testing.T) {
 		"Cyrillic":                     {post{body: russian}, post{headers: "Content-Type: text/plain; charset=koi8-r\r\n", body: koi8(strings.ToUpper(russian[:2]) + russian[2:])}, true},
 		"Cyrillic, quoted-printable":   {post{body: strings.ToUpper(russian)}, post{headers: quotedText, body: qp(russian)}, true},
 		"HTML":                         {post{body: words}, post{headers: "Content-Type: text/html\r\n", body: "<p>Buy these <b>wonderful</b> watches today, they are cheaper than anywhere else!</p>"}, true},
+		"HTML behind a short text":     {post{headers: forms, body: inForms("Hello", words)}, post{headers: forms, body: inForms("Hello.", "<b>"+words+"</b>")}, true},
+		"HTML, another":                {post{headers: forms, body: inForms("Hello", words)}, post{headers: forms, body: inForms("Hello", words+"1")}, false},
+		"HTML behind a long text":      {post{body: words}, post{headers: forms, body: inForms(words, "<b>"+words+"</b> and more")}, true},
 		"Greek sigma":                  {post{body: strings.Repeat("ΟΔΟΣ ", 12)}, post{body: strings.Repeat("οδος ", 12)}, true},
 	} {
 		settings := only(Body)

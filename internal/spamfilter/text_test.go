@@ -10,8 +10,8 @@ import (
 func TestTextIsDecodedOnce(t *testing.T) {
 	s := subject{Article: posted(t, "local.test", "Hello\r\n> quoted\r\n")}
 	for range 2 {
-		if got := s.text(); got != "Hello\n> quoted\n" {
-			t.Errorf("%q", got)
+		if got, others := s.text(); string(got) != "Hello\n> quoted\n" || others != len(got) {
+			t.Errorf("%q, others from %d", got, others)
 		}
 		s.Raw = nil
 	}
@@ -42,7 +42,8 @@ func FuzzPlainBody(f *testing.F) {
 			return
 		}
 		var a, b keyBuffer
-		if a.addLetters(plain) != b.addLetters([]byte(s.text())) || !bytes.Equal(a.content, b.content) {
+		texts, _ := s.text()
+		if a.addLetters(plain) != b.addLetters(texts) || !bytes.Equal(a.content, b.content) {
 			t.Errorf("%q as it came, %q decoded", a.content, b.content)
 		}
 	})

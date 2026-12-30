@@ -150,9 +150,11 @@ func (s *subject) ruleText(field spamrules.Field) string {
 		}
 		return clean(strings.Trim(account+"\n"+host, "\n"), maxField)
 	case spamrules.Body:
-		return clean(s.text(), spamrules.MaxText)
+		texts, _ := s.text()
+		return clean(string(texts), spamrules.MaxText)
 	case spamrules.URL:
-		return links(clean(s.text(), spamrules.MaxText))
+		texts, _ := s.text()
+		return links(clean(string(texts), spamrules.MaxText))
 	}
 	return ""
 }

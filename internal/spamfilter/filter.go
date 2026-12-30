@@ -200,9 +200,10 @@ type subject struct {
 	looking bool
 	// repeated is the key that the current check has counted, or zero.
 	repeated key
-	// decodedBody is what text returns, once decoded is true.
-	decodedBody string
-	decoded     bool
+	// texts and otherTexts are what text returns, once decoded is true.
+	texts      []byte
+	otherTexts int
+	decoded    bool
 	// scan is what binary returns, once scanned is true.
 	scan struct {
 		count, limit int
