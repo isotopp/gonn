@@ -77,6 +77,18 @@
 .confirm-text { margin-bottom: var(--space-4); white-space: pre-wrap; overflow-wrap: anywhere; }
 .button.is-danger { border-color: var(--color-error); color: var(--color-error); }
 
+/* Forms for what somebody else can change too (edit.tsx), pattern fields and the name in a Confirm. */
+.stale { display: block; max-width: none; margin: 0 0 var(--space-4); border-color: var(--color-accent); }
+.stale:focus { outline: none; }
+.stale-text { margin: var(--space-1) 0 var(--space-3); }
+.stale .table { margin-bottom: var(--space-3); }
+.stale-value { overflow-wrap: anywhere; }
+.trial { margin-top: var(--space-2); }
+.trial.is-old { opacity: 0.6; }
+.trial-count { min-height: calc(var(--text-normal) * var(--line-normal)); margin: 0; font-variant-numeric: tabular-nums; }
+.trial-groups { max-height: var(--height-text); margin: var(--space-1) 0 var(--space-2); padding: 0; overflow-y: auto; list-style: none; }
+.confirm-name { font-family: var(--font-code); overflow-wrap: anywhere; }
+
 /* As narrow as a phone. */
 @media (max-width: 40em) {
   .app-header { gap: var(--space-2); padding: var(--space-2); }

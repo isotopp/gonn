@@ -1,0 +1,64 @@
+import { useLayoutEffect, useMemo, useRef } from "preact/hooks";
+import { useApp } from "../../../shared/views/use";
+import type { App } from "../logic/app";
+import { differences, Edit, type Difference, type Editing } from "../logic/edit";
+import { Problem } from "./problem";
+import { Table, type Column } from "./table";
+
+/**
+ * A form for the thing that `path` answers with, or for a new one. It is loaded once and
+ * after each change, since a form must not change under the hands of who fills it in.
+ */
+export function useEdit<S>(app: App, path: string, { isNew = false }: { isNew?: boolean } = {}): Edit<S> {
+  const edit = useMemo(() => new Edit<S>(app, path, isNew), [app, path, isNew]);
+  useLayoutEffect(() => {
+    edit.start();
+    return () => edit.stop();
+  }, [edit]);
+  useApp(edit);
+  return edit;
+}
+
+/** Names for the fields of a state, such as `{ "limits.posts": "Posts per hour" }`. */
+export type FieldNames = Readonly<Record<string, string>>;
+
+/** All that a form has to say about its thing: what went wrong, and what somebody else changed. It stands above the fields. */
+export function EditNotes<S>({ edit, names }: { edit: Edit<S>; names: FieldNames }) {
+  const { loadError, error, stale } = edit.state;
+  return (
+    <>
+      <Problem error={loadError} onRetry={() => void edit.reload()} />
+      <Problem error={error} onRetry={edit.retry} />
+      {stale && <Stale stale={stale} names={names} onDiscard={edit.isTyped ? () => edit.discard() : undefined} />}
+    </>
+  );
+}
+
+/** A long value breaks anywhere, so that both stand beside each other on a phone. */
+const value = (text: string) => <bdi class="stale-value">{text || "–"}</bdi>;
+
+function Stale({ stale, names, onDiscard }: { stale: NonNullable<Editing<unknown>["stale"]>; names: FieldNames; onDiscard: (() => void) | undefined }) {
+  const { before, now } = stale;
+  const notice = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    // After a dialog, which gives the focus back to its button when it closes.
+    const timer = setTimeout(() => notice.current?.focus());
+    return () => clearTimeout(timer);
+  }, [stale]);
+  const columns: Column<Difference>[] = [
+    { title: "Field", text: ({ field }) => names[field] ?? field.replace(/[._]/g, " ") },
+    ...(before === null ? [] : [{ title: "Before", text: (each: Difference) => each.before || "–", show: (each: Difference) => value(each.before) }]),
+    { title: "Now", text: ({ now }) => now || "–", show: ({ now }) => value(now) },
+  ];
+  const [title, text] = now === null ? ["This is gone", "It was removed after this page showed it."]
+    : before === null ? ["There is one already", "Nothing was made or changed."]
+    : ["This was changed meanwhile", "Nothing of yours was saved. Look at what is different, and save again if it is still right."];
+  return (
+    <section ref={notice} class="notice stale" tabIndex={-1} aria-labelledby="stale-title">
+      <h2 id="stale-title" class="notice-title">{title}</h2>
+      <p class="stale-text">{text}{onDiscard && " What you typed is still in the form."}</p>
+      {now !== null && <Table label="What is different" columns={columns} rows={differences(before, now)} rowId={({ field }) => field} empty="Nothing that this page shows." />}
+      {onDiscard && now !== null && before !== null && <button class="button is-framed" onClick={onDiscard}>Discard what I typed</button>}
+    </section>
+  );
+}

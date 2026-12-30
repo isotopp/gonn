@@ -11,13 +11,13 @@ export interface FieldInput {
 
 /**
  * A label, an input, select or textarea, and what helps with it. An error takes no
- * place of the hint, since the hint may say how to do it right.
+ * place of the hint, since the hint may say how to do it right. `below` comes last.
  *
  *     <Field label="Group" hint="Such as local.test" error={wrong}>
  *       {(input) => <input {...input} value={name} onInput={…} />}
  *     </Field>
  */
-export function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string | undefined; children: (input: FieldInput) => ComponentChildren }) {
+export function Field({ label, hint, error, below, children }: { label: ComponentChildren; hint?: string; error?: string | undefined; below?: ComponentChildren; children: (input: FieldInput) => ComponentChildren }) {
   const id = useId();
   const [hintId, errorId] = [`${id}-hint`, `${id}-error`];
   return (
@@ -30,6 +30,7 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
       })}
       {hint && <p id={hintId} class="form-hint quiet">{hint}</p>}
       <p id={errorId} class="form-error error" role="alert"><bdi>{error}</bdi></p>
+      {below}
     </div>
   );
 }
