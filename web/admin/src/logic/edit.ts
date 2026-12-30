@@ -183,7 +183,8 @@ export class Edit<S> {
       return false;
     }
     this.retry = undefined;
-    this.set({ saving: true, error: undefined });
+    // For a new thing, "there is one already" may be about another name.
+    this.set({ saving: true, error: undefined, ...(this.isNew ? { stale: undefined } : {}) });
     try {
       return await this.change(method, path, body, fields);
     } catch (error) {

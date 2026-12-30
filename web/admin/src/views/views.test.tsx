@@ -260,7 +260,9 @@ describe("the question before a loss", () => {
     const work = vi.fn(() => new Promise<void>((done) => (finish = done)));
     const { one, press, wait, closed } = await ask(work);
     await press("Remove the group");
-    expect(one<HTMLButtonElement>(".is-danger").disabled).toBe(true);
+    expect(one(".is-danger").textContent).toBe("Working…");
+    await press("Working…");
+    expect(work).toHaveBeenCalledTimes(1);
     await wait(finish);
     await new Promise((done) => setTimeout(done));
     expect(closed.mock.calls).toEqual([[true]]);

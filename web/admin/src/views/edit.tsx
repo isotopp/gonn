@@ -1,7 +1,9 @@
+import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useMemo, useRef } from "preact/hooks";
 import { useApp } from "../../../shared/views/use";
 import type { App } from "../logic/app";
 import { differences, Edit, type Difference, type Editing } from "../logic/edit";
+import { focusHeading } from "./confirm";
 import { Problem } from "./problem";
 import { Table, type Column } from "./table";
 
@@ -29,9 +31,17 @@ export function EditNotes<S>({ edit, names }: { edit: Edit<S>; names: FieldNames
     <>
       <Problem error={loadError} onRetry={() => void edit.reload()} />
       <Problem error={error} onRetry={edit.retry} />
-      {stale && <Stale stale={stale} names={names} onDiscard={edit.isTyped ? () => edit.discard() : undefined} />}
+      {stale && <Stale stale={stale} names={names} onDiscard={edit.isTyped ? () => {
+        edit.discard();
+        focusHeading(); // The button goes with the notice.
+      } : undefined} />}
     </>
   );
+}
+
+/** The button of a form. While it saves, it is not `disabled`, since a browser takes the focus from such a button. Edit.save ignores a second press. */
+export function SaveButton<S>({ edit, children }: { edit: Edit<S>; children: ComponentChildren }) {
+  return <button class="button is-main" aria-disabled={edit.state.saving}>{edit.state.saving ? "Working…" : children}</button>;
 }
 
 /** A long value breaks anywhere, so that both stand beside each other on a phone. */
