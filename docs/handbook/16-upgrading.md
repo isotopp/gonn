@@ -263,7 +263,7 @@ For whoever maintains gonn. On an up-to-date `main` with no uncommitted changes:
    git diff --stat internal/controlkeys/keys
    ```
 
-   For each key, the command says whether it is unchanged. Commit what has changed. **If a key has another fingerprint, type or size, or is gone, the command stops and changes no file.** Then ask the administration of the hierarchy, by a way other than the file with the key. If the new key is right, enter its fingerprint, type and size in `internal/keysource/keysource.go`, and start again. A line `Look at this` names a second key beside the known one: the hierarchy may be about to change its key.
+   The command adds to each key what its published copy has beside it, such as a revocation or a user ID. It takes nothing away, so an old copy does no harm. For each key, it says what is new, and whether the published copy lacks something that gonn's has. Commit what has changed. **If a key has another fingerprint, type or size, or is gone, the command stops and changes no file.** Then ask the administration of the hierarchy, by a way other than the file with the key. If the new key is right, enter its fingerprint, type and size in `internal/keysource/keysource.go`, and start again. A line `Look at this` names a key that is revoked, or a second key beside the known one: the hierarchy may be about to change its key.
 
 2. Run the checks. GitHub runs the first only on Linux, so do this on a Mac if you can. The second needs network access:
 
@@ -287,7 +287,7 @@ For whoever maintains gonn. On an up-to-date `main` with no uncommitted changes:
    git push origin v0.2.0
    ```
 
-   GitHub then runs the checks again, builds the container image for `linux/amd64` and `linux/arm64`, and tries both. If all of that passes, it publishes the image as `ghcr.io/isotopp/gonn` with the tags `0.2.0`, `0.2` and `latest`, and makes a release page with the section of `CHANGELOG.md`. If a check fails, it publishes nothing. If the publishing itself breaks off, part of the release may be out; a second try then refuses, and you make the next patch version. A tag of another form, or one that is not on `main`, is refused.
+   GitHub then runs the checks again, builds the container image for `linux/amd64` and `linux/arm64`, and tries both. If all of that passes, it publishes the image as `ghcr.io/isotopp/gonn` with the tags `0.2.0`, `0.2` and `latest`, and makes a release page with the section of `CHANGELOG.md`. It publishes only the two images that it has tried, and compares their digests first. If a check fails, it publishes nothing. If the publishing itself breaks off, part of the release may be out; a second try then refuses, and you make the next patch version. A tag of another form, or one that is not on `main`, is refused.
 
 6. Watch it finish, and try the image:
 
