@@ -1,6 +1,6 @@
-# Security review: how articles are shown
+# Security review: articles, rules, checks and jobs
 
-By the author of T-03, on 2026-12-30: the pages `/spam/hits` and `/spam/hits/:message`, and the calls and actions behind them. The [code review](code-review.md) of the same day, by somebody else than the author, found two claims here that were wrong (S-3 and S-4). They are corrected. T-07 completes this file with the rest of the epic.
+By the author of T-03, on 2026-12-30: the pages `/spam/hits` and `/spam/hits/:message`, and the calls and actions behind them. The [code review](code-review.md) of the same day, by somebody else than the author, found two claims here that were wrong (S-3 and S-4). They are corrected. [The rest of the epic](#rules-checks-and-jobs) was looked at in T-07, by somebody else than its authors, with no new finding.
 
 **No article that was tried ran, loaded or linked to anything.** Some could hide what they are until the code review (S-3, S-4). All four findings are of low rank and mended.
 
@@ -48,6 +48,23 @@ Tests: `TestAHostileArticleIsText`, `TestALongArticleIsCut` (`cmd/gonn`), `TestT
 A stranger chooses the text that "Make a rule" puts into a pattern. A character that kept its meaning could make a rule that drops far more than the operator sees.
 
 `spamrules.Literal` escapes the text. Each character that nobody sees is written as its number, without the exceptions of N-6. `TestLiteralMeansExactlyItsText` tries each character that means something, and samples of the unseen ones. The pages show the pattern of a rule that way too, but the field in which it is typed has it as it is. `Filter.Traits` then compiles each pattern and searches the article with it, as the filter does, and leaves out what does not match. The link only fills in the form, and the operator sees the pattern before that.
+
+## Rules, checks and jobs
+
+What could go wrong, what stands against it, and how that was looked at:
+
+| Threat | What stands against it | Looked at |
+|---|---|---|
+| A read-only account reads hits, articles or rules, or changes something | Each call but `GET /spam` needs full access | 19 calls of this epic, sent by hand from the page of a read-only account to a real daemon: all 403 |
+| The same calls change another setting, such as `web.admin` | The setting is one of a fixed list | `spam_checks_test.go`; with full access and no mark, 400 |
+| A change on the ground of an old page | Each change needs the mark of what it changes | Sent without a mark: 400, and nothing was changed |
+| A pattern that begins with `--` becomes an option | The action gets `key=value`, and no command line | A try of `--site=/etc` ran as a pattern |
+| A pattern stalls gonn | RE2, limited sizes, two checks and one try at a time. A try gives way to the feed and can be stopped. | T-05 and T-06 measured it. A try was stopped beside a feed of 150,000 articles. |
+| Results of a try fill the memory | 1,000 are kept, the others counted, for an hour | 119,181 hits in a round of T-07 |
+| Text of strangers in the results of a try, or in the list before a drop | As in the list of hits: text nodes in a `<bdi>` | The article with `<img onerror>` and U+202E |
+| Somebody drops articles in silence | Each drop is in the journal as `spam.drop`, with the name and the pattern or the check | Read back with `gonn admin log`. Chapter 20 says how to find and undo it. |
+
+**A session with full access can now read every stored article** and drop what it likes. It could do the former before by making a reader account, but not unseen: **reading articles and trying rules leaves no entry in the journal.** That is so by design, since they change nothing. The handbook says what an intruder can have seen.
 
 ## Notes
 
