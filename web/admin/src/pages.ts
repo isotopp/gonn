@@ -2,6 +2,7 @@
 // else. The menu has it for the accounts that may open it.
 
 import type { Page } from "./logic/pages";
+import { CheckgroupsPage } from "./pages/checkgroups";
 import { ControlMessagePage } from "./pages/control-message";
 import { ControlMessagesPage } from "./pages/control-messages";
 import { Group } from "./pages/group";
@@ -27,5 +28,6 @@ export const pages: readonly Page[] = [
   { path: "/groups/:group", title: ({ group }) => group!, access: "full", chapter: "07-groups", view: Group },
   { path: "/control-messages", title: "Control messages", access: "full", chapter: "07-groups", view: ControlMessagesPage },
   { path: "/control-messages/:id", title: () => "Control message", access: "full", chapter: "07-groups", view: ControlMessagePage },
+  { path: "/control-messages/:id/checkgroups", title: () => "Checkgroups", access: "full", chapter: "07-groups", view: CheckgroupsPage },
   { path: "/journal", title: "Journal", access: "full", chapter: "15-security", view: Journal },
 ];
