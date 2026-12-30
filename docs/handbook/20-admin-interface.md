@@ -180,10 +180,12 @@ If a file has an edit that is not loaded, gonn refuses the change in the browser
 | `gonn storage rule list`, `gonn storage rule set`, `gonn storage rule remove` | **Storage** | |
 | `gonn storage sync`, `gonn storage discard` | **Storage** | |
 | `gonn storage expire`, `gonn storage check`, `gonn search status`, `gonn search rebuild` | **Maintenance** | |
-| `gonn spam status`, `gonn spam list`, `gonn spam show`, `gonn spam mode` | **Spam filter** | |
+| `gonn spam status` | **Spam filter** | |
+| `gonn spam list`, `gonn spam show` | **Spam hits** | |
+| `gonn spam mode` | **Checks and limits** | |
 | `gonn peer spam` | **Peers** | |
-| `gonn spam test` | **Spam filter** | Only for an article that gonn has, not for a file. |
-| `gonn spam rule list`, `gonn spam rule add`, `gonn spam rule set`, `gonn spam rule remove`, `gonn spam rule try` | **Spam filter** | |
+| `gonn spam test` | **Spam hits** | Only for an article that gonn has, not for a file. |
+| `gonn spam rule list`, `gonn spam rule add`, `gonn spam rule set`, `gonn spam rule remove`, `gonn spam rule try` | **Spam rules** | |
 | `gonn search enable`, `gonn search disable` | **Settings** | The setting is `search.enabled`. |
 
 ## The weekly round
