@@ -58,6 +58,10 @@ type api struct {
 	runs []ran
 	// act, if set, is what the daemon does.
 	act func(control.Request) (control.Response, error)
+	// long, if set, does it instead, for a test that needs the context.
+	long func(context.Context, control.Request) (control.Response, error)
+	// stop ends the context of the actions.
+	stop context.CancelFunc
 }
 
 func test(t *testing.T, run func(*testing.T, *api)) {
@@ -74,8 +78,10 @@ func testAlone(t *testing.T, run func(*testing.T, *api)) {
 		a.publish(nil)
 		logins := weblogin.New(loginguard.New(loginguard.Options{DelayAfter: 2, LockoutAfter: 4}, nil, nil), nil)
 		logins.SetWait(20 * time.Second)
+		ctx, stop := context.WithCancel(t.Context())
+		a.stop = stop
 		a.service = New(Options{
-			Accounts: a.accounts, Logins: logins, Builds: []string{build}, Act: a.runAction,
+			Accounts: a.accounts, Logins: logins, Builds: []string{build}, Context: ctx, Act: a.runAction,
 			Site: func() any { return map[string]string{"name": "news.example.net"} },
 		})
 		a.service.Offer(true)
@@ -84,6 +90,7 @@ func testAlone(t *testing.T, run func(*testing.T, *api)) {
 		a.client = server.Client()
 		defer func() {
 			server.Close()
+			stop()
 			a.service.Wait()
 			if n := len(a.service.places); n != 0 {
 				t.Errorf("%d places are still taken", n)
@@ -105,11 +112,14 @@ func (a *api) publish(change func(admins.Accounts)) {
 	a.accounts.Publish(accounts)
 }
 
-func (a *api) runAction(account string, req control.Request) (control.Response, error) {
+func (a *api) runAction(ctx context.Context, account string, req control.Request) (control.Response, error) {
 	a.mu.Lock()
 	a.runs = append(a.runs, ran{account, req})
-	act := a.act
+	act, long := a.act, a.long
 	a.mu.Unlock()
+	if long != nil {
+		return long(ctx, req)
+	}
 	if act != nil {
 		return act(req)
 	}

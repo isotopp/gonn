@@ -38,6 +38,7 @@ var (
 	errOtherSite    = &apiError{status: http.StatusForbidden, code: "other_site", text: "The request came from another site."}
 	errReadOnly     = &apiError{status: http.StatusForbidden, code: "read_only", text: "Your account can only see the statistics."}
 	errNotFound     = &apiError{status: http.StatusNotFound, code: "not_found", text: "Not found."}
+	errNoJob        = &apiError{status: http.StatusNotFound, code: "not_found", text: "There is no such job. gonn forgets a job an hour after its end, and when it stops."}
 	errWrongMethod  = &apiError{status: http.StatusMethodNotAllowed, code: "wrong_method", text: "This address does not take that method."}
 	errReload       = &apiError{status: http.StatusConflict, code: "reload", text: "gonn has another version of this page. Load it again."}
 	errTooLarge     = &apiError{status: http.StatusRequestEntityTooLarge, code: "too_large", text: "The request is too large."}
@@ -69,22 +70,27 @@ type errorDetails struct {
 // RefuseUnavailable answers a request that the listener gets while gonn stops.
 func RefuseUnavailable(w http.ResponseWriter, r *http.Request) { writeError(w, r, errUnavailable) }
 
-// writeError sends err, and logs it if only the operator can do something about it.
-func writeError(w http.ResponseWriter, r *http.Request, err error) {
-	reply, ok := err.(*apiError)
-	if !ok {
-		// Only at the top: an error that has a refusal and a fault is a fault.
-		refusal, isRefusal := err.(*control.Refusal)
-		switch {
-		case isRefusal:
-			reply = refused(refusal.Words)
-		case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
-			reply = errUnavailable
-		default:
-			reply = errInternal
-			slog.Error("admin request failed", "call", r.Pattern, "error", err)
-		}
+// replyTo returns what the app gets for err. It logs err if only the operator can do
+// something about it. call is the pattern of the call.
+func replyTo(call string, err error) *apiError {
+	if reply, ok := err.(*apiError); ok {
+		return reply
 	}
+	// Only at the top: an error that has a refusal and a fault is a fault.
+	refusal, isRefusal := err.(*control.Refusal)
+	switch {
+	case isRefusal:
+		return refused(refusal.Words)
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return errUnavailable
+	}
+	slog.Error("admin request failed", "call", call, "error", err)
+	return errInternal
+}
+
+// writeError sends err as replyTo says.
+func writeError(w http.ResponseWriter, r *http.Request, err error) {
+	reply := replyTo(r.Pattern, err)
 	if reply.retryAfter > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(reply.retryAfter))
 	}

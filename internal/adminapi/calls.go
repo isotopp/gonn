@@ -19,6 +19,10 @@ func register(s *Service) {
 	handle(s, "GET /journal", act("admin.log", journalArguments))
 
 	handle(s, "POST /patterns/try", act("group.try", triedPatterns))
+
+	handle(s, "GET /jobs", do(listJobs))
+	handle(s, "GET /jobs/{id}", do(getJob))
+	handle(s, "DELETE /jobs/{id}", do(stopJob))
 }
 
 // sessionInfo is the answer to a login and to GET /session.

@@ -139,11 +139,7 @@ func (s *daemon) carryOut(ctx context.Context, by string, req control.Request) (
 	}
 	resp, err := s.run(ctx, req)
 	if action.Effect != control.Reads {
-		failure := ""
-		if err != nil {
-			failure = err.Error()
-		}
-		s.enter(ctx, by, req, failure)
+		s.enterResult(ctx, by, req, err)
 	}
 	return resp, err
 }

@@ -100,8 +100,8 @@ import (
 //     (loginguard.Counter), the post counter's lock (postlimit.Counter), the
 //     lock of the web readers' databases (userdb.Set), readerapi's counts
 //     of running requests, the lock of their sessions' counter
-//     (counters.WebReader), the lock of the admin interface's sessions
-//     (adminapi), the lock of the table of unknown groups
+//     (counters.WebReader), the locks of the admin interface's sessions and
+//     jobs (adminapi), the lock of the table of unknown groups
 //     (unknowngroups.Table), the lock of the legacy peers' addresses
 //     (legacyaddr.Book), and the admission state's lock
 //     (admissionstate.Tracker), which is taken last of all.
@@ -469,6 +469,8 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	defer server.addresses.Stop()
 	server.nntp = server.newNNTPService(ctx)
 	defer server.nntp.Close()
+	// The actions and jobs of the web admin interface outlast their requests, so they
+	// get this context.
 	webActions, stopWebActions := context.WithCancel(ctx)
 	defer stopWebActions()
 	server.management = management.New(management.Options{
@@ -476,11 +478,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		Admission: server.admission, History: history, Controls: controls, Storage: storageManager, Outbound: server.outbound,
 		FreeSpace:  func() (uint64, error) { return freeSpaceOf(hooks, storageDir) },
 		SyncRounds: server.rounds, Search: server.headers, LoginFailures: server.logins, Readers: server.readerCore, Users: server.users,
-		Admins: &server.admins, AdminSite: server.webSite,
-		// An action does not end with its request, so it gets this context.
-		AdminAct: func(account string, req control.Request) (control.Response, error) {
-			return server.respondToWeb(webActions, account, req)
-		},
+		Admins: &server.admins, AdminContext: webActions, AdminAct: server.respondToWeb, AdminSite: server.webSite,
 		PeersApp: web.Peers, ReadersApp: web.Readers, AdminApp: web.Admin, Handbooks: handbooks.Published,
 		Version: releaseName(),
 	})

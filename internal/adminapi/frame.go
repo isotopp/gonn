@@ -113,17 +113,13 @@ func (c *call) run(action string, args ...string) (json.RawMessage, error) {
 	if err := c.ended(); err != nil {
 		return nil, err
 	}
-	if changesSite(action) {
-		if !c.checked {
-			return nil, fmt.Errorf("the call runs %s without a check of the mark", action)
-		}
-		c.checked = !c.entry.each
+	if err := c.mayRun(action); err != nil {
+		return nil, err
 	}
 	type reply struct {
-		control.Response
-		err error
+		data json.RawMessage
+		err  error
 	}
-	req := control.Request{Action: action, Args: args}
 	done := make(chan reply, 1)
 	for _, place := range c.places {
 		place.share()
@@ -132,29 +128,27 @@ func (c *call) run(action string, args ...string) (json.RawMessage, error) {
 		for _, place := range c.places {
 			defer place.leave()
 		}
-		resp, err := c.service.options.Act(c.Name, req)
-		done <- reply{resp, err}
+		data, err := c.service.act(c.service.options.Context, c.Name, control.Request{Action: action, Args: args})
+		done <- reply{data, err}
 	})
 	select {
 	case got := <-done:
-		switch err := got.err.(type) {
-		case nil:
-		case *control.Refusal:
-			return nil, err
-		default:
-			if errors.Is(err, context.Canceled) {
-				return nil, errUnavailable // gonn stops.
-			}
-			// The log must not have a password that the error quotes.
-			return nil, errors.New(control.Describe(req, err.Error()).Error)
-		}
-		if got.Data != nil {
-			return got.Data, nil
-		}
-		return json.Marshal(textAnswer{got.Output})
+		return got.data, got.err
 	case <-c.Context().Done():
 		return nil, c.ended()
 	}
+}
+
+// mayRun returns an error if an action would change something that was not checked.
+func (c *call) mayRun(action string) error {
+	if !changesSite(action) {
+		return nil
+	}
+	if !c.checked {
+		return fmt.Errorf("the call runs %s without a check of the mark", action)
+	}
+	c.checked = !c.entry.each
+	return nil
 }
 
 // ended returns an error if the request has ended before its work.
@@ -163,6 +157,28 @@ func (c *call) ended() error {
 		return err
 	}
 	return errStillRunning
+}
+
+// act runs a control action, and returns its reply as JSON. An error is a
+// *control.Refusal, or errUnavailable if the action was cut short, or a fault for the
+// log.
+func (s *Service) act(ctx context.Context, account string, req control.Request) (json.RawMessage, error) {
+	resp, err := s.options.Act(ctx, account, req)
+	switch err := err.(type) {
+	case nil:
+	case *control.Refusal:
+		return nil, err
+	default:
+		if errors.Is(err, context.Canceled) {
+			return nil, errUnavailable
+		}
+		// The log must not have a password that the error quotes.
+		return nil, errors.New(control.Describe(req, err.Error()).Error)
+	}
+	if resp.Data != nil {
+		return resp.Data, nil
+	}
+	return json.Marshal(textAnswer{resp.Output})
 }
 
 // place is one of the maxAtOnce, or the turn of the changes. The request has it, and
