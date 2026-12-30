@@ -1,0 +1,7 @@
+{
+    "inbound_peers": 2,
+    "outbound_peers": 3,
+    "readers": 1,
+    "web_readers": 4,
+    "admins": 2
+}

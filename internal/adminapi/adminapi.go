@@ -143,6 +143,8 @@ type Options struct {
 	Act func(ctx context.Context, account string, req control.Request) (control.Response, error)
 	// Site returns what the app shows of the site on each page. It is sent as JSON.
 	Site func() any
+	// Connected counts who uses gonn now.
+	Connected func() Connected
 	// Attention returns what needs attention, for all accounts. It gives up when the
 	// context of the request ends.
 	Attention func(context.Context) (attention.List, error)
@@ -151,6 +153,19 @@ type Options struct {
 	Overview func(context.Context) any
 	// History reads the history of the metrics, as metrichistory.History.Read does.
 	History func(context.Context, metrichistory.Query) (metrichistory.Answer, error)
+}
+
+// Connected is how many use gonn at this moment. Who has several sessions over NNTP
+// counts once.
+type Connected struct {
+	// InboundPeers feed us, and OutboundPeers are fed by us. A peer can be both.
+	InboundPeers  int `json:"inbound_peers"`
+	OutboundPeers int `json:"outbound_peers"`
+	Readers       int `json:"readers"` // Over NNTP.
+	// WebReaders and Admins are sessions in browsers. Those of readers were used in
+	// the last ten minutes. The admins include whoever asks.
+	WebReaders int `json:"web_readers"`
+	Admins     int `json:"admins"`
 }
 
 // Service is the interface. It answers every request with 404 until Offer

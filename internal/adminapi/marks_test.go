@@ -210,7 +210,6 @@ func TestChangesRunOneAfterTheOther(t *testing.T) {
 	test(t, func(t *testing.T, a *api) {
 		all := readers{"alice": "a.*"}
 		a.addReaders(all)
-		handle(a.service, "POST /reload", act("reload", noArguments), unmarked("it changes no one thing"))
 		cookie := a.session(a.identity("kris"))
 		seen := a.reader("alice", cookie)
 		release, act := make(chan struct{}), a.act

@@ -15,6 +15,8 @@ Who takes over an admin session, through a stolen password or an open browser, c
 | Admin accounts | It could lock the operator out, or make an account to come back with |
 | Settings that name a file or a program: `controls.gpg`, `tls.*`, `paths.*`, `metrics.token-file`, `mail.password-file`, `mail.ca-file`, and `--tls-ca` of a peer | They make the daemon run a program or read a file |
 | `mail.server` and `mail.username` | gonn sends the mail password there |
+| `mail.from` | gonn's mail account could send mail in the name of others |
+| `web.trusted-proxies` | Whoever is trusted there can lock others out of the login, or avoid the lockout |
 | A new address, port, TLS mode or TLS name of a peer that we feed, without its password | gonn would send the stored password to the new address |
 | Showing any stored password | None is ever sent to the browser, only whether there is one |
 

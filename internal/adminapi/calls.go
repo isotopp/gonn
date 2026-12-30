@@ -25,6 +25,7 @@ func register(s *Service) {
 	handle(s, "POST /patterns/try", act("group.try", triedPatterns))
 
 	registerControlKeys(s)
+	registerSettings(s)
 
 	handle(s, "GET /jobs", do(listJobs))
 	handle(s, "GET /jobs/{id}", do(getJob))

@@ -13,6 +13,7 @@ import { Overview } from "./pages/overview";
 import { FeedPage, ReadersPage, SearchesPage } from "./pages/metrics";
 import { PeerPage, PeersPage } from "./pages/peers";
 import { StoragePage } from "./pages/storage";
+import { SettingsPage } from "./pages/settings";
 
 export const pages: readonly Page[] = [
   { path: "/", title: "Overview", access: "read-only", chapter: "11-monitoring", view: Overview },
@@ -30,6 +31,8 @@ export const pages: readonly Page[] = [
   { path: "/control-messages", title: "Control messages", access: "full", chapter: "07-groups", view: ControlMessagesPage },
   { path: "/control-messages/:id", title: () => "Control message", access: "full", chapter: "07-groups", view: ControlMessagePage },
   { path: "/control-keys", title: "Control keys", access: "full", chapter: "07-groups", view: ControlKeys },
+
+  { path: "/settings", title: "Settings", access: "full", chapter: "05-configuration", view: SettingsPage },
   { path: "/jobs", title: "Jobs", access: "full", chapter: "12-maintenance", view: JobsPage },
   { path: "/journal", title: "Journal", access: "full", chapter: "15-security", view: Journal },
 ];

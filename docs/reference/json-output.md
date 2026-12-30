@@ -71,6 +71,45 @@ With `--output json`, the commands on this page print one JSON document, indente
 | `storage.metabufs` | In configuration order: `name`, `members` (names), `articles` (`null` until the first count), `oldest` and `newest` (`{"arrived", "posted"}`, `null` when there is none), `current_member` (`null` when no member is active), `horizon` (history ID, 0 while nothing is overwritten), `horizon_arrived` (`null` when there is none). |
 | `storage.buffers` | Each buffer once, in the order the text shows them: `name`, `metabuf` (`""` for none), `state` (`active` or `retired`), `capacity_bytes` (file size), `used_bytes` of `data_bytes` (the data area; the text's fill is their ratio), `articles`, `oldest`, `newest`, `current`, `auto_remove`, `ready_for_removal`. |
 
+## `gonn config show`
+
+`gonn config show --sources --output json` describes every setting outside `paths`. Without `--sources` there is no JSON.
+
+```json
+{
+  "settings": [
+    {
+      "key": "articles.max-bytes",
+      "kind": "integer",
+      "default": "131072",
+      "description": "Largest article accepted from peers or readers, in bytes.",
+      "value": "200000",
+      "source": "env",
+      "set_by": "GONN_ARTICLES_MAX_BYTES",
+      "change": "live",
+      "waiting": "300000",
+      "secret": false,
+      "web": true
+    }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `key`, `description` | The name in [`site.yaml`](site-yaml.md), and what the setting does. |
+| `kind` | `string`, `address`, `boolean`, `integer`, `integer or 0`, `duration`, `size` or `size or 0`. |
+| `default` | The default, or what `gonn init` writes. `""` if there is none, or if it follows from something else. |
+| `value` | The value in use, always a string, as in the text form: durations as `1m30s`, and sizes in bytes. |
+| `source` | `flag`, `env`, `site.yaml` or `default`. |
+| `set_by` | The flag or variable that gives the value. Left out if neither does. |
+| `change` | How a change takes effect: `live` with `config set` or a reload, `reload` after an edit of `site.yaml`, `restart` at the next start. |
+| `waiting` | The value in `site.yaml`, if that is not in use, because a flag or variable comes before it, or it needs a reload or a restart. `default` is a default that follows from something else. Left out if nothing waits. |
+| `secret` | Whether the setting names the file of a secret. |
+| `web`, `web_refusal` | Whether the web admin interface may change the setting, and if not, why. `web_refusal` is left out if it may. |
+
+`site_yaml_error`, beside `settings`, says why `site.yaml` cannot be read as it is now, and no setting has `waiting` then. It is left out if there is no error.
+
 ## `gonn storage buffer list`
 
 `gonn storage buffer list --output json` has the same rows as the text table:

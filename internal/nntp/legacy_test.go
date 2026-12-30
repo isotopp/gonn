@@ -572,3 +572,44 @@ func TestAddressIsAskedOnceForAForeignConnection(t *testing.T) {
 		t.Errorf("asked %d times, want 1", asked)
 	}
 }
+
+// Who has several sessions counts once, until the last of them ends. Nobody counts
+// before the login, except for a legacy peer, whose address is its login.
+func TestConnected(t *testing.T) {
+	t.Parallel()
+	s := newLegacySite(t, siteOptions{})
+	expect := func(what string, peers, readers int) {
+		t.Helper()
+		deadline := time.Now().Add(sessionWait)
+		for {
+			gotPeers, gotReaders := s.service.Connected()
+			if gotPeers == peers && gotReaders == readers {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%s: %d peers and %d readers; want %d and %d", what, gotPeers, gotReaders, peers, readers)
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}
+	first, second := s.dial(true), s.dial(true)
+	expect("before a login", 0, 0)
+	first.login(feedUser, feedSecret, 281)
+	second.login(feedUser, feedSecret, 281)
+	expect("two sessions of a peer", 1, 0)
+	reader := s.dial(true)
+	reader.do("MODE READER", 201)
+	reader.login(readerUser, readerSecret, 281)
+	legacy := s.legacy()
+	expect("a reader and a legacy peer", 2, 1)
+	_ = first.conn.Close()
+	_ = legacy.conn.Close()
+	expect("one session of the peer left", 1, 1)
+	_ = second.conn.Close()
+	_ = reader.conn.Close()
+	expect("all gone", 0, 0)
+	other := s.legacy()
+	expect("a legacy peer again", 1, 0)
+	other.do("MODE READER", 201)
+	expect("a legacy peer that turned into a reader", 0, 0)
+}
