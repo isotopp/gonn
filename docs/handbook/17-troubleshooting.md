@@ -174,9 +174,9 @@ gonn spam show --site /var/lib/gonn '<message-id>'
 
 **`gonn config set spam.<check> drop` is refused: `article storage has no metabuf spam with an active buffer`.** Use `gonn spam mode <check> drop`, which makes the buffer.
 
-**`WARN no copy of a dropped article is kept in the group spam`,** or a warning at the start or at `gonn reload` that `spam` has no buffer. Somebody wrote `drop` into a file by hand, or removed the buffer. Run `gonn spam mode <check> drop`, or `gonn spam rule set <name> --action drop`. If the error names a storage rule that uses the metabuf `spam`, send that rule to another metabuf.
+**`WARN no copy of a dropped article is kept in the group spam`,** or `WARN the spam filter drops articles without keeping copies in the group spam` at the start or at `gonn reload`. Somebody wrote `drop` into a file by hand, or removed the buffer. Run `gonn spam mode <check> drop`, or `gonn spam rule set <name> --action drop`. If the error names a storage rule that uses the metabuf `spam`, send that rule to another metabuf.
 
-**`gonn spam list` shows `(gone)`.** The article is no longer in its buffer, or it was a post that gonn refused. Of these it keeps no copy.
+**`gonn spam list` shows `(gone)`.** The article is no longer in its buffer, or it was a post that gonn refused. Of these it keeps no copy. `(unreadable)` is something else: the article is here, but the disk does not give it. `gonn spam test '<message-id>'` shows the error.
 
 **`gonn spam test <file>` says `expected one Path header`.** The file has to hold a complete article, with `Path`. A post that has not been sent has none: add a line such as `Path: not-for-mail`.
 

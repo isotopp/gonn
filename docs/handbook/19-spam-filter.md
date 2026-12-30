@@ -198,7 +198,7 @@ updated spam.body
 
 If you answer `n`, nothing changes. In a script, where nobody can answer, gonn does not ask and makes the buffer.
 
-**Use the commands for `drop`, not an editor.** `drop` written into `site.yaml` or `spam-rules.yaml` by hand works, but makes no buffer. Without it, dropped articles leave no copy, and you cannot see what you have lost. gonn warns of it at the start and at a `gonn reload`. `gonn config set` refuses `drop` while there is no buffer. To repair it, run the command from above.
+**Use the commands for `drop`, not an editor.** `drop` written into `site.yaml` or `spam-rules.yaml` by hand works, but makes no buffer. Without it, dropped articles leave no copy, and you cannot see what you have lost. gonn warns of it at the start and at `gonn reload`, and names the command that makes the buffer. `gonn config set` refuses `drop` while there is no buffer. To repair it, run the command from above.
 
 ## When a good article was dropped
 
@@ -329,7 +329,7 @@ A `newgroup`, `rmgroup` or `checkgroups` with a [good signature](07-groups.md#si
 
 - **A bot that posts the same text again and again** needs an `accept` rule if more than five of its posts follow each other with less than two hours in between. One post a day is no hit.
 - **Somebody who posts one text to six groups, one after the other,** is refused at the sixth. One crosspost counts once.
-- **A post for a moderator** goes through the filter before the mail, unless all its groups are moderated and exempt.
+- **A post for a moderator** goes through the filter before the mail, unless all its groups are moderated and exempt. If it is a hit and only reported, the list has it as `forwarded` once the mail server took it. A post that could not be mailed is only in the log.
 - **A cancel always skips the filter,** so that readers can take back what they wrote. gonn does not look at the text of the cancel, and passes it on. If somebody misuses that, [disable the account](10-readers.md#handling-abuse).
 
 ## Floods
