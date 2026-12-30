@@ -20,10 +20,6 @@ import (
 // short. TestEveryTestIsParallelOrSerial checks the list against the
 // package's sources.
 var serialTests = map[string]string{
-	// waitForGoroutine reads the whole test process's goroutine dump;
-	// another test's in-process filing through admission.Commit into
-	// articles.Store.Record would match its first wait.
-	"TestFilingThatLostTheRaceWithRetirementRetries": "waits on the test process's goroutine dump",
 	// The load tests measure throughput, which other tests on the machine
 	// would lower. They are skipped unless GONN_LOAD_ARTICLES is set.
 	"TestTransitLoad": "measures throughput",

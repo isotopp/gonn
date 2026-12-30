@@ -13,8 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/admission"
-	"gonn/internal/metadata"
 	"gonn/internal/nntpwire"
 	"gonn/internal/outbound"
 	"gonn/internal/peerflow"
@@ -131,11 +129,9 @@ func testOutboundRetryIsolationAndRetention(t *testing.T, slowStreams bool) {
 // wires them, without its listeners or control socket. Tests drive the
 // services in process through it.
 type retryTestDaemon struct {
-	history   articleStore
-	controls  *metadata.Store
-	storage   *storage.Manager
-	outbound  *outbound.Service
-	admission *admission.Service
+	history  articleStore
+	storage  *storage.Manager
+	outbound *outbound.Service
 }
 
 func retryTestServer(t *testing.T, siteDir string, entries []peers.Peer) *retryTestDaemon {
@@ -145,11 +141,6 @@ func retryTestServer(t *testing.T, siteDir string, entries []peers.Peer) *retryT
 		t.Fatal(err)
 	}
 	history := openArticles(t, siteDir)
-	controls, err := metadata.Open(t.Context(), filepath.Join(sitefile.Path(siteDir, cfg.Paths.Storage), metadata.Filename))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = controls.Close() })
 	storageManager, err := storage.Open(siteDir, sitefile.Path(siteDir, cfg.Paths.Storage), spool.Options{}, history)
 	if err != nil {
 		t.Fatal(err)
@@ -159,7 +150,7 @@ func retryTestServer(t *testing.T, siteDir string, entries []peers.Peer) *retryT
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := &retryTestDaemon{history: history, controls: controls, storage: storageManager}
+	server := &retryTestDaemon{history: history, storage: storageManager}
 	flow := peerflow.New(registry)
 	server.outbound = outbound.New(outbound.Options{
 		Site: siteDir, QueueRoot: filepath.Join(siteDir, "storage", "queues"),
@@ -167,9 +158,6 @@ func retryTestServer(t *testing.T, siteDir string, entries []peers.Peer) *retryT
 		Settings: outbound.Settings{Registry: registry, TransitEnabled: cfg.NNTP.Enabled},
 	})
 	t.Cleanup(func() { _ = server.outbound.Close() })
-	server.admission = admission.New(admission.Options{
-		Site: siteDir, History: history, Controls: controls, Storage: storageManager, Delivery: server.outbound, Articles: cfg.Articles,
-	})
 	return server
 }
 

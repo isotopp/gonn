@@ -3,8 +3,6 @@ package tests
 import (
 	"os"
 	"path/filepath"
-	"runtime"
-	"strings"
 	"testing"
 	"time"
 
@@ -67,43 +65,6 @@ func waitUntilWithin(t testing.TB, wait time.Duration, what string, check func()
 		}
 		time.Sleep(pollInterval)
 	}
-}
-
-// waitForGoroutine waits until a goroutine of the test process is blocked
-// in the wait state (as the runtime names it in a stack dump, such as
-// "sync.RWMutex.Lock"; empty for any state) with every frame in its stack.
-// In-process tests use it to see that a filing or a storage change has
-// reached a lock, where the daemon has nothing else to observe.
-func waitForGoroutine(t testing.TB, state string, frames ...string) {
-	t.Helper()
-	waitUntil(t, "a goroutine in "+strings.Join(frames, " under ")+" ["+state+"]", func() (bool, any) {
-		buf := make([]byte, 1<<20)
-		for {
-			n := runtime.Stack(buf, true)
-			if n < len(buf) {
-				buf = buf[:n]
-				break
-			}
-			buf = make([]byte, 2*len(buf))
-		}
-		for g := range strings.SplitSeq(string(buf), "\n\n") {
-			header, _, _ := strings.Cut(g, "\n")
-			if state != "" && !strings.Contains(header, "["+state) {
-				continue
-			}
-			found := true
-			for _, frame := range frames {
-				if !strings.Contains(g, frame) {
-					found = false
-					break
-				}
-			}
-			if found {
-				return true, nil
-			}
-		}
-		return false, "no such goroutine"
-	})
 }
 
 // peerQueuePath is the directory of a peer's outbound queue in a site whose

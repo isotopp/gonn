@@ -22,10 +22,6 @@ type articleStore struct{ *articles.Store }
 
 func (s articleStore) Close() error { return s.Store.Close(context.Background()) }
 
-// recordFrame is the function of articleStore that files an article, as
-// waitForGoroutine finds it in a goroutine dump.
-const recordFrame = "gonn/internal/articles.(*Store).Record"
-
 // openArticles opens the article store of the site. Every daemon test that
 // looks at article metadata goes through it.
 //
