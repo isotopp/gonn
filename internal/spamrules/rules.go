@@ -9,6 +9,7 @@
 package spamrules
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -176,6 +177,19 @@ func onlyComments(data []byte) bool {
 		}
 	}
 	return true
+}
+
+// Alone returns rules that have only this one, to try what it finds. It has no last
+// day then, only reports, and needs no name.
+func Alone(entry Rule) (Rules, error) {
+	entry.Name, entry.Action, entry.Until = cmp.Or(entry.Name, "tried"), Report, ""
+	compiled, err := compile(entry)
+	if err != nil {
+		return Rules{}, err
+	}
+	rules := Rules{rules: []*rule{compiled}}
+	rules.search = newSearch(rules.rules)
+	return rules, nil
 }
 
 // Load reads the rules in the site directory. Without the file there are none.
