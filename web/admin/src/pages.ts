@@ -44,7 +44,7 @@ export const pages: readonly Page[] = [
   { path: "/unknown", title: "Unknown groups", access: "full", chapter: "07-groups", view: UnknownGroups },
   { path: "/unknown/junk-list", title: () => "The junk list", access: "full", chapter: "07-groups", view: JunkListPage }, // Not in the menu.
   { path: "/control-keys", title: "Control keys", access: "full", chapter: "07-groups", view: ControlKeys },
-  { path: "/moderators", title: "Moderators", access: "full", chapter: "07-groups", view: ModeratorsPage },
+  { path: "/moderators", title: "Moderators", access: "full", chapter: "10-readers", view: ModeratorsPage },
   { path: "/message", title: "Message of the day", access: "full", chapter: "10-readers", view: MotdPage },
 
   // The accounts of readers. Read-only accounts have only their metrics, on /readers.
@@ -55,5 +55,5 @@ export const pages: readonly Page[] = [
   { path: "/settings", title: "Settings", access: "full", chapter: "05-configuration", view: SettingsPage },
   { path: "/maintenance", title: "Maintenance", access: "full", chapter: "12-maintenance", view: MaintenancePage },
   { path: "/jobs", title: "Jobs", access: "full", chapter: "12-maintenance", view: JobsPage },
-  { path: "/journal", title: "Journal", access: "full", chapter: "15-security", view: Journal },
+  { path: "/journal", title: "Journal", access: "full", chapter: "19-admin-interface", view: Journal },
 ];
