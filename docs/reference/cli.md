@@ -510,7 +510,7 @@ crosspost  16 > 14  report
 - **An article that an `accept` rule let through** has no hits. `spam rule list` counts it, and `spam test` names the rule.
 - The list survives a restart; a crash loses the hits of the last minute.
 
-`spam show` also answers a peer who asks where an article went. It shows the text decoded, and without the characters that a terminal would obey.
+`spam show` also answers a peer who asks where an article went. It shows the text decoded, and without the characters that a terminal would obey. Once the hits of a dropped article have left the list, and its copy is overwritten, gonn knows only the Message-ID. It then says that the article was dropped, rejected or withdrawn, or is gone.
 
 `spam test` changes no count and no list. An article that the site has got is in the counts already, so the test counts one more. The test does not look at the [reasons to reject an article](nntp-responses.md#rejected-articles), at [`peer spam`](#gonn-peer), nor at the signature of a control message.
 

@@ -505,7 +505,7 @@ func (a shownArticle) fate() string {
 	case a.Result != "":
 		return a.Result + ", but not here any more"
 	case a.Known:
-		return "gonn knows the Message-ID, but has no article: it was rejected or withdrawn, or is gone"
+		return "gonn knows the Message-ID, but has no article: it was dropped, rejected or withdrawn, or is gone"
 	}
 	return "gonn does not know this Message-ID"
 }
