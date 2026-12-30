@@ -480,7 +480,7 @@ func (s *Service) authenticateManagement(w http.ResponseWriter, r *http.Request,
 		return peers.ManagementCredential{}, false
 	}
 	var credential peers.ManagementCredential
-	login := s.logins.Check(w, r, managementService, username, func() bool {
+	login := s.logins.CheckPeer(w, r, managementService, username, func() bool {
 		s.locked(func(d Daemon) { credential, _ = d.Registry.ManagementCredential(username) })
 		return s.verify(credential, secret)
 	})

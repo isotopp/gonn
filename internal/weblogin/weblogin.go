@@ -64,7 +64,7 @@ func (r *Refusal) RetryAfterSeconds() int {
 	return int((r.RetryAfter + time.Second - 1) / time.Second)
 }
 
-// Check lets a login through to verify, which looks up name and checks the
+// CheckReader lets the login of a reader through to verify, which looks up name and checks the
 // password with one hash, also for an unknown name. It waits first for its turn
 // among the logins for this name from this address, then as long as the failure
 // counter asks, then for a slot, which the networks get in turn
@@ -73,25 +73,30 @@ func (r *Refusal) RetryAfterSeconds() int {
 // the login. An address that is locked out during the wait is refused too. A
 // wait moves the request's deadlines on, so it does not cut the reply short.
 // The log has the refused logins of a locked-out address only by their number.
-func (g *Gate) Check(w http.ResponseWriter, r *http.Request, service, name string, verify func() bool) *Refusal {
-	return g.check(w, r, service, name, verify, g.failures.Fail, g.failures.Succeed)
+func (g *Gate) CheckReader(w http.ResponseWriter, r *http.Request, service, name string, verify func() bool) *Refusal {
+	return g.check(w, r, service, name, loginguard.Reader(name), verify, g.failures.Fail, g.failures.Succeed)
 }
 
-// CheckAdmin is Check for the admin interface. Its failures count until the same admin
+// CheckPeer is CheckReader for the login of a peer.
+func (g *Gate) CheckPeer(w http.ResponseWriter, r *http.Request, service, name string, verify func() bool) *Refusal {
+	return g.check(w, r, service, name, loginguard.Peer(name), verify, g.failures.Fail, g.failures.Succeed)
+}
+
+// CheckAdmin is CheckReader for the admin interface. Its failures count until the same admin
 // logs in: nobody else's login clears them (loginguard.Counter.FailAdmin).
 func (g *Gate) CheckAdmin(w http.ResponseWriter, r *http.Request, service, name string, verify func() bool) *Refusal {
-	return g.check(w, r, service, name, verify, g.failures.FailAdmin, g.failures.SucceedAdmin)
+	return g.check(w, r, service, name, loginguard.Admin(name), verify, g.failures.FailAdmin, g.failures.SucceedAdmin)
 }
 
-func (g *Gate) check(w http.ResponseWriter, r *http.Request, service, name string, verify func() bool, fail, succeed func(netip.Addr, string)) *Refusal {
+func (g *Gate) check(w http.ResponseWriter, r *http.Request, service, name string, account loginguard.Account, verify func() bool, fail, succeed func(netip.Addr, loginguard.Account)) *Refusal {
 	addr := g.ClientAddress(r)
 	refuse := func() *Refusal {
 		return &Refusal{http.StatusTooManyRequests, g.failures.Options().Lockout}
 	}
-	if _, lockedOut := g.failures.Check(addr, name); lockedOut {
+	if _, lockedOut := g.failures.Check(addr, account); lockedOut {
 		return refuse()
 	}
-	place := g.failures.Join(addr, name)
+	place := g.failures.Join(addr, account)
 	defer place.Leave()
 	// Nothing else ends the wait of a client that sends hundreds at once.
 	limit := g.failures.Options().MaxDelay + time.Duration(g.wait.Load())
@@ -99,7 +104,7 @@ func (g *Gate) check(w http.ResponseWriter, r *http.Request, service, name strin
 		return &Refusal{http.StatusServiceUnavailable, time.Second}
 	}
 	// Those before it in line may have failed.
-	delay, lockedOut := g.failures.Check(addr, name)
+	delay, lockedOut := g.failures.Check(addr, account)
 	if lockedOut {
 		return refuse()
 	}
@@ -115,15 +120,15 @@ func (g *Gate) check(w http.ResponseWriter, r *http.Request, service, name strin
 	}
 	// Others from this address may have failed during the wait. Without this, a burst
 	// of guesses goes on long after the lockout has begun.
-	if _, lockedOut := g.failures.Check(addr, name); lockedOut {
+	if _, lockedOut := g.failures.Check(addr, account); lockedOut {
 		return refuse()
 	}
 	if !verify() {
 		loginguard.LogFailure(service, name, addr)
-		fail(addr, name)
+		fail(addr, account)
 		return &Refusal{Status: http.StatusUnauthorized}
 	}
-	succeed(addr, name)
+	succeed(addr, account)
 	return nil
 }
 

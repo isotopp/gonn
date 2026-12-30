@@ -15,19 +15,19 @@ import (
 // delay, checks the password, and leaves. It reports whether the password was
 // checked.
 func attempt(c *loginguard.Counter, a netip.Addr, name string, right bool) bool {
-	place := c.Join(a, name)
+	place := c.Join(a, loginguard.Reader(name))
 	defer place.Leave()
 	<-place.Ready()
-	delay, locked := c.Check(a, name)
+	delay, locked := c.Check(a, loginguard.Reader(name))
 	if locked {
 		return false
 	}
 	time.Sleep(delay)
 	time.Sleep(hashTime)
 	if right {
-		c.Succeed(a, name)
+		c.Succeed(a, loginguard.Reader(name))
 	} else {
-		c.Fail(a, name)
+		c.Fail(a, loginguard.Reader(name))
 	}
 	return true
 }
@@ -92,7 +92,7 @@ func TestGoodLoginsAtOnceDoNotWaitForEachOther(t *testing.T) {
 		}
 		all(2 * hashTime)
 		for i := range 30 {
-			c.Fail(addr(fmt.Sprintf("198.51.100.%d", i+1)), "peer")
+			c.Fail(addr(fmt.Sprintf("198.51.100.%d", i+1)), loginguard.Reader("peer"))
 		}
 		all(30*time.Second + 2*hashTime)
 	})
@@ -110,11 +110,11 @@ func TestLeavingTheLine(t *testing.T) {
 			return false
 		}
 	}
-	first, second, third := c.Join(a, "alice"), c.Join(a, "alice"), c.Join(a, "alice")
+	first, second, third := c.Join(a, loginguard.Reader("alice")), c.Join(a, loginguard.Reader("alice")), c.Join(a, loginguard.Reader("alice"))
 	if !ready(first) || ready(second) || ready(third) {
 		t.Fatal("want only the first to be ready")
 	}
-	if other, elsewhere := c.Join(a, "bob"), c.Join(addr("192.0.2.2"), "alice"); !ready(other) || !ready(elsewhere) {
+	if other, elsewhere := c.Join(a, loginguard.Reader("bob")), c.Join(addr("192.0.2.2"), loginguard.Reader("alice")); !ready(other) || !ready(elsewhere) {
 		t.Fatal("another name or address waits for this one")
 	}
 	second.Leave()
@@ -123,7 +123,7 @@ func TestLeavingTheLine(t *testing.T) {
 	if !ready(third) {
 		t.Fatal("the third is not ready after the others left")
 	}
-	fourth := c.Join(a, "alice")
+	fourth := c.Join(a, loginguard.Reader("alice"))
 	if ready(fourth) {
 		t.Fatal("the fourth is ready beside the third")
 	}
@@ -148,7 +148,7 @@ func TestOnlyTheLatestWaitsForADelay(t *testing.T) {
 			return "waiting"
 		}
 	}
-	places := []*loginguard.Place{c.JoinLatest(a, "alice"), c.JoinLatest(a, "alice"), c.Join(a, "alice"), c.JoinLatest(a, "alice"), c.JoinLatest(a, "alice")}
+	places := []*loginguard.Place{c.JoinLatest(a, loginguard.Reader("alice")), c.JoinLatest(a, loginguard.Reader("alice")), c.Join(a, loginguard.Reader("alice")), c.JoinLatest(a, loginguard.Reader("alice")), c.JoinLatest(a, loginguard.Reader("alice"))}
 	want := func(when string, states ...string) {
 		t.Helper()
 		for i, p := range places {
@@ -158,11 +158,11 @@ func TestOnlyTheLatestWaitsForADelay(t *testing.T) {
 		}
 	}
 	want("without failures", "ready", "waiting", "waiting", "waiting", "waiting")
-	c.Fail(a, "alice")
+	c.Fail(a, loginguard.Reader("alice"))
 	places[0].Leave()
 	want("after a failure", "ready", "ready", "waiting", "lost", "waiting")
 	places[3].Leave()
-	places = append(places, c.JoinLatest(a, "alice"))
+	places = append(places, c.JoinLatest(a, loginguard.Reader("alice")))
 	want("after another came", "ready", "ready", "waiting", "lost", "lost", "waiting")
 	places[1].Leave()
 	want("after the second left", "ready", "ready", "ready", "lost", "lost", "waiting")
@@ -183,17 +183,17 @@ func TestALineStaysSlowUntilALogin(t *testing.T) {
 			return false
 		}
 	}
-	c.Fail(a, "alice")
-	c.Fail(a, "alice")
-	first, second := c.JoinLatest(a, "alice"), c.JoinLatest(a, "alice")
+	c.Fail(a, loginguard.Reader("alice"))
+	c.Fail(a, loginguard.Reader("alice"))
+	first, second := c.JoinLatest(a, loginguard.Reader("alice")), c.JoinLatest(a, loginguard.Reader("alice"))
 	clock.Advance(time.Hour)
-	third := c.JoinLatest(a, "alice")
+	third := c.JoinLatest(a, loginguard.Reader("alice"))
 	if !ready(first) || ready(second) || ready(third) {
 		t.Fatal("want only the first to be ready after the count ended")
 	}
-	c.Succeed(a, "alice")
+	c.Succeed(a, loginguard.Reader("alice"))
 	first.Leave()
-	if fourth := c.JoinLatest(a, "alice"); !ready(third) || !ready(fourth) {
+	if fourth := c.JoinLatest(a, loginguard.Reader("alice")); !ready(third) || !ready(fourth) {
 		t.Error("attempts wait for each other after a login")
 	}
 }

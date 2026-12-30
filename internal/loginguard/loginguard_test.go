@@ -75,7 +75,7 @@ func addr(s string) netip.Addr { return netip.MustParseAddr(s) }
 
 func check(t *testing.T, c *loginguard.Counter, a netip.Addr, name string, wantDelay time.Duration, wantLocked bool) {
 	t.Helper()
-	delay, locked := c.Check(a, name)
+	delay, locked := c.Check(a, loginguard.Reader(name))
 	if delay != wantDelay || locked != wantLocked {
 		t.Fatalf("Check(%s, %.40q) = %s, %t; want %s, %t", a, name, delay, locked, wantDelay, wantLocked)
 	}
@@ -93,7 +93,7 @@ func TestNoDelayBelowTheThresholdThenOneSecondDoublingToTheCap(t *testing.T) {
 	}
 	for _, w := range want {
 		check(t, c, a, "alice", w, false)
-		c.Fail(a, "alice")
+		c.Fail(a, loginguard.Reader("alice"))
 		clk.Advance(time.Second)
 	}
 }
@@ -102,16 +102,16 @@ func TestTheLargerOfAddressAndNameDelayApplies(t *testing.T) {
 	c, _, _ := newCounter(testOptions)
 	a, b, fresh := addr("192.0.2.1"), addr("192.0.2.2"), addr("192.0.2.3")
 	for i := range 7 { // address a: 7 failures, each for another name: 4s
-		c.Fail(a, fmt.Sprintf("name%d", i))
+		c.Fail(a, loginguard.Reader(fmt.Sprintf("name%d", i)))
 	}
 	for range 5 { // name bob: 5 failures from b: 1s
-		c.Fail(b, "bob")
+		c.Fail(b, loginguard.Reader("bob"))
 	}
 	check(t, c, fresh, "bob", time.Second, false)
 	check(t, c, a, "nobody", 4*time.Second, false)
 	check(t, c, a, "bob", 4*time.Second, false)
 	for range 4 { // name bob: 9 failures: 16s
-		c.Fail(b, "bob")
+		c.Fail(b, loginguard.Reader("bob"))
 	}
 	check(t, c, a, "bob", 16*time.Second, false)
 }
@@ -120,18 +120,18 @@ func TestAddressIsLockedOutAtTheThresholdUntilTheLockoutEnds(t *testing.T) {
 	c, clk, evs := newCounter(testOptions)
 	a := addr("192.0.2.7")
 	for i := range 19 {
-		c.Fail(a, fmt.Sprintf("user%d", i))
+		c.Fail(a, loginguard.Reader(fmt.Sprintf("user%d", i)))
 		clk.Advance(time.Second)
 	}
-	if _, locked := c.Check(a, "x"); locked {
+	if _, locked := c.Check(a, loginguard.Reader("x")); locked {
 		t.Fatal("locked out after 19 failures, threshold is 20")
 	}
 	if got := evs.take(); len(got) != 0 {
 		t.Fatalf("reports before the threshold: %v", got)
 	}
-	c.Fail(a, "user19")
+	c.Fail(a, loginguard.Reader("user19"))
 	start := clk.Now()
-	if _, locked := c.Check(a, "x"); !locked {
+	if _, locked := c.Check(a, loginguard.Reader("x")); !locked {
 		t.Fatal("not locked out after 20 failures")
 	}
 	got := evs.take()
@@ -143,7 +143,7 @@ func TestAddressIsLockedOutAtTheThresholdUntilTheLockoutEnds(t *testing.T) {
 	check(t, c, addr("192.0.2.8"), "x", 0, false)
 
 	clk.Advance(15*time.Minute - time.Second)
-	if _, locked := c.Check(a, "x"); !locked {
+	if _, locked := c.Check(a, loginguard.Reader("x")); !locked {
 		t.Fatal("lockout ended early")
 	}
 	if got := evs.take(); len(got) != 0 {
@@ -156,7 +156,7 @@ func TestAddressIsLockedOutAtTheThresholdUntilTheLockoutEnds(t *testing.T) {
 		t.Fatalf("reports at the end = %+v, want one lockout end for 192.0.2.7 at +15m", got)
 	}
 	// Each transition is reported once.
-	c.Check(a, "x")
+	c.Check(a, loginguard.Reader("x"))
 	c.Sweep()
 	if got := evs.take(); len(got) != 0 {
 		t.Fatalf("reports repeated: %v", got)
@@ -167,7 +167,7 @@ func TestSweepReportsTheEndOfALockoutWithoutAFurtherAttempt(t *testing.T) {
 	c, clk, evs := newCounter(testOptions)
 	a := addr("198.51.100.1")
 	for i := range 20 {
-		c.Fail(a, fmt.Sprintf("x%d", i))
+		c.Fail(a, loginguard.Reader(fmt.Sprintf("x%d", i)))
 	}
 	evs.take()
 	c.Sweep()
@@ -188,8 +188,8 @@ func TestAttemptsDuringALockoutAreReportedByNumber(t *testing.T) {
 	c, clk, evs := newCounter(testOptions)
 	a, other := addr("2001:db8::1"), addr("2001:db8:0:1::1")
 	for i := range 20 {
-		c.Check(a, "x")
-		c.Fail(a, fmt.Sprintf("x%d", i))
+		c.Check(a, loginguard.Reader("x"))
+		c.Fail(a, loginguard.Reader(fmt.Sprintf("x%d", i)))
 	}
 	want := func(when string, refused ...int) {
 		t.Helper()
@@ -206,8 +206,8 @@ func TestAttemptsDuringALockoutAreReportedByNumber(t *testing.T) {
 	c.Sweep()
 	want("before a refused attempt")
 	for range 1000 {
-		c.Check(a, "x")
-		c.Check(other, "x")
+		c.Check(a, loginguard.Reader("x"))
+		c.Check(other, loginguard.Reader("x"))
 	}
 	want("before the sweep")
 	c.Sweep()
@@ -215,10 +215,10 @@ func TestAttemptsDuringALockoutAreReportedByNumber(t *testing.T) {
 	clk.Advance(time.Minute)
 	c.Sweep()
 	want("a quiet minute")
-	c.Check(a, "x")
-	c.Check(a, "y")
+	c.Check(a, loginguard.Reader("x"))
+	c.Check(a, loginguard.Reader("y"))
 	clk.Advance(testOptions.Lockout)
-	c.Check(a, "x") // The lockout is over, so this one is not refused.
+	c.Check(a, loginguard.Reader("x")) // The lockout is over, so this one is not refused.
 	want("the end", 2)
 }
 
@@ -228,9 +228,9 @@ func TestLockoutAfterZeroTurnsTheLockoutOff(t *testing.T) {
 	c, _, evs := newCounter(opts)
 	a := addr("192.0.2.9")
 	for range 100 {
-		c.Fail(a, "x")
+		c.Fail(a, loginguard.Reader("x"))
 	}
-	if _, locked := c.Check(a, "y"); locked {
+	if _, locked := c.Check(a, loginguard.Reader("y")); locked {
 		t.Fatal("locked out with LockoutAfter = 0")
 	}
 	if got := evs.take(); len(got) != 0 {
@@ -242,13 +242,13 @@ func TestSuccessClearsItsOwnNameAndTheWaitOfTheAddress(t *testing.T) {
 	c, _, _ := newCounter(testOptions)
 	a, other := addr("192.0.2.10"), addr("192.0.2.11")
 	for range 4 {
-		c.Fail(a, "carol")
+		c.Fail(a, loginguard.Reader("carol"))
 	}
 	for range 5 {
-		c.Fail(a, "dave")
+		c.Fail(a, loginguard.Reader("dave"))
 	}
 	check(t, c, a, "nobody", 16*time.Second, false)
-	c.Succeed(a, "carol")
+	c.Succeed(a, loginguard.Reader("carol"))
 	// The next login from the address need not wait, unless its own name failed.
 	check(t, c, a, "nobody", 0, false)
 	check(t, c, other, "carol", 0, false)
@@ -257,12 +257,12 @@ func TestSuccessClearsItsOwnNameAndTheWaitOfTheAddress(t *testing.T) {
 
 	// The 5 failures of dave still count towards the lockout, and those of carol do not.
 	for i := range testOptions.LockoutAfter - 5 {
-		if _, locked := c.Check(a, "nobody"); locked {
+		if _, locked := c.Check(a, loginguard.Reader("nobody")); locked {
 			t.Fatalf("locked out after %d failures", 5+i)
 		}
-		c.Fail(a, fmt.Sprintf("guess%d", i))
+		c.Fail(a, loginguard.Reader(fmt.Sprintf("guess%d", i)))
 	}
-	if _, locked := c.Check(a, "nobody"); !locked {
+	if _, locked := c.Check(a, loginguard.Reader("nobody")); !locked {
 		t.Fatal("the login of carol cleared the failures of dave")
 	}
 }
@@ -272,14 +272,14 @@ func TestLoginsInBetweenDoNotPutOffTheLockout(t *testing.T) {
 	c, clk, _ := newCounter(testOptions)
 	a := addr("192.0.2.10")
 	for i := range testOptions.LockoutAfter {
-		if _, locked := c.Check(a, "mallory"); locked {
+		if _, locked := c.Check(a, loginguard.Reader("mallory")); locked {
 			t.Fatalf("locked out after %d failures", i)
 		}
-		c.Fail(a, fmt.Sprintf("name%d", i))
-		c.Succeed(a, "mallory")
+		c.Fail(a, loginguard.Reader(fmt.Sprintf("name%d", i)))
+		c.Succeed(a, loginguard.Reader("mallory"))
 		clk.Advance(5 * time.Minute)
 	}
-	if _, locked := c.Check(a, "mallory"); !locked {
+	if _, locked := c.Check(a, loginguard.Reader("mallory")); !locked {
 		t.Fatalf("no lockout after %d failures for as many names", testOptions.LockoutAfter)
 	}
 }
@@ -290,14 +290,14 @@ func TestOneWrongDeviceLocksOutNobodyElse(t *testing.T) {
 	c, clk, evs := newCounter(testOptions)
 	a := addr("192.0.2.10")
 	for minute := range 4 * 60 {
-		c.Fail(a, "device")
+		c.Fail(a, loginguard.Reader("device"))
 		if minute%7 == 0 {
 			name := fmt.Sprintf("reader%d", minute%5)
-			if delay, locked := c.Check(a, name); locked || delay > time.Second {
+			if delay, locked := c.Check(a, loginguard.Reader(name)); locked || delay > time.Second {
 				t.Fatalf("minute %d: %s waits for %s, locked out: %t", minute, name, delay, locked)
 			}
-			c.Fail(a, name)
-			c.Succeed(a, name)
+			c.Fail(a, loginguard.Reader(name))
+			c.Succeed(a, loginguard.Reader(name))
 		}
 		clk.Advance(time.Minute)
 	}
@@ -305,12 +305,12 @@ func TestOneWrongDeviceLocksOutNobodyElse(t *testing.T) {
 		t.Fatalf("lockouts: %v", got)
 	}
 	// The device itself waits, also if its owner logs in elsewhere.
-	c.Succeed(addr("192.0.2.11"), "device")
+	c.Succeed(addr("192.0.2.11"), loginguard.Reader("device"))
 	for range 8 {
-		c.Fail(a, "device")
-		c.Succeed(addr("192.0.2.11"), "device")
+		c.Fail(a, loginguard.Reader("device"))
+		c.Succeed(addr("192.0.2.11"), loginguard.Reader("device"))
 	}
-	if delay, _ := c.Check(a, "device"); delay < 8*time.Second {
+	if delay, _ := c.Check(a, loginguard.Reader("device")); delay < 8*time.Second {
 		t.Fatalf("the device waits for %s", delay)
 	}
 	check(t, c, addr("192.0.2.11"), "device", 0, false)
@@ -324,12 +324,12 @@ func TestManyNamesFromOneAddressCount(t *testing.T) {
 	c, _, _ := newCounter(opts)
 	a := addr("192.0.2.10")
 	for i := range opts.LockoutAfter {
-		if _, locked := c.Check(a, "x"); locked {
+		if _, locked := c.Check(a, loginguard.Reader("x")); locked {
 			t.Fatalf("locked out after %d failures", i)
 		}
-		c.Fail(a, fmt.Sprintf("name%d", i))
+		c.Fail(a, loginguard.Reader(fmt.Sprintf("name%d", i)))
 	}
-	if _, locked := c.Check(a, "x"); !locked {
+	if _, locked := c.Check(a, loginguard.Reader("x")); !locked {
 		t.Fatal("not locked out after 1000 failures")
 	}
 }
@@ -340,16 +340,16 @@ func TestOnlyTheSameAdminClearsFailedLoginsOfAdmins(t *testing.T) {
 	c, clk, _ := newCounter(testOptions)
 	a := addr("192.0.2.10")
 	locked := func() bool {
-		_, locked := c.Check(a, "nobody")
+		_, locked := c.Check(a, loginguard.Reader("nobody"))
 		return locked
 	}
 	for i := range testOptions.LockoutAfter {
 		if locked() {
 			t.Fatalf("locked out after %d failures", i)
 		}
-		c.FailAdmin(a, "kris")
-		c.Succeed(a, "carol")
-		c.SucceedAdmin(a, "guest")
+		c.FailAdmin(a, loginguard.Admin("kris"))
+		c.Succeed(a, loginguard.Reader("carol"))
+		c.SucceedAdmin(a, loginguard.Admin("guest"))
 	}
 	if !locked() {
 		t.Fatal("the logins of others cleared the failures of an admin")
@@ -358,22 +358,22 @@ func TestOnlyTheSameAdminClearsFailedLoginsOfAdmins(t *testing.T) {
 
 	// Who mistypes their own password begins anew, but not after another admin's name.
 	for range 6 {
-		c.FailAdmin(a, "kris")
+		c.FailAdmin(a, loginguard.Admin("kris"))
 	}
-	c.SucceedAdmin(a, "kris")
+	c.SucceedAdmin(a, loginguard.Admin("kris"))
 	check(t, c, a, "nobody", 0, false)
-	c.FailAdmin(a, "guest")
+	c.FailAdmin(a, loginguard.Admin("guest"))
 	for range 5 {
-		c.FailAdmin(a, "kris")
+		c.FailAdmin(a, loginguard.Admin("kris"))
 	}
-	c.SucceedAdmin(a, "kris")
+	c.SucceedAdmin(a, loginguard.Admin("kris"))
 	check(t, c, a, "nobody", 2*time.Second, false)
 }
 
 func TestNameFailingFromManyAddressesIsDelayedButNeverLockedOut(t *testing.T) {
 	c, _, evs := newCounter(testOptions)
 	for i := range 200 {
-		c.Fail(addr(fmt.Sprintf("10.0.%d.%d", i/250, i%250+1)), "dave")
+		c.Fail(addr(fmt.Sprintf("10.0.%d.%d", i/250, i%250+1)), loginguard.Reader("dave"))
 	}
 	fresh := addr("203.0.113.5")
 	check(t, c, fresh, "dave", 30*time.Second, false)
@@ -399,9 +399,9 @@ func TestIPv6IsGroupedBy64AndIPv4KeptWhole(t *testing.T) {
 
 	c, _, evs := newCounter(testOptions)
 	for i := range 20 {
-		c.Fail(addr(fmt.Sprintf("2001:db8:1:2::%x", i+1)), fmt.Sprintf("u%d", i))
+		c.Fail(addr(fmt.Sprintf("2001:db8:1:2::%x", i+1)), loginguard.Reader(fmt.Sprintf("u%d", i)))
 	}
-	if _, locked := c.Check(addr("2001:db8:1:2:aaaa::1"), "z"); !locked {
+	if _, locked := c.Check(addr("2001:db8:1:2:aaaa::1"), loginguard.Reader("z")); !locked {
 		t.Fatal("another address in the same /64 is not locked out")
 	}
 	if got := evs.take(); len(got) != 1 || got[0].Address != "2001:db8:1:2::/64" {
@@ -410,7 +410,7 @@ func TestIPv6IsGroupedBy64AndIPv4KeptWhole(t *testing.T) {
 	check(t, c, addr("2001:db8:1:3::1"), "z", 0, false)
 
 	for i := range 20 {
-		c.Fail(addr(fmt.Sprintf("192.0.2.%d", i+1)), fmt.Sprintf("v%d", i))
+		c.Fail(addr(fmt.Sprintf("192.0.2.%d", i+1)), loginguard.Reader(fmt.Sprintf("v%d", i)))
 	}
 	check(t, c, addr("192.0.2.100"), "z", 0, false)
 }
@@ -419,24 +419,24 @@ func TestCountsExpireAfterTheWindow(t *testing.T) {
 	c, clk, _ := newCounter(testOptions)
 	a := addr("192.0.2.20")
 	for range 6 {
-		c.Fail(a, "erin")
+		c.Fail(a, loginguard.Reader("erin"))
 	}
 	clk.Advance(10*time.Minute - time.Second)
 	check(t, c, a, "erin", 2*time.Second, false)
 	// A failure within the window keeps the count; the window runs from
 	// the latest failure.
-	c.Fail(a, "erin")
+	c.Fail(a, loginguard.Reader("erin"))
 	clk.Advance(10*time.Minute - time.Second)
 	check(t, c, a, "erin", 4*time.Second, false)
 	clk.Advance(time.Second)
 	check(t, c, a, "erin", 0, false)
 	// Counting starts again from nothing.
-	c.Fail(a, "erin")
+	c.Fail(a, loginguard.Reader("erin"))
 	check(t, c, a, "erin", 0, false)
 
 	// Sweep drops expired entries too, with the same result.
 	for range 6 {
-		c.Fail(a, "erin")
+		c.Fail(a, loginguard.Reader("erin"))
 	}
 	clk.Advance(10 * time.Minute)
 	c.Sweep()
@@ -449,22 +449,22 @@ func TestEachTableDropsTheOldestEntryWhenFull(t *testing.T) {
 	opts.LockoutAfter = 1
 	c, clk, evs := newCounter(opts)
 	first := addr("10.0.0.1")
-	c.Fail(first, "first")
+	c.Fail(first, loginguard.Reader("first"))
 	clk.Advance(time.Second)
-	c.Fail(addr("10.0.0.2"), "second")
+	c.Fail(addr("10.0.0.2"), loginguard.Reader("second"))
 	clk.Advance(time.Second)
 	evs.take()
 
 	// MaxEntries - 1 further addresses and names fill both tables.
 	for i := range loginguard.MaxEntries - 2 {
-		c.Fail(addr(fmt.Sprintf("10.%d.%d.%d", 1+i>>16, i>>8&0xff, i&0xff)), fmt.Sprintf("n%d", i))
+		c.Fail(addr(fmt.Sprintf("10.%d.%d.%d", 1+i>>16, i>>8&0xff, i&0xff)), loginguard.Reader(fmt.Sprintf("n%d", i)))
 	}
 	evs.take()
 	check(t, c, addr("10.0.0.1"), "first", time.Second, true)
 
 	// One more address and name drops the oldest of each, "first" and
 	// 10.0.0.1, whose lockout is reported as ended.
-	c.Fail(addr("172.16.0.1"), "newest")
+	c.Fail(addr("172.16.0.1"), loginguard.Reader("newest"))
 	got := evs.take()
 	var ended []string
 	for _, ev := range got {
@@ -484,7 +484,7 @@ func TestLongNamesAreCountedApart(t *testing.T) {
 	c, _, _ := newCounter(testOptions)
 	long := strings.Repeat("n", 10000)
 	for range 5 {
-		c.Fail(addr("192.0.2.30"), long+"a")
+		c.Fail(addr("192.0.2.30"), loginguard.Reader(long+"a"))
 	}
 	check(t, c, addr("192.0.2.31"), long+"a", time.Second, false)
 	check(t, c, addr("192.0.2.31"), long+"b", 0, false)
@@ -494,11 +494,11 @@ func TestZeroOptionsTakeTheDefaultsWithoutLockout(t *testing.T) {
 	c, clk, evs := newCounter(loginguard.Options{})
 	a := addr("192.0.2.40")
 	for range 4 {
-		c.Fail(a, "f")
+		c.Fail(a, loginguard.Reader("f"))
 	}
 	check(t, c, a, "f", 0, false)
 	for range 100 {
-		c.Fail(a, "f")
+		c.Fail(a, loginguard.Reader("f"))
 	}
 	check(t, c, a, "f", loginguard.DefaultMaxDelay, false)
 	if got := evs.take(); len(got) != 0 {
@@ -521,10 +521,10 @@ func TestConcurrentUse(t *testing.T) {
 		wg.Go(func() {
 			for i := range 500 {
 				a := addr(fmt.Sprintf("10.%d.%d.%d", g, i>>8, i&0xff))
-				c.Check(a, "shared")
-				c.Fail(a, "shared")
+				c.Check(a, loginguard.Reader("shared"))
+				c.Fail(a, loginguard.Reader("shared"))
 				if i%7 == 0 {
-					c.Succeed(a, fmt.Sprintf("u%d", i))
+					c.Succeed(a, loginguard.Reader(fmt.Sprintf("u%d", i)))
 				}
 				if i%50 == 0 {
 					c.Sweep()

@@ -51,7 +51,7 @@ func TestAFullLineHoldsUpNobodyElse(t *testing.T) {
 						r.Header.Set("X-Forwarded-For", forwarded)
 					}
 					began := time.Now()
-					refusal := gate.Check(httptest.NewRecorder(), r, "test", name, func() bool {
+					refusal := gate.CheckReader(httptest.NewRecorder(), r, "test", name, func() bool {
 						time.Sleep(hash)
 						return right
 					})
