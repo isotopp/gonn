@@ -37,10 +37,10 @@ export function ControlMessagesPage({ app }: PageProps) {
       </span>
       <Note text={newHere(row.state)} warns />
     </>) },
-    { title: "Signature", long: true, text: ({ state }) => `${signatureWords(state.signature.state).label} ${signatureDetail(state)}`, show: ({ state }) => (
+    { title: "Signature", text: ({ state }) => `${signatureWords(state.signature.state).label} ${signatureDetail(state)}`, show: ({ state }) => (
       <><SignatureBadge state={state.signature.state} /><Note text={signatureDetail(state)} /></>
     ) },
-    { title: "Approving it", long: true, text: ({ state }) => `${effectText(state)} ${visible(state.description ?? "")}`, show: ({ state }) => (
+    { title: "Approving it", text: ({ state }) => `${effectText(state)} ${visible(state.description ?? "")}`, show: ({ state }) => (
       <><bdi>{effectText(state)}</bdi><Note text={state.description ? `“${visible(state.description)}”` : ""} /></>
     ) },
     { title: "Sender, as it says", text: ({ state }) => visible(state.sender ?? "–") },
