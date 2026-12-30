@@ -276,7 +276,7 @@ function What({ change: { before, after, description } }: { change: Change }) {
 
 function Summary({ counts, removed }: { counts: Counts; removed?: string }) {
   return (
-    <ul class="outcome-list">
+    <ul class={classes("outcome-list", "changes-summary")}>
       {counts.add > 0 && <li>{plural(counts.add, "group")} added</li>}
       {counts.remove > 0 && <li><strong>{plural(counts.remove, "group")} removed</strong>{removed && <>: <bdi>{removed}</bdi></>}</li>}
       {counts.moderate > 0 && <li>{plural(counts.moderate, "group")} with another moderation</li>}

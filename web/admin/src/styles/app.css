@@ -242,7 +242,7 @@
   border-top: var(--border) solid var(--color-line);
   background: var(--color-page);
 }
-.outcome-list + .decide-text { margin-top: var(--space-3); }
+.changes-summary { margin-bottom: var(--space-3); }
 .change-total { margin: 0; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 40em) {
