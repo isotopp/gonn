@@ -8,6 +8,15 @@ This is the one list of work that is not done. It replaces `developer/improvemen
 
 A newsreader in the browser with the flow of nn, served by gonn. The [research](done/2026-12-16-web-newsreader/research.md) is done (2026-12-16). The app talks to its own gonn over a JSON interface, and gonn keeps each user's data in a SQLite file of their own; the [proposal](done/2026-12-16-web-newsreader/interface-proposal.md) has the details. What gonn needs for it is in [`gonn-demands.md`](done/2026-12-16-web-newsreader/gonn-demands.md), G-01 to G-14, for later sessions. The work is two epics, the [reader interface](done/2026-12-16-reader-interface/user-stories.md) in gonn and the [web newsreader](done/2026-12-16-web-newsreader/user-stories.md); the [plan](done/2026-12-16-web-newsreader/plan.md) has the order. The newsreader is built (2026-12-17, [US-01 to US-15](done/2026-12-16-web-newsreader/tickets.md)). Open are the operator's fine tuning after some use, a check in Firefox, Safari, on phones and with a screen reader, and the gaps in the interface that the [reports](done/2026-12-16-web-newsreader/reports/) name.
 
+### Web admin interface
+
+A web interface at `/admin/` that complements the commands (operator, 2026-12-30), in four epics. The [plan](2026-12-30-web-admin/plan.md) has their order:
+
+1. [Foundation and metrics](2026-12-30-web-admin/user-stories.md)
+2. [Daily work](2026-12-30-web-admin-daily/user-stories.md): control messages, unknown groups, groups, readers, peers
+3. [Spam](2026-12-30-web-admin-spam/user-stories.md): needs the spam filter in `main`
+4. [Settings and upkeep](2026-12-30-web-admin-upkeep/user-stories.md)
+
 ### Accessible pages that work on phones
 
 All pages gonn serves (welcome page, handbooks, the peers' app, the newsreader) have ARIA labels where they apply and work on a phone (operator, 2026-12-17). The stories of the handbooks, the welcome page and the newsreader ask for phones and screen readers already. What no story covers is the peers' app. For all of them:
@@ -60,7 +69,6 @@ Larger, each an epic or more:
 
 The operator went through the unsorted list on 2026-12-29. These wait for somebody who needs them:
 
-- **Web review of group control messages and proposed groups:** a site-operator view of the pending `newgroup`, `rmgroup` and `checkgroups`, and of the list of `gonn group unknown`. Signed ones will apply by themselves, so see first how many are left.
 - **Subscription coverage explorer.** The peers' app shows the groups that a subscription gives. It does not say why a group is not among them.
 - **A tool for moderators.**
 
