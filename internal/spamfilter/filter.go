@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"gonn/internal/article"
+	"gonn/internal/articletext"
 	"gonn/internal/groups"
 )
 
@@ -121,6 +122,9 @@ type subject struct {
 	Article
 	settings *compiled
 	undo     []func()
+	// decoded says that body has the decoded body (parts).
+	decoded bool
+	body    []articletext.Part
 }
 
 // onUndo has Undo call undo for this article.
