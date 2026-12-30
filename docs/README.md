@@ -25,6 +25,7 @@ gonn is a Usenet news server. These pages are for the people who run a gonn site
 | Carry moderated groups | [Set up moderated groups](handbook/10-readers.md#set-up-moderated-groups) |
 | Keep articles longer, or replace a buffer | [Setting up storage](handbook/06-storage.md) |
 | Know that the site is well | [Monitoring](handbook/11-monitoring.md) and [Maintenance jobs](handbook/12-maintenance.md) |
+| See in the browser how the site does, and who changed what | [The admin interface](handbook/19-admin-interface.md) |
 | Prepare for the loss of a disk, or recover from it | [Backup and recovery](handbook/13-backup-and-recovery.md) |
 | Find out why something does not work | [Troubleshooting](handbook/17-troubleshooting.md) |
 | Look up a word | [Glossary](reference/glossary.md) |
@@ -73,7 +74,9 @@ Each starts with a note to the operator. Fill in the values in angle brackets be
 
 The handbook says what to do instead. What is planned is in [`developer/future-work.md`](../developer/future-work.md).
 
-- Commands to list or end single web sessions ([chapter 10](handbook/10-readers.md#web-sessions)).
+- Commands to list or end single web sessions of [readers](handbook/10-readers.md#web-sessions) or [admins](handbook/19-admin-interface.md#sessions).
+- A second factor for the login of an admin ([chapter 19](handbook/19-admin-interface.md#before-you-switch-it-on) says what to do instead).
+- A list of addresses that may open the admin interface: let a [reverse proxy](handbook/19-admin-interface.md#limit-it-to-some-addresses) do that.
 - A check that an `Approved` header is genuine ([chapter 15](handbook/15-security.md#moderated-groups)).
 - Client certificates for peers ([chapter 15](handbook/15-security.md#network-exposure)).
 - A command to create many reader accounts ([chapter 10](handbook/10-readers.md#many-accounts-at-once) has a shell loop).
@@ -84,6 +87,7 @@ The handbook says what to do instead. What is planned is in [`developer/future-w
 
 Not planned, because other means do the job:
 
+- an API for programs that administer a site: they use the [commands](handbook/19-admin-interface.md#programs-use-the-commands);
 - a search in the text of articles: searches cover [subject and author](handbook/10-readers.md#searching);
 - an index for these searches: gonn reads a compact file from end to end, which is [fast enough](handbook/14-performance.md#the-header-file-for-searches);
 - a backup command, or one to recreate an empty buffer ([chapter 13](handbook/13-backup-and-recovery.md));

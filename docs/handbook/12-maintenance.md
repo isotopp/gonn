@@ -12,11 +12,12 @@ A gonn site needs little routine work: storage is circular, expiry runs by itsel
 | Weekly | Review control messages | `gonn group control list` |
 | Weekly | [Decide on new groups](#unknown-groups) | `gonn group unknown review` |
 | Weekly | Look for failed logins and lockouts | `journalctl -u gonn \| grep 'login '` |
+| Weekly | Look for changes that nobody of you made | `gonn admin log --since 168h` ([the journal](19-admin-interface.md#the-journal)) |
 | Weekly | Check peer queues and refusals | `gonn peer status`, `gonn stats` |
 | Monthly | Check retention per metabuf; plan growth; clean up retired buffers | `gonn stats`, `gonn storage buffer list`, `gonn storage buffer cleanup` |
 | Monthly | Review reader accounts and peer logins | `gonn reader list`, `gonn peer user list` |
 | After each certificate renewal | Confirm the new certificate is served | `openssl s_client` |
-| Quarterly | Rotate peer, management, and metrics credentials | Chapters 8, 9, 11 |
+| Quarterly | Rotate peer, management, admin, and metrics credentials | Chapters 8, 9, 19, 11 |
 | Quarterly | Test a restore | Chapter 13 |
 | On each release | Upgrade | Chapter 16 |
 | Before planned downtime | Tell readers | `gonn motd set` (chapter 10) |
@@ -214,10 +215,11 @@ gonn peer list --site /var/lib/gonn
 gonn peer user list --site /var/lib/gonn downstream.example.com
 ```
 
-Disable reader accounts nobody uses, and remove management logins for people who have left. Look at the peers marked `legacy`: do the addresses still belong to them, and can they still do no better ([chapter 8](08-peers.md#legacy-peers))? Quarterly, rotate:
+Disable reader accounts nobody uses, and remove management logins and [admin accounts](19-admin-interface.md#who-gets-in) of people who have left (`gonn admin list`). Look at the peers marked `legacy`: do the addresses still belong to them, and can they still do no better ([chapter 8](08-peers.md#legacy-peers))? Quarterly, rotate:
 
 - inbound peer passwords, agreed with each peer (`gonn peer inbound set`);
 - management logins (`gonn peer user rotate`);
+- admin accounts (`gonn admin rotate`);
 - the metrics token (replace the file; chapter 11).
 
 ## Message of the day

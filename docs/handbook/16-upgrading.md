@@ -81,6 +81,25 @@ Read the commit log for anything else.
 
 ## Notes for particular upgrades
 
+### The admin interface, the journal and the history of metrics (2026-12-30)
+
+gonn has web pages for operators, a journal of who changed what, and a short past of its metrics.
+
+**Before you upgrade:**
+
+- **Back up `metadata.sqlite`.** It gets schema version 18 at the first start, for the [journal](19-admin-interface.md#the-journal), and an older gonn refuses it ([Going back](#going-back)). Nothing in it is lost on the way up.
+- **If the web port is open, have up to 50 MB to spare** in the storage directory. gonn begins to keep the [history of its metrics](../reference/metrics.md#the-history-of-metrics) while `web.enabled` is on with `web.peers`, which is on by default. With 15 peers the file has about 10 MB after 90 days.
+
+**After the upgrade:**
+
+- **The admin interface is off** until you [switch it on](19-admin-interface.md#switch-it-on).
+- **If you have the fail2ban filter for gonn, replace it** with the one in [chapter 15](15-security.md#fail2ban), and reload fail2ban. The old filter does not know `service=admin`, so it would not ban somebody who guesses the passwords of admins. Do it before you switch the interface on.
+- **If Apache stands before gonn,** take over the lines for `/admin` from the new [example](../examples/proxy/apache.conf), if you want to limit it to some addresses.
+- **Peers see how their feed is doing** in the app where they choose their groups. They also see sums of the whole site: how many articles come in, their size, and how fast you answer. Other peers are not named, but with one or two upstreams the sums [tell something about these](../reference/management-api.md#get-peersapiv1peerstatistics). If you do not want that, the only way is `web.peers` off, which also takes the choice of the groups away.
+- **Each change now has a line `site changed` in the log.** Look whether a program that reads your log trips over it.
+- **`gonn stats` has a new line,** `storage free bytes`, after `admission`. Scripts that count lines have to be changed.
+- **Back up `admins.yaml` too,** once you have accounts, if you name the files one by one ([chapter 13](13-backup-and-recovery.md#configuration-only-while-running)). `storage/metrics-history.sqlite` needs no backup.
+
 ### Unknown groups (2026-12-29)
 
 gonn counts articles for groups that you do not carry, and [proposes these groups to you](07-groups.md#unknown-groups). It can also keep the articles, in the group `junk`.
@@ -174,7 +193,7 @@ A commented-out `max-sessions` in a `site.yaml` that `gonn init` wrote shows the
 An older binary refuses a database that a newer one has made or upgraded:
 
 ```text
-gonn: open metadata database "/var/lib/gonn/storage/metadata.sqlite": unsupported metadata schema version 17
+gonn: open metadata database "/var/lib/gonn/storage/metadata.sqlite": unsupported metadata schema version 18
 ```
 
 To go back after a schema upgrade:
@@ -186,7 +205,7 @@ To go back after a schema upgrade:
 
 Articles accepted while the new version ran are still in the buffers, but the restored stores do not know them. Readers cannot see them, and peers may offer them again; they are accepted as new. Reader posts made since the backup lose their ownership.
 
-**`site.yaml` goes back too.** An older binary refuses a key it doesn't know, `version` included (and `gpg` below `controls`, `junk` below `articles`, `search`, and `show-version` below `web`, before 2026-12-29), so a site whose file was migrated needs the original: after step 1, `mv /var/lib/gonn/site.yaml.v1 /var/lib/gonn/site.yaml`. Changes made since the upgrade, such as with `gonn config set`, are lost with it; make them again in the restored file. Remove the old variables from the environment again, if you replaced them. Without the copy, remove `version` and write the old keys back by hand, with the table of the upgrade's note read from right to left.
+**`site.yaml` goes back too.** An older binary refuses a key it doesn't know, `version` included (and `admin` below `web`, before 2026-12-30; `gpg` below `controls`, `junk` below `articles`, `search`, and `show-version` below `web`, before 2026-12-29), so a site whose file was migrated needs the original: after step 1, `mv /var/lib/gonn/site.yaml.v1 /var/lib/gonn/site.yaml`. Changes made since the upgrade, such as with `gonn config set`, are lost with it; make them again in the restored file. Remove the old variables from the environment again, if you replaced them. Without the copy, remove `version` and write the old keys back by hand, with the table of the upgrade's note read from right to left.
 
 If the upgrade did not change the schema, the old binary starts on the same stores, and step 2 is not needed. Try starting the old binary first; it refuses cleanly if it cannot use one of them.
 

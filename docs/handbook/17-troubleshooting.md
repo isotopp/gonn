@@ -252,12 +252,12 @@ If both are there, the newsreader shows an old list: fetch the group list again.
 
 ## The management API or web app
 
-This table is for peers who manage their subscription. [The next section](#the-web-interface-for-readers) is for readers; the first three rows hold for both.
+This table is for peers who manage their subscription. [The next section](#the-web-interface-for-readers) is for readers, and [chapter 19](19-admin-interface.md#when-something-does-not-work) has a table for the admin interface; the first three rows hold for all.
 
 | Status | Cause |
 |---|---|
 | Connection refused | `web.enabled` is off, or the address is not reachable. `gonn stats` shows `management HTTPS`. |
-| `404` | The address is wrong: the subscription app is at `/peers/`, and `/` links to all that is there. Or the app is off; see `web.peers` and `web.readers`. |
+| `404` | The address is wrong: the subscription app is at `/peers/`, and `/` links to all that is there. Or the app is off; see `web.peers`, `web.readers` and `web.admin`. |
 | `400 HTTPS required` or "Client sent an HTTP request to an HTTPS server" | The client used `http://`. |
 | `401` | Wrong login, the login was removed, or a reader login was used. |
 | `429` | The client's address is locked out after repeated failed logins; `Retry-After` gives the lockout time in seconds. |

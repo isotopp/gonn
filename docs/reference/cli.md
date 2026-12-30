@@ -548,7 +548,7 @@ A failure exits 1 and starts with the step that failed:
 
 ## `gonn admin`
 
-The accounts of the web admin interface, and the journal of changes: who changed what on the site, and when.
+The accounts of the web admin interface, and the journal of changes: who changed what on the site, and when. [Chapter 19](../handbook/19-admin-interface.md) of the handbook says how to use both.
 
 ### Admin accounts
 
