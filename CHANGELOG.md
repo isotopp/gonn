@@ -2,11 +2,11 @@
 
 What changed in each release of gonn, newest first, for the people who run a site and the people who use one.
 
-## v0.9.0 (2026-12-30)
+## v0.9.1 (2026-12-30)
 
 Epics: [web admin interface](developer/done/2026-12-30-web-admin/) ([demo](developer/done/2026-12-30-web-admin/demo.md)), [its daily work](developer/done/2026-12-30-web-admin-daily/) ([demo](developer/done/2026-12-30-web-admin-daily/demo.md)), [the spam filter in the browser](developer/done/2026-12-30-web-admin-spam/) ([demo](developer/done/2026-12-30-web-admin-spam/demo.md)), [its upkeep of the site](developer/done/2026-12-30-web-admin-upkeep/) ([demo](developer/done/2026-12-30-web-admin-upkeep/demo.md)).
 
-gonn can be run in the browser.
+gonn can be run in the browser. There is no release v0.9.0: its checks failed on GitHub, so nothing was published under that number.
 
 ### Security
 
