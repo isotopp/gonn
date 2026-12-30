@@ -17,8 +17,7 @@ flowchart TB
   classDef done fill:#2da44e,stroke:#116329,color:#ffffff,stroke-width:1px
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
-  class T01,T02,T03,T04,T05,T06 done
-  class T07 inflight
+  class T01,T02,T03,T04,T05,T06,T07 done
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
@@ -31,7 +30,7 @@ flowchart TB
 | 🟢 [T-04: Storage, look](#t-04) | US-04 | none | `17a10827` |
 | 🟢 [T-05: Storage, change](#t-05) | US-04 | [T-04](#t-04) | `e302c176` |
 | 🟢 [T-06: Maintenance jobs](#t-06) | US-05 | none | `e927cc04` |
-| 🔶 [T-07: Handbook and final review](#t-07) | US-06 | [T-01](#t-01), [T-02](#t-02), [T-03](#t-03), [T-05](#t-05), [T-06](#t-06) | |
+| 🟢 [T-07: Handbook and final review](#t-07) | US-06 | [T-01](#t-01), [T-02](#t-02), [T-03](#t-03), [T-05](#t-05), [T-06](#t-06) | `590cee88` |
 
 Status: approved by the operator on 2026-12-30. The stories are in [`user-stories.md`](user-stories.md). The epic starts when stages [1](../2026-12-30-web-admin/tickets.md), [2](../2026-12-30-web-admin-daily/tickets.md) and [3](../2026-12-30-web-admin-spam/tickets.md) are in `main`. Of stage 3 it needs only the background jobs (T-01), and of stage 2 the pattern field and stale views (T-02).
 
