@@ -108,7 +108,7 @@ export function JobView({ app, job, children }: { app: App; job: Job; children?:
         <progress class="job-progress" aria-label="Progress" max={progress.total} value={Math.min(progress.done, progress.total)} />
       )}
       {failure && <p class="job-text error"><bdi>{failure.text}</bdi></p>}
-      {job.state === "gone" && <p class="job-text">gonn was started again, or the job ended more than an hour ago. If it changed something, the journal has its end.</p>}
+      {job.state === "gone" && <p class="job-text">gonn was started again, or the job ended more than an hour ago. The journal has its end.</p>}
       <p class="job-text quiet">
         Started by <bdi>{job.by}</bdi>, {clock(Date.parse(job.started), now)}
         {job.ended && `. Ended ${clock(Date.parse(job.ended), now)}, after ${duration((Date.parse(job.ended) - Date.parse(job.started)) / 1_000)}`}

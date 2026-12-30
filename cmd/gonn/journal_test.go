@@ -172,7 +172,7 @@ func TestNoActionEntersAPassword(t *testing.T) {
 		if !found {
 			t.Errorf("a command sends %s, which is not in the table", req.Action)
 		}
-		if action.Effect != control.Changes {
+		if action.Effect == control.Reads {
 			continue
 		}
 		if !action.Fits(req.Args) {
@@ -188,7 +188,7 @@ func TestNoActionEntersAPassword(t *testing.T) {
 		s.enter(t.Context(), control.ByCommand, req, fmt.Sprintf("refused: %q", req.Args))
 	}
 	for _, name := range control.ActionNames() {
-		if action, _ := control.ActionOf(name); action.Effect == control.Changes && !seen[name] {
+		if action, _ := control.ActionOf(name); action.Effect != control.Reads && !seen[name] {
 			t.Errorf("no command of this test sends %s", name)
 		}
 	}
@@ -282,6 +282,26 @@ func TestAChangeThatWasStoppedSaysSo(t *testing.T) {
 	want := []string{"kris: 5 articles cleared: stopped by zoe", "kris: 5 articles cleared: context canceled", "kris: "}
 	if !slices.Equal(got, want) {
 		t.Errorf("entered %q; want %q", got, want)
+	}
+}
+
+// A check changes nothing, but how it ended is worth keeping. The log does not call it
+// a change.
+func TestAChecksEndIsEntered(t *testing.T) {
+	logged := captureLog(t)
+	var entered []metadata.JournalEntry
+	s := &daemon{journal: journalFunc(func(_ context.Context, entry metadata.JournalEntry) error {
+		entered = append(entered, entry)
+		return nil
+	})}
+	// There is no mail server.
+	resp := s.respond(t.Context(), "kris", control.Request{Action: "mail.check", Args: []string{"zoe@example.net"}})
+	if len(entered) != 1 || entered[0].Action != "mail.check" || entered[0].By != "kris" || entered[0].Error == "" || entered[0].Error != resp.Error ||
+		entered[0].Details != "to=zoe@example.net" {
+		t.Errorf("entered %+v", entered)
+	}
+	if want := `msg="site checked" by=kris action=mail.check result=` + strconv.Quote(resp.Error) + "\n"; !strings.Contains(logged.String(), want) {
+		t.Errorf("the log lacks %s:\n%s", want, logged)
 	}
 }
 

@@ -13,7 +13,8 @@ export const areas: readonly Area[] = [
     "reload": "Read the files again",
     "motd.set": "Set the message of the day",
     "motd.clear": "Clear the message of the day",
-    "search.rebuild": "Make the header file for searches again",
+    "search.rebuild": "Begin a new header file for searches",
+    "mail.check": "Check the mail server",
   } },
   { title: "Admins", actions: {
     "admin.add": "Add an admin",
@@ -93,16 +94,11 @@ export const areas: readonly Area[] = [
     "storage.rule.set": "Plan a storage rule",
     "storage.rule.remove": "Plan to remove a storage rule",
     "operator.expire": "Run expiry",
+    "storage.check": "Check the stores",
   } },
 ];
 
-/** Actions that change nothing, and so are not in the journal, but take long enough to be jobs. */
-export const checks: Readonly<Record<string, string>> = {
-  "mail.check": "Check the mail server",
-  "storage.check": "Check the stores",
-};
-
-const words = new Map([...areas.flatMap(({ actions }) => Object.entries(actions)), ...Object.entries(checks)]);
+const words = new Map(areas.flatMap(({ actions }) => Object.entries(actions)));
 
 /** What an action does, or undefined for one that has no words here. */
 export function wordsFor(action: string): string | undefined {

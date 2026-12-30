@@ -120,7 +120,7 @@ func (s *daemon) serveConn(ctx context.Context, conn *net.UnixConn) {
 }
 
 // respond runs req for by, and enters it in the journal if it can change
-// something. by is control.ByCommand or the name of an account, and comes from
+// something, or is a check. by is control.ByCommand or the name of an account, and comes from
 // whoever calls respond, never from the request. The caller holds none of the
 // daemon's locks.
 func (s *daemon) respond(ctx context.Context, by string, req control.Request) control.Response {
