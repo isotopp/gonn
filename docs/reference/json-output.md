@@ -390,7 +390,7 @@ The message of the day, with the same fields as [`gonn moderators show`](#gonn-m
 }
 ```
 
-`entries` has the latest first. `id` rises with each entry, and `--before <id>` lists what follows after it. `about` has the first 20 things that the change is about, and `about_count` the number of all. `details` is text for people. `error` says why the change failed, and is left out if it worked. The [command reference](cli.md#gonn-admin) says what is entered and what is left out.
+`entries` has the latest first. `id` rises with each entry, and `--before <id>` lists what follows after it. `about` has the first 20 things that the change is about, and `about_count` the number of all. `details` is text for people. For `operator.expire` and `storage.check`, it is what they said when they were done. `error` says why the change failed, and is left out if it worked. `stopped` is `true` if it did not fail, but somebody stopped it, or gonn itself was stopped: `error` then says who, and how far it came. The [command reference](cli.md#gonn-admin) says what is entered and what is left out.
 
 ## See also
 

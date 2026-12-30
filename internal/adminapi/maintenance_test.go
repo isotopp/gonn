@@ -26,7 +26,7 @@ func TestTheExampleOfTheMaintenance(t *testing.T) {
 			case req.Action == "search.status":
 				return control.Response{Data: status}, nil
 			case slices.Equal(req.Args, []string{"", "", "1", "action", "operator.expire"}):
-				return control.Response{Data: json.RawMessage(`{"entries":[{"id":7,"time":"2026-12-30T09:00:00Z","by":"command","action":"operator.expire","about":[],"about_count":0,"details":""}]}`)}, nil
+				return control.Response{Data: json.RawMessage(`{"entries":[{"id":7,"time":"2026-12-30T09:00:00Z","by":"command","action":"operator.expire","about":[],"about_count":0,"details":"cleared 3 body references, 1 weeks of history, 0 queued deliveries, and 2 ownership records"}]}`)}, nil
 			case slices.Equal(req.Args, []string{"", "", "1", "action", "storage.check"}):
 				return control.Response{Data: json.RawMessage(`{"entries":[{"id":9,"time":"2026-12-29T08:00:00Z","by":"zoe","action":"storage.check","about":[],"about_count":0,"details":"",` +
 					`"error":"check article store \"/srv/<b>gonn</b>\": damaged: 000018.sst; admission stopped until a restart"}]}`)}, nil

@@ -62,7 +62,7 @@ func TestWebMaintenance(t *testing.T) {
 			Complete bool
 			Rebuild  *struct{}
 		}
-		Last map[string]struct{ By, Error string }
+		Last map[string]struct{ By, Error, Details string }
 	}
 	look := func(kris *adminBrowser) (now page) {
 		t.Helper()
@@ -90,6 +90,10 @@ func TestWebMaintenance(t *testing.T) {
 		if last, found := now.Last[action]; !found || last.By != "kris" || last.Error != "" {
 			t.Errorf("the last %s: %+v, %v", action, last, found)
 		}
+	}
+	if expiry, check := now.Last["operator.expire"].Details, now.Last["storage.check"].Details; !strings.HasPrefix(expiry, "cleared 0 body references") ||
+		!strings.HasPrefix(check, "metadata database ok, checked in ") || !strings.Contains(check, "; article store ok, checked in ") {
+		t.Errorf("their results: %q and %q", expiry, check)
 	}
 	gonn("storage", "check")
 	if last := look(kris).Last["storage.check"]; last.By != "command" {

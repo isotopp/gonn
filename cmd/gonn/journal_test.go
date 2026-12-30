@@ -178,14 +178,14 @@ func TestNoActionEntersAPassword(t *testing.T) {
 		if !action.Fits(req.Args) {
 			t.Errorf("the table has other arguments for %s than %q", req.Action, req.Args)
 		}
-		s.enter(t.Context(), control.ByCommand, req, "")
+		s.enter(t.Context(), control.ByCommand, req, "", "")
 		if slices.Contains([]string{"group.apply", "motd.set", "moderators.set"}, req.Action) {
 			continue // Long input, but no secret: an error may quote it.
 		}
 		if strings.Contains(strings.Join(req.Args, " "), "sample-secret") {
 			secret[req.Action] = true
 		}
-		s.enter(t.Context(), control.ByCommand, req, fmt.Sprintf("refused: %q", req.Args))
+		s.enter(t.Context(), control.ByCommand, req, "", fmt.Sprintf("refused: %q", req.Args))
 	}
 	// Only the web sends it. It does what the two commands in the script of a checkgroups do.
 	seen["controlmsg.apply-checkgroups"] = true
@@ -261,8 +261,8 @@ func TestAChangeIsEnteredOutsideTheMutex(t *testing.T) {
 	}
 }
 
-// An action that was cut short is entered with who or what did that, in place of
-// "context canceled". What else its error says stays.
+// An action that was cut short is entered as stopped, with who or what did that and what
+// else its error says. One that failed before that has failed.
 func TestAChangeThatWasStoppedSaysSo(t *testing.T) {
 	captureLog(t)
 	var entered []metadata.JournalEntry
@@ -270,20 +270,47 @@ func TestAChangeThatWasStoppedSaysSo(t *testing.T) {
 		entered = append(entered, entry)
 		return nil
 	})}
-	failure := fmt.Errorf("5 articles cleared: %w", context.Canceled)
-	stopped, stop := context.WithCancelCause(t.Context())
-	stop(errors.New("stopped by zoe"))
-	req := control.Request{Action: "storage.buffer.drain", Args: []string{"b1"}}
-	s.enterResult(stopped, "kris", req, failure)
-	s.enterResult(t.Context(), "kris", req, failure)
-	s.enterResult(stopped, "kris", req, nil)
-	var got []string
-	for _, entry := range entered {
-		got = append(got, entry.By+": "+entry.Error)
+	ended := func(cause error) context.Context {
+		ctx, stop := context.WithCancelCause(t.Context())
+		stop(cause)
+		return ctx
 	}
-	want := []string{"kris: 5 articles cleared: stopped by zoe", "kris: 5 articles cleared: context canceled", "kris: "}
-	if !slices.Equal(got, want) {
-		t.Errorf("entered %q; want %q", got, want)
+	byZoe, withGonn := ended(errors.New("stopped by zoe")), ended(errors.New("terminated signal received"))
+	cleared := fmt.Errorf("5 articles cleared: %w", context.Canceled)
+	for _, c := range []struct {
+		ctx     context.Context
+		err     error
+		want    string
+		stopped bool
+	}{
+		{byZoe, cleared, "stopped by zoe: 5 articles cleared", true},
+		{byZoe, context.Canceled, "stopped by zoe", true},
+		{byZoe, errors.New("damaged\nmetadata: context canceled"), "damaged\nmetadata: stopped by zoe", false},
+		{withGonn, cleared, "stopped with gonn (terminated signal received): 5 articles cleared", true},
+		{t.Context(), cleared, "5 articles cleared: context canceled", false},
+		{byZoe, nil, "", false},
+	} {
+		entered = nil
+		s.enterResult(c.ctx, "kris", control.Request{Action: "storage.buffer.drain", Args: []string{"b1"}}, "", c.err)
+		if got := entered[0].Error; got != c.want || wasStopped(got) != c.stopped {
+			t.Errorf("%v: %q, stopped %v; want %q", c.err, got, wasStopped(got), c.want)
+		}
+	}
+}
+
+// Somebody wants to know what came of an expiry or a check, also later.
+func TestTheResultOfAMaintenanceJobIsEntered(t *testing.T) {
+	captureLog(t)
+	var entered []metadata.JournalEntry
+	s := &daemon{journal: journalFunc(func(_ context.Context, entry metadata.JournalEntry) error {
+		entered = append(entered, entry)
+		return nil
+	})}
+	s.enterResult(t.Context(), "kris", control.Request{Action: "storage.check"}, "metadata ok\narticles ok\n", nil)
+	s.enterResult(t.Context(), "kris", control.Request{Action: "operator.expire"}, "cleared "+strings.Repeat("ü", control.MaxText), nil)
+	s.enterResult(t.Context(), "kris", control.Request{Action: "reload"}, "reloaded site configuration\n", nil)
+	if entered[0].Details != "metadata ok; articles ok" || !strings.HasPrefix(entered[1].Details, "cleared ü") || len(entered[1].Details) > control.MaxText || entered[2].Details != "" {
+		t.Errorf("entered %+v", entered)
 	}
 }
 
@@ -359,10 +386,12 @@ func TestTheChangeLogAsText(t *testing.T) {
 		{Time: at, By: "kris", Action: "group.apply", About: []string{"local.a", "local.b"}, AboutCount: 5, Details: "changes=5"},
 		{Time: at, By: "command", Action: "group.remove", About: []string{"a\x1b[2J"}, AboutCount: 1, Error: "line 1\nline 2"},
 		{Time: at, By: "command", Action: "reload", About: []string{}},
+		{Time: at, By: "kris", Action: "storage.check", About: []string{}, Error: "stopped by zoe", Stopped: true},
 	}}
 	want := "2026-12-30T14:03:05Z\tkris\tgroup.apply\tlocal.a, local.b and 3 more\tchanges=5\tdone\n" +
 		"2026-12-30T14:03:05Z\tcommand\tgroup.remove\t" + `"a\x1b[2J"` + "\t-\tfailed: " + `"line 1\nline 2"` + "\n" +
-		"2026-12-30T14:03:05Z\tcommand\treload\t-\t-\tdone\n"
+		"2026-12-30T14:03:05Z\tcommand\treload\t-\t-\tdone\n" +
+		"2026-12-30T14:03:05Z\tkris\tstorage.check\t-\t-\tstopped by zoe\n"
 	if got := log.Text(); got != want {
 		t.Errorf("text:\n%s\nwant:\n%s", got, want)
 	}

@@ -27,6 +27,12 @@ const open = (answer: unknown = example, hash = "#/journal") => showApp({ "GET /
 const texts = (elements: HTMLElement[]) => elements.map((element) => element.textContent);
 const lastAsked = (asked: string[]) => asked.filter((path) => path.includes("/journal")).at(-1);
 
+it("shows what somebody stopped as stopped, and not as a failure", async () => {
+  const { all } = await open({ entries: [entry(1, { action: "storage.check", error: "stopped by zoe", stopped: true })] });
+  expect(texts(all(".journal-result, .journal-reason"))).toEqual(["stopped by zoe", "Stopped"]);
+  expect(all(".is-failed, .journal-entry .error")).toHaveLength(0);
+});
+
 it("says who did what, when and about what, and whether it worked", async () => {
   const { all, one, root } = await open();
   expect(texts(all(".journal-day"))).toEqual(["Wednesday 30 December 2026", "Tuesday 29 December 2026"]);

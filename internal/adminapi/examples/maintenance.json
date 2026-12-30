@@ -49,7 +49,7 @@
       "action": "operator.expire",
       "about": [],
       "about_count": 0,
-      "details": ""
+      "details": "cleared 3 body references, 1 weeks of history, 0 queued deliveries, and 2 ownership records"
     },
     "storage.check": {
       "id": 9,

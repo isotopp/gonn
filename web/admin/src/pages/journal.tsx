@@ -4,7 +4,7 @@ import { classes } from "../../../shared/views/classes";
 import { useApp } from "../../../shared/views/use";
 import { areas, wordsFor } from "../logic/actions";
 import type { App } from "../logic/app";
-import { filterNames, filterOf, Journal as Entries, pageSize, spans, type Entry, type Filter } from "../logic/journal";
+import { endOf, filterNames, filterOf, Journal as Entries, pageSize, spans, type Entry, type Filter } from "../logic/journal";
 import { dayOf, fromField, offsetAt, timeOf, toField, zone } from "../logic/local";
 import type { PageProps } from "../logic/pages";
 import { Field, type FieldInput } from "../views/field";
@@ -101,11 +101,12 @@ function daysOf(entries: readonly Entry[]): { day: string; key: string; entries:
 
 function Line({ entry }: { entry: Entry }) {
   const { action, about, about_count: count, details, error } = entry;
+  const end = endOf(entry);
   const time = new Date(entry.time);
   const words = wordsFor(action);
   const others = count - about.length;
   return (
-    <li class={classes("journal-entry", error !== undefined && "is-failed")}>
+    <li class={classes("journal-entry", end === "Failed" && "is-failed")}>
       <time class="journal-time" dateTime={entry.time} title={`${dayOf(time)}, ${timeOf(time)} ${offsetAt(time)}; in UTC ${entry.time}`}>{timeOf(time)}</time>
       <span class="journal-by"><span class="spoken">by </span><bdi>{entry.by}</bdi></span>
       <div class="journal-what">
@@ -119,9 +120,9 @@ function Line({ entry }: { entry: Entry }) {
           {words && <bdi>{action}</bdi>}
           {details && <bdi>{details}</bdi>}
         </p>
-        {error !== undefined && <p class="journal-reason error"><bdi>{error}</bdi></p>}
+        {error !== undefined && <p class={classes("journal-reason", end === "Failed" && "error")}><bdi>{error}</bdi></p>}
       </div>
-      <span class="journal-result">{error === undefined ? "Done" : "Failed"}</span>
+      <span class="journal-result">{end}</span>
     </li>
   );
 }

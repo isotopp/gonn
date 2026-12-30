@@ -14,6 +14,9 @@ type Action struct {
 	// check of all of metadata.sqlite and the article store, expiry, and a mail
 	// check, which mail.timeout limits.
 	Long bool
+	// Result is set if the journal gets what the action says when it is done, for one
+	// that people run to see what comes of it.
+	Result bool
 	// Args are the arguments by position, for an action that is entered in the
 	// journal.
 	Args []Arg
@@ -89,6 +92,7 @@ func changes(args ...Arg) Action { return Action{Effect: Changes, Args: args} }
 
 func (a Action) long() Action    { a.Long = true; return a }
 func (a Action) repeats() Action { a.Repeats = true; return a }
+func (a Action) result() Action  { a.Result = true; return a }
 
 func (a Action) options(names ...string) Action { a.Options = names; return a }
 
@@ -214,8 +218,8 @@ var actions = map[string]Action{
 	"search.status":  reads,
 	"search.rebuild": changes(),
 
-	"operator.expire": changes().long(),
-	"storage.check":   {Effect: Checks, Long: true},
+	"operator.expire": changes().long().result(),
+	"storage.check":   {Effect: Checks, Long: true, Result: true},
 	// The plan says what a sync does, for the question before it. The argument stands for the
 	// plan that the operator was shown.
 	"storage.sync.plan":         reads,
