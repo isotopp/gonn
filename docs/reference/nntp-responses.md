@@ -495,6 +495,7 @@ Where gonn's replies differ from those of INN 2.8.0 (prerelease), from a compari
 | `TAKETHIS` whose article has another Message-ID | `439`, stores nothing | `239`, stores it under the article's own ID | The history must agree with what was offered |
 | Article whose [`Path`](#path) names the receiving site | `437`, `439` | Accepts it | It has been here before |
 | Article whose `Path` ends in an entry with a dot, such as `!host.example` | `437 Article rejected: invalid Path tail`, `439` | Accepts it | RFC 5536 section 3.1.5 allows no dot in the tail entry |
+| Article that a spam filter drops | `235`, `239`: [the peer is not told](#the-spam-filter) | `437`, `439`, if a filter such as Cleanfeed is installed | Nobody can try out what gets past the filter. This is by design, not from the comparison; INN has no filter of its own. |
 | Cancels for a peer whose pattern is `control.cancel` | None: a pattern selects by the groups an article names | All cancels | A peer gets the cancels for the groups it takes, without a pattern for them. INN's side is from its manual (`innd`), not from the comparison. |
 
 INN also lists the commands and `LIST` keywords under [Not provided](#not-provided) in its `CAPABILITIES` or `HELP`, except `OVER` by Message-ID and `AUTHINFO SASL`, which were not compared.

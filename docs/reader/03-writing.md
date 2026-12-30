@@ -136,6 +136,7 @@ The operator runs the site, so he can see more of you than other readers can. Wh
 | Which account made which post | Yes, for 30 days on a new site, so that you can take it back | The same |
 | The Message-IDs of your newest 2,000 posts, also those from a program | Only once you have used the browser | Yes, until your account is removed |
 | In the site's log: the account and Message-ID of each post to a moderated group, and the account when a post was over the limit of the hour | Yes | Yes |
+| Posts that the spam filter found or refused: the account, the Message-ID, the time and the reason, for 30 days at most | Yes | Yes |
 | Failed logins, with the username and the internet address, in the log | Yes | Yes |
 | Successful logins | No | When you logged in on each device, and when it was last used, without its address or kind |
 | Which groups you read, and which articles you read | No: your program keeps that on your computer | **Yes.** The site keeps your groups, and which articles you read, selected or kept for later. |

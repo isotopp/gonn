@@ -14,6 +14,7 @@ The site directory has the settings, and the storage directory (`paths.storage`)
 | `groups.yaml` | Carried-group catalogue | Yes |
 | `control-keys.yaml`, `control-keys.gpg` | Keys that sign control messages, and their groups | Yes |
 | `junk-groups.txt` | The unknown groups that you decided against, if any | Yes |
+| `spam-rules.yaml` | Your rules of the spam filter, if any | Yes |
 | `nnrp/readers.yaml` | Reader accounts and password verifiers | Yes; contains secrets |
 | `nnrp/moderators`, `nnrp/motd.txt` | Addresses for posts to moderated groups, message of the day, if set | Yes |
 | Your mail password file | Password for the mail server in plain text | Yes; a secret. While `mail.server` is set, gonn does not start without it |
@@ -29,7 +30,7 @@ The site directory has the settings, and the storage directory (`paths.storage`)
 | Path | What | Back up? |
 |---|---|---|
 | `storage/articles.pebble` | The article store: history, article numbers, where each article is, post ownership, each metabuf's current member and ring horizon | Worth it, also without the buffers: it saves their articles when only the store is damaged ([below](#a-damaged-article-store)). Needs a [snapshot or a stop](#the-article-store-after-a-brief-stop) |
-| `storage/metadata.sqlite` | Group creation times, pending control messages, which control messages were applied last, counts of unknown groups | Yes; it is small |
+| `storage/metadata.sqlite` | Group creation times, pending control messages, which control messages were applied last, counts of unknown groups, and what the spam filter has counted and found | Yes; it is small |
 | `storage/users/*.sqlite` | One database for each web reader: groups, read articles, rules, the Message-IDs of their posts, settings, sessions, notes of posts | Yes, with [its own command](#the-readers-databases-while-running); shows what each person reads |
 | `storage/queues/` | Queued deliveries, one directory for each peer | Optional; without them, peers miss what was waiting for them ([below](#the-peers-queues-while-running)) |
 | `storage/headers/`, `storage/headers.new/` | The [header file](12-maintenance.md#the-header-file-for-searches) that searches read | No; gonn makes it again from the articles ([below](#the-header-file-after-a-restore)) |
@@ -77,7 +78,7 @@ cd /var/lib/gonn
 tar --create --gzip --file /backup/gonn-config-$(date +%F).tar.gz \
     site.yaml peers nnrp tls \
     $(ls groups.yaml storage.yaml storage-proposed.yaml \
-        control-keys.yaml control-keys.gpg junk-groups.txt \
+        control-keys.yaml control-keys.gpg junk-groups.txt spam-rules.yaml \
         mail.password metrics.token 2>/dev/null)
 ```
 
@@ -353,7 +354,7 @@ With a backup, the reader finds some articles unread again. Sessions come back t
 Use this after losing the disk when you did not keep the buffers.
 
 1. Install gonn and create the daemon user (chapter 3).
-2. Create the site directory and restore the configuration archive into it. Do not restore `storage.yaml`, `storage-proposed.yaml`, or any data except `metadata.sqlite`. In particular, leave out the readers' databases: they name read articles by number, and the numbers start again at 1. You may restore `metadata.sqlite` into `storage/` after step 3; it keeps the pending control messages and the creation times of the groups.
+2. Create the site directory and restore the configuration archive into it. Do not restore `storage.yaml`, `storage-proposed.yaml`, or any data except `metadata.sqlite`. In particular, leave out the readers' databases: they name read articles by number, and the numbers start again at 1. You may restore `metadata.sqlite` into `storage/` after step 3; it keeps the pending control messages, the creation times of the groups, and the counts and hits of the spam filter.
 3. The site has no buffer yet, and `gonn init` refuses to run over an existing `site.yaml`. Borrow a fresh buffer from a temporary site:
 
    ```sh
@@ -370,6 +371,7 @@ Use this after losing the disk when you did not keep the buffers.
 5. Start gonn. It creates an empty article store, and `metadata.sqlite` if you did not restore it.
 6. Recreate your metabufs, buffers, and storage rules with the storage commands (chapter 6), and retire the 1 GiB `default` buffer ([Replacing the initial 1 GiB buffer](06-storage.md#replacing-the-initial-1-gib-buffer)).
 7. If `junk` was on, run `gonn group junk enable`, which makes its buffer. Until then the log has the warning `articles for unknown groups are rejected although articles.junk is true`.
+8. If a check or a rule of the spam filter was set to `drop`, set it again with `gonn spam mode <check> drop` or `gonn spam rule set <name> --action drop`. That makes the buffer for the [copies](19-spam-filter.md#the-copies-in-spam). Until then gonn drops articles without keeping one. The files in the backup have the modes and the rules, so once is enough.
 
 Everything else is back: groups, accounts, peers, subscriptions. History is empty, so peers' next offers are accepted. Reader post ownership is lost: readers cannot cancel posts made before the restore. Web readers start empty and choose their groups again. Article numbers restart at 1, so newsreaders should reset their read markers for the site.
 

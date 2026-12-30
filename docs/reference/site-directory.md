@@ -257,7 +257,7 @@ The certificate from `init` is world-readable (`0644`); it is public anyway. If 
 | Each buffer | Its configured capacity, allocated up front |
 | `articles.pebble` | About 42 MB for each million articles of which only history is left, and up to 100 MB for each million whose bodies are in the buffers ([measurements](../handbook/14-performance.md#size-of-the-article-store)). Rejected articles count too. Its logs and the tables it is rewriting take some hundred MB more at times |
 | `storage/headers/` | About 130 MB for each million articles. Space comes back by the 64 MiB, as the oldest articles are overwritten. An old article in a buffer that never wraps keeps all that came after it. So if the file has more than twice as many rows as there are articles, and at least 500,000 too many, gonn makes it again, at most once in 24 hours. While the file is made again there are two; [gonn needs room for both](cli.md#a-second-header-file). If it lacks that and makes the file again only to be smaller, it deletes the old one first, provided that the new one then fits |
-| `metadata.sqlite` | Grows with the groups, the pending control messages at most 10,000 unknown groups, and what the spam filter counts and finds; small |
+| `metadata.sqlite` | Grows with the groups, the pending control messages at most 10,000 unknown groups, and what the spam filter counts and finds; small, but for up to about 30 MB of counts of the spam filter on a busy site |
 | `storage/queues/<peer>/` | Grows with the waiting articles; space comes back by the [segment](peer-files.md#the-queue), when all of it is done |
 | `storage/users/*.sqlite` | Usually well below a megabyte for each web reader |
 | Everything else | Kilobytes |

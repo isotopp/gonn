@@ -107,6 +107,21 @@ The time grows with the number of rows. An account that may not see all groups, 
 
 **Not measured:** a slow disk, Linux, many searches at once, and searches beside a feed.
 
+### The spam filter
+
+Measured on the same Mac, 2026-12-30, on one core, without the rest of gonn. The filter works on the threads that read the articles, not in the filing writer, and it reads nothing from the disk.
+
+| Article | All five checks, no rules |
+|---|---|
+| Text, 2 kB | about 3 µs; 4 µs with many headers |
+| Text, 64 kB | 17 to 29 µs |
+| yEnc, 64 kB | about 2 µs |
+| Lines of base64 that hold text, 64 kB | about 0.15 ms |
+
+**Rules** come on top. A search with 100 rules in a text of 2 kB took about 4 µs, and one with 1,000 rules about 10 µs, if each pattern has some fixed text. A rule without fixed text of three letters or more, such as `\d{10}`, costs about 15 µs for each article of 2 kB if it is for the body. `gonn spam rule add` warns of it. If you have many rules, look at `spam filter p50` and `p99` in `gonn stats`.
+
+**Memory:** about 30 MB for the three tables of counts, whatever the feed. **Disk:** the buffer of 64 MiB for copies, and up to about 30 MB in `metadata.sqlite` when all three tables are full. What has changed is written once a minute. A dropped article costs a write to that buffer and to the article store, like any other.
+
 ### Several connections to a peer
 
 Measured on the Mac from above on 2026-12-16, three runs each, in articles per second. The peer is the limit here, not gonn. The details are in `developer/done/2026-12-16-closeout/reports/T-02.md`:

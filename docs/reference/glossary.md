@@ -58,6 +58,12 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **`spam`.** The group for copies of the articles that [the spam filter](nntp-responses.md#the-spam-filter) dropped, with a buffer of its own. Readers do not see it unless their pattern names it.
 
+**Spam filter.** Five checks and your own rules, which [report or drop](nntp-responses.md#the-spam-filter) unwanted articles. See [chapter 19](../handbook/19-spam-filter.md).
+
+**Hit.** What a check or a rule of the spam filter found in one article. gonn keeps a [list](cli.md#the-list-of-hits) of them.
+
+**Flood.** Many hits of the same kind in a short time, for example articles with the same text.
+
 **Junk list.** The unknown groups that the operator decided against, in `junk-groups.txt`.
 
 **Moderated group.** A group whose posts must be approved by a moderator. gonn mails a reader's post to the moderator, and files an approved one from an account that moderates the group.
