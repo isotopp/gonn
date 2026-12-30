@@ -8,7 +8,7 @@ import { differences, type Edit } from "../logic/edit";
 import type { PageProps } from "../logic/pages";
 import { addressOf } from "../logic/place";
 import {
-  actions, around, articleText, countText, cutText, fields, largestArticle, lastHitText, newRule, rulePath, rulesOf, untilText, untriedText,
+  actions, around, articleText, countText, cutText, fields, filledIn, inAddress, largestArticle, lastHitText, newRule, outOfAddress, rulePath, rulesOf, untilText, untriedText,
   type Place, type Rule, type RuleCheck, type RuleList, type RuleNow, type RuleQuestion, type ShownRule,
 } from "../logic/spam-rules";
 import { Trial, type Trying } from "../logic/trial";
@@ -25,6 +25,7 @@ import { PatternField } from "../views/patterns";
 import { Problem } from "../views/problem";
 import { useQuery } from "../views/query";
 import { Table } from "../views/table";
+import { TryStored, useTry } from "./spam-try";
 
 const names: FieldNames = { name: "Name", field: "Looks at", pattern: "Pattern", action: "Action", groups: "Groups", comment: "Comment", until: "Last day" };
 
@@ -105,13 +106,27 @@ function Below({ rule }: { rule: ShownRule }) {
 
 // One rule
 
-export function SpamRulePage({ app, params }: PageProps) {
+export function SpamRulePage({ app, params, query }: PageProps) {
   const name = params.rule!;
   const edit = useEdit<Rule>(app, rulePath(name));
   const [asked, setAsked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState<string>();
   const { data, loadError, stale } = edit.state;
+  const restored = useRef(false);
+  useLayoutEffect(() => {
+    // The way back from a hit of a try, or a link from the jobs, has what was typed.
+    if (data && !restored.current) {
+      restored.current = true;
+      if (query.pattern !== undefined && !edit.isTyped) {
+        for (const [part, value] of Object.entries(filledIn(data, query))) {
+          if (value !== data[part as keyof Rule]) {
+            edit.type(part, value);
+          }
+        }
+      }
+    }
+  }, [data]);
   if (!data && loadError instanceof ApiError && loadError.code === "not_found") {
     return <><p>There is no rule <bdi>{name}</bdi>.</p><p>{everyRule}</p></>;
   }
@@ -129,7 +144,10 @@ export function SpamRulePage({ app, params }: PageProps) {
             if (now) {
               setSaved(undefined);
             }
-          }} onSaved={(_, text) => setSaved(text)} />
+          }} onSaved={(_, text) => {
+            app.setQuery(outOfAddress);
+            setSaved(text);
+          }} />
           <p class="group-actions">
             <button class="button is-framed is-danger" disabled={busy} onClick={() => setAsked(true)}>Remove the rule…</button>
             {everyRule}
@@ -186,7 +204,7 @@ export function NewSpamRulePage({ app, query }: PageProps) {
           <a class="link" href={addressOf("/spam/rules/:rule", { rule: added.name })}>The rule <bdi>{added.name}</bdi></a>
           {everyRule}
           <button class="button is-framed" onClick={() => {
-            app.setQuery({ field: "", pattern: "", groups: "", action: "", comment: "" }); // It was for the first one.
+            app.setQuery(outOfAddress); // It was for the first one.
             setAdded(undefined);
             focusHeading();
           }}>Add another rule</button>
@@ -232,9 +250,7 @@ function RuleForm({ app, edit, saved, start, busy, onBusy, onSaved }: FormProps)
     name: saved ? saved.name : value("name").trim(), field: value("field"), pattern: value("pattern"), action: value("action"),
     groups: value("groups").trim(), comment: value("comment").trim(), until: value("until"),
   };
-  // The form in which the rule was tried (triedForm). The try over many stored articles
-  // (T-06) sets it, and comes below the one article.
-  const [tried] = useState<string>();
+  const { run, tried } = useTry(app, rule);
   const [article, setArticle] = useState<Pick<RuleQuestion, "message_id" | "article">>({});
   const { answer, current, problem } = useCheck(app, { ...rule, ...article });
   // Nothing is said of an empty field before somebody wants to save.
@@ -304,6 +320,11 @@ function RuleForm({ app, edit, saved, start, busy, onBusy, onSaved }: FormProps)
         </Field>
         <p class="account-text" role="status">{countText(rule, saved)}</p>
       </Part>
+      <TryStored app={app} run={run} rule={rule} isNew={!saved} onLeave={() => app.setQuery(inAddress(rule, !saved))} isRight={async () => {
+        const right = await isValid(app, rule, ["field", "pattern", "groups"]);
+        setAll((all) => all || !right);
+        return right;
+      }} />
       <OneArticle field={rule.field} answer={answer} old={!current} onChange={setArticle} />
       {asking && (
         <Confirm title={asking.untried ? `Save it as “${asking.rule.action}” now?` : "Make the buffer for dropped articles?"} action={saved ? "Save the rule" : "Add the rule"}
@@ -315,10 +336,11 @@ function RuleForm({ app, edit, saved, start, busy, onBusy, onSaved }: FormProps)
   );
 }
 
-/** Whether gonn takes the rule, as far as it can say. It looks again when the rule is saved. */
-async function isValid(app: App, rule: Rule): Promise<boolean> {
+/** Whether gonn takes the rule, or these parts of it, as far as it can say. It looks again when it gets the rule. */
+async function isValid(app: App, rule: Rule, parts?: readonly string[]): Promise<boolean> {
   try {
-    return (await app.ask<RuleCheck>("/spam/rules/check", rule, new AbortController().signal)).valid;
+    const { valid, problems } = await app.ask<RuleCheck>("/spam/rules/check", rule, new AbortController().signal);
+    return valid || (parts !== undefined && !problems.some(({ part }) => parts.includes(part)));
   } catch {
     return true;
   }

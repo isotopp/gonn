@@ -421,4 +421,10 @@
 .rule-place .rule-mark { border-color: var(--color-error); }
 /* A place without a text, as that of \b. */
 .rule-mark.is-empty { border-bottom: 0; border-inline-start: var(--border-strong) solid var(--color-accent); }
+/* The try on the stored articles (pages/spam-try.tsx). */
+.try-days { max-width: var(--width-author); }
+.try-other .problem { margin-top: var(--space-3); }
+.try-other .job-text { margin-bottom: var(--space-3); }
+.is-tried.hits { margin: var(--space-3) 0 0; background: var(--color-page); }
+.is-tried .hit { grid-template-columns: var(--width-author) 1fr; }
 .rule-found { position: relative; margin-top: var(--space-2); }

@@ -12,6 +12,8 @@ export interface Job {
   /** The control action. jobTitle has words for it. */
   readonly kind: string;
   readonly about: readonly string[];
+  /** What it was started with, for the kinds that show it. */
+  readonly input?: unknown;
   readonly by: string;
   /** `gone` is not from gonn: it no longer knows a job that this app saw running. */
   readonly state: "running" | "done" | "failed" | "stopped" | "gone";
@@ -160,14 +162,15 @@ export class JobRun<Result, Answer> extends Kept<JobRunState<Result, Answer>> {
   private loader: Loader<JobDetails<Result, Answer>> | undefined;
   private leave: (() => void) | undefined;
 
-  constructor(private readonly app: App, private readonly kind: string) {
+  /** With `fits`, it is about those jobs of the kind only, and takes up the last one also if that has ended. */
+  constructor(private readonly app: App, private readonly kind: string, private readonly fits?: (job: Job) => boolean) {
     super({ job: undefined, starting: false, error: undefined });
   }
 
-  /** Takes up a job of the kind that runs already, such as after a reload of the page. */
+  /** Takes up a job of the kind that is there already, such as after a reload of the page. */
   attach(): void {
     const look = () => {
-      const job = this.app.jobs.state.jobs?.find((job) => job.kind === this.kind && isRunning(job));
+      const job = this.app.jobs.state.jobs?.find((job) => job.kind === this.kind && (this.fits ? this.fits(job) : isRunning(job)));
       if (job && !this.state.job && !this.state.starting) {
         this.follow(job);
       }
