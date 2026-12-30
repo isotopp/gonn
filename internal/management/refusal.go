@@ -11,6 +11,7 @@ const (
 	accepted refusal = iota
 	badBody
 	badPattern
+	badPeriod
 	unauthenticated
 	wrongPeer
 	unknownPath
@@ -35,6 +36,7 @@ var refusals = [...]struct {
 	badBody:  {http.StatusBadRequest, "expected a JSON object containing only a requested string"},
 	// Sent with refusePattern.
 	badPattern:      {http.StatusBadRequest, "requested groups: …"},
+	badPeriod:       {http.StatusBadRequest, "period must be hour, day, week or quarter"},
 	unauthenticated: {http.StatusUnauthorized, "Authentication required"},
 	wrongPeer:       {http.StatusForbidden, "Forbidden"},
 	// As http.ServeMux writes it for other paths.
@@ -50,15 +52,19 @@ var refusals = [...]struct {
 	stopping:       {http.StatusServiceUnavailable, "Management service stopping"},
 }
 
-// refuse sends a refusal, with the header that belongs to it.
+// refuse sends a refusal, with the header that belongs to it. For wrongMethod there is
+// refuseMethod.
 func refuse(w http.ResponseWriter, why refusal) {
-	switch why {
-	case unauthenticated:
+	if why == unauthenticated {
 		w.Header().Set("WWW-Authenticate", managementBasicChallenge)
-	case wrongMethod:
-		w.Header().Set("Allow", "GET, PUT")
 	}
 	http.Error(w, refusals[why].text, refusals[why].status)
+}
+
+// refuseMethod sends wrongMethod, with the methods that the call has.
+func refuseMethod(w http.ResponseWriter, allowed string) {
+	w.Header().Set("Allow", allowed)
+	refuse(w, wrongMethod)
 }
 
 // refusePattern sends badPattern with the error of the pattern, which begins
