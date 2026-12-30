@@ -2,6 +2,7 @@
 // whether gonn answers. Views show `state` and call the methods. All requests go
 // through here, so that a page need not think of any of this.
 
+import { loginPatience } from "../../../shared/http";
 import { ApiError, errorText, refreshHeader, unreachable, withQuery, type Caller, type Query, type Session, type Site } from "./api";
 import { hashOf, placeOf, type Params, type Place } from "./place";
 
@@ -212,7 +213,7 @@ export class App {
     }
     this.set({ login: { ...this.state.login, busy: true, error: "", username } });
     try {
-      const session = await this.send<Session>("POST", "/session", { body: { name: username, password } });
+      const session = await this.send<Session>("POST", "/session", { body: { name: username, password }, timeout: loginPatience });
       this.set({ login: noLogin });
       this.enter(session);
     } catch (error) {

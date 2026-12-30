@@ -3,6 +3,7 @@ package management
 import (
 	"errors"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -141,5 +142,31 @@ func TestTheHistoryHasWhatAttentionAsksFor(t *testing.T) {
 		if kept[name] != want {
 			t.Errorf("%s is a %q in the history; want %s", name, kept[name], want)
 		}
+	}
+}
+
+// Past the limit of series, a peer keeps only what is needed. Without that, no warning
+// would tell of it.
+func TestWhatWarningsLookAtIsNeeded(t *testing.T) {
+	t.Parallel()
+	c := goldenCountersFixture()
+	c.Peers = slices.Clone(c.Peers)
+	for i := range c.Peers {
+		c.Peers[i].WaitingErr = nil
+	}
+	needed := map[string]bool{}
+	for _, reading := range historyReadings(c, nil, false) {
+		if reading.Needed {
+			needed[reading.Name] = true
+		}
+	}
+	for _, name := range attention.Query(attention.State{Counters: c}).Series {
+		if strings.Contains(name, "{peer=") && !needed[name] {
+			t.Errorf("%s is not needed", name)
+		}
+		delete(needed, name)
+	}
+	for name := range needed {
+		t.Errorf("no warning looks at %s", name)
 	}
 }
