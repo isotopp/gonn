@@ -99,6 +99,9 @@ func (s *daemon) motdAction(action string, args []string) (string, error) {
 		if err != nil {
 			return "", err
 		}
+		if err := s.checkMotdLoaded(); err != nil {
+			return "", err
+		}
 		if err := s.replaceNNRPFile(reader.MotdFile, motd.Text()); err != nil {
 			return "", err
 		}
@@ -106,6 +109,9 @@ func (s *daemon) motdAction(action string, args []string) (string, error) {
 	case "motd.clear":
 		if len(args) != 0 {
 			return "", errors.New("motd clear takes no arguments")
+		}
+		if err := s.checkMotdLoaded(); err != nil {
+			return "", err
 		}
 		if err := sitefile.RemoveFile(filepath.Join(s.nnrpDir(), reader.MotdFile)); err != nil {
 			return "", err
@@ -116,4 +122,13 @@ func (s *daemon) motdAction(action string, args []string) (string, error) {
 	}
 	s.readerCore.Publish(s.readerSettings())
 	return "", nil
+}
+
+// checkMotdLoaded requires the daemon's mutex. It refuses to change a motd.txt
+// with changes that are not loaded.
+func (s *daemon) checkMotdLoaded() error {
+	return sitefile.CheckLoaded(filepath.Join(s.nnrpDir(), reader.MotdFile), func() (bool, error) {
+		file, err := reader.LoadMotd(s.nnrpDir())
+		return file == s.motd, err
+	})
 }

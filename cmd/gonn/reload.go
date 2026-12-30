@@ -200,7 +200,8 @@ func (s *daemon) warnJunkOff() {
 }
 
 // setConfig changes one setting in the configuration as site.yaml holds
-// it: prepare, write site.yaml keeping the operator's comments, commit.
+// it: prepare, write site.yaml keeping the operator's comments, commit. It
+// refuses if site.yaml has changes that are not loaded.
 // When a flag or variable gives the setting, the saved value waits behind
 // it, and the output says so.
 func (s *daemon) setConfig(args []string) (string, error) {
@@ -228,6 +229,9 @@ func (s *daemon) setConfig(args []string) (string, error) {
 		return "", err
 	}
 	defer change.Discard()
+	if err := s.checkConfigLoaded(); err != nil {
+		return "", err
+	}
 	// A site.yaml of an older version, put there since the start, is
 	// migrated before the save merges into it, so that the original is
 	// kept and the comments of the removed keys move with them.
@@ -388,4 +392,16 @@ func (s *daemon) publishSessionSettings() {
 	defer s.mu.Unlock()
 	s.access.Publish(s.sessionSettings())
 	s.readerCore.Publish(s.readerSettings())
+}
+
+// checkConfigLoaded requires the daemon's mutex. It refuses to save over changes
+// to site.yaml that are not loaded.
+func (s *daemon) checkConfigLoaded() error {
+	return sitefile.CheckLoaded(sitefile.Path(s.site, site.File), func() (bool, error) {
+		saved, err := site.Read(s.site)
+		if err != nil {
+			return false, err
+		}
+		return sitefile.SameYAML(saved, s.file)
+	})
 }

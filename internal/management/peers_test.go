@@ -216,7 +216,11 @@ func TestOutboundConnectionsInThePeerFile(t *testing.T) {
 	outbound := peers.Outbound{Address: "news.example.net:119", Username: "feed-out", Password: "fixture-secret"}
 	save := func(t *testing.T) string {
 		t.Helper()
-		if _, err := management.SavePeer(root, peers.Registry{}, peers.Peer{Name: "feed", Outbound: &outbound}); err != nil {
+		registry, err := management.LoadPeerRegistry(root, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := management.SavePeer(root, registry, peers.Peer{Name: "feed", Outbound: &outbound}); err != nil {
 			t.Fatal(err)
 		}
 		document, err := os.ReadFile(path)

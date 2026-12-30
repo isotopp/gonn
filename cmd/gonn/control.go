@@ -442,8 +442,11 @@ func (s *daemon) savePeer(peer peers.Peer, err error) (string, error) {
 		return "", err
 	}
 	if _, found := s.peers.Lookup(peer.Name); !found {
-		// SavePeer checks this too, but a refused peer must not cost the queue.
+		// SavePeer checks both too, but a refused peer must not cost the queue.
 		if _, err := s.peers.WithPeer(peer); err != nil {
+			return "", err
+		}
+		if err := management.CheckPeerLoaded(s.peerRoot(), s.peers, peer.Name); err != nil {
 			return "", err
 		}
 		if err := s.discardLeftQueue(peer.Name); err != nil {

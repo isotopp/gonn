@@ -100,26 +100,36 @@ func UpdateSubscription(root string, registry peers.Registry, args []string, set
 }
 
 // storeSubscription writes a previously validated update and returns the
-// registry for the caller to publish. Both local control and HTTPS writes
+// registry for the caller to publish. It writes nothing if the file that it
+// changes has changes that are not loaded. Both local control and HTTPS writes
 // hold the daemon lock through publication.
 func storeSubscription(root string, registry peers.Registry, peer peers.Peer, subscription peers.Subscription, setAllowed bool) (peers.Registry, error) {
+	filename, before, patterns := PeerRequestedFile, peer.Subscription.Requested, subscription.Requested
+	if setAllowed {
+		filename, before, patterns = PeerAllowedFile, peer.Subscription.Allowed, subscription.Allowed
+	}
 	peer.Subscription = subscription
 	next, err := registry.WithPeer(peer)
 	if err != nil {
 		return peers.Registry{}, err
 	}
 	dir := filepath.Join(root, peer.Name)
-	if err := ensureSubscriptionFiles(dir); err != nil {
+	path := filepath.Join(dir, filename)
+	if err := sitefile.CheckLoaded(path, func() (bool, error) {
+		// As at the start, patterns that are not valid do not count, and a new
+		// value repairs them. An edit to what is saved now is not lost.
+		file := subscriptionSourceForDisplay(dir, filename, before)
+		return file == before || file == patterns, nil
+	}); err != nil {
 		return peers.Registry{}, err
 	}
-	filename, patterns := PeerRequestedFile, subscription.Requested
-	if setAllowed {
-		filename, patterns = PeerAllowedFile, subscription.Allowed
+	if err := ensureSubscriptionFiles(dir); err != nil {
+		return peers.Registry{}, err
 	}
 
 	// Publish the source first. If publication is interrupted in the middle,
 	// the previous complete effective file still controls routing.
-	if err := sitefile.UpdateYAML(filepath.Join(dir, filename), SubscriptionPatterns{Groups: patterns}); err != nil {
+	if err := sitefile.UpdateYAML(path, SubscriptionPatterns{Groups: patterns}); err != nil {
 		return peers.Registry{}, err
 	}
 	if err := writeEffectiveSubscription(dir, subscription.Effective); err != nil {

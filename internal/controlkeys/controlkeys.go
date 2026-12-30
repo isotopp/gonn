@@ -10,6 +10,7 @@
 package controlkeys
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -68,18 +69,9 @@ type entry struct {
 // keys. A key in the keyring without settings is left out.
 func Load(site string) (Set, error) {
 	path := filepath.Join(site, SettingsFile)
-	data, found, err := sitefile.ReadText(path, "list of control keys", maxSettingsBytes)
+	file, found, err := loadSettings(path)
 	if err != nil || !found {
 		return Set{}, err
-	}
-	var file settings
-	decoder := yaml.NewDecoder(strings.NewReader(string(data)))
-	decoder.KnownFields(true)
-	// An empty file is refused, as a sign of damage; "keys: {}" has no keys.
-	if err := decoder.Decode(&file); errors.Is(err, io.EOF) {
-		return Set{}, fmt.Errorf("%s is empty", path)
-	} else if err != nil {
-		return Set{}, fmt.Errorf("%s: %w", path, err)
 	}
 	ring, err := loadKeyring(filepath.Join(site, KeyringFile))
 	if err != nil {
@@ -102,6 +94,56 @@ func Load(site string) (Set, error) {
 		set.keys[fingerprint] = key
 	}
 	return set, nil
+}
+
+// loadSettings reads the settings file at path. A missing one is not an error:
+// found is false.
+func loadSettings(path string) (file settings, found bool, err error) {
+	data, found, err := sitefile.ReadText(path, "list of control keys", maxSettingsBytes)
+	if err != nil || !found {
+		return settings{}, false, err
+	}
+	decoder := yaml.NewDecoder(strings.NewReader(string(data)))
+	decoder.KnownFields(true)
+	// An empty file is refused, as a sign of damage; "keys: {}" has no keys.
+	if err := decoder.Decode(&file); errors.Is(err, io.EOF) {
+		return settings{}, false, fmt.Errorf("%s is empty", path)
+	} else if err != nil {
+		return settings{}, false, fmt.Errorf("%s: %w", path, err)
+	}
+	return file, true, nil
+}
+
+// checkLoaded refuses to save the keys over changes to either file that are not
+// loaded. A key in the keyring without settings is none: it goes with a save, as
+// after a removal that was not finished.
+func (s Set) checkLoaded(site string) error {
+	path := filepath.Join(site, SettingsFile)
+	if err := sitefile.CheckLoaded(path, func() (bool, error) {
+		file, _, err := loadSettings(path)
+		if err != nil {
+			return false, err
+		}
+		return maps.EqualFunc(file.Keys, s.keys, func(entry entry, key Key) bool {
+			pattern, _, err := compilePattern(entry.Pattern)
+			return err == nil && pattern == key.Pattern && entry.Enabled != nil && *entry.Enabled == key.Enabled
+		}), nil
+	}); err != nil {
+		return err
+	}
+	path = filepath.Join(site, KeyringFile)
+	return sitefile.CheckLoaded(path, func() (bool, error) {
+		ring, err := loadKeyring(path)
+		if err != nil {
+			return false, err
+		}
+		for fingerprint, key := range s.keys {
+			if public, there := ring[fingerprint]; !there || !bytes.Equal(public.Data, key.Data) {
+				return false, nil
+			}
+		}
+		return true, nil
+	})
 }
 
 // loadKeyring reads the keyring at path by fingerprint. A missing one is
@@ -173,6 +215,9 @@ func (s Set) Import(site string, public pgpcontrol.Key, pattern string) (Set, Ke
 		return s, Key{}, err
 	}
 	next := s.with(key)
+	if err := s.checkLoaded(site); err != nil {
+		return s, Key{}, err
+	}
 	if err := next.saveKeyring(site); err != nil {
 		return s, Key{}, err
 	}
@@ -208,6 +253,9 @@ func (s Set) change(site, name string, change func(Key) (Key, error)) (Set, Key,
 	if key, err = change(key); err != nil {
 		return s, Key{}, err
 	}
+	if err := s.checkLoaded(site); err != nil {
+		return s, Key{}, err
+	}
 	next := s.with(key)
 	if err := next.saveSettings(site); err != nil {
 		return s, Key{}, err
@@ -219,6 +267,9 @@ func (s Set) change(site, name string, change func(Key) (Key, error)) (Set, Key,
 func (s Set) Remove(site, name string) (Set, Key, error) {
 	key, err := s.find(name)
 	if err != nil {
+		return s, Key{}, err
+	}
+	if err := s.checkLoaded(site); err != nil {
 		return s, Key{}, err
 	}
 	next := Set{keys: maps.Clone(s.keys)}

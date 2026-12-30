@@ -332,8 +332,13 @@ func TestAFailedSaveKeepsTheKeys(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	block(KeyringFile)
-	next, _, err := set.Remove(site, deKey)
+	// A keyring that is too large is not written.
+	if err := os.Remove(filepath.Join(site, KeyringFile)); err != nil {
+		t.Fatal(err)
+	}
+	large := set.keys[big8Key]
+	large.Data = make([]byte, pgpcontrol.MaxKeyringBytes+1)
+	next, _, err := set.with(large).Remove(site, deKey)
 	if err == nil || !strings.Contains(err.Error(), "still in the keyring") || len(next.keys) != 1 {
 		t.Errorf("remove without the keyring: %v\n%s", err, next.List().Text())
 	}
@@ -349,6 +354,33 @@ func TestAFailedSaveKeepsTheKeys(t *testing.T) {
 		if next, _, err := change(); err == nil || next.List().Text() != set.List().Text() {
 			t.Errorf("%s: %v\n%s", what, err, next.List().Text())
 		}
+	}
+}
+
+// The keyring is checked as the settings are. A key without settings is none, and
+// does not count as an edit.
+func TestAKeyringThatIsNotLoadedIsKept(t *testing.T) {
+	t.Parallel()
+	site, set := newSite(t)
+	without, _, err := set.Remove(site, deKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := set.saveKeyring(site); err != nil { // With the removed key.
+		t.Fatal(err)
+	}
+	if without, _, err = without.SetPattern(site, big8Key, "comp.*"); err != nil {
+		t.Errorf("a key without settings: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(site, KeyringFile), set.keys[deKey].Data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ring := read(t, site, KeyringFile)
+	if _, _, err := without.InstallDefaults(site); err == nil || !strings.Contains(err.Error(), KeyringFile+" has changes that are not loaded yet") {
+		t.Errorf("an edited keyring: %v", err)
+	}
+	if read(t, site, KeyringFile) != ring {
+		t.Error("the keyring was written")
 	}
 }
 
@@ -414,7 +446,8 @@ func TestVerdict(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	narrow, _, err := set.SetPattern(site, deKey, "de.comp.*")
+	other, set := newSite(t)
+	narrow, _, err := set.SetPattern(other, deKey, "de.comp.*")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -487,7 +520,8 @@ func TestAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	narrow, _, err := set.SetPattern(site, deKey, "de.comp.*")
+	other, set := newSite(t)
+	narrow, _, err := set.SetPattern(other, deKey, "de.comp.*")
 	if err != nil {
 		t.Fatal(err)
 	}

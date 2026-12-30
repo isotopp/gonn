@@ -76,8 +76,15 @@ above disk.min-free.`,
 
 // junkSize reads the only argument of group.junk.enable and group.junk.plan. No
 // argument is 0, which selects the default. A site with an ordinary group junk
-// is refused here, before anything is made.
+// is refused here, before anything is made. So is one with changes to site.yaml
+// that are not loaded.
 func (s *daemon) junkSize(args []string) (int64, error) {
+	s.mu.Lock()
+	err := s.checkConfigLoaded()
+	s.mu.Unlock()
+	if err != nil {
+		return 0, err
+	}
 	if _, carried := s.admission.State().Groups.Lookup(groups.Junk); carried {
 		return 0, errors.New("the site carries a group called junk; remove it first")
 	}
@@ -297,12 +304,11 @@ func (s *daemon) dismissJunked() (int, error) {
 // puts it to use, and returns how many counted groups it has. A file that
 // somebody changed since gonn read it is left alone.
 func (s *daemon) saveJunkList(next junklist.List) (removed int, err error) {
-	file, err := junklist.Load(s.site)
-	if err != nil {
+	if err := sitefile.CheckLoaded(sitefile.Path(s.site, junklist.File), func() (bool, error) {
+		file, err := junklist.Load(s.site)
+		return file.SameText(s.junkList), err
+	}); err != nil {
 		return 0, err
-	}
-	if !file.SameText(s.junkList) {
-		return 0, fmt.Errorf("%s was changed by hand; run gonn reload first", junklist.File)
 	}
 	if err := next.Save(s.site); err != nil {
 		return 0, err
