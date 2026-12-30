@@ -288,6 +288,8 @@ type OutboundCounters struct {
 	Refused      int64            `json:"refused"`
 	Deferred     int64            `json:"deferred"`
 	NotQueued    int64            `json:"not_queued"`
+	Failures     map[string]int64 `json:"failures"`
+	Dropped      map[string]int64 `json:"dropped"`
 	Waiting      *int64           `json:"waiting"`
 	WaitingError string           `json:"waiting_error,omitempty"`
 	Connections  int              `json:"open_connections"`
@@ -398,9 +400,16 @@ func countersOf(c counters.Snapshot, now time.Time) Counters {
 	for _, peer := range c.Peers {
 		outbound := OutboundCounters{
 			Name: peer.Name, Accepted: peer.Accepted, Refused: peer.Refused, Deferred: peer.Deferred,
-			NotQueued:   peer.NotQueued,
+			NotQueued: peer.NotQueued,
+			Failures:  map[string]int64{}, Dropped: map[string]int64{},
 			Connections: peer.Connections,
 			RoundTrips:  commandLatencies(peer.RoundTrips),
+		}
+		for _, step := range counters.DeliverySteps {
+			outbound.Failures[step.String()] = peer.Failures[step]
+		}
+		for _, reason := range counters.DropReasons {
+			outbound.Dropped[reason.String()] = peer.Dropped[reason]
 		}
 		if peer.WaitingErr != nil {
 			outbound.WaitingError = peer.WaitingErr.Error()
@@ -575,6 +584,12 @@ func (c Counters) Text() string {
 		fmt.Fprintf(&out, "outbound %s accepted: %d\noutbound %s refused: %d\noutbound %s deferred: %d\n",
 			peer.Name, peer.Accepted, peer.Name, peer.Refused, peer.Name, peer.Deferred)
 		fmt.Fprintf(&out, "outbound %s not queued: %d\n", peer.Name, peer.NotQueued)
+		for _, step := range counters.DeliverySteps {
+			fmt.Fprintf(&out, "outbound %s failures %s: %d\n", peer.Name, step, peer.Failures[step.String()])
+		}
+		for _, reason := range counters.DropReasons {
+			fmt.Fprintf(&out, "outbound %s dropped %s: %d\n", peer.Name, reason, peer.Dropped[reason.String()])
+		}
 		if peer.Waiting == nil {
 			fmt.Fprintf(&out, "outbound %s waiting: unknown (%s)\n", peer.Name, peer.WaitingError)
 		} else {

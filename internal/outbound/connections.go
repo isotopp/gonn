@@ -3,10 +3,12 @@ package outbound
 import (
 	"errors"
 	"log/slog"
+	"net"
 	"slices"
 	"sync"
 	"time"
 
+	"gonn/internal/counters"
 	"gonn/internal/peerflow"
 	"gonn/internal/peerqueue"
 	"gonn/internal/peers"
@@ -73,9 +75,11 @@ type outboundConnection struct {
 	// The rest belongs to the peerDelivery's goroutine.
 	state     connectionState
 	connected bool
-	answered  bool
-	beside    int // How many were open when it was dialed.
-	idleSince time.Time
+	// before is how many offers the peer had answered when the connection was made,
+	// over all connections, and seen how many at its latest report.
+	before, seen int64
+	beside       int // How many were open when it was dialed.
+	idleSince    time.Time
 	// rested is whether the connection waited for its next batch, long
 	// enough for the downstream to close it unnoticed.
 	rested bool
@@ -101,7 +105,6 @@ type connectionEvent struct {
 	connection *outboundConnection
 	connected  bool
 	ended      bool
-	answered   bool  // With a finished batch: the downstream has answered offers.
 	err        error // Why it ended, if not for lack of work.
 }
 
@@ -111,6 +114,29 @@ type connectFailure struct{ err error }
 
 func (f *connectFailure) Error() string { return f.err.Error() }
 func (f *connectFailure) Unwrap() error { return f.err }
+
+// stepError says in which step a connection failed.
+type stepError struct {
+	step counters.DeliveryStep
+	err  error
+}
+
+func (e *stepError) Error() string { return e.err.Error() }
+func (e *stepError) Unwrap() error { return e.err }
+
+// stepOf returns where a connection failed with err.
+func stepOf(err error) counters.DeliveryStep {
+	if failed, found := errors.AsType[*stepError](err); found {
+		return failed.step
+	}
+	if _, found := errors.AsType[*connectFailure](err); found {
+		return counters.StepConnect
+	}
+	if network, found := errors.AsType[net.Error](err); errors.Is(err, errNoReply) || found && network.Timeout() {
+		return counters.StepTimeout
+	}
+	return counters.StepSession
+}
 
 // deliverPeer delivers until the queue has had no eligible work for
 // outboundIdleTime, the link retires, or the peer's agreement changes. A
@@ -178,8 +204,10 @@ func (d *peerDelivery) open() int {
 // publishOpen shows the number of open connections to other goroutines. run
 // returns only after the last connection has ended, so it leaves 0 behind.
 func (d *peerDelivery) publishOpen() {
-	d.service.stats.ForPeer(d.peer.Name).SetConnections(d.open())
+	d.stats().SetConnections(d.open())
 }
+
+func (d *peerDelivery) stats() *counters.Delivery { return d.service.stats.ForPeer(d.peer.Name) }
 
 // handOut gives every idle connection work and opens connections, as far as
 // entries are waiting. The connection opened first comes first, so a trickle
@@ -314,21 +342,23 @@ func (d *peerDelivery) handle(event connectionEvent) {
 		}
 	case event.connected:
 		c.connected = true
+		c.before = d.stats().Answered()
+		c.seen = c.before
+		// A legacy peer has not agreed to anything when the session starts: it can still
+		// ask for a login at the first article.
 		if !isLegacy(d.agreement) {
-			d.service.connections.succeeded(d.peer, d.open())
+			d.service.connections.opened(d.peer, d.open())
 		}
 		if c.state == connectionDialing {
 			c.state, c.idleSince = connectionIdle, d.now()
 		}
 	default:
 		c.state, c.idleSince = connectionIdle, d.now()
-		// A legacy peer has not agreed to anything when the session starts:
-		// it can still ask for a login at the first article. If its connection
-		// counted as working before that, each try would log a recovery and
-		// a failure.
-		if isLegacy(d.agreement) && event.answered && !c.answered {
-			c.answered = true
-			d.service.connections.succeeded(d.peer, d.open())
+		// Only an answer shows that the peer works: it may take the login and then hang.
+		if answered := d.stats().Answered(); answered != c.seen {
+			c.seen = answered
+			d.service.connections.opened(d.peer, d.open())
+			d.service.connections.succeeded(d.peer)
 		}
 	}
 }
@@ -337,16 +367,21 @@ func (d *peerDelivery) handle(event connectionEvent) {
 // delivery ends and the dispatcher backs off from the peer. Otherwise the
 // others go on, and only further connections wait.
 func (d *peerDelivery) failed(c *outboundConnection, err error) {
-	at, open := d.now(), d.open()
-	refused := false
-	if failure, found := errors.AsType[*connectFailure](err); found {
-		if open == 0 {
-			d.service.connections.failed(d.peer, failure.err, at)
-		} else {
-			d.service.connections.additionalFailed(d.peer, open, failure.err, at)
-			refused = true
-		}
+	at, open, step := d.now(), d.open(), stepOf(err)
+	d.stats().Failed(step, err, at)
+	_, refused := errors.AsType[*connectFailure](err)
+	switch {
+	case refused && open > 0:
+		d.service.connections.additionalFailed(d.peer, open, step, err, at)
+	case refused:
+		d.service.connections.failed(d.peer, step, err, at)
+	case d.stats().Answered() == c.before:
+		// The others may hang as well, so they do not count as open here.
+		d.service.connections.sessionFailed(d.peer, step, err, at)
+	case open == 0:
+		d.service.connections.brokeOff(d.peer, step, err, at)
 	}
+	refused = refused && open > 0
 	if !slices.ContainsFunc(d.connections, func(c *outboundConnection) bool { return c.state != connectionClosing }) {
 		d.err = err
 		return
@@ -382,7 +417,7 @@ func (d *peerDelivery) serve(c *outboundConnection) {
 		if last.err != nil || c.client == nil {
 			return
 		}
-		d.events <- connectionEvent{connection: c, answered: c.client.answered}
+		d.events <- connectionEvent{connection: c}
 	}
 }
 
@@ -392,6 +427,7 @@ func (d *peerDelivery) connect(c *outboundConnection) error {
 	if err != nil {
 		return &connectFailure{err}
 	}
+	client.offerTimeout = d.service.offerTimeout
 	c.client, c.streaming = client, streaming
 	return nil
 }

@@ -46,7 +46,7 @@ func latencyFixture() counters.Snapshot {
 	c.Filings = articles.FilingStats{Batches: 2, Items: 3, Busy: 3 * time.Millisecond, Durations: observed(time.Millisecond+500*time.Microsecond, time.Millisecond+500*time.Microsecond)}
 	c.Spools = []counters.Spool{{Name: "default", Syncs: spool.SyncStats{Syncs: 1, Time: 4 * time.Millisecond, Durations: observed(4 * time.Millisecond)}}}
 	c.Metabufs = []counters.Metabuf{{Name: "default", Size: 1 << 30, Written: 98765}, {Name: "junk", Size: 256 << 20}}
-	peer := counters.Peer{Name: "down.example", Connections: 3}
+	peer := counters.Peer{Name: "down.example", Connections: 3, Failures: [5]int64{11, 12, 13, 14, 15}, Dropped: [4]int64{21, 22, 23, 24}}
 	peer.RoundTrips[counters.CommandCHECK] = observed(800 * time.Microsecond)
 	c.Peers = []counters.Peer{peer, {Name: "idle.example"}}
 	c.ReaderPosts = observed(3*time.Millisecond, 3*time.Millisecond, 300*time.Millisecond)
@@ -151,6 +151,8 @@ func TestCountersReportPercentiles(t *testing.T) {
 		"logins web reader busy: 42\n",
 		"logins peer failed: 48\n",
 		"login addresses locked: 2\n",
+		"outbound down.example failures connect: 11\noutbound down.example failures login: 12\n",
+		"outbound down.example dropped overwritten: 22\n",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("stats lack %q:\n%s", strings.TrimSpace(want), text)
@@ -250,6 +252,11 @@ func TestPrometheusTextHasHistograms(t *testing.T) {
 		`gonn_logins_total{service="admin",result="busy"} 46` + "\n",
 		`gonn_logins_total{service="peer",result="ok"} 47` + "\n",
 		"gonn_login_addresses_locked 2\n",
+		`gonn_outbound_failures_total{peer="down.example",step="connect"} 11` + "\n",
+		`gonn_outbound_failures_total{peer="down.example",step="negotiate"} 13` + "\n",
+		`gonn_outbound_failures_total{peer="down.example",step="timeout"} 15` + "\n",
+		`gonn_outbound_dropped_total{peer="down.example",reason="expired"} 21` + "\n",
+		`gonn_outbound_dropped_total{peer="down.example",reason="withdrawn"} 24` + "\n",
 		`gonn_nntp_sessions{state="peer"} 2` + "\n",
 		"gonn_nntp_sessions_limit 12\n",
 		`gonn_nntp_connections_refused_total{reason="full"} 1` + "\n",

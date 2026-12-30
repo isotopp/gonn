@@ -375,6 +375,8 @@ type statsJSON struct {
 		Refused    int64           `json:"refused"`
 		Deferred   int64           `json:"deferred"`
 		NotQueued  int64           `json:"not_queued"`
+		Failures   json.RawMessage `json:"failures"`
+		Dropped    json.RawMessage `json:"dropped"`
 		Waiting    *int64          `json:"waiting"`
 		Open       int             `json:"open_connections"`
 		RoundTrips json.RawMessage `json:"round_trips"`

@@ -40,6 +40,12 @@
   "now": {
     "waiting": 12,
     "in_transfer": 2,
-    "connections": 1
+    "connections": 1,
+    "last_failure": {
+      "at": "2026-12-30T11:45:00Z",
+      "step": "timeout",
+      "error": "downstream streaming replies timed out",
+      "over": false
+    }
   }
 }

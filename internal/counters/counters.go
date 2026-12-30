@@ -274,6 +274,9 @@ type Delivery struct {
 	roundTrips [commands]latency.Histogram
 	// connections is how many connections are open now.
 	connections atomic.Int64
+	failures    [deliverySteps]atomic.Int64
+	dropped     [dropReasons]atomic.Int64
+	last        lastFailure
 }
 
 // SetConnections records the number of connections open to the downstream.
@@ -317,6 +320,12 @@ func (c *Delivery) Peer(name string) Peer {
 		Connections: c.Connections()}
 	for _, command := range Commands {
 		p.RoundTrips[command] = c.roundTrips[command].Snapshot()
+	}
+	for i := range c.failures {
+		p.Failures[i] = c.failures[i].Load()
+	}
+	for i := range c.dropped {
+		p.Dropped[i] = c.dropped[i].Load()
 	}
 	return p
 }
@@ -511,4 +520,8 @@ type Peer struct {
 	Connections int
 	// RoundTrips holds the round-trip times, indexed by Command.
 	RoundTrips [commands]latency.Snapshot
+	// Failures counts the connections that failed, indexed by DeliveryStep, and Dropped the
+	// articles that left the queue without a delivery, by DropReason.
+	Failures [deliverySteps]int64
+	Dropped  [dropReasons]int64
 }

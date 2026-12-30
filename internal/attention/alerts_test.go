@@ -57,6 +57,7 @@ func TestTheLimitsAreThoseOfTheAlerts(t *testing.T) {
 		"GonnOutboundBacklog": {LongQueue, "gonn_outbound_waiting > " + number(longQueue), span(longQueueFor)},
 		"GonnOutboundStuck": {PeerTakesNothing, fmt.Sprintf(`gonn_outbound_waiting > 0 unless on (job, instance, peer) rate(gonn_outbound_replies_total{result=~"accepted|refused"}[%s]) > 0`,
 			span(takesNothingWindow)), span(takesNothingFor)},
+		"GonnArticlesLost":      {ArticlesLost, fmt.Sprintf(`sum without (reason) (increase(gonn_outbound_dropped_total{reason!="withdrawn"}[%s])) > 0`, span(lostWindow)), ""},
 		"GonnArticlesNotQueued": {ArticlesNotQueued, fmt.Sprintf("increase(gonn_outbound_not_queued_total[%s]) > 0", span(notQueuedWindow)), ""},
 		"GonnPeerRefusesEverything": {PeerRefusesAll, fmt.Sprintf(`sum without (result) (rate(gonn_outbound_replies_total{result="refused"}[%[1]s])) > 0 unless on (job, instance, peer) rate(gonn_outbound_replies_total{result="accepted"}[%[1]s]) > 0`,
 			span(refusesAllWindow)), span(refusesAllFor)},

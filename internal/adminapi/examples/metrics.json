@@ -339,6 +339,19 @@
         "refused": 1,
         "deferred": 2,
         "not_queued": 0,
+        "failures": {
+          "connect": 11,
+          "login": 12,
+          "negotiate": 13,
+          "session": 14,
+          "timeout": 15
+        },
+        "dropped": {
+          "expired": 21,
+          "malformed": 23,
+          "overwritten": 22,
+          "withdrawn": 24
+        },
         "waiting": 5,
         "open_connections": 3,
         "round_trips": {
@@ -365,6 +378,19 @@
         "refused": 0,
         "deferred": 0,
         "not_queued": 0,
+        "failures": {
+          "connect": 0,
+          "login": 0,
+          "negotiate": 0,
+          "session": 0,
+          "timeout": 0
+        },
+        "dropped": {
+          "expired": 0,
+          "malformed": 0,
+          "overwritten": 0,
+          "withdrawn": 0
+        },
         "waiting": 0,
         "open_connections": 0,
         "round_trips": {
@@ -469,6 +495,9 @@
     "gonn_outbound_replies_total{peer=\"down.example\",result=\"refused\"}",
     "gonn_outbound_replies_total{peer=\"down.example\",result=\"deferred\"}",
     "gonn_outbound_not_queued_total{peer=\"down.example\"}",
+    "gonn_outbound_dropped_total{peer=\"down.example\",reason=\"expired\"}",
+    "gonn_outbound_dropped_total{peer=\"down.example\",reason=\"overwritten\"}",
+    "gonn_outbound_dropped_total{peer=\"down.example\",reason=\"malformed\"}",
     "gonn_outbound_waiting{peer=\"down.example\"}",
     "gonn_outbound_connections{peer=\"down.example\"}",
     "gonn_outbound_round_trip_seconds{peer=\"down.example\",command=\"ihave\"}",
@@ -478,6 +507,9 @@
     "gonn_outbound_replies_total{peer=\"stuck.example\",result=\"refused\"}",
     "gonn_outbound_replies_total{peer=\"stuck.example\",result=\"deferred\"}",
     "gonn_outbound_not_queued_total{peer=\"stuck.example\"}",
+    "gonn_outbound_dropped_total{peer=\"stuck.example\",reason=\"expired\"}",
+    "gonn_outbound_dropped_total{peer=\"stuck.example\",reason=\"overwritten\"}",
+    "gonn_outbound_dropped_total{peer=\"stuck.example\",reason=\"malformed\"}",
     "gonn_outbound_waiting{peer=\"stuck.example\"}",
     "gonn_outbound_connections{peer=\"stuck.example\"}",
     "gonn_outbound_round_trip_seconds{peer=\"stuck.example\",command=\"ihave\"}",

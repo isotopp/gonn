@@ -260,6 +260,12 @@ func TestEachItemOnBothSidesOfItsLimit(t *testing.T) {
 		{"refusals", PeerRefusesAll + " " + peer,
 			func(s *site) { s.history[refused], s.history[taken] = always(5), lately(179, 0, 1) },
 			func(s *site) { s.history[refused], s.history[taken] = always(5), lately(180, 0, 1) }},
+		{"expired", ArticlesLost + " " + peer,
+			func(s *site) { s.history[lossesOf(peer)[0]] = lately(15, 0, 1) },
+			func(s *site) { s.history[lossesOf(peer)[0]] = lately(14, 0, 1) }},
+		{"cannot be forwarded", ArticlesLost + " " + peer,
+			func(s *site) { s.history[lossesOf(peer)[2]] = always(0) },
+			func(s *site) { s.history[lossesOf(peer)[2]] = always(1) }},
 		{"not queued", ArticlesNotQueued + " " + peer,
 			func(s *site) { s.history[notQueued(peer)] = lately(15, 0, 1) },
 			func(s *site) { s.history[notQueued(peer)] = lately(14, 0, 1) }},
@@ -412,7 +418,7 @@ func broken() List {
 	bad.history[queued(peer)] = always(20_000)
 	bad.history[replies(peer, "accepted")] = always(0)
 	bad.history[replies(refuses, "accepted")], bad.history[replies(refuses, "refused")] = always(0), always(1)
-	bad.history[notQueued(peer)] = always(1)
+	bad.history[notQueued(peer)], bad.history[lossesOf(peer)[1]] = always(1), always(1)
 
 	blind := healthy()
 	blind.err, blind.SearchErr, blind.ControlsErr = errDisk, errDisk, errDisk

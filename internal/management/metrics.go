@@ -368,6 +368,18 @@ func prometheusText(c counters.Snapshot) string {
 	for _, peer := range c.Peers {
 		fmt.Fprintf(&out, "gonn_outbound_not_queued_total{peer=%s} %d\n", promLabel(peer.Name), peer.NotQueued)
 	}
+	metric("gonn_outbound_failures_total", "counter", "Connections to each peer that failed, by the step.")
+	for _, peer := range c.Peers {
+		for _, step := range counters.DeliverySteps {
+			fmt.Fprintf(&out, "gonn_outbound_failures_total{peer=%s,step=%q} %d\n", promLabel(peer.Name), step.String(), peer.Failures[step])
+		}
+	}
+	metric("gonn_outbound_dropped_total", "counter", "Articles that left each peer's queue without a delivery, by reason.")
+	for _, peer := range c.Peers {
+		for _, reason := range counters.DropReasons {
+			fmt.Fprintf(&out, "gonn_outbound_dropped_total{peer=%s,reason=%q} %d\n", promLabel(peer.Name), reason.String(), peer.Dropped[reason])
+		}
+	}
 	metric("gonn_outbound_waiting", "gauge", "Deliveries waiting in each peer's queue.")
 	for _, peer := range c.Peers {
 		if peer.WaitingErr == nil {

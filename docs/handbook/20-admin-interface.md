@@ -245,7 +245,7 @@ Then come the site with its listeners, the articles of the last 24 hours, and th
 |---|---|
 | 2 connections | Articles go out, or have just done so. |
 | nothing to send | No connection, and nothing waits. gonn closes a connection without work, so this is normal. |
-| not connected | Articles wait and there is no connection. For a moment that is normal. If it stays, the log has `outbound connection failed` with the reason. |
+| not connected | Articles wait and there is no connection. For a moment that is normal. If it stays, the page of the peer has the reason under **Latest failure**. |
 | paused | You [paused](08-peers.md) the feed. The articles wait. |
 | – | There is no agreement for this direction. |
 

@@ -3,6 +3,7 @@
 
 import type { Marked } from "./app";
 import { isAway, type Peer } from "./overview";
+import { clock } from "./time";
 import { numberText, plural } from "./words";
 
 /** The settings of a peer. They are what its mark is about. A direction without an agreement is null. */
@@ -61,6 +62,25 @@ export interface PeerNow {
   readonly waiting: number;
   readonly in_transfer: number;
   readonly connections: number;
+  /** Missing if no connection to it has failed since gonn started. */
+  readonly last_failure?: PeerFailure;
+}
+
+export interface PeerFailure {
+  readonly at: string;
+  readonly step: string;
+  readonly error: string;
+  /** Whether the peer has answered offers since. */
+  readonly over: boolean;
+}
+
+const failedSteps: Readonly<Record<string, string>> = {
+  connect: "no connection", login: "login failed", negotiate: "broke off before the first article", session: "broke off", timeout: "no answer to an offer",
+};
+
+/** The latest failure of a connection in words, without the error. */
+export function failureText({ at, step, over }: PeerFailure, now: number): string {
+  return `${clock(Date.parse(at), now)}: ${failedSteps[step] ?? step}. ${over ? "It has answered offers since." : "It has answered no offer since."}`;
 }
 
 /** A peer in the list. For a read-only account, nobody knows here whether it is a legacy one. */

@@ -196,6 +196,9 @@ In the browser, enter the Message-ID on the page **Spam hits**, under **What bec
 | `outbound: paused` | Resume with `gonn peer resume <peer> outbound`. |
 | `outbound: disabled` | No outbound agreement. Create one (chapter 8). |
 | `waiting` grows, `accepted` and `refused` do not move | gonn cannot connect, log in, or verify TLS. Look for `outbound connection failed` in the log, which gives the reason; it is repeated once an hour. Test by hand with `openssl s_client` (chapter 8), check the address, TLS mode, `--tls-name`, `--tls-ca`, and the password, and ask the peer what its logs show. |
+| `outbound last failure` with `timeout` or `session` | The peer takes the login and then does not answer, or closes the connection. Look for `outbound session failed` in the log. Its operator has to look: often its disk hangs, or a firewall or proxy between you cuts connections. |
+| `dropped expired` or `overwritten` rises (`GonnArticlesLost`) | Articles left the queue before the peer could get them, and it gets them only from its other feeds. It was away for longer than its [queue window](08-peers.md), or takes less than comes in. `overwritten`: the buffer is too small for the time that the articles wait ([chapter 6](06-storage.md)). |
+| `dropped malformed` rises | An article cannot be forwarded as it is. `cannot forward retained article` in the log has its Message-ID and why. The others go on. |
 | The same with a [legacy peer](08-peers.md#when-a-legacy-feed-does-not-work) | The log has the reason too: the peer wants a login (`480`) or TLS (`483`), or does not know your address (`502`). The articles wait until that is corrected. |
 | `waiting` stays 0, nothing sent | Nothing matches the subscription. `gonn peer subscription show <peer>`: both limit and request must select the groups. A new peer selects nothing. |
 | `refused` rises, `accepted` does not | The peer already has the articles, or does not carry the groups. |

@@ -100,8 +100,8 @@ func TestTheHistoryHasTheSeriesOfAScrape(t *testing.T) {
 		}
 	}
 	// The queue of the second peer cannot be read. The third one only sends.
-	if peers != 9+8+1 {
-		t.Errorf("%d series are of a peer, want 18", peers)
+	if peers != 12+11+1 {
+		t.Errorf("%d series are of a peer, want 24", peers)
 	}
 	for _, name := range []string{
 		`gonn_spam_hits_total{check="body",action="drop"}`, "gonn_spam_errors_total",

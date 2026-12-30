@@ -407,7 +407,24 @@ tests:
         values: '0+1x180'
       - series: 'gonn_outbound_not_queued_total{job="gonn",instance="h",peer="healthy"}'
         values: '0x180'
+      - series: 'gonn_outbound_dropped_total{job="gonn",instance="h",peer="stuck",reason="expired"}'
+        values: '0x60 20x120'
+      - series: 'gonn_outbound_dropped_total{job="gonn",instance="h",peer="stuck",reason="overwritten"}'
+        values: '0x60 10x120'
+      - series: 'gonn_outbound_dropped_total{job="gonn",instance="h",peer="healthy",reason="withdrawn"}'
+        values: '0+1x180'
+      - series: 'gonn_outbound_dropped_total{job="gonn",instance="h",peer="healthy",reason="expired"}'
+        values: '0x180'
     alert_rule_test:
+      - {eval_time: 59m, alertname: GonnArticlesLost}
+      - eval_time: 70m
+        alertname: GonnArticlesLost
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: gonn, instance: h, peer: stuck}
+            exp_annotations:
+              summary: "30 articles left the queue for peer stuck before it could get them"
+              description: "gonn_outbound_dropped_total has the reason: expired and overwritten are a peer that was away for too long or is too slow, malformed is an article that cannot be forwarded."
+      - {eval_time: 90m, alertname: GonnArticlesLost}
       - eval_time: 90m
         alertname: GonnArticlesNotQueued
         exp_alerts:
@@ -601,6 +618,8 @@ tests:
         values: '20x180'
       - series: 'gonn_nntp_sessions_limit{job="gonn",instance="ok"}'
         values: '256x180'
+      - series: 'gonn_outbound_dropped_total{job="gonn",instance="ok",peer="down",reason="expired"}'
+        values: '0x180'
       - series: 'gonn_nntp_connections_refused_total{job="gonn",instance="ok",reason="accept_failed"}'
         values: '0x180'
     alert_rule_test:
@@ -611,6 +630,7 @@ tests:
       - {eval_time: 179m, alertname: GonnExpiryFailed}
       - {eval_time: 179m, alertname: GonnSessionsFull}
       - {eval_time: 179m, alertname: GonnAcceptFailing}
+      - {eval_time: 179m, alertname: GonnArticlesLost}
       - {eval_time: 179m, alertname: GonnManyFailedLogins}
       - {eval_time: 179m, alertname: GonnLoginsBusy}
       - {eval_time: 179m, alertname: GonnRestarted}

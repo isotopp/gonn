@@ -99,6 +99,17 @@
       "chapter": "/handbooks/operator/handbook/17-troubleshooting#a-queue-does-not-take-articles"
     },
     {
+      "name": "articles-lost",
+      "severity": "warning",
+      "about": {
+        "kind": "peer",
+        "name": "down.example"
+      },
+      "text": "In the last quarter of an hour, articles left the queue for down.example before it could get them. They were too old, their text was overwritten, or they cannot be forwarded. The metrics say which.",
+      "page": "peers",
+      "chapter": "/handbooks/operator/handbook/17-troubleshooting#a-downstream-does-not-receive-articles"
+    },
+    {
       "name": "articles-deferred",
       "severity": "warning",
       "text": "Articles arrive but cannot be filed. The peers send them again later. A buffer may have failed.",

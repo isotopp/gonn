@@ -5,6 +5,7 @@ import (
 	"math"
 	"time"
 
+	"gonn/internal/counters"
 	"gonn/internal/metrichistory"
 )
 
@@ -52,6 +53,16 @@ func notQueued(peer string) string {
 	return fmt.Sprintf("gonn_outbound_not_queued_total{peer=%q}", peer)
 }
 
+// lossesOf are the articles that left the queue for a peer and should have reached it.
+func lossesOf(peer string) (names []string) {
+	for _, reason := range counters.DropReasons {
+		if reason.Lost() {
+			names = append(names, fmt.Sprintf("gonn_outbound_dropped_total{peer=%q,reason=%q}", peer, reason.String()))
+		}
+	}
+	return names
+}
+
 // Query returns what Find needs of the history: all series that a rule looks at.
 func Query(state State) metrichistory.Query {
 	names := []string{
@@ -67,6 +78,7 @@ func Query(state State) metrichistory.Query {
 	}
 	for _, peer := range state.Counters.Peers {
 		names = append(names, queued(peer.Name), replies(peer.Name, "accepted"), replies(peer.Name, "refused"), notQueued(peer.Name))
+		names = append(names, lossesOf(peer.Name)...)
 	}
 	return metrichistory.Query{
 		Series: names, Step: time.Minute,

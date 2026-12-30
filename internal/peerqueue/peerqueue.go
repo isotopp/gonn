@@ -46,6 +46,9 @@ type Options struct {
 	Write func(*os.File, []byte) (int, error)
 	// FileSync replaces the sync of a file or a directory.
 	FileSync func(*os.File) error
+	// Dropped, if set, is told how many entries Take and Expire settled since they were
+	// too old, and how many since their article is gone. It must not call the queue.
+	Dropped func(expired, gone int)
 }
 
 // Entry is one article that waits for the peer.
@@ -293,6 +296,7 @@ func (q *Queue) Take(now, cutoff time.Time, limit int) ([]Entry, error) {
 		q.closeCurrent() // An idle queue leaves no files.
 	}
 	defer q.removeSettled()
+	defer q.reportDropped()
 	deferred := 0
 	var due []held
 	for _, s := range q.segments {
@@ -424,6 +428,7 @@ func (q *Queue) settleSegments(what string, except []int64, choose func(*segment
 			settled += s.settleAll(except)
 		}
 	}
+	q.reportDropped()
 	if q.file != nil && q.current().settled() {
 		q.closeCurrent()
 	}
@@ -431,6 +436,18 @@ func (q *Queue) settleSegments(what string, except []int64, choose func(*segment
 		return settled, fmt.Errorf("%s peer queue: %w", what, failed)
 	}
 	return settled, nil
+}
+
+// reportDropped tells Options.Dropped what the segments have counted.
+func (q *Queue) reportDropped() {
+	expired, gone := 0, 0
+	for _, s := range q.segments {
+		expired, gone = expired+s.expiredEntries, gone+s.goneEntries
+		s.expiredEntries, s.goneEntries = 0, 0
+	}
+	if q.options.Dropped != nil && expired+gone > 0 {
+		q.options.Dropped(expired, gone)
+	}
 }
 
 // saveProgress writes the progress files that have changed. A lack of space is no

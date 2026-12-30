@@ -30,6 +30,7 @@ func (s *daemon) peerStatus(args []string) (management.PeerStatus, error) {
 		OutboundQueueWaiting:    int64(waiting),
 		OutboundInFlight:        int64(len(inFlight)),
 		OutboundOpenConnections: s.outbound.OpenConnections(peer.Name),
+		OutboundLastFailure:     management.DeliveryFailureOf(s.outbound.LastFailure(peer.Name)),
 	}, nil
 }
 

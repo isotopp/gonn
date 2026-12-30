@@ -214,6 +214,14 @@ groups:
           summary: "accepted articles were not queued for peer {{ $labels.peer }}, so it will not get them"
           description: "The peer's queue is out of space, failed, or cannot be opened. Look at the admission line of gonn stats and the outbound queue log lines."
 
+      - alert: GonnArticlesLost
+        expr: sum without (reason) (increase(gonn_outbound_dropped_total{reason!="withdrawn"}[15m])) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $value | humanize }} articles left the queue for peer {{ $labels.peer }} before it could get them"
+          description: "gonn_outbound_dropped_total has the reason: expired and overwritten are a peer that was away for too long or is too slow, malformed is an article that cannot be forwarded."
+
       - alert: GonnPeerRefusesEverything
         expr: |
           sum without (result) (rate(gonn_outbound_replies_total{result="refused"}[1h])) > 0

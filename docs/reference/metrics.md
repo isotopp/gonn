@@ -113,7 +113,9 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_search_duration_seconds` | histogram | `kind` | Time of those with the result `ok`; see [Latency histograms](#latency-histograms) |
 | `gonn_legacy_peer` | gauge | `peer`, `direction` | 1 for each feed that runs without TLS and login (`inbound`, `outbound`), whether it is paused or not. Absent for other peers. See [legacy peers](cli.md#legacy-peers) |
 | `gonn_outbound_replies_total` | counter | `peer`, `result` | Replies from each outbound peer: `accepted`, `refused`, `deferred` |
+| `gonn_outbound_failures_total` | counter | `peer`, `step` | Connections to the peer that failed, by the [step](#failed-connections-to-a-peer) |
 | `gonn_outbound_not_queued_total` | counter | `peer` | Accepted articles for the peer that its queue did not take: the queue could not be opened, had failed, or the append failed. The peer does not get them from gonn. |
+| `gonn_outbound_dropped_total` | counter | `peer`, `reason` | Articles that left the peer's queue before it could get them: `expired` were older than the queue window, the text of `overwritten` was gone, and `malformed` cannot be forwarded. `withdrawn` were cancelled, which is no loss. `gonn peer purge` counts nothing here. |
 | `gonn_outbound_waiting` | gauge | `peer` | Articles waiting in the peer's queue, not counting transfers in progress. It can include [some that will not be sent](peer-files.md#the-queue) |
 | `gonn_outbound_connections` | gauge | `peer` | Connections to the peer that are open and logged in, or for a [legacy peer](cli.md#legacy-peers) open and greeted; 0 for a peer with none |
 | `gonn_outbound_round_trip_seconds` | histogram | `peer`, `command` | Time from sending `ihave`, `check` or `takethis` to a downstream to its reply |
@@ -333,6 +335,20 @@ A failed sync is also logged once per store as `sync failed store=<store>`. A bu
 
 All but `accept_failed` are limits that hold, and no fault by themselves. The [handbook](../handbook/17-troubleshooting.md#connections-are-refused) says what to do about both.
 
+## Failed connections to a peer
+
+`gonn_outbound_failures_total` counts by `step`:
+
+| Step | What failed |
+|---|---|
+| `connect` | All that comes before the login: the name in the DNS, the connection, the certificate, the greeting. |
+| `login` | The login. For a [legacy peer](../handbook/08-peers.md#legacy-peers), it wants a login or TLS, or takes nothing from the address of this site. |
+| `negotiate` | The question whether the peer streams, after the login. |
+| `session` | The peer closed the connection, or sent something wrong, while it had offers or articles without an answer. |
+| `timeout` | The peer did not answer an offer or an article within 30 seconds. |
+
+A peer that defers everything (`431`, `436`) has no failures: `gonn_outbound_replies_total{result="deferred"}` rises. A further connection that the peer refuses counts too, though the feed goes on. `gonn peer status` shows the latest failure with its reason.
+
 ## Logins
 
 `gonn_logins_total` has the logins of these services:
@@ -377,10 +393,10 @@ The names are those of the series above. Where a label is left out, the value is
 - **Readers:** `gonn_reader_post_duration_seconds` and its count, the `gonn_posts_…` series, and `gonn_web_reader_…` without the open databases, with the time for menus only.
 - **Searches:** `gonn_searches_total`, `gonn_search_duration_seconds`, `gonn_search_size_bytes`, `gonn_search_behind_articles`, `gonn_search_lag_seconds`.
 - **The spam filter:** `gonn_spam_hits_total`, `gonn_spam_errors_total`, and `gonn_spam_rule_hits_total` for the 50 rules with the most hits. If a rule is no longer among them, its line ends.
-- **Each outbound peer:** all `gonn_outbound_…` series.
+- **Each outbound peer:** all `gonn_outbound_…` series but `gonn_outbound_failures_total`, and `gonn_outbound_dropped_total` without `withdrawn`.
 - **Each peer that may send articles:** `gonn_spam_peer_hits_total`, with `report` and `drop` together.
 
-After a restart there is a gap of a minute or two, and also where gonn did not run. A sample has at most 1,000 series. On a site with more, which takes about ninety outbound peers, the peers with the fewest replies since the start have only the four series that the warnings of the admin interface need: what they accept and refuse, their queue, and what was not queued. The hits on the articles of a peer that only sends count as such replies here.
+After a restart there is a gap of a minute or two, and also where gonn did not run. A sample has at most 1,000 series. On a site with more, which takes about sixty outbound peers, the peers with the fewest replies since the start have only the seven series that the warnings of the admin interface need: what they accept and refuse, their queue, what was not queued, and what was lost from it. The hits on the articles of a peer that only sends count as such replies here.
 
 ## `gonn stats`
 
@@ -491,6 +507,15 @@ outbound downstream.example.com accepted: 2
 outbound downstream.example.com refused: 0
 outbound downstream.example.com deferred: 0
 outbound downstream.example.com not queued: 0
+outbound downstream.example.com failures connect: 0
+outbound downstream.example.com failures login: 0
+outbound downstream.example.com failures negotiate: 0
+outbound downstream.example.com failures session: 0
+outbound downstream.example.com failures timeout: 0
+outbound downstream.example.com dropped expired: 0
+outbound downstream.example.com dropped overwritten: 0
+outbound downstream.example.com dropped malformed: 0
+outbound downstream.example.com dropped withdrawn: 0
 outbound downstream.example.com waiting: 0
 outbound downstream.example.com open connections: 1
 outbound downstream.example.com ihave round trip p50: none
@@ -568,6 +593,8 @@ storage default capacity bytes: 1073741824
 | `legacy peer <peer> inbound`, `legacy peer <peer> outbound` | `gonn_legacy_peer`. The line also has where the peer connects from (`from …`), or the address where gonn feeds it. Only for [legacy peers](cli.md#legacy-peers). |
 | `outbound <peer> accepted`, `refused`, `deferred` | `gonn_outbound_replies_total` |
 | `outbound <peer> not queued` | `gonn_outbound_not_queued_total` |
+| `outbound <peer> failures <step>` | `gonn_outbound_failures_total` |
+| `outbound <peer> dropped <reason>` | `gonn_outbound_dropped_total` |
 | `outbound <peer> waiting` | `gonn_outbound_waiting` |
 | `outbound <peer> open connections` | `gonn_outbound_connections` |
 | `outbound <peer> <command> round trip p50`, `p99` | `gonn_outbound_round_trip_seconds` |

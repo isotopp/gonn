@@ -53,6 +53,7 @@ type ArticleStore interface {
 type Service struct {
 	site         string
 	streamWindow int
+	offerTimeout time.Duration // outboundOfferTimeout, but in tests.
 	queues       *queues
 	stats        counters.Outbound
 	wake         wakeups
@@ -71,10 +72,10 @@ type Service struct {
 // with FindQueues or on first use; Close closes them.
 func New(o Options) *Service {
 	s := &Service{
-		site: o.Site, streamWindow: o.StreamWindow,
+		site: o.Site, streamWindow: o.StreamWindow, offerTimeout: outboundOfferTimeout,
 		flow: o.Flow, history: o.History, storage: o.Storage, settings: o.Settings, onQueueFailure: o.OnQueueFailure,
 	}
-	s.queues = &queues{root: o.QueueRoot, options: o.QueueOptions, registered: s.registered, slots: map[string]*queueSlot{}}
+	s.queues = &queues{root: o.QueueRoot, options: o.QueueOptions, registered: s.registered, dropped: s.dropped, slots: map[string]*queueSlot{}}
 	return s
 }
 
@@ -143,6 +144,19 @@ func (s *Service) PeerCounters(name string) counters.Peer {
 // are logged in, or for a legacy peer that have had its greeting. It is 0 for a peer without a delivery worker.
 func (s *Service) OpenConnections(name string) int {
 	return s.stats.ForPeer(name).Connections()
+}
+
+// dropped counts entries that a peer's queue settled by itself.
+func (s *Service) dropped(peer string, expired, gone int) {
+	delivery := s.stats.ForPeer(peer)
+	delivery.Dropped(counters.DroppedExpired, expired)
+	delivery.Dropped(counters.DroppedOverwritten, gone)
+}
+
+// LastFailure returns why the latest connection to the named peer failed, or nil if none
+// has since the start.
+func (s *Service) LastFailure(name string) *counters.DeliveryFailure {
+	return s.stats.ForPeer(name).LastFailure()
 }
 
 // Waiting counts a peer's queued articles that are not in transfer. One past the

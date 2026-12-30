@@ -201,6 +201,11 @@ func historyReadings(c counters.Snapshot, search *headerfollow.Stats, behindKnow
 		rate(p.Deferred, `gonn_outbound_replies_total{peer=%s,result="deferred"}`, label)
 		needed = true
 		rate(p.NotQueued, "gonn_outbound_not_queued_total{peer=%s}", label)
+		for _, reason := range counters.DropReasons {
+			if reason.Lost() {
+				rate(p.Dropped[reason], "gonn_outbound_dropped_total{peer=%s,reason=%q}", label, reason.String())
+			}
+		}
 		if p.WaitingErr == nil {
 			gauge(float64(p.Waiting), "gonn_outbound_waiting{peer=%s}", label)
 		}

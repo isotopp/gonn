@@ -120,6 +120,16 @@ type peerNow struct {
 	Waiting     int64 `json:"waiting"`
 	InTransfer  int64 `json:"in_transfer"`
 	Connections int   `json:"connections"`
+	// LastFailure is missing if no connection to the peer has failed since the start.
+	LastFailure *peerFailure `json:"last_failure,omitempty"`
+}
+
+// peerFailure has the fields of gonn peer status.
+type peerFailure struct {
+	At    string `json:"at"`
+	Step  string `json:"step"`
+	Error string `json:"error"`
+	Over  bool   `json:"over"`
 }
 
 func showPeer(c *call, _ none) (any, error) {
@@ -144,9 +154,10 @@ func showPeer(c *call, _ none) (any, error) {
 		return shownPeer{present, nil}, nil
 	}
 	var status struct {
-		Waiting     int64 `json:"outbound_queue_waiting"`
-		InTransfer  int64 `json:"outbound_in_flight"`
-		Connections int   `json:"outbound_open_connections"`
+		Waiting     int64        `json:"outbound_queue_waiting"`
+		InTransfer  int64        `json:"outbound_in_flight"`
+		Connections int          `json:"outbound_open_connections"`
+		LastFailure *peerFailure `json:"outbound_last_failure"`
 	}
 	if err := json.Unmarshal(data, &status); err != nil {
 		return nil, err

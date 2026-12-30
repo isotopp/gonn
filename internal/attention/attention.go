@@ -88,6 +88,7 @@ const (
 	ManyFailedLogins    = "many-failed-logins"
 	LoginsFindNoPlace   = "logins-find-no-place"
 	ArticlesNotQueued   = "articles-not-queued"
+	ArticlesLost        = "articles-lost"
 	ArticlesDeferred    = "articles-deferred"
 	MostlyRejected      = "mostly-rejected"
 	PeerTakesNothing    = "peer-takes-nothing"
@@ -137,6 +138,7 @@ var kinds = []struct {
 	{LoginsFindNoPlace, Warning, "", "handbook/17-troubleshooting#logins-are-refused-or-slow"},
 	{ManyFailedLogins, Warning, "", "handbook/17-troubleshooting#logins-are-refused-or-slow"},
 	{ArticlesNotQueued, Warning, "peers", "handbook/17-troubleshooting#a-queue-does-not-take-articles"},
+	{ArticlesLost, Warning, "peers", "handbook/17-troubleshooting#a-downstream-does-not-receive-articles"},
 	{ArticlesDeferred, Warning, "feed", "handbook/17-troubleshooting#articles-arrive-but-are-not-accepted"},
 	{MostlyRejected, Warning, "feed", "handbook/17-troubleshooting#articles-arrive-but-are-not-accepted"},
 	{PeerTakesNothing, Warning, "peers", "handbook/17-troubleshooting#a-downstream-does-not-receive-articles"},
@@ -215,6 +217,7 @@ const (
 	longQueueFor                        = 30 * time.Minute
 	takesNothingWindow, takesNothingFor = 30 * time.Minute, 30 * time.Minute
 	notQueuedWindow                     = 15 * time.Minute
+	lostWindow                          = 15 * time.Minute
 	refusesAllWindow, refusesAllFor     = time.Hour, 2 * time.Hour
 	mailWindow                          = time.Hour
 	webReaderWindow                     = time.Hour
@@ -556,6 +559,9 @@ func (f *finder) peer(peer counters.Peer) {
 		return at.mean(refused) > 0 && at.mean(accepted) == 0
 	}, accepted, refused) {
 		f.add(PeerRefusesAll, about, "%s has refused every article for hours. It gets them all from others, or its subscription and yours do not match.", peer.Name)
+	}
+	if slices.ContainsFunc(lossesOf(peer.Name), func(name string) bool { return f.past.gained(lostWindow, f.past.of(name)) }) {
+		f.add(ArticlesLost, about, "In the last quarter of an hour, articles left the queue for %s before it could get them. They were too old, their text was overwritten, or they cannot be forwarded. The metrics say which.", peer.Name)
 	}
 	if f.past.gained(notQueuedWindow, f.past.of(notQueued(peer.Name))) {
 		f.add(ArticlesNotQueued, about, "Some articles of the last quarter of an hour were not put in the queue for %s, so it will not get them from here.", peer.Name)
