@@ -1,6 +1,9 @@
 package sitefile
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestBufferCapacityAliasesAreBinary(t *testing.T) {
 	for _, unit := range []struct {
@@ -57,6 +60,25 @@ func TestParseCapacityRefuses(t *testing.T) {
 	} {
 		if got, err := ParseCapacity(input); err == nil {
 			t.Errorf("ParseCapacity(%q) = %d, want an error", input, got)
+		}
+	}
+}
+
+// math/big does not read a number with more than 1,000,000 decimals. A long text
+// is refused before that, and is not in the error.
+func TestParseCapacityRefusesALongText(t *testing.T) {
+	longest := "1." + strings.Repeat("0", maxCapacityBytes-3) + "M"
+	if got, err := ParseCapacity(longest); err != nil || got != 1<<20 {
+		t.Errorf("%d bytes: %d, %v", len(longest), got, err)
+	}
+	for _, input := range []string{
+		"1.0" + longest[2:],
+		"1." + strings.Repeat("0", 1_000_001) + "M",
+		strings.Repeat("9", 1_000_001) + "K",
+		strings.Repeat(" ", maxCapacityBytes) + "1M",
+	} {
+		if got, err := ParseCapacity(input); err == nil || len(err.Error()) > 100 {
+			t.Errorf("%d bytes: %d, %.200v", len(input), got, err)
 		}
 	}
 }

@@ -47,7 +47,7 @@ One entry per buffer, in the order they were added. Each is the file `<name>.cyc
 | Key | Type | Meaning |
 |---|---|---|
 | `name` | name | Buffer name. 1–128 characters: letters, digits, `.`, `_`, `-`, starting with a letter or digit. Not `trash`. |
-| `size` | size | Capacity, allocated in full at creation. A number with `KiB`, `MiB`, or `GiB`; `K`, `KB`, `M`, `MB`, `G`, `GB` mean the same binary units. |
+| `size` | size | Capacity, allocated in full at creation. A number with `KiB`, `MiB`, or `GiB`; `K`, `KB`, `M`, `MB`, `G`, `GB` mean the same binary units. At most 64 bytes long. |
 | `retired` | boolean | Closed to new writes and out of its metabuf's rotation. Its articles stay readable until the ring horizon passes them, their posting cutoff, or a drain. Omitted when false. |
 | `auto-remove` | boolean | Delete the buffer as soon as no article refers to it. Set by `storage buffer remove --automatic`. Omitted when false. |
 
