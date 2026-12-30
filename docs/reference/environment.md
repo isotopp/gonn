@@ -179,7 +179,7 @@ The check of 10 million articles in history took less than a second on a Mac wit
 | `GONN_LOGIN_WINDOW` | `login.window` | restart | `10m` | How long a failure count lasts after its latest failure. A Go duration. |
 | `GONN_LOGIN_DELAY_AFTER` | `login.delay-after` | restart | `5` | Failures of an address or a name after which each further attempt waits. A positive integer. |
 | `GONN_LOGIN_MAX_DELAY` | `login.max-delay` | restart | `30s` | Longest wait. A Go duration. |
-| `GONN_LOGIN_LOCKOUT_AFTER` | `login.lockout-after` | restart | `20` | Failures of an address that lock it out. A positive integer, or `0` to turn the lockout off. |
+| `GONN_LOGIN_LOCKOUT_AFTER` | `login.lockout-after` | restart | `20` | Failures of an address that lock it out. At most 5 of one name count, except for admins. A positive integer, or `0` to turn the lockout off. |
 | `GONN_LOGIN_LOCKOUT` | `login.lockout` | restart | `15m` | How long an address stays locked out. A Go duration. |
 
 [Chapter 15](../handbook/15-security.md#failed-logins-and-the-lockout) of the handbook explains how gonn counts failures, what waits and what is locked out, and [the log lines](../handbook/15-security.md#the-log-lines) for tools such as fail2ban. Behind a reverse proxy, the web needs [`web.trusted-proxies`](site-yaml.md#behind-a-reverse-proxy) to tell the clients apart.

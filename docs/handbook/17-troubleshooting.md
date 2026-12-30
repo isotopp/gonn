@@ -373,9 +373,9 @@ journalctl -u gonn --since '1 hour ago' | grep -E 'login (failed|lockout)'
 
 | What you see | Cause and fix |
 |---|---|
-| `login lockout started addr=<address>` | The address failed `GONN_LOGIN_LOCKOUT_AFTER` logins within `GONN_LOGIN_WINDOW`. Every login from it, on every service, gets `481` (management `429`) until `login lockout ended`, after `GONN_LOGIN_LOCKOUT`. gonn has no command to lift it early; a restart clears all counts. Find the client with the wrong password, often one newsreader behind a shared NAT, and fix it. |
+| `login lockout started addr=<address>` | The address failed `GONN_LOGIN_LOCKOUT_AFTER` logins within `GONN_LOGIN_WINDOW`. Every login from it, on every service, gets `481` (management `429`) until `login lockout ended`, after `GONN_LOGIN_LOCKOUT`. gonn has no command to lift it early; a restart clears all counts. At most 5 failures of one name count, so look in the `login failed` lines before it for several names: clients with old passwords behind a shared NAT, or somebody guessing. |
 | Many `login failed` lines for one `user=` from many addresses | Someone is guessing that name. Its logins wait up to `GONN_LOGIN_MAX_DELAY`, but are never refused. The real owner's next success clears the count. |
-| Logins answered after a few seconds | The address or the name has more than `GONN_LOGIN_DELAY_AFTER` recent failures. |
+| Logins answered after a few seconds | The address or the name has more than `GONN_LOGIN_DELAY_AFTER` recent failures. Then several logins for one name from one address also wait for each other. |
 | `400 Authentication temporarily unavailable` | All four password checks were busy until the session's login deadline. Many logins at once, or a guessing attack. |
 | `400 Too many sessions waiting for login from your address` | `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS` connections from that address (IPv6: its /64) have not logged in. Many clients behind one address may need a higher value. |
 

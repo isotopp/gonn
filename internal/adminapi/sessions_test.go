@@ -4,10 +4,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"gonn/internal/admins"
+	"gonn/internal/password"
 )
 
 func TestASessionFromLoginToLogout(t *testing.T) {
@@ -152,12 +154,43 @@ func TestFailedLogins(t *testing.T) {
 			t.Error("a lockout without Retry-After")
 		}
 	})
-	if n := strings.Count(log.String(), `msg="login failed" service=admin user=`); n != 6 {
-		t.Errorf("%d failures in the log; want 6:\n%s", n, log)
+	if n := strings.Count(log.String(), `msg="login failed" service=admin user=`); n != 4 {
+		t.Errorf("%d failures in the log; want 4, without those during the lockout:\n%s", n, log)
 	}
 	if strings.Contains(log.String(), "wrong-one") || strings.Contains(log.String(), secret) {
 		t.Errorf("the log has a password:\n%s", log)
 	}
+}
+
+// The time of a login does not tell which names there are: each costs one password hash,
+// also with an unknown or disabled name. The test needs the hook of the hashes for itself.
+func TestEachLoginCostsOneHash(t *testing.T) {
+	var hashes atomic.Int32
+	password.SetVerifyHook(func() { hashes.Add(1) })
+	t.Cleanup(func() { password.SetVerifyHook(nil) })
+	testAlone(t, func(t *testing.T, a *api) {
+		a.publish(func(accounts admins.Accounts) {
+			zoe := accounts["zoe"]
+			zoe.Disabled = true
+			accounts["zoe"] = zoe
+		})
+		for _, login := range []struct {
+			name, password string
+			status         int
+			code           string
+		}{
+			{"nobody", secret, 401, "login_failed"},
+			{"zoe", secret, 401, "login_failed"},
+			{"kris", "wrong", 401, "login_failed"},
+			{"kris", secret, 200, ""},
+		} {
+			hashes.Store(0)
+			a.expect(login.status, login.code, "POST", "session", `{"name":"`+login.name+`","password":"`+login.password+`"}`, jsonType)
+			if n := hashes.Load(); n != 1 {
+				t.Errorf("the login of %s with %q cost %d hashes; want 1", login.name, login.password, n)
+			}
+		}
+	})
 }
 
 // A login is in the log with the name, the access and the address, so that a break-in can

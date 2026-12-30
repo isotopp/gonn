@@ -1,10 +1,14 @@
 package weblogin_test
 
 import (
+	"bytes"
+	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -25,15 +29,20 @@ func TestAWaitOutlastsTheTimeoutsOfTheServer(t *testing.T) {
 	for name, test := range map[string]struct {
 		delay  time.Duration
 		busy   bool
+		line   bool
 		status int
 	}{
+		"others in line":       {line: true, status: http.StatusServiceUnavailable},
 		"delay after failures": {delay: wait, status: http.StatusOK},
 		"no slot in time":      {busy: true, status: http.StatusServiceUnavailable},
 	} {
 		for _, http2 := range []bool{false, true} {
 			t.Run(name+map[bool]string{true: ", HTTP/2", false: ", HTTP/1.1"}[http2], func(t *testing.T) {
 				t.Parallel()
-				failures := loginguard.New(loginguard.Options{Window: time.Hour, DelayAfter: 1, MaxDelay: test.delay}, time.Now, nil)
+				failures := loginguard.New(loginguard.Options{Window: time.Hour, DelayAfter: 1, MaxDelay: max(test.delay, time.Nanosecond)}, time.Now, nil)
+				if test.line {
+					defer failures.Join(netip.MustParseAddr("127.0.0.1"), "alice").Leave()
+				}
 				for range 20 {
 					if test.delay > 0 {
 						failures.Fail(netip.MustParseAddr("192.0.2.1"), "alice")
@@ -44,16 +53,21 @@ func TestAWaitOutlastsTheTimeoutsOfTheServer(t *testing.T) {
 				gate := weblogin.New(failures, stopping)
 				gate.SetWait(wait)
 				release := make(chan struct{})
-				holding := make(chan struct{})
-				server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					hold := r.URL.Path == "/hold"
-					refusal := gate.Check(w, r, "test", map[bool]string{true: "holder", false: "alice"}[hold], func() bool {
-						if hold {
-							holding <- struct{}{}
+				if test.busy {
+					// Not over the server, whose short timeouts can end a request on a busy machine.
+					var holding sync.WaitGroup
+					for i := range 4 {
+						holding.Add(1)
+						go gate.Check(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/", nil), "test", fmt.Sprintf("holder%d", i), func() bool {
+							holding.Done()
 							<-release
-						}
-						return true
-					})
+							return true
+						})
+					}
+					holding.Wait()
+				}
+				server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					refusal := gate.Check(w, r, "test", "alice", func() bool { return true })
 					if refusal != nil {
 						w.WriteHeader(refusal.Status)
 					}
@@ -63,16 +77,6 @@ func TestAWaitOutlastsTheTimeoutsOfTheServer(t *testing.T) {
 				server.StartTLS()
 				defer server.Close()
 				defer close(release)
-				if test.busy {
-					for range 4 {
-						go func() {
-							if response, err := server.Client().Get(server.URL + "/hold"); err == nil {
-								_ = response.Body.Close()
-							}
-						}()
-						<-holding
-					}
-				}
 				response, err := server.Client().Post(server.URL+"/login", "", nil)
 				if err != nil {
 					t.Fatal(err)
@@ -97,10 +101,10 @@ func TestALockoutEndsTheWaitingLogins(t *testing.T) {
 		gate.SetWait(time.Hour)
 		var checked, refused atomic.Int32
 		var logins sync.WaitGroup
-		for range burst {
+		for i := range burst {
 			logins.Go(func() {
 				r := httptest.NewRequest(http.MethodPost, "/", nil)
-				refusal := gate.Check(httptest.NewRecorder(), r, "test", "alice", func() bool {
+				refusal := gate.Check(httptest.NewRecorder(), r, "test", fmt.Sprintf("name%d", i), func() bool {
 					checked.Add(1)
 					time.Sleep(time.Second)
 					return false
@@ -119,4 +123,92 @@ func TestALockoutEndsTheWaitingLogins(t *testing.T) {
 			t.Errorf("%d checked and %d locked out, of %d", checked.Load(), refused.Load(), burst)
 		}
 	})
+}
+
+// Guesses at one name wait in line, whatever other logins come from the address. Who
+// waits too long is told to come back later, and the owner gets in from elsewhere.
+func TestGuessesAtOneNameWaitInLine(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		gate := weblogin.New(loginguard.New(loginguard.DefaultOptions(), nil, nil), nil)
+		gate.SetWait(20 * time.Second)
+		login := func(address, name string, right bool) (status int, took time.Duration) {
+			r := httptest.NewRequest(http.MethodPost, "/", nil)
+			r.RemoteAddr = address + ":1"
+			began := time.Now()
+			refusal := gate.Check(httptest.NewRecorder(), r, "test", name, func() bool {
+				time.Sleep(50 * time.Millisecond)
+				return right
+			})
+			if refusal == nil {
+				return http.StatusOK, time.Since(began)
+			}
+			return refusal.Status, time.Since(began)
+		}
+		var mu sync.Mutex
+		answers := map[int]int{}
+		var guesses sync.WaitGroup
+		for range 200 {
+			guesses.Go(func() {
+				status, took := login("192.0.2.1", "alice", false)
+				if took > time.Minute+45*time.Second {
+					t.Errorf("a guess was answered after %s", took)
+				}
+				mu.Lock()
+				answers[status]++
+				mu.Unlock()
+			})
+		}
+		for range 60 {
+			time.Sleep(time.Second)
+			if status, took := login("192.0.2.1", "mallory", true); status != http.StatusOK || took > 2*time.Second {
+				t.Errorf("another reader at the address got %d after %s", status, took)
+			}
+		}
+		if status, took := login("192.0.2.2", "alice", true); status != http.StatusOK || took > 31*time.Second {
+			t.Errorf("the owner elsewhere got %d after %s", status, took)
+		}
+		guesses.Wait()
+		if n := answers[http.StatusUnauthorized]; n > 13 || n+answers[http.StatusServiceUnavailable] != 200 {
+			t.Errorf("answers %v; want at most 13 guesses checked", answers)
+		}
+	})
+}
+
+// The attempts of a locked-out address leave one line a minute in the log, with their
+// number. Each failure before has its own line, for fail2ban. The client sees no
+// difference. The test needs the log for itself.
+func TestALockedOutAddressDoesNotFillTheLog(t *testing.T) {
+	var log bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	synctest.Test(t, func(t *testing.T) {
+		failures := loginguard.New(loginguard.Options{DelayAfter: 100, LockoutAfter: 20}, nil, loginguard.LogEvent)
+		gate := weblogin.New(failures, nil)
+		login := func(i int) int {
+			r := httptest.NewRequest(http.MethodPost, "/", nil)
+			return gate.Check(httptest.NewRecorder(), r, "web-reader", fmt.Sprintf("name%d", i), func() bool { return false }).Status
+		}
+		for i := range 20 {
+			if status := login(i); status != http.StatusUnauthorized {
+				t.Fatalf("failure %d got %d", i+1, status)
+			}
+		}
+		for i := range 1000 {
+			if status := login(i); status != http.StatusTooManyRequests {
+				t.Fatalf("attempt %d of the locked-out address got %d", i+1, status)
+			}
+			if i%500 == 499 {
+				failures.Sweep() // As the daemon does each minute.
+			}
+		}
+	})
+	for text, want := range map[string]int{
+		`msg="login failed"`: 20, `msg="login lockout refused attempts" addr=192.0.2.1 count=500`: 2, "\n": 23,
+	} {
+		if got := strings.Count(log.String(), text); got != want {
+			t.Errorf("%q is %d times in the log; want %d", text, got, want)
+		}
+	}
 }

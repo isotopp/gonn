@@ -237,7 +237,7 @@ func TestRepeatedFailuresFromOneAddressAreDelayedThenLockedOut(t *testing.T) {
 	}
 
 	// The lockout ends after its time, once. A login during the lockout
-	// would count as a failure, so the test waits the lockout out.
+	// would be refused and counted, so the test waits the lockout out.
 	time.Sleep(time.Until(lockedAt.Add(loginThrottleLockout() + 100*time.Millisecond)))
 	if got := timedNNTPLogin(t, s, reader, false, "reader-fixture", "fixture-reader"); !strings.HasPrefix(got.reply, "281 ") {
 		t.Fatalf("a login after the lockout got %q; want 281", got.reply)
@@ -249,16 +249,17 @@ func TestRepeatedFailuresFromOneAddressAreDelayedThenLockedOut(t *testing.T) {
 		t.Fatalf("%d lockout start lines; want 1", n)
 	}
 
-	// One line per failure, the three refused attempts included.
+	// One line per failure, and one for the three attempts refused during the
+	// lockout.
+	if n := len(waitLogLines(t, s.log, "WARN login lockout refused attempts addr=127.0.0.1 count=3")); n != 1 {
+		t.Fatalf("%d lines for the refused attempts; want 1:\n%s", n, strings.Join(s.log.lines(), "\n"))
+	}
 	wantLines := []string{
 		loginFailed + "service=transit user=guess-1 addr=127.0.0.1",
 		loginFailed + "service=transit user=guess-2 addr=127.0.0.1",
 		loginFailed + "service=reader user=guess-3 addr=127.0.0.1",
 		loginFailed + "service=reader user=guess-4 addr=127.0.0.1",
 		loginFailed + "service=management user=guess-5 addr=127.0.0.1",
-		loginFailed + "service=reader user=reader-fixture addr=127.0.0.1",
-		loginFailed + "service=transit user=feed-login addr=127.0.0.1",
-		loginFailed + "service=management user=feed-login addr=127.0.0.1",
 	}
 	waitLogged(t, s.log, loginFailed, len(wantLines))
 	if got := failureLines(s); strings.Join(got, "\n") != strings.Join(wantLines, "\n") {

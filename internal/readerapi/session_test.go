@@ -177,11 +177,11 @@ func TestFailedLogins(t *testing.T) {
 		a.expect(http.StatusTooManyRequests, "locked_out", "POST", sessionPath, loginBody, "X-Forwarded-For: 192.0.2.8")
 	})
 	text := log.String()
-	if n := strings.Count(text, `msg="login failed" service=web-reader user=`); n != 6 {
-		t.Errorf("%d failures logged; want 6:\n%s", n, text)
+	if n := strings.Count(text, `msg="login failed" service=web-reader user=`); n != 4 {
+		t.Errorf("%d failures logged; want 4, without those during the lockout:\n%s", n, text)
 	}
-	if n := strings.Count(text, "addr=192.0.2.7"); n != 6 {
-		t.Errorf("%d failures logged with the client's address; want 6:\n%s", n, text)
+	if n := strings.Count(text, "addr=192.0.2.7"); n != 4 {
+		t.Errorf("%d failures logged with the client's address; want 4:\n%s", n, text)
 	}
 	if strings.Contains(text, "wrong-") || strings.Contains(text, secret) {
 		t.Errorf("the log has a password:\n%s", text)

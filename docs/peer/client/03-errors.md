@@ -17,7 +17,7 @@ Do not follow a redirect. The interface has none, and following one could give y
 
 ## Never repeat a `401`
 
-A login that was refused once will be refused again, and each attempt counts. After a few failures the server lets every login from your address wait, and then [locks the address out](../04-when-something-does-not-work.md#failed-logins-and-the-lockout): also the app, other programs, and your news server if it logs in there. So after `401` a program stops, and a person looks at the login.
+A login that was refused once will be refused again, and each attempt counts. After a few failures the server lets every login from your address wait, and if they were for several usernames, it then [locks the address out](../04-when-something-does-not-work.md#failed-logins-and-the-lockout): also the app, other programs, and your news server if it logs in there. So after `401` a program stops, and a person looks at the login.
 
 Mind helpers that repeat by themselves, such as a loop in the shell around `curl`, or a service with `Restart=on-failure`.
 
@@ -41,6 +41,6 @@ elif status in (401, 403, 404):
 
 ## Be patient with a login
 
-An answer usually comes in a fraction of a second. It can take much longer and still be right: after failed logins from your address the server waits up to 30 seconds before it looks at the next one, and then up to 20 for a free slot if it is busy. So **wait a minute before you give up.** A program that gives up after ten seconds and tries again never gets in. With `curl`, that is `--max-time 60`.
+An answer usually comes in a fraction of a second. It can take much longer and still be right: after failed logins from your address the server waits up to 30 seconds before it looks at the next one, and then up to 20 for a free slot if it is busy. If you send several requests at once after such failures, they wait for each other. So **wait a minute before you give up.** A program that gives up after ten seconds and tries again never gets in. With `curl`, that is `--max-time 60`.
 
 The operator can change these times ([login failures](../../reference/environment.md#login-failures), [`web.login-wait`](../../reference/site-yaml.md)).

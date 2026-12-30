@@ -94,8 +94,10 @@ Logins in transit mode, in reader mode and on management are defended in the sam
 
 **Password checks wait for a slot.** At most four checks run at once for NNTP, peers and readers together, because each takes 64 MiB of memory. Peers, readers and admins on the web share another four. A login that finds all four busy waits:
 
-- On NNTP, until the session's login deadline, 20 seconds after it connected unless `login.deadline` says otherwise. Only then does it get `400 Authentication temporarily unavailable`, and the connection closes.
+- On NNTP, until the session's login deadline, 20 seconds after it connected unless `login.deadline` says otherwise. Only then does it get `400 Authentication temporarily unavailable`, and the connection closes. If the deadline passed while it waited after [failures](#failed-logins-and-the-lockout), it still has 10 seconds.
 - On management, up to 20 seconds (`web.login-wait`), then `503` with `Retry-After: 1`.
+
+**Those who wait are served in turn by network,** which is an IPv4 address or an IPv6 /48, and within one network in the order they came. So a network with hundreds of logins at once delays those of the others by a check or two, and itself for longer. For the web, `web.trusted-proxies` must name a reverse proxy: otherwise all behind it are one network.
 
 **Sessions that have not logged in are limited.** The limits count NNTP sessions of both modes together:
 
@@ -129,15 +131,17 @@ Many from one address may be a broken client or an attack; keep the address out 
 **Repeated failures are slowed, then shut out.** gonn counts failed logins in memory, per source address and per login name, for NNTP transit, NNTP readers and the web together. An IPv4 address counts on its own, an IPv6 address with the rest of its /64.
 
 - **The wait.** After 5 failures (`GONN_LOGIN_DELAY_AFTER`), each further attempt from that address or for that name waits before its password is checked: 1 second, then twice as long with each failure, up to 30 seconds (`GONN_LOGIN_MAX_DELAY`). If both the address and the name have a wait, the longer one applies.
-- **The lockout.** After 20 failures (`GONN_LOGIN_LOCKOUT_AFTER`; `0` turns it off), the address is locked out for 15 minutes (`GONN_LOGIN_LOCKOUT`), and then counting starts again from nothing. The lockout shuts the address out of all services, whichever it failed on. It stops logins only: open NNTP sessions and web sessions go on.
-- **The end of a count.** A count ends 10 minutes (`GONN_LOGIN_WINDOW`) after its latest failure.
+- **Attempts for one name from one address wait for each other** as soon as further failures would bring a wait. So many attempts sent at once are no faster than one after the other. Failures from other addresses do not count for this: nobody can make you wait in line by guessing at your name from elsewhere. On the web, an attempt that has stood in line for longer than `GONN_LOGIN_MAX_DELAY` and `web.login-wait` together, 50 seconds by default, gets `503`.
+- **The lockout.** After 20 failures (`GONN_LOGIN_LOCKOUT_AFTER`; `0` turns it off), of which at most 5 count for each name, the address is locked out for 15 minutes (`GONN_LOGIN_LOCKOUT`), and then counting starts again from nothing. The lockout shuts the address out of all services, whichever it failed on. It stops logins only: open NNTP sessions and web sessions go on.
+- **The end of a count.** A count ends 10 minutes (`GONN_LOGIN_WINDOW`) after its latest failure. For an address, only failures that count towards the lockout prolong it.
 - A locked-out address gets `481` on NNTP, the same reply as a wrong password, and `429` with `Retry-After` on management. No password is checked.
-- A successful login clears the counts of its address and its name. **Failed logins at the admin interface are the exception:** only a login of the same admin clears them from the count of the address, and no login does if they were for several admins. Otherwise anybody with a login of their own could guess the password of an admin without ever being locked out.
+- **A successful login clears only its own name:** the count of the name, and what this name added to the count of the address. The failures of other names still count towards the lockout. Otherwise anybody with a login of their own could guess the passwords of others without ever being locked out. The wait of the address does begin anew, so others behind it need not wait for one device that fails.
+- **Failed logins at the admin interface all count,** also more than 5 for one name. Only a login of the same admin clears them, and no login does if they were for several admins.
 - **Names are never locked out.** Anyone who knows a reader's or a peer's login name could otherwise keep that account locked out for good. A name only gets the growing wait, which makes every attempt on it, from any address, wait up to `GONN_LOGIN_MAX_DELAY`, but never refuses the real owner.
 - The wait takes no password-check slot. On NNTP it runs in full, even past the login deadline. Cutting it at the deadline would let a client skip the wait by sending its password just before the deadline; refusing a login whose wait does not fit would refuse every login for a name with ten or more failures, which is the name lockout gonn avoids. A session that waited past its deadline is closed after the reply unless it logged in, and it counts against the login limits above while it waits.
 - The counts are lost on restart, and at most 100,000 addresses and 100,000 names are counted. When a table is full, the entry whose latest failure is oldest goes.
 
-**Shared addresses.** Readers behind one NAT or carrier-grade NAT share an address. One of them guessing, or a misconfigured newsreader retrying a wrong password, can lock out everyone behind that address for `GONN_LOGIN_LOCKOUT`. If many of your readers come from a few addresses, raise `GONN_LOGIN_LOCKOUT_AFTER`, shorten `GONN_LOGIN_LOCKOUT`, or turn the lockout off with `GONN_LOGIN_LOCKOUT_AFTER=0` and rely on the wait and on fail2ban. The same holds for peers sharing a cloud egress address.
+**Shared addresses.** Readers behind one NAT or carrier-grade NAT share an address. One misconfigured newsreader that tries an old password again and again does not lock out the others, since at most 5 of its failures count. Four of them, or somebody who tries many names, lock out everyone behind that address for `GONN_LOGIN_LOCKOUT`. If many of your readers come from a few addresses, raise `GONN_LOGIN_LOCKOUT_AFTER`, shorten `GONN_LOGIN_LOCKOUT`, or turn the lockout off with `GONN_LOGIN_LOCKOUT_AFTER=0` and rely on the wait and on fail2ban. The same holds for peers sharing a cloud egress address.
 
 **Reverse proxies.** Behind a reverse proxy, all users of the web share its address, unless `web.trusted-proxies` names it ([chapter 5](05-configuration.md#behind-a-reverse-proxy)). Without it, 20 wrong passwords from anyone lock out all of them, and fail2ban would block the proxy. With it, anybody who can connect to gonn from the proxy's address can pretend to be any client, so name only the proxy, and keep others off its host.
 
@@ -145,7 +149,7 @@ The settings are [runtime settings](05-configuration.md#runtime-tuning), listed 
 
 ### The log lines
 
-Each failed login, a refused one included, logs one line:
+Each failed login logs one line, but for those that a lockout refuses:
 
 ```text
 2026/12/14 15:06:33 WARN login failed service=reader user=mallory addr=127.0.0.1
@@ -157,8 +161,11 @@ Each failed login, a refused one included, logs one line:
 
 ```text
 2026/12/14 15:06:40 WARN login lockout started addr=127.0.0.1 until=2026-12-14T15:07:10.745+01:00
+2026/12/14 15:06:58 WARN login lockout refused attempts addr=127.0.0.1 count=57
 2026/12/14 15:07:23 INFO login lockout ended addr=127.0.0.1
 ```
+
+**A lockout does not fill the log.** The attempts that it refuses, over NNTP and on the web, have one line a minute for each address, with their `count` since the line before. The client sees no difference.
 
 A login to the admin interface that succeeds logs a line too, with what the account may do. For peers and readers there is none:
 
@@ -180,6 +187,8 @@ journalmatch = _SYSTEMD_UNIT=gonn.service
 ```
 
 The `user` part matches a plain name and a quoted one. `addr` is the last field of the line and a name cannot contain a line break, so the address fail2ban takes is always the client's, even when a hostile name contains `addr=`.
+
+The attempts that a lockout refuses are not among these lines. By then the address has failed `GONN_LOGIN_LOCKOUT_AFTER` times or more, 20 by default, each with a line of its own. So keep `maxretry` below that number.
 
 Then add a jail in `/etc/fail2ban/jail.d/gonn.local`, with the ports of your listeners:
 

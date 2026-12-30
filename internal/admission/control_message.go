@@ -23,6 +23,7 @@ import (
 	"gonn/internal/control"
 	"gonn/internal/controlkeys"
 	"gonn/internal/groups"
+	"gonn/internal/logtext"
 	"gonn/internal/metadata"
 	"gonn/internal/pgpcontrol"
 	"gonn/internal/sitefile"
@@ -510,7 +511,7 @@ func (a *Service) takeGroupControl(ctx context.Context, checked checkedControl) 
 				return
 			}
 			slog.Warn("genuine group control message not applied, left for review", "message-id", control.MessageID,
-				describeControl(control), "key", verdict.Fingerprint, "reason", err)
+				describeControl(control), "key", verdict.Fingerprint, "reason", logtext.Error(err))
 			control.Signature.Reason = fmt.Sprintf("key %s, but not applied: %s", verdict.Fingerprint, oneLine(err))
 		}
 	}
@@ -630,12 +631,13 @@ func (a *Service) matters(ctx context.Context, control metadata.PendingControl) 
 }
 
 // describeControl is the command of a control and what it applies to, for the
-// log: a group without a name is written as its two attributes.
+// log: a group without a name is written as its two attributes. A scope can be as
+// long as the article.
 func describeControl(control metadata.PendingControl) slog.Attr {
 	if control.Checkgroups != nil {
-		return slog.Group("", "command", control.Kind, "scope", control.Scope)
+		return slog.Group("", "command", control.Kind, "scope", logtext.Value(control.Scope))
 	}
-	return slog.Group("", "command", control.Kind, "group", control.Scope)
+	return slog.Group("", "command", control.Kind, "group", logtext.Value(control.Scope))
 }
 
 // outrankedLevel is the level of a message that is not listed because a better one
@@ -679,10 +681,10 @@ func (a *Service) putPendingControl(ctx context.Context, control metadata.Pendin
 		}
 	case result == metadata.PendingMadeSpace && a.sizeWarned.due(now):
 		slog.Warn("pending checkgroups exceed their size cap, one that anybody can have made up went for another",
-			"cap-bytes", a.maxCheckgroupsBytes, "message-id", control.MessageID, "scope", control.Scope)
+			"cap-bytes", a.maxCheckgroupsBytes, "message-id", control.MessageID, "scope", logtext.Value(control.Scope))
 	case result == metadata.PendingSizeFull && a.sizeWarned.due(now):
 		slog.Warn("pending checkgroups exceed their size cap, checkgroups are not listed",
-			"cap-bytes", a.maxCheckgroupsBytes, "message-id", control.MessageID, "scope", control.Scope)
+			"cap-bytes", a.maxCheckgroupsBytes, "message-id", control.MessageID, "scope", logtext.Value(control.Scope))
 	}
 }
 

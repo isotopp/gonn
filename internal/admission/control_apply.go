@@ -16,8 +16,10 @@ import (
 
 const (
 	// maxLoggedNames is how many names one attribute of a log line has. For
-	// more there is their number.
+	// more there is their number, and also if they have more than maxLoggedName
+	// bytes each on average.
 	maxLoggedNames = 20
+	maxLoggedName  = 50
 	// manyRemoved is how many groups a checkgroups removes at least for its
 	// log line to be a warning. It also is one if they are more than half of
 	// those that the site carries in the scope.
@@ -353,12 +355,17 @@ func logApplied(control metadata.PendingControl, change catalogueChange, before 
 	slog.Info("genuine group control message applied", args...)
 }
 
-// someNames is the names for the log, or their number if there are many.
+// someNames is the names for the log, or their number if there are many or they
+// are long.
 func someNames(names []string) string {
 	if len(names) > maxLoggedNames {
 		return fmt.Sprint(len(names))
 	}
-	return strings.Join(names, ",")
+	joined := strings.Join(names, ",")
+	if len(joined) > maxLoggedNames*maxLoggedName {
+		return fmt.Sprint(len(names))
+	}
+	return joined
 }
 
 // removesMany reports whether a checkgroups removed so many groups that the

@@ -51,8 +51,10 @@ func TestLogEventLogsLockoutStartAndEnd(t *testing.T) {
 	buf := captureLog(t)
 	at := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
 	loginguard.LogEvent(loginguard.Event{Address: "2001:db8::/64", Locked: true, At: at, Until: at.Add(15 * time.Minute)})
+	loginguard.LogEvent(loginguard.Event{Address: "2001:db8::/64", Locked: true, At: at, Refused: 1000})
 	loginguard.LogEvent(loginguard.Event{Address: "2001:db8::/64", Locked: false, At: at.Add(15 * time.Minute)})
 	want := `level=WARN msg="login lockout started" addr=2001:db8::/64 until=2026-12-14T12:15:00.000Z` + "\n" +
+		`level=WARN msg="login lockout refused attempts" addr=2001:db8::/64 count=1000` + "\n" +
 		`level=INFO msg="login lockout ended" addr=2001:db8::/64` + "\n"
 	if buf.String() != want {
 		t.Fatalf("log:\n%s\nwant:\n%s", buf.String(), want)

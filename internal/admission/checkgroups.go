@@ -13,6 +13,7 @@ import (
 	"gonn/internal/checkgroups"
 	"gonn/internal/controlkeys"
 	"gonn/internal/groups"
+	"gonn/internal/logtext"
 	"gonn/internal/metadata"
 )
 
@@ -59,7 +60,7 @@ func (a *Service) readCheckgroups(log *slog.Logger, parsed article.Parsed, raw [
 	}
 	if message.InvalidDescriptions > 0 {
 		log.Info("checkgroups descriptions not used", "message-id", parsed.MessageID,
-			"scope", message.Scope.String(), "count", message.InvalidDescriptions,
+			"scope", logtext.Value(message.Scope.String()), "count", message.InvalidDescriptions,
 			"reason", "they break the description rules")
 	}
 	names := controlkeys.Names{Scope: message.Scope}
@@ -90,12 +91,12 @@ func (a *Service) olderThanApplied(ctx context.Context, control metadata.Pending
 		serial = "none"
 	}
 	slog.Info("checkgroups older than the applied one, not listed", "message-id", control.MessageID,
-		"scope", control.Scope, "serial", serial, "applied-serial", applied)
+		"scope", logtext.Value(control.Scope), "serial", logtext.Value(serial), "applied-serial", logtext.Value(applied))
 	return true, nil
 }
 
 func logUnreadCheckgroups(log *slog.Logger, id string, reason error) {
-	log.Info("checkgroups not read, not listed", "message-id", id, "reason", reason)
+	log.Info("checkgroups not read, not listed", "message-id", id, "reason", logtext.Error(reason))
 }
 
 // articleBody returns the body of a raw article, after the blank line
