@@ -104,7 +104,7 @@ The formats of the article store's entries and of the queues are still those of 
 
 ### An old list in groups.yaml (2026-12-30)
 
-Before v0.1.0, gonn kept the control messages that waited for review in `groups.yaml`, under `pending:`. Later versions moved them to `metadata.sqlite` when they started. This one does not: it does not start with such a file, refuses it on `gonn reload` and for the `group` commands, and leaves the file as it is. A site that has run v0.1.0 or later has no such list.
+Before v0.1.0, gonn kept the control messages that waited for review in `groups.yaml`, under `pending:`. Later versions moved them to `metadata.sqlite` when they started. This one does not: it does not start with such a file, refuses it on `gonn reload` and for the `group` commands that change something, and leaves the file as it is. A site that has run v0.1.0 or later has no such list.
 
 If yours has one, start gonn v0.10.0 once *before* you upgrade, which moves the messages to the [review list](07-groups.md#the-review-list). If you do not need them, delete `pending:` and the lines under it.
 

@@ -41,7 +41,7 @@ type groupFileContents struct {
 
 // errPendingInFile is the error for a group file that still has the key pending.
 var errPendingInFile = errors.New("gonn no longer reads the control messages under pending: in this file; " +
-	"start gonn v0.10.0 once, which moves them to metadata.sqlite, or delete them from the file")
+	"start gonn v0.10.0 once, which moves them to metadata.sqlite, or delete pending: and the lines under it")
 
 // ReadGroups reads the site's carried catalogue. A missing group file is an
 // empty one.
@@ -130,9 +130,9 @@ type GroupsReload struct {
 	done    bool
 }
 
-// PrepareGroupsReload reads the group file again. On success it returns with the groups lock held, so no control message is
-// judged against the old catalogue between the read and the publication;
-// the caller commits or discards the reload.
+// PrepareGroupsReload reads the group file again. On success it returns with the
+// groups lock held, so no control message is judged against the old catalogue
+// between the read and the publication; the caller commits or discards the reload.
 func (a *Service) PrepareGroupsReload() (*GroupsReload, error) {
 	a.groupsMu.Lock()
 	catalogue, err := ReadGroups(a.site)

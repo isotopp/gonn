@@ -132,7 +132,10 @@ func (d *Desk) lookUp(ctx context.Context, id string) (shown ShownArticle, raw [
 
 func contentOf(raw []byte) *articleContent {
 	decoded := articletext.Decode(raw, "")
-	text, _ := articletext.VisibleText(articletext.Text(raw, maxShownText), maxShownText)
+	text, whole := articletext.VisibleText(articletext.Text(raw, maxShownText), maxShownText)
+	if textCut(decoded, whole) {
+		text += "\n[cut after 1 MiB]\n"
+	}
 	content := &articleContent{Headers: []headerField{}, Text: text, Attachments: []attachment{}}
 	for _, header := range decoded.Headers {
 		content.Headers = append(content.Headers, headerField{visibleField(header.Name), visibleField(header.Value)})
@@ -143,6 +146,12 @@ func contentOf(raw []byte) *articleContent {
 		}
 	}
 	return content
+}
+
+// textCut reports whether an article has more text than is shown. whole says whether all
+// of its decoded text is.
+func textCut(decoded articletext.Article, whole bool) bool {
+	return !whole || slices.Contains(decoded.Cut, articletext.LimitText) || slices.Contains(decoded.Cut, articletext.LimitParts)
 }
 
 func visibleField(text string) string {
@@ -344,7 +353,7 @@ func viewContent(raw []byte) *viewedContent {
 	}
 	shown, whole := articletext.VisibleText(text.String(), maxViewedText)
 	content.Text = shown
-	content.TextCut = !whole || slices.Contains(decoded.Cut, articletext.LimitText) || slices.Contains(decoded.Cut, articletext.LimitParts)
+	content.TextCut = textCut(decoded, whole)
 	return content
 }
 

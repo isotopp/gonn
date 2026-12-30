@@ -328,7 +328,7 @@ With `--output json`, the commands on this page print one JSON document, indente
 }
 ```
 
-`result` is as in `spam list`, or empty if gonn cannot tell. `known` says whether the Message-ID is in history. `groups` has the groups that the article is in. `hits` has the hits as in `spam list`, without `sender`, `subject` and `unreadable`. `article` is `null` if the article is not here, or if it could not be read from the disk; `unreadable` is `true` then. Its text is decoded, without the control characters that a terminal would obey, and cut after 1 MiB. Characters that act without being seen are written as `[U+202E]`, also in the headers and the names of attachments. `--full` makes no difference.
+`result` is as in `spam list`, or empty if gonn cannot tell. `known` says whether the Message-ID is in history. `groups` has the groups that the article is in. `hits` has the hits as in `spam list`, without `sender`, `subject` and `unreadable`. `article` is `null` if the article is not here, or if it could not be read from the disk; `unreadable` is `true` then. Its text is decoded, without the control characters that a terminal would obey, and cut after 1 MiB, with `[cut after 1 MiB]` as its last line. Characters that act without being seen are written as `[U+202E]`, also in the headers and the names of attachments. `--full` makes no difference.
 
 ## `gonn spam test`
 
@@ -392,7 +392,7 @@ With `--output json`, the commands on this page print one JSON document, indente
 }
 ```
 
-`rule` is the rule that was [tried](cli.md#trying-a-rule); without a name, the command described it. `since` is how far back the try was to go. `articles` is how many articles gonn looked at. The filter leaves `exempt` of them out, since all carried groups that they name are moderated. `unreadable` more could not be read. `back_to` is when the last of all these arrived, or `null` without any. `complete` is `false` if the try stopped there, at the limit or because it was interrupted. `hits` has the hits, the latest first, and `found` is their number.
+`rule` is the rule that was [tried](cli.md#trying-a-rule); without a name, the command described it. `since` is how far back the try was to go. `articles` is how many articles gonn looked at. The filter leaves `exempt` of them out, since all carried groups that they name are moderated. `unreadable` more could not be read. `back_to` is when the last of all these arrived, or `null` without any. `complete` is `false` if the try stopped there, at the limit or because it was interrupted. `hits` has the hits, the latest first, and `found` is their number. Characters in `sender` and `subject` that act without being seen are written as `[U+202E]`.
 
 ## `gonn reader list`
 
