@@ -45,7 +45,9 @@ PublishPort=1563:1563
 Environment=GONN_NNTP_STARTTLS=[::]:1119
 PublishPort=1119:1119
 
-# Web apps. Also: gonn config set web.enabled true
+# Web apps. Also: gonn config set web.enabled true, and web.readers or web.admin
+# for the newsreader or the admin interface. With a reverse proxy on this host,
+# publish 127.0.0.1:8443:8443 instead, so that nobody gets past it.
 #Environment=GONN_WEB_ADDRESS=[::]:8443
 #PublishPort=8443:8443
 

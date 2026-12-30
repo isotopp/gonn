@@ -60,7 +60,7 @@ These fields mean the same in every message:
 | `plain metrics listener is not on loopback; it serves peer names and traffic without authentication` | `WARN` | `address` | Everybody who reaches this address can read the [metrics](metrics.md#what-the-plain-listener-reveals). Set `metrics.address` to loopback, or make sure that only your Prometheus reaches it. |
 | `metrics token unavailable` | `WARN` | `file`, `error` | Somebody asked for `/metrics` over HTTPS, and the token file is missing, is empty, or can be read by group or others. Correct the [file](metrics.md#endpoints); it needs no reload. |
 | `management listener stopped` | `WARN` | `address`, `error` | The HTTPS listener or the plain metrics listener failed and takes no more requests. Restart gonn: `reload` does not open it again. |
-| `manage peer subscription` | `WARN` | `peer`, `error` | A peer's change of its subscription, or its question for it, failed at this site, and the peer got an error. Correct what the error names, often the owner or mode of a [peer file](peer-files.md), an edit of one that is not loaded, or a full disk. |
+| `manage peer subscription` | `WARN` | `peer`, `error` | A peer's change of its subscription, or its question for it or for its statistics, failed at this site, and the peer got an error. Correct what the error names, often the owner or mode of a [peer file](peer-files.md), an edit of one that is not loaded, or a full disk. |
 
 ## Changes of the site
 
@@ -90,6 +90,7 @@ These are about [the file with the past of the metrics](site-directory.md#the-hi
 | `the history of metrics cannot be written, gonn tries again` | `WARN` | `file`, `error` | The charts have a gap from here on. gonn tries every minute, and logs this once an hour at most. Correct what the error names, often a full disk. |
 | `the history of metrics goes on` | `INFO` | | The end of that. Nothing to do. |
 | `the history of metrics is damaged and is set aside, a new one begins` | `WARN` | `file`, `error` | The charts begin anew. `file` is the damaged file, which you can delete. If the error names a version, the file is from another gonn. Otherwise check the disk if it happens again. |
+| `read the history of metrics for a peer` | `WARN` | `error` | A peer asked for its [statistics](management-api.md#get-peersapiv1peerstatistics), and gonn could not read the past. The peer got the present numbers without charts. Correct what the error names; often it is the disk. |
 
 ## Buffers and expiry
 

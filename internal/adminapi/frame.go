@@ -24,6 +24,10 @@ import (
 const (
 	// maxAtOnce is how many requests of all accounts gonn works on at once.
 	maxAtOnce = 16
+	// maxReadOnly is how many places may be taken, at most, for a read-only account to
+	// get the last of them. The rest is for accounts with full access. Requests at the
+	// same moment can take a few more.
+	maxReadOnly = maxAtOnce / 2
 	// maxBody is the largest request body in bytes, but for bodyLimit, and maxLogin that of a login. A
 	// password has at most 1,024 bytes, and JSON may write each as six.
 	maxBody  = 1 << 20
@@ -179,8 +183,12 @@ type place struct {
 	holders atomic.Int32
 }
 
-// enter takes a place, or returns false if there is none. Nobody waits for one.
-func (s *Service) enter() (*place, bool) {
+// enter takes a place, or returns false if there is none for this access. Nobody waits
+// for one.
+func (s *Service) enter(access admins.Access) (*place, bool) {
+	if access != admins.Full && len(s.places) >= maxReadOnly {
+		return nil, false
+	}
 	select {
 	case s.places <- struct{}{}:
 		return newPlace(s.places), true
@@ -234,7 +242,7 @@ func handle[In any](s *Service, pattern string, w work[In], options ...option) {
 			return nil, err
 		}
 		// Only now, so that nobody without a session takes a place.
-		ours, ok := s.enter()
+		ours, ok := s.enter(access)
 		if !ok {
 			return nil, errBusy
 		}
@@ -317,7 +325,7 @@ func handleLogin(s *Service, pattern string) {
 			return nil, err
 		}
 		var identity admins.Identity
-		if refusal := s.options.Logins.Check(w, r, loginService, in.Name, func() (ok bool) {
+		if refusal := s.options.Logins.CheckAdmin(w, r, loginService, in.Name, func() (ok bool) {
 			identity, ok = s.options.Accounts.Login(in.Name, in.Password)
 			return ok
 		}); refusal != nil {

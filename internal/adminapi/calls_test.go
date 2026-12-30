@@ -91,7 +91,7 @@ func TestTheAnswers(t *testing.T) {
 			{"site", readOnly, `{"name":"news.example.net"}`},
 			{"attention", readOnly, `{"items":[]}`},
 			{"overview", readOnly, `{"peers":[]}`},
-			{"stats", readOnly, `{"ran":"stats"}`},
+			{"stats", full, `{"ran":"stats"}`},
 			{"journal", full, `{"ran":"admin.log"}`},
 			{"journal?by=zoe&about=local.a&limit=7", full, `{"ran":"admin.log"}`},
 			{"journal?action=reload&since=2026-12-30T14:00:00Z&until=2026-12-30T15:00:00Z&before=812", full, `{"ran":"admin.log"}`},
@@ -103,7 +103,7 @@ func TestTheAnswers(t *testing.T) {
 			}
 		}
 		want := []ran{
-			{"zoe", control.Request{Action: "stats"}},
+			{"kris", control.Request{Action: "stats"}},
 			{"kris", control.Request{Action: "admin.log", Args: []string{"", "", "50"}}},
 			{"kris", control.Request{Action: "admin.log", Args: []string{"zoe", "local.a", "7"}}},
 			{"kris", control.Request{Action: "admin.log", Args: []string{"", "", "50",
@@ -124,6 +124,7 @@ func TestTheAnswers(t *testing.T) {
 // A mistake in a registration shows at the first start, not at the first use.
 func TestAWrongRegistrationPanics(t *testing.T) {
 	t.Parallel()
+	noArguments := func(*call, none) []string { return nil }
 	pause := act("peer.pause", noArguments)
 	thing := kind{name: "peer", actions: []string{"peer.list"}}
 	for name, wrong := range map[string]func(*Service){

@@ -32,6 +32,7 @@ Chapters 1 to 8 take you in order from nothing to a site that exchanges articles
 16. [Upgrading](16-upgrading.md): replacing the binary, what changes on start, and going back.
 17. [Troubleshooting](17-troubleshooting.md): symptoms, how to confirm the cause, and fixes.
 18. [Running in a container](18-containers.md): a site in Podman without root, from an empty disk to a service that starts at boot; it replaces chapter 3.
+19. [The admin interface](19-admin-interface.md): the web pages for operators: switching them on, accounts, who may reach them, reading the charts, the journal of changes, and what to do after a break-in.
 
 ## Other documentation
 

@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light" />
     <title>Peer subscriptions · gonn</title>
-    <script type="module" crossorigin src="/peers/v1/assets/index-BMshM6gm.js"></script>
-    <link rel="stylesheet" crossorigin href="/peers/v1/assets/index-DiGuiKpf.css">
+    <script type="module" crossorigin src="/peers/v1/assets/index-BPxfslnj.js"></script>
+    <link rel="stylesheet" crossorigin href="/peers/v1/assets/index-G5tlv7Ag.css">
   </head>
   <body>
     <header class="topbar">
@@ -23,7 +23,13 @@
     </header>
 
     <main class="shell">
-      <h1>Peer subscriptions</h1>
+      <div class="heading">
+        <h1 id="title">Peer subscriptions</h1>
+        <div id="views" class="choice" role="group" aria-label="View" hidden>
+          <button id="show-subscription" class="button choice-button" type="button">Subscription</button>
+          <button id="show-statistics" class="button choice-button" type="button">Statistics</button>
+        </div>
+      </div>
       <section id="login" class="card login">
         <h2>Sign in</h2>
         <p>Use the peer’s inbound login or a dedicated management account.</p>
@@ -69,6 +75,44 @@
             <p id="no-effective-groups" class="patterns" hidden>No matching carried groups</p>
           </section>
         </aside>
+      </section>
+
+      <section id="statistics" class="statistics" aria-label="Statistics" hidden>
+        <div class="card controls">
+          <div id="periods" class="choice" role="group" aria-label="Period">
+            <button class="button choice-button" type="button" value="hour">Hour</button>
+            <button class="button choice-button" type="button" value="day">Day</button>
+            <button class="button choice-button" type="button" value="week">Week</button>
+            <button class="button choice-button" type="button" value="quarter">90 days</button>
+          </div>
+          <button id="refresh" class="button button-secondary" type="button">Refresh</button>
+          <p class="controls-help"><a class="help" href="/handbooks/peer/05-your-statistics" target="_blank" rel="noopener">What the numbers mean<span class="visually-hidden"> (opens in a new tab)</span></a></p>
+          <p id="statistics-status" class="status controls-status" role="status" hidden></p>
+        </div>
+
+        <div id="statistics-parts" class="parts" hidden>
+          <p id="statistics-time" class="part-note"></p>
+          <section class="part" aria-labelledby="own-heading">
+            <h2 id="own-heading">Your feed</h2>
+            <p class="part-note">These numbers are yours. Other peers do not see them.</p>
+            <dl class="facts">
+              <div class="fact"><dt>From the site to you</dt><dd id="feed-to-you"></dd></div>
+              <div class="fact"><dt>From you to the site</dt><dd id="feed-from-you"></dd></div>
+              <div class="fact only-outbound"><dt>Articles that wait for you</dt><dd id="waiting"></dd></div>
+              <div class="fact only-outbound"><dt>Connections to your server</dt><dd id="connections"></dd></div>
+            </dl>
+            <p id="no-outbound" class="notice" hidden>The site has no agreement to send you articles. With one, you would see here how many wait for you, what your server answers, and how long that takes.</p>
+            <p id="no-past" class="notice" hidden>There is no past for this time yet, neither yours nor that of the site. The site has its first values two minutes after its start. Choose Refresh then. If they do not come, write to the operator.</p>
+            <p id="no-own-past" class="notice" hidden>The site has no past of your feed for this time. For a new agreement, the first values come after two minutes. A site with very many peers keeps none for those that take the least.</p>
+            <div id="own-charts" class="charts"></div>
+          </section>
+          <section id="whole-site" class="part" aria-labelledby="site-heading">
+            <h2 id="site-heading">The whole site</h2>
+            <p id="site-with-you" class="part-note">These are not your numbers, but those of all peers together. The site does not count separately what each peer sends. What you send is among them.</p>
+            <p id="site-without-you" class="part-note" hidden>These are not your numbers, but those of all peers that send articles to the site. You have no agreement to send any, so nothing of this comes from you.</p>
+            <div id="site-charts" class="charts"></div>
+          </section>
+        </div>
       </section>
 
       <noscript><p>Enable JavaScript to edit peer subscriptions.</p></noscript>

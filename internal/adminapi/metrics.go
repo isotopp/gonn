@@ -1,14 +1,13 @@
 package adminapi
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"net/http"
-	"slices"
-	"strconv"
 	"time"
 
+	"gonn/internal/admins"
 	"gonn/internal/metrichistory"
 )
 
@@ -50,29 +49,8 @@ type historyAnswer struct {
 type historySeries struct {
 	Name string `json:"name"`
 	// Kind is rate, gauge or p99, and empty if there are no values.
-	Kind   metrichistory.Kind `json:"kind"`
-	Values values             `json:"values"`
-}
-
-// values has NaN where gonn has no value, which is sent as null. It is empty if there
-// is none at all.
-type values []float64
-
-// MarshalJSON writes six digits of each value, which is more than a chart can show, and
-// a third of the size of all of them.
-func (v values) MarshalJSON() ([]byte, error) {
-	out := append(make([]byte, 0, 8*len(v)+2), '[')
-	for i, value := range v {
-		if i > 0 {
-			out = append(out, ',')
-		}
-		if math.IsNaN(value) {
-			out = append(out, "null"...)
-		} else {
-			out = strconv.AppendFloat(out, value, 'g', 6, 64)
-		}
-	}
-	return append(out, ']'), nil
+	Kind   metrichistory.Kind   `json:"kind"`
+	Values metrichistory.Values `json:"values"`
 }
 
 func getHistory(c *call, in historyInput) (any, error) {
@@ -113,23 +91,52 @@ func getHistory(c *call, in historyInput) (any, error) {
 	return onGrid(history, from, now), nil
 }
 
-// onGrid puts the values in their places, so that a missing one can be seen.
+// onGrid is the answer with the values in their places.
 func onGrid(history metrichistory.Answer, from, to time.Time) historyAnswer {
-	step := int64(history.Step / time.Second)
-	first := from.Unix() / step
-	answer := historyAnswer{From: first * step, To: to.Unix(), Step: step, Series: make([]historySeries, len(history.Lines))}
-	count := to.Unix()/step - first + 1
+	grid := history.OnGrid(from, to)
+	answer := historyAnswer{From: grid.From, To: grid.To, Step: grid.Step, Series: make([]historySeries, len(history.Lines))}
 	for i, line := range history.Lines {
-		var found values
-		if len(line.Points) > 0 {
-			found = slices.Repeat(values{math.NaN()}, int(count))
-		}
-		for _, point := range line.Points {
-			if at := point.Time.Unix()/step - first; at >= 0 && at < count {
-				found[at] = point.Value
-			}
-		}
-		answer.Series[i] = historySeries{Name: line.Name, Kind: line.Kind, Values: found}
+		answer.Series[i] = historySeries{Name: line.Name, Kind: line.Kind, Values: grid.Values[i]}
 	}
 	return answer
+}
+
+// getStats answers with what gonn stats prints. A read-only account gets readOnlyStats.
+func getStats(c *call, _ none) (any, error) {
+	data, err := c.run("stats")
+	if err != nil || c.Access == admins.Full {
+		return data, err
+	}
+	var answer readOnlyStats
+	if err := json.Unmarshal(data, &answer); err != nil {
+		return nil, err
+	}
+	answer.Admission.Reason = ""
+	return answer, nil
+}
+
+// readOnlyStats is what a read-only account sees of gonn stats: the numbers that its
+// pages show. The action has more, such as the addresses of legacy peers, and errors with
+// paths in them. What is added to it later gets out only if somebody enters it here.
+type readOnlyStats struct {
+	UptimeSeconds int64 `json:"uptime_seconds"`
+	Admission     struct {
+		State string `json:"state"`
+		// Reason is left empty, since it can quote an error. The page shows the state then.
+		Reason string `json:"reason"`
+	} `json:"admission"`
+	ArticleStore struct {
+		SizeBytes *int64 `json:"size_bytes"`
+	} `json:"article_store"`
+	Spools []struct {
+		Name string `json:"name"`
+	} `json:"spools"`
+	Outbound []struct {
+		Name            string `json:"name"`
+		Accepted        int64  `json:"accepted"`
+		Refused         int64  `json:"refused"`
+		Deferred        int64  `json:"deferred"`
+		Waiting         *int64 `json:"waiting"`
+		OpenConnections int    `json:"open_connections"`
+	} `json:"outbound"`
 }

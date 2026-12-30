@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"gonn/internal/control"
 	"gonn/internal/metrichistory"
 )
 
@@ -136,4 +138,30 @@ func BenchmarkOnGrid(b *testing.B) {
 		}
 		b.ReportMetric(float64(len(body)), "bytes")
 	}
+}
+
+// gonn stats has more than statistics: where legacy peers connect from, which is all
+// that gonn knows them by, and errors of the disk with their paths. A read-only account
+// gets the numbers that its pages show, and nothing that is added to the action later.
+func TestTheStatisticsOfAReadOnlyAccount(t *testing.T) {
+	test(t, func(t *testing.T, a *api) {
+		text, err := os.ReadFile("examples/metrics.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var example struct{ Stats json.RawMessage }
+		if err := json.Unmarshal(text, &example); err != nil {
+			t.Fatal(err)
+		}
+		a.act = func(control.Request) (control.Response, error) { return control.Response{Data: example.Stats}, nil }
+		const want = `{"uptime_seconds":273600,"admission":{"state":"failed","reason":""},"article_store":{"size_bytes":5000000},"spools":[{"name":"default"}],` +
+			`"outbound":[{"name":"down.example","accepted":7,"refused":1,"deferred":2,"waiting":5,"open_connections":3},` +
+			`{"name":"stuck.example","accepted":0,"refused":0,"deferred":0,"waiting":0,"open_connections":0}]}` + "\n"
+		if got := a.expect(200, "", "GET", "stats", "", a.session(a.identity("zoe"))); got.body != want {
+			t.Errorf("read-only: %s; want %s", got.body, want)
+		}
+		if got := a.expect(200, "", "GET", "stats", "", a.session(a.identity("kris"))); !strings.Contains(got.body, "192.0.2.17") || !strings.Contains(got.body, "input/output error") {
+			t.Errorf("full access: %s", got.body)
+		}
+	})
 }

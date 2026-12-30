@@ -84,7 +84,7 @@ export class Chart {
   private width = 0;
   private places: Places = { x: () => 0, y: () => 0, step: 1 };
 
-  private readonly title = html("h2", "chart-title");
+  private readonly title: HTMLElement;
   private readonly note = html("p", "chart-note");
   private readonly toggle = html("button", "chart-toggle", "Table");
   private readonly summary = html("p", "chart-spoken");
@@ -96,7 +96,9 @@ export class Chart {
   private readonly pointer = svg("g", "chart-pointer");
   private readonly watch: ResizeObserver | undefined;
 
-  constructor() {
+  /** The page has a heading above the charts if theirs is an h3. */
+  constructor(heading: "h2" | "h3" = "h2") {
+    this.title = html(heading, "chart-title");
     this.element = html("section", "chart");
     this.title.id = `chart-${++charts}`;
     this.element.setAttribute("aria-labelledby", this.title.id);
