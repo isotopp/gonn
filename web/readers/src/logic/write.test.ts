@@ -119,6 +119,58 @@ describe("a new thread", () => {
   });
 });
 
+describe("the signature", () => {
+  const signedSite = (api: Partial<Api> = {}, store = memory()) => site({ settings: async () => ({ "seen-intro": true, signature: "Ada\nLondon" }), ...api }, store);
+
+  it("is below each new text, and goes out as the form has it", async () => {
+    const { app, press, post, posts } = await signedSite();
+    await press("W");
+    expect(app.state.writing!.text).toBe("\n-- \nAda\nLondon");
+    app.changeWriting({ subject: "Cake", text: "Who bakes?\n-- \nAda" });
+    await post();
+    expect(posts()[0]!.text).toBe("Who bakes?\n-- \nAda");
+    await press("a", " ", "F");
+    expect(app.state.writing!.text).toMatch(/^Anna Baker wrote:\n[^]*> Or black\.\n\n\n-- \nAda\nLondon$/);
+  });
+
+  it("alone is neither a draft nor a post", async () => {
+    const { app, press, post, posts, store } = await signedSite();
+    await press("W");
+    app.closeWriting();
+    expect([app.state.writing, store.value]).toEqual([undefined, undefined]);
+    await press("W");
+    app.changeWriting({ subject: "Cake", text: `${app.state.writing!.text}\nWho bakes?` });
+    await post();
+    expect([app.state.writing!.error, posts()]).toEqual([expect.stringContaining("above the line"), []]);
+  });
+
+  it("changed in the settings leaves a text that waits as it is, so that it is sent again unchanged", async () => {
+    const { app, api, press, post, posts } = await signedSite();
+    await press("W");
+    app.changeWriting({ subject: "Cake", text: `Who bakes?${app.state.writing!.text}` });
+    api.post.mockRejectedValueOnce(offline());
+    await post();
+    expect(app.changeSignature("Countess")).toBeUndefined();
+    await settled();
+    expect(api.saveSettings).toHaveBeenCalledWith({ signature: "Countess" });
+    await post();
+    expect(posts()[1]).toEqual(posts()[0]);
+    await press("W");
+    expect(app.state.writing!.text).toBe("\n-- \nCountess");
+  });
+
+  it("can be removed, and is refused if it is too large", async () => {
+    const { app, api, press } = await signedSite();
+    expect(app.changeSignature("1\n2\n3\n4\n5")).toContain("5 lines");
+    expect(api.saveSettings).not.toHaveBeenCalled();
+    expect(app.changeSignature(" \n")).toBeUndefined();
+    await settled();
+    expect(api.saveSettings).toHaveBeenCalledWith({ signature: null });
+    await press("W");
+    expect(app.state.writing!.text).toBe("");
+  });
+});
+
 describe("the name and address", () => {
   it("are asked before the first post, and kept before it", async () => {
     const { app, press, post, api, posts } = await site({}, memory(), bob);

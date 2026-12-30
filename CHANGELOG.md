@@ -2,6 +2,17 @@
 
 What changed in each release of gonn, newest first, for the people who run a site and the people who use one.
 
+## Unreleased
+
+### Features
+
+- **The newsreader in the browser has signatures.** Readers enter one under **Settings**, with up to 4 lines of 80 characters. It then stands below each text they begin, where they can change it or take it out ([handbook](docs/reader/browser/08-writing.md#your-signature)).
+- **The lines of a signature stay whole.** gonn folded those with more than 72 characters, so some newsreaders showed one line as two. This holds for all programs that post through `/readers/api/v1/`.
+
+### Good to know
+
+- The check `body` of the spam filter compares whole texts, with the signature. Very short posts such as "Thanks!" were too short to count. With the same signature below them they can be, and then count as the same text.
+
 ## v0.10.0 (2026-12-30)
 
 Epic: [control messages without GnuPG](developer/done/2026-12-30-drop-gnupg/) ([demo](developer/done/2026-12-30-drop-gnupg/demo.md)).
@@ -38,6 +49,8 @@ If it concerns you:
 
 - The container image has no GnuPG.
 - `make control-keys` downloads the keys for a release.
+
+||||||| f0375395
 
 ## v0.9.1 (2026-12-30)
 
