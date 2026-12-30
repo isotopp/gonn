@@ -695,7 +695,7 @@ gonn peer outbound set --site /var/lib/gonn theirside.example.com --connections 
 gonn peer spam --site /var/lib/gonn theirside.example.com report
 ```
 
-The status then says `spam filter: report`. `gonn peer spam <peer> check` goes back. **gonn does not tell the peer about a dropped article:** the reply is that of an accepted one. If a peer asks where an article went, `gonn spam show <message-id>` knows ([chapter 19](19-spam-filter.md#peers)).
+The status then says `spam filter: report`. `gonn peer spam <peer> check` goes back. In the browser, the page of the peer has a button for it. **gonn does not tell the peer about a dropped article:** the reply is that of an accepted one. If a peer asks where an article went, `gonn spam show <message-id>` knows, and so does the page **Spam hits** ([chapter 19](19-spam-filter.md#peers)).
 
 ## Controlling a running feed
 
