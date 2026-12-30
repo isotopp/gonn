@@ -153,10 +153,13 @@ type Service struct {
 	// carried is a copy of groups for what must not wait for groupsMu: the statistics
 	// and the pages of the web admin interface.
 	carried atomic.Pointer[groups.Catalogue]
-	// carriedIn has the hierarchies of groups, or is nil until yields needs them.
-	carriedIn *checkgroups.CarriedSet
-	// yieldsRenewed is whether renewYields has run for groups.
+	// yieldRules are those for groups, and new with each change of them. yieldsRenewed is
+	// whether the review list has the order that they give.
+	yieldRules    *yieldRules
 	yieldsRenewed bool
+	// renewMu is held while the review list gets that order. Whoever needs groupsMu
+	// too takes renewMu first.
+	renewMu sync.Mutex
 	// maxPending limits the pending control messages, checkgroupsLimits
 	// the body of a checkgroups listed, and maxCheckgroupsBytes the group
 	// lists of all pending checkgroups.
