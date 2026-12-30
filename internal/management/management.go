@@ -19,6 +19,7 @@ import (
 	"gonn/internal/admins"
 	"gonn/internal/admission"
 	"gonn/internal/articles"
+	"gonn/internal/attention"
 	"gonn/internal/control"
 	"gonn/internal/counters"
 	"gonn/internal/handbooks"
@@ -93,11 +94,12 @@ type Options struct {
 	Users   *userdb.Set
 	// Admins are the accounts of the admin interface. Without them there is none.
 	Admins *admins.Registry
-	// AdminContext, AdminAct and AdminSite are Context, Act and Site of
-	// adminapi.Options.
-	AdminContext context.Context
-	AdminAct     func(ctx context.Context, account string, req control.Request) (control.Response, error)
-	AdminSite    func() any
+	// AdminContext, AdminAct, AdminSite and AdminAttention are Context, Act, Site
+	// and Attention of adminapi.Options.
+	AdminContext   context.Context
+	AdminAct       func(ctx context.Context, account string, req control.Request) (control.Response, error)
+	AdminSite      func() any
+	AdminAttention func(context.Context) (attention.List, error)
 	// PeersApp, ReadersApp and AdminApp are the web apps with their versions.
 	PeersApp, ReadersApp, AdminApp web.App
 	// Handbooks are the books at /handbooks/. Their pages are made when the
@@ -215,6 +217,7 @@ func New(options Options) *Service {
 		s.adminAPI = adminapi.New(adminapi.Options{
 			Accounts: options.Admins, Logins: s.logins, Builds: builds,
 			Context: options.AdminContext, Act: options.AdminAct, Site: options.AdminSite,
+			Attention: options.AdminAttention,
 		})
 	}
 	return s

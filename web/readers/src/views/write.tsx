@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef } from "preact/hooks";
 import type { App } from "../logic/app";
 import { texts } from "../logic/texts";
 import { namesOf, type Writing } from "../logic/write";
-import { classes } from "./classes";
+import { classes } from "../../../shared/views/classes";
 
 /**
  * The form for an answer or a new thread. No single key does anything here.

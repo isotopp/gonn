@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from "preact/hooks";
 import type { App } from "../logic/app";
 import type { PopupAt } from "../logic/popup";
 import { texts } from "../logic/texts";
-import { Dialog } from "./dialogs";
+import { Dialog } from "../../../shared/views/dialog";
 
 /** Where the pointer asked for the menu. Without it, the menu is at the row of the cursor. */
 let asked: { readonly x: number; readonly y: number } | undefined;

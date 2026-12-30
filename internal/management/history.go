@@ -140,6 +140,7 @@ func historyReadings(c counters.Snapshot, search *headerfollow.Stats, behindKnow
 	// The buffers, last of the site's own, since a site may have very many.
 	for _, spool := range c.Spools {
 		rate(spool.Syncs.Syncs, "gonn_spool_syncs_total{buffer=%s}", promLabel(spool.Name))
+		add(metrichistory.Rate, spool.Syncs.Time.Seconds(), "gonn_spool_sync_seconds_total{buffer=%s}", promLabel(spool.Name))
 		p99(spool.Syncs.Durations, "gonn_spool_sync_duration_seconds{buffer=%s}", promLabel(spool.Name))
 	}
 

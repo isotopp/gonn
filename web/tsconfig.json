@@ -13,5 +13,5 @@
     "skipLibCheck": true,
     "noUncheckedIndexedAccess": true
   },
-  "include": ["peers/src", "readers/src"]
+  "include": ["admin/src", "peers/src", "readers/src", "shared"]
 }

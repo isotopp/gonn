@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"gonn/internal/admins"
+	"gonn/internal/attention"
 	"gonn/internal/control"
 	"gonn/internal/loginguard"
 	"gonn/internal/weblogin"
@@ -82,7 +83,8 @@ func testAlone(t *testing.T, run func(*testing.T, *api)) {
 		a.stop = stop
 		a.service = New(Options{
 			Accounts: a.accounts, Logins: logins, Builds: []string{build}, Context: ctx, Act: a.runAction,
-			Site: func() any { return map[string]string{"name": "news.example.net"} },
+			Site:      func() any { return map[string]string{"name": "news.example.net"} },
+			Attention: func(context.Context) (attention.List, error) { return attention.List{Items: []attention.Item{}}, nil },
 		})
 		a.service.Offer(true)
 		server := httptest.NewTestServer(t, nil)

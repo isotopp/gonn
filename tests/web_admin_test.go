@@ -100,6 +100,19 @@ func TestWebAdminInterface(t *testing.T) {
 		present.Name == "" || present.Version == "" || "https://"+present.Listeners.ManagementHTTPS != address {
 		t.Errorf("the site: %+v, %v", present, err)
 	}
+	// The site is new, so gonn can read all, and the feed cannot have stopped yet. What
+	// else is true depends on the machine: its GnuPG and its free space.
+	var attention struct {
+		Items []struct{ Name, Severity, Text, Chapter string }
+	}
+	if err := json.Unmarshal([]byte(zoe.call(http.StatusOK, "GET", "/admin/api/attention", "")), &attention); err != nil || attention.Items == nil {
+		t.Errorf("what needs attention: %+v, %v", attention, err)
+	}
+	for _, item := range attention.Items {
+		if item.Name != "control-checks-off" && item.Name != "free-space-low" || item.Severity == "" || item.Text == "" || item.Chapter == "" {
+			t.Errorf("a new site needs attention: %+v", item)
+		}
+	}
 	var stats, command map[string]any
 	if err := json.Unmarshal([]byte(zoe.call(http.StatusOK, "GET", "/admin/api/stats", "")), &stats); err != nil {
 		t.Fatal(err)

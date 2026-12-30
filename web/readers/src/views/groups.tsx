@@ -3,7 +3,7 @@ import type { Group } from "../logic/api";
 import type { App, State } from "../logic/app";
 import { shownGroups } from "../logic/app";
 import { texts } from "../logic/texts";
-import { classes } from "./classes";
+import { classes } from "../../../shared/views/classes";
 import { CommandButton } from "./command";
 import { openPopup, PopupButton } from "./popup";
 
