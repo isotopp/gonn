@@ -28,8 +28,12 @@ type spamReply struct {
 		Peer      string  `json:"peer"`
 		Earlier   int     `json:"earlier"`
 		Subject   *string `json:"subject"`
+		// Unreadable is set by spam list.
+		Unreadable bool `json:"unreadable"`
 	} `json:"hits"`
-	Article *struct {
+	// Unreadable is set by spam show.
+	Unreadable bool `json:"unreadable"`
+	Article    *struct {
 		Text string `json:"text"`
 	} `json:"article"`
 }
@@ -244,5 +248,37 @@ func TestSpamHitsOfPosts(t *testing.T) {
 	}
 	if out := gonn("spam", "show", "<refused@gonn>"); !strings.HasPrefix(out, "<refused@gonn>: refused when a reader posted it; no copy is kept\n") {
 		t.Errorf("show:\n%s", out)
+	}
+
+	// An article that the disk does not give does not hide the others.
+	buffer := filepath.Join(site, "storage", "default.cycbuff")
+	info, err := os.Stat(buffer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(buffer, 3*4096); err != nil {
+		t.Fatal(err)
+	}
+	list = gonn("spam", "list")
+	if !regexp.MustCompile(`<refused@gonn> +\(gone\) +\(gone\)\n`).MatchString(list) ||
+		!regexp.MustCompile(`<out@gonn> +\(unreadable\) +\(unreadable\)\n`).MatchString(list) {
+		t.Errorf("the list with an unreadable article:\n%s", list)
+	}
+	if out := gonn("spam", "show", "<out@gonn>"); !strings.HasPrefix(out, "<out@gonn>: accepted, and is in local.carried, but cannot be read\n") || !strings.Contains(out, "rule casino") {
+		t.Errorf("show of an unreadable article:\n%s", out)
+	}
+	var reply spamReply
+	if err := json.Unmarshal([]byte(gonn("spam", "list", "--output", "json")), &reply); err != nil || len(reply.Hits) != 2 || reply.Hits[0].Unreadable || !reply.Hits[1].Unreadable || reply.Hits[1].Subject != nil {
+		t.Errorf("the list in JSON: %+v, %v", reply, err)
+	}
+	reply = spamReply{}
+	if err := json.Unmarshal([]byte(gonn("spam", "show", "<out@gonn>", "--output", "json")), &reply); err != nil || !reply.Unreadable || reply.Article != nil {
+		t.Errorf("show in JSON: %+v, %v", reply, err)
+	}
+	if out := controlTestCommand(t, binary, site, false, "spam", "test", "<out@gonn>"); !strings.Contains(out, "the article cannot be read") {
+		t.Errorf("test of an unreadable article: %s", out)
+	}
+	if err := os.Truncate(buffer, info.Size()); err != nil {
+		t.Fatal(err)
 	}
 }
