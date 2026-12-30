@@ -40,7 +40,9 @@ func TestTheSpamFilterForBothKindsOfAccounts(t *testing.T) {
 // The history has the names of rules too.
 func TestTheHistoryOfARuleIsForFullAccess(t *testing.T) {
 	test(t, func(t *testing.T, a *api) {
-		a.history = func(metrichistory.Query) (metrichistory.Answer, error) { return metrichistory.Answer{Step: time.Minute}, nil }
+		a.history = func(metrichistory.Query) (metrichistory.Answer, error) {
+			return metrichistory.Answer{Step: time.Minute}, nil
+		}
 		const all, one = `metrics/history?from=-60&series=gonn_spam_hits_total{check="rule",action="drop"}`, `&series=gonn_spam_rule_hits_total{rule="casino"}`
 		a.expect(200, "", "GET", all, "", a.session(a.identity("zoe")))
 		a.expect(403, "read_only", "GET", all+one, "", a.session(a.identity("zoe")))
