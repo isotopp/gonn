@@ -18,9 +18,11 @@ import (
 	"gonn/internal/spamrules"
 )
 
-// A try of a rule can take minutes, so it is many requests, each for a part of the
-// articles, the latest first. The daemon keeps nothing in between: a client that is
-// gone sends no more of them, and the hits show as they are found.
+// A try of a rule can take minutes, so for the command it is many requests, each for a
+// part of the articles, the latest first. The daemon keeps nothing in between: a client
+// that is gone sends no more of them, and the hits show as they are found. The web has
+// jobs for that, so there the whole try is one action (trySpamRuleWhole), made of the
+// same parts.
 const (
 	// triedHits and triedDays are what gonn spam rule try takes if not told
 	// otherwise. maxTriedDays is ten years.
@@ -214,13 +216,49 @@ func (t spamRuleTry) reached() time.Time {
 	return *t.BackTo
 }
 
-// trySpamRule does a part of a try. args are key=value: the name of a rule or its
-// parts, since, before, and the limit for the hits.
+// trySpamRule does the whole try if the first argument is days, and else a part of one.
+func (s *daemon) trySpamRule(ctx context.Context, args []string) (spamRuleTry, error) {
+	if len(args) > 0 {
+		if days, whole := strings.CutPrefix(args[0], "days="); whole {
+			return s.trySpamRuleWhole(ctx, days, args[1:])
+		}
+	}
+	return s.trySpamRulePart(ctx, args, nil)
+}
+
+// trySpamRuleWhole tries a rule on all articles of so many days. It reports each hit
+// when it finds it, and after each part how many articles it looked at. The reply has
+// no hits, since there can be any number. rule is as in trySpamRulePart.
+func (s *daemon) trySpamRuleWhole(ctx context.Context, days string, rule []string) (spamRuleTry, error) {
+	count, err := strconv.Atoi(days)
+	if err != nil || count < 1 || count > maxTriedDays {
+		return spamRuleTry{}, fmt.Errorf("the days must be 1 to %d", maxTriedDays)
+	}
+	report := control.ReporterOf(ctx)
+	whole := spamRuleTry{Since: time.Now().AddDate(0, 0, -count).UTC()}
+	since := "since=" + whole.Since.Format(time.RFC3339Nano)
+	for !whole.Complete {
+		args := append([]string{since, "before=" + strconv.FormatInt(whole.Before, 10)}, rule...)
+		part, err := s.trySpamRulePart(ctx, args, func(hit triedHit) { report.Result(hit) })
+		whole.add(part)
+		report.Progress(int64(whole.Articles), 0)
+		if err != nil {
+			return spamRuleTry{}, err
+		}
+		whole.Before = part.Before
+	}
+	whole.Hits = []triedHit{}
+	return whole, nil
+}
+
+// trySpamRulePart does a part of a try. args are key=value: the name of a rule or its
+// parts, since, before, and the limit for the hits. found, unless it is nil, gets each
+// hit at once. With an error, the numbers are those up to there.
 //
 // It takes the daemon's mutex only to look up the rule, and no lock that filing
 // needs. It reads one article after the other, and rests in between the more, the
 // more is filed meanwhile.
-func (s *daemon) trySpamRule(ctx context.Context, args []string) (spamRuleTry, error) {
+func (s *daemon) trySpamRulePart(ctx context.Context, args []string, found func(triedHit)) (spamRuleTry, error) {
 	try := spamRuleTry{Hits: []triedHit{}}
 	limit := tryHits
 	for _, arg := range args {
@@ -267,9 +305,12 @@ func (s *daemon) trySpamRule(ctx context.Context, args []string) (spamRuleTry, e
 	for {
 		page, next, err := s.articles.ArrivalsSince(ctx, try.Since, try.Before, tryPage)
 		if err != nil {
-			return spamRuleTry{}, err
+			return try, err
 		}
 		for _, arrival := range page {
+			if err := ctx.Err(); err != nil {
+				return try, err
+			}
 			try.Before = arrival.HistoryID
 			// The operator knows of the copies in the own groups.
 			if !inOwnGroup(catalogue, arrival.Groups) {
@@ -277,18 +318,20 @@ func (s *daemon) trySpamRule(ctx context.Context, args []string) (spamRuleTry, e
 				if raw != nil || err != nil { // Else it is overwritten.
 					arrived := arrival.ArrivedAt.UTC()
 					try.BackTo = &arrived
-					try.look(s, rules, arrival.MessageID, arrival.Groups, raw, err, identity)
+					if try.look(s, rules, arrival.MessageID, arrival.Groups, raw, err, identity) && found != nil {
+						found(try.Hits[len(try.Hits)-1])
+					}
 				}
 			}
 			if took := time.Since(piece); took >= tryPiece {
 				last, err := s.articles.LastID(ctx)
 				if err != nil {
-					return spamRuleTry{}, err
+					return try, err
 				}
 				rest := headerfollow.Rest(took, last-filed, time.Since(counted), tryRest)
 				filed, counted = last, time.Now()
 				if err := pause(ctx, rest); err != nil {
-					return spamRuleTry{}, err
+					return try, err
 				}
 				piece = time.Now()
 			}
@@ -314,22 +357,22 @@ func pause(ctx context.Context, length time.Duration) error {
 }
 
 // look tries the rule on one article, which arrived at BackTo. failed is why it
-// could not be read, or nil.
-func (t *spamRuleTry) look(s *daemon, rules spamrules.Rules, id string, filed []string, raw []byte, failed error, identity string) {
+// could not be read, or nil. The result says whether it is a hit.
+func (t *spamRuleTry) look(s *daemon, rules spamrules.Rules, id string, filed []string, raw []byte, failed error, identity string) bool {
 	var fits, exempt bool
 	if failed == nil {
 		fits, exempt, failed = s.admission.TrySpamRules(rules, raw, identity, *t.BackTo)
 	}
 	if failed != nil {
 		t.Unreadable++
-		return
+		return false
 	}
 	t.Articles++
 	if exempt {
 		t.Exempt++
 	}
 	if !fits {
-		return
+		return false
 	}
 	header, _, _ := bytes.Cut(raw, []byte("\r\n\r\n"))
 	fields := articletext.Fields(header, "from", "subject")
@@ -339,6 +382,7 @@ func (t *spamRuleTry) look(s *daemon, rules spamrules.Rules, id string, filed []
 		Sender:  *hitField("From", fields["from"], maxHitSender),
 		Subject: *hitField("Subject", fields["subject"], maxHitSubject),
 	})
+	return true
 }
 
 // spamRule returns a rule of the operator.

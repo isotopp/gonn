@@ -34,7 +34,8 @@
 //	handle(s, "POST /storage/buffers/{buffer}/drain", stoppableJob("storage.buffer.drain", bufferArgument), changes(buffers))
 //
 // Any action can be one. If it reports to control.ReporterOf(ctx), the job has its
-// progress and its results. A function of do can start a job too, with call.start.
+// progress and its results. A function of do can start a job too, with call.start,
+// or with call.startShowing if the job is to say what it was started with.
 // Everybody with full access sees all jobs, and may stop those that are registered with
 // stoppableJob.
 //

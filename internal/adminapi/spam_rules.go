@@ -2,6 +2,7 @@ package adminapi
 
 import (
 	"encoding/json"
+	"strconv"
 
 	"gonn/internal/control"
 )
@@ -24,6 +25,7 @@ func registerSpamRules(s *Service) {
 	handle(s, "PUT /spam/rules/{rule}", do(putSpamRule, "spam.rule.add", "spam.rule.set", "spam.drop.plan", "spam.drop"), changes(spamRules))
 	handle(s, "DELETE /spam/rules/{rule}", act("spam.rule.remove", func(c *call, _ none) []string { return []string{c.PathValue("rule")} }), changes(spamRules))
 	handle(s, "POST /spam/rules/check", act("spam.rule.check", checkedRule))
+	handle(s, "POST /spam/rules/try", do(tryRule, "spam.rule.try"))
 }
 
 // spamRuleState is a rule without its hits.
@@ -217,4 +219,21 @@ func checkedRule(_ *call, in checkInput) []string {
 		args = append(args, "id="+*in.MessageID)
 	}
 	return args
+}
+
+// tryInput is a rule to try on the stored articles of so many days.
+type tryInput struct {
+	// Rule is the rule whose form this is, or empty for a new one. It only says where to
+	// go back to.
+	Rule    string `json:"rule"`
+	Field   string `json:"field"`
+	Pattern string `json:"pattern"`
+	Groups  string `json:"groups"`
+	Days    int    `json:"days"`
+}
+
+// tryRule starts the try as a job. The job shows the input, since a page has to know
+// which form of a rule was tried.
+func tryRule(c *call, in tryInput) (any, error) {
+	return c.startShowing(in, "spam.rule.try", true, "days="+strconv.Itoa(in.Days), "field="+in.Field, "pattern="+in.Pattern, "groups="+in.Groups)
 }
