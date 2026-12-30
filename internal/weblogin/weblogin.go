@@ -68,14 +68,17 @@ func (r *Refusal) RetryAfterSeconds() int {
 // password with one hash, also for an unknown name. It waits first as long as
 // the failure counter asks, then for a slot, and counts and logs the result;
 // service names the interface in the log. It returns nil when verify accepts
-// the login. A wait moves the request's deadlines on, so it does not cut the
+// the login. An address that is locked out during the wait is refused too. A wait moves the request's deadlines on, so it does not cut the
 // reply short.
 func (g *Gate) Check(w http.ResponseWriter, r *http.Request, service, name string, verify func() bool) *Refusal {
 	addr := g.ClientAddress(r)
-	delay, lockedOut := g.failures.Check(addr, name)
-	if lockedOut {
+	refuse := func() *Refusal {
 		loginguard.LogFailure(service, name, addr)
 		return &Refusal{http.StatusTooManyRequests, g.failures.Options().Lockout}
+	}
+	delay, lockedOut := g.failures.Check(addr, name)
+	if lockedOut {
+		return refuse()
 	}
 	// The delay is waited without a slot. The slot comes before the lookup,
 	// so an unknown name waits and hashes as a known one does.
@@ -83,6 +86,11 @@ func (g *Gate) Check(w http.ResponseWriter, r *http.Request, service, name strin
 		return &Refusal{http.StatusServiceUnavailable, time.Second}
 	}
 	defer func() { <-g.slots }()
+	// Others from this address may have failed during the wait. Without this, a burst
+	// of guesses goes on long after the lockout has begun.
+	if _, lockedOut := g.failures.Check(addr, name); lockedOut {
+		return refuse()
+	}
 	if !verify() {
 		loginguard.LogFailure(service, name, addr)
 		g.failures.Fail(addr, name)
