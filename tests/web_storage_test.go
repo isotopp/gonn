@@ -125,6 +125,11 @@ func TestWebStorage(t *testing.T) {
 		t.Errorf("after the discard: %s", got)
 	}
 
+	// A sync round can have seen the low space. Then only a later one lets articles in.
+	waitUntil(t, "admission state running", func() (bool, any) {
+		line := statsLine(t, gonn("stats"), "admission")
+		return isState(line, "running"), line
+	})
 	const id = "<web-storage@example.net>"
 	conn, reader := dialIHAVEPeer(t, binary, site)
 	offerArticle(t, conn, reader, id, ihaveArticle(id, "local.carried", time.Now(), "", "routed\r\n"), 235)
