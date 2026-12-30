@@ -484,7 +484,15 @@ A command that sets `drop` changes nothing, and says why, if
 
 A site that carries an ordinary group `spam` keeps it and gets no buffer. gonn then drops articles without keeping copies, and the command says so.
 
-An edit of `site.yaml` or `spam-rules.yaml` by hand makes no buffer. gonn then drops articles without copies, and [logs it](log-messages.md#spam-filter).
+An edit of `site.yaml` or `spam-rules.yaml` by hand makes no buffer. gonn then drops articles without copies. `gonn reload` takes the edit and prints a warning with the command that makes the buffer:
+
+```console
+$ gonn reload
+reloaded site configuration
+warning: gonn keeps no copies of dropped articles: article storage has no metabuf spam with an active buffer; use gonn spam mode binary drop, which makes the buffer
+```
+
+The reload and each start also [log it](log-messages.md#spam-filter).
 
 ### The list of hits
 

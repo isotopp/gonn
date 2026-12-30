@@ -1,12 +1,17 @@
 package tests
 
 import (
+	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"gonn/internal/site"
+	"gonn/internal/spamfilter"
 )
 
 // The modes of the spam filter and the setting of a peer take effect without a
@@ -178,4 +183,73 @@ func TestDroppedArticlesAreNotRelayed(t *testing.T) {
 	if out := controlTestCommand(t, binary, site, true, "storage", "buffer", "list"); !strings.HasSuffix(out, "spam\tspam\t64 MiB\tactive\t1\n") {
 		t.Errorf("the buffer of spam does not have the copy:\n%s", out)
 	}
+}
+
+// A drop that was set by hand while the group spam has no buffer takes effect. The
+// reload and each start say that no copies are kept, and which command helps.
+func TestADropSetByHandWithoutABuffer(t *testing.T) {
+	t.Parallel()
+	binary := buildControlTestBinary(t)
+	siteDir := shortControlTestDir(t)
+	initControlTestSite(t, binary, siteDir)
+	var log *daemonLog
+	start := func() (stop func()) {
+		log = &daemonLog{}
+		process, stopped := startLoggedControlTestProcess(t, binary, siteDir, io.MultiWriter(os.Stderr, log))
+		return sync.OnceFunc(func() { stopControlTestProcess(t, process, stopped) })
+	}
+	stop := start()
+	t.Cleanup(func() { stop() })
+	gonn := func(args ...string) string {
+		t.Helper()
+		return controlTestCommand(t, binary, siteDir, true, args...)
+	}
+	const (
+		message = "WARN the spam filter drops articles without keeping copies in the group spam"
+		reason  = "article storage has no metabuf spam with an active buffer"
+	)
+	reload := func(command string) {
+		t.Helper()
+		want := "reloaded site configuration\n"
+		if command != "" {
+			want += "warning: gonn keeps no copies of dropped articles: " + reason + "; use " + command + ", which makes the buffer\n"
+		}
+		if out := gonn("reload"); out != want {
+			t.Errorf("reload printed %q; want %q", out, want)
+		}
+	}
+	logged := func(want ...string) {
+		t.Helper()
+		waitLogged(t, log, message, len(want))
+		var lines []string
+		for _, command := range want {
+			lines = append(lines, message+` reason="`+reason+`" command="`+command+`"`)
+		}
+		if got := matchingLines(log, message); !slices.Equal(got, lines) {
+			t.Errorf("logged %q; want %q", got, lines)
+		}
+	}
+	rules := func(text string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(siteDir, "spam-rules.yaml"), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const mode, rule = "gonn spam mode binary drop", "gonn spam rule set casino --action drop"
+
+	reload("")
+	rules("rules:\n  - {name: over, field: subject, pattern: x, action: drop, until: 2020-01-31}\n  - {name: casino, field: subject, pattern: casino, action: drop}\n")
+	reload(rule)
+	editSiteConfig(t, siteDir, func(cfg *site.Config) { cfg.Spam.Binary = spamfilter.Drop })
+	reload(mode)
+	logged(rule, mode)
+	stop()
+	stop = start()
+	gonn("stats")
+	logged(mode)
+	if out := gonn(append(strings.Fields(mode)[1:], "--yes")...); !strings.HasPrefix(out, "made buffer spam of 64 MiB\n") {
+		t.Errorf("%s printed %q", mode, out)
+	}
+	reload("")
+	logged(mode)
 }

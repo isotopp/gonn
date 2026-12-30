@@ -471,6 +471,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	defer saveCounts()
 	defer every(ctx, countSaveInterval, saveCounts)()
 	server.warnJunkOff()
+	server.warnNoSpamCopies()
 	server.renewControlChecks()
 	server.askGnuPG(ctx)
 	server.certificate.Store(&certificate)
