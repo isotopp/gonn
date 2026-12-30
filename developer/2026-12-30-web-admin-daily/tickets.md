@@ -27,7 +27,8 @@ flowchart TB
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
   class T01 done
-  class T02,T03,T04,T05,T06,T07,T08,T09,T10 todo
+  class T02 inflight
+  class T03,T04,T05,T06,T07,T08,T09,T10 todo
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
@@ -35,7 +36,7 @@ flowchart TB
 | Ticket | Stories | Prerequisites | Merge commit |
 |---|---|---|---|
 | 🟢 [T-01: Unloaded edits are safe](#t-01) | US-04 | none | `53a6b1f4` |
-| 🟥 [T-02: Pattern field and stale views](#t-02) | US-01, US-05, US-06 | none | |
+| 🔶 [T-02: Pattern field and stale views](#t-02) | US-01, US-05, US-06 | none | |
 | 🟥 [T-03: Groups](#t-03) | US-04 | [T-01](#t-01), [T-02](#t-02) | |
 | 🟥 [T-04: Control messages](#t-04) | US-01 | [T-02](#t-02) | |
 | 🟥 [T-05: Checkgroups](#t-05) | US-02 | [T-04](#t-04) | |
