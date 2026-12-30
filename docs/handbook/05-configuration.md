@@ -39,6 +39,8 @@ gonn: articles.history-window must be a positive duration such as 2160h, not "30
 
 Changes take effect at once. A listener change opens the new address before closing the old one, so a failure leaves the old listener in place. Sessions in transit mode that arrived on a closed address carry on until they end. Sessions in reader mode on a closed address are disconnected.
 
+**In the browser,** the page **Settings** of the [admin interface](19-admin-interface.md#settings-what-is-in-use-and-from-where) shows every setting with its value and source, and changes most of them. It says beforehand whom a change cuts off. Some settings [only the command changes](15-security.md#what-an-admin-session-cannot-do).
+
 **gonn remembers each change.** `gonn admin log` lists what was changed, when, and whether it worked ([the journal](19-admin-interface.md#the-journal)).
 
 To see what is in effect:
@@ -90,7 +92,7 @@ You can edit any of the files above with a text editor, then tell the daemon to 
 gonn reload --site /var/lib/gonn
 ```
 
-With systemd, `systemctl reload gonn` does the same.
+With systemd, `systemctl reload gonn` does the same, and so does **Reload the files…** on the page **Settings** in the browser, which first lists the settings that will change.
 
 `reload` reads `site.yaml`, `groups.yaml`, `junk-groups.txt`, `control-keys.yaml`, `control-keys.gpg`, `admins.yaml`, `nnrp/readers.yaml`, `nnrp/moderators`, `nnrp/motd.txt`, `storage.yaml`, every peer's files, the TLS certificate, and the mail password. It checks all of them before applying any. If anything is wrong, it reports the error and the daemon carries on with the settings it had:
 

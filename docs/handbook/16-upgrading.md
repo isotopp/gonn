@@ -97,6 +97,8 @@ gonn has web pages for operators, a journal of who changed what, and a short pas
 - **If Apache stands before gonn,** take over the lines for `/admin` from the new [example](../examples/proxy/apache.conf), if you want to limit it to some addresses.
 - **Peers see how their feed is doing** in the app where they choose their groups. They also see sums of the whole site: how many articles come in, their size, and how fast you answer. Other peers are not named, but with one or two upstreams the sums [tell something about these](../reference/management-api.md#get-peersapiv1peerstatistics). If you do not want that, the only way is `web.peers` off, which also takes the choice of the groups away.
 - **Each change now has a line `site changed` in the log.** Look whether a program that reads your log trips over it.
+- **The page Storage estimates how long each metabuf keeps its articles** only after a whole day. Until then it says "Not known yet".
+- **`gonn storage sync` refuses new buffers** that would leave less than `disk.min-free` on the disk. Before, it made them, and gonn then stopped taking articles. Look at scripts that add buffers.
 - **`gonn stats` has a new line,** `storage free bytes`, after `admission`. Scripts that count lines have to be changed.
 - **Back up `admins.yaml` too,** once you have accounts, if you name the files one by one ([chapter 13](13-backup-and-recovery.md#configuration-only-while-running)). `storage/metrics-history.sqlite` needs no backup.
 

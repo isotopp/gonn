@@ -12,7 +12,7 @@ This chapter describes who can reach what on a gonn site, with which credential,
 | NNTP listeners, reader mode (after `MODE READER`, while `reader.enabled` is on) | Readers | Reader username and password | Read allowed groups; post to allowed groups, and so send mail to the moderators of moderated ones; cancel own posts |
 | Management HTTPS `/peers/` | Peers' staff | Inbound login or dedicated management login | Read the peer's subscription and statistics, and the [sums of the whole site](../reference/management-api.md#get-peersapiv1peerstatistics); change its request |
 | Management HTTPS `/readers/`, if `web.readers` is on | Readers | Reader username and password, then a session cookie | As in reader mode, and keep their own groups, marks, rules and settings |
-| Management HTTPS `/admin/`, if [`web.admin`](19-admin-interface.md) is on | [Admins](19-admin-interface.md#who-gets-in) | Admin name and password, then a session cookie | Read the statistics. With full access, also read the [journal of changes](#who-changed-what), and change groups, readers and peers, [but not all that a command can](#what-an-admin-session-cannot-do) |
+| Management HTTPS `/admin/`, if [`web.admin`](19-admin-interface.md) is on | [Admins](19-admin-interface.md#who-gets-in) | Admin name and password, then a session cookie | Read the statistics. With full access, also read the [journal of changes](#who-changed-what), and change groups, readers, peers, storage and most settings, [but not all that a command can](#what-an-admin-session-cannot-do) |
 | Management HTTPS `/` and `/handbooks/` | Anyone who can reach it | None | Read the welcome page and this documentation |
 | Management HTTPS `/metrics` | Prometheus | Bearer token from `metrics.token-file` | Read counters |
 | Metrics HTTP | Anyone who can reach it | None | Read counters |
@@ -219,11 +219,19 @@ The three apps have the same web address, so a script that ran in the newsreader
 
 ### What an admin session cannot do
 
-Somebody who gets hold of a session with full access can damage your news: remove groups, make reader accounts, or feed your articles to a server of their own. But they get no further, and cannot keep you out. For these things the web refuses, or has no page:
+Somebody who gets hold of a session with full access can damage your news: remove groups, make reader accounts, feed your articles to a server of their own, empty the buffers, switch listeners off, or import a key with which they create and remove groups. **They cannot run a program, read a file of the server, learn a stored password, or keep you out.** For these things the web refuses, or has no page:
 
 - **Admin accounts.** Nobody can make one to come back with, or lock yours.
-- **Settings that name a file or a program,** such as a peer's `--tls-ca`. They would make gonn read a file or run something.
+- **Settings that name a file or a program:** `tls.certificate`, `tls.key`, `controls.gpg`, `metrics.token-file`, `mail.password-file`, `mail.ca-file`, all below `paths`, and a peer's `--tls-ca`. They would make gonn read a file or run something.
+- **`mail.server` and `mail.username`.** gonn sends its mail password there.
+- **`mail.from`.** gonn's mail account could then send mail in the name of others.
+- **`web.trusted-proxies`.** Whoever is trusted there can lock others out of the login, or get round the [lockout](#failed-logins-and-the-lockout).
+- **Settings that need a restart,** among them the limits of the lockout, `login.lockout-after` and the like. These are edited in `site.yaml`.
 - **Passwords that gonn stores.** The browser learns only that there is one. gonn also [does not send them elsewhere](08-peers.md#options): a peer's new address needs the password again.
+
+The page **Settings** shows these settings with the command that changes them, but of a file with a password only whether one is set. gonn itself refuses the change, whatever the browser sends, and enters the attempt in the [journal](#who-changed-what). An error in the browser says which file is meant, but not where it is; the log has the whole path.
+
+**What an intruder made outlives the session:** a reader's login, a peer, or a key for control messages goes on working after you lock the account.
 
 The commands do all of this. So the [control socket](#the-control-socket) is worth more to an intruder than any admin account. [After a break-in](19-admin-interface.md#after-a-break-in) says how to find out what was done, and what to undo.
 
