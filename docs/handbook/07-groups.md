@@ -333,7 +333,7 @@ A genuine message waits
 
 - if it was signed longer ago than `articles.history-window`, though its article has a newer date. The Big 8 do not sign the date by which gonn judges an article's age, so anybody could send their old messages again;
 - if it was signed more than 24 hours ahead. It would hold back every other message until then;
-- if `groups.yaml` has changes that you have not loaded with `gonn reload`, or cannot be read or written. So load your edits soon;
+- if `groups.yaml` has [changes that are not loaded](05-configuration.md#editing-files-by-hand), which stop the `group` commands too, or cannot be read or written. So load your edits soon;
 - if it is a `checkgroups` without a single valid group, which would remove the whole hierarchy;
 - if the signature leaves out `Content-Type` or `Content-Transfer-Encoding`, and the message says something else without that header. Somebody may have added or changed it on the way. Read the article before you approve it;
 - if gonn cannot read in `metadata.sqlite` which `checkgroups` it applied last.

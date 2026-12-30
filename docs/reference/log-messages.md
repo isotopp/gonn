@@ -60,7 +60,7 @@ These fields mean the same in every message:
 | `plain metrics listener is not on loopback; it serves peer names and traffic without authentication` | `WARN` | `address` | Everybody who reaches this address can read the [metrics](metrics.md#what-the-plain-listener-reveals). Set `metrics.address` to loopback, or make sure that only your Prometheus reaches it. |
 | `metrics token unavailable` | `WARN` | `file`, `error` | Somebody asked for `/metrics` over HTTPS, and the token file is missing, is empty, or can be read by group or others. Correct the [file](metrics.md#endpoints); it needs no reload. |
 | `management listener stopped` | `WARN` | `address`, `error` | The HTTPS listener or the plain metrics listener failed and takes no more requests. Restart gonn: `reload` does not open it again. |
-| `manage peer subscription` | `WARN` | `peer`, `error` | A peer's change of its subscription, or its question for it, failed at this site, and the peer got an error. Correct what the error names, often the owner or mode of a [peer file](peer-files.md), or a full disk. |
+| `manage peer subscription` | `WARN` | `peer`, `error` | A peer's change of its subscription, or its question for it, failed at this site, and the peer got an error. Correct what the error names, often the owner or mode of a [peer file](peer-files.md), an edit of one that is not loaded, or a full disk. |
 
 ## Changes of the site
 
@@ -95,7 +95,7 @@ These fields mean the same in every message:
 | `metabuf state is invalid; starting a new turn` | `WARN` | `metabuf`, `member`, `turn-end`, `new-member` | What gonn had noted on the metabuf's current buffer does not fit the buffers there are, for example after a restore, or a crash while a buffer was retired. It writes to `new-member` now. Nothing to do. |
 | `added metabuf member could not become current` | `WARN` | `metabuf`, `member`, `error` | A new buffer is in the metabuf, but not first in turn. It gets its turn later. Look at the error; it is about the article store. |
 | `removed buffer marked for automatic removal` | `INFO` | `buffer` | A retired buffer had no article left and was deleted, as you asked ([chapter 6](../handbook/06-storage.md#removing-retired-members)). Nothing to do. |
-| `remove buffer marked for automatic removal` | `WARN` | `buffer`, `error` | That failed. gonn tries again by itself. If the line keeps coming, correct what the error names. |
+| `remove buffer marked for automatic removal` | `WARN` | `buffer`, `error` | That failed. gonn tries again by itself. If the line keeps coming, correct what the error names. If `storage.yaml` has changes that are not loaded, the line comes once, and the buffer waits for your `gonn reload`. |
 | `remove published storage draft` | `WARN` | `error` | `gonn storage sync` has done its work, but could not delete `storage-proposed.yaml`. Delete the file by hand. |
 | `remove published buffer staging link` | `WARN` | `path`, `error` | A new buffer is in use, but its temporary second name could not be deleted. It takes no space of its own. Delete `path` by hand. |
 
