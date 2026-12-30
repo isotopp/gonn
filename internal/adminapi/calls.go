@@ -33,6 +33,7 @@ func register(s *Service) {
 	registerPeers(s)
 	registerUnknownGroups(s)
 	registerSpam(s)
+	registerSpamHits(s)
 }
 
 // sessionInfo is the answer to a login and to GET /session.

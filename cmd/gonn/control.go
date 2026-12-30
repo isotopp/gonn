@@ -251,6 +251,12 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 	case "spam.show":
 		shown, err := s.showSpam(ctx, req.Args)
 		return shown, true, err
+	case "spam.find":
+		page, err := s.findSpamHits(ctx, req.Args)
+		return page, true, err
+	case "spam.view":
+		viewed, err := s.viewSpamArticle(ctx, req.Args)
+		return viewed, true, err
 	case "spam.test":
 		test, err := s.testSpam(ctx, req.Args)
 		return test, true, err

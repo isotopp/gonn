@@ -7,6 +7,7 @@ import { apart, fateText, findsText, limitText, quietText, senderText, type Floo
 import { clock } from "../logic/time";
 import { numberText, plural } from "../logic/words";
 import { Charts, PastView, Periods, useHistory } from "../views/charts";
+import { HitsLink } from "../views/hits-link";
 import { PageLink } from "../views/link";
 import { useLoaded } from "../views/load";
 import { Problem } from "../views/problem";
@@ -22,8 +23,8 @@ export function SpamPage({ app }: PageProps) {
     <>
       <Problem error={error} onRetry={() => void reload()} />
       {filter && <>
-        <Floods floods={filter.floods} />
-        <Checks filter={filter} full={app.state.session?.access === "full"} />
+        <Floods app={app} floods={filter.floods} />
+        <Checks app={app} filter={filter} />
         <Periods app={app} />
         <Past app={app} filter={filter} />
       </>}
@@ -31,7 +32,7 @@ export function SpamPage({ app }: PageProps) {
   );
 }
 
-function Floods({ floods: { running, largest } }: { floods: SpamFilter["floods"] }) {
+function Floods({ app, floods: { running, largest } }: { app: App; floods: SpamFilter["floods"] }) {
   return (
     <section class="overview-part" aria-labelledby="floods">
       <h2 id="floods" class="overview-title">Floods</h2>
@@ -39,7 +40,7 @@ function Floods({ floods: { running, largest } }: { floods: SpamFilter["floods"]
       {running > 0 && <>
         <Table<Flood & { id: string }> label="Floods that run now" empty="" rowId={({ id }) => id}
           rows={largest.map((flood, at) => ({ ...flood, id: `${flood.first} ${flood.check} ${at}` }))} columns={[
-            { title: "Found by", text: ({ check }) => check, show: (flood) => <>{flood.check}<span class="fact-hint quiet">{findsText(flood.check)}</span><span class="spam-below">From <bdi>{senderText(flood)}</bdi></span></> },
+            { title: "Found by", text: ({ check }) => check, show: (flood) => <><HitsLink app={app} query={{ check: flood.check, peer: flood.peer, account: flood.account ?? "" }}>{flood.check}</HitsLink><span class="fact-hint quiet">{findsText(flood.check)}</span><span class="spam-below">From <bdi>{senderText(flood)}</bdi></span></> },
             { title: "First sent by", wide: true, long: true, text: senderText },
             { title: "Over limit", number: true, text: ({ articles }) => numberText(articles) },
             { title: "What happens", text: fateText },
@@ -60,7 +61,7 @@ interface Row {
   readonly hits: Recent;
 }
 
-function Checks({ filter, full }: { filter: SpamFilter; full: boolean }) {
+function Checks({ app, filter }: { app: App; filter: SpamFilter }) {
   const { checks, rules, rule_hits, exempt_moderated } = filter;
   const quiet = quietText(filter);
   const rows: Row[] = [
@@ -75,7 +76,7 @@ function Checks({ filter, full }: { filter: SpamFilter; full: boolean }) {
       <h2 id="checks" class="overview-title">Checks</h2>
       {quiet && <p class="notice notice-text spam-quiet">{quiet}</p>}
       <Table label="Checks of the spam filter" rows={rows} rowId={({ check }) => check} empty="" columns={[
-        { title: "Check", text: ({ check, about }) => `${check} ${about}`, show: ({ check, about, mode }) => <>{check}<span class="fact-hint quiet">{about}</span>{mode !== "–" && <span class="spam-below">Mode: {mode}</span>}</> },
+        { title: "Check", text: ({ check, about }) => `${check} ${about}`, show: ({ check, about, mode }) => <><HitsLink app={app} query={{ check: check === "rules" ? "rule" : check }}>{check}</HitsLink><span class="fact-hint quiet">{about}</span>{mode !== "–" && <span class="spam-below">Mode: {mode}</span>}</> },
         { title: "Mode", wide: true, text: ({ mode }) => mode },
         { title: "Last day", number: true, text: ({ hits }) => apart(hits.last_day, hits.dropped_last_day).join(", "), show: ({ hits }) => <Hits texts={apart(hits.last_day, hits.dropped_last_day)} /> },
         { title: "Last week", number: true, text: ({ hits }) => apart(hits.last_week, hits.dropped_last_week).join(", "), show: ({ hits }) => <Hits texts={apart(hits.last_week, hits.dropped_last_week)} /> },
@@ -83,7 +84,7 @@ function Checks({ filter, full }: { filter: SpamFilter; full: boolean }) {
       <p class="spam-text quiet">
         “report” only counts, and “drop” keeps the article out of its groups. {exempt_moderated ? "Articles for moderated groups are not checked." : "Articles for moderated groups are checked too."}
       </p>
-      {full && <p class="spam-text"><PageLink to="/spam/checks">Change the modes and limits</PageLink></p>}
+      {app.state.session?.access === "full" && <p class="spam-text"><PageLink to="/spam/checks">Change the modes and limits</PageLink></p>}
     </section>
   );
 }

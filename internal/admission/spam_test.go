@@ -189,6 +189,10 @@ func (f filterFunc) Try(_ spamrules.Rules, candidate spamfilter.Article) (fits, 
 	return len(f(candidate).Hits) > 0, false
 }
 
+func (f filterFunc) Traits(candidate spamfilter.Article) []spamfilter.Trait {
+	f(candidate)
+	return nil
+}
 func (f filterFunc) Check(candidate spamfilter.Article) spamfilter.Verdict { return f(candidate) }
 
 // If the filter fails, the article is accepted. Each failure counts, and the log
