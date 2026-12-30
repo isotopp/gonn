@@ -360,7 +360,7 @@ func TestTheWholeList(t *testing.T) {
 	var got, want []string
 	for _, item := range list.Items {
 		got = append(got, item.Name)
-		if !slices.Contains([]string{"", "feed", "peers", "storage", "readers", "searches"}, item.Page) {
+		if !slices.Contains([]string{"", "feed", "peers", "storage", "readers", "searches", "control-messages"}, item.Page) {
 			t.Errorf("%s has the page %q", item.Name, item.Page)
 		}
 		path, heading, _ := strings.Cut(item.Chapter, "#")
@@ -383,5 +383,28 @@ func TestTheWholeList(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("the items\n%q; want\n%q", got, want)
+	}
+}
+
+// A read-only account sees the same items, without the way to a page that it cannot
+// open. Others who get the same list keep it.
+func TestTheListForReadOnlyAccounts(t *testing.T) {
+	t.Parallel()
+	list := broken()
+	forAll := list.ForReadOnly()
+	if len(forAll.Items) != len(list.Items) || forAll.Items == nil || (List{Items: []Item{}}).ForReadOnly().Items == nil {
+		t.Fatalf("%d items of %d", len(forAll.Items), len(list.Items))
+	}
+	for i, item := range list.Items {
+		want := item
+		if item.Name == ControlsWait {
+			if item.Page != "control-messages" {
+				t.Errorf("%s has the page %q", item.Name, item.Page)
+			}
+			want.Page = ""
+		}
+		if forAll.Items[i] != want {
+			t.Errorf("%+v; want %+v", forAll.Items[i], want)
+		}
 	}
 }

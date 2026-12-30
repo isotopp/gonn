@@ -190,7 +190,14 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 		offer, err := s.lookAtControlKey(req.Args)
 		return offer, true, err
 	case "group.list":
-		return s.admission.ListGroups(), true, nil
+		list, err := s.admission.ListGroups(req.Args)
+		return list, true, err
+	case "group.find":
+		page, err := s.admission.FindGroups(req.Args)
+		return page, true, err
+	case "group.show":
+		details, err := s.showGroup(req.Args)
+		return details, true, err
 	case "group.try":
 		trial, err := s.admission.TryPatterns(req.Args)
 		return trial, true, err
@@ -216,6 +223,12 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 	case "controlmsg.list":
 		list, err := s.admission.ListControls(ctx, req.Args)
 		return list, true, err
+	case "controlmsg.show":
+		details, err := s.admission.ShowControl(ctx, req.Args)
+		return details, true, err
+	case "controlmsg.find":
+		found, err := s.admission.FindControl(ctx, req.Args)
+		return found, true, err
 	case "search.status":
 		return s.searchStatus(ctx), true, nil
 	default:
@@ -334,6 +347,8 @@ func (s *daemon) handle(ctx context.Context, req control.Request) (string, error
 		return s.admission.DescribeGroup(req.Args)
 	case "group.remove":
 		return s.admission.RemoveGroup(req.Args)
+	case "group.remove.plan":
+		return s.admission.PlanRemoval(req.Args)
 	case "group.apply":
 		return s.admission.ApplyGroups(req.Args)
 	case "group.unknown.create":

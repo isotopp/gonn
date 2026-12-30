@@ -8,6 +8,7 @@ import { findPage, handbookOf, mayOpen, menuOf, type Page } from "../logic/pages
 import { hashOf } from "../logic/place";
 import { clock } from "../logic/time";
 import { JobsBar } from "./jobs";
+import { Pages } from "./link";
 import { Problem } from "./problem";
 
 /** `host` is where the browser found gonn. Before the login, nothing else tells the sites apart. */
@@ -144,7 +145,7 @@ function PageView({ app, pages, state }: { app: App; pages: readonly Page[]; sta
           <p class="quiet">Somebody with a shell on the server can change that with <code class="code">gonn admin access</code>.</p>
         </>
       )}
-      {found && allowed && View && <View app={app} params={found.params} query={state.place.query} />}
+      {found && allowed && View && <Pages.Provider value={pages}><View app={app} pages={pages} params={found.params} query={state.place.query} /></Pages.Provider>}
     </div>
   );
 }

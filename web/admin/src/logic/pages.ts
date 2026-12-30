@@ -7,6 +7,8 @@ import { match, type Params } from "./place";
 
 export interface PageProps {
   readonly app: App;
+  /** All pages of the app, for a link that is there only if its page is. */
+  readonly pages: readonly Page[];
   /** The values in the path, such as `peer` for `/peers/:peer`. */
   readonly params: Params;
   /** The part of the address after the question mark. App.setQuery changes it. */

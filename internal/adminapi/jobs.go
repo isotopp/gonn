@@ -142,7 +142,7 @@ func (c *call) start(action string, canStop bool, args ...string) (jobInfo, erro
 		case ctx.Err() != nil && (err == errUnavailable || errors.Is(err, context.Canceled)):
 			state = jobStopped
 		default:
-			reply := replyTo(j.call, err)
+			reply := describeError(j.call, err)
 			// Other accounts see the job, and the words can quote the input.
 			state, failure = jobFailed, &errorDetails{reply.code, control.Describe(req, reply.text).Error}
 		}

@@ -78,7 +78,7 @@ func TestTheExamplesOfErrors(t *testing.T) {
 	var answers []map[string]any
 	for _, err := range []error{
 		errNoSession, errNoAccounts, errLoginFailed, errReadOnly, errOtherSite, errNotFound, errReload, errChanged(present),
-		&control.Refusal{Words: "the group local.test does not exist"}, errInternal, errBusy, errUnavailable, errStillRunning,
+		&control.Refusal{Words: "the group local.test does not exist"}, errInternal, errBusy, errUnavailable, errStillRunning, errNoHistory,
 	} {
 		recorder := httptest.NewRecorder()
 		writeError(recorder, httptest.NewRequest(http.MethodGet, Prefix, nil), err)

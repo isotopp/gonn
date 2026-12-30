@@ -1,0 +1,58 @@
+{
+  "results": [
+    {
+      "message_id": "\u003cunsigned@example.org\u003e",
+      "result": "done"
+    },
+    {
+      "message_id": "\u003coff@example.org\u003e",
+      "present": {
+        "mark": "none",
+        "state": null
+      },
+      "result": "changed",
+      "text": "This is no longer as the page showed it. Nothing was changed."
+    },
+    {
+      "message_id": "\u003cunknown/key?@example.org\u003e",
+      "present": {
+        "mark": "_01VIhM268hvx4oMQJk2PA",
+        "state": {
+          "command": "newgroup",
+          "description": "The Zig programming language.",
+          "effect": {
+            "after": {
+              "description": "The Zig programming language.",
+              "moderated": false,
+              "name": "comp.lang.zig"
+            },
+            "before": {
+              "description": "The Zig programming language.",
+              "moderated": true,
+              "name": "comp.lang.zig",
+              "submission": "wrapped"
+            },
+            "kind": "change"
+          },
+          "message_id": "\u003cunknown/key?@example.org\u003e",
+          "moderated": false,
+          "posted": "2026-12-23T09:58:12Z",
+          "received": "2026-12-23T10:00:00Z",
+          "scope": "comp.lang.zig",
+          "sender": "Group Admin \u003cadmin@example.org\u003e",
+          "signature": {
+            "reason": "no key C25D3AD3B88DA9C1",
+            "state": "unknown key"
+          }
+        }
+      },
+      "result": "changed",
+      "text": "This is no longer as the page showed it. Nothing was changed."
+    },
+    {
+      "message_id": "\u003ccg@example.org\u003e",
+      "result": "refused",
+      "text": "approving a checkgroups changes no group"
+    }
+  ]
+}

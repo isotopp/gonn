@@ -1,0 +1,10 @@
+{
+  "from": 946727700,
+  "to": 946728030,
+  "step": 60,
+  "series": [
+    { "name": "gonn_articles_total{decision=\"accepted\"}", "kind": "rate", "values": [2.5, 0, null, null, 0.333333, null] },
+    { "name": "gonn_outbound_waiting{peer=\"news.example\"}", "kind": "gauge", "values": [null, null, null, 1.23457e+08, null, null] },
+    { "name": "gonn_storage_free_bytes", "kind": "", "values": [] }
+  ]
+}

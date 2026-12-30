@@ -74,9 +74,9 @@ type errorDetails struct {
 // RefuseUnavailable answers a request that the listener gets while gonn stops.
 func RefuseUnavailable(w http.ResponseWriter, r *http.Request) { writeError(w, r, errUnavailable) }
 
-// replyTo returns what the app gets for err. It logs err if only the operator can do
-// something about it. call is the pattern of the call.
-func replyTo(call string, err error) *apiError {
+// describeError returns err as the app gets it. If only the operator can do something
+// about it, its cause goes to the log, with the name of the call.
+func describeError(name string, err error) *apiError {
 	if reply, ok := err.(*apiError); ok {
 		return reply
 	}
@@ -87,14 +87,15 @@ func replyTo(call string, err error) *apiError {
 		return refused(refusal.Words)
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return errUnavailable
+	default:
+		slog.Error("admin request failed", "call", name, "error", err)
+		return errInternal
 	}
-	slog.Error("admin request failed", "call", call, "error", err)
-	return errInternal
 }
 
-// writeError sends err as replyTo says.
+// writeError sends err, as describeError has it.
 func writeError(w http.ResponseWriter, r *http.Request, err error) {
-	reply := replyTo(r.Pattern, err)
+	reply := describeError(r.Pattern, err)
 	if reply.retryAfter > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(reply.retryAfter))
 	}

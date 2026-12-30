@@ -56,6 +56,22 @@ describe("the start", () => {
   });
 });
 
+it("counts the time without an answer from the question, or from the last answer to another one", async () => {
+  const { app } = await started({ "GET /x": () => new Promise((done) => setTimeout(() => done(offline()), 5_000)) });
+  const slow = app.get("/x").catch(() => undefined);
+  await vi.advanceTimersByTimeAsync(5_000);
+  await slow;
+  expect(app.state.lost).toBe(start);
+  await app.check();
+  expect(app.state.lost).toBeUndefined();
+  const next = app.get("/x").catch(() => undefined);
+  await vi.advanceTimersByTimeAsync(2_000);
+  await app.get("/site");
+  await vi.advanceTimersByTimeAsync(3_000);
+  await next;
+  expect(app.state.lost).toBe(start + 7_000);
+});
+
 describe("a login", () => {
   it("leads to the page that was there when the session ended", async () => {
     const { app, answers, address, bodies } = await started({ "GET /journal": refusal("no_session"), "POST /session": full }, "#/journal?by=zoe");

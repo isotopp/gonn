@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { probeWait } from "./app";
+import type { Caller } from "./api";
+import { App, probeWait } from "./app";
 import { Loader, type LoadOptions } from "./loader";
 import { full, offline, refusal, settled, testApp } from "./testing";
 
@@ -101,4 +102,12 @@ it("ends with the session", async () => {
   await vi.advanceTimersByTimeAsync(60_000);
   expect(app.state.phase).toBe("login");
   expect(asked).toHaveLength(2);
+});
+
+it("gives up earlier if the page wants that", async () => {
+  const api = vi.fn<Caller>(async () => undefined);
+  const app = new App({ api, address: { read: () => "", write: () => undefined, replace: () => undefined }, reload: () => undefined });
+  new Loader<unknown>(app, "/stats", { timeout: 5_000 }).start();
+  new Loader<unknown>(app, "/stats").start();
+  expect(api.mock.calls.map(([, , sending]) => sending?.timeout)).toEqual([5_000, undefined]);
 });
