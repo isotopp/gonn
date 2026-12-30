@@ -10,6 +10,7 @@ import (
 	"gonn/internal/counters"
 	"gonn/internal/spamfilter"
 	"gonn/internal/spamhits"
+	"gonn/internal/spamstats"
 )
 
 // found lists the hits as message-id check action result peer-or-account, the oldest first.
@@ -24,13 +25,15 @@ func found(s *junkSite, list *spamhits.List) (lines []string) {
 // Each article that is decided on leaves its hits in the list, once, with what
 // became of it.
 func TestHitsAreListed(t *testing.T) {
-	list := spamhits.New()
+	list, stats := spamhits.New(), spamstats.New()
 	settings := dropAll()
 	settings.Sender, settings.SenderLimit = spamfilter.Report, 1
 	settings.Host = spamfilter.Off
 	filter := spamfilter.New(settings)
 	full := false
-	s := spamSite(t, filter, func(o *admission.Options) { o.SpamHits, o.History = list, failingFiling{o.History, &full} })
+	s := spamSite(t, filter, func(o *admission.Options) {
+		o.SpamHits, o.SpamStats, o.History = list, stats, failingFiling{o.History, &full}
+	})
 	const spam, accepted = counters.TransferSpam, counters.TransferAccepted
 	s.send(transferGroup, "<1@x.example>", "", accepted, transferGroup)
 	s.send(transferGroup+",alt.other", "<2@x.example>", "", spam)
@@ -52,6 +55,12 @@ func TestHitsAreListed(t *testing.T) {
 	}
 	if got := found(s, list); !reflect.DeepEqual(got, want) {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if got := stats.Counts([]string{"upstream"}, nil); got.Reported != 3 || got.Peers[0].Reported != 4 || got.Peers[0].Dropped != 1 {
+		t.Errorf("counted: %+v", got)
+	}
+	if n := s.service.Counters().SpamChecks.Count; n != 6 {
+		t.Errorf("%d checks were timed", n)
 	}
 }
 

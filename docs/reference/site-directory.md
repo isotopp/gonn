@@ -29,7 +29,7 @@ By default everything a gonn site needs is in one directory, given to every comm
 │   │   ├── renewed                  0600  when gonn last made it again to give space back
 │   │   └── repaired                 0600  when gonn last made it again because it was damaged
 │   ├── headers.new/                 0700  the next header file, while gonn makes it again
-│   ├── metadata.sqlite              0600  pending and applied controls, creation times of groups, counts of unknown groups and of the spam filter, its list of hits, hits of spam rules
+│   ├── metadata.sqlite              0600  pending and applied controls, creation times of groups, counts of unknown groups and of the spam filter, its list of hits, its hits of the last week, hits of spam rules
 │   ├── metadata.sqlite-wal          0600  SQLite write-ahead log
 │   ├── metadata.sqlite-shm          0600  SQLite shared memory
 │   ├── queues/                      0700  queues of the peers, once needed

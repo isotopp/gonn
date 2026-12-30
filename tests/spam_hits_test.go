@@ -179,11 +179,33 @@ func TestSpamHits(t *testing.T) {
 	if out := gonn("spam", "show", "<yenc@x.example>"); !strings.HasPrefix(out, "<yenc@x.example>: accepted, but not here any more\n") {
 		t.Errorf("show of an article that is gone:\n%s", out)
 	}
+	gonn("config", "set", "metrics.address", "127.0.0.1:0")
+	gonn("config", "set", "metrics.enabled", "true")
+	metrics := httpGet(t, "http://"+transitTestAddress(t, gonn("stats"), "metrics HTTP")+"/metrics")
+	for _, want := range []string{
+		`gonn_spam_hits_total{check="sender",action="report"} 2`, `gonn_spam_hits_total{check="rule",action="drop"} 1`,
+		`gonn_spam_peer_hits_total{peer="upstream",action="report"} 6`, `gonn_spam_peer_hits_total{peer="upstream",action="drop"} 1`,
+		`gonn_spam_rule_hits_total{rule="casino"} 1`, `gonn_spam_check_seconds_count 9`, `gonn_spam_keys{check="host"} 1`,
+	} {
+		if !strings.Contains(metrics, "\n"+want+"\n") {
+			t.Errorf("the metrics lack %s:\n%s", want, metrics)
+		}
+	}
+	status := gonn("spam", "status", "--output", "json")
+	if !strings.Contains(status, `"rule_hits": {
+    "last_day": 1,
+    "last_week": 1
+  }`) {
+		t.Errorf("status:\n%s", status)
+	}
 	before := reply("spam", "list")
 	stop()
 	stop = sync.OnceFunc(startControlTestDaemon(t, binary, site))
 	if after := reply("spam", "list"); fmt.Sprint(after.Found, len(after.Hits), after.Hits[0].MessageID) != fmt.Sprint(before.Found, len(before.Hits), before.Hits[0].MessageID) {
 		t.Errorf("after a restart: %+v; want %+v", after, before)
+	}
+	if after := gonn("spam", "status", "--output", "json"); after != status {
+		t.Errorf("status after a restart:\n%s\nwant\n%s", after, status)
 	}
 }
 

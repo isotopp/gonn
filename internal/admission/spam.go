@@ -130,7 +130,11 @@ func (a *Service) checkSpam(candidate spamfilter.Article) (verdict spamfilter.Ve
 	if a.spam == nil {
 		return spamfilter.Verdict{}
 	}
-	a.guardSpam(candidate.Parsed.MessageID, func() { verdict = a.spam.Check(candidate) })
+	a.guardSpam(candidate.Parsed.MessageID, func() {
+		began := time.Now()
+		verdict = a.spam.Check(candidate)
+		a.inbound.SpamChecked(time.Since(began))
+	})
 	return verdict
 }
 
@@ -144,11 +148,15 @@ func (a *Service) spamSettled(id string, verdict spamfilter.Verdict, decided dec
 }
 
 // recordHits enters what the spam filter found in an article into the list of
-// hits, once for each article, when it is known what became of it. source is a peer
+// hits and counts it, once for each article, when it is known what became of it. source is a peer
 // or an account, and result one of the constants of spamhits.
 func (a *Service) recordHits(id string, arrived time.Time, source spamhits.Source, verdict spamfilter.Verdict, result string) {
+	article := spamhits.Article{MessageID: id, At: arrived, Source: source, Result: result}
 	if a.spamHits != nil {
-		a.spamHits.Add(spamhits.Article{MessageID: id, At: arrived, Source: source, Result: result}, verdict.Hits)
+		a.spamHits.Add(article, verdict.Hits)
+	}
+	if a.spamStats != nil {
+		a.spamStats.Add(article, verdict)
 	}
 }
 

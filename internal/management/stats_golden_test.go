@@ -92,9 +92,13 @@ func TestCountersJSON(t *testing.T) {
 				Error string `json:"error"`
 			} `json:"failed"`
 		} `json:"admission"`
-		Articles map[string]int64 `json:"articles"`
-		Offers   map[string]int64 `json:"offers_deferred"`
-		Transit  map[string]struct {
+		Articles   map[string]int64 `json:"articles"`
+		SpamFilter struct {
+			Check struct{ Count int64 } `json:"check"`
+			Keys  []map[string]any      `json:"keys"`
+		} `json:"spam_filter"`
+		Offers  map[string]int64 `json:"offers_deferred"`
+		Transit map[string]struct {
 			Count int64    `json:"count"`
 			P50   *float64 `json:"p50_seconds"`
 			P99   *float64 `json:"p99_seconds"`
@@ -176,8 +180,10 @@ func TestCountersJSON(t *testing.T) {
 		got.WebReader.Running != 2, got.WebReader.Sessions != 4, got.WebReader.Databases != 5, got.WebReader.Menu.Count != 2,
 		len(got.WebReader.Calls) != 2, got.WebReader.Calls[0].Call != "POST /marks", got.WebReader.Calls[1].Duration.Count != 2:
 		t.Errorf("web reader %+v", got.WebReader)
-	case got.Articles["accepted"] != 12 || got.Articles["accepted_bytes"] != 34567 || got.Articles["deferred"] != 1:
+	case got.Articles["accepted"] != 12 || got.Articles["accepted_bytes"] != 34567 || got.Articles["deferred"] != 1 || got.Articles["spam_reported"] != 8:
 		t.Errorf("articles %v", got.Articles)
+	case got.SpamFilter.Check.Count != 2 || !reflect.DeepEqual(got.SpamFilter.Keys, []map[string]any{{"check": "body", "keys": 1234.0, "dropped": 6.0}}):
+		t.Errorf("spam filter %+v", got.SpamFilter)
 	case got.Proposals == nil || *got.Proposals != 7:
 		t.Errorf("group proposals %v", got.Proposals)
 	case !maps.Equal(got.Offers, map[string]int64{"in_transfer": 9, "admission_stopped": 8, "store_error": 6}):

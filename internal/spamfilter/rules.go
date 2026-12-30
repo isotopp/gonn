@@ -64,6 +64,16 @@ func (f *Filter) RuleHits() []metadata.SpamRuleHits {
 	return list
 }
 
+// RuleNames returns the names of all rules in use, in the order of the file.
+func (f *Filter) RuleNames() []string {
+	rules := f.rules.Load()
+	list := make([]string, rules.Len())
+	for i := range list {
+		list[i] = rules.At(i).Name
+	}
+	return list
+}
+
 // RestoreRuleHits sets the hits of the rules to those of an earlier run. Those of
 // a rule that is gone, or finds other articles now, are left out.
 func (f *Filter) RestoreRuleHits(list []metadata.SpamRuleHits) {
