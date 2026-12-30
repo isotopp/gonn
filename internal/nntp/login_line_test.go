@@ -473,6 +473,7 @@ func TestALoginThatGivesWayFreesItsPlace(t *testing.T) {
 				if displaced {
 					idle := s.dialFrom(tcpAddress("192.0.2.2"), false)
 					newcomer := s.dialFrom(tcpAddress("203.0.113.1"), false)
+					synctest.Wait() // Else way can still send the answer that waits in its pipe.
 					way.expectClosed()
 					count("closed", 4, 4)
 					_, _ = idle.raw.Close(), newcomer.raw.Close()
