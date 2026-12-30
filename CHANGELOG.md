@@ -6,6 +6,10 @@ What changed in each release of gonn, newest first, for the people who run a sit
 
 ### Security
 
+Thanks to [go-while](https://github.com/go-while), who examined v0.10.0 and reported several of these.
+
+- **A signed `checkgroups` that was changed on its way waits for you.** The headers that say how its text is encoded are often not signed. Without them, or with others, gonn could read another list, and remove groups or their moderation. Now such a message goes to the [review list](docs/handbook/07-groups.md#the-review-list), with the reason and the list of its author. All 2,976 signed messages from the archive of the ISC that we tried still take effect by themselves.
+- **A very long size cannot end gonn.** An admin with full access could stop it with a size of a million digits.
 - **Open web connections cannot stop gonn any more.** They could use up the files that gonn may open, and then the next `gonn` command ended the daemon. Now gonn goes on in any case, and [web connections are limited](docs/handbook/15-security.md#web-connections): in all to at most a quarter of these files, and to 100 from one address.
 - **Guessing passwords is harder for somebody with an account.** A login now clears only the [failures of its own name](docs/handbook/15-security.md#failed-logins-and-the-lockout). Of the failures of one name, 5 count towards the lockout of an address (of an admin, all count), so one device with an old password no longer locks out the others behind it. A reader, a peer and an admin with the same name are counted apart.
 - **Many logins at once no longer hold up others.** Those who wait for a password check are served in turn by network, on the web and over NNTP.
