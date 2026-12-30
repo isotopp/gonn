@@ -67,6 +67,9 @@ func TestPrometheusMetricsEndpoints(t *testing.T) {
 		if want == http.StatusOK && !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/plain; version=0.0.4") {
 			t.Errorf("GET %s has content type %q", url, resp.Header.Get("Content-Type"))
 		}
+		if resp.Header.Get("X-Content-Type-Options") != "nosniff" {
+			t.Errorf("GET %s lets the browser guess the type", url)
+		}
 		return string(body)
 	}
 	bearer := func(token string) func(*http.Request) {
