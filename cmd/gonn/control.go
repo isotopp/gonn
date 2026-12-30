@@ -158,12 +158,14 @@ func (s *daemon) serveConn(ctx context.Context, conn *net.UnixConn) {
 		// control deadline.
 		_ = conn.SetDeadline(time.Time{})
 	}
+	ctx = control.WithUser(ctx, control.UserOf(conn, req.User))
 	_ = json.NewEncoder(conn).Encode(s.respond(ctx, control.ByCommand, req))
 }
 
 // respond runs req for by, and enters it in the journal if it can change
 // something, or is a check. by is control.ByCommand or the name of an account, and comes from
-// whoever calls respond, never from the request. The caller holds none of the
+// whoever calls respond, never from the request. Who ran the command is in ctx, and is only
+// for the entry (control.User). The caller holds none of the
 // daemon's locks.
 func (s *daemon) respond(ctx context.Context, by string, req control.Request) control.Response {
 	resp, err := s.carryOut(ctx, by, req)
@@ -180,11 +182,17 @@ func (s *daemon) carryOut(ctx context.Context, by string, req control.Request) (
 	if !found {
 		return control.Response{}, fmt.Errorf("unknown control action %q", req.Action)
 	}
-	ctx, named := control.CollectThings(ctx)
+	ctx, named := control.CollectThings(control.CollectChange(ctx, req))
 	var resp control.Response
 	err := refuseToWeb(by, req)
 	if err == nil {
-		resp, err = s.run(ctx, by, req)
+		ended := s.endedSessions(ctx, by, req)
+		if resp, err = s.run(ctx, by, req); err == nil && ended != nil {
+			ended()
+		}
+	}
+	if req.Action == "user.remove" && len(req.Args) > 0 {
+		s.forgetRemovedReader(req.Args[0]) // Also if only the database is left.
 	}
 	if action.Effect != control.Reads {
 		s.enterResult(ctx, by, req, resp.Output, err, *named...)

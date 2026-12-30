@@ -138,18 +138,22 @@ func (s *sessions) find(key sessionKey, use bool) (name string, access admins.Ac
 	return one.identity.Name(), access, nil
 }
 
-// count is how many sessions are open.
-func (s *sessions) count() int {
+// count is how many sessions are open, of the account called name, or of all if that is
+// empty.
+func (s *sessions) count(name string) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now, count := time.Now(), 0
 	for _, one := range s.open {
-		if _, valid := s.access(one, now); valid {
+		if _, valid := s.access(one, now); valid && (name == "" || one.identity.Name() == name) {
 			count++
 		}
 	}
 	return count
 }
+
+// Sessions is how many sessions an account has open.
+func (s *Service) Sessions(account string) int { return s.sessions.count(account) }
 
 func (s *sessions) remove(key sessionKey) {
 	s.mu.Lock()

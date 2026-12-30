@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"gonn/internal/metadata"
 	"gonn/internal/storage"
 )
 
@@ -28,11 +29,11 @@ func TestTheExampleOfTheJournal(t *testing.T) {
 		return time.Date(2026, 12, day, hour, minute, second, 0, time.UTC)
 	}
 	checkWebExample(t, "journal.json", changeLog{Entries: []loggedChange{
-		{ID: 812, Time: at(30, 14, 5, 12), By: "kris", Action: "group.apply", About: []string{"local.a", "local.b"}, AboutCount: 5, Details: "changes=5"},
-		{ID: 811, Time: at(30, 14, 3, 5), By: "command", Action: "group.remove", About: []string{"<img src=x onerror=boom()>"}, AboutCount: 1,
+		{ID: 812, Kind: metadata.ChangeEntry, Time: at(30, 14, 5, 12), By: "kris", Action: "group.apply", About: []string{"local.a", "local.b"}, AboutCount: 5, Details: "changes=5"},
+		{ID: 811, Kind: metadata.ChangeEntry, Time: at(30, 14, 3, 5), By: "command", Action: "group.remove", About: []string{"<img src=x onerror=boom()>"}, AboutCount: 1,
 			Error: `group "<img src=x onerror=boom()>" is not carried`},
-		{ID: 810, Time: at(29, 9, 0, 0), By: "<script>boom()</script>", Action: "user.rotate", About: []string{"\u202egnp.\u2066<b>alice</b>"}, AboutCount: 1},
-		{ID: 809, Time: at(29, 8, 59, 58), By: "command", Action: "reload", About: []string{}},
+		{ID: 810, Kind: metadata.ChangeEntry, Time: at(29, 9, 0, 0), By: "<script>boom()</script>", Action: "user.rotate", About: []string{"\u202egnp.\u2066<b>alice</b>"}, AboutCount: 1},
+		{ID: 809, Kind: metadata.ChangeEntry, Time: at(29, 8, 59, 58), By: "command", Action: "reload", About: []string{}},
 	}})
 }
 

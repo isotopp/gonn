@@ -48,6 +48,9 @@ func (s *daemon) removeDroppedUserDatabases(before reader.Accounts) {
 		if kept[account.AccountID] {
 			continue
 		}
+		if _, found := s.readers[account.Username]; !found {
+			s.ownEntries.ForgetReader(account.Username)
+		}
 		if err := s.users.Remove(account.AccountID); err != nil {
 			slog.Warn("remove the user database of a missing account", "account", account.AccountID, "error", err)
 		}

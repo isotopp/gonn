@@ -31,6 +31,17 @@ func (cfg *Config) Set(name, value string) error {
 	return nil
 }
 
+// ValueOf returns the value of a setting as cfg has it, or its default if cfg does not set
+// it. known is false if there is no such setting.
+func (cfg Config) ValueOf(name string) (value string, known bool) {
+	setting, known := lookupSetting(name)
+	if !known {
+		return "", false
+	}
+	value, _ = setting.resolve(&cfg, nil, nil)
+	return value, true
+}
+
 // Section is a site.yaml section of settings that reload applies, as
 // gonn config set --help lists them. The top-level keys have the section
 // "".

@@ -694,7 +694,7 @@ Admin accounts are for the [web admin interface](management-api.md#the-admin-int
 
 | Command | Does |
 |---|---|
-| `admin add <name> [--read-only] [--password-file <file>]` | Make an account. It has full access. With `--read-only`, it sees the statistics and nothing else. The name `command` is refused, since it stands for the `gonn` commands in the journal. |
+| `admin add <name> [--read-only] [--password-file <file>]` | Make an account. It has full access. With `--read-only`, it sees the statistics and nothing else. The names `command` and `gonn` are refused, since they stand for the `gonn` commands and for gonn itself in the journal. |
 | `admin list [--output json]` | List the accounts: name, `enabled` or `disabled`, and `full` or `read-only`, separated by tabs. |
 | `admin access <name> <full\|read-only>` | Change what the account may do. Its sessions go on with the new access. |
 | `admin rotate <name> [--password-file <file>]` | Replace the password, and end all sessions of the account. |
@@ -706,7 +706,7 @@ Admin accounts are for the [web admin interface](management-api.md#the-admin-int
 
 | Command | Does |
 |---|---|
-| `admin log [--by <name>] [--about <thing>] [--action <action>] [--since <time>] [--until <time>] [--before <id>] [--limit <n>] [--output json]` | List the changes, the latest first, one per line. `--by` lists only those of one name. `--about` lists only those of one thing, such as a group, peer, reader, admin, buffer or setting, by its exact name. `--action` lists only those of one action, such as `group.add`. `--since` lists those at or after a time, and `--until` those before one. `--before` lists those that come after the entry with this `id` in the list. `--limit` is `50` if not given. Prints `no entries` if there are none. |
+| `admin log [--kind <kind>] [--by <name>] [--about <thing>] [--action <action>] [--since <time>] [--until <time>] [--before <id>] [--limit <n>] [--output json]` | List the changes, the latest first, one per line. `--kind` lists only entries of one [kind](#the-kinds-of-entries), or all with `all`. `--by` lists only those of one name. `--about` lists only those of one thing, such as a group, peer, reader, admin, buffer or setting, by its exact name. `--action` lists only those of one action, such as `group.add`. `--since` lists those at or after a time, and `--until` those before one. `--before` lists those that come after the entry with this `id` in the list. `--limit` is `50` if not given. Prints `no entries` if there are none. |
 
 ```console
 $ gonn admin log --limit 3
@@ -715,14 +715,47 @@ $ gonn admin log --limit 3
 2026-12-30T14:01:40Z	command	config.set	web.colour	-	failed: "web.colour" is not a setting; gonn config set --help lists them
 ```
 
-The columns are separated by tabs: the time in UTC, who, the action, what it is about, details, and whether it worked: `done`, `failed:` with the reason, or `stopped by` with who stopped it in the browser. `-` stands for nothing. `command` means that somebody ran a `gonn` command. Text with a line break or another control character is in quotes.
+The columns are separated by tabs: the time in UTC, who, the action, what it is about, details, and whether it worked: `done`, `failed:` with the reason, or `stopped by` with who stopped it in the browser. `-` stands for nothing. `command` means that somebody ran a `gonn` command, and `command (alice)` that it was alice. Text with a line break or another control character is in quotes.
 
 - **Times:** `--since` and `--until` take a time as in the output, such as `2026-12-30T14:00:00Z`; a date, such as `2026-12-30`, which is its midnight in the time zone of the command; or a duration, such as `24h`, which is so long before now.
+- **Who ran a command:** the user who called `sudo`, as `SUDO_USER` has it. Without `sudo`, it is the user of the command, if that is not the one of the daemon, such as `root`. If neither is known, there is only `command`. **The command says the name, and gonn cannot check it:** whoever may run commands can give any. `--by command` lists the changes of all commands, and `--by 'command (alice)'` those of one user.
 - **More than one page:** the [JSON output](json-output.md#gonn-admin-log) has the `id` of each entry. Give that of the last one to `--before`, with the same filters, for the next page. Entries that arrive meanwhile do not move it.
-- **What is entered:** each action that can change the site, after it ran, also if it failed. `storage check` and `mail check` are entered too, which change nothing, so that you can see when they last went well. For `storage check` and `storage expire`, the details are what they said at their end. Commands that only show something are not entered, nor are changes that gonn makes by itself, that a peer makes to its own subscription, or that you make in the files. Of the last, you see the `reload`. The names of the actions are close to the commands, but `user` is a reader, `controlmsg` is `group control`, and `operator.expire` is `storage expire`.
+- **What is entered:** each action that can change the site, after it ran, also if it failed. `storage check` and `mail check` are entered too, which change nothing, so that you can see when they last went well. For `storage check` and `storage expire`, the details are what they said at their end. Commands that only show something are not entered, nor are changes that you make in the files: you see the `reload`. The names of the actions are close to the commands, but `user` is a reader, `controlmsg` is `group control`, and `operator.expire` is `storage expire`.
+- **What gonn does by itself** is entered as by `gonn`, under the name of the action with which somebody else does the same: a signed control message that took effect (`controlmsg.approve` or `controlmsg.apply-checkgroups`), a retired buffer that was removed since it was marked for that (`storage.buffer.remove`), and a daily expiry that failed (`operator.expire`). A message that changed nothing and an expiry that went well are only in the log. What `gonn group control key refresh` changed in the keys is in the entry of who ran it.
+- **What peers do:** a change of what a peer asks for, as `peer.subscription.request` by `peer` and its name, with the login in the details. Of each peer, at most 20 in a day (in UTC) are entered. The log has all.
+- **Old and new values:** for a change of a setting, an admin account, a reader, a peer, a group, a spam rule, a storage rule or the key of a control sender, the details end with `old=` and `new=`: what the change replaced, and with what. Only what differs is there, so a change that changed nothing has neither. Of a list with more than 100 characters, they say what was `removed` and `added`. Of a password, only `new="password=changed"`. Each is cut to 500 characters. A new thing has no `old`, since the entry says what it was made with. For a group, a storage rule, or a removed peer, another change at the same moment can be in the values too.
 - **What is left out:** passwords, always. An error that quotes one is replaced by a sentence that says so, and `config set` shows no value if the name of the setting has `password`, `secret` or `token` in it. Of a message of the day and a moderators list, only the size is kept. `group apply` gives the number of changes. At most 20 names are kept, with the number of the others, and each text is cut to 1 KiB. Of the groups of `group apply`, and of a `checkgroups` applied in the browser, the removed ones come first. If there are more, `--about` does not find the rest: the log has all removed groups, as [`groups removed`](log-messages.md#changes-of-the-site).
-- **How much:** the last 10,000 entries, in `metadata.sqlite`. They survive a restart.
-- **The log has each entry too**, as [`site changed` or `site checked`](log-messages.md#changes-of-the-site). If the journal cannot be written, the change still happens, and gonn logs that.
+- **How much:** [as many as each kind may have](#the-kinds-of-entries), in `metadata.sqlite`. They survive a restart.
+- **The log has each entry too**, as [`site changed` or `site checked`](log-messages.md#changes-of-the-site). If the journal cannot be written, the change still happens, and gonn logs that. If the disk failed, gonn takes no more articles then until a restart, as after [every failed write to `metadata.sqlite`](../handbook/17-troubleshooting.md#admission-paused-or-stopped).
+
+#### The kinds of entries
+
+| `--kind` | Lists | Kept |
+|---|---|---|
+| `change` | What somebody changed or checked | The last 10,000 |
+| `own` | What gonn changed by itself, and an expiry that failed | The last 10,000 |
+| `login` | Logins | 90 days, at most 20,000 |
+| `failed-login` | Failed logins | 90 days, at most 10,000 |
+| `all` | All of these | |
+
+Without `--kind`, the list has `change` and `own`: a stranger who tries passwords cannot fill it. Each kind drops only its own oldest entries. The daily expiry deletes those that are older than 90 days.
+
+#### Logins in the journal
+
+The logins have these actions. `service` is as in the [log](log-messages.md): `admin` for the admin interface, `web-reader` for the web newsreader, `management` for the peers' app and API, and `reader` and `transit` for the two modes of NNTP.
+
+| Action | By | What happened |
+|---|---|---|
+| `login` | The admin, `reader` or `peer` with the name | Somebody logged in on the web. `session` is how long that lasts at most, for a reader without use. A peer sends its password with each request, so there is only the first use in a day (in UTC) of each login from each address, with `first-of-the-day=yes`. |
+| `logout` | The same | Somebody logged out. A session that ended by its time has no entry. |
+| `session.end` | Who did it | A new password, or an account that was disabled or removed, ended `count` sessions. |
+| `login.failed` | Nobody | The name or the password was wrong. One entry is for a service, an address and an hour, with `count` tries and the time of the last one in `until`. |
+
+- **Not entered:** good logins over NNTP, and tries from an address that is locked out, which gonn does not check.
+- **Failed logins** are collected in memory, and written once a minute and when gonn stops. An IPv6 address counts as its network of 64 bits. Each service has at most 20 addresses in an hour. The others together have one entry, with `other addresses` as the address and their number as `addresses`. `lockout=yes` says that the address was locked out. After a restart, new entries begin in the same hour.
+- **Names:** an entry of a failed login names only accounts of that service. How many tries had another name is in `unknown-names`, but not which: people type their password there by mistake.
+- **Readers:** the daily expiry deletes the addresses of the services `web-reader` and `reader` when they are 30 days old. When you remove a reader, the logins go too, and from failed logins the name and the address.
+- **At most 50** logins and logouts of a reader or peer are entered in a day, so that nobody can drive out those of others. Those of admins are all entered.
 
 ## Not provided
 

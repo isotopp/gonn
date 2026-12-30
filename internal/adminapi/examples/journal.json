@@ -1,8 +1,8 @@
 {
   "entries": [
-    { "id": 812, "time": "2026-12-30T14:05:12Z", "by": "kris", "action": "group.apply", "about": ["local.a", "local.b"], "about_count": 5, "details": "changes=5" },
-    { "id": 811, "time": "2026-12-30T14:03:05Z", "by": "command", "action": "group.remove", "about": ["<img src=x onerror=boom()>"], "about_count": 1, "details": "", "error": "group \"<img src=x onerror=boom()>\" is not carried" },
-    { "id": 810, "time": "2026-12-29T09:00:00Z", "by": "<script>boom()</script>", "action": "user.rotate", "about": ["\u202egnp.\u2066<b>alice</b>"], "about_count": 1, "details": "" },
-    { "id": 809, "time": "2026-12-29T08:59:58Z", "by": "command", "action": "reload", "about": [], "about_count": 0, "details": "" }
+    { "id": 812, "kind": "change", "time": "2026-12-30T14:05:12Z", "by": "kris", "action": "group.apply", "about": ["local.a", "local.b"], "about_count": 5, "details": "changes=5" },
+    { "id": 811, "kind": "change", "time": "2026-12-30T14:03:05Z", "by": "command", "action": "group.remove", "about": ["<img src=x onerror=boom()>"], "about_count": 1, "details": "", "error": "group \"<img src=x onerror=boom()>\" is not carried" },
+    { "id": 810, "kind": "change", "time": "2026-12-29T09:00:00Z", "by": "<script>boom()</script>", "action": "user.rotate", "about": ["\u202egnp.\u2066<b>alice</b>"], "about_count": 1, "details": "" },
+    { "id": 809, "kind": "change", "time": "2026-12-29T08:59:58Z", "by": "command", "action": "reload", "about": [], "about_count": 0, "details": "" }
   ]
 }

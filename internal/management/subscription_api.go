@@ -162,6 +162,9 @@ func (s *Service) subscriptionReply(
 	s.locked(func(d Daemon) {
 		document, refused, err = s.storeSubscriptionReply(d, credential, peer, next, catalogue, current, document)
 	})
+	if refused == accepted {
+		s.enterSubscription(credential, peer.Subscription.Requested, next.Requested)
+	}
 	return document, refused, err
 }
 

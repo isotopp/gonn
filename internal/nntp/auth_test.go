@@ -1,6 +1,8 @@
 package nntp_test
 
 import (
+	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 
@@ -149,10 +151,16 @@ func withInbound(t *testing.T, registry peers.Registry, paused bool) peers.Regis
 // as with a wrong one.
 func TestLockedOutAddressIsRefused(t *testing.T) {
 	failures := loginguard.New(loginguard.Options{DelayAfter: 1000, LockoutAfter: 2}, nil, nil)
+	var told []string // Runs before the reply.
+	failures.OnFailure(func(service, name string, _ netip.Addr) { told = append(told, service+" "+name) })
 	s := newTestSite(t, siteOptions{failures: failures})
 	c := s.dial(true)
 	c.login(feedUser, "wrong", 481)
 	c.login(feedUser, "wrong", 481)
 	c = s.dial(true)
 	c.login(feedUser, feedSecret, 481)
+	// What was not checked is no failure.
+	if want := "transit " + feedUser; !slices.Equal(told, []string{want, want}) {
+		t.Errorf("told of %q", told)
+	}
 }

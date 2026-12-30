@@ -61,16 +61,20 @@ These fields mean the same in every message:
 | `metrics token unavailable` | `WARN` | `file`, `error` | Somebody asked for `/metrics` over HTTPS, and the token file is missing, is empty, or can be read by group or others. Correct the [file](metrics.md#endpoints); it needs no reload. |
 | `management listener stopped` | `WARN` | `address`, `error` | The HTTPS listener or the plain metrics listener failed and takes no more requests. Restart gonn: `reload` does not open it again. |
 | `control socket cannot take a connection` | `WARN` | `error` | A `gonn` command could not reach gonn, mostly because too many files are open. gonn goes on, and commands work again when files are free. If it comes back, raise the limit of open files (`LimitNOFILE`). At most one line in a minute. |
+| `peer changed its subscription` | `INFO` | `peer`, `username`, `old`, `new` | A peer asked for other groups, with this login. `old` and `new` are what it asked for before and what it asks for now; of a long list, what was removed and added. [`gonn admin log`](cli.md#the-journal-of-changes) has it too, but at most 20 of a peer in a day. Nothing to do: it gets no group that you do not allow. |
+| `entries of the journal are lost, too many came at once` | `WARN` | `count` | gonn itself did so much at once that the journal of changes could not keep up, and lacks `count` entries. The log has each of these changes. If it comes again, look whether the disk is slow. |
 | `manage peer subscription` | `WARN` | `peer`, `error` | A peer's change of its subscription, or its question for it or for its statistics, failed at this site, and the peer got an error. Correct what the error names, often the owner or mode of a [peer file](peer-files.md), an edit of one that is not loaded, or a full disk. |
 
 ## Changes of the site
 
 | Message | Level | Fields | Meaning, and what to do |
 |---|---|---|---|
-| `site changed` | `INFO` | `by`, `action`, `about`, `result` | Somebody changed the site, or tried to. `by` is `command` for a `gonn` command, `about` the thing, and `result` is `done`, the error, or `stopped by` with the name of who stopped it. [`gonn admin log`](cli.md#gonn-admin) lists the same changes with more details. Nothing to do if you know of it. |
+| `site changed` | `INFO` | `by`, `action`, `about`, `result` | Somebody changed the site, or tried to. `by` is `command` for a `gonn` command, with [who ran it](cli.md#the-journal-of-changes) if that is known, as in `command (alice)`, `about` the thing, and `result` is `done`, the error, or `stopped by` with the name of who stopped it. [`gonn admin log`](cli.md#gonn-admin) lists the same changes with more details. Nothing to do if you know of it. |
 | `site checked` | `INFO` | `by`, `action`, `result` | Somebody ran `gonn storage check` or `gonn mail check`, or the same in the web admin interface. `result` is `done`, the error if it found something or could not be finished, or `stopped by` with the name of who stopped it. |
 | `groups removed` | `INFO` | `groups`, `count`, `of` | `gonn group apply`, or a `checkgroups` applied in the browser, removed these groups. `groups` has their names, `count` their number, and `of` the number of all that the change removed: many come in several lines. The line `site changed` after them says who did it. If that was wrong, add them again soon ([chapter 7](../handbook/07-groups.md#what-removing-a-group-does)). |
-| `write the journal of changes` | `WARN` | `action`, `error` | The change was made, or failed, as the line before says, but `gonn admin log` will not show it. Look at the disk. |
+| `write the failed logins to the journal` | `WARN` | `error` | `gonn admin log` lacks the failed logins of the last minute. gonn tries again each minute. Look at the disk. The log has each as `login failed`. |
+| `delete the logins of a removed reader from the journal` | `WARN` | `error` | A reader was removed, but the journal still has the logins. gonn tries again each minute, until it is restarted. After that, the address goes when it is 30 days old. Look at the disk. |
+| `write the journal of changes` | `WARN` | `action`, `error` | The change was made, or failed, as the line before says, but `gonn admin log` will not show it. Look at the disk. If it failed, `admission state changed` comes with this line, and gonn takes no articles until a restart. |
 
 ## Stores, syncs and free space
 
@@ -241,7 +245,7 @@ A flood is logged when it begins and when it ends, and not for each article. For
 
 ## Logins and connections
 
-gonn logs successful logins only for admins, and not those of peers and readers. [Chapter 15](../handbook/15-security.md#the-log-lines) explains these lines, and how fail2ban uses them.
+gonn logs successful logins only for admins, and not those of peers and readers. The [journal](cli.md#logins-in-the-journal) has those of readers in the browser too. [Chapter 15](../handbook/15-security.md#the-log-lines) explains these lines, and how fail2ban uses them.
 
 | Message | Level | Fields | Meaning, and what to do |
 |---|---|---|---|

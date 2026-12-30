@@ -82,7 +82,13 @@ func (s *daemon) perform(ctx context.Context, by string, req control.Request) (a
 		s.mu.Lock()
 		defer s.mu.Unlock()
 	}
-	return action.run(call{s, ctx, by, req})
+	c := call{s, ctx, by, req}
+	if values := valuesOf[req.Action]; values != nil {
+		before := values(c)
+		// Also after an error, since a part may have been done.
+		defer func() { control.NoteChange(ctx, req.Action, before, values(c)) }()
+	}
+	return action.run(c)
 }
 
 // daemonActions has every control action, as control.ActionNames does.
