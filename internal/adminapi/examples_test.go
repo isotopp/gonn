@@ -107,9 +107,10 @@ func TestTheExamplesOfJobs(t *testing.T) {
 		a.begin("check", "", kris)
 		time.Sleep(2 * time.Minute)
 		a.begin("expire", "", ann)
-		time.Sleep(time.Minute)
+		// Not a minute, at which the server closes the connection.
+		time.Sleep(50 * time.Second)
 		a.begin("drain", `{"name":"b1"}`, kris)
-		time.Sleep(time.Minute)
+		time.Sleep(50 * time.Second)
 		a.expect(200, "", "DELETE", "jobs/3", "", ann)
 		synctest.Wait()
 		a.begin("drain", `{"name":"b2"}`, kris)

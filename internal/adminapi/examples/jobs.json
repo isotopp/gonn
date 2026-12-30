@@ -10,7 +10,7 @@
       "state": "running",
       "can_stop": true,
       "stopped_by": "ann",
-      "started": "2000-01-01T00:04:00Z",
+      "started": "2000-01-01T00:03:40Z",
       "progress": {
         "done": 1700,
         "total": 0
@@ -24,7 +24,7 @@
       "by": "ann",
       "state": "running",
       "can_stop": false,
-      "started": "2000-01-01T00:04:00Z",
+      "started": "2000-01-01T00:03:40Z",
       "result_count": 0
     },
     {
@@ -36,7 +36,7 @@
       "by": "kris",
       "state": "running",
       "can_stop": true,
-      "started": "2000-01-01T00:04:00Z",
+      "started": "2000-01-01T00:03:40Z",
       "progress": {
         "done": 4500,
         "total": 12000
@@ -53,8 +53,8 @@
       "state": "stopped",
       "can_stop": true,
       "stopped_by": "ann",
-      "started": "2000-01-01T00:03:00Z",
-      "ended": "2000-01-01T00:04:00Z",
+      "started": "2000-01-01T00:02:50Z",
+      "ended": "2000-01-01T00:03:40Z",
       "progress": {
         "done": 4500,
         "total": 12000
