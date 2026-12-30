@@ -36,7 +36,7 @@ var layers = []layer{
 	{name: "tests", packages: []string{"tests", "tests/prefill", "internal/apirecord", "internal/articles/articlestest", "internal/docsource", "internal/publicdocs", "internal/submission/submissiontest"}},
 	{name: "cmd/gonn", packages: []string{"cmd/gonn"}},
 	{name: "management", packages: []string{"internal/management"}},
-	{name: "nntp and readerapi", packages: []string{"internal/nntp", "internal/readerapi"}},
+	{name: "nntp and the web interfaces", packages: []string{"internal/adminapi", "internal/nntp", "internal/readerapi"}},
 	{name: "reader", packages: []string{"internal/reader"}},
 	{name: "admission", packages: []string{"internal/admission"}},
 	{name: "outbound", packages: []string{"internal/outbound"}},

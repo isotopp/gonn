@@ -233,8 +233,8 @@ func TestAChangeIsEnteredOutsideTheMutex(t *testing.T) {
 	stop()
 	req := control.Request{Action: "peer.inbound.remove", Args: []string{"no\nbody"}}
 	resp := s.respond(stopped, "kris", req)
-	if want := s.run(t.Context(), req); resp.Error == "" || resp.Error != want.Error {
-		t.Errorf("reply %+v; want %+v", resp, want)
+	if _, want := s.run(t.Context(), req); want == nil || resp.Error != want.Error() {
+		t.Errorf("reply %+v; want the error %v", resp, want)
 	}
 	if len(entered) != 1 || entered[0].By != "kris" || entered[0].Action != "peer.inbound.remove" || !slices.Equal(entered[0].About, []string{"no\nbody"}) ||
 		entered[0].Error != resp.Error || time.Since(entered[0].At) > time.Minute {

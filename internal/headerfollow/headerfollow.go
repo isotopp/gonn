@@ -34,6 +34,7 @@ import (
 
 	"gonn/internal/admissionstate"
 	"gonn/internal/articles"
+	"gonn/internal/control"
 	"gonn/internal/headerfile"
 	"gonn/internal/latency"
 	"gonn/internal/sitefile"
@@ -369,7 +370,7 @@ func sizeOf(file headerfile.Stats) int64 {
 // room returns why a second file may not grow by this many bytes, or nil.
 func (f *Follower) room(size int64) error {
 	if why := f.options.Paused(); why != "" {
-		return fmt.Errorf("%w: %s", ErrNoRoom, why)
+		return fmt.Errorf("%w: %w", ErrNoRoom, &control.Refusal{Words: "gonn takes no articles for lack of space", Cause: errors.New(why)})
 	}
 	return f.lacks(size+margin, ErrNoRoom)
 }

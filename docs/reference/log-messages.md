@@ -231,6 +231,12 @@ gonn does not log successful logins. [Chapter 15](../handbook/15-security.md#the
 | `remove the user database of a missing account` | `WARN` | `account`, `error` | The same, after a `reload` that dropped the account. |
 | `check the reader accounts file` | `WARN` | `error` | gonn cannot see whether `nnrp/readers.yaml` is there, so it deletes no database. Correct the owner or mode of the directory. |
 
+## The admin interface
+
+| Message | Level | Fields | Meaning, and what to do |
+|---|---|---|---|
+| `admin request failed` | `ERROR` | `call`, `error` | Something that an admin did in the [web interface](management-api.md#the-admin-interface) failed on the server, and the browser only said so. Look at the error; often it is the disk. What gonn refuses with a reason is not logged here, since the browser shows the reason. If the error had a password in it, the line says only that. |
+
 ## Searches
 
 These are about the header file, which gonn can make again from the articles at any time. No line here means that an article is lost, only that searches may not find it. `gonn search status` shows the present state, and [chapter 17](../handbook/17-troubleshooting.md#searches-fail-or-find-too-little) explains it.

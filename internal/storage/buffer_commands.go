@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"gonn/internal/articles"
+	"gonn/internal/control"
 	"gonn/internal/site"
 	"gonn/internal/sitefile"
 )
@@ -33,7 +34,9 @@ func (m *Manager) shutGate(ctx context.Context, args []string) (buffer *Buffer, 
 		return err
 	})
 	if err != nil {
-		return nil, nil, fmt.Errorf("buffer %s is unchanged, because articles being filed in it cannot be finished: %w", args[0], err)
+		return nil, nil, &control.Refusal{
+			Words: fmt.Sprintf("buffer %s is unchanged, because articles being filed in it cannot be finished", args[0]), Cause: err,
+		}
 	}
 	// It may have been removed before the gate was shut.
 	if m.Active().Buffers[args[0]] != buffer {

@@ -10,7 +10,7 @@ The management listener serves the peers' subscription app and its API, the news
 | `web.address` | `127.0.0.1:8443` | Host and port. Use `[::]:8443` for all addresses. |
 | `web.peers` | `true` | Offers the subscription app and its API at `/peers/`. Turning it off rejects requests still in progress at their next check. |
 | `web.readers` | `false` | Offers the newsreader and its [API](reader-api.md) at `/readers/`. |
-| `web.admin` | `false` | For the admin interface at `/admin/`. It has no effect yet. |
+| `web.admin` | `false` | Offers the [admin interface](#the-admin-interface) at `/admin/`. Turning it off ends its sessions and rejects requests still in progress at their next check. |
 | `web.show-version` | `true` | Shows the version of gonn on the welcome page. |
 | `web.login-wait` | `20s` | How long a login waits for a password check slot; see [below](#authentication-for-subscription-endpoints). |
 | `web.trusted-proxies` | none | Reverse proxies whose `X-Forwarded-For` gives the client's address; see [`site.yaml`](site-yaml.md#behind-a-reverse-proxy). |
@@ -38,9 +38,13 @@ The listener serves HTTPS only, with the site's TLS certificate (TLS 1.2 or late
 | `GET /readers/v1/` | none | The newsreader, version 1 (HTML) |
 | `GET /readers/v1/assets/{name}` | none | Its scripts and styles |
 | `/readers/api/v1/…` | reader session | The newsreader's calls; see the [reader API reference](reader-api.md) |
+| `GET /admin/` | none | Redirects to the current version of the admin app, `/admin/v1/` |
+| `GET /admin/v1/` | none | The admin app, version 1 (HTML). So far, only a page that says that it is still to come |
+| `GET /admin/v1/assets/{name}` | none | Its scripts and styles |
+| `/admin/api/…` | admin session | The calls of the admin app, [private to it](#the-admin-interface) |
 | `GET /metrics` | metrics token | Prometheus metrics. Exists only when `metrics.token-file` is set; otherwise `404`. See [metrics](metrics.md). |
 
-Every path under `/peers/` answers `404` while `web.peers` is off, and every path under `/readers/` while `web.readers` is off. An app can have several versions side by side. `/peers/` and `/readers/` lead to the current one, so links and bookmarks should use them. `/peers` and `/readers` do the same, and `/peers/v1` and `/readers/v1` lead to the form with the slash. All these redirects are temporary (`307`, `Cache-Control: no-cache`), so a browser asks again at each visit.
+Every path under `/peers/` answers `404` while `web.peers` is off, every path under `/readers/` while `web.readers` is off, and every path under `/admin/` while `web.admin` is off. An app can have several versions side by side. `/peers/`, `/readers/` and `/admin/` lead to the current one, so links and bookmarks should use them. `/peers`, `/readers` and `/admin` do the same, and `/peers/v1`, `/readers/v1` and `/admin/v1` lead to the form with the slash. All these redirects are temporary (`307`, `Cache-Control: no-cache`), so a browser asks again at each visit.
 
 The handbooks have no switch of their own: they are there whenever `web.enabled` is on, for everybody. They are part of the program and show nothing of the site. A page has the path of its Markdown file without `.md`, such as `/handbooks/operator/handbook/05-configuration`, and a `README.md` is the page of its directory. Example files keep their names and are sent as plain text. `/handbooks` and a directory without its last slash redirect like `/peers`. Every other path below `/handbooks/` answers `404`.
 
@@ -69,6 +73,14 @@ The `v1` in `/peers/api/v1/` is the version of the peers' interface. It has noth
 Any other change, such as another name, type or meaning of a field, or another status or text in the [table of status codes](#status-codes), gets a new version under its own path. The old version then works as before beside the new one, until a release removes it.
 
 `/metrics` has no version, since its format belongs to Prometheus.
+
+## The admin interface
+
+The calls below `/admin/api/` belong to the admin app, which is part of the program. **They have no version, and any release may change or remove them without notice.** Do not write a program for them: for scripts there are the [`gonn` commands](cli.md), some with [JSON output](json-output.md).
+
+An [admin account](cli.md#admin-accounts) logs in with its name and password. Its session ends after an hour without use, after 12 hours in any case, when gonn stops, when `web.admin` is turned off, and at once when the account is disabled, removed or gets another password. An account has at most 20 sessions; one more ends its oldest. A read-only account sees only the statistics. Failed logins count together with those of [all other logins](#authentication-for-subscription-endpoints), and are in the log with `service=admin`.
+
+Each change that an account makes is in the [journal](cli.md#gonn-admin) under its name. A change that has begun goes on if the browser goes away.
 
 ## Authentication for subscription endpoints
 

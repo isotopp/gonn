@@ -85,6 +85,7 @@ func (s *Service) servePeerSubscription(w http.ResponseWriter, r *http.Request) 
 	switch refused {
 	case accepted:
 		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("ETag", document.etag)
 		_, _ = w.Write(document.json)
 	case badPattern:

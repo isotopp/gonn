@@ -153,7 +153,7 @@ var siteTable = []Setting{
 		Description: "Offer the newsreader and its API at /readers/.",
 		place:       func(c *Config) any { return &c.Web.Readers }},
 	{Key: "web.admin", Env: "GONN_WEB_ADMIN", Kind: Bool, Default: "false", Reload: true,
-		Description: "Offer the admin interface at /admin/. It has no effect yet.",
+		Description: "Offer the admin interface and its API at /admin/.",
 		place:       func(c *Config) any { return &c.Web.Admin }},
 	{Key: "web.show-version", Env: "GONN_WEB_SHOW_VERSION", Kind: Bool, Default: "true", Reload: true,
 		Description: "Show the version of gonn on the welcome page at /, which needs no login.",

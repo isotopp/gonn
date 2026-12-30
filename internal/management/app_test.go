@@ -36,13 +36,14 @@ func linksOf(page string) []string {
 // open listener. The welcome page links to what is on.
 func TestEachAppIsServedWhileItIsSwitchedOn(t *testing.T) {
 	h := newHarness(t)
+	h.adminApp = true
 	h.reload(true, true)
 	if err := os.WriteFile(filepath.Join(h.site, "token"), []byte("fixture\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	h.daemon.set(func(d *fakeDaemon) { d.tokenFile = "token" })
 	assets := map[string][]string{}
-	for _, app := range []string{"/peers/", "/readers/"} {
+	for _, app := range []string{"/peers/", "/readers/", "/admin/"} {
 		for _, link := range linksOf(h.do(request{path: app + "v1/"}).body) {
 			if strings.HasPrefix(link, app+"v1/assets/") {
 				assets[app] = append(assets[app], link)
@@ -53,9 +54,12 @@ func TestEachAppIsServedWhileItIsSwitchedOn(t *testing.T) {
 		}
 	}
 
-	for _, on := range []struct{ peers, readers bool }{{false, false}, {true, false}, {false, true}, {true, true}} {
-		t.Run(fmt.Sprintf("peers=%t,readers=%t", on.peers, on.readers), func(t *testing.T) {
+	for _, on := range []struct{ peers, readers, admin bool }{
+		{false, false, false}, {true, false, false}, {false, true, false}, {false, false, true}, {true, true, true},
+	} {
+		t.Run(fmt.Sprintf("peers=%t,readers=%t,admin=%t", on.peers, on.readers, on.admin), func(t *testing.T) {
 			h.t = t
+			h.adminApp = on.admin
 			h.reload(on.peers, on.readers)
 			status := func(path string, want int) reply {
 				t.Helper()
@@ -69,7 +73,7 @@ func TestEachAppIsServedWhileItIsSwitchedOn(t *testing.T) {
 			for _, app := range []struct {
 				path string
 				on   bool
-			}{{"/peers/", on.peers}, {"/readers/", on.readers}} {
+			}{{"/peers/", on.peers}, {"/readers/", on.readers}, {"/admin/", on.admin}} {
 				page, redirect := http.StatusNotFound, http.StatusNotFound
 				if app.on {
 					offered = append(offered, app.path)
@@ -97,6 +101,12 @@ func TestEachAppIsServedWhileItIsSwitchedOn(t *testing.T) {
 				api = http.StatusUnauthorized
 			}
 			status(subscriptionPath("upstream"), api)
+			// Without the build of the app, the interface refuses the request.
+			api = http.StatusNotFound
+			if on.admin {
+				api = http.StatusConflict
+			}
+			status("/admin/api/session", api)
 
 			var links []string
 			for _, link := range linksOf(status("/", http.StatusOK).body) {
@@ -135,16 +145,21 @@ func TestTheWelcomePageKeepsInterfacesAndDocumentationApart(t *testing.T) {
 	section := regexp.MustCompile(`(?s)<section class="[a-z]+" aria-labelledby="([a-z]+)">\s*<h2 id="([a-z]+)">([^<]+)</h2>(.*?)</section>`)
 	h := newHarness(t)
 	for _, c := range []struct {
-		peers, readers bool
-		want           []string // the links of the first part
+		peers, readers, admin bool
+		want                  []string // the links of the first part
 	}{
-		{false, false, nil},
-		{true, false, []string{"/peers/"}},
-		{false, true, []string{"/readers/"}},
-		{true, true, []string{"/readers/", "/peers/"}},
+		{false, false, false, nil},
+		{true, false, false, []string{"/peers/"}},
+		{false, true, false, []string{"/readers/"}},
+		{true, true, false, []string{"/readers/", "/peers/"}},
+		{false, false, true, []string{"/admin/"}},
+		{true, false, true, []string{"/peers/", "/admin/"}},
+		{false, true, true, []string{"/readers/", "/admin/"}},
+		{true, true, true, []string{"/readers/", "/peers/", "/admin/"}},
 	} {
-		t.Run(fmt.Sprintf("peers=%t,readers=%t", c.peers, c.readers), func(t *testing.T) {
+		t.Run(fmt.Sprintf("peers=%t,readers=%t,admin=%t", c.peers, c.readers, c.admin), func(t *testing.T) {
 			h.t = t
+			h.adminApp = c.admin
 			h.reload(c.peers, c.readers)
 			page := h.do(request{path: "/"}).body
 			var headings []string
@@ -200,13 +215,14 @@ func TestAllVersionsOfAnAppAreServed(t *testing.T) {
 		}
 	}
 	app := web.App{Current: "v1", Versions: []web.Version{{Name: "v1", Files: version("one")}, {Name: "v2", Files: version("two")}}}
-	h := newHarness(t, func(o *management.Options) { o.PeersApp, o.ReadersApp = app, app })
+	h := newHarness(t, func(o *management.Options) { o.PeersApp, o.ReadersApp, o.AdminApp = app, app, app })
 	served := map[string]string{
 		"v1/": "page one", "v1/assets/app.js": "script one",
 		"v2/": "page two", "v2/assets/app.js": "script two",
 	}
+	h.adminApp = true
 	h.reload(true, true)
-	for _, prefix := range []string{"/peers/", "/readers/"} {
+	for _, prefix := range []string{"/peers/", "/readers/", "/admin/"} {
 		for path, want := range served {
 			if got := h.do(request{path: prefix + path}); got.status != http.StatusOK || got.body != want {
 				t.Errorf("GET %s%s = %d %q, want %q", prefix, path, got.status, got.body, want)
@@ -220,8 +236,9 @@ func TestAllVersionsOfAnAppAreServed(t *testing.T) {
 		}
 	}
 
+	h.adminApp = false
 	h.reload(false, false)
-	for _, prefix := range []string{"/peers/", "/readers/"} {
+	for _, prefix := range []string{"/peers/", "/readers/", "/admin/"} {
 		for _, path := range []string{"", "v1", "v1/", "v1/assets/app.js", "v2", "v2/", "v2/assets/app.js"} {
 			if got := h.do(request{path: prefix + path}); got.status != http.StatusNotFound {
 				t.Errorf("GET %s%s = %d while the app is off", prefix, path, got.status)
@@ -234,6 +251,7 @@ func TestAllVersionsOfAnAppAreServed(t *testing.T) {
 // listener itself, and has no inline scripts or styles.
 func TestPagesLoadOnlyTheirOwnFilesUnderAStrictPolicy(t *testing.T) {
 	h := newHarness(t)
+	h.adminApp = true
 	h.reload(true, true)
 	const policy = "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
 	get := func(path, cache string) reply {
@@ -258,6 +276,7 @@ func TestPagesLoadOnlyTheirOwnFilesUnderAStrictPolicy(t *testing.T) {
 		{"/handbooks/cooking/soups/01-leek", "Leek soup", "/handbooks/cooking/soups/pot.svg", "no-cache"},
 		{"/peers/v1/", "Peer subscriptions", "/peers/v1/assets/", "public, max-age=31536000, immutable"},
 		{"/readers/v1/", "Newsreader", "/readers/v1/assets/", "public, max-age=31536000, immutable"},
+		{"/admin/v1/", "Administration", "/admin/v1/assets/", "public, max-age=31536000, immutable"},
 	} {
 		page := get(c.page, "no-cache")
 		if contentType := page.header.Get("Content-Type"); contentType != "text/html; charset=utf-8" {
@@ -282,6 +301,61 @@ func TestPagesLoadOnlyTheirOwnFilesUnderAStrictPolicy(t *testing.T) {
 		}
 		if loaded == 0 {
 			t.Errorf("%s loads no files of its own", c.page)
+		}
+	}
+}
+
+// The interface takes the build that the page can read from its own script, and no
+// other. The interface goes with its switch, and with the whole listener.
+func TestTheAdminInterfaceTakesTheBuildOfItsPage(t *testing.T) {
+	h := newHarness(t)
+	h.adminApp = true
+	h.reload(false, false)
+	build := web.Admin.Versions[0].Build()
+	if build == "" || !strings.Contains(h.do(request{path: "/admin/v1/"}).body, "/assets/"+build+".js") {
+		t.Fatalf("the build %q is not that of the page", build)
+	}
+	ask := func(build string) reply {
+		return h.do(request{path: "/admin/api/session", header: http.Header{"Gonn-Build": {build}}})
+	}
+	if got := ask(build); got.status != http.StatusUnauthorized || !strings.Contains(got.body, "no_accounts") {
+		t.Errorf("the present build: %d %s", got.status, got.body)
+	}
+	if got := ask("other"); got.status != http.StatusConflict || !strings.Contains(got.body, "reload") {
+		t.Errorf("another build: %d %s", got.status, got.body)
+	}
+	h.adminApp = false
+	h.reload(false, false)
+	if got := ask(build); got.status != http.StatusNotFound {
+		t.Errorf("switched off: %d %s", got.status, got.body)
+	}
+}
+
+// Whatever the listener sends without a page around it is no page and no script for a
+// browser, since the admin app has the same origin.
+func TestNoAnswerIsTakenForAPage(t *testing.T) {
+	h := newHarness(t)
+	h.adminApp = true
+	h.reload(true, true)
+	if err := os.WriteFile(filepath.Join(h.site, "token"), []byte("fixture\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.daemon.set(func(d *fakeDaemon) { d.tokenFile = "token" })
+	for _, c := range []struct {
+		req         request
+		status      int
+		contentType string
+	}{
+		{request{path: subscriptionPath("upstream"), name: operatorLogin, secret: operatorSecret}, 200, "application/json"},
+		{request{path: subscriptionPath("upstream")}, 401, "text/plain; charset=utf-8"},
+		// Its 200 needs the real counters, and is in the daemon test.
+		{request{path: "/metrics"}, 401, "text/plain; charset=utf-8"},
+		{request{path: "/<script>"}, 404, "text/plain; charset=utf-8"},
+		{request{path: "/admin/api/<script>"}, 409, "application/json"},
+	} {
+		got := h.do(c.req)
+		if got.status != c.status || got.header.Get("Content-Type") != c.contentType || got.header.Get("X-Content-Type-Options") != "nosniff" {
+			t.Errorf("GET %s: %s", c.req.path, got.text())
 		}
 	}
 }
