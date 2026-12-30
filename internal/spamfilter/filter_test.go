@@ -99,10 +99,10 @@ func TestExemption(t *testing.T) {
 func TestUndo(t *testing.T) {
 	f := New(DefaultSettings())
 	count := 0
-	f.checks = []check{{Crosspost, func(s *subject) (int, int, bool) {
+	f.checks = []check{{Crosspost, func(s *subject) finding {
 		count++
 		s.onUndo(func() { count-- })
-		return count, 1, count > 1
+		return counted(count, 1)
 	}}}
 	candidate := posted(t, "local.test", "")
 	f.Check(candidate)

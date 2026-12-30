@@ -39,19 +39,19 @@ func (c Check) Quiet() time.Duration {
 }
 
 // findBody counts the articles with the same text by their arrival.
-func findBody(s *subject) (count, limit int, hit bool) {
-	limit = s.settings.BodyLimit
+func findBody(s *subject) finding {
+	limit := s.settings.BodyLimit
 	if s.Parsed.Headers.Get("References") != "" {
 		limit = s.settings.BodyFollowupLimit
 	}
 	if s.isControl() {
-		return 0, limit, false
+		return finding{}
 	}
 	size := len(s.rawBody())
-	_, _, binary := s.binary()
+	binary := s.binary().hit
 	if binary && size > maxCompared && !s.wantsText() {
 		// The parts of a file may all have the same greeting.
-		return 0, limit, false
+		return finding{}
 	}
 	b := newKeyBuffer(s.filter.key, Body)
 	defer b.release()
@@ -66,46 +66,41 @@ func findBody(s *subject) (count, limit int, hit bool) {
 		letters += b.addLetters(texts[others:], binary)
 	}
 	if letters < minLetters {
-		return 0, limit, false
+		return finding{}
 	}
-	count = s.count(s.filter.body, b.sum(), s.Arrived)
-	return count, limit, count > limit
+	return counted(s.count(s.filter.body, b.sum(), s.Arrived), limit)
 }
 
 // findSender counts the articles with the same sender, subject and number of
 // lines by their date.
-func findSender(s *subject) (count, limit int, hit bool) {
-	limit = s.settings.SenderLimit
+func findSender(s *subject) finding {
 	if s.isControl() {
-		return 0, limit, false
+		return finding{}
 	}
 	b := newKeyBuffer(s.filter.key, Sender)
 	defer b.release()
 	b.add(sender(s.Parsed.Headers.Get("From")))
 	b.add(series(headerText(s.Parsed.Headers, "Subject")))
 	b.add(strconv.Itoa(s.lines()))
-	count = s.count(s.filter.sender, b.sum(), s.Parsed.PostedAt)
-	return count, limit, count > limit
+	return counted(s.count(s.filter.sender, b.sum(), s.Parsed.PostedAt), s.settings.SenderLimit)
 }
 
 // findHost counts the articles with the same author, as the injecting site tells
 // it, and number of lines by their date.
-func findHost(s *subject) (count, limit int, hit bool) {
-	limit = s.settings.HostLimit
+func findHost(s *subject) finding {
 	if s.isControl() {
-		return 0, limit, false
+		return finding{}
 	}
 	site, name := s.author()
 	if name == "" {
-		return 0, limit, false
+		return finding{}
 	}
 	b := newKeyBuffer(s.filter.key, Host)
 	defer b.release()
 	b.add(site)
 	b.add(name)
 	b.add(strconv.Itoa(s.lines()))
-	count = s.count(s.filter.host, b.sum(), s.Parsed.PostedAt)
-	return count, limit, count > limit
+	return counted(s.count(s.filter.host, b.sum(), s.Parsed.PostedAt), s.settings.HostLimit)
 }
 
 // count counts the article in a table, until an undo.

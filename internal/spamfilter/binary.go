@@ -36,20 +36,19 @@ const (
 // findBinary looks for a binary in an article that names a group which does not
 // take them. The count is that of the lines of base64, and 0 for yEnc and
 // uuencode, which are hits at any size.
-func findBinary(s *subject) (count, limit int, hit bool) {
+func findBinary(s *subject) finding {
 	if !s.wantsText() {
-		return 0, 0, false
+		return finding{}
 	}
 	return s.binary()
 }
 
 // binary returns what scanBinary finds in the body, which it scans once.
-func (s *subject) binary() (count, limit int, hit bool) {
+func (s *subject) binary() finding {
 	if !s.scanned {
-		s.scan.count, s.scan.limit, s.scan.hit = scanBinary(s.rawBody())
-		s.scanned = true
+		s.scan, s.scanned = scanBinary(s.rawBody()), true
 	}
-	return s.scan.count, s.scan.limit, s.scan.hit
+	return s.scan
 }
 
 // wantsText reports whether the article names a group that does not take
@@ -77,7 +76,7 @@ func namesBinaries(name string) bool {
 // not read MIME: what base64 holds is seen from the bytes, whatever type the
 // sender claims. It takes one pass over the body, and one more over at most
 // maxDecoded characters of base64, and makes no copy.
-func scanBinary(body []byte) (count, limit int, hit bool) {
+func scanBinary(body []byte) finding {
 	b := base64Scan{left: maxDecoded}
 	uuLines := 0
 	for rest := body; len(rest) > 0; {
@@ -88,11 +87,11 @@ func scanBinary(body []byte) (count, limit int, hit bool) {
 			switch line[0] {
 			case '=':
 				if startsYEnc(line, rest) {
-					return 0, 0, true
+					return finding{hit: true}
 				}
 			case 'b':
 				if startsUU(line, rest) {
-					return 0, 0, true
+					return finding{hit: true}
 				}
 			case '-':
 				if string(line) == "-----BEGIN PGP SIGNATURE-----" {
@@ -104,17 +103,17 @@ func scanBinary(body []byte) (count, limit int, hit bool) {
 		// M is the length of a full line of 45 bytes.
 		if len(line) > 0 && line[0] == 'M' && isUULine(line) {
 			if uuLines++; uuLines == minUURun {
-				return 0, 0, true
+				return finding{hit: true}
 			}
 		} else {
 			uuLines = 0
 		}
 		if b.add(line, from); b.count > maxBase64Lines {
-			return b.count, maxBase64Lines, true
+			return counted(b.count, maxBase64Lines)
 		}
 	}
 	b.end()
-	return b.count, maxBase64Lines, b.count > maxBase64Lines
+	return counted(b.count, maxBase64Lines)
 }
 
 // cutLine returns the first line without its end, and what follows it.

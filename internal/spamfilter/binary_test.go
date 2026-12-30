@@ -111,7 +111,8 @@ func TestBinaryForms(t *testing.T) {
 		"checksums":               {strings.Repeat("d41d8cd98f00b204e9800998ecf8427ed41d8cd98f00b204e9800998ecf8427e\r\n", 300), false, 0},
 		"short words":             {strings.Repeat("Word\r\n", 300), false, 0},
 	} {
-		count, limit, hit := scanBinary([]byte(c.body))
+		got := scanBinary([]byte(c.body))
+		count, limit, hit := got.count, got.limit, got.hit
 		if hit != c.hit || count != c.count || hit && count > 0 != (limit == maxBase64Lines) {
 			t.Errorf("%s: %d of %d, hit %t; want %d, %t", name, count, limit, hit, c.count, c.hit)
 		}
@@ -147,7 +148,8 @@ func FuzzScanBinary(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, body []byte) {
 		before := bytes.Clone(body)
-		count, limit, hit := scanBinary(body)
+		got := scanBinary(body)
+		count, limit, hit := got.count, got.limit, got.hit
 		if count < 0 || count > 0 && hit != (count > limit) {
 			t.Errorf("%d of %d, hit %t", count, limit, hit)
 		}

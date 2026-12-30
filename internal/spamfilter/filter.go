@@ -175,11 +175,21 @@ func (c *compiled) exempts(candidate Article) bool {
 	return c.ExemptModerated && candidate.Moderated
 }
 
-// check is one check. find returns what it found, with the count and the limit.
+// check is one check.
 type check struct {
 	name Check
-	find func(*subject) (count, limit int, hit bool)
+	find func(*subject) finding
 }
+
+// finding is what a check found. The count and the limit are 0 if there is nothing
+// to count.
+type finding struct {
+	count, limit int
+	hit          bool
+}
+
+// counted is a finding that is a hit above the limit.
+func counted(count, limit int) finding { return finding{count, limit, count > limit} }
 
 // checks has a function for each entry of Settings.Checks, in the same order.
 var checks = []check{
@@ -208,10 +218,7 @@ type subject struct {
 	// fields has the other texts that the rules search.
 	fields []byte
 	// scan is what binary returns, once scanned is true.
-	scan struct {
-		count, limit int
-		hit          bool
-	}
+	scan    finding
 	scanned bool
 	// bodyLines is what lines returns, once counted is true.
 	bodyLines int
@@ -267,8 +274,8 @@ func (f *Filter) check(candidate Article, looking bool) Verdict {
 			continue
 		}
 		s.repeated = key{}
-		if count, limit, found := check.find(s); found {
-			hit := Hit{Check: check.name, Count: count, Limit: limit, Action: mode}
+		if found := check.find(s); found.hit {
+			hit := Hit{Check: check.name, Count: found.count, Limit: found.limit, Action: mode}
 			if s.repeated != (key{}) {
 				hit.Key = string(s.repeated[:])
 			}
@@ -305,7 +312,6 @@ func (f *Filter) Undo(verdict Verdict) {
 }
 
 // findCrosspost counts all groups in Newsgroups, also if Followup-To names one.
-func findCrosspost(s *subject) (count, limit int, hit bool) {
-	count, limit = len(s.Parsed.Newsgroups), s.settings.CrosspostLimit
-	return count, limit, count > limit
+func findCrosspost(s *subject) finding {
+	return counted(len(s.Parsed.Newsgroups), s.settings.CrosspostLimit)
 }

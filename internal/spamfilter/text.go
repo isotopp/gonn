@@ -43,7 +43,7 @@ func (s *subject) rawBody() []byte {
 func (s *subject) compared() (texts []byte, others int) {
 	raw, body := s.Raw, s.rawBody()
 	header := len(raw) - len(body)
-	_, _, binary := s.binary()
+	binary := s.binary().hit
 	if binary {
 		body = aroundBinary(body, maxCompared)
 		raw = append(slices.Clip(raw[:header]), body...)
