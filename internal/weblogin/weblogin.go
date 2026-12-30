@@ -68,9 +68,19 @@ func (r *Refusal) RetryAfterSeconds() int {
 // password with one hash, also for an unknown name. It waits first as long as
 // the failure counter asks, then for a slot, and counts and logs the result;
 // service names the interface in the log. It returns nil when verify accepts
-// the login. An address that is locked out during the wait is refused too. A wait moves the request's deadlines on, so it does not cut the
-// reply short.
+// the login. An address that is locked out during the wait is refused too. A
+// wait moves the request's deadlines on, so it does not cut the reply short.
 func (g *Gate) Check(w http.ResponseWriter, r *http.Request, service, name string, verify func() bool) *Refusal {
+	return g.check(w, r, service, name, verify, g.failures.Fail, g.failures.Succeed)
+}
+
+// CheckAdmin is Check for the admin interface. Its failures count until the same admin
+// logs in: nobody else's login clears them (loginguard.Counter.FailAdmin).
+func (g *Gate) CheckAdmin(w http.ResponseWriter, r *http.Request, service, name string, verify func() bool) *Refusal {
+	return g.check(w, r, service, name, verify, g.failures.FailAdmin, g.failures.SucceedAdmin)
+}
+
+func (g *Gate) check(w http.ResponseWriter, r *http.Request, service, name string, verify func() bool, fail, succeed func(netip.Addr, string)) *Refusal {
 	addr := g.ClientAddress(r)
 	refuse := func() *Refusal {
 		loginguard.LogFailure(service, name, addr)
@@ -93,10 +103,10 @@ func (g *Gate) Check(w http.ResponseWriter, r *http.Request, service, name strin
 	}
 	if !verify() {
 		loginguard.LogFailure(service, name, addr)
-		g.failures.Fail(addr, name)
+		fail(addr, name)
 		return &Refusal{Status: http.StatusUnauthorized}
 	}
-	g.failures.Succeed(addr, name)
+	succeed(addr, name)
 	return nil
 }
 

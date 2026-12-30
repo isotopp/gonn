@@ -264,7 +264,7 @@ func handleLogin(s *Service, pattern string) {
 			return nil, err
 		}
 		var identity admins.Identity
-		if refusal := s.options.Logins.Check(w, r, loginService, in.Name, func() (ok bool) {
+		if refusal := s.options.Logins.CheckAdmin(w, r, loginService, in.Name, func() (ok bool) {
 			identity, ok = s.options.Accounts.Login(in.Name, in.Password)
 			return ok
 		}); refusal != nil {

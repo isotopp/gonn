@@ -2,11 +2,11 @@
 
 Reviewed on 2026-12-30: the code of the epic up to `6de3f4d5`, against US-01 to US-04, US-08, US-09 and ADR 0001 to 0004, by reading, with tests, and with requests to a daemon on localhost.
 
-**Nobody gets in without a login, and a read-only account changes nothing.** One finding of medium rank is open, since its mend changes a decision: S-1, guessing passwords without a lockout. The operator should decide it before the release.
+**Nobody gets in without a login, and a read-only account changes nothing.** The one finding of medium rank, S-1, guessing passwords without a lockout, is mended for the logins of admins ([ADR 0005](adr/0005-only-an-admin-clears-failed-logins-of-admins.md)).
 
 | | Rank | Finding | State |
 |---|---|---|---|
-| [S-1](#s-1) | medium | Whoever has a reader or peer login can guess an admin password without ever being locked out | **open, needs a decision** |
+| [S-1](#s-1) | medium | Whoever has a reader or peer login can guess an admin password without ever being locked out | mended for admins |
 | [S-2](#s-2) | low | A burst of guesses from one address goes on after the lockout | mended, `deb69c63` |
 | [S-3](#s-3) | low | `GET /stats` gives a read-only account the addresses of legacy peers, and errors with paths | mended, `6ec7145f` |
 | [S-4](#s-4) | low | A read-only account can take all 16 places for requests | mended, `4ce42382` |
@@ -16,7 +16,7 @@ Reviewed on 2026-12-30: the code of the epic up to `6de3f4d5`, against US-01 to 
 
 <a id="s-1"></a>
 
-### S-1: Guessing without a lockout (medium, open)
+### S-1: Guessing without a lockout (medium, mended for admins)
 
 **What.** A successful login clears the failures of its address, whatever name it was for (`Counter.Succeed`, `internal/loginguard/loginguard.go`). All services share the counts. So somebody with any login of their own, such as a reader account, logs in with it now and then, and the count of their address never reaches 20. The wait for the name `kris` rises to 30 seconds, but any number of attempts can wait at the same time.
 
@@ -24,9 +24,11 @@ Reviewed on 2026-12-30: the code of the epic up to `6de3f4d5`, against US-01 to 
 
 **What an attacker gains.** Up to about a million guesses a day against one admin account. That finds a weak password and not a long random one. Each failure is in the log, so fail2ban stops it. The same holds for the logins of readers and peers since before this epic, but none of them was worth as much.
 
-**The smallest mend.** `Succeed` leaves the count of the address alone if it has failures for another name. For that, an entry of an address keeps the name of its last failures, or a mark that there was more than one. This changes decision 4 of [ADR 0001 of the first security review](../done/2026-12-13-security-review/adr/0001-login-throttling-and-control-review.md), "a successful login clears both counts". The price: behind a shared address, the failures of one user are no longer cleared by the logins of the others, so such an address is locked out more often.
+**A mend for all logins, not taken.** `Succeed` leaves the count of the address alone if it has failures for another name. For that, an entry of an address keeps the name of its last failures, or a mark that there was more than one. This changes decision 4 of [ADR 0001 of the first security review](../done/2026-12-13-security-review/adr/0001-login-throttling-and-control-review.md), "a successful login clears both counts". The price: behind a shared address, the failures of one user are no longer cleared by the logins of the others, so such an address is locked out more often.
 
 That ADR also says that guessing slows to one attempt in 30 seconds for each name. That is only so for attempts one after the other. Making it true for all would let a stranger hold up the real owner, so I do not propose it.
+
+**Mend.** Only failed logins of admins stay in the count of an address until the same admin logs in. Decision 4 stays as it is for all other logins. [ADR 0005](adr/0005-only-an-admin-clears-failed-logins-of-admins.md) has the reasons. `TestOnlyTheSameAdminClearsFailedLoginsOfAdmins`, `TestALoginElsewhereDoesNotClearTheGuessesAtAnAdmin`.
 
 <a id="s-2"></a>
 
@@ -99,7 +101,6 @@ That ADR also says that guessing slows to one attempt in 30 seconds for each nam
 
 ## For stages 2 to 4
 
-- **Decide S-1 and N-1 first.** From then on, an admin session changes the site.
 - **Text with a structure of its own must be checked in the call:** `group.apply` takes lines, and a `FlaggedThing` a name, a blank and a word. A name from a form with a line break or a blank would become a second change. Calls should refuse them, or send lists that gonn joins.
 - **Never pass a list from the browser on as the end of the arguments.** What follows the fixed ones is read as options, such as `tls-ca` of `peer.outbound.set`, which ADR 0003 keeps for the commands. Name each option in the call.
 - **ADR 0003 exists only as text so far.** The mark in the settings table comes with stage 4. No earlier stage may register `config.set`, or `peer.outbound.set` with a new address and the stored password.
