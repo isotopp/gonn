@@ -202,3 +202,76 @@ func TestStagingThatTheDiskDoesNotConfirm(t *testing.T) {
 		t.Error("it is not staged")
 	}
 }
+
+// leftRemoval removes the buffer second, whose file stays.
+func leftRemoval(t *testing.T) (*testSite, *Manager, string) {
+	t.Helper()
+	site, manager := newRingSite(t)
+	retireSecond(t, manager)
+	end := site.noSync()
+	_, err := manager.RemoveBuffer(t.Context(), []string{"second"})
+	end()
+	marker := bufferRemovalPath(manager.bufferPath("second"))
+	if _, there := os.Stat(marker); err == nil || there != nil {
+		t.Fatalf("RemoveBuffer = %v, and its file: %v", err, there)
+	}
+	return site, manager, marker
+}
+
+// The file that a removal could not delete goes before a new buffer gets its name. If it
+// cannot go, there is no new buffer, and gonn starts in either case.
+func TestANewBufferWithTheNameOfOneWhoseFileIsLeft(t *testing.T) {
+	site, manager, marker := leftRemoval(t)
+	must(t, second(manager.AddBuffer([]string{"second", "128KiB", "default"})))
+	files := site.files()
+	end := site.noSync()
+	err := manager.Sync(t.Context(), "", enoughRoom)
+	end()
+	if fault, ok := errors.AsType[*Fault](err); !ok || !strings.Contains(fault.Words, "earlier buffer second") || site.files() != files {
+		t.Errorf("with a file that must stay: %v\n%s", err, site.files())
+	}
+	must(t, manager.Sync(t.Context(), "", enoughRoom))
+	if _, err := os.Stat(marker); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the earlier file: %v", err)
+	}
+	if buffer := site.restart(manager).Active().Buffers["second"]; buffer == nil || buffer.Size() != 128<<10 {
+		t.Errorf("after a restart: %+v", buffer)
+	}
+}
+
+// Both files are there, which gonn does not make. It starts with the one in use, and
+// deletes neither.
+func TestAStartWithTwoFilesForABuffer(t *testing.T) {
+	site, manager := newRingSite(t)
+	id := manager.Active().Buffers["second"].ID()
+	marker := bufferRemovalPath(manager.bufferPath("second"))
+	must(t, os.WriteFile(marker, []byte("unknown"), 0o600))
+	manager = site.restart(manager)
+	if manager.Active().Buffers["second"].ID() != id {
+		t.Error("another file is in use")
+	}
+	retireSecond(t, manager)
+	_, err := manager.RemoveBuffer(t.Context(), []string{"second"})
+	if fault, ok := errors.AsType[*Fault](err); !ok || !strings.Contains(fault.Words, filepath.Base(marker)) {
+		t.Errorf("RemoveBuffer = %v", err)
+	}
+	must(t, os.Remove(marker), second(manager.RemoveBuffer(t.Context(), []string{"second"})))
+}
+
+// A removal failed, and its file could not get its name back either. It is the file of
+// the buffer in use, so the next removal takes it, and a start gives it its name.
+func TestARemovalAfterOneThatFailedHalfway(t *testing.T) {
+	for _, restart := range []bool{false, true} {
+		site, manager := newRingSite(t)
+		retireSecond(t, manager)
+		marker := bufferRemovalPath(manager.bufferPath("second"))
+		must(t, os.Rename(manager.bufferPath("second"), marker))
+		if restart {
+			manager = site.restart(manager)
+		}
+		must(t, second(manager.RemoveBuffer(t.Context(), []string{"second"})))
+		if files := site.files(); strings.Contains(files, "second") {
+			t.Errorf("left:\n%s", files)
+		}
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
@@ -85,15 +86,19 @@ func (m *Manager) deleteBuffer(name string, buffer *Buffer) error {
 	}
 	path := m.bufferPath(name)
 	marker := bufferRemovalPath(path)
-	if info, err := existingRegularFile(marker); err != nil || info != nil {
-		if err == nil {
-			err = &Fault{fmt.Sprintf("the storage directory has a file from an earlier removal of buffer %s, so nothing was deleted; the next start of gonn deals with it", name),
-				fmt.Errorf("buffer removal path %s already exists", marker)}
-		}
+	markerInfo, err := existingRegularFile(marker)
+	if err != nil {
 		return err
 	}
-	removePublishedBufferLink(path)
-	if err := os.Rename(path, marker); err != nil {
+	if markerInfo == nil {
+		removePublishedBufferLink(path)
+		err = os.Rename(path, marker)
+	} else if _, missing := os.Lstat(path); !errors.Is(missing, fs.ErrNotExist) {
+		// Neither this gonn nor its start leaves both, see finishRemoval.
+		err = &Fault{fmt.Sprintf("the storage directory has a file %s beside that of buffer %s, so nothing was deleted; delete that file if you do not need it, and try again", filepath.Base(marker), name),
+			fmt.Errorf("buffer removal path %s already exists", marker)}
+	} // Or an earlier removal failed, and could not give the file its name back.
+	if err != nil {
 		return err
 	}
 	if err := syncDirectory(m.dir); err != nil {
@@ -228,6 +233,26 @@ func bufferRemovalPath(path string) string {
 	return filepath.Join(filepath.Dir(path), "."+filepath.Base(path)+".removing")
 }
 
+// finishRemoval deletes what a removal has left of an earlier buffer of this name,
+// which gonn does not use, before a new one is made. If the new one came first, a start
+// would find two files for the name. storage.yaml is synced before, since one that
+// still names the earlier buffer needs its file.
+func (m *Manager) finishRemoval(name string) error {
+	marker := bufferRemovalPath(m.bufferPath(name))
+	info, err := existingRegularFile(marker)
+	if err != nil || info == nil {
+		return err
+	}
+	if err = syncDirectory(m.site); err == nil {
+		err = os.Remove(marker)
+	}
+	if err != nil {
+		return &Fault{fmt.Sprintf("gonn could not delete the file of the earlier buffer %s, so it makes no new one of that name; nothing was changed", name),
+			fmt.Errorf("finish the removal of the earlier buffer %q: %w", name, err)}
+	}
+	return nil
+}
+
 // recoverBufferRemovals uses the active manifest as the commit record for a
 // removal that stopped between renaming the data file and deleting it.
 func (m *Manager) recoverBufferRemovals(active map[string]bufferDefinition) error {
@@ -256,7 +281,10 @@ func (m *Manager) recoverBufferRemovals(active map[string]bufferDefinition) erro
 			if err != nil {
 				return err
 			}
-			return fmt.Errorf("buffer %q has both a published file and a removal marker", name)
+			// finishRemoval keeps gonn from making this. The file with the name of the buffer
+			// is the one that was in use; nobody knows what the other is, so it stays.
+			slog.Warn("a file from an earlier removal lies beside the buffer in use", "buffer", name, "path", marker)
+			continue
 		}
 		if err := os.Rename(marker, path); err != nil {
 			return err

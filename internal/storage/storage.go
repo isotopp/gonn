@@ -354,6 +354,9 @@ func removePublishedBufferLink(path string) {
 }
 
 func (m *Manager) prepareBuffer(name string, size int64) (pendingBuffer, error) {
+	if err := m.finishRemoval(name); err != nil {
+		return pendingBuffer{}, err
+	}
 	path := m.bufferPath(name)
 	staged := stagedBufferPath(path)
 	finalInfo, err := existingRegularFile(path)
