@@ -375,22 +375,23 @@ tls:
 
 Then run `gonn reload`.
 
-The certificate is renewed on the host. The hooks for [certbot](04-tls.md#lets-encrypt-with-certbot) and [Apache](04-tls.md#apache-mod_md) need three changes for the container: the site directory, the owner of the files, and the way to reload. This makes them in the hook for certbot:
+The certificate is renewed on the host. The hooks for [certbot](04-tls.md#lets-encrypt-with-certbot) and [Apache](04-tls.md#apache-mod_md) need two changes for the container: the site directory, and the way to reload. They write the copies as `gonn`, and make `/etc/gonn/tls` themselves, since `/etc/gonn` [belongs to `gonn`](04-tls.md#who-owns-the-directory). This makes both changes in the hook for certbot:
 
 ```sh
 sed -e 's|^site_dir=.*|site_dir=/etc/gonn/site|' \
-    -e 's|-o root |-o gonn |' \
     -e "s|/usr/sbin/runuser .*; then|/usr/sbin/runuser -l gonn -c 'podman exec gonn gonn reload'; then|" \
     docs/examples/tls/certbot-deploy-hook > gonn-hook
 ```
 
-For Apache, put `gonn-md-message` in place of `certbot-deploy-hook`. Install the result as chapter 4 says. For another ACME client, let its hook copy the files and then run, as root:
+For Apache, put `gonn-md-message` in place of `certbot-deploy-hook`. Install the result as chapter 4 says. For another ACME client, let its hook [copy the files as `gonn`](04-tls.md#other-acme-clients) and then run, as root:
 
 ```sh
 runuser -l gonn -c 'podman exec gonn gonn reload'
 ```
 
 ## Upgrade
+**If you made your hook with the handbook of gonn v0.10.0 or older, make it again.** The old one wrote below `/etc/gonn` as root. `/etc/gonn/tls` belongs to `gonn` already.
+
 
 The image `0.3.1` holds gonn `v0.3.1`. [Chapter 16](16-upgrading.md#version-numbers) says what the numbers mean, and what to do [before an upgrade](16-upgrading.md#before-you-upgrade). Then:
 

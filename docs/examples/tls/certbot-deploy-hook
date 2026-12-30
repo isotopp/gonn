@@ -16,16 +16,23 @@ site_dir=/var/lib/gonn
 lineage=${RENEWED_LINEAGE:-/etc/letsencrypt/live/$domain}
 [ "$lineage" = "/etc/letsencrypt/live/$domain" ] || exit 0
 
-install -d -o root -g gonn -m 0750 "$tls_dir"
-tmp_dir=$(mktemp -d "$tls_dir/.rollover.XXXXXXXX")
-trap 'rm -f "$tmp_dir/cert.pem" "$tmp_dir/key.pem"; rmdir "$tmp_dir"' 0
-
+# Root only opens the two files, and the user gonn writes the copies. So $tls_dir
+# must belong to gonn. If gonn may write to the directory above, it is made here.
 # fullchain.pem holds the certificate followed by its intermediates.
-install -o root -g gonn -m 0640 "$lineage/fullchain.pem" "$tmp_dir/cert.pem"
-# gonn refuses a key that group or others can read.
-install -o gonn -g gonn -m 0600 "$lineage/privkey.pem" "$tmp_dir/key.pem"
-mv -f "$tmp_dir/cert.pem" "$tls_dir/cert.pem"
-mv -f "$tmp_dir/key.pem" "$tls_dir/key.pem"
+if ! /usr/sbin/runuser -u gonn -- /bin/sh -c '
+    set -eu
+    umask 077 # gonn refuses a key that group or others can read.
+    mkdir -p "$1"
+    tmp_dir=$(mktemp -d "$1/.rollover.XXXXXXXX")
+    trap "rm -rf \"\$tmp_dir\"" 0
+    cat <&3 > "$tmp_dir/cert.pem"
+    cat <&4 > "$tmp_dir/key.pem"
+    mv -f "$tmp_dir/cert.pem" "$1/cert.pem"
+    mv -f "$tmp_dir/key.pem" "$1/key.pem"
+' sh "$tls_dir" 3< "$lineage/fullchain.pem" 4< "$lineage/privkey.pem"; then
+    printf '%s\n' "the certificate was not copied: $tls_dir must be a directory of the user gonn" >&2
+    exit 1
+fi
 
 if [ -S "$site_dir/run/control.sock" ]; then
     if ! /usr/sbin/runuser -u gonn -- /usr/local/bin/gonn reload --site "$site_dir"; then
