@@ -285,6 +285,14 @@ For whoever maintains gonn. On an up-to-date `main` with no uncommitted changes:
 
 4. Give the release its section in [`CHANGELOG.md`](../../CHANGELOG.md), headed `## v0.2.0 (<date>)`, and commit it on `main`. An epic writes its own entry when it closes; rename that heading to the version. Write one for changes without an epic. The release page shows the section, with its links pinned to the tag, and the release is refused without it.
 
+   The examples for the container name the image by its number. Set the new one in the same commit, or `make check` fails:
+
+   ```sh
+   perl -pi -e 's|(ghcr\.io/isotopp/gonn):[0-9.]+|$1:0.2.0|g' \
+       docs/handbook/18-containers.md docs/examples/quadlet/gonn.container
+   go test ./docs
+   ```
+
 5. Tag the commit and push the tag:
 
    ```sh
@@ -298,7 +306,7 @@ For whoever maintains gonn. On an up-to-date `main` with no uncommitted changes:
 
    ```sh
    gh run watch "$(gh run list --workflow release --limit 1 --json databaseId --jq '.[0].databaseId')"
-   podman run --rm ghcr.io/isotopp/gonn:0.2.0 version
+   podman run --rm --pull always ghcr.io/isotopp/gonn:latest version
    ```
 
 To try all this without publishing, start the workflow by hand on a branch: `gh workflow run release --ref <branch>`.

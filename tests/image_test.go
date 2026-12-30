@@ -150,10 +150,12 @@ func (s *imageSite) podman(stdin string, args ...string) string {
 }
 
 // run runs a container to its end and returns its output. The site's mounts
-// are all it can write, without even Podman's usual tmpfs on /tmp and others.
+// are all it can write, without even Podman's usual tmpfs on /tmp and others. It
+// has no rights of root, as in the unit of the handbook.
 func (s *imageSite) run(options []string, command ...string) string {
 	s.t.Helper()
 	return s.podman("", slices.Concat([]string{"run", "--userns", s.userns, "--read-only", "--read-only-tmpfs=false",
+		"--cap-drop", "all", "--security-opt", "no-new-privileges",
 		"--volume", s.etc + ":/etc/gonn:Z", "--volume", s.spool + ":/var/spool/news:Z"}, options, []string{s.image}, command)...)
 }
 
@@ -210,6 +212,7 @@ func (s *imageSite) init() {
 	s.t.Helper()
 	const storage = "/var/spool/news/gonn"
 	s.podman("", "run", "--rm", "--userns", s.userns, "--read-only", "--read-only-tmpfs=false",
+		"--cap-drop", "all", "--security-opt", "no-new-privileges",
 		"--mount", "type=tmpfs,destination=/etc/gonn,tmpfs-size=4m,tmpfs-mode=1777", "--volume", s.spool+":/var/spool/news:Z",
 		s.image, "init", "--storage", storage)
 	s.shell("rm -r " + storage)

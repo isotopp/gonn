@@ -171,7 +171,7 @@ export XDG_RUNTIME_DIR=/run/user/$(id -u)
 Fetch the image. `latest` would also work, but with a number you decide when to upgrade:
 
 ```sh
-podman pull ghcr.io/isotopp/gonn:0.5.1
+podman pull ghcr.io/isotopp/gonn:0.10.0
 ```
 
 Create the site. Do this only while no container of the site runs:
@@ -179,7 +179,7 @@ Create the site. Do this only while no container of the site runs:
 ```sh
 podman run --rm --read-only --userns=keep-id:uid=119,gid=119 \
     -v /etc/gonn:/etc/gonn:Z -v /var/spool/news:/var/spool/news:Z \
-    ghcr.io/isotopp/gonn:0.5.1 init --storage /var/spool/news/gonn
+    ghcr.io/isotopp/gonn:0.10.0 init --storage /var/spool/news/gonn
 ```
 
 Do not leave out `--storage`: the data would end up in `/etc/gonn/site/storage`. Check it:
@@ -213,6 +213,7 @@ There is nothing to enable. The section `[Install]` in the file makes the servic
 What the unit does:
 
 - **Mounts the two directories**, and makes the rest read-only.
+- **Takes all rights of root away** (`DropCapability=all`, `NoNewPrivileges=true`). gonn needs none, and no program in the container can get one back.
 - **Uses the network `pasta`**, with which gonn sees the addresses of its clients. The [login limits](15-security.md#logins) count by address. With a network made by `podman network create`, or with `slirp4netns`, all clients have the same address, and one who guesses passwords locks out the others. A [legacy peer](#legacy-peers-and-the-network) cannot be used there at all.
 - **Checks gonn's health** once a minute with `gonn stats`. `podman ps` shows `healthy` or `unhealthy`, and `starting` for up to a minute after a start. Nothing else happens, so watch the site as in [chapter 11](11-monitoring.md). During the first five minutes a failed check does not count, because gonn [checks its article store](13-backup-and-recovery.md#crash-recovery) before it answers.
 - **Waits up to 60 seconds on stop**, for the reason in [chapter 3](03-installing.md#run-under-systemd). Podman alone would kill gonn after 10 seconds. `TimeoutStopSec` is longer than that, so that systemd does not interrupt Podman.
@@ -389,21 +390,21 @@ For Apache, put `gonn-md-message` in place of `certbot-deploy-hook`. Install the
 runuser -l gonn -c 'podman exec gonn gonn reload'
 ```
 
-## Upgrade
 **If you made your hook with the handbook of gonn v0.10.0 or older, make it again.** The old one wrote below `/etc/gonn` as root. `/etc/gonn/tls` belongs to `gonn` already.
 
+## Upgrade
 
-The image `0.3.1` holds gonn `v0.3.1`. [Chapter 16](16-upgrading.md#version-numbers) says what the numbers mean, and what to do [before an upgrade](16-upgrading.md#before-you-upgrade). Then:
+The number of an image is that of the gonn in it, without the `v`. [Chapter 16](16-upgrading.md#version-numbers) says what the numbers mean, and what to do [before an upgrade](16-upgrading.md#before-you-upgrade). Then:
 
 ```sh
-podman pull ghcr.io/isotopp/gonn:0.3.1
-sed -i 's|^Image=.*|Image=ghcr.io/isotopp/gonn:0.3.1|' ~/.config/containers/systemd/gonn.container
+podman pull ghcr.io/isotopp/gonn:0.10.0
+sed -i 's|^Image=.*|Image=ghcr.io/isotopp/gonn:0.10.0|' ~/.config/containers/systemd/gonn.container
 systemctl --user daemon-reload
 systemctl --user restart gonn
 gonn version
 ```
 
-Pull the image first: gonn is then down for a second or so, and not for the time of the download. To go back, put the old number into the file in the same way. The limits of [chapter 16](16-upgrading.md#going-back) hold. When you no longer need the old image, remove it with `podman image rm ghcr.io/isotopp/gonn:0.5.1`.
+Pull the image first: gonn is then down for a second or so, and not for the time of the download. To go back, put the old number into the file in the same way. The limits of [chapter 16](16-upgrading.md#going-back) hold. When you no longer need the old image, remove it with `podman image rm ghcr.io/isotopp/gonn:<old number>`.
 
 **On a site from before the spam filter,** the first check or rule that you set to `drop` makes a buffer of 64 MiB in `/var/spool/news/gonn`. Do it with `gonn spam mode` through [the script](#run-gonns-commands), and see that there is room. A variable such as `GONN_SPAM_BODY=drop` in the unit makes no buffer ([chapter 19](19-spam-filter.md#switch-a-check-to-drop)).
 
