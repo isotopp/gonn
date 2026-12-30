@@ -9,7 +9,7 @@ A test fails when behaviour breaks, and only then.
 - **Test both sides of a limit,** and each reason to refuse something in a case of its own, where all else is right.
 - **Break the rule once.** Change the code so that a new test must fail, see it fail with a message that helps, and change the code back.
 - When things are registered in a list (calls, actions, messages), one test goes through the whole list, so that a new entry is covered.
-- Each format on disk has a file made by a release, and a test that reads it (`tests/formats`).
+- A format on disk needs a file that a release has made, and a test that reads it. `tests/formats` has them for the buffers, the store of articles and the queues. The databases and the header files have none yet, so add one before you change those.
 - Code that reads input from the network has a fuzz test that checks a property, not only that nothing panics.
 
 ## Where
@@ -20,10 +20,10 @@ A test fails when behaviour breaks, and only then.
 ## Time and order
 
 - **Wait for a condition, not for a time.** In `tests/` that is `waitUntil`. A time limit only guards against a hang, so make it long.
-- Use `testing/synctest` for code with clocks. Call `synctest.Wait` before you read what a goroutine must have done. Do not sleep for a short real time to show that nothing happens.
+- Use `testing/synctest` for code with clocks. Call `synctest.Wait` before you read what a goroutine must have done. To show that nothing happens, wait for something that comes after it, and not for a short real time. If nothing comes, say in a comment what a slow machine would hide.
 - A lost race is a failure, never a skip. Make the test decide the order. Skip only for what the machine lacks.
 - A test of cost counts work: rows, calls, bytes. If it must look at the clock, it fails only when it was slow several times in a row.
-- Call `t.Parallel`, and do not swap globals.
+- In `tests/`, call `t.Parallel`. Elsewhere do so if a test is slow. Do not swap globals.
 
 ## How it reads
 

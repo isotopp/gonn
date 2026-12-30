@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"gonn/internal/articles"
@@ -124,7 +125,7 @@ func (r *testRing) expire() {
 	must(r.t, err)
 }
 
-// sweep runs the first pass of a new sweeper, as after a start of gonn.
+// sweep runs the first pass of a new sweeper, as gonn makes one when it starts.
 func (r *testRing) sweep() {
 	r.t.Helper()
 	_, err := r.manager.NewWrapSweeper().Run(r.t.Context())
@@ -247,7 +248,7 @@ func TestOverwritesInARetiredMemberRaiseRingHorizon(t *testing.T) {
 // newer articles. After every sweep pass, no retired article filed before
 // the ring horizon is left, and the drain does not move the horizon. A
 // member marked for automatic removal goes once the drain empties it. This
-// holds for one sweeper, and for a new one for each pass, as after a restart.
+// holds for one sweeper, and for a new one for each pass, which begins without the cursors of the last.
 func TestWrapSweepDrainsRetiredMembersAtTheRingHorizon(t *testing.T) {
 	for name, sweeps := range map[string]func(*testRing) func(){
 		"one sweeper": func(r *testRing) func() {
@@ -331,10 +332,10 @@ func (c waitingContext) Done() <-chan struct{} {
 }
 
 // A filing that chose a member just before it was retired, and could not
-// append before the retirement, goes to the metabuf's new current member
-// instead of being deferred. An earlier filing holds the member's gate here,
+// append before the retirement, gets ErrMemberRetired and leaves nothing there.
+// A second try goes to the metabuf's new current member. An earlier filing holds the member's gate here,
 // so the retirement waits for it, and the later one waits for the retirement.
-func TestFilingThatLostTheRaceWithRetirementRetries(t *testing.T) {
+func TestFilingThatLostTheRaceWithRetirementGoesToTheNextMember(t *testing.T) {
 	r := newTestRing(t, []ringMember{{"first", 2, 0}, {"second", 4, 0}, {"third", 4, 0}})
 	r.file(0, 2) // first has 0 and 1. second has 2 and is current.
 	earlier, release, err := r.store(t.Context(), r.manager.Active(), 3)
@@ -348,7 +349,7 @@ func TestFilingThatLostTheRaceWithRetirementRetries(t *testing.T) {
 		_, err := r.manager.RetireBuffer(t.Context(), []string{"second"})
 		retired <- err
 	}()
-	waitUntilShut(snapshot.Buffers["second"])
+	waitUntilShut(t, snapshot.Buffers["second"])
 
 	waits := make(chan struct{})
 	ctx := waitingContext{t.Context(), sync.OnceFunc(func() { close(waits) })}
@@ -382,4 +383,22 @@ func TestFilingThatLostTheRaceWithRetirementRetries(t *testing.T) {
 			t.Errorf("%s filed in %q; want %s", ringID(i), member, want)
 		}
 	}
+}
+
+// The daemon starts this sweeper once, and it goes on until the end.
+func TestWatchWrappedSweepsAgainAndAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newTestRing(t, ringMembers)
+		stop := r.manager.WatchWrapped(t.Context())
+		defer stop()
+		r.file(0, 12)
+		for round, next := range [][2]int{{13, 16}, {17, 22}} {
+			r.file(next[0], next[1]) // They overwrite as many of the oldest.
+			time.Sleep(wrapSweepInterval)
+			synctest.Wait()
+			if got := len(r.references()); got != 13 {
+				t.Errorf("after round %d, there are references to %d articles; want 13", round+1, got)
+			}
+		}
+	})
 }

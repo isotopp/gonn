@@ -6,7 +6,8 @@
 // happy-dom has no layout and no pointer. So nothing here tests real scrolling (whether Space
 // moves the text, and what lies below), a message that stays while the pointer is on it
 // (:hover), the width that makes a window narrow, or where the browser itself puts the focus
-// after a key or a click.
+// after a key or a click. Nor does it test what the page does when another window changes the
+// draft, or at the moment when it is closed.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import article from "../../../internal/readerapi/testdata/article.json";
@@ -162,6 +163,18 @@ describe("a text that is not posted", () => {
     vi.stubGlobal("localStorage", { getItem: () => null, setItem: full, removeItem: () => undefined });
     await write("Black tea, please.");
     expect(asks()).toBe(true);
+  });
+});
+
+describe("the browser", () => {
+  it("changes the screen with its Back key", async () => {
+    // happy-dom would load the page again. A browser only does this:
+    history.replaceState(null, "", "#/rules");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    await soon(() => expect(one("#menu")).toBeNull());
+    history.replaceState(null, "", "#/group/local.talk");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    await soon(() => expect(one("#menu")).not.toBeNull());
   });
 });
 

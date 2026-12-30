@@ -241,3 +241,25 @@ func TestQueue(t *testing.T) {
 		1794911415123456988 2026-11-17T10:32:15.123456789Z second:0+287 <withdrawn@news.example.com>
 		1794911415123457087 2026-11-17T10:33:15.123456789Z second:3643+296 <last@news.example.com>`)
 }
+
+// The first number in the progress is where all that comes before is settled, and those
+// after it are the exceptions. In the file of the release, either way round would do.
+func TestQueueWithASettledEntryAfterOneThatIsNot(t *testing.T) {
+	t.Parallel()
+	dir := copyOf(t, "queue")
+	const progress = "7f157e78 298 98\n" // The entries are at 0, 98, 199 and 298.
+	if err := os.WriteFile(filepath.Join(dir, "1794911415123456789.progress"), []byte(progress), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := peerqueue.Read(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, e := range entries {
+		got = append(got, e.MessageID)
+	}
+	compare(t, "queue", got, `
+		<wrapped@news.example.com>
+		<last@news.example.com>`)
+}

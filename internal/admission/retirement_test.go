@@ -81,7 +81,8 @@ func TestARetirementWaitsForTheMetadataOfAnArticle(t *testing.T) {
 	}
 
 	// The article is in the buffer now. If its filing had left the gate, this
-	// would be time enough to retire the buffer.
+	// would be time enough to retire the buffer. A machine that stalls for longer
+	// hides the fault, but makes no false one.
 	retired := make(chan error, 1)
 	go func() {
 		_, err := manager.RetireBuffer(t.Context(), []string{"extra"})

@@ -62,7 +62,7 @@ func TestSiteNamesInAMessageID(t *testing.T) {
 	// 250 octets are the limit here too.
 	for length, want := range map[int]bool{235: true, 236: false} {
 		if _, err := article.SiteMessageID(strings.Repeat("a", length), "news.example"); (err == nil) != want {
-			t.Errorf("SiteMessageID with %d octets before the @: %v", length, err)
+			t.Errorf("SiteMessageID with %d octets before the @: %v; want it to be good: %v", length, err, want)
 		}
 	}
 }

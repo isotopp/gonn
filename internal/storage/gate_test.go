@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -75,13 +76,17 @@ func store(t *testing.T, manager *Manager, ctx context.Context) (member string, 
 }
 
 // waitUntilShut returns once somebody has shut the gate of buffer.
-func waitUntilShut(buffer *Buffer) {
-	for {
+func waitUntilShut(t *testing.T, buffer *Buffer) {
+	t.Helper()
+	for end := time.Now().Add(time.Minute); ; runtime.Gosched() {
 		leave, _ := buffer.filings.TryEnter()
 		if leave == nil {
 			return
 		}
 		leave()
+		if time.Now().After(end) {
+			t.Fatal("nobody has shut the gate of the buffer for a minute")
+		}
 	}
 }
 
@@ -104,7 +109,7 @@ func TestCommandsWaitForAFilingWithoutALock(t *testing.T) {
 				_, err := command(manager, t.Context(), []string{current})
 				waiting <- err
 			}()
-			waitUntilShut(buffer)
+			waitUntilShut(t, buffer)
 
 			// A filing that the gate keeps out gives up with its context, and
 			// holds no turn lock, which the sync needs.

@@ -1,7 +1,9 @@
 package article_test
 
 import (
+	"maps"
 	"net/netip"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -123,7 +125,7 @@ func TestWhichPostsAreInjected(t *testing.T) {
 	} {
 		post, err := inject(test.extra)
 		if (err != nil) != (test.want == refused) {
-			t.Errorf("%s: %v", test.name, err)
+			t.Errorf("%s: %v; want it refused: %v", test.name, err, test.want == refused)
 			continue
 		}
 		if err != nil {
@@ -138,11 +140,17 @@ func TestWhichPostsAreInjected(t *testing.T) {
 	}
 }
 
+// randomLock is a new lock: 32 bytes in Base64.
+var randomLock = regexp.MustCompile(`sha256:[A-Za-z0-9+/]{43}=`)
+
 // A field that gonn replaces goes with all of its lines. Otherwise they would
 // continue the field before it. All others keep their bytes and their order.
 func TestInjectDropsWholeFields(t *testing.T) {
 	const date = "Date: Wed, 30 Dec 2026 12:00:00 +0000\r\n"
-	for _, test := range []struct{ name, extra, kept, added string }{
+	for _, test := range []struct {
+		name, extra, kept string
+		added             map[string]string
+	}{
 		{
 			"withdrawal",
 			"X-One: 1\r\n folded\r\n" +
@@ -154,16 +162,22 @@ func TestInjectDropsWholeFields(t *testing.T) {
 				"Supersedes: <b@example.net>\r\n" + date,
 			"X-One: 1\r\n folded\r\nX-Two: 2\r\n\tfolded\r\nSupersedes: <b@example.net>\r\n" + date +
 				"Message-ID: <a@submit.example.net>\r\n",
-			"Path: submit.example.net!.POSTED!client.example! x\r\n" +
-				"Injection-Info: submit.example.net\r\n" +
-				"Cancel-Key: x-other:YQ==\r\n sha256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\r\n" +
-				"Cancel-Lock: x-other:YWJj\r\n sha256:",
+			map[string]string{
+				"Path":           "submit.example.net!.POSTED!client.example! x",
+				"Injection-Info": "submit.example.net",
+				"Cancel-Key":     "x-other:YQ== sha256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+				"Cancel-Lock":    "x-other:YWJj sha256:random",
+			},
 		},
 		{
 			"no withdrawal, so Cancel-Key stays",
 			"Message-ID: <a@example.net>\r\nCancel-Key: x-other:YQ==\r\n (note)\r\n" + date,
 			"Message-ID: <a@example.net>\r\nCancel-Key: x-other:YQ==\r\n (note)\r\n" + date,
-			"Path: submit.example.net!.POSTED!not-for-mail\r\nInjection-Info: submit.example.net\r\nCancel-Lock: sha256:",
+			map[string]string{
+				"Path":           "submit.example.net!.POSTED!not-for-mail",
+				"Injection-Info": "submit.example.net",
+				"Cancel-Lock":    "sha256:random",
+			},
 		},
 	} {
 		post, err := inject(test.extra)
@@ -172,16 +186,29 @@ func TestInjectDropsWholeFields(t *testing.T) {
 			continue
 		}
 		before, _, _ := strings.Cut(string(readerHeaders("")), "\r\n\r\n")
-		lock, body, _ := strings.Cut(strings.TrimPrefix(string(post.Raw), before+"\r\n"+test.kept+test.added), "\r\n")
-		// The new lock is random: 32 bytes in Base64.
-		if len(lock) != 44 || body != "\r\nBody\r\n" {
-			t.Errorf("%s: the article is\n%s\nwant after From, Newsgroups and Subject\n%s%s", test.name, post.Raw, test.kept, test.added)
+		added, found := strings.CutPrefix(string(post.Raw), before+"\r\n"+test.kept)
+		header, body, _ := strings.Cut(added, "\r\n\r\n")
+		if !found || body != "Body\r\n" {
+			t.Errorf("%s: the article is\n%s\nwant after From, Newsgroups and Subject\n%s", test.name, post.Raw, test.kept)
+			continue
+		}
+		// The order of what gonn adds, and how it folds it, are free.
+		got := map[string]string{}
+		for _, field := range strings.Split(strings.ReplaceAll(header, "\r\n ", " "), "\r\n") {
+			name, value, _ := strings.Cut(field, ": ")
+			if name == "Cancel-Lock" {
+				value = randomLock.ReplaceAllString(value, "sha256:random")
+			}
+			got[name] += value
+		}
+		if !maps.Equal(got, test.added) {
+			t.Errorf("%s: gonn added\n%q\nwant\n%q", test.name, got, test.added)
 		}
 	}
 }
 
 // Newsreaders without a name of their own put their address in a Message-ID. One
-// from a private network (RFC 1918) or a loopback address is not unique.
+// from a private network (RFC 1918) or an IPv4 loopback address is not unique.
 func TestPrivateAddressesInAMessageID(t *testing.T) {
 	for domain, want := range map[string]string{
 		"127.0.0.1": headerSite, "[127.0.0.1]": headerSite, "10.1.2.3": headerSite, "172.16.0.1": headerSite, "[192.168.0.1]": headerSite,
