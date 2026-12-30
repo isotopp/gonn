@@ -7,7 +7,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
-	"unicode/utf8"
 
 	"gonn/internal/articletext"
 	"gonn/internal/metadata"
@@ -146,15 +145,16 @@ func (s *subject) ruleText(field spamrules.Field) string {
 	case spamrules.Host:
 		_, account, host := injectionInfo(s.Parsed.Headers)
 		if account == "" && host == "" {
-			host = strings.TrimSpace(s.Parsed.Headers.Get("Nntp-Posting-Host"))
+			host = s.Parsed.Headers.Get("Nntp-Posting-Host")
+			host = strings.TrimSpace(host[:min(len(host), maxField)])
 		}
-		return clean(strings.Trim(account+"\n"+host, "\n"), maxField)
+		return strings.ToValidUTF8(strings.Trim(account+"\n"+host, "\n"), "")
 	case spamrules.Body:
 		texts, _ := s.text()
-		return clean(string(texts), spamrules.MaxText)
+		return string(texts)
 	case spamrules.URL:
 		texts, _ := s.text()
-		return links(clean(string(texts), spamrules.MaxText))
+		return links(string(texts))
 	}
 	return ""
 }
@@ -167,17 +167,6 @@ func headerText(headers textproto.MIMEHeader, name string) string {
 		return value
 	}
 	return articletext.DecodeField(name, []byte(value))
-}
-
-// clean cuts a text to size, and makes it valid.
-func clean(text string, size int) string {
-	if len(text) > size {
-		text = text[:size]
-	}
-	if utf8.ValidString(text) {
-		return text
-	}
-	return strings.ToValidUTF8(text, "")
 }
 
 // links returns the addresses of pages in a text, one on a line. An address begins

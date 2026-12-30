@@ -173,6 +173,29 @@ func TestLongBodies(t *testing.T) {
 	}
 }
 
+// No more of a body is decoded than the rules search.
+func TestLongBodiesAreNotDecoded(t *testing.T) {
+	for _, contentType := range []string{"text/plain", "text/html"} {
+		s := subject{Article: written(t, "Content-Type: "+contentType+"\n", strings.Repeat("a line\n", 40_000))}
+		if texts, _ := s.text(); len(texts) > spamrules.MaxText || len(texts) < spamrules.MaxText*3/4 {
+			t.Errorf("%s: %d bytes decoded", contentType, len(texts))
+		}
+	}
+}
+
+func BenchmarkRulesOnNoise(b *testing.B) {
+	for _, contentType := range []string{"text/plain", "text/html"} {
+		b.Run(contentType, func(b *testing.B) {
+			f := ruled(b, hundredRules()...)
+			candidate := post{headers: "Content-Type: " + contentType + "\r\n", body: eightBit(128 << 10), date: noon}.article(b)
+			b.ReportAllocs()
+			for b.Loop() {
+				f.Check(candidate)
+			}
+		})
+	}
+}
+
 func BenchmarkRules(b *testing.B) {
 	body := strings.Repeat("An ordinary line of text, as people write them.\n", 42)
 	base64 := "MIME-Version: 1.0\nContent-Type: text/plain; charset=utf-8\n"

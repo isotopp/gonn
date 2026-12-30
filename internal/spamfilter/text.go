@@ -7,10 +7,11 @@ import (
 	"unicode/utf8"
 
 	"gonn/internal/articletext"
+	"gonn/internal/spamrules"
 )
 
-// maxText is how much of a body is read as text, in bytes.
-const maxText = 256 << 10
+// maxText is how much of a body is read as text, in bytes. The rules search no more.
+const maxText = spamrules.MaxText
 
 // maxCompared is how much of a body the check body compares, in bytes. The length
 // of a longer one is a part of its key, so two long texts with the same beginning
