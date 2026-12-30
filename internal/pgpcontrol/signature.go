@@ -5,42 +5,99 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"slices"
+	"time"
+)
+
+// The classes of signatures (RFC 4880 §5.2.1).
+const (
+	classBinary        = 0x00
+	classText          = 0x01
+	classCertification = 0x10 // The first of four, up to 0x13.
+	classBinding       = 0x18
+	classBack          = 0x19
+	classDirect        = 0x1f
+	classRevocation    = 0x20
+	classSubkeyRevoked = 0x28
+	classNameRevoked   = 0x30
 )
 
 // maxNumberBits bounds a number in a signature, as GnuPG 1.4 does.
 const maxNumberBits = 16384
 
 // errOtherAlgorithm is the error for a signature that no key can have made that
-// GnuPG 1.4 can use, and so none of a site.
+// gonn takes, and so none of a site.
 var errOtherAlgorithm = errors.New("the signature is not of RSA or DSA, so no key here can have made it")
 
-// readSignaturePacket reads the long ID of the key that a signature names.
-// data must be what a detached signature of a document is: one signature
-// packet and nothing else, of a length that it gives, with contents that fill
-// it exactly (RFC 4880 §5.2).
+// signaturePacket is what a signature packet says (RFC 4880 §5.2).
+type signaturePacket struct {
+	class, algorithm, hash byte
+	// keyID is the long ID of the key that the signature names. For version 4
+	// that may be in the part that is not signed: it only helps to find the key.
+	keyID string
+	// created is when the signer's clock said that it was made, zero if the
+	// signed part does not say.
+	created time.Time
+	// trailer is what is hashed after the text or the key that is signed.
+	trailer []byte
+	numbers [][]byte
+
+	// The rest is of version 4, and from the signed part.
+
+	// lasts is how long the signature counts, keyLasts how long the key does
+	// after it was made. Zero means without end.
+	lasts, keyLasts time.Duration
+	// hasFlags is whether the packet says what the key is for, and forSigning
+	// whether that is to sign.
+	hasFlags, forSigning bool
+	// critical is the type of a part that the reader must understand and gonn
+	// does not, or 0.
+	critical byte
+	// back holds the signatures by a subkey that are in this one, as packets
+	// without their headers. They need no signature to be believed, so they
+	// may come from the part that is not signed.
+	back [][]byte
+}
+
+// readSignaturePacket reads a signature of a control message. data must be what
+// a detached signature of a document is: one signature packet and nothing else,
+// of a length that it gives, with contents that fill it exactly.
 //
-// GnuPG unpacks and follows whatever it is given, so everything else is refused
-// here: a compressed packet of some hundred bytes can keep it busy for minutes.
-// Several signatures are refused too. GnuPG would check each, and no message
-// with more than one counts (judge).
-func readSignaturePacket(data []byte) (keyID string, err error) {
+// Everything else is refused, such as compressed packets and several
+// signatures, of which pgpverify makes none.
+func readSignaturePacket(data []byte) (signaturePacket, error) {
 	if len(data) == 0 {
-		return "", errors.New("X-PGP-Sig has no signature")
+		return signaturePacket{}, errors.New("X-PGP-Sig has no signature")
 	}
 	tag, body, size, err := nextPacket(data)
 	switch {
 	case err != nil:
-		return "", errors.New("the signature in X-PGP-Sig is no complete packet")
+		return signaturePacket{}, errors.New("the signature in X-PGP-Sig is no complete packet")
 	case tag != tagSignature:
-		return "", fmt.Errorf("X-PGP-Sig has a packet of type %d, not a signature", tag)
+		return signaturePacket{}, fmt.Errorf("X-PGP-Sig has a packet of type %d, not a signature", tag)
 	case size != len(data):
-		return "", errors.New("X-PGP-Sig has more than one signature")
+		return signaturePacket{}, errors.New("X-PGP-Sig has more than one signature")
 	}
-	malformed := errors.New("the signature in X-PGP-Sig is malformed")
+	sig, err := parseSignaturePacket(body)
+	switch {
+	case errors.Is(err, errOtherAlgorithm) && sig.class <= classText:
+		return sig, err
+	case err != nil && !errors.Is(err, errOtherAlgorithm):
+		return signaturePacket{}, fmt.Errorf("the signature in X-PGP-Sig %w", err)
+	case sig.class > classText:
+		return signaturePacket{}, fmt.Errorf("X-PGP-Sig has a signature of class %02x, which is not for a text", sig.class)
+	}
+	return sig, nil
+}
+
+var errMalformed = errors.New("is malformed")
+
+// parseSignaturePacket reads the contents of a signature packet of any class.
+// With errOtherAlgorithm, sig has all but the numbers.
+func parseSignaturePacket(body []byte) (sig signaturePacket, err error) {
 	if len(body) == 0 {
-		return "", malformed
+		return sig, errMalformed
 	}
-	var class, algorithm byte
 	var rest []byte
 	switch version := body[0]; version {
 	case 2, 3:
@@ -48,64 +105,150 @@ func readSignaturePacket(data []byte) (keyID string, err error) {
 		// the time, the key ID, the algorithms of the key and the hash, and the
 		// first two bytes of the hash.
 		if len(body) < 19 || body[1] != 5 {
-			return "", malformed
+			return sig, errMalformed
 		}
-		class, keyID, algorithm, rest = body[2], fmt.Sprintf("%X", body[7:15]), body[15], body[19:]
+		sig = signaturePacket{class: body[2], created: unixTime(body[3:]), keyID: fmt.Sprintf("%X", body[7:15]),
+			algorithm: body[15], hash: body[16], trailer: body[2:7]}
+		rest = body[19:]
 	case 4:
-		// The class, the algorithms, two areas of subpackets with their
-		// lengths, and the first two bytes of the hash.
-		if len(body) < 4 {
-			return "", malformed
+		if sig, rest, err = parseVersion4(body); err != nil {
+			return sig, err
 		}
-		class, algorithm = body[1], body[2]
-		signed, after, ok := cutArea(body[4:])
-		if !ok {
-			return "", malformed
-		}
-		unsigned, after, ok := cutArea(after)
-		if !ok || len(after) < 2 {
-			return "", malformed
-		}
-		rest = after[2:]
-		// GnuPG takes the first key ID, and one that is signed before others.
-		inSigned, ok := issuer(signed)
-		inUnsigned, ok2 := issuer(unsigned)
-		if !ok || !ok2 {
-			return "", malformed
-		}
-		if inSigned == nil {
-			inSigned = inUnsigned
-		}
-		keyID = fmt.Sprintf("%016X", inSigned)
 	default:
-		return "", fmt.Errorf("X-PGP-Sig has a signature of version %d, which GnuPG 1.4 cannot read", version)
+		return sig, fmt.Errorf("has the version %d, which gonn cannot read", version)
 	}
-	if class != 0 && class != 1 {
-		return "", fmt.Errorf("X-PGP-Sig has a signature of class %02x, which is not for a text", class)
-	}
-	numbers := 1
-	switch algorithm {
+	count := 1
+	switch sig.algorithm {
 	case algorithmRSA, algorithmRSASign:
 	case algorithmDSA:
-		numbers = 2
+		count = 2
 	default:
-		return keyID, errOtherAlgorithm
+		return sig, errOtherAlgorithm
 	}
-	for range numbers {
+	for range count {
 		if len(rest) < 2 {
-			return "", malformed
+			return sig, errMalformed
 		}
 		length := int(binary.BigEndian.Uint16(rest))
 		size := 2 + (length+7)/8
 		if length > maxNumberBits || size > len(rest) {
-			return "", malformed
+			return sig, errMalformed
 		}
+		sig.numbers = append(sig.numbers, rest[2:size])
 		rest = rest[size:]
 	}
 	if len(rest) > 0 {
-		return "", malformed
+		return sig, errMalformed
 	}
-	return keyID, nil
+	return sig, nil
+}
+
+// parseVersion4 reads the part of a signature of version 4 before its numbers:
+// the class, the algorithms, two areas of subpackets with their lengths, of
+// which the first is signed, and the first two bytes of the hash.
+func parseVersion4(body []byte) (sig signaturePacket, rest []byte, err error) {
+	if len(body) < 4 {
+		return sig, nil, errMalformed
+	}
+	sig = signaturePacket{class: body[1], algorithm: body[2], hash: body[3]}
+	signed, after, ok := cutArea(body[4:])
+	if !ok {
+		return sig, nil, errMalformed
+	}
+	hashed := body[:len(body)-len(after)]
+	unsigned, after, ok := cutArea(after)
+	if !ok || len(after) < 2 {
+		return sig, nil, errMalformed
+	}
+	sig.trailer = binary.BigEndian.AppendUint32(append(bytes.Clone(hashed), 4, 0xff), uint32(len(hashed)))
+
+	parts, ok := subpackets(signed)
+	others, ok2 := subpackets(unsigned)
+	if !ok || !ok2 {
+		return sig, nil, errMalformed
+	}
+	var issuer []byte
+	for _, part := range parts {
+		if !sig.take(part) {
+			return sig, nil, errMalformed
+		}
+	}
+	// The first key ID counts, and one that is signed before others.
+	for _, part := range append(parts, others...) {
+		switch part.kind {
+		case partIssuer:
+			if issuer != nil {
+				continue
+			}
+			if len(part.data) != 8 {
+				return sig, nil, errMalformed
+			}
+			issuer = part.data
+		case partSignature:
+			sig.back = append(sig.back, part.data)
+		}
+	}
+	sig.keyID = fmt.Sprintf("%016X", issuer)
+	return sig, after[2:], nil
+}
+
+// The subpackets that gonn uses (RFC 4880 §5.2.3.1).
+const (
+	partCreated   = 2
+	partLasts     = 3
+	partKeyLasts  = 9
+	partIssuer    = 16
+	partKeyFlags  = 27
+	partSignature = 32
+)
+
+// harmless are the subpackets that change nothing for gonn if it does not
+// understand them, although they are marked as critical: preferences, a link, a
+// name, and what others may do with the key.
+var harmless = []byte{4, 5, 6, 7, 11, 12, 21, 22, 23, 24, 25, 26, 28, 29, 30, 33}
+
+type subpacket struct {
+	kind     byte
+	critical bool
+	data     []byte
+}
+
+// take keeps what a signed subpacket says. It returns false for a malformed one.
+// If
+// one is there twice, the last counts.
+func (s *signaturePacket) take(part subpacket) bool {
+	switch part.kind {
+	case partCreated, partLasts, partKeyLasts:
+		if len(part.data) != 4 {
+			return false
+		}
+		switch seconds := time.Duration(binary.BigEndian.Uint32(part.data)) * time.Second; part.kind {
+		case partCreated:
+			s.created = unixTime(part.data)
+		case partLasts:
+			s.lasts = seconds
+		default:
+			s.keyLasts = seconds
+		}
+	case partKeyFlags:
+		s.hasFlags = true
+		s.forSigning = len(part.data) > 0 && part.data[0]&2 != 0
+	case partIssuer, partSignature:
+	default:
+		if part.critical && !slices.Contains(harmless, part.kind) {
+			s.critical = part.kind
+		}
+	}
+	return true
+}
+
+func unixTime(data []byte) time.Time {
+	return time.Unix(int64(binary.BigEndian.Uint32(data)), 0).UTC()
+}
+
+// ended reports whether the signature is past its date.
+func (s signaturePacket) ended(now time.Time) bool {
+	return s.lasts > 0 && !now.Before(s.created.Add(s.lasts))
 }
 
 // cutArea cuts an area of subpackets off data, which starts with its length.
@@ -121,10 +264,8 @@ func cutArea(data []byte) (area, after []byte, ok bool) {
 	return data[:length], data[length:], true
 }
 
-// issuer returns the key ID in an area of subpackets, nil without one. ok is
-// false if a subpacket is cut short (RFC 4880 §5.2.3.1).
-func issuer(area []byte) (id []byte, ok bool) {
-	const typeIssuer = 16
+// subpackets reads an area of subpackets. ok is false if one is cut short.
+func subpackets(area []byte) (parts []subpacket, ok bool) {
 	for len(area) > 0 {
 		length, header := int(area[0]), 1
 		switch {
@@ -146,14 +287,8 @@ func issuer(area []byte) (id []byte, ok bool) {
 		if area = area[header:]; length == 0 || length > len(area) {
 			return nil, false
 		}
-		// The high bit of the type says that the reader must understand it.
-		if area[0]&0x7f == typeIssuer && id == nil {
-			if length != 9 {
-				return nil, false
-			}
-			id = bytes.Clone(area[1:length])
-		}
+		parts = append(parts, subpacket{kind: area[0] & 0x7f, critical: area[0]&0x80 != 0, data: area[1:length]})
 		area = area[length:]
 	}
-	return id, true
+	return parts, true
 }
