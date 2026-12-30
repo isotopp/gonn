@@ -71,7 +71,6 @@ func TestImage(t *testing.T) {
 	}) {
 		t.Errorf("config set path-identity had no effect on the article: %q", posted)
 	}
-	s.checkControlMessage()
 	s.webLogin()
 	s.checkData()
 	s.stop()
@@ -83,6 +82,7 @@ func TestImage(t *testing.T) {
 	if again := s.article(); !slices.Equal(again, posted) {
 		t.Errorf("the second container has the article as\n%q\nwant\n%q", again, posted)
 	}
+	s.checkControlMessage()
 	s.stop()
 	s.checkOwners()
 }
