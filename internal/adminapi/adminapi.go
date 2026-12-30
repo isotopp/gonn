@@ -53,6 +53,7 @@
 package adminapi
 
 import (
+	"context"
 	"net/http"
 	"sync"
 
@@ -81,10 +82,13 @@ type Options struct {
 	Logins *weblogin.Gate
 	// Builds are the builds of the app that are served.
 	Builds []string
-	// Act runs a control action for an account, and enters it in the journal. It
-	// does not end with the request. It checks no access. An error that is a
-	// *control.Refusal has words for the browser.
-	Act func(account string, req control.Request) (control.Response, error)
+	// Context is that of all actions, which do not end with their requests. It ends
+	// when gonn stops.
+	Context context.Context
+	// Act runs a control action for an account, and enters it in the journal, with
+	// the cause of the context if that cut the action short. It checks no access. An
+	// error that is a *control.Refusal has words for the browser.
+	Act func(ctx context.Context, account string, req control.Request) (control.Response, error)
 	// Site returns what the app shows of the site on each page. It is sent as JSON.
 	Site func() any
 }

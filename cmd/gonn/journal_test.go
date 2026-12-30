@@ -259,6 +259,32 @@ func TestAChangeIsEnteredOutsideTheMutex(t *testing.T) {
 	}
 }
 
+// An action that was cut short is entered with who or what did that, in place of
+// "context canceled". What else its error says stays.
+func TestAChangeThatWasStoppedSaysSo(t *testing.T) {
+	captureLog(t)
+	var entered []metadata.JournalEntry
+	s := &daemon{journal: journalFunc(func(_ context.Context, entry metadata.JournalEntry) error {
+		entered = append(entered, entry)
+		return nil
+	})}
+	failure := fmt.Errorf("5 articles cleared: %w", context.Canceled)
+	stopped, stop := context.WithCancelCause(t.Context())
+	stop(errors.New("stopped by zoe"))
+	req := control.Request{Action: "storage.buffer.drain", Args: []string{"b1"}}
+	s.enterResult(stopped, "kris", req, failure)
+	s.enterResult(t.Context(), "kris", req, failure)
+	s.enterResult(stopped, "kris", req, nil)
+	var got []string
+	for _, entry := range entered {
+		got = append(got, entry.By+": "+entry.Error)
+	}
+	want := []string{"kris: 5 articles cleared: stopped by zoe", "kris: 5 articles cleared: context canceled", "kris: "}
+	if !slices.Equal(got, want) {
+		t.Errorf("entered %q; want %q", got, want)
+	}
+}
+
 // Whoever asks through the socket is control.ByCommand, and cannot say otherwise.
 func TestTheSocketCannotNameTheCaller(t *testing.T) {
 	captureLog(t)

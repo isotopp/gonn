@@ -101,40 +101,47 @@ func (c *call) run(action string, args ...string) (json.RawMessage, error) {
 		return nil, fmt.Errorf("the call is not registered with the action %s", action)
 	}
 	type reply struct {
-		control.Response
-		err error
+		data json.RawMessage
+		err  error
 	}
-	req := control.Request{Action: action, Args: args}
 	done := make(chan reply, 1)
 	c.place.share()
 	c.service.actions.Go(func() {
 		defer c.place.leave()
-		resp, err := c.service.options.Act(c.Name, req)
-		done <- reply{resp, err}
+		data, err := c.service.act(c.service.options.Context, c.Name, control.Request{Action: action, Args: args})
+		done <- reply{data, err}
 	})
 	select {
 	case got := <-done:
-		switch err := got.err.(type) {
-		case nil:
-		case *control.Refusal:
-			return nil, err
-		default:
-			if errors.Is(err, context.Canceled) {
-				return nil, errUnavailable // gonn stops.
-			}
-			// The log must not have a password that the error quotes.
-			return nil, errors.New(control.Describe(req, err.Error()).Error)
-		}
-		if got.Data != nil {
-			return got.Data, nil
-		}
-		return json.Marshal(textAnswer{got.Output})
+		return got.data, got.err
 	case <-c.Context().Done():
 		if errors.Is(c.Context().Err(), context.DeadlineExceeded) {
 			return nil, errStillRunning
 		}
 		return nil, c.Context().Err()
 	}
+}
+
+// act runs a control action, and returns its reply as JSON. An error is a
+// *control.Refusal, or errUnavailable if the action was cut short, or a fault for the
+// log.
+func (s *Service) act(ctx context.Context, account string, req control.Request) (json.RawMessage, error) {
+	resp, err := s.options.Act(ctx, account, req)
+	switch err := err.(type) {
+	case nil:
+	case *control.Refusal:
+		return nil, err
+	default:
+		if errors.Is(err, context.Canceled) {
+			return nil, errUnavailable
+		}
+		// The log must not have a password that the error quotes.
+		return nil, errors.New(control.Describe(req, err.Error()).Error)
+	}
+	if resp.Data != nil {
+		return resp.Data, nil
+	}
+	return json.Marshal(textAnswer{resp.Output})
 }
 
 // place is one of the maxAtOnce. The request has it, and each action that it began.

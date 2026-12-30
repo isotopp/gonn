@@ -1,6 +1,7 @@
 package management
 
 import (
+	"context"
 	"crypto/tls"
 	"errors"
 	"fmt"
@@ -92,9 +93,11 @@ type Options struct {
 	Users   *userdb.Set
 	// Admins are the accounts of the admin interface. Without them there is none.
 	Admins *admins.Registry
-	// AdminAct and AdminSite are Act and Site of adminapi.Options.
-	AdminAct  func(account string, req control.Request) (control.Response, error)
-	AdminSite func() any
+	// AdminContext, AdminAct and AdminSite are Context, Act and Site of
+	// adminapi.Options.
+	AdminContext context.Context
+	AdminAct     func(ctx context.Context, account string, req control.Request) (control.Response, error)
+	AdminSite    func() any
 	// PeersApp, ReadersApp and AdminApp are the web apps with their versions.
 	PeersApp, ReadersApp, AdminApp web.App
 	// Handbooks are the books at /handbooks/. Their pages are made when the
@@ -210,7 +213,8 @@ func New(options Options) *Service {
 			builds = append(builds, version.Build())
 		}
 		s.adminAPI = adminapi.New(adminapi.Options{
-			Accounts: options.Admins, Logins: s.logins, Builds: builds, Act: options.AdminAct, Site: options.AdminSite,
+			Accounts: options.Admins, Logins: s.logins, Builds: builds,
+			Context: options.AdminContext, Act: options.AdminAct, Site: options.AdminSite,
 		})
 	}
 	return s
