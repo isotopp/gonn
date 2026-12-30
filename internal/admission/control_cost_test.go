@@ -126,7 +126,8 @@ func (s *reviewSite) fill(n int) {
 }
 
 // A message costs about the same beside a full list, whether that has 10 messages or many.
-// Every time is the shortest of some, so a busy machine does not matter.
+// It reads as many rows. The database can also look at many and return one, so the time
+// counts too: the shortest of some, and only if it is long each time, since the machine can be busy.
 func TestAFullListCostsAsMuchAsAShortOne(t *testing.T) {
 	captureLog(t)
 	day := time.Unix(1740000000, 0)
@@ -147,26 +148,41 @@ func TestAFullListCostsAsMuchAsAShortOne(t *testing.T) {
 			s.acceptCheckgroups(fmt.Sprintf("<d%d@example.net>", i), fmt.Sprintf("checkgroups local.x%d", i), day, fmt.Sprintf("local.x%d.a\tx\r\n", i))
 		}},
 	}
-	shortest := func(waiting int) (times []time.Duration) {
-		s := newReviewSite(t, waiting)
+	measure := func(waiting int) (times []time.Duration, read []int) {
+		s, rows := newCountedSite(t, waiting)
 		s.carry("local.a")
 		s.fill(waiting)
 		s.accept("<first@example.net>", "newgroup first.a") // It looks at the whole list once.
 		for _, test := range cases {
 			best := time.Hour
+			rows.reset(nil)
 			for i := range 5 {
 				start := time.Now()
 				test.send(s, i)
 				best = min(best, time.Since(start))
 			}
-			times = append(times, best)
+			times, read = append(times, best), append(read, rows.count())
 		}
-		return times
+		return times, read
 	}
-	short, long := shortest(10), shortest(2000)
-	for i, test := range cases {
-		if long[i] > 8*short[i] {
-			t.Errorf("%s takes %v beside 2,000 messages, and %v beside 10", test.name, long[i], short[i])
+	for try := 1; ; try++ {
+		short, few := measure(10)
+		long, many := measure(2000)
+		slow := false
+		for i, test := range cases {
+			if many[i] > few[i]+5 {
+				t.Errorf("%s reads %d rows beside 2,000 messages, and %d beside 10", test.name, many[i], few[i])
+			}
+			if long[i] > 8*short[i] {
+				slow = true
+				t.Logf("%s takes %v beside 2,000 messages, and %v beside 10", test.name, long[i], short[i])
+			}
+		}
+		if !slow {
+			return
+		}
+		if try == 3 {
+			t.Fatal("the time grows with the list")
 		}
 	}
 }
