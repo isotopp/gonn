@@ -216,6 +216,7 @@ func TestEachItemOnBothSidesOfItsLimit(t *testing.T) {
 			func(s *site) { s.history[spamErrorsSeries] = lately(60, 0, 1) },
 			func(s *site) { s.history[spamErrorsSeries] = lately(59, 0, 1) }},
 		{"flood", SpamFlood, func(s *site) {}, func(s *site) { s.Floods = []spamstats.Flood{{Check: spamfilter.Body, Articles: 7}} }},
+		{"drops without copies", SpamWithoutCopies, func(s *site) {}, func(s *site) { s.DropsWithoutCopies = true }},
 		{"rules", SpamRulesOver, func(s *site) {}, func(s *site) { s.SpamRulesOver = 1 }},
 		{"history", HistoryUnreadable, func(s *site) {}, func(s *site) { s.err = errDisk }},
 		{"free space, error", FreeSpaceUnreadable, func(s *site) {}, func(s *site) { s.Counters.StorageFreeErr, s.Counters.StorageFree = errDisk, 0 }},
@@ -305,6 +306,7 @@ func TestTheTextOfFloods(t *testing.T) {
 	}{
 		{[]spamstats.Flood{open}, "A flood of spam runs. It has 31 articles so far, found by the check body. Its articles get into the groups."},
 		{[]spamstats.Flood{dropped}, "A flood of spam runs. It has 7 articles so far, found by the check sender. gonn drops its articles. Look whether they are spam, since nobody else learns of it."},
+		{[]spamstats.Flood{{Check: spamfilter.ByRule, Articles: 21}}, "A flood of spam runs. It has 21 articles so far, found by a rule. Its articles get into the groups."},
 		{[]spamstats.Flood{open, open}, "2 floods of spam run. The largest has 31 articles so far, found by the check body. Their articles get into the groups."},
 		{[]spamstats.Flood{open, dropped, dropped}, "3 floods of spam run. The largest has 31 articles so far, found by the check body. The articles of 1 of them get into the groups, and gonn drops the others."},
 		{[]spamstats.Flood{dropped, dropped}, "2 floods of spam run. The largest has 7 articles so far, found by the check sender. gonn drops their articles. Look whether they are spam, since nobody else learns of it."},
@@ -342,6 +344,7 @@ func broken() List {
 		{Check: spamfilter.Sender, Source: spamhits.Source{Account: "joe"}, Articles: 1240, DropsNow: true},
 		{Check: spamfilter.Body, Source: spamhits.Source{Peer: peer}, Articles: 31},
 	}, 2
+	bad.DropsWithoutCopies = true
 	const refuses = "full.example"
 	bad.Counters.Peers = []counters.Peer{{Name: refuses}, {Name: peer, Waiting: 20_000}}
 	bad.history[queued(peer)] = always(20_000)
@@ -396,7 +399,7 @@ func TestTheWholeList(t *testing.T) {
 	var got, want []string
 	for _, item := range list.Items {
 		got = append(got, item.Name)
-		if !slices.Contains([]string{"", "feed", "peers", "storage", "readers", "searches", "spam", "control-messages", "unknown", "spam/rules"}, item.Page) {
+		if !slices.Contains([]string{"", "feed", "peers", "storage", "readers", "searches", "spam", "control-messages", "unknown", "spam/rules", "spam/checks"}, item.Page) {
 			t.Errorf("%s has the page %q", item.Name, item.Page)
 		}
 		path, heading, _ := strings.Cut(item.Chapter, "#")
@@ -433,11 +436,11 @@ func TestTheListForReadOnlyAccounts(t *testing.T) {
 	}
 	for i, item := range list.Items {
 		want := item
-		if page, full := map[string]string{ControlsWait: "control-messages", UnknownGroupsWait: "unknown", SpamRulesOver: "spam/rules"}[item.Name]; full {
+		if page, full := map[string]string{ControlsWait: "control-messages", UnknownGroupsWait: "unknown", SpamRulesOver: "spam/rules", SpamWithoutCopies: "spam/checks"}[item.Name]; full {
 			if item.Page != page {
 				t.Errorf("%s has the page %q", item.Name, item.Page)
 			}
-			want.Page = map[string]string{SpamRulesOver: "spam"}[item.Name]
+			want.Page = map[string]string{SpamRulesOver: "spam", SpamWithoutCopies: "spam"}[item.Name]
 		}
 		if forAll.Items[i] != want {
 			t.Errorf("%+v; want %+v", forAll.Items[i], want)

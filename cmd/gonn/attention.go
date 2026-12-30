@@ -18,13 +18,13 @@ const attentionWait = time.Second
 // its field, and the others are read all the same.
 func (s *daemon) lookForAttention(ctx context.Context) attention.State {
 	s.mu.Lock()
-	cfg, registry, rules := s.cfg, s.peers, s.spamRules
+	cfg, registry, rules, without := s.cfg, s.peers, s.spamRules, s.dropsWithoutCopies()
 	s.mu.Unlock()
 	state := attention.State{
 		Now: time.Now(), Counters: s.management.Snapshot(), CertificateEnds: firstEnd(s.certificate.Load()),
 		MinFree: s.runtime.MinFree, ControlChecksOff: cfg.Controls.Program(s.site) == "", Paused: map[string]bool{},
 	}
-	state.Floods, state.SpamRulesOver = s.spamStats.Floods(state.Now), rulesOver(rules, state.Now)
+	state.Floods, state.SpamRulesOver, state.DropsWithoutCopies = s.spamStats.Floods(state.Now), rulesOver(rules, state.Now), without != nil
 	for _, peer := range registry.Entries() {
 		state.Fed = state.Fed || peer.HasInbound()
 		state.Paused[peer.Name] = peer.OutboundPaused

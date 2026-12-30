@@ -4,10 +4,10 @@ import { visible } from "../logic/control";
 import type { PageProps } from "../logic/pages";
 import { addressOf } from "../logic/place";
 import {
-  countText, firstHeaders, newRuleAddress, resultText, sizeText, sourceText, traitText, type Finding, type SpamArticle,
+  countText, firstHeaders, newRuleAddress, resultText, sizeText, traitText, type Finding, type SpamArticle,
 } from "../logic/spam-hits";
 import { clock } from "../logic/time";
-import { plural } from "../logic/words";
+import { plural, sourceText } from "../logic/words";
 import { Fact } from "../views/fact";
 import { PageLink } from "../views/link";
 import { useLoaded } from "../views/load";

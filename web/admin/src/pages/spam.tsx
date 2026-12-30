@@ -3,9 +3,9 @@ import type { App } from "../logic/app";
 import { namesOf } from "../logic/history";
 import type { PageProps } from "../logic/pages";
 import { spamChecksPlan, spamOfPeer, spamOfRule, spamPeersPlan, spamRulesPlan } from "../logic/plans";
-import { apart, fateText, findsText, limitText, quietText, senderText, type Flood, type Recent, type SpamFilter } from "../logic/spam";
+import { apart, fateText, findsText, limitText, quietText, hitsOfFlood, type Flood, type Recent, type SpamFilter } from "../logic/spam";
 import { clock } from "../logic/time";
-import { numberText, plural } from "../logic/words";
+import { numberText, plural, sourceText } from "../logic/words";
 import { Charts, PastView, Periods, useHistory } from "../views/charts";
 import { HitsLink } from "../views/hits-link";
 import { PageLink } from "../views/link";
@@ -40,8 +40,8 @@ function Floods({ app, floods: { running, largest } }: { app: App; floods: SpamF
       {running > 0 && <>
         <Table<Flood & { id: string }> label="Floods that run now" empty="" rowId={({ id }) => id}
           rows={largest.map((flood, at) => ({ ...flood, id: `${flood.first} ${flood.check} ${at}` }))} columns={[
-            { title: "Found by", text: ({ check }) => check, show: (flood) => <><HitsLink app={app} query={{ check: flood.check, peer: flood.peer, account: flood.account ?? "" }}>{flood.check}</HitsLink><span class="fact-hint quiet">{findsText(flood.check)}</span><span class="spam-below">From <bdi>{senderText(flood)}</bdi></span></> },
-            { title: "First sent by", wide: true, long: true, text: senderText },
+            { title: "Found by", text: ({ check }) => check, show: (flood) => <><HitsLink app={app} query={hitsOfFlood(flood)}>{flood.check}</HitsLink><span class="fact-hint quiet">{findsText(flood.check)}</span><span class="spam-below">From <bdi>{sourceText(flood)}</bdi></span></> },
+            { title: "First sent by", wide: true, long: true, text: sourceText },
             { title: "Over limit", number: true, text: ({ articles }) => numberText(articles) },
             { title: "What happens", text: fateText },
             { title: "Since", wide: true, text: ({ first }) => clock(Date.parse(first), Date.now()) },
@@ -75,6 +75,7 @@ function Checks({ app, filter }: { app: App; filter: SpamFilter }) {
     <section class="overview-part" aria-labelledby="checks">
       <h2 id="checks" class="overview-title">Checks</h2>
       {quiet && <p class="notice notice-text spam-quiet">{quiet}</p>}
+      {filter.without_copies && <p class="notice notice-text spam-copies">gonn drops articles and keeps no copies of them. <PageLink to="/spam/checks">Make the buffer for the copies</PageLink></p>}
       <Table label="Checks of the spam filter" rows={rows} rowId={({ check }) => check} empty="" columns={[
         { title: "Check", text: ({ check, about }) => `${check} ${about}`, show: ({ check, about, mode }) => <>{check !== "rules" ? <HitsLink app={app} query={{ check }}>{check}</HitsLink> : app.state.session?.access === "full" ? <PageLink to="/spam/rules">{check}</PageLink> : check}<span class="fact-hint quiet">{about}</span>{mode !== "–" && <span class="spam-below">Mode: {mode}</span>}</> },
         { title: "Mode", wide: true, text: ({ mode }) => mode },

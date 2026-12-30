@@ -21,13 +21,12 @@ const askedBuffer = `{"buffer_bytes":67108864,"question":"Make a buffer of 64 Mi
 func TestTheCallsForSpamRules(t *testing.T) {
 	test(t, func(t *testing.T, a *api) {
 		cookie := a.session(a.identity("kris"))
-		plan := `{"buffer_bytes":0}`
 		a.act = func(req control.Request) (control.Response, error) {
 			switch req.Action {
 			case "spam.rule.list":
 				return control.Response{Data: json.RawMessage(listedRules)}, nil
 			case "spam.drop.plan":
-				return control.Response{Data: json.RawMessage(plan)}, nil
+				return control.Response{Data: json.RawMessage(askedBuffer)}, nil
 			}
 			return control.Response{Output: "done\n"}, nil
 		}
@@ -57,12 +56,12 @@ func TestTheCallsForSpamRules(t *testing.T) {
 			want               []string
 		}{
 			{"PUT", "new", `{"field":"body","pattern":"a=b --action","action":"report"}`, []string{"spam.rule.add", "new", "field=body", "pattern=a=b --action", "action=report"}},
-			{"PUT", "new", `{"field":"from","pattern":"x","action":"drop"}`, []string{"spam.drop", "spam.rule.add", "new", "field=from", "pattern=x", "action=drop"}},
+			{"PUT", "new", `{"field":"from","pattern":"x","action":"drop"}`, []string{"spam.drop", "0", "spam.rule.add", "new", "field=from", "pattern=x", "action=drop"}},
 			// Only what is different, also if that is taken away.
 			{"PUT", "casino", `{"field":"url","pattern":"casino\\.example","action":"accept","until":"2027-03-31"}`, []string{"spam.rule.set", "casino", "action=accept", "comment="}},
-			{"PUT", "casino", `{` + casino + `,"action":"drop"}`, []string{"spam.drop", "spam.rule.set", "casino", "action=drop"}},
+			{"PUT", "casino", `{` + casino + `,"action":"drop"}`, []string{"spam.drop", "0", "spam.rule.set", "casino", "action=drop"}},
 			// A rule with the name of the call is one like the others.
-			{"PUT", "check", `{` + old + `,"until":""}`, []string{"spam.drop", "spam.rule.set", "check", "until=", "action=drop"}},
+			{"PUT", "check", `{` + old + `,"until":""}`, []string{"spam.drop", "0", "spam.rule.set", "check", "until=", "action=drop"}},
 			{"DELETE", "check", "", []string{"spam.rule.remove", "check"}},
 		} {
 			a.expect(200, "", c.method, "spam/rules/"+c.name, c.body, cookie, jsonType, markHeader(marks[c.name]))
@@ -72,17 +71,10 @@ func TestTheCallsForSpamRules(t *testing.T) {
 			t.Error(got.body)
 		}
 
-		// Nobody gets a buffer without a yes to its size.
-		plan = askedBuffer
+		// The daemon gets what somebody said yes to, and refuses to make another buffer.
 		checkExample(t, "spam-drop.json", []byte(a.expect(200, "", "GET", "spam/drop", "", cookie).body))
-		for _, agreed := range []string{"", `,"buffer_bytes":1024`} {
-			got := a.expect(422, "refused", "PUT", "spam/rules/casino", `{`+casino+`,"action":"drop"`+agreed+`}`, cookie, jsonType, markHeader(marks["casino"]))
-			if last("spam.drop.plan"); !strings.Contains(got.body, "Make a buffer of 64 MiB") {
-				t.Error(got.body)
-			}
-		}
 		a.expect(200, "", "PUT", "spam/rules/casino", `{`+casino+`,"action":"drop","buffer_bytes":67108864}`, cookie, jsonType, markHeader(marks["casino"]))
-		last("spam.drop", "spam.rule.set", "casino", "action=drop")
+		last("spam.drop", "67108864", "spam.rule.set", "casino", "action=drop")
 
 		// A stale view changes nothing. More hits do not make one stale.
 		before := len(a.ran())

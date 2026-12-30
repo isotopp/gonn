@@ -145,6 +145,13 @@
       "chapter": "/handbooks/operator/handbook/19-spam-filter#memory-restarts-and-failures"
     },
     {
+      "name": "spam-without-copies",
+      "severity": "warning",
+      "text": "The spam filter drops articles, and gonn keeps no copies of them. So nobody can look for mistakes. The buffer for the copies is missing.",
+      "page": "spam/checks",
+      "chapter": "/handbooks/operator/handbook/19-spam-filter#the-copies-in-spam"
+    },
+    {
       "name": "history-unreadable",
       "severity": "warning",
       "text": "The history of the metrics cannot be read. So this list may lack what shows only over time, such as a feed that has stopped or a long queue. The log has the reason.",

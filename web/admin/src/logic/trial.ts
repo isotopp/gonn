@@ -24,7 +24,9 @@ export class Trial<Question, Answer> {
   private wanted: Question | undefined;
   private missed = false;
 
-  constructor(private readonly app: App, private readonly path: string) {}
+  /** `put` puts the question to gonn, by default as the body of a POST. */
+  constructor(private readonly app: App, private readonly path: string,
+    private readonly put = (path: string, question: Question, signal: AbortSignal): Promise<Answer> => app.ask<Answer>(path, question, signal)) {}
 
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
@@ -74,7 +76,7 @@ export class Trial<Question, Answer> {
     this.missed = false;
     const request = this.request = new AbortController();
     try {
-      const answer = await this.app.ask<Answer>(this.path, this.wanted, request.signal);
+      const answer = await this.put(this.path, this.wanted!, request.signal);
       if (!request.signal.aborted) {
         this.set({ answer, current: true, problem: "" });
       }

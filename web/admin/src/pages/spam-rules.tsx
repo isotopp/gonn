@@ -1,19 +1,20 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { classes } from "../../../shared/views/classes";
-import { useApp } from "../../../shared/views/use";
 import { ApiError } from "../logic/api";
 import type { App } from "../logic/app";
 import { visible } from "../logic/control";
 import { differences, type Edit } from "../logic/edit";
 import type { PageProps } from "../logic/pages";
 import { addressOf } from "../logic/place";
+import type { DropPlan } from "../logic/spam";
 import {
   actions, around, articleText, countText, cutText, fields, largestArticle, lastHitText, newRule, rulePath, rulesOf, untilText, untriedText,
-  type Place, type Rule, type RuleCheck, type RuleList, type RuleNow, type RuleQuestion, type ShownRule,
+  type Place, type Rule, type RuleCheck, type RuleList, type RuleQuestion, type ShownRule,
 } from "../logic/spam-rules";
 import { Trial, type Trying } from "../logic/trial";
 import { numberText, seeAbove, unchanged } from "../logic/words";
 import { Confirm, focusHeading } from "../views/confirm";
+import { DropNotes } from "../views/drop";
 import { EditNotes, useEdit, type FieldNames } from "../views/edit";
 import { Fact } from "../views/fact";
 import { Choice, Field } from "../views/field";
@@ -25,6 +26,7 @@ import { PatternField } from "../views/patterns";
 import { Problem } from "../views/problem";
 import { useQuery } from "../views/query";
 import { Table } from "../views/table";
+import { useTrial } from "../views/trial";
 
 const names: FieldNames = { name: "Name", field: "Looks at", pattern: "Pattern", action: "Action", groups: "Groups", comment: "Comment", until: "Last day" };
 
@@ -153,7 +155,7 @@ export function SpamRulePage({ app, params }: PageProps) {
 
 /** How often it hit. This is loaded apart from the form, which does not change by itself. */
 function Hits({ app, name, saved }: { app: App; name: string; saved: string | undefined }) {
-  const { data, reload } = useLoaded<{ readonly now: RuleNow }>(app, rulePath(name), { every: 60_000 });
+  const { data, reload } = useLoaded<ShownRule>(app, rulePath(name), { every: 60_000 });
   const before = useRef(saved);
   useLayoutEffect(() => {
     if (before.current !== saved) {
@@ -163,7 +165,8 @@ function Hits({ app, name, saved }: { app: App; name: string; saved: string | un
   }, [saved]);
   return data ? (
     <dl class="facts account-facts">
-      <Fact name="Hits" value={<PageLink to="/spam/hits" query={{ rule: name }}>{numberText(data.now.hits)}</PageLink>} />
+      {data.state.action === "accept" ? <Fact name="Hits" hint="gonn does not list what a rule accepts." value={numberText(data.now.hits)} />
+        : <Fact name="Hits" value={<PageLink to="/spam/hits" query={{ rule: name }}>{numberText(data.now.hits)}</PageLink>} />}
       <Fact name="Last hit" value={lastHitText(data.now, Date.now())} />
       {data.now.over && <Fact name="Last day" value={<strong>Has passed: the rule does nothing</strong>} />}
       <Fact name="Changes" value={<a class="link" href={addressOf("/journal", {}, { about: name })}>In the journal</a>} />
@@ -221,9 +224,8 @@ interface FormProps {
 interface Asking {
   readonly rule: Rule;
   readonly untried: string;
-  /** The question before the first drop, or "". */
-  readonly buffer: string;
-  readonly bytes: number;
+  /** For a rule that drops. */
+  readonly plan: DropPlan | undefined;
 }
 
 function RuleForm({ app, edit, saved, start, busy, onBusy, onSaved }: FormProps) {
@@ -244,9 +246,9 @@ function RuleForm({ app, edit, saved, start, busy, onBusy, onSaved }: FormProps)
   const input = useRef<HTMLInputElement>(null);
   const wrong = (part: keyof Rule) => (all || rule[part] !== "" ? answer?.problems.find((each) => each.part === part) : undefined);
 
-  const change = async ({ rule, bytes }: Pick<Asking, "rule" | "bytes">) => {
+  const change = async ({ rule, plan }: Pick<Asking, "rule" | "plan">) => {
     const { name, ...parts } = rule;
-    if (!await edit.change("PUT", rulePath(name), { ...parts, buffer_bytes: bytes })) {
+    if (!await edit.change("PUT", rulePath(name), { ...parts, buffer_bytes: plan?.buffer_bytes ?? 0 })) {
       return false;
     }
     setAll(false);
@@ -261,9 +263,9 @@ function RuleForm({ app, edit, saved, start, busy, onBusy, onSaved }: FormProps)
       setAll(true);
       return seeAbove;
     }
-    const plan = rule.action === "drop" ? await app.get<{ readonly buffer_bytes: number; readonly question?: string }>("/spam/drop") : undefined;
-    const asked = { rule, untried: untriedText(rule, saved, tried), buffer: plan?.question ?? "", bytes: plan?.buffer_bytes ?? 0 };
-    if (asked.untried || asked.buffer) {
+    const plan = rule.action === "drop" ? await app.get<DropPlan>("/spam/drop") : undefined;
+    const asked = { rule, plan, untried: untriedText(rule, saved, tried) };
+    if (asked.untried || plan?.question) {
       setAsking(asked);
     } else {
       await change(asked);
@@ -308,7 +310,8 @@ function RuleForm({ app, edit, saved, start, busy, onBusy, onSaved }: FormProps)
       {asking && (
         <Confirm title={asking.untried ? `Save it as “${asking.rule.action}” now?` : "Make the buffer for dropped articles?"} action={saved ? "Save the rule" : "Add the rule"}
           onConfirm={() => change(asking)} onClose={() => setAsking(undefined)}>
-          {[asking.untried, asking.buffer && `${asking.buffer}? The first rule or check that drops needs it.`].filter(Boolean).join("\n\n")}
+          {asking.untried && <p class="checks-line">{asking.untried}</p>}
+          {asking.plan && <DropNotes plan={asking.plan} posts />}
         </Confirm>
       )}
     </>
@@ -325,13 +328,7 @@ async function isValid(app: App, rule: Rule): Promise<boolean> {
 }
 
 function useCheck(app: App, question: RuleQuestion): Trying<RuleCheck> {
-  const trial = useMemo(() => new Trial<RuleQuestion, RuleCheck>(app, "/spam/rules/check"), [app]);
-  useLayoutEffect(() => {
-    trial.start();
-    return () => trial.stop();
-  }, [trial]);
-  useLayoutEffect(() => trial.ask(question));
-  return useApp(trial);
+  return useTrial(() => new Trial<RuleQuestion, RuleCheck>(app, "/spam/rules/check"), [app], (trial) => trial.ask(question));
 }
 
 /** How much of a pattern stands around the place of an error. */

@@ -173,7 +173,8 @@ With `--output json`, the commands on this page print one JSON document, indente
     ]
   },
   "rules": { "total": 3, "over": 1, "most_hits": ["casino", "poker", "old"] },
-  "peers": [{ "name": "upstream", "reported": 214, "dropped": 9 }]
+  "peers": [{ "name": "upstream", "reported": 214, "dropped": 9 }],
+  "without_copies": null
 }
 ```
 
@@ -191,6 +192,7 @@ With `--output json`, the commands on this page print one JSON document, indente
 | `rules.total`, `rules.over` | Your [rules](cli.md#spam-rules), and those past their last day. |
 | `rules.most_hits` | The 50 rules with the most hits, which the [history of metrics](metrics.md#the-history-of-metrics) has. |
 | `peers` | Hits on the articles of each peer that may send any, since the start. An article counts once for each check. |
+| `without_copies` | `null`, unless gonn drops articles and has [no place for the copies](cli.md#the-group-spam). Then `check` or `rule` is what drops them, with the other one empty, and `reason` says why there is no place. |
 
 ## `gonn spam list`
 
