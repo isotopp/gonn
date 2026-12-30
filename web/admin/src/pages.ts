@@ -9,6 +9,8 @@ import { Overview } from "./pages/overview";
 import { FeedPage, ReadersPage, SearchesPage } from "./pages/metrics";
 import { PeerPage, PeersPage } from "./pages/peers";
 import { StoragePage } from "./pages/storage";
+import { JunkListPage } from "./pages/junk";
+import { UnknownGroups } from "./pages/unknown";
 
 export const pages: readonly Page[] = [
   { path: "/", title: "Overview", access: "read-only", chapter: "11-monitoring", view: Overview },
@@ -23,5 +25,7 @@ export const pages: readonly Page[] = [
 
   { path: "/groups", title: "Groups", access: "full", chapter: "07-groups", view: Groups },
   { path: "/groups/:group", title: ({ group }) => group!, access: "full", chapter: "07-groups", view: Group },
+  { path: "/unknown", title: "Unknown groups", access: "full", chapter: "07-groups", view: UnknownGroups },
+  { path: "/unknown/junk-list", title: () => "The junk list", access: "full", chapter: "07-groups", view: JunkListPage }, // Not in the menu.
   { path: "/journal", title: "Journal", access: "full", chapter: "15-security", view: Journal },
 ];

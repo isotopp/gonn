@@ -207,3 +207,31 @@
   .groups .table-rows { overflow-wrap: anywhere; }
   .group-below { display: block; }
 }
+
+/* Unknown groups and the junk list (pages/unknown.tsx, pages/junk.tsx). */
+.unknown-intro { margin: 0 0 var(--space-4); }
+.unknown-off { max-width: none; margin: 0 0 var(--space-4); }
+/* It keeps the place of a line, so that nothing moves when it comes. */
+.unknown-done { min-height: calc(var(--text-normal) * var(--line-normal)); margin: 0 0 var(--space-3); overflow-wrap: anywhere; }
+.unknown-done:focus, .unknown-name:focus { outline: none; }
+.unknown { margin-bottom: var(--space-5); padding: var(--space-4); border: var(--border) solid var(--color-line); border-radius: var(--radius-large); background: var(--color-panel); }
+.unknown-name { margin: 0; font-size: var(--text-heading); line-height: var(--line-tight); }
+.unknown-left { margin: 0; font-variant-numeric: tabular-nums; }
+.unknown-why { margin: var(--space-3) 0; }
+.unknown-facts { margin-bottom: var(--space-4); }
+.unknown-line { display: block; margin: 0; }
+.unknown-peers { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin: 0; padding: 0; list-style: none; }
+.unknown-covered { margin-bottom: var(--space-4); }
+.unknown-names { max-height: var(--height-text); margin: var(--space-2) 0 0; padding: var(--space-2) var(--space-3); overflow-y: auto; border: var(--border) solid var(--color-line); border-radius: var(--radius); list-style: none; overflow-wrap: anywhere; }
+.unknown-names:focus-visible { outline: var(--focus) solid var(--color-accent); outline-offset: var(--focus); }
+.unknown-decisions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.unknown-decisions .button { max-width: 100%; overflow-wrap: anywhere; }
+.unknown-key { display: inline-flex; gap: var(--space-1); margin-inline-start: var(--space-2); font-family: var(--font-code); font-size: var(--text-small); }
+.unknown-keys { margin: var(--space-4) 0 0; }
+.unknown-open { padding: 0; border: 0; background: none; font: inherit; text-align: start; text-decoration: underline; overflow-wrap: anywhere; cursor: pointer; }
+.unknown-open[aria-current] { font-weight: var(--weight-strong); }
+.unknown-all .table-rows { overflow-wrap: anywhere; }
+.junk-text { width: 100%; font-family: var(--font-code); }
+/* A long name breaks, and leaves the button its width. */
+.dialog-title { min-width: 0; overflow-wrap: anywhere; }
+.dialog-header .button { flex: none; }
