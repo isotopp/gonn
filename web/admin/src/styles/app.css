@@ -375,9 +375,9 @@
 .hits { margin: 0 0 var(--space-4); padding: 0; border: var(--border) solid var(--color-line); border-radius: var(--radius-large); background: var(--color-panel); list-style: none; }
 .hits.is-old { opacity: 0.6; }
 .hits.is-inner { margin: 0 var(--space-3) var(--space-3) var(--space-5); background: var(--color-page); }
-.hit-row + .hit-row { border-top: var(--border) solid var(--color-line); }
+.hit-row { border-bottom: var(--border) solid var(--color-line); }
 .hit { display: grid; grid-template-columns: var(--width-author) 1fr var(--width-author) var(--width-author); gap: 0 var(--space-3); padding: var(--space-2) var(--space-4); }
-.hit > * { min-width: 0; }
+.hit-what, .hit-found, .hit-result { min-width: 0; overflow-wrap: anywhere; }
 .hit-time { font-variant-numeric: tabular-nums; }
 .hit-subject { overflow-wrap: anywhere; }
 .hit-subject.is-gone { font-style: italic; }
