@@ -17,16 +17,17 @@ flowchart TB
   classDef done fill:#2da44e,stroke:#116329,color:#ffffff,stroke-width:1px
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
-  class T01,T02,T03,T04,T05,T06,T07 todo
+  class T01,T03 inflight
+  class T02,T04,T05,T06,T07 todo
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
 
 | Ticket | Stories | Prerequisites | Merge commit |
 |---|---|---|---|
-| 🟥 [T-01: Settings](#t-01) | US-01 | none | |
+| 🔶 [T-01: Settings](#t-01) | US-01 | none | |
 | 🟥 [T-02: Moderators, message, mail](#t-02) | US-02 | none | |
-| 🟥 [T-03: Control keys](#t-03) | US-03 | none | |
+| 🔶 [T-03: Control keys](#t-03) | US-03 | none | |
 | 🟥 [T-04: Storage, look](#t-04) | US-04 | none | |
 | 🟥 [T-05: Storage, change](#t-05) | US-04 | [T-04](#t-04) | |
 | 🟥 [T-06: Maintenance jobs](#t-06) | US-05 | none | |
@@ -36,12 +37,12 @@ Status: approved by the operator on 2026-12-30. The stories are in [`user-storie
 
 ## Integration
 
-- Branch `epic/web-admin-upkeep`, started from: *to be recorded*. One worktree and branch for each ticket, merged with `--no-ff`.
+- Branch `epic/web-admin-upkeep`, started from `epic/web-admin-spam` at `d035ad67`, which has the background jobs of stage 3, and T-01 and T-02 of stage 2. The operator wants all stages built in one go, so it does not wait for `main`. One worktree and branch for each ticket, merged with `--no-ff`.
 - Code is written test first. A ticket is done when its criteria hold, its tests pass, and `make check` and `make web-test` pass on the merged result. Tests are package tests where possible, and fast.
 - All calls need full access. Paths below are after `/admin/api`.
 - Tickets with a page follow the rules of [stage 2](../2026-12-30-web-admin-daily/tickets.md#integration) for calls, examples and changes.
 - Each ticket leaves a report in `reports/`. It updates the references that the docs tests compare with the code; T-07 writes the handbook.
-- **Side by side:** T-01 to T-04 and T-06. They share the menu and `web/dist`, which is built again after a merge.
+- **Side by side:** T-01 to T-04. T-06 comes after T-01, since `search enable` and `disable` go through its settings, and T-04 after the metrics pages of stage 1, whose history it reads. They share the menu and `web/dist`, which is built again after a merge.
 
 <a id="t-01"></a>
 
