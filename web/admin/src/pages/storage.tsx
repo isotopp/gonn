@@ -9,11 +9,15 @@ import { Fact } from "../views/fact";
 import { useLoaded } from "../views/load";
 import { Problem } from "../views/problem";
 import { Table } from "../views/table";
+import { StorageLayout } from "./storage-layout";
 
 export function StoragePage({ app }: PageProps) {
   const { data: stats, error, reload } = useLoaded<Stats>(app, "/stats", { every: refresh });
+  const full = app.state.session?.access === "full";
   return (
     <>
+      {full && <StorageLayout app={app} />}
+      {full && <h2 class="storage-title">Over time</h2>}
       <Periods app={app} />
       <Problem error={error} onRetry={() => void reload()} />
       {stats && <Storage app={app} stats={stats} />}

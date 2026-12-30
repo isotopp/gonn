@@ -1,0 +1,245 @@
+// The metabufs, their buffers and the rules: GET /storage (internal/adminapi/storage.go),
+// and what a page says about them.
+
+import { valueText } from "../../../shared/charts/chart";
+
+export interface StorageAnswer {
+  readonly metabufs: readonly Metabuf[];
+  /** null if the staged changes cannot be read. `rules_error` says why. */
+  readonly rules: Rules | null;
+  readonly rules_error?: string;
+}
+
+export interface Metabuf {
+  readonly name: string;
+  /** null until gonn has counted. */
+  readonly articles: number | null;
+  readonly oldest: { readonly arrived: string } | null;
+  readonly oldest_error?: string;
+  readonly current_member_error?: string;
+  /** What articles in the active buffers can fill, and do fill. */
+  readonly size_bytes: number;
+  readonly used_bytes: number;
+  readonly keeps: Keeps;
+  readonly buffers: readonly Buffer[];
+}
+
+export interface Keeps {
+  readonly days: number | null;
+  readonly why?: string;
+  readonly filling: boolean;
+  readonly resized: boolean;
+  readonly retired: boolean;
+}
+
+export interface Buffer {
+  readonly name: string;
+  readonly state: string;
+  readonly capacity_bytes: number;
+  readonly used_bytes: number;
+  readonly data_bytes: number;
+  readonly articles: number | null;
+  readonly current: boolean;
+  readonly auto_remove: boolean;
+  readonly ready_for_removal: boolean | null;
+  readonly oldest_error?: string;
+  readonly newest_error?: string;
+  readonly ready_for_removal_error?: string;
+  /** A metabuf names it, and gonn does not have it. */
+  readonly missing?: boolean;
+  /** Why gonn has given it up until a restart. */
+  readonly failed?: string;
+}
+
+/** As gonn storage rule list has it. */
+export interface Rules {
+  readonly active: Configuration;
+  /** What gonn storage sync would make of it, or null if nothing is staged. */
+  readonly proposed: Configuration | null;
+}
+
+export interface Configuration {
+  readonly rules: readonly Rule[];
+  readonly metabufs: readonly { readonly name: string; readonly members: readonly string[] }[];
+  readonly buffers: readonly StagedBuffer[];
+}
+
+export interface StagedBuffer {
+  readonly name: string;
+  readonly capacity_bytes: number | null;
+  readonly capacity_bytes_error?: string;
+  readonly state: string;
+}
+
+export interface Rule {
+  readonly name: string;
+  readonly groups: string;
+  /** A metabuf, or "trash". */
+  readonly to: string;
+}
+
+/** The metabuf for articles in unknown groups only. No rule may name it. */
+export const junk = "junk";
+export const trash = "trash";
+
+const whole = new Intl.NumberFormat("en-GB");
+const plural = (count: number, one: string) => `${whole.format(count)} ${one}${count === 1 ? "" : "s"}`;
+
+/** An estimate, as exact as it can be: "about 8 hours", "about 2.5 days", "about 120 days". */
+export function aboutDays(days: number): string {
+  if (days > 1000) {
+    return "more than 1,000 days";
+  }
+  if (days < 0.95) {
+    const hours = Math.round(days * 24);
+    return hours < 1 ? "less than an hour" : `about ${plural(hours, "hour")}`;
+  }
+  // A half below ten, and two digits above.
+  const step = days < 9.75 ? 0.5 : days < 99.5 ? 1 : 10;
+  return `about ${plural(Math.round(days / step) * step, "day")}`;
+}
+
+/** How long a metabuf keeps articles, and what there is to say about that. */
+export function keepsText({ days, why, filling, resized, retired }: Keeps): { readonly text: string; readonly notes: readonly string[] } {
+  switch (why) {
+    case "no_active_buffer": return { text: "Takes no articles", notes: ["It has no active buffer."] };
+    case "idle": return { text: "For ever", notes: ["Nothing came in the last day, so nothing is overwritten."] };
+    case "added": return { text: "Not known yet", notes: ["It is new. gonn needs a day to measure what comes."] };
+  }
+  if (days === null) {
+    return { text: "Not known yet", notes: ["gonn has not measured a whole day yet."] };
+  }
+  const notes = [];
+  if (filling) {
+    notes.push("Once it is full. Until then, nothing goes.");
+  }
+  if (resized) {
+    notes.push("Its size changed in the last day.");
+  }
+  if (retired) {
+    notes.push("Without the retired buffers, which only empty.");
+  }
+  return { text: aboutDays(days).replace(/^./, (letter) => letter.toUpperCase()), notes };
+}
+
+/** How much of it is in use. "100 %" is only for all. */
+export function fillText(used: number, size: number): string {
+  if (size === 0) {
+    return "–";
+  }
+  const share = (100 * used) / size;
+  return share > 0 && share < 1 ? "< 1 %" : `${share >= 99.95 ? 100 : Math.min(99, Math.round(share))} %`;
+}
+
+export const sizeText = (bytes: number) => valueText(bytes, "bytes");
+export const countText = (count: number | null) => (count === null ? "uncounted" : whole.format(count));
+
+/** The state of a buffer in the words of gonn storage buffer list, and whether it is trouble. */
+export function buffersState({ state, current, auto_remove, ready_for_removal, missing, failed }: Buffer): readonly { readonly text: string; readonly kind?: "on" | "bad" }[] {
+  if (missing) {
+    return [{ text: "missing", kind: "bad" }];
+  }
+  return [
+    ...(failed ? [{ text: "failed", kind: "bad" } as const] : []),
+    ...(current ? [{ text: "current", kind: "on" } as const] : []),
+    ...(state === "retired" ? [{ text: "retired" }] : []),
+    ...(auto_remove ? [{ text: "auto-remove" }] : []),
+    ...(ready_for_removal ? [{ text: "ready for removal" }] : []),
+  ];
+}
+
+/** What gonn could not read, in the words of gonn stats. */
+export function troublesOf(metabuf: Metabuf): readonly { readonly about: string; readonly text: string }[] {
+  const unknown = (about: string, what: string, error: string | undefined) => (error ? [{ about, text: `${what}: unknown (${error})` }] : []);
+  return [
+    ...unknown(metabuf.name, "current member", metabuf.current_member_error),
+    ...metabuf.buffers.flatMap((buffer) => [
+      ...(buffer.missing ? [{ about: buffer.name, text: "The metabuf names this buffer, but gonn does not have it." }] : []),
+      ...(buffer.failed ? [{ about: buffer.name, text: buffer.failed }] : []),
+      ...unknown(buffer.name, "oldest article", buffer.oldest_error),
+      ...unknown(buffer.name, "newest article", buffer.newest_error),
+      ...unknown(buffer.name, "ready for removal", buffer.ready_for_removal_error),
+    ]),
+  ];
+}
+
+/** A rule as it is, with what is staged for it. */
+export interface RuleRow {
+  /** The rule as it will be, or as it is if it goes. */
+  readonly rule: Rule;
+  /** What it is now, if that is something else. */
+  readonly now?: Rule;
+  readonly staged?: "new" | "changed" | "moved" | "removed";
+  /** Whether a changed or moved one is before or after others than now. */
+  readonly moved?: boolean;
+  /** Its place now, and after the sync. The first is 1. */
+  readonly place?: number;
+  readonly next?: number;
+  /** Whether it takes what no other rule takes. */
+  readonly rest: boolean;
+}
+
+/** The rules in their order after the sync. Those that go stand where they are now. */
+export function ruleRows({ active, proposed }: Rules): readonly RuleRow[] {
+  const isRest = (rules: readonly Rule[], at: number) => at === rules.length - 1 && rules[at]!.groups.trim() === "*";
+  const old = active.rules;
+  const next = proposed?.rules ?? old;
+  const placeOf = (rules: readonly Rule[], name: string) => rules.findIndex((rule) => rule.name === name) + 1;
+  const kept = inOrder(next.map(({ name }) => placeOf(old, name)).filter((place) => place > 0));
+  const rows: RuleRow[] = next.map((rule, at) => {
+    const place = placeOf(old, rule.name);
+    const row = { rule, next: at + 1, rest: isRest(next, at) };
+    if (place === 0) {
+      return { ...row, staged: "new" };
+    }
+    const now = old[place - 1]!;
+    const moved = kept.has(place) ? {} : { moved: true };
+    if (now.groups !== rule.groups || now.to !== rule.to) {
+      return { ...row, place, now, ...moved, staged: "changed" };
+    }
+    return { ...row, place, ...moved, ...(moved.moved ? { staged: "moved" as const } : {}) };
+  });
+  old.forEach((rule, at) => {
+    if (placeOf(next, rule.name) === 0) {
+      // After the rule that is before it now.
+      const before = at === 0 ? -1 : rows.findIndex((row) => row.place === at);
+      rows.splice(before + 1, 0, { rule, place: at + 1, staged: "removed", rest: isRest(old, at) });
+    }
+  });
+  return rows;
+}
+
+/** The most numbers that are in rising order already. The others have moved. */
+function inOrder(numbers: readonly number[]): ReadonlySet<number> {
+  const best: number[][] = [];
+  numbers.forEach((number, at) => {
+    const before = best.filter((_, other) => other < at && numbers[other]! < number).reduce<number[]>((longest, one) => (one.length > longest.length ? one : longest), []);
+    best.push([...before, number]);
+  });
+  return new Set(best.reduce<number[]>((longest, one) => (one.length > longest.length ? one : longest), []));
+}
+
+/** What is staged for the metabufs and buffers. Rules have theirs in RuleRow. */
+export interface StagedSpace {
+  readonly newMetabufs: readonly string[];
+  readonly oldMetabufs: readonly string[];
+  readonly newBuffers: readonly (StagedBuffer & { readonly metabuf: string })[];
+  /** Buffers that the staged state lacks or has otherwise, as after an edit by hand. gonn refuses to sync that. */
+  readonly wrongBuffers: readonly string[];
+}
+
+export function stagedSpace({ active, proposed }: Rules): StagedSpace {
+  if (!proposed) {
+    return { newMetabufs: [], oldMetabufs: [], newBuffers: [], wrongBuffers: [] };
+  }
+  const without = <T extends { readonly name: string }>(some: readonly T[], others: readonly { readonly name: string }[]) => some.filter(({ name }) => !others.some((other) => other.name === name));
+  return {
+    newMetabufs: without(proposed.metabufs, active.metabufs).map(({ name }) => name),
+    oldMetabufs: without(active.metabufs, proposed.metabufs).map(({ name }) => name),
+    newBuffers: without(proposed.buffers, active.buffers).map((buffer) => ({ ...buffer, metabuf: proposed.metabufs.find(({ members }) => members.includes(buffer.name))?.name ?? "" })),
+    wrongBuffers: active.buffers.filter((now) => {
+      const next = proposed.buffers.find(({ name }) => name === now.name);
+      return !next || next.capacity_bytes !== now.capacity_bytes || next.state !== now.state;
+    }).map(({ name }) => name),
+  };
+}
