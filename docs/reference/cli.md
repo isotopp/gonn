@@ -552,7 +552,7 @@ The accounts of the web admin interface, and the journal of changes: who changed
 
 ### Admin accounts
 
-The interface itself is not there yet, so an account has no use so far. Admin accounts are apart from the logins of readers and peers, and are kept in [`admins.yaml`](site-directory.md#files). Passwords are read and stored as those of [readers](../handbook/10-readers.md). But for `admin list`, these commands print nothing on success. Each change applies at once.
+Admin accounts are for the [web admin interface](management-api.md#the-admin-interface), which [`web.admin`](site-yaml.md#web-service) switches on. They are apart from the logins of readers and peers, and are kept in [`admins.yaml`](site-directory.md#files). Passwords are read and stored as those of [readers](../handbook/10-readers.md). But for `admin list`, these commands print nothing on success. Each change applies at once.
 
 | Command | Does |
 |---|---|

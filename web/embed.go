@@ -2,7 +2,9 @@
 //
 //   - peers/ is the peers' subscription app, served below /peers/.
 //   - readers/ is the newsreader, served below /readers/.
-//   - start/ is the page at /, which leads to the two and to the handbooks. It
+//   - The admin app, served below /admin/, is not there yet. dist/admin/ has a
+//     page that says so.
+//   - start/ is the page at /, which leads to the apps and to the handbooks. It
 //     is a Go template and needs no build. Its stylesheet, style.css, is also
 //     that of the handbooks.
 //
@@ -26,12 +28,13 @@ package web
 import (
 	"embed"
 	"io/fs"
+	"regexp"
 )
 
 // Vite can give an asset a name that begins with an underscore, which only
 // the all: form embeds.
 //
-//go:embed all:dist/peers all:dist/readers start
+//go:embed all:dist/admin all:dist/peers all:dist/readers start
 var files embed.FS
 
 // App is a web app with the versions that are served side by side.
@@ -48,7 +51,23 @@ type Version struct {
 	Files fs.FS
 }
 
-// Peers and Readers are the built apps. Start is the start page: index.html,
+var pageScript = regexp.MustCompile(`<script[^>]* src="[^"]*/([^"/]+)\.js"`)
+
+// Build names a build: the name of its page's script, without its path and .js. Vite
+// makes that name from the content, and the page can read it from its own script
+// element. It is empty if the page has no script.
+func (v Version) Build() string {
+	page, err := fs.ReadFile(v.Files, "index.html")
+	if err != nil {
+		return ""
+	}
+	if match := pageScript.FindSubmatch(page); match != nil {
+		return string(match[1])
+	}
+	return ""
+}
+
+// Peers, Readers and Admin are the built apps. Start is the start page: index.html,
 // a template that internal/management fills, and style.css.
 var (
 	Peers = App{Current: "v1", Versions: []Version{
@@ -56,6 +75,9 @@ var (
 	}}
 	Readers = App{Current: "v1", Versions: []Version{
 		{Name: "v1", Files: sub("dist/readers/v1")},
+	}}
+	Admin = App{Current: "v1", Versions: []Version{
+		{Name: "v1", Files: sub("dist/admin/v1")},
 	}}
 	Start = sub("start")
 )
