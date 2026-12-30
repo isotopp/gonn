@@ -66,7 +66,7 @@ func runSpamDrop(cmd *cobra.Command, siteDir string, yes bool, request control.R
 	if !yes {
 		err := confirm(cmd, false, func() (string, error) {
 			plan, err := structuredReply[spamDropPlan](cmd, siteDir, control.Request{Action: "spam.drop.plan"})
-			return plan.Question, err
+			return spamBufferQuestion(plan.BufferBytes), err
 		})
 		if err != nil {
 			return err
@@ -94,11 +94,18 @@ type spamDropPlan struct {
 }
 
 func newSpamDropPlan(bytes int64) spamDropPlan {
-	plan := spamDropPlan{bufferPlan: bufferPlan{BufferBytes: bytes}}
-	if bytes > 0 {
-		plan.Question = "Make a buffer of " + sitefile.FormatCapacity(bytes) + " on the disk for copies of dropped articles"
+	return spamDropPlan{bufferPlan: bufferPlan{BufferBytes: bytes}, Question: spamBufferQuestion(bytes)}
+}
+
+// spamBufferQuestion is what the command and the web ask before a buffer of this size
+// is made, or "" for none. The command makes it from the size and does not take it from
+// the answer: a gonn from before Question would have none, and the buffer would be made
+// without a yes.
+func spamBufferQuestion(bytes int64) string {
+	if bytes == 0 {
+		return ""
 	}
-	return plan
+	return "Make a buffer of " + sitefile.FormatCapacity(bytes) + " on the disk for copies of dropped articles"
 }
 
 // planSpamDrop says what buffer spamDrop would make, or why it would refuse.
