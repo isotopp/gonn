@@ -97,6 +97,7 @@ type Service struct {
 	logins     *waitingLogins // Sessions that have not logged in.
 	// legacySessions are those that a legacy peer's address let in.
 	legacySessions *legacySessions
+	connected      *connected
 	refusals       chan struct{} // Refused connections being greeted.
 	refusalLog     *refusalLog
 	auth           chan struct{}
@@ -183,6 +184,7 @@ func New(ctx context.Context, options Options) *Service {
 		sessions:       make(chan struct{}, options.SessionLimit),
 		logins:         newWaitingLogins(options.SessionLimit, options.LoginSessionsPerAddress),
 		legacySessions: newLegacySessions(options.SessionLimit),
+		connected:      newConnected(),
 		failures:       failures,
 		refusals:       make(chan struct{}, maxRefusals),
 		refusalLog:     newRefusalLog(time.Now),
