@@ -198,12 +198,12 @@ With `--output json`, the commands on this page print one JSON document, indente
 ```json
 {
   "keys": [
-    { "fingerprint": "5BB05288BF55194F667DC2AE16262825", "key_id": "7536EAB5D3033C99", "type": "RSA 1024", "created": "1996-05-18T00:00:00Z", "user_ids": ["de.admin.news.announce"], "pattern": "de.*", "enabled": true }
+    { "fingerprint": "5BB05288BF55194F667DC2AE16262825", "key_id": "7536EAB5D3033C99", "type": "RSA 1024", "algorithm": "RSA", "bits": 1024, "weak": true, "created": "1996-05-18T00:00:00Z", "user_ids": ["de.admin.news.announce"], "pattern": "de.*", "enabled": true }
   ]
 }
 ```
 
-`keys` is sorted by fingerprint. `pattern` is the list of group patterns the key is good for. In `user_ids`, characters that cannot be printed are replaced by `?`, and a long one is cut. `validity` is `"revoked"` or `"expired"`, and is left out for any other key. An expired key counts, a revoked one [does not](site-directory.md#the-keys-of-control-messages). It is what GnuPG last said, so it is also left out while GnuPG does not work.
+`keys` is sorted by fingerprint. `pattern` is the list of group patterns the key is good for. `algorithm`, `RSA` or `DSA`, and `bits` are the two parts of `type`. `weak` is true for a key of fewer than 2048 bits, which is [too weak for new signatures](../handbook/15-security.md#control-messages) and counts all the same. In `user_ids`, characters that cannot be printed are replaced by `?`, and a long one is cut. `validity` is `"revoked"` or `"expired"`, and is left out for any other key. An expired key counts, a revoked one [does not](site-directory.md#the-keys-of-control-messages). It is what GnuPG last said, so it is also left out while GnuPG does not work.
 
 ## `gonn admin list`
 

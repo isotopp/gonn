@@ -11,6 +11,7 @@ package controlkeys
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -35,6 +36,10 @@ const (
 	SettingsFile = "control-keys.yaml"
 
 	maxSettingsBytes = 1 << 20
+
+	// strongBits is the least size of an RSA or DSA key that is still taken to be
+	// safe for new signatures.
+	strongBits = 2048
 )
 
 // Key is a public key with its settings.
@@ -205,14 +210,50 @@ func compilePattern(pattern string) (string, groups.Policy, error) {
 	return pattern, policy, nil
 }
 
-// Import adds a key, switched on. A key that is there already is refused.
-func (s Set) Import(site string, public pgpcontrol.Key, pattern string) (Set, Key, error) {
+// Offer is a key that somebody may import, as it is shown before.
+type Offer struct {
+	// Key is what the list would have after the import.
+	Key Info `json:"key"`
+	// Shown stands for exactly this key with these groups. Import compares it.
+	Shown string `json:"shown"`
+}
+
+// Offer returns what Import would add. It refuses what Import refuses, and changes
+// nothing.
+func (s Set) Offer(public pgpcontrol.Key, pattern string) (Offer, error) {
+	if old, ok := s.keys[public.Fingerprint]; ok {
+		return Offer{}, AlreadyThere(old.info())
+	}
+	key, err := newKey(public, pattern, true)
+	if err != nil {
+		return Offer{}, err
+	}
+	return Offer{Key: key.info(), Shown: key.shown()}, nil
+}
+
+// shown is Offer.Shown: the fingerprint, and a hash of all that is saved of the key.
+// The fingerprint alone is not enough. It does not cover the user IDs and subkeys,
+// and somebody can make another key with the fingerprint of one in the format of
+// PGP 2.
+func (k Key) shown() string {
+	hash := sha256.New()
+	fmt.Fprintf(hash, "%s\n%s\n", k.Fingerprint, k.Pattern) // Neither has a line break.
+	hash.Write(k.Data)
+	return fmt.Sprintf("%s %x", k.Fingerprint, hash.Sum(nil))
+}
+
+// Import adds a key, switched on. A key that is there already is refused, and so is
+// one that is not the Offer whose Shown is given. Without one, shown is empty.
+func (s Set) Import(site string, public pgpcontrol.Key, pattern, shown string) (Set, Key, error) {
 	if old, ok := s.keys[public.Fingerprint]; ok {
 		return s, Key{}, AlreadyThere(old.info())
 	}
 	key, err := newKey(public, pattern, true)
 	if err != nil {
 		return s, Key{}, err
+	}
+	if shown != "" && shown != key.shown() {
+		return s, Key{}, errors.New("this is not the key that was shown, or not with these groups; look at the key again")
 	}
 	next := s.with(key)
 	if err := s.checkLoaded(site); err != nil {
@@ -333,13 +374,18 @@ func (s Set) saveSettings(site string) error {
 
 // Info is what is shown of a key.
 type Info struct {
-	Fingerprint string    `json:"fingerprint"`
-	KeyID       string    `json:"key_id"`
-	Type        string    `json:"type"`
-	Created     time.Time `json:"created"`
-	UserIDs     []string  `json:"user_ids"`
-	Pattern     string    `json:"pattern"`
-	Enabled     bool      `json:"enabled"`
+	Fingerprint string `json:"fingerprint"`
+	KeyID       string `json:"key_id"`
+	Type        string `json:"type"`
+	// Algorithm and Bits are the two parts of Type.
+	Algorithm string `json:"algorithm"`
+	Bits      int    `json:"bits"`
+	// Weak is set for a key of fewer than strongBits. It counts all the same.
+	Weak    bool      `json:"weak"`
+	Created time.Time `json:"created"`
+	UserIDs []string  `json:"user_ids"`
+	Pattern string    `json:"pattern"`
+	Enabled bool      `json:"enabled"`
 	// Validity is "revoked" or "expired", as far as GnuPG was asked, else empty.
 	// A revoked key does not count; an expired one does.
 	Validity string `json:"validity,omitempty"`
@@ -362,8 +408,8 @@ func (s KeyStates) validity(fingerprint string, now time.Time) string {
 }
 
 func (k Key) info() Info {
-	return Info{Fingerprint: k.Fingerprint, KeyID: k.ID, Type: k.Type, Created: k.Created, UserIDs: k.UserIDs,
-		Pattern: k.Pattern, Enabled: k.Enabled}
+	return Info{Fingerprint: k.Fingerprint, KeyID: k.ID, Type: k.Type, Algorithm: k.Algorithm, Bits: k.Bits, Weak: k.Bits < strongBits,
+		Created: k.Created, UserIDs: k.UserIDs, Pattern: k.Pattern, Enabled: k.Enabled}
 }
 
 // String describes the key in one line.

@@ -41,7 +41,10 @@ type Key struct {
 	// SubkeyIDs are the long key IDs of the subkeys, which may sign too. That
 	// the key has signed them is not checked.
 	SubkeyIDs []string
-	// Type is the algorithm and size, such as "RSA 4096". It matters most for
+	// Algorithm is RSA or DSA, and Bits the size of the key.
+	Algorithm string
+	Bits      int
+	// Type is both of them, such as "RSA 4096". It matters most for
 	// a key in the format of PGP 2: anyone can make another one with the same
 	// fingerprint, but not of the same size.
 	Type    string
@@ -318,8 +321,9 @@ func parsePublicKey(body []byte) (Key, error) {
 	if err != nil {
 		return Key{}, err
 	}
+	size := bitLength(numbers[0])
 	key := Key{
-		Type:    fmt.Sprintf("%s %d", name, bitLength(numbers[0])),
+		Algorithm: name, Bits: size, Type: fmt.Sprintf("%s %d", name, size),
 		Created: time.Unix(int64(created), 0).UTC(),
 	}
 	if version == 4 {
