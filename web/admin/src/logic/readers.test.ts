@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import command from "../../../../cmd/gonn/reader_commands.go?raw";
 import handbook from "../../../../docs/handbook/10-readers.md?raw";
+import names from "../../../../internal/password/testdata/usernames.json";
 import { limitProblem, limitToSend, nameProblem, ownLimitsText, pathOf, removed, sessionsEnd, siteLimitsText } from "./readers";
 
 it("what is lost is said in the words of the command and the handbook", () => {
@@ -16,6 +17,11 @@ it("a name may have what gonn takes, and is one part of the address", () => {
     expect([name, nameProblem(name) !== ""]).toEqual([name, true]);
   }
   expect(pathOf("a/b?c%#")).toBe("/reader-accounts/a%2Fb%3Fc%25%23");
+});
+
+it("an account may have the names that gonn takes, but for two that browsers take out of an address", () => {
+  expect(names.good.filter((name) => nameProblem(name) !== "")).toEqual([]);
+  expect([...names.bad, ...names.goodButNotInTheBrowser].filter((name) => nameProblem(name) === "")).toEqual([]);
 });
 
 it("limits: nothing is the site's, 0 is none, and what is the same is left alone", () => {
