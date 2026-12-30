@@ -198,6 +198,9 @@ func siteFault(err error) (words string, ok bool) {
 		}
 		return "", false
 	}
+	if file, found := errors.AsType[*site.SecretFileError](err); found {
+		return file.Error(), true
+	}
 	if file, found := errors.AsType[*fs.PathError](err); found {
 		switch {
 		case errors.Is(file, fs.ErrNotExist):

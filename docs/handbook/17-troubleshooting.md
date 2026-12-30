@@ -37,8 +37,8 @@ The disk is full. Free some megabytes ([below](#admission-paused-or-stopped)).
 **`gonn serve` fails with `unsupported metadata schema version`**
 The database was made or upgraded by a newer gonn. Run the newer binary, or restore the stores from before the upgrade (chapter 16).
 
-**`gonn serve` fails with `stat /var/lib/gonn/mail.password: no such file or directory`**, or `/var/lib/gonn/mail.password must be a private regular file`
-The password file for the mail server is missing, or group or others can read it. Write it again ([chapter 10](10-readers.md#set-up-moderated-groups)), or `chmod 0600` it. To start without mail, remove `server:` under `mail:` in `site.yaml`.
+**`gonn serve` fails with `the file of mail.password-file is not there`**, or `the file of mail.password-file must be a private regular file`
+The password file for the mail server is missing, or group or others can read it. The error does not have its path, since the setting may have the password itself by mistake. `site.yaml` has it. Write it again ([chapter 10](10-readers.md#set-up-moderated-groups)), or `chmod 0600` it. To start without mail, remove `server:` under `mail:` in `site.yaml`.
 
 **`sqlite3` on a reader's database says `malformed database schema (subscriptions) - near "STRICT": syntax error`**
 The database is sound; your `sqlite3` is older than 3.37. Use a newer one, from a container if the system has none ([chapter 13](13-backup-and-recovery.md#the-readers-databases-while-running)).

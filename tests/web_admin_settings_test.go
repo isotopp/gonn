@@ -3,6 +3,7 @@ package tests
 import (
 	"encoding/json"
 	"net/http"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -104,6 +105,25 @@ func TestWebAdminSettings(t *testing.T) {
 	if interval := show("sync.interval").State; interval.Waiting == nil || *interval.Waiting != "3s" {
 		t.Errorf("a setting for a restart: %+v", interval)
 	}
+	// The password itself, where the name of its file belongs, gets into no answer.
+	const mistake = "hunter2-mistake"
+	before, err := os.ReadFile(filepath.Join(dir, site.File))
+	if err != nil {
+		t.Fatal(err)
+	}
+	editSiteConfig(t, dir, func(cfg *site.Config) {
+		cfg.Mail = site.MailSettings{Server: "mail.example.net", Username: "gonn", PasswordFile: mistake, From: "news@example.net"}
+	})
+	if got := kris.call(http.StatusUnprocessableEntity, "POST", "/admin/api/reload", "{}"); !strings.Contains(got, "the file of mail.password-file is not there") {
+		t.Errorf("a password in place of its file: %s", got)
+	}
+	for _, path := range []string{"settings", "settings/mail.password-file", "journal"} {
+		if got := kris.call(http.StatusOK, "GET", "/admin/api/"+path, ""); strings.Contains(got, mistake) || !strings.Contains(got, "mail.password-file") {
+			t.Errorf("%s has the password, or not the setting: %s", path, got)
+		}
+	}
+	writeFile(t, filepath.Join(dir, site.File), string(before))
+
 	writeFile(t, filepath.Join(dir, site.File), "nntp: [not closed\n")
 	if got := kris.call(http.StatusUnprocessableEntity, "POST", "/admin/api/reload", "{}"); !strings.Contains(got, "site.yaml") {
 		t.Errorf("a broken file: %s", got)
@@ -129,7 +149,7 @@ func TestWebAdminSettings(t *testing.T) {
 		}
 		count[entry.Action+" "+outcome]++
 	}
-	if len(count) != 4 || count["config.set done"] != 1 || count["config.set refused"] != 3 || count["reload done"] != 1 || count["reload refused"] != 1 {
+	if len(count) != 4 || count["config.set done"] != 1 || count["config.set refused"] != 3 || count["reload done"] != 1 || count["reload refused"] != 2 {
 		t.Errorf("the journal: %v in %+v", count, journal.Entries)
 	}
 }

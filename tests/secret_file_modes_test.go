@@ -1,6 +1,7 @@
 package tests
 
 import (
+	"cmp"
 	"context"
 	"os"
 	"os/exec"
@@ -20,15 +21,16 @@ func TestSecretFilesReadableByOthersAreRefused(t *testing.T) {
 	for _, secret := range []struct {
 		name  string
 		file  string
+		named string // What the refusal calls it, or empty for the path.
 		setup func(t *testing.T, binary, siteDir string)
 	}{
-		{"metrics token", "metrics.token", func(t *testing.T, _, siteDir string) {
+		{"metrics token", "metrics.token", "the file of metrics.token-file", func(t *testing.T, _, siteDir string) {
 			if err := os.WriteFile(filepath.Join(siteDir, "metrics.token"), []byte("fixture-metrics-token\n"), 0600); err != nil {
 				t.Fatal(err)
 			}
 			editSiteConfig(t, siteDir, func(cfg *site.Config) { cfg.Metrics.TokenFile = "metrics.token" })
 		}},
-		{"TLS key", "tls/key.pem", func(*testing.T, string, string) {}},
+		{"TLS key", "tls/key.pem", "", func(*testing.T, string, string) {}},
 	} {
 		t.Run(secret.name, func(t *testing.T) {
 			binary := buildControlTestBinary(t)
@@ -36,7 +38,7 @@ func TestSecretFilesReadableByOthersAreRefused(t *testing.T) {
 			initControlTestSite(t, binary, siteDir)
 			secret.setup(t, binary, siteDir)
 			path := filepath.Join(siteDir, secret.file)
-			refusal := path + " must be a private regular file"
+			refusal := cmp.Or(secret.named, path) + " must be a private regular file"
 
 			for _, mode := range []os.FileMode{0640, 0604} {
 				chmod(t, path, mode)
@@ -83,7 +85,7 @@ func TestConfigSetRefusesAReadableTokenFile(t *testing.T) {
 	stop := startControlTestDaemon(t, binary, siteDir)
 	defer stop()
 	output := controlTestCommand(t, binary, siteDir, false, "config", "set", "metrics.token-file", "metrics.token")
-	if !strings.Contains(output, path+" must be a private regular file") {
+	if !strings.Contains(output, "the file of metrics.token-file must be a private regular file") {
 		t.Fatalf("config set of a world-readable token file: %s", output)
 	}
 	if shown := controlTestCommand(t, binary, siteDir, true, "config", "show"); strings.Contains(shown, "metrics.token") {

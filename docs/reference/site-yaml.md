@@ -334,7 +334,7 @@ and `WARN reload kept restart-only settings until the next start settings=sync.i
 
 ### Secret files
 
-`tls.key`, `metrics.token-file` and `mail.password-file` name files that hold secrets. Like the peer files, `admins.yaml` and `nnrp/readers.yaml`, each must be a regular file with no permission bits for group or others (mode `0600` or `0400`, owned by the daemon user). A symbolic link is judged by the file it names. Otherwise gonn refuses with `<path> must be a private regular file`:
+`tls.key`, `metrics.token-file` and `mail.password-file` name files that hold secrets. Like the peer files, `admins.yaml` and `nnrp/readers.yaml`, each must be a regular file with no permission bits for group or others (mode `0600` or `0400`, owned by the daemon user). A symbolic link is judged by the file it names. Otherwise gonn refuses with `<path> must be a private regular file`. For the token and the password file, the error has `the file of <setting>` in place of the path, since somebody may have put the secret itself there:
 
 - `gonn serve` does not start;
 - `gonn reload` and `config set` fail and keep the running configuration;

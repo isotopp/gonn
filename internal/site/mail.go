@@ -90,7 +90,7 @@ func (cfg Config) LoadMail(site string) (submission.Settings, error) {
 	passwordFile := sitefile.Path(site, m.PasswordFile)
 	if m.PasswordFile != "" {
 		if err := sitefile.CheckPrivate(passwordFile); err != nil && (m.Server != "" || !errors.Is(err, fs.ErrNotExist)) {
-			return submission.Settings{}, err
+			return submission.Settings{}, secretFileError("mail.password-file", err)
 		}
 	}
 	if m.Server == "" {
@@ -105,7 +105,7 @@ func (cfg Config) LoadMail(site string) (submission.Settings, error) {
 		settings.Timeout = submission.DefaultTimeout
 	}
 	if settings.Password, err = readMailPassword(passwordFile); err != nil {
-		return submission.Settings{}, err
+		return submission.Settings{}, secretFileError("mail.password-file", err)
 	}
 	if m.CAFile != "" {
 		certificates, err := os.ReadFile(sitefile.Path(site, m.CAFile))
@@ -135,7 +135,7 @@ func readMailPassword(path string) (submission.Password, error) {
 		data = bytes.TrimSuffix(line, []byte("\r"))
 	}
 	if err := password.ValidateSecret(string(data)); err != nil {
-		return "", fmt.Errorf("%s: %w", path, err)
+		return "", err
 	}
 	return submission.Password(data), nil
 }

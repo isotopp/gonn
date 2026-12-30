@@ -88,5 +88,5 @@ func TestMailCheck(t *testing.T) {
 	if err := os.Chmod(secret, 0640); err != nil {
 		t.Fatal(err)
 	}
-	expect(command(false, "reload"), secret+" must be a private regular file")
+	expect(command(false, "reload"), "the file of mail.password-file must be a private regular file")
 }

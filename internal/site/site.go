@@ -761,7 +761,7 @@ func (cfg Config) CheckTokenFile(site string) error {
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
-	return err
+	return secretFileError("metrics.token-file", err)
 }
 
 // GenerateCertificate writes a self-signed certificate for localhost, valid
