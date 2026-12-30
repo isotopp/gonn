@@ -199,7 +199,7 @@ A feed's `newgroup` or `rmgroup` that would change the catalogue, and is not [ge
 WARN pending control list full, control messages are not listed limit=10000 message-id=<flood@example.net> command=newgroup group=alt.flood
 ```
 
-If an entry goes for the message, the line has `a newgroup or checkgroups for groups that are not carried went for a control message` after the comma.
+If an entry goes for the message, the line has `one that anybody can have made up went for a control message` after the comma.
 
 A `checkgroups` whose body exceeds `GONN_CHECKGROUPS_MAX_BYTES` or `GONN_CHECKGROUPS_MAX_LINES` is not listed, and nothing is logged. The article is filed and relayed. An alt-wide `checkgroups` (about 20,500 lines and 1.07 MB in the ISC newsgroups list) exceeds the defaults, so it is not listed; this is intended. Raise both limits to review one.
 
@@ -209,6 +209,6 @@ The group lists of all pending `checkgroups` together are also capped at `GONN_M
 WARN pending checkgroups exceed their size cap, checkgroups are not listed cap-bytes=67108864 message-id=<cg@example.net> scope=de.comp
 ```
 
-If others go for the message, the line has `one for groups that are not carried went for another` after the comma.
+If others go for the message, the line has `one that anybody can have made up went for another` after the comma.
 
 `gonn group control list` shows the number pending and the limit ([CLI reference](cli.md)). Entries moved from an older `groups.yaml` at the upgrade are kept even beyond the limit.

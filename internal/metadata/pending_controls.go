@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -301,6 +302,31 @@ DELETE FROM pending_controls WHERE NOT EXISTS (SELECT 1 FROM pending_controls WH
 		return false, err
 	}
 	return true, tx.Commit()
+}
+
+// RenewYields sets the Yields of every pending control to what yields returns for it,
+// which gets no groups of a checkgroups.
+func (s *Store) RenewYields(ctx context.Context, yields func(PendingControl) int) error {
+	controls, err := s.PendingControls(ctx, 0)
+	if err != nil {
+		return err
+	}
+	controls = slices.DeleteFunc(controls, func(control PendingControl) bool { return yields(control) == control.Yields })
+	if len(controls) == 0 {
+		return nil
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, control := range controls {
+		if _, err := tx.ExecContext(ctx, "UPDATE pending_controls SET yields = ? WHERE kind = ? AND scope = ?",
+			yields(control), control.Kind, control.Scope); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // ImportPendingControls makes every control pending in one transaction,

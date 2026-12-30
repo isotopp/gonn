@@ -402,12 +402,18 @@ func (c CarriedSet) Holds(hierarchy string) bool {
 // text again: a list has many of them.
 func (c CarriedSet) NewIn(scope string) iter.Seq[string] {
 	return func(yield func(string) bool) {
-		for name := range tokens(scope, false) {
+		for name := range Included(scope) {
 			if !c.Holds(name) && !yield(name) {
 				return
 			}
 		}
 	}
+}
+
+// Included returns the hierarchies that a scope includes, in the order of the text, which
+// is as Scope.String writes it. It does not check the text.
+func Included(scope string) iter.Seq[string] {
+	return tokens(scope, false)
 }
 
 // IncludedFirst returns the tokens of a scope as Scope.String writes it, but those that

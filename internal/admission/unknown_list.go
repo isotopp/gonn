@@ -22,22 +22,25 @@ import (
 // The values of metadata.PendingControl.Yields: which entries go first when the
 // review list is full.
 const (
-	// yieldsNever is for all messages but those below.
+	// yieldsNever is for all messages but those below. Without a good signature
+	// there can be only as many of them as the site has groups.
 	yieldsNever = iota
+	// yieldsLast is for a checkgroups that anybody can have made up, for a
+	// hierarchy that the site carries.
+	yieldsLast
 	// yieldsForCarried is for a newgroup or checkgroups that anybody can have made up,
-	// for new groups in a hierarchy that the site carries.
+	// for new groups in a top-level hierarchy that the site carries.
 	yieldsForCarried
 	// yieldsFirst is for one in another hierarchy.
 	yieldsFirst
 )
 
 // yields says how readily a message goes from a full review list. A newgroup
-// for a new group needs no key, nor does a checkgroups whose scope has no carried group,
-// so strangers can send any number. They all go for
-// a message about a carried group. Among themselves, one goes only for a group in
-// a hierarchy that the site carries, if its own is not. Those that wait stay
+// for a new group and a checkgroups need no key, so strangers can send any number.
+// They all go for other messages about a carried group. Among themselves, one goes
+// only for one that yields less. Those that wait stay
 // otherwise, and the new one is not listed: so a flood cannot push out what came
-// before it. What the flood keeps out can still become a proposal by its articles.
+// before it.
 //
 // A good signature shows that the message comes from the owner of a key of the
 // site, so it does not yield, even if the key is off. The caller holds groupsMu.
@@ -49,31 +52,45 @@ func (a *Service) yields(control metadata.PendingControl) int {
 		set := checkgroups.NewCarriedSet(a.groups)
 		a.carriedIn = &set
 	}
-	hierarchies := []string{control.Scope}
-	if control.Checkgroups != nil {
-		scope, err := checkgroups.ParseScope(control.Scope)
-		if err != nil || a.carriesIn(scope) {
+	if control.Checkgroups == nil {
+		if _, carried := a.groups.Lookup(control.Scope); carried {
 			return yieldsNever
 		}
-		hierarchies = scope.Hierarchies()
-	} else if _, carried := a.groups.Lookup(control.Scope); carried {
-		return yieldsNever
+		return a.yieldsBelow(control.Scope)
 	}
-	if slices.ContainsFunc(hierarchies, func(name string) bool { return a.carriedIn.Holds(proposals.Hierarchy(name)) }) {
+	yields := yieldsFirst
+	for hierarchy := range checkgroups.Included(control.Scope) {
+		if a.carriedIn.Holds(hierarchy) {
+			return yieldsLast
+		}
+		yields = min(yields, a.yieldsBelow(hierarchy))
+	}
+	return yields
+}
+
+// yieldsBelow is for a message about a group or hierarchy that the site does not
+// carry. The caller has set carriedIn.
+func (a *Service) yieldsBelow(name string) int {
+	if a.carriedIn.Holds(proposals.Hierarchy(name)) {
 		return yieldsForCarried
 	}
 	return yieldsFirst
 }
 
-// carriesIn reports whether the site carries a group in the scope. It looks at the
-// groups only if one is in a hierarchy that the scope includes, since that can be one
-// that it excludes. The caller has set carriedIn.
-func (a *Service) carriesIn(scope checkgroups.Scope) bool {
-	if !slices.ContainsFunc(scope.Hierarchies(), a.carriedIn.Holds) {
-		return false
+// renewYields works out again how readily those that wait yield, once after each change
+// of the groups: a group that a message is about can be carried by now. The caller
+// holds groupsMu.
+func (a *Service) renewYields(ctx context.Context) {
+	if a.yieldsRenewed {
+		return
 	}
-	_, count := a.groups.Matching(scope.Contains, 1)
-	return count > 0
+	err := a.controls.RenewYields(ctx, a.yields)
+	a.state.ControlWrite(err)
+	if err != nil {
+		slog.Warn("renew the order of the pending control messages", "error", err)
+		return
+	}
+	a.yieldsRenewed = true
 }
 
 // dropCarried takes groups that are carried from now on off the proposals: out of

@@ -223,7 +223,7 @@ func TestMaxConnections(t *testing.T) {
 		{1024, 600, 168},  // What NNTP and the stores leave.
 		{2048, 4000, 128}, // They want all: some connections stay for the web.
 		{8, 256, 1},
-		{1 << 63, 256, 262144}, // No limit.
+		{1 << 63, 256, 16384}, // No limit.
 	} {
 		if got := webserver.MaxConnections(c.files, c.sessions); got != c.want {
 			t.Errorf("%d files and %d sessions: %d connections; want %d", c.files, c.sessions, got, c.want)

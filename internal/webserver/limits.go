@@ -18,6 +18,9 @@ const (
 	filesForStores = 256
 	// maxFiles stands for a limit of files that is none.
 	maxFiles = 1 << 20
+	// maxConnections is the most that MaxConnections returns: many files do not
+	// mean that there is much memory.
+	maxConnections = 1 << 14
 	// refusalLogInterval is how often a Limits logs its refusals at most.
 	refusalLogInterval = time.Minute
 )
@@ -25,10 +28,10 @@ const (
 // MaxConnections is how many web connections may be open in a process that may open
 // so many files and serves so many NNTP sessions. It is a quarter of the files, or
 // less if the sessions and the stores would not have enough then. If they could use
-// all, a sixteenth stays for the web.
+// all, a sixteenth stays for the web. It is never more than maxConnections.
 func MaxConnections(files uint64, sessions int) int {
 	n := int(min(files, maxFiles))
-	return max(1, n/16, min(n/4, n-sessions-filesForStores))
+	return min(maxConnections, max(1, n/16, min(n/4, n-sessions-filesForStores)))
 }
 
 // Limits bounds the open connections of a service, in all and from one address. An

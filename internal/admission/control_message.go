@@ -646,6 +646,7 @@ func (a *Service) putPendingControl(ctx context.Context, control metadata.Pendin
 			"error", a.state.Snapshot().Reason)
 		return
 	}
+	a.renewYields(ctx)
 	now := a.now()
 	control.Received, control.Yields = now, a.yields(control)
 	result, err := a.controls.PutPendingControl(ctx, control, a.maxPending, a.maxCheckgroupsBytes)
@@ -660,14 +661,14 @@ func (a *Service) putPendingControl(ctx context.Context, control metadata.Pendin
 			describeControl(control), "signature", controlkeys.State(control.Signature.State))
 	case (result == metadata.PendingFull || result == metadata.PendingMadeRoom) && a.fullWarned.due(now):
 		if result == metadata.PendingMadeRoom {
-			slog.Warn("pending control list full, a newgroup or checkgroups for groups that are not carried went for a control message",
+			slog.Warn("pending control list full, one that anybody can have made up went for a control message",
 				"limit", a.maxPending, "message-id", control.MessageID, describeControl(control))
 		} else {
 			slog.Warn("pending control list full, control messages are not listed",
 				"limit", a.maxPending, "message-id", control.MessageID, describeControl(control))
 		}
 	case result == metadata.PendingMadeSpace && a.sizeWarned.due(now):
-		slog.Warn("pending checkgroups exceed their size cap, one for groups that are not carried went for another",
+		slog.Warn("pending checkgroups exceed their size cap, one that anybody can have made up went for another",
 			"cap-bytes", a.maxCheckgroupsBytes, "message-id", control.MessageID, "scope", control.Scope)
 	case result == metadata.PendingSizeFull && a.sizeWarned.due(now):
 		slog.Warn("pending checkgroups exceed their size cap, checkgroups are not listed",
@@ -695,7 +696,7 @@ func (a *Service) saveGroups(catalogue groups.Catalogue) error {
 // useGroups makes the catalogue the one in use. The caller holds groupsMu, but
 // New.
 func (a *Service) useGroups(catalogue groups.Catalogue) {
-	a.groups, a.carriedIn = catalogue, nil
+	a.groups, a.carriedIn, a.yieldsRenewed = catalogue, nil, false
 	a.carried.Store(&catalogue)
 }
 

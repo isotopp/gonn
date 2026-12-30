@@ -155,6 +155,8 @@ type Service struct {
 	carried atomic.Pointer[groups.Catalogue]
 	// carriedIn has the hierarchies of groups, or is nil until yields needs them.
 	carriedIn *checkgroups.CarriedSet
+	// yieldsRenewed is whether renewYields has run for groups.
+	yieldsRenewed bool
 	// maxPending limits the pending control messages, checkgroupsLimits
 	// the body of a checkgroups listed, and maxCheckgroupsBytes the group
 	// lists of all pending checkgroups.

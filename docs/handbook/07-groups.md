@@ -333,8 +333,8 @@ Here are the messages that did not take effect and could change your catalogue. 
 
 The list holds at most `GONN_MAX_PENDING_CONTROLS` entries, 10,000 by default. Anybody can send a `newgroup` for an invented group, or a `checkgroups` for an invented hierarchy, so when the list is full, gonn makes room at the cost of those:
 
-- **A message about a group you carry is listed,** and a `newgroup` without a good signature for a group you do not carry goes, or a `checkgroups` without one if you carry no group in its scope. Those for hierarchies you do not carry go first, and of these the last that came.
-- **A `newgroup` or `checkgroups` for new groups is listed only** if its hierarchy is one you carry, and another for a hierarchy you do not carry can go. Otherwise what waits stays. So a flood does not push out what came before it.
+- **There is always room for a message with a good signature, and for a `newgroup` or `rmgroup` about a group you carry.** A `checkgroups` without a good signature goes for it, or a `newgroup` without one for a group you do not carry. Those for hierarchies you do not carry go first, those for new groups in yours next, and a `checkgroups` for hierarchies you carry last. Of the same kind, the last that came goes.
+- **A `newgroup` or `checkgroups` for new groups is listed only** if one can go that would go before it. Otherwise what waits stays. So a flood does not push out what came before it. It can keep later messages without a good signature off the list, until you have dismissed it: the log warns of a full list.
 - If there is nothing that can go, no message for a new group or scope is listed.
 
 A `newgroup` or `rmgroup` for a name of more than 497 bytes is never listed.

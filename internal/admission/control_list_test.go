@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"gonn/internal/admission"
+	"gonn/internal/controlkeys"
 )
 
 // A stranger can name many hierarchies. The list has the first ones and says how many
@@ -107,8 +108,8 @@ func TestTheListIsShort(t *testing.T) {
 	}
 }
 
-// Anybody can send a checkgroups for hierarchies that they invent, so it gives way in a
-// full list as a newgroup does. One about groups that the site carries does not.
+// Anybody can send a checkgroups, so without a good signature it gives way in a full
+// list, as an invented newgroup does. One for a hierarchy that the site carries goes last.
 func TestInventedCheckgroupsGiveWay(t *testing.T) {
 	logged := captureLog(t)
 	s := newProposalSite(t, func(o *admission.Options) { o.MaxPendingControls = 4 })
@@ -126,23 +127,54 @@ func TestInventedCheckgroupsGiveWay(t *testing.T) {
 		checkgroups(fmt.Sprintf("invented%d", i))
 	}
 	wants("invented0", "invented1", "invented2", "invented3")
-	// These cover no carried group either, but their hierarchy is one of the site.
+	// These are in a hierarchy of the site.
 	checkgroups("local.new")
 	checkgroups("local.other !" + transferGroup)
 	wants("local.new", "!"+transferGroup+" local.other", "invented0", "invented1")
 	checkgroups("invented " + transferGroup)
 	checkgroups("local !" + transferGroup)
 	wants("invented "+transferGroup, "!"+transferGroup+" local", "local.new", "!"+transferGroup+" local.other")
-	// A good signature shows that it is not invented.
-	s.checker.verdict = keyOff
-	s.offer(transferGroup, "Control: checkgroups invented\r\n"+signatureHeader)
-	s.offer(transferGroup, "Control: rmgroup "+transferGroup+"\r\n")
-	want := []string{"invented " + transferGroup, "!" + transferGroup + " local", "invented", transferGroup}
-	wants(want...)
+	checkgroups("invented2 " + transferGroup)
 	checkgroups("local")
-	wants(want...)
+	checkgroups("invented3 " + transferGroup)
+	checkgroups("invented4 " + transferGroup)
+	wants("invented "+transferGroup, "!"+transferGroup+" local", "invented2 "+transferGroup, "local")
+	// There is always room for one with a good signature, and for a carried group.
+	s.checker.verdict = keyOff
+	s.offer(transferGroup, "Control: checkgroups signed\r\n"+signatureHeader)
+	s.checker.verdict = controlkeys.Verdict{}
+	s.offer(transferGroup, "Control: rmgroup "+transferGroup+"\r\n")
+	wants("signed", transferGroup, "invented "+transferGroup, "!"+transferGroup+" local")
 	if n := logged.count("pending control list full"); n != 1 {
 		t.Errorf("%d warnings of a full list in less than a minute; want one\n%s", n, logged.data.String())
+	}
+}
+
+// What waits is about carried groups once the operator adds them, and does not go for a
+// message about others.
+func TestWhatWaitsYieldsByTheGroupsOfNow(t *testing.T) {
+	s := newReviewSite(t, 3)
+	s.carry("comp.lang.go")
+	send := func(scope string) {
+		t.Helper()
+		s.acceptCheckgroups("<"+scope+"@example.net>", "checkgroups "+scope, time.Unix(1740000000, 0), scope+".a\tx\r\n")
+	}
+	send("de")
+	send("invented0")
+	s.carry("de.a")
+	send("invented1")
+	send("comp.new")
+	send("comp.newer")
+	list, err := s.service.ListControls(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, control := range list.Pending {
+		got = append(got, control.Scope)
+	}
+	if want := []string{"de", "comp.new", "comp.newer"}; !slices.Equal(got, want) {
+		t.Errorf("on the review list are %q; want %q", got, want)
 	}
 }
 
@@ -182,7 +214,7 @@ func TestInventedCheckgroupsGiveTheirRoom(t *testing.T) {
 	if got := pending(); !slices.Equal(got, []string{"comp", "invented0", "invented1"}) {
 		t.Fatalf("pending are %q", got)
 	}
-	if n := logged.count("pending checkgroups exceed their size cap, one for groups that are not carried went for another"); n != 1 {
+	if n := logged.count("pending checkgroups exceed their size cap, one that anybody can have made up went for another"); n != 1 {
 		t.Errorf("%d warnings; want one\n%s", n, logged.data.String())
 	}
 }

@@ -36,7 +36,7 @@ describe("the list", () => {
     await page.type(".table-filter-field", "new to this site");
     expect(page.all(".table-row")).toHaveLength(1);
     await page.type(".table-filter-field", "");
-    expect(page.root.textContent).toContain("The first 7 of 14 are here. Those that are not are newgroup and checkgroups messages for groups that you do not carry.");
+    expect(page.root.textContent).toContain("The first 7 of 14 are here. Those that are not are newgroup and checkgroups messages that anybody can have made up.");
     expect(page.all(".pick-name")[3]!.getAttribute("href")).toBe("#/control-messages/%3Cunknown%2Fkey%3F%40example.org%3E");
   });
 

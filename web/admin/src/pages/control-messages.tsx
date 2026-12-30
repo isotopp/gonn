@@ -64,7 +64,7 @@ export function ControlMessagesPage({ app }: PageProps) {
       {rows.length > 0 && (
         <>
           <p>These messages could change your groups and did not take effect by themselves. Open one to read it.</p>
-          {data.count > rows.length && <p class="quiet">The first {rows.length.toLocaleString("en")} of {data.count.toLocaleString("en")} are here. Those that are not are <code class="code">newgroup</code> and <code class="code">checkgroups</code> messages for groups that you do not carry.</p>}
+          {data.count > rows.length && <p class="quiet">The first {rows.length.toLocaleString("en")} of {data.count.toLocaleString("en")} are here. Those that are not are <code class="code">newgroup</code> and <code class="code">checkgroups</code> messages that anybody can have made up.</p>}
           <div class="decide" role="group" aria-label="Decide on several">
             <button class="button is-framed" onClick={() => setPicked(new Set(chosen.length === found.length ? [] : found.map(idOf)))}>
               {chosen.length === found.length && found.length > 0 ? "Select none" : `Select all ${found.length}`}

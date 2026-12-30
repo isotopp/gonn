@@ -557,7 +557,7 @@ The body may have twice the size of the largest article and 64 KiB more, since J
 **What becomes of the text.** It is sent as `text/plain; charset=utf-8; format=flowed`. Each line of `text` is a paragraph: gonn folds long ones so that all newsreaders can show them, and newsreaders that know the format join them again. Lines of up to 80 characters below the last line `-- `, the signature, stay whole. gonn adds no signature itself: it is a part of `text`. [Reading the article](#get-groupsgrouparticlesnumber) gives the same text, with these exceptions:
 
 - Blanks at the end of a line and control characters other than tabs are taken out. A line `-- ` with its blank starts the signature.
-- `>` at the start of a line marks a quotation, with or without a blank after it: `> > text` and `>> text` are both level 2.
+- `>` at the start of a line marks a quotation, with or without a blank after it: `> > text` and `>> text` are both level 2. Marks after the first 100 are text.
 
 The article is 8-bit. It is quoted-printable if a word is too long for a line of 998 bytes, or if a text that is not ASCII goes to a moderator, since not all mail servers take 8-bit text.
 

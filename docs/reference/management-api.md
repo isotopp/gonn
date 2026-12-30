@@ -26,7 +26,7 @@ A connection over a limit is closed at once, before TLS, so a client gets no HTT
 
 | Limit | Value |
 |---|---|
-| Open connections in all | A quarter of the files that gonn may open. Less if the NNTP sessions (`concurrency.max-sessions`) and 256 files for the stores would not have enough then, but at least a sixteenth |
+| Open connections in all | A quarter of the files that gonn may open. Less if the NNTP sessions (`concurrency.max-sessions`) and 256 files for the stores would not have enough then, but at least a sixteenth. Never more than 16,384 |
 | Open connections from one address (IPv6: one /64) | `web.max-connections-per-address`, but at most half of all. None for loopback and the addresses in `web.trusted-proxies` |
 
 With 256 NNTP sessions, that is:

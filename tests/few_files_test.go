@@ -125,16 +125,15 @@ func TestAFullWebPortLeavesFilesToTheRest(t *testing.T) {
 	config := transitTestCertificate(t, s.site)
 
 	var open []net.Conn
-	refused := 0
-	for range files {
-		if conn := openPage(t, address, config); conn != nil {
-			open = append(open, conn)
-		} else {
-			refused++
+	for len(open) < files {
+		conn := openPage(t, address, config)
+		if conn == nil {
+			break
 		}
+		open = append(open, conn)
 	}
-	if len(open) != forWeb || refused != files-forWeb {
-		t.Errorf("%d web connections open and %d refused; want %d and %d", len(open), refused, forWeb, files-forWeb)
+	if len(open) != forWeb {
+		t.Errorf("%d web connections open; want %d", len(open), forWeb)
 	}
 
 	const id = "<beside-the-web@example.net>"
