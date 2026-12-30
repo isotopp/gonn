@@ -3,6 +3,7 @@ import { buildOf, createApi } from "./logic/api";
 import { App } from "./logic/app";
 import { pages } from "./pages";
 import { AppView } from "./views/app";
+import { releaseFocus } from "./views/leave";
 // In this order: each comes before those that build on it.
 import "../../shared/styles/theme.css";
 import "../../shared/styles/controls.css";
@@ -34,6 +35,7 @@ document.addEventListener("visibilitychange", () => app.setVisible(!document.hid
 window.addEventListener("focus", () => app.setVisible(!document.hidden));
 window.addEventListener("online", () => void app.check());
 
+releaseFocus();
 render(<AppView app={app} pages={pages} host={location.host} />, document.getElementById("app")!);
 app.setVisible(!document.hidden);
 void app.start();
