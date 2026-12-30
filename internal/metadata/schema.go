@@ -168,6 +168,7 @@ CREATE INDEX pending_checkgroups_by_yields ON pending_controls (yields, id) WHER
 // addJournalKinds brings a file from version 21 to 22. All entries that it has are changes.
 const addJournalKinds = `
 ALTER TABLE journal ADD COLUMN kind TEXT NOT NULL DEFAULT 'change';
+ALTER TABLE journal ADD COLUMN user TEXT NOT NULL DEFAULT '';
 ALTER TABLE journal ADD COLUMN service TEXT NOT NULL DEFAULT '';
 ALTER TABLE journal ADD COLUMN address TEXT NOT NULL DEFAULT '';
 ALTER TABLE journal ADD COLUMN old TEXT NOT NULL DEFAULT '';

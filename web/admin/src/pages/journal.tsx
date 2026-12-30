@@ -4,7 +4,7 @@ import { classes } from "../../../shared/views/classes";
 import { useApp } from "../../../shared/views/use";
 import { areas, wordsFor } from "../logic/actions";
 import type { App } from "../logic/app";
-import { endOf, filterNames, filterOf, Journal as Entries, kinds, pageSize, spans, type Entry, type Filter } from "../logic/journal";
+import { endOf, filterNames, filterOf, Journal as Entries, kinds, pageSize, spans, whoOf, type Entry, type Filter } from "../logic/journal";
 import { dayOf, fromField, offsetAt, timeOf, toField, zone } from "../logic/local";
 import type { PageProps } from "../logic/pages";
 import { Field, type FieldInput } from "../views/field";
@@ -108,7 +108,7 @@ function Line({ entry }: { entry: Entry }) {
   return (
     <li class={classes("journal-entry", end === "Failed" && "is-failed")}>
       <time class="journal-time" dateTime={entry.time} title={`${dayOf(time)}, ${timeOf(time)} ${offsetAt(time)}; in UTC ${entry.time}`}>{timeOf(time)}</time>
-      <span class="journal-by"><span class="spoken">by </span><bdi>{entry.by}</bdi></span>
+      <span class="journal-by"><span class="spoken">by </span><bdi title={entry.user === undefined ? undefined : "The command said who ran it. gonn cannot check that."}>{whoOf(entry)}</bdi></span>
       <div class="journal-what">
         <p class="journal-action">
           <strong><bdi>{words ?? action}</bdi></strong>
@@ -138,9 +138,9 @@ const spanTexts: Record<keyof typeof spans, string> = { "1h": "Last hour", "24h"
 function Filters({ app, filter, entries }: { app: App; filter: Filter; entries: readonly Entry[] }) {
   // The names that were seen here help with typing.
   const seen = useRef({ by: new Set(["command", app.state.session?.name ?? "command"]), about: new Set<string>() });
-  for (const { by, about } of entries) {
-    seen.current.by.add(by);
-    about.forEach((name) => seen.current.about.add(name));
+  for (const entry of entries) {
+    seen.current.by.add(whoOf(entry));
+    entry.about.forEach((name) => seen.current.about.add(name));
   }
   const { kind = "", action = "", time = "", from = "", to = "" } = filter;
   const wrongOrder = time === "between" && from !== "" && to !== "" && from >= to;

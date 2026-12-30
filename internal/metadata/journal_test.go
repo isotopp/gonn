@@ -25,7 +25,7 @@ func TestTheJournalIsReadLatestFirstAndFiltered(t *testing.T) {
 	store := openJournal(t)
 	at := time.Unix(1_800_000_000, 5)
 	added := []JournalEntry{
-		{Kind: ChangeEntry, At: at, By: "command", Action: "group.apply", About: []string{"local.a", "local.b"}, AboutCount: 2, Details: "changes=2", Old: "a", New: "b"},
+		{Kind: ChangeEntry, At: at, By: "command", User: "alice", Action: "group.apply", About: []string{"local.a", "local.b"}, AboutCount: 2, Details: "changes=2", Old: "a", New: "b"},
 		{Kind: OwnEntry, At: at.Add(-time.Hour), By: "kris", Action: "reload", About: []string{}, Error: "no"}, // The clock was put back.
 		{Kind: ChangeEntry, At: at, By: "kris", Action: "group.remove", About: []string{"local.a"}, AboutCount: 1},
 	}
@@ -44,6 +44,10 @@ func TestTheJournalIsReadLatestFirstAndFiltered(t *testing.T) {
 		{JournalFilter{By: "kris", Limit: 50}, []JournalEntry{added[2], added[1]}},
 		{JournalFilter{About: "local.a", Limit: 50}, []JournalEntry{added[2], added[0]}},
 		{JournalFilter{By: "command", About: "local.b", Limit: 50}, []JournalEntry{added[0]}},
+		{JournalFilter{By: "command", Limit: 50}, []JournalEntry{added[0]}},
+		{JournalFilter{By: "command (alice)", Limit: 50}, []JournalEntry{added[0]}},
+		{JournalFilter{By: "alice", Limit: 50}, nil}, // An admin may have that name.
+		{JournalFilter{By: "kris ()", Limit: 50}, nil},
 		{JournalFilter{About: "local", Limit: 50}, nil},
 		{JournalFilter{Action: "reload", Limit: 50}, []JournalEntry{added[1]}},
 		{JournalFilter{Action: "group", Limit: 50}, nil},

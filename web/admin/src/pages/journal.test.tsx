@@ -54,6 +54,12 @@ it("shows what was there before a change and after it, as far as gonn knows", as
     ["Before", "400", "After", "2 GiB"], ["After", "password=changed"], []]);
 });
 
+it("says who ran a command, and offers that for the filter", async () => {
+  const { all } = await open({ entries: [entry(2, { by: "command", user: "alice" }), entry(1, { by: "command" })] });
+  expect(texts(all(".journal-by"))).toEqual(["by command (alice)", "by command"]);
+  expect(all("datalist option").map((option) => option.getAttribute("value"))).toContain("command (alice)");
+});
+
 it("shows the names of strangers as text, each kept apart from the words around it", async () => {
   const bad = "<img src=x onerror=boom()>\u202e";
   const { root, all } = await open({ entries: [entry(1, { by: bad, action: bad, about: [bad, bad], about_count: 2, details: bad, error: bad, old: bad, new: bad })] });

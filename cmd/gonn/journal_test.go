@@ -396,14 +396,17 @@ func TestTheSocketCannotNameTheCaller(t *testing.T) {
 	if resp := ask(`{"action":"peer.inbound.remove","args":["a"],"by":"kris"}`); !strings.Contains(resp.Error, `unknown field "by"`) {
 		t.Errorf("a request with a caller: %+v", resp)
 	}
-	if resp := ask(`{"action":"peer.inbound.remove","args":["b"]}`); resp.Error == "" {
-		t.Error("a peer that is not there was paused")
+	for _, request := range []string{`{"action":"peer.inbound.remove","args":["b"]}`, `{"action":"peer.inbound.remove","args":["c"],"user":"ali\u001bce"}`} {
+		if resp := ask(request); resp.Error == "" {
+			t.Error("a peer that is not there was changed")
+		}
 	}
 	cancel()
 	if err := <-served; err != nil {
 		t.Error(err)
 	}
-	if len(entered) != 1 || entered[0].By != "command" || entered[0].About[0] != "b" {
+	if len(entered) != 2 || entered[0].By != "command" || entered[0].About[0] != "b" || entered[0].User != "" ||
+		entered[1].By != "command" || entered[1].About[0] != "c" || entered[1].User != "alice" {
 		t.Errorf("entered %+v", entered)
 	}
 }

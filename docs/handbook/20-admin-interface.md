@@ -444,11 +444,12 @@ $ gonn admin log --site /var/lib/gonn --limit 4
 2026-12-30T10:56:40Z	command	group.add	local.test	moderated=false description=Tests	done
 ```
 
-`command` stands for everybody who used a `gonn` command. gonn cannot tell them apart, since they all come as the daemon user. If you need to know who it was, let your administrators use `sudo`, which [logs their names](15-security.md#the-control-socket).
+`command` stands for everybody who used a `gonn` command. If they used `sudo`, their name follows: `command (alice)`. So let your administrators [use `sudo`](15-security.md#the-control-socket). gonn cannot check that name. If you must be sure who it was, look into the log of `sudo`.
 
 | To see | Run |
 |---|---|
 | What one admin did in the browser | `gonn admin log --by kris` |
+| What somebody did with commands | `gonn admin log --by 'command (alice)'`, and `--by command` for all |
 | All that happened to one group, peer, reader or setting | `gonn admin log --about downstream.example.com` |
 | Which groups one large change removed | `journalctl -u gonn \| grep 'groups removed'` |
 | The last day | `gonn admin log --since 24h` |

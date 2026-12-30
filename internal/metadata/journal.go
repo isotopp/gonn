@@ -48,9 +48,11 @@ type JournalEntry struct {
 	// ID rises from entry to entry. AddJournalEntry gives it.
 	ID int64
 	// Kind is ChangeEntry if it is empty.
-	Kind   JournalKind
-	At     time.Time
-	By     string
+	Kind JournalKind
+	At   time.Time
+	By   string
+	// User is who ran the command, if By stands for a command. Nobody has checked it.
+	User   string
 	Action string
 	// About has the first things that the change is about, and AboutCount the
 	// number of all.
@@ -73,7 +75,8 @@ type JournalEntry struct {
 // all, but for Limit.
 type JournalFilter struct {
 	// Kinds are those of the entries.
-	Kinds  []JournalKind
+	Kinds []JournalKind
+	// By takes the entries of a command also with its user, as in "command (alice)".
 	By     string
 	Action string
 	// About is one of the things that an entry names.
@@ -123,9 +126,9 @@ func (s *Store) AddJournalEntry(ctx context.Context, entry JournalEntry) error {
 	}
 	defer tx.Rollback()
 	if _, err := tx.ExecContext(ctx, `
-INSERT INTO journal (kind, at, by, action, about, about_count, details, error, old, new, service, address, count, until)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		entry.Kind, entry.At.UnixNano(), entry.By, entry.Action, about, entry.AboutCount, entry.Details, entry.Error,
+INSERT INTO journal (kind, at, by, user, action, about, about_count, details, error, old, new, service, address, count, until)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		entry.Kind, entry.At.UnixNano(), entry.By, entry.User, entry.Action, about, entry.AboutCount, entry.Details, entry.Error,
 		entry.Old, entry.New, entry.Service, entry.Address, entry.Count, until); err != nil {
 		return err
 	}
@@ -166,8 +169,8 @@ func (s *Store) Journal(ctx context.Context, filter JournalFilter) ([]JournalEnt
 	}
 	// An entry with several logins is of all the time from its first to its last.
 	rows, err := s.db.QueryContext(ctx, `
-SELECT id, kind, at, by, action, about, about_count, details, error, old, new, service, address, count, until FROM journal
-WHERE (?1 = '' OR by = ?1) AND (?2 = '' OR EXISTS (SELECT 1 FROM json_each(about) WHERE value = ?2))
+SELECT id, kind, at, by, user, action, about, about_count, details, error, old, new, service, address, count, until FROM journal
+WHERE (?1 = '' OR by = ?1 OR user <> '' AND by || ' (' || user || ')' = ?1) AND (?2 = '' OR EXISTS (SELECT 1 FROM json_each(about) WHERE value = ?2))
 	AND (?3 = '' OR action = ?3) AND max(at, until) >= ?4 AND at < ?5 AND id < ?6
 	AND (?8 = '[]' OR kind IN (SELECT value FROM json_each(?8)))
 ORDER BY id DESC LIMIT ?7`, filter.By, filter.About, filter.Action, nanoseconds(filter.Since), until, before, filter.Limit, string(kinds))
@@ -180,7 +183,7 @@ ORDER BY id DESC LIMIT ?7`, filter.By, filter.About, filter.Action, nanoseconds(
 		var entry JournalEntry
 		var at, until int64
 		var about string
-		if err := rows.Scan(&entry.ID, &entry.Kind, &at, &entry.By, &entry.Action, &about, &entry.AboutCount, &entry.Details, &entry.Error,
+		if err := rows.Scan(&entry.ID, &entry.Kind, &at, &entry.By, &entry.User, &entry.Action, &about, &entry.AboutCount, &entry.Details, &entry.Error,
 			&entry.Old, &entry.New, &entry.Service, &entry.Address, &entry.Count, &until); err != nil {
 			return nil, err
 		}

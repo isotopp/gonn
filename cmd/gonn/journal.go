@@ -91,17 +91,18 @@ func stopText(failure, cause string, stopped bool) string {
 // caller holds none.
 func (s *daemon) enter(ctx context.Context, by string, req control.Request, output, failure string, named ...string) {
 	what := control.Describe(req, failure, site.IsSetting, named...).WithResult(req.Action, output)
-	entry := metadata.JournalEntry{At: time.Now(), By: by, Action: req.Action,
+	entry := metadata.JournalEntry{At: time.Now(), By: by, User: control.User(ctx), Action: req.Action,
 		About: what.About, AboutCount: what.Count, Details: what.Details, Error: what.Error}
 	entry.Old, entry.New = control.NotedChange(ctx)
 	result := "done"
 	if entry.Error != "" {
 		result = entry.Error
 	}
+	who := whoText(by, entry.User)
 	if action, _ := control.ActionOf(req.Action); action.Effect == control.Checks {
-		slog.Info("site checked", "by", by, "action", entry.Action, "result", result)
+		slog.Info("site checked", "by", who, "action", entry.Action, "result", result)
 	} else {
-		slog.Info("site changed", "by", by, "action", entry.Action, "about", aboutText(entry.About, entry.AboutCount), "result", result)
+		slog.Info("site changed", "by", who, "action", entry.Action, "about", aboutText(entry.About, entry.AboutCount), "result", result)
 	}
 	// The change has happened, also if gonn is told to stop now.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), journalWait)
@@ -109,6 +110,14 @@ func (s *daemon) enter(ctx context.Context, by string, req control.Request, outp
 	if err := s.journal.AddJournalEntry(ctx, entry); err != nil {
 		slog.Warn("write the journal of changes", "action", entry.Action, "error", err)
 	}
+}
+
+// whoText is by, with the user of a command if that is known.
+func whoText(by, user string) string {
+	if user == "" {
+		return by
+	}
+	return by + " (" + user + ")"
 }
 
 // aboutText is what a change is about, on one line. count is the number of all
@@ -129,10 +138,12 @@ type changeLog struct {
 type loggedChange struct {
 	ID int64 `json:"id"`
 	// Kind is one of journalKinds, but for allKinds.
-	Kind   metadata.JournalKind `json:"kind"`
-	Time   time.Time            `json:"time"`
-	By     string               `json:"by"`
-	Action string               `json:"action"`
+	Kind metadata.JournalKind `json:"kind"`
+	Time time.Time            `json:"time"`
+	By   string               `json:"by"`
+	// User is who ran the command, as the command said, if By is a command and it is known.
+	User   string `json:"user,omitempty"`
+	Action string `json:"action"`
 	// About has the first things that the change is about, and AboutCount the
 	// number of all.
 	About      []string `json:"about"`
@@ -202,7 +213,7 @@ func (l changeLog) Text() string {
 		} else if entry.Error != "" {
 			result = "failed: " + printable(entry.Error)
 		}
-		fmt.Fprintf(&out, "%s\t%s\t%s\t%s\t%s\t%s\n", entry.Time.Format(time.RFC3339), column(entry.By), column(entry.Action),
+		fmt.Fprintf(&out, "%s\t%s\t%s\t%s\t%s\t%s\n", entry.Time.Format(time.RFC3339), column(whoText(entry.By, entry.User)), column(entry.Action),
 			column(aboutText(entry.About, entry.AboutCount)), column(entry.detailsText()), result)
 	}
 	return out.String()
@@ -265,7 +276,7 @@ func (s *daemon) readJournal(ctx context.Context, args []string) (changeLog, err
 	shown := func(t time.Time) time.Time { return t.UTC().Truncate(time.Second) }
 	log := changeLog{Entries: make([]loggedChange, 0, len(entries))}
 	for _, entry := range entries {
-		log.Entries = append(log.Entries, loggedChange{ID: entry.ID, Kind: entry.Kind, Time: shown(entry.At), By: entry.By,
+		log.Entries = append(log.Entries, loggedChange{ID: entry.ID, Kind: entry.Kind, Time: shown(entry.At), By: entry.By, User: entry.User,
 			Action: entry.Action, About: entry.About, AboutCount: entry.AboutCount, Details: entry.Details, Error: entry.Error, Stopped: wasStopped(entry.Error),
 			Old: entry.Old, New: entry.New, Service: entry.Service, Address: entry.Address, Count: entry.Count, Until: shown(entry.Until)})
 	}
@@ -332,7 +343,8 @@ func adminLogCommand(site *string) *cobra.Command {
 		Short: "List the changes of the site, the latest first",
 		Long: `List the changes of the site from the journal, the latest first, one per line:
 time, who, action, what it is about, details, and whether it worked, separated
-by tabs. "command" stands for whoever ran a gonn command.
+by tabs. "command" stands for whoever ran a gonn command, and "command (alice)" for
+alice, as sudo told the command. gonn cannot check that name.
 
 Actions that failed are listed too, and so are "gonn storage check" and "gonn
 mail check", which change nothing. The journal never has a password, and of
@@ -379,7 +391,7 @@ its midnight here, or a duration such as 24h, which is so long before now.`,
 		},
 	})
 	log.Flags().StringVar(&kind, "kind", "", "only entries of this `kind`: change, own, login, failed-login or all")
-	log.Flags().StringVar(&by, "by", "", "only changes by this `name`")
+	log.Flags().StringVar(&by, "by", "", "only changes by this `name`; command finds those of all commands")
 	log.Flags().StringVar(&about, "about", "", "only changes of this `thing`, such as a group, peer, reader or setting")
 	log.Flags().StringVar(&action, "action", "", "only this `action`, such as group.add")
 	log.Flags().StringVar(&since, "since", "", "only changes at or after this `time`")

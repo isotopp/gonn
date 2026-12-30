@@ -283,7 +283,7 @@ gonn enters each change of the site in a journal: who, what, on which thing, whe
 
 - **It never has a password.** An error that quotes one is replaced by a sentence that says so. The value for a setting that gonn does not know is left out, since it could be one. If a password was replaced, the entry says `password=changed`, and has neither the old nor the new one.
 - **It has names:** of readers, peers, admins and groups. Only admins with full access see it in the browser. Treat the backup of `metadata.sqlite` accordingly.
-- **It does not tell apart who runs commands.** Whoever runs a `gonn` command is `command`. The log of `sudo` has the person.
+- **It has who ran a command only as the command said it.** With `sudo`, that is the person who called it: `command (alice)`. It helps among honest people. But whoever may run commands as the daemon user can give any name, or none. The log of `sudo` is the proof.
 - **It is no proof against somebody who has the rights of the daemon user:** they can change the file. The same entries are in the log as `site changed`. Send the log to another machine if you want a record that an intruder on this one cannot change.
 - **It has no logins.** Those of admins and all failed ones are in the [log](#the-log-lines).
 

@@ -131,3 +131,23 @@ func TestAdminLogHasOldAndNewValues(t *testing.T) {
 		}
 	}
 }
+
+// With sudo, the entry names who used it, and nobody can take that for an admin.
+func TestAdminLogNamesWhoUsedSudo(t *testing.T) {
+	binary, site := buildControlTestBinary(t), shortControlTestDir(t)
+	initControlTestSite(t, binary, site)
+	t.Cleanup(startControlTestDaemon(t, binary, site))
+	t.Setenv("SUDO_USER", "alice")
+	controlTestCommand(t, binary, site, true, "group", "add", "local.sudo")
+	t.Setenv("SUDO_USER", "")
+	controlTestCommand(t, binary, site, true, "group", "add", "local.plain")
+	for _, c := range []struct {
+		by   string
+		want int
+	}{{"command", 2}, {"command (alice)", 1}, {"alice", 0}} {
+		out := controlTestCommand(t, binary, site, true, "admin", "log", "--by", c.by)
+		if strings.Count(out, "\tgroup.add\t") != c.want || (c.want > 0) != strings.Contains(out, "\tcommand (alice)\tgroup.add\tlocal.sudo\t") {
+			t.Errorf("--by %q:\n%s", c.by, out)
+		}
+	}
+}

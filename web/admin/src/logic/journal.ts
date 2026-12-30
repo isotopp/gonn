@@ -13,6 +13,8 @@ export interface Entry {
   readonly kind: string;
   readonly time: string;
   readonly by: string;
+  /** Who ran the command, if `by` is "command" and it is known. Only the command said so. */
+  readonly user?: string;
   readonly action: string;
   /** The first things that the change is about. about_count is the number of all. */
   readonly about: readonly string[];
@@ -26,6 +28,9 @@ export interface Entry {
   readonly old?: string;
   readonly new?: string;
 }
+
+/** Who did it, as the filter for that takes it. */
+export const whoOf = ({ by, user }: Entry) => (user === undefined ? by : `${by} (${user})`);
 
 /** How it ended. */
 export const endOf = ({ error, stopped }: Entry) => (error === undefined ? "Done" : stopped ? "Stopped" : "Failed");
