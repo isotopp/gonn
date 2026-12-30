@@ -38,6 +38,7 @@ import (
 	"gonn/internal/postlimit"
 	"gonn/internal/reader"
 	"gonn/internal/site"
+	"gonn/internal/spamfilter"
 	"gonn/internal/spool"
 	"gonn/internal/storage"
 )
@@ -184,8 +185,18 @@ type siteOptions struct {
 	sessionLimit, loginsPerAddress int
 	// junk gives the site the group junk, with a buffer of its own.
 	junk bool
+	// spam is the spam filter; nil selects none.
+	spam *spamfilter.Filter
 	// legacyPeer is the service's LegacyPeer; nil selects none.
 	legacyPeer func(netip.Addr) (string, bool)
+}
+
+// spamFilter is options.spam for admission, which takes an interface.
+func (o siteOptions) spamFilter() admission.SpamFilter {
+	if o.spam == nil {
+		return nil
+	}
+	return o.spam
 }
 
 // maxArticleBytes is the article size limit of the test sites.
@@ -240,7 +251,7 @@ func newTestSite(t *testing.T, options siteOptions) *testSite {
 		t: t, history: history, controls: controls, delivery: delivery, flow: peerflow.New(fixtures.registry),
 		admission: admission.New(admission.Options{
 			Site: dir, History: filing, Controls: controls, Storage: manager, Delivery: delivery, Articles: limits, Groups: catalogue,
-			Now: options.now, State: options.state,
+			Now: options.now, State: options.state, Spam: options.spamFilter(),
 		}),
 		settings: reader.Settings{
 			Accounts: fixtures.readers, Catalogue: catalogue,

@@ -1,0 +1,104 @@
+package admission
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+
+	"gonn/internal/article"
+	"gonn/internal/controlkeys"
+	"gonn/internal/counters"
+	"gonn/internal/groups"
+	"gonn/internal/pgpcontrol"
+	"gonn/internal/spamfilter"
+)
+
+// SpamFilter is what admission needs from the spam filter: *spamfilter.Filter
+// implements it. It is called from many goroutines, with no lock of the Service
+// held.
+type SpamFilter interface {
+	// Check looks at an article and counts it.
+	Check(spamfilter.Article) spamfilter.Verdict
+	// Undo takes the article of a verdict out of the counts.
+	Undo(spamfilter.Verdict)
+}
+
+// dropped is the decision of the spam filter against an article. It is final, so
+// history gets the Message-ID and no other peer sends the article. The peer gets
+// the reply to an accepted one.
+func dropped() decision {
+	return decision{disposition: counters.TransferSpam, final: true}
+}
+
+// settled reports whether the article does not come again: it is here, or it was
+// decided against for good.
+func (d decision) settled() bool {
+	switch d.disposition {
+	case counters.TransferAccepted, counters.TransferJunked, counters.TransferSpam:
+		return true
+	}
+	return d.final
+}
+
+// checkSpam asks the spam filter about an article. If the filter fails, the
+// article has no hit.
+func (a *Service) checkSpam(candidate spamfilter.Article) (verdict spamfilter.Verdict) {
+	if a.spam == nil {
+		return spamfilter.Verdict{}
+	}
+	a.guardSpam(candidate.Parsed.MessageID, func() { verdict = a.spam.Check(candidate) })
+	return verdict
+}
+
+// spamSettled ends the work of the spam filter on an article once it is known
+// what became of it. One that may come again leaves no trace: it is checked and
+// counted when it does.
+func (a *Service) spamSettled(id string, verdict spamfilter.Verdict, decided decision) {
+	if a.spam != nil && !decided.settled() {
+		a.guardSpam(id, func() { a.spam.Undo(verdict) })
+	}
+}
+
+// guardSpam runs a part of the spam filter, and recovers from a panic in it: an
+// error in the filter must not cost an article, let alone stop the daemon.
+func (a *Service) guardSpam(id string, run func()) {
+	defer func() {
+		if failure := recover(); failure != nil {
+			a.inbound.SpamError()
+			if a.spamWarned.due(a.now()) {
+				slog.Error("the spam filter failed, the article goes past it", "message-id", id, "error", fmt.Sprint(failure))
+			}
+		}
+	}()
+	run()
+}
+
+// keepControl looks at an article for carried groups that the spam filter would
+// drop. It returns the group control message in it if that is genuine, or if its
+// signature cannot be checked at the moment: a drop is final, and would lose a
+// genuine message for good. The message is checked then, and Finish does not check
+// it again. For any other article it returns nil.
+//
+// Only what would be dropped comes here, so no other article waits for the check
+// of a signature before it is filed.
+func (a *Service) keepControl(ctx context.Context, transfer Transfer, parsed article.Parsed, raw []byte) *checkedControl {
+	if _, isControl := groups.ControlGroup(controlCommand(parsed)); !isControl || !signed(parsed) {
+		return nil
+	}
+	checked, ok := a.readCoveredControl(slog.New(slog.DiscardHandler), parsed, raw)
+	if !ok {
+		return nil
+	}
+	verdict, err := a.checkControl(ctx, transfer.Apart, parsed, raw, checked.names)
+	switch {
+	case errors.Is(err, errNoControlChecker):
+		return nil
+	case err != nil:
+		verdict = controlkeys.Verdict{Result: pgpcontrol.Result{Reason: err.Error()}}
+	case !verdict.Genuine() && !verdict.Temporary && !verdict.Unfinished:
+		return nil
+	}
+	checked.verdict, checked.checked = verdict, true
+	return &checked
+}

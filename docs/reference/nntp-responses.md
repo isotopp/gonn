@@ -103,12 +103,12 @@ Turning `reader.enabled` off ends the sessions in reader mode; those in transit 
 | `435` | `Article not wanted` | `IHAVE` for a Message-ID in history: gonn has the article, had it, or [rejected it](#rejected-articles) |
 | `435` | `<message-id> Article not wanted` | `IHAVE` with a [Message-ID no article may have](#message-ids) |
 | `436` | `Article transfer deferred` | `IHAVE` while the same article is in transfer from another peer, while admission is stopped ([admission state](metrics.md#admission-state)), or after the transfer when it could not be filed or its [signature](#control-messages-for-groups-not-carried) could not be checked now |
-| `235` | `Article transferred` | Stored, perhaps only in [`junk`](#articles-for-unknown-groups) |
+| `235` | `Article transferred` | Stored, perhaps only in [`junk`](#articles-for-unknown-groups), or dropped by [the spam filter](#the-spam-filter) |
 | `437` | `Article rejected: <reason>` | Not stored: `Path already names this site` (see [Path](#path)), `article has no carried newsgroup`, `article is older than the posting cutoff`, `article date is more than 24 hours in the future` (see [Dates](#dates)), `no Approved header for moderated group <name>` (see [Approval](#approval)), `article exceeds the size limit`, `article does not fit in buffer: length <n>`, `invalid article framing`, a missing, repeated or [malformed](#malformed-headers) header, or `article Message-ID differs from offer` |
 | `238` | `<message-id>` | `CHECK`: send it |
 | `438` | `<message-id>` | `CHECK`: already have it, have [rejected it](#rejected-articles) before, or a [Message-ID no article may have](#message-ids) |
 | `431` | `<message-id>` | `CHECK`: in transfer from another peer, admission is stopped ([admission state](metrics.md#admission-state)), or history lookup failed; try later |
-| `239` | `<message-id>` | `TAKETHIS`: stored, perhaps only in [`junk`](#articles-for-unknown-groups) |
+| `239` | `<message-id>` | `TAKETHIS`: stored, perhaps only in [`junk`](#articles-for-unknown-groups), or dropped by [the spam filter](#the-spam-filter) |
 | `439` | `<message-id>` | `TAKETHIS`: not stored (already known, a [Message-ID no article may have](#message-ids), its `Path` already names this site, rejected for a `437` reason such as a [malformed header](#malformed-headers) or a [date](#dates) more than 24 hours ahead, not [approved](#approval) for a moderated group, or in transfer from another peer at that moment) |
 | `400` | `Article transfer temporarily unavailable` | `TAKETHIS` while admission is stopped ([admission state](metrics.md#admission-state)), or whose article could not be filed because of a local error, or whose [signature](#control-messages-for-groups-not-carried) could not be checked now; the connection closes and the peer retries |
 
@@ -158,6 +158,25 @@ With [`articles.junk`](site-yaml.md#articles) on, an article that names no carri
 - If [the junk list](cli.md#the-junk-list) has all groups of the article, or the group of a `newgroup`, the article is rejected as with `junk` off.
 
 An article that also names a carried group is filed there, and not in `junk`.
+
+### The spam filter
+
+The filter looks at each article of a peer that gonn would otherwise accept, also into `junk`. A check has a [mode](site-yaml.md#spam): with `off` it does not run, with `report` it changes nothing, and with `drop` gonn drops the articles that it hits.
+
+A dropped article gets `235` or `239`, so the peer does not learn of it. Its Message-ID enters history, and later offers from any peer get `435` or `438`. The article is not stored, not even in `junk`, and not passed on. Its `Control` or `Supersedes` does nothing, and it does not count for unknown groups.
+
+| Check | Hits an article that |
+|---|---|
+| `crosspost` | names more groups than `spam.crosspost-limit`, carried or not |
+| `binary` | has a binary in yEnc or uuencode, or more than 150 lines of base64 that are neither text nor a signature, unless every group that it names [takes binaries](site-yaml.md#spam) |
+
+The filter never drops:
+
+- an article whose carried groups are all moderated, unless `spam.exempt-moderated` is `false`;
+- a `newgroup`, `rmgroup` or `checkgroups` with a [good signature](cli.md#signatures), or with one that gonn cannot check at the moment;
+- an article of a peer with [`gonn peer spam <peer> report`](cli.md#gonn-peer).
+
+If the filter fails, the article goes past it.
 
 ### Control messages for groups not carried
 

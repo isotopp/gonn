@@ -151,9 +151,9 @@ func (c *siteChange) Discard() {
 // activate requires the daemon's mutex. It makes the prepared configuration
 // active: the certificate, the configuration with the mail settings, and
 // admission's article settings (which reschedule expiry when its time
-// changed), then the listeners, warning about an exposed metrics listener,
-// reader mode, whose end ends the sessions in it, and the header file, which is
-// deleted or made beside other work.
+// changed), those of the spam filter, then the listeners, warning about an
+// exposed metrics listener, reader mode, whose end ends the sessions in it, and
+// the header file, which is deleted or made beside other work.
 // The caller then publishes the settings outbound delivery and the NNTP
 // sessions read, with publishPeerRegistry or publishSettings.
 func (s *daemon) activate(change *siteChange) {
@@ -164,6 +164,7 @@ func (s *daemon) activate(change *siteChange) {
 	s.cfg = change.cfg
 	s.mail = change.mail
 	s.admission.PublishArticles(change.cfg.Articles)
+	s.spam.Publish(change.cfg.Spam)
 	s.management.SetLoginWait(change.cfg.Web.LoginWait)
 	change.listeners.commit()
 	s.nntp.SetReaderMode(change.cfg.Reader.Enabled)
