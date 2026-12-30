@@ -374,13 +374,11 @@ func validate(p Peer) error {
 	return validateLegacy(p)
 }
 
-// hostCharacters reports whether text has only characters that a host name or an address
-// can have, so that none of them acts on a terminal or a page that shows it.
+// hostCharacters reports whether text has only visible ASCII characters, as host names
+// and addresses do, so that none of them acts on a terminal or a page that shows it.
+// Whether there is such a host only shows when gonn connects.
 func hostCharacters(text string) bool {
-	return !strings.ContainsFunc(text, func(r rune) bool {
-		letter := 'a' <= r && r <= 'z' || 'A' <= r && r <= 'Z'
-		return !letter && (r < '0' || r > '9') && !strings.ContainsRune(".-_:%", r)
-	})
+	return !strings.ContainsFunc(text, func(r rune) bool { return r <= ' ' || r > '~' })
 }
 
 func validateQueue(window time.Duration, connections Connections) error {
