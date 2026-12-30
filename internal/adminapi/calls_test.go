@@ -89,6 +89,7 @@ func TestTheAnswers(t *testing.T) {
 			{"stats", readOnly, `{"ran":"stats"}`},
 			{"journal", full, `{"ran":"admin.log"}`},
 			{"journal?by=zoe&about=local.a&limit=7", full, `{"ran":"admin.log"}`},
+			{"journal?action=reload&since=2026-12-30T14:00:00Z&until=2026-12-30T15:00:00Z&before=812", full, `{"ran":"admin.log"}`},
 		} {
 			got := a.expect(200, "", "GET", c.path, "", c.cookie, "Sec-Fetch-Site: same-origin")
 			if got.body != c.want+"\n" || got.header.Get("Content-Type") != "application/json" || got.header.Get("Cache-Control") != "no-store" ||
@@ -100,6 +101,8 @@ func TestTheAnswers(t *testing.T) {
 			{"zoe", control.Request{Action: "stats"}},
 			{"kris", control.Request{Action: "admin.log", Args: []string{"", "", "50"}}},
 			{"kris", control.Request{Action: "admin.log", Args: []string{"zoe", "local.a", "7"}}},
+			{"kris", control.Request{Action: "admin.log", Args: []string{"", "", "50",
+				"action", "reload", "since", "2026-12-30T14:00:00Z", "until", "2026-12-30T15:00:00Z", "before", "812"}}},
 		}
 		if got := a.ran(); !reflect.DeepEqual(got, want) {
 			t.Errorf("ran %v; want %v", got, want)
