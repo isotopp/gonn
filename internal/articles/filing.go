@@ -476,18 +476,29 @@ func (f *filing) setGroups() error {
 	if len(body.FiledGroups) == 0 {
 		return errors.New("filing requires at least one filed group")
 	}
-	for i, group := range body.Newsgroups {
-		if group == "" || slices.Contains(body.Newsgroups[:i], group) {
-			return fmt.Errorf("invalid or duplicate newsgroup %q", group)
-		}
+	if group, bad := emptyOrRepeated(body.Newsgroups); bad {
+		return fmt.Errorf("invalid or duplicate newsgroup %q", group)
 	}
-	for i, group := range body.FiledGroups {
-		if group == "" || slices.Contains(body.FiledGroups[:i], group) {
-			return fmt.Errorf("invalid or duplicate filed group %q", group)
-		}
+	if group, bad := emptyOrRepeated(body.FiledGroups); bad {
+		return fmt.Errorf("invalid or duplicate filed group %q", group)
+	}
+	for _, group := range body.FiledGroups {
 		f.groups = append(f.groups, GroupMembership{Group: group})
 	}
 	return nil
+}
+
+// emptyOrRepeated returns the first name that is empty or was there before, if there
+// is one. An article can name as many groups as fit into it.
+func emptyOrRepeated(names []string) (name string, bad bool) {
+	seen := map[string]struct{}{}
+	for _, name := range names {
+		if _, repeated := seen[name]; repeated || name == "" {
+			return name, true
+		}
+		seen[name] = struct{}{}
+	}
+	return "", false
 }
 
 // file is the part of Record that the writer runs.

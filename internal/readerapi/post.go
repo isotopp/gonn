@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -307,8 +306,10 @@ func refuseGroup(name string) *apiError {
 // once.
 func groupList(value string) []string {
 	var names []string
+	seen := map[string]bool{"": true}
 	for name := range strings.SplitSeq(value, ",") {
-		if name = strings.TrimSpace(name); name != "" && !slices.Contains(names, name) {
+		if name = strings.TrimSpace(name); !seen[name] {
+			seen[name] = true
 			names = append(names, name)
 		}
 	}

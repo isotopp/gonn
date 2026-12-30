@@ -224,8 +224,10 @@ func encodeWords(text string) string {
 // one and the last two stay (RFC 5537 section 3.4.4).
 func followUpReferences(references, parent string) []string {
 	var ids []string
+	seen := map[string]bool{parent: true}
 	for id := range strings.FieldsSeq(strings.NewReplacer("<", " <", ">", "> ").Replace(references)) {
-		if article.ValidMessageID(id) && id != parent && !slices.Contains(ids, id) {
+		if article.ValidMessageID(id) && !seen[id] {
+			seen[id] = true
 			ids = append(ids, id)
 		}
 	}
@@ -287,7 +289,7 @@ func flow(text string) []string {
 		}
 		for first := true; first || paragraph != ""; first = false {
 			end := len(paragraph)
-			if i < separator || utf8.RuneCountInString(paragraph) > maxSignatureLine {
+			if i < separator || longerThan(paragraph, maxSignatureLine) {
 				end = lineEnd(paragraph)
 			}
 			line := paragraph[:end]
@@ -303,11 +305,17 @@ func flow(text string) []string {
 	return lines
 }
 
+// longerThan reports whether text has more than width characters. It reads no more of
+// a long text than it needs, since flow asks once for each line of it.
+func longerThan(text string, width int) bool {
+	return len(text) > width && utf8.RuneCountInString(text[:min(len(text), (width+1)*utf8.UTFMax)]) > width
+}
+
 // lineEnd says how many bytes of a paragraph are in its next line: up to the
 // last blank within flowedWidth characters, or the first one after a longer
 // word. A line that would look like the one before a signature goes on.
 func lineEnd(paragraph string) int {
-	if utf8.RuneCountInString(paragraph) <= flowedWidth {
+	if !longerThan(paragraph, flowedWidth) {
 		return len(paragraph)
 	}
 	end, width := 0, 0

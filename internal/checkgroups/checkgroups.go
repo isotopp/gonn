@@ -8,6 +8,7 @@
 package checkgroups
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -27,6 +28,10 @@ const (
 	DefaultMaxBodyBytes = 1 << 20
 	DefaultMaxBodyLines = 20000
 )
+
+// MaxHierarchies is the most hierarchies that a checkgroups may be for, those that it
+// excludes included. A real one is for a few.
+const MaxHierarchies = 1000
 
 // ErrTooLarge is returned for a body over the limits.
 var ErrTooLarge = errors.New("checkgroups body exceeds its byte or line limit")
@@ -52,8 +57,57 @@ func (l Limits) orDefaults() Limits {
 // Scope is the set of hierarchies a checkgroups applies to: the included
 // hierarchies, less the excluded ones (written with a leading "!").
 type Scope struct {
-	include []string
-	exclude []string
+	include hierarchies
+	exclude hierarchies
+}
+
+// hierarchies is a set of hierarchies that finds the one a group is in with a binary
+// search: a stranger decides how many there are, and how many groups are looked up.
+type hierarchies struct {
+	names []string // sorted
+	// tops are the names that are not below another one, in the order of
+	// byComponents. So the last one that is not after a group is the only one that
+	// can hold it.
+	tops []string
+}
+
+func newHierarchies(names map[string]struct{}) hierarchies {
+	h := hierarchies{names: slices.Sorted(maps.Keys(names))}
+	for _, name := range slices.SortedFunc(slices.Values(h.names), byComponents) {
+		if n := len(h.tops); n == 0 || !isWithin(name, h.tops[n-1]) {
+			h.tops = append(h.tops, name)
+		}
+	}
+	return h
+}
+
+// hold reports whether name is one of the hierarchies or below one.
+func (h hierarchies) hold(name string) bool {
+	after, found := slices.BinarySearchFunc(h.tops, name, byComponents)
+	return found || after > 0 && isWithin(name, h.tops[after-1])
+}
+
+// isWithin reports whether name is the hierarchy or below it.
+func isWithin(name, hierarchy string) bool {
+	rest, found := strings.CutPrefix(name, hierarchy)
+	return found && (rest == "" || rest[0] == '.')
+}
+
+// byComponents compares two names as strings.Compare does, but with the dot before
+// every other character. So all that is below a hierarchy comes right after it.
+func byComponents(a, b string) int {
+	for i := range min(len(a), len(b)) {
+		switch {
+		case a[i] == b[i]:
+		case a[i] == '.':
+			return -1
+		case b[i] == '.':
+			return 1
+		default:
+			return cmp.Compare(a[i], b[i])
+		}
+	}
+	return cmp.Compare(len(a), len(b))
 }
 
 // ParseScope reads a scope as String writes it, or as a Control header
@@ -76,23 +130,14 @@ func ParseScope(text string) (Scope, error) {
 	if len(include) == 0 {
 		return Scope{}, errors.New("checkgroups scope includes no hierarchy")
 	}
-	return Scope{include: slices.Sorted(maps.Keys(include)), exclude: slices.Sorted(maps.Keys(exclude))}, nil
+	return Scope{include: newHierarchies(include), exclude: newHierarchies(exclude)}, nil
 }
 
 // Contains reports whether the group name is inside the scope: equal to an
 // included hierarchy or below it, and neither equal to nor below an
 // excluded one.
 func (s Scope) Contains(name string) bool {
-	return within(name, s.include) && !within(name, s.exclude)
-}
-
-func within(name string, hierarchies []string) bool {
-	for _, hierarchy := range hierarchies {
-		if name == hierarchy || strings.HasPrefix(name, hierarchy) && name[len(hierarchy)] == '.' {
-			return true
-		}
-	}
-	return false
+	return s.include.hold(name) && !s.exclude.hold(name)
 }
 
 // SelectedBy reports whether policy selects every group that there can be
@@ -100,26 +145,25 @@ func within(name string, hierarchies []string) bool {
 // like an included hierarchy itself are not looked at. The zero Scope has no
 // groups, and no policy selects it.
 func (s Scope) SelectedBy(policy groups.Policy) bool {
-	excepted := func(name string) bool { return within(name, s.exclude) }
-	return len(s.include) > 0 && !slices.ContainsFunc(s.include, func(hierarchy string) bool {
-		return !policy.SelectsBelow(hierarchy, excepted)
+	return len(s.include.names) > 0 && !slices.ContainsFunc(s.include.names, func(hierarchy string) bool {
+		return !policy.SelectsBelow(hierarchy, s.exclude.hold)
 	})
 }
 
 // Hierarchies returns the included hierarchies, sorted.
 func (s Scope) Hierarchies() []string {
-	return slices.Clone(s.include)
+	return slices.Clone(s.include.names)
 }
 
 // String is the canonical form of the scope, its tokens sorted and
 // separated by a space. It is the scope's key: one checkgroups is pending
 // per scope.
 func (s Scope) String() string {
-	tokens := make([]string, 0, len(s.include)+len(s.exclude))
-	for _, name := range s.exclude {
+	tokens := make([]string, 0, len(s.include.names)+len(s.exclude.names))
+	for _, name := range s.exclude.names {
 		tokens = append(tokens, "!"+name)
 	}
-	tokens = append(tokens, s.include...)
+	tokens = append(tokens, s.include.names...)
 	slices.Sort(tokens)
 	return strings.Join(tokens, " ")
 }
@@ -152,7 +196,8 @@ type Message struct {
 // dropped and counted, and the group kept. Lines whose name breaks the
 // group-name rules, that repeat an earlier group, or whose group lies
 // outside the scope are skipped and counted. Blank lines are ignored. A
-// body over the limits is ErrTooLarge.
+// body over the limits is ErrTooLarge, and a scope of more than MaxHierarchies is
+// another error.
 func Parse(control string, body []byte, limits Limits) (Message, error) {
 	limits = limits.orDefaults()
 	fields := strings.Fields(control)
@@ -215,6 +260,9 @@ func Parse(control string, body []byte, limits Limits) (Message, error) {
 	var err error
 	if message.Scope, err = ParseScope(scope); err != nil {
 		return Message{}, err
+	}
+	if n := len(message.Scope.include.names) + len(message.Scope.exclude.names); n > MaxHierarchies {
+		return Message{}, fmt.Errorf("a scope of %d hierarchies, more than %d", n, MaxHierarchies)
 	}
 	for _, group := range listed {
 		if message.Scope.Contains(group.Name) {
@@ -342,7 +390,7 @@ func NewCarriedSet(carried groups.Catalogue) CarriedSet {
 // site carries no group, sorted.
 func (c CarriedSet) NewHierarchies(scope Scope) []string {
 	var fresh []string
-	for _, hierarchy := range scope.include {
+	for _, hierarchy := range scope.include.names {
 		if _, carried := c.prefixes[hierarchy]; !carried {
 			fresh = append(fresh, hierarchy)
 		}

@@ -193,7 +193,7 @@ These are about [the file with the past of the metrics](site-directory.md#the-hi
 | `the article of a pending control message cannot be read` | `WARN` | `message-id`, `error` | Somebody looked at the message, and saw all but its text. Look at the disk. |
 | `checkgroups older than the applied one, not listed` | `INFO` | `message-id`, `scope`, `serial`, `applied-serial` | An old `checkgroups` came again. Nothing to do, unless the [applied serial](checkgroups.md#applied-serials) is wrong. |
 | `a checkgroups may be older than the applied one` | `WARN` | `message-id`, `error` | gonn could not read the applied serial, so it lists the message in any case. Compare the serials before you apply it, and look at the disk. |
-| `checkgroups not read, not listed` | `INFO` | `message-id`, `reason` | The message is malformed. Nothing to do. |
+| `checkgroups not read, not listed` | `INFO` | `message-id`, `reason` | The message is malformed, or its scope has more than 1,000 hierarchies. Nothing to do. |
 | `checkgroups descriptions not used` | `INFO` | `message-id`, `scope`, `count`, `reason` | `count` descriptions break the [rules](cli.md#group-descriptions). The rest of the message counts. Nothing to do. |
 | `newgroup description not used` | `INFO` | `message-id`, `group`, `reason` | The `newgroup` counts, without its description. You can [set one](cli.md#group-descriptions) yourself. |
 | `newgroup MIME body not read` | `INFO` | `message-id`, `group`, `error` | The body is malformed. The `newgroup` counts, with a description only if its text has the usual line. Nothing to do. |

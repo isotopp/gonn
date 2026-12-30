@@ -425,6 +425,7 @@ A `checkgroups` message (`Control: checkgroups de.comp #2026121401`) lists every
 - One message waits for each scope. One with a higher serial takes its place.
 - Once one has taken effect, by itself or by its script, gonn remembers its serial for that scope and lists no older one, so a replay cannot undo your change. If the serial was wrong, or the maintainer starts again at a smaller number, forget it with `gonn group control forget de.comp` ([applied serials](../reference/checkgroups.md#applied-serials)).
 - **An alt-wide `checkgroups`, about 20,500 lines and 1.07 MB, is not listed, on purpose,** and nothing is logged. It exceeds both `GONN_CHECKGROUPS_MAX_BYTES` and `GONN_CHECKGROUPS_MAX_LINES` ([settings](../reference/environment.md#control-messages)). Raise both if you want to review one.
+- One for more than 1,000 hierarchies is not listed either, and the log says so. A real one is for a few.
 
 The [reference](../reference/checkgroups.md) has the exact rules: how gonn reads the message, which lines it skips, and which of two messages is the newer one.
 

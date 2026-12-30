@@ -216,3 +216,31 @@ func TestCheckgroupsSizeCapWarnsOncePerMinute(t *testing.T) {
 		t.Fatal("a replacement that fits was not listed")
 	}
 }
+
+// A checkgroups for more hierarchies than a real one has is not read. The log says so in
+// one line, which does not have them all.
+func TestCheckgroupsForTooManyHierarchies(t *testing.T) {
+	s := newReviewSite(t, 100)
+	logged := captureLog(t)
+	for i, test := range []struct {
+		scope, body string
+		listed      bool
+	}{
+		{"b" + different(checkgroups.MaxHierarchies-1, " ", ""), "b.c\tx\r\n", true},
+		{"b" + different(checkgroups.MaxHierarchies, " ", ""), "b.c\tx\r\n", false},
+		{"b" + different(checkgroups.MaxHierarchies, " !b.", ""), "b.c\tx\r\n", false},
+		{"b" + strings.Repeat(" b", 2*checkgroups.MaxHierarchies), "b.c\tx\r\n", true},
+		{"", different(checkgroups.MaxHierarchies+1, "", ".b\r\n"), false},
+	} {
+		id := fmt.Sprintf("<many-%d@example.net>", i)
+		before := len(logged.String())
+		s.acceptCheckgroups(id, "checkgroups "+test.scope, time.Unix(1740000000, 0), test.body)
+		if listed := strings.Contains(s.list(), id); listed != test.listed {
+			t.Errorf("message %d is listed: %v, want %v", i, listed, test.listed)
+		}
+		text := logged.String()[before:]
+		if refused := strings.Contains(text, "a scope of 1001 hierarchies, more than 1000"); refused == test.listed || strings.Count(text, "\n") > 1 || len(text) > 300 {
+			t.Errorf("message %d has %d bytes in the log: %.400s", i, len(text), text)
+		}
+	}
+}
