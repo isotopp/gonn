@@ -607,7 +607,7 @@ function StaffPart({ name, state, edit, busy, onBusy }: PartProps) {
         }} />
       </Part>
       {removing !== undefined && (
-        <Confirm title={`Remove the login ${removing}?`} action="Remove the login" onClose={() => setRemoving(undefined)}
+        <Confirm title={`Remove the login ${removing} of ${name}?`} action="Remove the login" name={name} onClose={() => setRemoving(undefined)}
           onConfirm={async () => {
             const done = await edit.change("DELETE", path(removing), undefined, []);
             if (done) {
@@ -617,7 +617,7 @@ function StaffPart({ name, state, edit, busy, onBusy }: PartProps) {
             }
             return done;
           }}>
-          It stops working at once. The request of the peer stays as it is.
+          The login stops working at once, and nobody can bring back its password. The request of {name} stays as it is.
         </Confirm>
       )}
     </>
