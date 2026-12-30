@@ -17,7 +17,7 @@ gonn should check these signatures itself, for the Big 8 and for `de.*`, with th
 - **RSA keys below 1024 bits are refused.** The operator knew of no hierarchy with one; [there are three](findings.md#the-iscs-collection-of-keys), of which `hun.*` may still be active.
 - The archive and the keys of the ISC may be downloaded for this work.
 - **Each release comes with keys that were freshly downloaded,** and a command and a button in the browser refresh the keys of a site. Until now, fetching keys from the network was ruled out.
-- **Seven keys come with gonn:** the Big 8 and `de.*`, on; `at`, `fido7`, `fr`, `nl` and `us`, off. The rest of the ISC's collection has many dead and private hierarchies and three broken keys.
+- **Six keys come with gonn:** the Big 8 and `de.*`, on; `at`, `fr`, `nl` and `us`, off. The rest of the ISC's collection has many dead and private hierarchies and three broken keys. The operator approved seven, with `fido7`. It was left out during the work, since its key is one of the broken ones: [GnuPG 1.4 refuses it too](comparison.md#fido7-never-worked).
 - The release of this epic also has what is on `main` or finished and not yet released by then: at present the log line for logins of admins that succeed (`work/log-admin-logins`).
 
 ## Out of scope
@@ -85,7 +85,7 @@ As an operator, I want a new gonn to bring the keys as the hierarchies publish t
 - `make control-keys` downloads the keys that come with gonn from where they are published, and writes them to `internal/controlkeys/keys`. It is a step of making a release, in chapter 16. The changes are looked at and committed like code.
 - **A key with another fingerprint, or one that is gone, stops it** with a message. Whoever makes the release then checks the new key with the hierarchy, and enters its fingerprint by hand.
 - The build and the release on GitHub download no keys. So a binary has exactly the keys in its commit.
-- `at`, `fido7`, `fr`, `nl` and `us` come along too, **switched off**, each with its own groups. An operator switches on what they want. The Big 8 and `de.*` stay on for a new site.
+- `at`, `fr`, `nl` and `us` come along too, **switched off**, each with its own groups. An operator switches on what they want. The Big 8 and `de.*` stay on for a new site.
 - An upgrade alone changes no key of a site. `gonn group control key defaults` adds the missing ones, as today.
 
 Evidence: a test server with the same keys, a newer copy, another fingerprint and a missing key; the fingerprints compared with INN's `control.ctl`.

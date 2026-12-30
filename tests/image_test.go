@@ -71,6 +71,7 @@ func TestImage(t *testing.T) {
 	}) {
 		t.Errorf("config set path-identity had no effect on the article: %q", posted)
 	}
+	s.checkControlMessage()
 	s.webLogin()
 	s.checkData()
 	s.stop()
@@ -213,6 +214,25 @@ func (s *imageSite) init() {
 		s.image, "init", "--storage", storage)
 	s.shell("rm -r " + storage)
 	s.run([]string{"--rm"}, "init", "--storage", storage)
+}
+
+// checkControlMessage has gonn check a real newgroup of de.*, which then takes
+// effect. The image has no program for that.
+func (s *imageSite) checkControlMessage() {
+	s.t.Helper()
+	if found := s.podman("", "exec", s.container, "sh", "-c", "ls /usr/bin/gpg* /usr/local/bin/gpg* 2>/dev/null; command -v gpg gpg1 gpg2 gpgv; true"); found != "" {
+		s.t.Errorf("the image has GnuPG:\n%s", found)
+	}
+	s.gonn("fixture-secret\n", "peer", "inbound", "set", "upstream", "feed-login", "--password-file", "-")
+	// The message keeps its date, which is signed.
+	s.gonn("", "config", "set", "articles.history-window", "876000h")
+	conn, read := loginIHAVEPeer(s.t, strings.TrimSpace(s.podman("", "port", s.container, "1563")), s.certificate())
+	defer conn.Close()
+	id, raw := signedMessage(s.t, "de-newgroup")
+	offerArticle(s.t, conn, read, id, raw, 235)
+	if groups := s.gonn("", "group", "list"); !strings.Contains(groups, "de.comp.hardware.massenspeicher\t") {
+		s.t.Errorf("a genuine newgroup took no effect:\n%s", groups)
+	}
 }
 
 // webLogin logs the reader in to the web newsreader, which makes their

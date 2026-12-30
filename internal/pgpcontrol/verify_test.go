@@ -6,6 +6,8 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/binary"
+	"errors"
+	"fmt"
 	"math/big"
 	"path/filepath"
 	"slices"
@@ -726,4 +728,23 @@ func FuzzKeyring(f *testing.F) {
 			Check(keys, raw, today)
 		}
 	})
+}
+
+// A check runs in the session of the peer, so its longest time matters. A
+// signature that does not fit takes as long as one that does.
+func BenchmarkVerify(b *testing.B) {
+	for _, test := range []struct{ bits, exponent int }{{1024, 65537}, {4096, 65537}, {16384, 65537}, {16384, 1<<31 - 1}} {
+		b.Run(fmt.Sprintf("%d bits, exponent %d", test.bits, test.exponent), func(b *testing.B) {
+			modulus := new(big.Int).Lsh(big.NewInt(1), uint(test.bits))
+			modulus.Sub(modulus, big.NewInt(1))
+			signature := new(big.Int).Rsh(modulus, 1)
+			key := verifier{algorithm: algorithmRSA, numbers: [][]byte{modulus.Bytes(), big.NewInt(int64(test.exponent)).Bytes()}}
+			sig := signaturePacket{hash: 8, algorithm: algorithmRSA, numbers: [][]byte{signature.Bytes()}}
+			for b.Loop() {
+				if !errors.Is(key.verify(sig, []byte("text")), errDoesNotFit) {
+					b.Fatal("it fits")
+				}
+			}
+		})
+	}
 }

@@ -124,7 +124,14 @@ func configureIHAVEPeer(t *testing.T, binary, site string) {
 func dialIHAVEPeer(t *testing.T, binary, site string) (net.Conn, *bufio.Reader) {
 	t.Helper()
 	status := controlTestCommand(t, binary, site, true, "stats")
-	conn := dialTransitTest(t, transitTestAddress(t, status, "NNTP implicit TLS"))
+	return loginIHAVEPeer(t, transitTestAddress(t, status, "NNTP implicit TLS"), site)
+}
+
+// loginIHAVEPeer logs in as the peer of configureIHAVEPeer. The certificate is in the
+// directory site.
+func loginIHAVEPeer(t *testing.T, address, site string) (net.Conn, *bufio.Reader) {
+	t.Helper()
+	conn := dialTransitTest(t, address)
 	secured := tls.Client(conn, transitTestCertificate(t, site))
 	if err := secured.Handshake(); err != nil {
 		_ = conn.Close()

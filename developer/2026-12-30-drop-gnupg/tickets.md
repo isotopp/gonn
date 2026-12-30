@@ -28,26 +28,25 @@ flowchart TB
   classDef done fill:#2da44e,stroke:#116329,color:#ffffff,stroke-width:1px
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
-  class T03 done
-  class T01,T02,T04,T05,T08 inflight
-  class T06,T07,T09,T10,T11 todo
+  class T01,T02,T03,T04,T05,T06,T08,T09,T10 done
+  class T07,T11 inflight
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
 
 | Ticket | Stories | Prerequisites | Merge commit |
 |---|---|---|---|
-| 🔶 [T-01: Check signatures in Go](#t-01) | US-01 | none | |
-| 🟥 [T-02: Revoked, expired, subkeys](#t-02) | US-01, US-04 | [T-01](#t-01) | |
-| 🟥 [T-03: Compare with GnuPG](#t-03) | US-02 | [T-02](#t-02) | |
-| 🟥 [T-04: Security review](#t-04) | US-01, US-02 | [T-02](#t-02) | |
-| 🟥 [T-05: Switch over](#t-05) | US-03 | [T-03](#t-03), [T-04](#t-04) | |
-| 🟥 [T-06: No queue](#t-06) | US-04 | [T-05](#t-05) | |
-| 🟥 [T-07: Image without GnuPG](#t-07) | US-03 | [T-05](#t-05) | |
-| 🔶 [T-08: Fresh keys in a release](#t-08) | US-06 | none | |
-| 🟥 [T-09: Refresh command](#t-09) | US-07 | [T-05](#t-05), [T-08](#t-08) | |
-| 🟥 [T-10: Refresh in the browser](#t-10) | US-03, US-07 | [T-09](#t-09) | |
-| 🟥 [T-11: Handbook](#t-11) | US-05 | [T-06](#t-06), [T-07](#t-07), [T-10](#t-10) | |
+| 🟢 [T-01: Check signatures in Go](#t-01) | US-01 | none | `371b6905` |
+| 🟢 [T-02: Revoked, expired, subkeys](#t-02) | US-01, US-04 | [T-01](#t-01) | `371b6905` |
+| 🟢 [T-03: Compare with GnuPG](#t-03) | US-02 | [T-02](#t-02) | `4b174ac8` |
+| 🟢 [T-04: Security review](#t-04) | US-01, US-02 | [T-02](#t-02) | `5986b711` |
+| 🟢 [T-05: Switch over](#t-05) | US-03 | [T-03](#t-03), [T-04](#t-04) | `95edbd47` |
+| 🟢 [T-06: No queue](#t-06) | US-04 | [T-05](#t-05) | `95edbd47` |
+| 🔶 [T-07: Image without GnuPG](#t-07) | US-03 | [T-05](#t-05) | |
+| 🟢 [T-08: Fresh keys in a release](#t-08) | US-06 | none | `73a3651a` |
+| 🟢 [T-09: Refresh command](#t-09) | US-07 | [T-05](#t-05), [T-08](#t-08) | `36e1caff` |
+| 🟢 [T-10: Refresh in the browser](#t-10) | US-03, US-07 | [T-09](#t-09) | `36e1caff` |
+| 🔶 [T-11: Handbook](#t-11) | US-05 | [T-06](#t-06), [T-07](#t-07), [T-10](#t-10) | |
 
 Status: approved in advance by the operator on 2026-12-30. The stories are in [`user-stories.md`](user-stories.md).
 
@@ -67,7 +66,7 @@ In `internal/pgpcontrol`, beside the program: a check of the signature of an art
 
 - RSA (algorithms 1 and 3) and DSA, signatures of versions 3 and 4, classes 00 and 01, with MD5, SHA-1, SHA-224, SHA-256, SHA-384 and SHA-512.
 - A hash that is not supported, RIPEMD-160 included, gives `Unchecked` with a reason.
-- For version 4: a signature past its date is bad; an unknown critical subpacket gives `Unchecked`; the time of signing must be in the signed part.
+- For version 4: a signature past its date is bad; an unknown critical subpacket gives `Bad`, as with GnuPG; the time of signing must be in the signed part.
 - A signature from before its key was made is not good.
 
 Evidence: the real messages, each also altered in header, body, signature and key; DSA and each hash with signatures made in the test; truncated and random packets.
@@ -137,7 +136,7 @@ Evidence: `make image image-test`, and the size before and after.
 
 - A package that knows for each key that comes with gonn its hierarchy, pattern, fingerprint, size, address and whether it starts on. It fetches over HTTPS with limits for size and time and finds the key in an answer that may have many.
 - `make control-keys` writes `internal/controlkeys/keys/*.asc`. It stops, and writes nothing, if a fingerprint or size differs or a key is missing.
-- `at`, `fido7`, `fr`, `nl` and `us` come along, off. `gonn init` and `group control key defaults` install them so.
+- `at`, `fr`, `nl` and `us` come along, off. `gonn init` and `group control key defaults` install them so.
 
 Evidence: a test server with the same keys, a newer copy, another fingerprint, a missing key, too much and too slow; one real run.
 
