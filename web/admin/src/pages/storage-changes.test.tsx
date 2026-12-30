@@ -59,6 +59,16 @@ describe("what is staged", () => {
     expect(all(".dialog button").map((button) => button.textContent)).toEqual(["Close"]);
   });
 
+  it("can be dropped if gonn cannot read how much space is free", async () => {
+    const { press, one, sent } = await open({ "GET /storage/plan": { ...planExample, free_bytes: null, refusal: "gonn cannot read how much space is free" }, "POST /storage/discard": { text: "" } });
+    await press("Apply…");
+    expect(one(".plan-facts").textContent).toBe("Space it takes10 GiBFree nowNot knownHas to stay free1 GiB");
+    await press("Close");
+    await press("Drop…");
+    await press("Drop it");
+    expect(sent).toEqual([["POST /storage/discard", { shown: planExample.shown }]]);
+  });
+
   it("is dropped, with the plan that was shown", async () => {
     const { press, one, sent } = await open({ "POST /storage/discard": { text: "dropped the staged changes\n" } });
     await press("Drop…");

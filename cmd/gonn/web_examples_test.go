@@ -65,7 +65,7 @@ func TestTheExampleOfTheStoragePlan(t *testing.T) {
 			Makes: []storage.PlannedBuffer{{Name: "local", Metabuf: "local", Bytes: 10 * gib}}, Bytes: 10 * gib,
 			MakesMetabufs: []string{"local"}, DeletesMetabufs: []string{"old"},
 		},
-		FreeBytes: 30 * gib, KeepFreeBytes: gib,
+		FreeBytes: size(30 * gib), KeepFreeBytes: gib,
 	})
 }
 
