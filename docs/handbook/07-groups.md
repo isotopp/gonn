@@ -303,9 +303,9 @@ Each release of gonn has the keys as they were published then. Between releases,
 gonn group control key refresh --site /var/lib/gonn
 ```
 
-In the browser, it is **Refresh the keys…** on the page **Control keys**. gonn does it only when you ask. It fetches the key of `de.*` from `www.dana.de`, and the others that come with gonn from `ftp.isc.org`, over HTTPS. A firewall has to let it out to port 443 there. A key that you got elsewhere stays as it is.
+In the browser, it is **Refresh the keys…** on the page **Control keys**. gonn does it only when you ask. It fetches the key of `de.*` from `www.dana.de`, and the others that come with gonn from `ftp.isc.org`, over HTTPS. A firewall has to let it out to port 443 there. A key that you got elsewhere stays as it is, also a new one that you accepted here, until a release of gonn knows it. gonn uses the proxy in `HTTPS_PROXY`, if that is set for the service.
 
-- **What is new in a key that you have is added:** a revocation, a new date, or another name. Its groups stay, and whether it is on. A revocation that gonn has seen stays, also if the published copy lacks it.
+- **What is new in a key that you have is added:** a revocation, a new date, or another name. gonn takes only what the key itself has signed. Its groups stay, and whether it is on. A revocation that gonn has seen stays, also if the published copy lacks it.
 - **A new key is never installed by itself.** gonn shows its fingerprint and type beside those of the old one. Compare them with what the administration of the hierarchy says elsewhere, such as in its group. Then answer the question of the command, or name the key in a script with `--accept <fingerprint>`. The new key gets the groups of the old one, and is on. Switch the old one off when messages come that are signed with the new.
 - **If a server does not answer, or sends something that is no use,** the keys stay as they were, and gonn says so.
 
@@ -364,7 +364,7 @@ The first line counts the entries; `--limit <n>` lists only the first `n`. The o
 | `unknown key` | You do not have the key | See [the keys](#the-keys) |
 | `key switched off` | The signature is good, but you switched the key off | Approve or ignore it |
 | `wrong hierarchy` | The signature is good, but the key's pattern does not select all the groups. For a `checkgroups` it must select the whole scope. | Usually the result of a [narrowed pattern](#carry-only-a-part-of-a-hierarchy) |
-| `cannot be checked` | The check is switched off, no key is on, gonn cannot use the kind of signature, or the signature leaves out `Message-ID` or `Date`. The reason follows. | See [chapter 17](17-troubleshooting.md#control-messages-do-not-do-what-you-expect) |
+| `cannot be checked` | The check is switched off, gonn cannot use the kind of signature, or the signature leaves out `Message-ID` or `Date`. For a `newgroup` of a group that you do not carry, also: no key that is on is for the group. The reason follows. | See [chapter 17](17-troubleshooting.md#control-messages-do-not-do-what-you-expect) |
 | `good signature: … but not applied` | The message is genuine, but gonn leaves it to you, for one of the reasons below | Approve or ignore it; for a `checkgroups`, run its script |
 | `not checked` | It was listed by a gonn that did not check signatures | Check it by other means |
 

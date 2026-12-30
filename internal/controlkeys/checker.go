@@ -77,6 +77,7 @@ func (c Checker) Ready() error {
 // the names from the same article.
 func (c Checker) Check(article []byte, names Names) Verdict {
 	result := pgpcontrol.Check(c.public, article, time.Now())
+	// An unsigned message is one, whether gonn checks signatures or not.
 	if !c.on && result.Outcome != pgpcontrol.Unsigned {
 		return switchedOff()
 	}

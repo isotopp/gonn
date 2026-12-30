@@ -85,10 +85,22 @@ func NewKey(t testing.TB, userID string, bits int) pgpcontrol.Key {
 	return parse(t, slices.Concat(packet(6, body), packet(13, []byte(userID)), packet(2, signature)))
 }
 
-// WithUserID returns a copy of the key with one more user ID.
+// WithUserID returns a copy of the key with one more user ID, which it has not signed.
 func WithUserID(t testing.TB, key pgpcontrol.Key, userID string) pgpcontrol.Key {
 	t.Helper()
 	return parse(t, slices.Concat(key.Data, packet(13, []byte(userID))))
+}
+
+// WithoutLastUserID returns an older copy of the key, which lacks the last user ID and
+// the signatures on it. The key must have more than one, and no subkeys.
+func WithoutLastUserID(t testing.TB, key pgpcontrol.Key) pgpcontrol.Key {
+	t.Helper()
+	last := key.UserIDs[len(key.UserIDs)-1]
+	end := bytes.LastIndex(key.Data, append([]byte{byte(len(last))}, last...))
+	if len(key.UserIDs) < 2 || end < 1 {
+		t.Fatalf("the key has the user IDs %q", key.UserIDs)
+	}
+	return parse(t, key.Data[:end-1])
 }
 
 // SameFingerprint returns another key with the fingerprint of key, which must be

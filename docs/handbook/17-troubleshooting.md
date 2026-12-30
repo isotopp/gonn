@@ -116,7 +116,7 @@ A rejected message does not come again after you have fixed the cause. Add the g
 
 **A group is gone, or came back.** The log line `genuine group control message applied` names the message and the groups. Add the group again, and its articles are back, if you do it [soon enough](07-groups.md#what-removing-a-group-does). To prevent it next time, [change the pattern of the key](07-groups.md#carry-only-a-part-of-a-hierarchy).
 
-**A signed message waits as `cannot be checked`.** The reason follows. If the check or all keys were off, switch them on. gonn does not check the message again, so approve it yourself or ignore it. An algorithm that gonn does not know, such as RIPEMD-160, stays that way: compare the message with what the hierarchy publishes.
+**A signed message waits as `cannot be checked`.** The reason follows. If the check was off, or no key was on for a new group, switch it on. gonn does not check the message again, so approve it yourself or ignore it. An algorithm that gonn does not know, such as RIPEMD-160, stays that way: compare the message with what the hierarchy publishes.
 
 **A message waits because `the signature leaves out` a header.** The message says something else with that header than without it, and anyone on the way can have written it. The list shows the reading with the header. Compare it with the article, and approve the message only if both say what you want.
 
@@ -131,7 +131,7 @@ A rejected message does not come again after you have fixed the cause. Add the g
 | `unknown key` | A hierarchy you have no key for, [a new key](07-groups.md#the-keys), or a forger |
 | `key switched off`, `wrong hierarchy` | What you set for the key |
 | `bad signature` | Forged or damaged messages, or a revoked key. If all from one hierarchy fail, look at its key: `gonn group control key list` ends its line with `revoked` if it is. |
-| `cannot be checked` | The check is off, no key is on, or a hierarchy signs in a way that gonn cannot check. The review list has the reason. |
+| `cannot be checked` | The check is off, or a hierarchy signs in a way that gonn cannot check. The review list has the reason. |
 
 ## Unknown groups
 

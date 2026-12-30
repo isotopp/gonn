@@ -33,8 +33,13 @@ func fetched(isc, dana any) []keysource.Answer {
 func TestRefresh(t *testing.T) {
 	t.Parallel()
 	site, set := newSite(t)
-	set, _, err := set.SetPattern(site, deKey, "de.comp.*")
+	de, big8 := set.keys[deKey].Key, set.keys[big8Key].Key
+	set, _, err := set.Remove(site, deKey)
 	if err != nil {
+		t.Fatal(err)
+	}
+	old := keysourcetest.WithoutLastUserID(t, de)
+	if set, _, err = set.Import(site, old, "de.comp.*", ""); err != nil {
 		t.Fatal(err)
 	}
 	if set, _, err = set.SetEnabled(site, deKey, false); err != nil {
@@ -44,8 +49,7 @@ func TestRefresh(t *testing.T) {
 	if set, _, err = set.Import(site, own, "example.*", ""); err != nil {
 		t.Fatal(err)
 	}
-	de, big8 := set.keys[deKey].Key, set.keys[big8Key].Key
-	named := keysourcetest.WithUserID(t, de, "a new name")
+	forged := keysourcetest.WithUserID(t, old, "a forged name")
 	new1, new2 := keysourcetest.NewKey(t, "news.announce.newgroups", 1024), keysourcetest.NewKey(t, "somebody else", 1024)
 	// A signature that gonn cannot read may be a revocation.
 	damaged, err := pgpcontrol.ParseKeyring(append(slices.Clone(de.Data), 0x88, 2, 4, 0x20))
@@ -62,11 +66,12 @@ func TestRefresh(t *testing.T) {
 		answers  []keysource.Answer
 		de, big8 want
 	}{
-		"nothing new":      {fetched([]pgpcontrol.Key{big8, new2}, []pgpcontrol.Key{de}), want{result: RefreshUnchanged}, want{result: RefreshUnchanged}},
-		"a new name":       {fetched([]pgpcontrol.Key{big8}, []pgpcontrol.Key{named}), want{result: RefreshUpdated}, want{result: RefreshUnchanged}},
-		"one source fails": {fetched(errors.New("no route"), []pgpcontrol.Key{named}), want{result: RefreshUpdated}, want{result: RefreshFailed, reason: "no route"}},
-		"another key":      {fetched([]pgpcontrol.Key{new1, new2}, []pgpcontrol.Key{de}), want{result: RefreshUnchanged}, want{RefreshNotFound, "", []string{new1.Fingerprint}}},
-		"both keys":        {fetched([]pgpcontrol.Key{new1, big8, new1}, []pgpcontrol.Key{de}), want{result: RefreshUnchanged}, want{RefreshUnchanged, "", []string{new1.Fingerprint}}},
+		"nothing new":      {fetched([]pgpcontrol.Key{big8, new2}, []pgpcontrol.Key{old}), want{result: RefreshUnchanged}, want{result: RefreshUnchanged}},
+		"a forged name":    {fetched([]pgpcontrol.Key{big8}, []pgpcontrol.Key{forged}), want{result: RefreshUnchanged}, want{result: RefreshUnchanged}},
+		"a new name":       {fetched([]pgpcontrol.Key{big8}, []pgpcontrol.Key{de}), want{result: RefreshUpdated}, want{result: RefreshUnchanged}},
+		"one source fails": {fetched(errors.New("no route"), []pgpcontrol.Key{de}), want{result: RefreshUpdated}, want{result: RefreshFailed, reason: "no route"}},
+		"another key":      {fetched([]pgpcontrol.Key{new1, new2}, []pgpcontrol.Key{old}), want{result: RefreshUnchanged}, want{RefreshNotFound, "", []string{new1.Fingerprint}}},
+		"both keys":        {fetched([]pgpcontrol.Key{new1, big8, new1}, []pgpcontrol.Key{old}), want{result: RefreshUnchanged}, want{RefreshUnchanged, "", []string{new1.Fingerprint}}},
 		"the same fingerprint": {fetched([]pgpcontrol.Key{big8}, []pgpcontrol.Key{keysourcetest.SameFingerprint(t, de)}),
 			want{result: RefreshNotFound, reason: "do not import it"}, want{result: RefreshUnchanged}},
 		"a copy that is no use": {fetched([]pgpcontrol.Key{big8}, []pgpcontrol.Key{damaged[0]}),
@@ -151,7 +156,14 @@ func TestANewKeyIsImportedAsItWasOffered(t *testing.T) {
 func TestARefreshOfOldKeysIsNotSaved(t *testing.T) {
 	t.Parallel()
 	site, set := newSite(t)
-	next, _ := set.Refresh(fetched([]pgpcontrol.Key{}, []pgpcontrol.Key{keysourcetest.WithUserID(t, set.keys[deKey].Key, "new")}), time.Now())
+	full := set.keys[deKey]
+	old := full
+	old.Key = keysourcetest.WithoutLastUserID(t, full.Key)
+	set = set.with(old)
+	if err := set.saveKeyring(site); err != nil {
+		t.Fatal(err)
+	}
+	next, _ := set.Refresh(fetched([]pgpcontrol.Key{}, []pgpcontrol.Key{full.Key}), time.Now())
 	now, _, err := set.SetEnabled(site, deKey, false)
 	if err != nil {
 		t.Fatal(err)

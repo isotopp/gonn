@@ -19,7 +19,7 @@ import (
 const (
 	// maxBytes bounds a published file. That of the ISC has 125 KiB.
 	maxBytes = 4 << 20
-	// timeLimit is how long one source may take for everything.
+	// timeLimit is how long the download from one source may take.
 	timeLimit = 30 * time.Second
 	// maxRedirects bounds the redirects within a host.
 	maxRedirects = 3

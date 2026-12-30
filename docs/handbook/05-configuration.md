@@ -262,7 +262,7 @@ To decide on every message yourself, switch the check off. It takes effect at on
 gonn config set --site /var/lib/gonn controls.check-signatures false
 ```
 
-Then no signed message takes effect by itself. Those that name a group you carry wait for review. The others are rejected, and do not come again. To trust only some hierarchies, leave the check on and [switch keys off](07-groups.md#the-keys) instead.
+Then no signed message takes effect by itself. Those that name a group you carry wait for review, and so does a `newgroup` for a group that you do not carry. The others are rejected, and do not come again. To trust only some hierarchies, leave the check on and [switch keys off](07-groups.md#the-keys) instead.
 
 ### Data paths
 

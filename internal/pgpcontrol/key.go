@@ -39,9 +39,6 @@ type Key struct {
 	// ID is the long key ID, the last 16 digits of the fingerprint. A key in
 	// the format of PGP 2 has one of its own.
 	ID string
-	// SubkeyIDs are the long key IDs of the subkeys, which may sign too. That
-	// the key has signed them is not checked.
-	SubkeyIDs []string
 	// Algorithm is RSA or DSA, and Bits the size of the key.
 	Algorithm string
 	Bits      int
@@ -267,7 +264,6 @@ func ParseKeyring(data []byte) ([]Key, error) {
 			name = body
 		}
 		if tag == tagPublicSubkey {
-			key.SubkeyIDs = append(key.SubkeyIDs, subkeyID(body))
 			name, subkey = nil, -1
 			// Many are for encryption, and those of version 3 cannot be bound.
 			if part, err := parsePublicKey(body); err == nil && body[0] == 4 {
@@ -419,20 +415,6 @@ func fingerprint4(body []byte) string {
 	hash.Write([]byte{0x99, byte(len(body) >> 8), byte(len(body))})
 	hash.Write(body)
 	return fmt.Sprintf("%X", hash.Sum(nil))
-}
-
-// subkeyID returns the key ID of a subkey. One of version 4 has an ID whatever
-// its algorithm; many are for encryption. Any other that gonn cannot read has
-// none.
-func subkeyID(body []byte) string {
-	if len(body) > 0 && body[0] == 4 {
-		return fingerprint4(body)[24:]
-	}
-	key, err := parsePublicKey(body)
-	if err != nil {
-		return ""
-	}
-	return key.ID
 }
 
 // readNumbers reads the count numbers that data consists of (RFC 4880 §3.2).

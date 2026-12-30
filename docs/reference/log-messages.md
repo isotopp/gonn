@@ -315,7 +315,7 @@ These have only the level `DEBUG`, so no log has them. They are here because the
 | `outbound connection ended, others go on` | `DEBUG` | `peer`, `open`, `error` | One of several connections ended. |
 | `read article for a peer` | `DEBUG` | `message-id`, `error` | The article cannot be read from its buffer now. It waits in the queue. |
 
-Four messages above have the level `DEBUG` in a part of the cases: a deferred transfer, with `IHAVE` or `TAKETHIS`, whose cause is a signature that cannot be checked now; a second unapproved article of a peer in the same minute; and a control message for a group that you do not carry.
+Two messages above have the level `DEBUG` in a part of the cases: a second unapproved article of a peer in the same minute, and a control message for a group that you do not carry.
 
 ## Other lines
 

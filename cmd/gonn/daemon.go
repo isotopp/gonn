@@ -90,7 +90,8 @@ import (
 //     that of an account's marks; then reader's post lock
 //     (Service.HoldPosts), held by the control actions that change what a
 //     reader post is authorized under;
-//  3. the daemon's mutex;
+//  3. that of a refresh of the control keys (refreshingKeys), held while gonn
+//     fetches them from the network, and then the daemon's mutex;
 //  4. admission's groups lock, held by a reload from PrepareGroupsReload
 //     to its commit;
 //  5. a cycbuff's gate, shut by buffer drain and retire before they take

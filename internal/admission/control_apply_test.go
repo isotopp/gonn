@@ -330,7 +330,7 @@ func TestGenuineMessagesLeftForReview(t *testing.T) {
 		{"an empty list", "checkgroups de", "", 0, nil, "good signature", "it lists no group"},
 		{"a list outside its scope", "checkgroups de", "comp.a\tA\r\n", 0, nil, "good signature", "it lists no group"},
 		{"key switched off", "newgroup de.new", "", 0, func(t *testing.T, s *signedSite) {
-			// While the program runs, with a checker that would still say yes.
+			// During the check, with a checker that would still say yes.
 			s.checker.during = func() {
 				s.service.PublishControlChecks(admission.ControlChecks{Checker: &fakeChecker{
 					again: func(controlkeys.Verdict, controlkeys.Names) controlkeys.Verdict { return keyOff }}})

@@ -255,19 +255,6 @@ func (s *daemon) controlKeyAction(action string, args []string) (string, error) 
 	switch action {
 	case "controlkey.defaults":
 		return s.installDefaultControlKeys()
-	case "controlkey.import":
-		public, decodeErr := decodeControlKey(args[0])
-		if decodeErr != nil {
-			return "", decodeErr
-		}
-		shown := ""
-		if len(args) == 3 {
-			if shown = args[2]; shown == "" {
-				return "", errors.New("it is not said which key was shown")
-			}
-		}
-		done = "imported"
-		next, key, err = s.controlKeys.Import(s.site, public, args[1], shown)
 	case "controlkey.pattern":
 		done = "changed"
 		next, key, err = s.controlKeys.SetPattern(s.site, args[0], args[1])
@@ -283,13 +270,41 @@ func (s *daemon) controlKeyAction(action string, args []string) (string, error) 
 	default:
 		return "", fmt.Errorf("unknown control action %q", action)
 	}
-	// Also after an error, next is what the settings file has.
+	return s.useControlKeys(next, key, done, err)
+}
+
+// useControlKeys requires the daemon's mutex. It uses the keys that a change of key
+// gave, and says what that did. Also after an error, next is what the settings
+// file has.
+func (s *daemon) useControlKeys(next controlkeys.Set, key controlkeys.Key, done string, err error) (string, error) {
 	s.controlKeys = next
 	s.renewControlChecks()
 	if err != nil {
 		return "", err
 	}
 	return done + " " + key.String() + "\n", nil
+}
+
+// importControlKey reads a key before it takes the daemon's mutex, since a large one
+// can take seconds.
+func (s *daemon) importControlKey(args []string) (string, error) {
+	if known, _ := control.ActionOf("controlkey.import"); !known.Fits(args) {
+		return "", fmt.Errorf("controlkey.import got %d arguments", len(args))
+	}
+	public, err := decodeControlKey(args[0])
+	if err != nil {
+		return "", err
+	}
+	shown := ""
+	if len(args) == 3 {
+		if shown = args[2]; shown == "" {
+			return "", errors.New("it is not said which key was shown")
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next, key, err := s.controlKeys.Import(s.site, public, args[1], shown)
+	return s.useControlKeys(next, key, "imported", err)
 }
 
 // installDefaultControlKeys requires the daemon's mutex.

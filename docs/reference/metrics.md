@@ -116,7 +116,7 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `junk` | `235`, `239` | Stored in [the group `junk`](nntp-responses.md#articles-for-unknown-groups) only, and not passed on, because it names no carried group. `accepted` and `gonn_accepted_bytes_total` do not include it. |
 | `spam` | `235`, `239` | Dropped by [the spam filter](nntp-responses.md#the-spam-filter): not filed in its groups and not passed on, with or without a copy in [the group `spam`](nntp-responses.md#the-group-spam). `accepted` and `gonn_accepted_bytes_total` do not include it. |
 | `rejected` | `437`, `439` | Transferred but not taken: no carried group (unless it is `junk`), too old, dated more than 24 hours ahead, not [approved](nntp-responses.md#approval) for a moderated group, a [malformed](nntp-responses.md#malformed-headers) header, a Message-ID mismatch, too large for the buffer, over `articles.max-bytes`, or badly framed. An article of the last two kinds counts here, and only here, also if its `TAKETHIS` names a Message-ID that gonn knows or would defer. Most rejected articles are offered [only once](nntp-responses.md#rejected-articles): later offers count as `refused`. |
-| `deferred` | `436` after the transfer, `400` to `TAKETHIS` | Transferred but not taken now; the sender should retry. A storage error, a failed commit, or a control message whose [signature cannot be checked now](nntp-responses.md#control-messages-for-groups-not-carried). Offers that gonn puts off are counted [on their own](#deferred-offers). |
+| `deferred` | `436` after the transfer, `400` to `TAKETHIS` | Transferred but not taken now; the sender should retry. A storage error or a failed commit. Offers that gonn puts off are counted [on their own](#deferred-offers). |
 
 A transferred article counts at most once.
 
@@ -157,7 +157,7 @@ gonn checks the signature of each `newgroup`, `rmgroup` and `checkgroups` that w
 | `key_switched_off` | A good signature, but its key is off |
 | `wrong_hierarchy` | A good signature, but its key is not for all these groups |
 | `unknown_key` | Signed with a key that the site does not have |
-| `cannot_be_checked` | Signed, but the check is switched off, no key is on, gonn cannot use the kind of signature, or the signature leaves out `Message-ID` or `Date` |
+| `cannot_be_checked` | Signed, but the check is switched off, gonn cannot use the kind of signature, or the signature leaves out `Message-ID` or `Date` |
 | `unsigned` | Without a signature |
 | `bad_signature` | Forged or damaged, or by a revoked key. Logged, and not on the list |
 
@@ -393,7 +393,6 @@ control messages unsigned: 0
 control messages bad signature: 0
 genuine control messages applied: 0
 genuine control messages older than the last one applied: 0
-control messages not checked, queue full: 0
 group proposals: 0
 web reader requests ok: 214
 web reader requests refused: 3

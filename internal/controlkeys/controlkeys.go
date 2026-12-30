@@ -138,6 +138,10 @@ func (s Set) checkLoaded(site string) error {
 	}
 	path = filepath.Join(site, KeyringFile)
 	return sitefile.CheckLoaded(path, func() (bool, error) {
+		// To read large keys takes seconds, and the file is mostly as gonn wrote it.
+		if data, _, err := sitefile.ReadText(path, "keyring", pgpcontrol.MaxKeyringBytes); err == nil && bytes.Equal(data, s.keyring()) {
+			return true, nil
+		}
 		ring, err := loadKeyring(path)
 		if err != nil {
 			return false, err
@@ -270,7 +274,7 @@ func (s Set) Import(site string, public pgpcontrol.Key, pattern, shown string) (
 
 // AlreadyThere is the refusal to import a key that the site has.
 func AlreadyThere(key Info) error {
-	return fmt.Errorf("the key is there already: %s; to replace it by a newer copy, remove it first", key)
+	return fmt.Errorf("the key is there already: %s; to replace it by a newer copy, remove it first, or run gonn group control key refresh", key)
 }
 
 // SetPattern changes the pattern of the key that name means (List.Find).
@@ -324,12 +328,10 @@ func (s Set) Remove(site, name string) (Set, Key, error) {
 	return next, key, nil
 }
 
-func (s Set) with(keys ...Key) Set {
+func (s Set) with(key Key) Set {
 	next := Set{keys: map[string]Key{}}
 	maps.Copy(next.keys, s.keys)
-	for _, key := range keys {
-		next.keys[key.Fingerprint] = key
-	}
+	next.keys[key.Fingerprint] = key
 	return next
 }
 
@@ -343,11 +345,17 @@ func (s Set) sorted() []Key {
 	return slices.SortedFunc(maps.Values(s.keys), func(a, b Key) int { return strings.Compare(a.Fingerprint, b.Fingerprint) })
 }
 
-func (s Set) saveKeyring(site string) error {
+// keyring is the contents of the file with the keys.
+func (s Set) keyring() []byte {
 	var ring []byte
 	for _, key := range s.sorted() {
 		ring = append(ring, key.Data...)
 	}
+	return ring
+}
+
+func (s Set) saveKeyring(site string) error {
+	ring := s.keyring()
 	// What cannot be read again must not be written.
 	if len(ring) > pgpcontrol.MaxKeyringBytes {
 		return fmt.Errorf("the keyring would be larger than %d MiB", pgpcontrol.MaxKeyringBytes>>20)

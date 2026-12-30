@@ -38,7 +38,7 @@ func TestRefreshOfTheControlKeys(t *testing.T) {
 	newer := keysourcetest.NewKey(t, "news.announce.newgroups", 2048)
 	var isc, dana atomic.Value // http.HandlerFunc
 	isc.Store(keysourcetest.Text(big8, fresh))
-	dana.Store(keysourcetest.Text(keysourcetest.WithUserID(t, de, "a new name")))
+	dana.Store(keysourcetest.Text(de))
 	mux := http.NewServeMux()
 	mux.HandleFunc("/isc", func(w http.ResponseWriter, r *http.Request) { isc.Load().(http.HandlerFunc)(w, r) })
 	mux.HandleFunc("/dana", func(w http.ResponseWriter, r *http.Request) { dana.Load().(http.HandlerFunc)(w, r) })
@@ -49,7 +49,10 @@ func TestRefreshOfTheControlKeys(t *testing.T) {
 
 	s := startControlSiteWith(t, buildFaultsTestBinary(t), nil)
 	setFaults(t, s.site, "keys "+server.URL+" "+certificate)
-	s.command("group", "control", "key", "pattern", deKey, "de.comp.*")
+	s.command("group", "control", "key", "remove", deKey)
+	old := filepath.Join(t.TempDir(), "old.asc")
+	writeFile(t, old, string(keysourcetest.WithoutLastUserID(t, de).Armor()))
+	s.command("group", "control", "key", "import", old, "--pattern", "de.comp.*")
 	s.command("group", "control", "key", "disable", deKey)
 	listed := func(fingerprint string) string {
 		t.Helper()
@@ -71,7 +74,7 @@ func TestRefreshOfTheControlKeys(t *testing.T) {
 
 	refresh := []string{"group", "control", "key", "refresh"}
 	says(s.command(refresh...), "for de.comp.*, off: updated\n", ": unchanged\n", "a new key for comp.*", fresh.Fingerprint, "not found at ")
-	if line := listed(deKey); !strings.HasPrefix(line, deKey+"\toff\tde.comp.*\t") || !strings.Contains(line, "a new name") {
+	if line := listed(deKey); !strings.HasPrefix(line, deKey+"\toff\tde.comp.*\t") || !strings.Contains(line, de.UserIDs[1]) {
 		t.Fatalf("the key of de.*: %s", line)
 	}
 	if listed(fresh.Fingerprint) != "" {

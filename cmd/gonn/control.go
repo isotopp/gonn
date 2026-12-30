@@ -435,6 +435,8 @@ func (s *daemon) handle(ctx context.Context, by string, req control.Request) (st
 			binary = "gonn"
 		}
 		return s.admission.CheckgroupsScript(ctx, req.Args, binary)
+	case "controlkey.import":
+		return s.importControlKey(req.Args)
 	case "mail.check":
 		return s.checkMail(ctx, req.Args)
 	case "search.rebuild":
@@ -469,7 +471,7 @@ func (s *daemon) handleLocked(by string, req control.Request) (string, error) {
 		return s.setConfig(req.Args)
 	case "moderators.address", "moderators.set", "moderators.clear":
 		return s.moderatorsAction(req.Action, req.Args)
-	case "controlkey.import", "controlkey.pattern", "controlkey.enable", "controlkey.disable", "controlkey.remove", "controlkey.defaults":
+	case "controlkey.pattern", "controlkey.enable", "controlkey.disable", "controlkey.remove", "controlkey.defaults":
 		return s.controlKeyAction(req.Action, req.Args)
 	case "group.junk.add":
 		return s.addJunk(req.Args)
