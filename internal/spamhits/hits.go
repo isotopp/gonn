@@ -71,16 +71,20 @@ type Hit struct {
 // Store keeps the list over a restart: *metadata.Store implements it.
 type Store interface {
 	SpamHits(ctx context.Context) ([]metadata.SpamHit, error)
-	ChangeSpamHits(ctx context.Context, added []metadata.SpamHit, gone []int64) error
+	// ChangeSpamHits stores new hits, which all have IDs above last, and deletes
+	// those in gone and any others above last.
+	ChangeSpamHits(ctx context.Context, added []metadata.SpamHit, gone []int64, last int64) error
 }
 
 // List holds the latest hits. It can be used concurrently.
 type List struct {
 	// store is nil if nothing is saved. saving lets one Save run at a time, and
-	// guards stored, the IDs that the store has.
-	store  Store
-	saving sync.Mutex
-	stored map[int64]struct{}
+	// guards stored, the IDs that the store has, and lastStored, the highest that it
+	// ever had. If a Save fails, the store may have higher ones all the same.
+	store      Store
+	saving     sync.Mutex
+	stored     map[int64]struct{}
+	lastStored int64
 
 	// mu is held only for a moment, and never while something is written.
 	mu   sync.Mutex
@@ -136,6 +140,7 @@ func Open(ctx context.Context, store Store, now time.Time) (*List, error) {
 		l.stored[hit.ID] = struct{}{}
 		l.put(hit)
 	}
+	l.lastStored = l.last
 	l.prune(now)
 	return l, nil
 }
@@ -186,7 +191,7 @@ func (l *List) Save(ctx context.Context, now time.Time) error {
 	if len(added) == 0 && len(gone) == 0 {
 		return nil
 	}
-	if err := l.store.ChangeSpamHits(ctx, added, gone); err != nil {
+	if err := l.store.ChangeSpamHits(ctx, added, gone, l.lastStored); err != nil {
 		return err
 	}
 	for _, id := range gone {
@@ -194,6 +199,7 @@ func (l *List) Save(ctx context.Context, now time.Time) error {
 	}
 	for _, hit := range added {
 		l.stored[hit.ID] = struct{}{}
+		l.lastStored = hit.ID
 	}
 	return nil
 }
