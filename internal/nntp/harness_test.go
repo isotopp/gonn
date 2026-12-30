@@ -185,6 +185,8 @@ type siteOptions struct {
 	sessionLimit, loginsPerAddress int
 	// junk gives the site the group junk, with a buffer of its own.
 	junk bool
+	// spamBuffer does the same for the group spam.
+	spamBuffer bool
 	// spam is the spam filter; nil selects none.
 	spam *spamfilter.Filter
 	// legacyPeer is the service's LegacyPeer; nil selects none.
@@ -218,11 +220,18 @@ func newTestSite(t *testing.T, options siteOptions) *testSite {
 	if err := spool.Create(filepath.Join(storageDir, "default.cycbuff"), 1<<20); err != nil {
 		t.Fatal(err)
 	}
-	if options.junk {
-		if err := spool.Create(filepath.Join(storageDir, "junk.cycbuff"), 128<<10); err != nil {
+	config := "buffers:\n  - {name: default, size: 1MiB}\n"
+	for name, wanted := range map[string]bool{groups.Junk: options.junk, groups.Spam: options.spamBuffer} {
+		if !wanted {
+			continue
+		}
+		if err := spool.Create(filepath.Join(storageDir, name+".cycbuff"), 128<<10); err != nil {
 			t.Fatal(err)
 		}
-		const config = "buffers:\n  - {name: default, size: 1MiB}\n  - {name: junk, size: 128KiB}\nrules:\n  - {name: default, groups: '*', to: default}\n"
+		config += "  - {name: " + name + ", size: 128KiB}\n"
+	}
+	config += "rules:\n  - {name: default, groups: '*', to: default}\n"
+	if options.junk || options.spamBuffer {
 		if err := os.WriteFile(filepath.Join(dir, "storage.yaml"), []byte(config), 0o600); err != nil {
 			t.Fatal(err)
 		}

@@ -1,7 +1,10 @@
 package tests
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -30,7 +33,9 @@ func TestSpamFilterIsSetLive(t *testing.T) {
 
 	controlTestCommand(t, binary, site, true, "config", "set", "spam.crosspost-limit", "2")
 	expect("reported", "1", "0")
-	controlTestCommand(t, binary, site, true, "spam", "mode", "crosspost", "drop")
+	if out := controlTestCommand(t, binary, site, true, "spam", "mode", "crosspost", "drop"); out != "made buffer spam of 64 MiB\nupdated spam.crosspost\n" {
+		t.Errorf("spam mode drop printed %q", out)
+	}
 	expect("dropped", "1", "1")
 	if out := controlTestCommand(t, binary, site, true, "spam", "status"); out != `CHECK      MODE    LIMITS
 crosspost  drop    spam.crosspost-limit 2
@@ -49,5 +54,115 @@ groups that take binaries: those with binaries as a part of their name
 		if out := controlTestCommand(t, binary, site, false, "spam", "mode", bad[0], bad[1]); !strings.Contains(out, "report or drop") && !strings.Contains(out, "the checks are crosspost, binary") {
 			t.Errorf("spam mode %q: %s", bad, out)
 		}
+	}
+}
+
+// An existing site gets the buffer of the group spam with the first check that is
+// set to drop. A command that is refused, or fails halfway, changes nothing.
+func TestTheFirstDropMakesTheBuffer(t *testing.T) {
+	t.Parallel()
+	binary := buildControlTestBinary(t)
+	siteDir := shortControlTestDir(t)
+	initControlTestSite(t, binary, siteDir)
+	stop := sync.OnceFunc(startControlTestDaemon(t, binary, siteDir))
+	t.Cleanup(stop)
+	gonn := func(args ...string) string {
+		t.Helper()
+		return controlTestCommand(t, binary, siteDir, true, args...)
+	}
+	buffer := filepath.Join(siteDir, "storage", "spam.cycbuff")
+	refused := func(want string, args ...string) {
+		t.Helper()
+		if out := controlTestCommand(t, binary, siteDir, false, args...); !strings.Contains(out, want) {
+			t.Errorf("%q: %s; want %q", args, out, want)
+		}
+		if _, err := os.Stat(buffer); !os.IsNotExist(err) {
+			t.Errorf("%q left the buffer: %v", args, err)
+		}
+		if out := gonn("storage", "buffer", "list"); strings.Contains(out, "spam") {
+			t.Errorf("%q left storage changed:\n%s", args, out)
+		}
+		if out := gonn("spam", "status"); strings.Contains(out, "drop") {
+			t.Errorf("%q set a check to drop:\n%s", args, out)
+		}
+	}
+	drop := []string{"spam", "mode", "binary", "drop", "--yes"}
+
+	refused("use gonn spam mode binary drop, which makes the buffer", "config", "set", "spam.binary", "drop")
+	gonn("storage", "metabuf", "add", "other")
+	refused("staged", drop...)
+	gonn("storage", "metabuf", "remove", "other")
+	// The key that others can read stops the change of site.yaml, after the
+	// buffer is made.
+	key := filepath.Join(siteDir, "tls", "key.pem")
+	if err := os.Chmod(key, 0644); err != nil {
+		t.Fatal(err)
+	}
+	refused("key.pem", drop...)
+	if err := os.Chmod(key, 0600); err != nil {
+		t.Fatal(err)
+	}
+	stop()
+	setDaemonEnv(t, "GONN_MIN_FREE", "1000000GiB")
+	stop = sync.OnceFunc(startControlTestDaemon(t, binary, siteDir))
+	t.Cleanup(stop)
+	refused("too little space for a buffer of 64 MiB", drop...)
+	stop()
+	setDaemonEnv(t, "GONN_MIN_FREE", "1GiB")
+
+	// A site that carries a group spam keeps it, and has no copies.
+	groupFile := filepath.Join(siteDir, "groups.yaml")
+	if err := os.WriteFile(groupFile, []byte("groups:\n  - name: spam\n    moderated: false\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	stop = sync.OnceFunc(startControlTestDaemon(t, binary, siteDir))
+	t.Cleanup(stop)
+	if out := gonn(drop...); out != "updated spam.binary\nthe site carries a group called spam, so gonn keeps no copies of dropped articles\n" {
+		t.Errorf("spam mode with a group spam printed %q", out)
+	}
+	if _, err := os.Stat(buffer); !os.IsNotExist(err) {
+		t.Errorf("a site with a group spam has the buffer: %v", err)
+	}
+	gonn("config", "set", "spam.crosspost", "drop")
+	gonn("group", "remove", "spam")
+
+	if out := gonn(drop...); out != "made buffer spam of 64 MiB\nupdated spam.binary\n" {
+		t.Errorf("spam mode drop printed %q", out)
+	}
+	if out := gonn(drop...); out != "updated spam.binary\n" {
+		t.Errorf("spam mode drop with a buffer printed %q", out)
+	}
+	gonn("config", "set", "spam.crosspost", "drop")
+}
+
+// A copy in spam is not offered to a peer that subscribes to everything and to
+// spam by name.
+func TestDroppedArticlesAreNotRelayed(t *testing.T) {
+	t.Parallel()
+	binary := buildControlTestBinary(t)
+	site := shortControlTestDir(t)
+	initControlTestSite(t, binary, site)
+	fixture := newDownstreamFixture(t, false, nil)
+	t.Cleanup(startControlTestDaemon(t, binary, site))
+	configureIHAVEPeer(t, binary, site)
+	controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
+	controlTestCommand(t, binary, site, true, "config", "set", "spam.crosspost-limit", "1")
+	controlTestCommand(t, binary, site, true, "spam", "mode", "crosspost", "drop", "--yes")
+	setDownstream(t, binary, site, fixture.address, "--tls-ca", fixture.ca)
+	for _, list := range []string{"limit", "request"} {
+		runSubscriptionCLI(t, binary, site, true, list, "down", "*,spam,local.carried")
+	}
+	in, reader := dialIHAVEPeer(t, binary, site)
+	defer in.Close()
+	for _, article := range [][2]string{{"<dropped@example.net>", "local.carried,spam"}, {"<good@example.net>", "local.carried"}} {
+		offerArticle(t, in, reader, article[0], ihaveArticle(article[0], article[1], time.Now(), "", "fixture\r\n"), 235)
+	}
+	// The peer gets the articles in order, so nothing went before this one.
+	if event := fixture.receive(t); event.kind != "article" || event.id != "<good@example.net>" {
+		t.Errorf("the peer got %s %s, %v", event.kind, event.id, event.err)
+	}
+	waitDownstreamQueueEmpty(t, site)
+	if out := controlTestCommand(t, binary, site, true, "storage", "buffer", "list"); !strings.HasSuffix(out, "spam\tspam\t64 MiB\tactive\t1\n") {
+		t.Errorf("the buffer of spam does not have the copy:\n%s", out)
 	}
 }

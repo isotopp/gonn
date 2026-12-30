@@ -24,11 +24,28 @@ type SpamFilter interface {
 	Undo(spamfilter.Verdict)
 }
 
-// dropped is the decision of the spam filter against an article. It is final, so
-// history gets the Message-ID and no other peer sends the article. The peer gets
-// the reply to an accepted one.
-func dropped() decision {
-	return decision{disposition: counters.TransferSpam, final: true}
+// drop carries out the decision of the spam filter against an article. The peer
+// gets the reply to an accepted one, whatever happens here. History gets the
+// Message-ID, so that no other peer sends the article.
+//
+// The operator finds a copy in groups.Spam, if that has room. The copy withdraws
+// nothing (applyWithdrawal). Without one, the decision is final, which enters the
+// Message-ID alone.
+func (a *Service) drop(ctx context.Context, transfer Transfer, parsed article.Parsed, raw []byte, active State) decision {
+	dropped := decision{disposition: counters.TransferSpam, final: true}
+	if _, carried := active.Groups.Lookup(groups.Spam); carried {
+		return dropped // The site has no copies, and the operator knows.
+	}
+	err := NoRoomFor(groups.Spam, active.Groups, active.Storage)
+	if err == nil {
+		_, err = a.fileOwn(ctx, groups.Spam, transfer, parsed, raw, active)
+	}
+	if err == nil {
+		dropped.final = false // History has the Message-ID, with the copy.
+	} else if ctx.Err() == nil && a.copyWarned.due(a.now()) {
+		slog.Warn("no copy of a dropped article is kept in the group spam", "message-id", parsed.MessageID, "error", err)
+	}
+	return dropped
 }
 
 // settled reports whether the article does not come again: it is here, or it was

@@ -214,9 +214,12 @@ func (s *daemon) setConfig(args []string) (string, error) {
 	}
 	if args[0] == junkSetting && file.Articles.Junk {
 		state := s.admission.State()
-		if err := admission.NoRoomForJunk(state.Groups, state.Storage); err != nil {
+		if err := admission.NoRoomFor(groups.Junk, state.Groups, state.Storage); err != nil {
 			return "", fmt.Errorf("the group junk cannot be switched on: %w", err)
 		}
+	}
+	if err := s.checkDropSetting(args[0], file.Spam); err != nil {
+		return "", err
 	}
 	// The save writes every key file holds, so they are the file's keys
 	// from then on.

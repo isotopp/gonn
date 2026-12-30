@@ -197,6 +197,7 @@ These fields mean the same in every message:
 | Message | Level | Fields | Meaning, and what to do |
 |---|---|---|---|
 | `the spam filter failed, the article goes past it` | `ERROR` | `message-id`, `error` | An error in gonn. The article is treated as if the filter had found nothing. At most one line in a minute; [`gonn_spam_errors_total`](metrics.md) counts all. Report it. |
+| `no copy of a dropped article is kept in the group spam` | `WARN` | `message-id`, `error` | The article is dropped all the same. For example, it is larger than the buffer, or [the group `spam`](cli.md#the-group-spam) has no buffer. At most one line in a minute. Look at the error. If there is no buffer, `gonn spam mode <check> drop` makes one. |
 
 ## Logins and connections
 

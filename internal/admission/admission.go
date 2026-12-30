@@ -130,8 +130,9 @@ type Service struct {
 	// could not be checked, an article that the junk buffer did not take, a full
 	// list of pending controls, and its full size cap for checkgroups.
 	uncheckedWarned, junkWarned, fullWarned, sizeWarned everyMinute
-	// spamWarned does the same for a spam filter that fails.
-	spamWarned everyMinute
+	// spamWarned does the same for a spam filter that fails, and copyWarned for a
+	// dropped article of which no copy is kept.
+	spamWarned, copyWarned everyMinute
 	// spam is Options.Spam.
 	spam SpamFilter
 
@@ -577,7 +578,7 @@ func (a *Service) fileArticle(ctx context.Context, transfer Transfer, id string,
 			checked = a.keepControl(ctx, transfer, parsed, raw)
 		}
 		if checked == nil {
-			return dropped()
+			return a.drop(ctx, transfer, parsed, raw, active)
 		}
 		spam = spam.Spared()
 	}
@@ -652,8 +653,8 @@ type Article struct {
 	// the article was filed. checkApart is Transfer.Apart.
 	checked    *checkedControl
 	checkApart func(check func())
-	// junk is set for an article in groups.Junk (fileUnknown).
-	junk bool
+	// own is the own group that the article is filed in (fileOwn), or empty.
+	own string
 }
 
 // Committed is the outcome of Commit: the disposition, and the article's body,
@@ -673,6 +674,10 @@ func (a *Service) Commit(ctx context.Context, active State, incoming Article) (C
 	id := parsed.MessageID
 	entry := articles.Article{History: articles.History{MessageID: id, ArrivedAt: incoming.Arrived, PostedAt: parsed.PostedAt}}
 	if incoming.Destination != "trash" {
+		store := a.storage.Store
+		if incoming.own == groups.Spam {
+			store = a.storage.TryStore // The peer does not wait for a copy.
+		}
 		var protected spool.Token
 		if incoming.withdrawal != nil && parsed.Headers.Get("Supersedes") != "" {
 			var err error
@@ -681,14 +686,14 @@ func (a *Service) Commit(ctx context.Context, active State, incoming Article) (C
 				return Committed{Result: counters.TransferDeferred}, err
 			}
 		}
-		token, release, err := a.storage.Store(ctx, active.Storage, incoming.Destination, incoming.Raw, protected)
+		token, release, err := store(ctx, active.Storage, incoming.Destination, incoming.Raw, protected)
 		for errors.Is(err, storage.ErrStaleStorage) || errors.Is(err, storage.ErrMemberRetired) {
 			// A sync made a member current after this filing took its
 			// snapshot, or the member it chose was retired before it could
 			// append. Either change is published by now, so file into the
 			// published configuration instead.
 			active.Storage = a.State().Storage
-			token, release, err = a.storage.Store(ctx, active.Storage, incoming.Destination, incoming.Raw, protected)
+			token, release, err = store(ctx, active.Storage, incoming.Destination, incoming.Raw, protected)
 		}
 		if errors.Is(err, spool.ErrRecordDoesNotFit) {
 			return Committed{Result: counters.TransferRejected, unstored: true}, err
@@ -717,12 +722,9 @@ func (a *Service) Commit(ctx context.Context, active State, incoming Article) (C
 				return err
 			}
 		}
-		return applyWithdrawal(filing, active.Storage, parsed, incoming.junk)
+		return applyWithdrawal(filing, active.Storage, parsed, incoming.own)
 	})
 	result, err := filingResult(recorded)
-	if result == counters.TransferAccepted && incoming.junk {
-		result = counters.TransferJunked
-	}
 	return Committed{Result: result, body: entry.Body}, err
 }
 

@@ -10,35 +10,15 @@ import (
 	"github.com/spf13/cobra"
 
 	"gonn/internal/control"
+	siteconfig "gonn/internal/site"
+	"gonn/internal/sitefile"
 	"gonn/internal/spamfilter"
 )
 
 func spamCommand(site *string) *cobra.Command {
 	spam := &cobra.Command{Use: "spam", Short: "Manage the spam filter"}
 	spam.AddCommand(
-		&cobra.Command{
-			Use:   "mode <check> <off|report|drop>",
-			Short: "Switch a check of the spam filter off, or have it report or drop",
-			Long: `Set the mode of a check, as gonn config set does with spam.<check>. It takes
-effect at once. "gonn spam status" lists the checks.
-
-report changes nothing for readers and peers. With drop, an article of a peer
-that the check hits is not stored and not passed on, and its Message-ID goes
-into history, so that no other peer sends it. The peer gets the reply of an
-accepted article.`,
-			Example: "  gonn spam mode crosspost drop",
-			Args:    cobra.ExactArgs(2),
-			RunE: func(cmd *cobra.Command, args []string) error {
-				var names []string
-				for _, check := range spamfilter.DefaultSettings().Checks() {
-					if string(check.Check) == args[0] {
-						return runControlCommand(cmd, *site, control.Request{Action: "config.set", Args: []string{"spam." + args[0], args[1]}})
-					}
-					names = append(names, string(check.Check))
-				}
-				return fmt.Errorf("%q is not a check; the checks are %s", args[0], strings.Join(names, ", "))
-			},
-		},
+		spamModeCommand(site),
 		withJSONOutput(&cobra.Command{
 			Use:   "status",
 			Short: "Show the mode and the limits of each check of the spam filter",
@@ -49,6 +29,43 @@ accepted article.`,
 		}),
 	)
 	return spam
+}
+
+func spamModeCommand(site *string) *cobra.Command {
+	mode := &cobra.Command{
+		Use:   "mode <check> <off|report|drop>",
+		Short: "Switch a check of the spam filter off, or have it report or drop",
+		Long: `Set the mode of a check, as gonn config set does with spam.<check>. It takes
+effect at once. "gonn spam status" lists the checks.
+
+report changes nothing for readers and peers. With drop, an article of a peer
+that the check hits is not filed in its groups and not passed on, and its
+Message-ID goes into history, so that no other peer sends it. The peer gets the
+reply of an accepted article.
+
+A copy of a dropped article is kept in the group spam. If that has no buffer,
+drop makes one of ` + sitefile.FormatCapacity(siteconfig.SpamBufferBytes) + ` first, at once and without storage sync. New copies
+overwrite the oldest ones when it is full. Accounts see the group only if their
+pattern names it.`,
+		Example: "  gonn spam mode crosspost drop",
+		Args:    cobra.ExactArgs(2),
+	}
+	yes := yesFlag(mode)
+	mode.RunE = func(cmd *cobra.Command, args []string) error {
+		var names []string
+		for _, check := range spamfilter.DefaultSettings().Checks() {
+			if string(check.Check) == args[0] {
+				request := control.Request{Action: "config.set", Args: []string{"spam." + args[0], args[1]}}
+				if args[1] == string(spamfilter.Drop) {
+					return runSpamDrop(cmd, *site, *yes, request)
+				}
+				return runControlCommand(cmd, *site, request)
+			}
+			names = append(names, string(check.Check))
+		}
+		return fmt.Errorf("%q is not a check; the checks are %s", args[0], strings.Join(names, ", "))
+	}
+	return mode
 }
 
 // spamStatus is the reply of gonn spam status: the settings in use.

@@ -10,13 +10,11 @@ import (
 	"gonn/internal/counters"
 	"gonn/internal/groups"
 	"gonn/internal/junklist"
-	"gonn/internal/storage"
 )
 
 var (
 	errNoCarriedGroup = errors.New("article has no carried newsgroup")
 	errJunkOff        = errors.New("articles.junk is false")
-	errJunkCarried    = errors.New("the site carries a group called junk")
 )
 
 // JunkOff says why articles for unknown groups are rejected, or nil if they are
@@ -25,16 +23,7 @@ func (s State) JunkOff() error {
 	if !s.Articles.Junk {
 		return errJunkOff
 	}
-	return NoRoomForJunk(s.Groups, s.Storage)
-}
-
-// NoRoomForJunk says why a site cannot have the group groups.Junk, whether or not
-// articles.junk is true, or nil if it can.
-func NoRoomForJunk(carried groups.Catalogue, active storage.Snapshot) error {
-	if _, found := carried.Lookup(groups.Junk); found {
-		return errJunkCarried
-	}
-	return active.JunkOff()
+	return NoRoomFor(groups.Junk, s.Groups, s.Storage)
 }
 
 // PublishJunkList replaces the junk list, and takes the groups that it has out of
@@ -82,9 +71,6 @@ func (a *Service) unlisted(parsed article.Parsed, active State) []string {
 // and else rejected. Every such article comes here once it has passed all other
 // checks, and only one that is deferred comes again.
 //
-// An article in junk is not relayed, and a control message in it changes no
-// group: so Finish does not get it. No storage rule applies.
-//
 // Nobody asked for these articles, so trouble with their buffer is no reason to
 // defer them, which ends a streaming connection. They are rejected then.
 //
@@ -118,17 +104,13 @@ func (a *Service) fileJunk(ctx context.Context, transfer Transfer, parsed articl
 	if active.JunkOff() != nil {
 		return reject
 	}
-	raw, parsed, err := article.RelayPath(raw, parsed, transfer.PathIdentity, transfer.Identities)
-	if err != nil {
-		return reject
-	}
-	committed, err := a.Commit(ctx, active, Article{
-		Source: transfer.Peer, Parsed: parsed, Raw: raw, Arrived: a.now(),
-		Filed: []string{groups.Junk}, Destination: groups.Junk, junk: true,
-	})
+	committed, err := a.fileOwn(ctx, groups.Junk, transfer, parsed, raw, active)
 	if committed.unstored && ctx.Err() == nil {
 		a.warnJunk(parsed.MessageID, err)
 		return reject
+	}
+	if err == nil {
+		return decision{disposition: counters.TransferJunked}
 	}
 	return decision{disposition: committed.Result, err: err}
 }

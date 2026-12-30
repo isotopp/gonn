@@ -254,7 +254,7 @@ All numbers and durations must be positive.
 
 ### Spam
 
-These are the settings of [the spam filter](nntp-responses.md#the-spam-filter), which looks at the articles of peers. The mode of a check is `off`, `report` or `drop`. `report` leaves the article alone. [`gonn spam mode`](cli.md#gonn-spam) sets a mode too.
+These are the settings of [the spam filter](nntp-responses.md#the-spam-filter), which looks at the articles of peers. The mode of a check is `off`, `report` or `drop`. `report` leaves the article alone. [`gonn spam mode`](cli.md#gonn-spam) sets a mode too. `config set` refuses `drop` while [the group `spam`](cli.md#the-group-spam) has no buffer; `gonn spam mode` makes it.
 
 | Key | Type | Default | Change | Meaning |
 |---|---|---|---|---|
