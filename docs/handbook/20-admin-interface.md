@@ -320,7 +320,7 @@ The form of a rule says what is wrong with a pattern while you type. You can [tr
 For each check there are its mode and its limits, each with a button of its own. Below them are the moderated groups and the peers. All of it takes effect at once.
 
 - **Before a check goes to `drop`,** the page shows its latest hits and asks. If there is no buffer for the copies yet, it says how much space that takes, and makes it if you agree.
-- **Beside a limit** stands how many of the known hits another one would have left. "gonn cannot tell" are hits from before the limit was last changed.
+- **Beside a limit** stands how many of the known hits another one would have left. Hits for which "gonn cannot tell" are mostly from before the limit was changed, or no longer in the list.
 - **If a flag or a variable sets a value,** the page names it and has no form, since a change in `site.yaml` would do nothing.
 
 ### Jobs: what runs in the background?
@@ -415,8 +415,9 @@ The first list has every change that was made with this account in the browser. 
 | `peer.inbound.set`, `peer.legacy.inbound.set` | A way to send you articles | `gonn peer remove`, or set the right login again |
 | `peer.user.add`, `peer.user.rotate` | A login for the peers' app | `gonn peer user remove`, or `rotate` |
 | `group.…`, `controlmsg.…` | Nothing, but your groups are not as they were | Add the missing groups again. `group.remove`, `group.apply` and `controlmsg.apply-checkgroups` name them, the removed ones first; if the entry says "and 30 more", take the names from the lines `groups removed` in the log. Articles that are [still stored](07-groups.md#what-removing-a-group-does) come back. Check the junk list. |
-| `spam.rule.add`, `spam.rule.set`, `spam.rule.remove` | With `accept`, a way past your filter. With `drop`, they can keep out whatever they like, and no peer notices. | `gonn spam rule list`. Remove what you do not know, and set the others right again. |
-| `spam.drop`, `config.set` with `spam.…` | The same with the checks: all off, or limits so low that most articles are dropped | `gonn spam status` has the modes and limits. Set them again with `gonn spam mode` and `gonn config set`. |
+| `spam.drop` | A rule or a check that keeps out whatever they like. No peer notices. | For a rule, `gonn spam rule remove`, or set it right again. For a check, `gonn spam mode <check> report`. |
+| `spam.rule.add`, `spam.rule.set`, `spam.rule.remove` | With `action=accept`, a way past your filter | `gonn spam rule list`. Remove what you do not know, and correct the others. |
+| `config.set` with `spam.…` | A filter that is off, or limits so low that a check that drops takes most articles | `gonn spam status` has the modes and limits. Set them again with `gonn spam mode` and `gonn config set`. |
 | `peer.spam` | With `report`, a peer whose spam gets in | `gonn peer spam <peer> check` |
 | `peer.purge`, `peer.remove`, `user.remove` | Nothing | A queue is lost. A removed peer [can be brought back](08-peers.md#removing-a-peer). A reader needs a new account. |
 
