@@ -282,3 +282,14 @@ describe("the question before a loss", () => {
     await settled();
   });
 });
+
+it("moves the focus to the title if the question went with the thing that it was about", async () => {
+  const page = (asks: boolean) => <><h1 id="title" tabIndex={-1}>Things</h1>{asks && (
+    <Confirm title="Remove it?" action="Remove" onClose={() => {}} onConfirm={async () => {
+      await show(page(false));
+    }}>It is gone then.</Confirm>)}</>;
+  const { one } = await show(page(true));
+  one("#confirm .is-danger").focus();
+  one("#confirm .is-danger").click();
+  await vi.waitFor(() => expect(document.activeElement!.id).toBe("title"));
+});
