@@ -4,7 +4,7 @@ import type { App } from "../logic/app";
 import { texts } from "../logic/texts";
 import { age, ageInWords, fullDate } from "../logic/time";
 import { hiddenThreads, pageNumber, rowsOf, type Found, type Row, type Visit } from "../logic/visit";
-import { classes } from "./classes";
+import { classes } from "../../../shared/views/classes";
 import { CommandButton } from "./command";
 import { openPopup, PopupButton } from "./popup";
 

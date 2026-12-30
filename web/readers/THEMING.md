@@ -1,8 +1,8 @@
 # Themes for the newsreader
 
-A theme is a style sheet that comes after the app's own. There is no switch for themes yet; this page says what a theme may rely on.
+A theme is a style sheet that comes after the app's own. There is no switch for themes yet; this page says what a theme may rely on. The admin app has the same `theme.css`, and the rules for bars, buttons, fields and dialogs in [`controls.css`](../shared/styles/controls.css).
 
-- It sets the custom properties of [`src/styles/theme.css`](src/styles/theme.css) again. That is enough for other colours, fonts, sizes and distances.
+- It sets the custom properties of [`theme.css`](../shared/styles/theme.css) again. That is enough for other colours, fonts, sizes and distances.
 - It selects by the classes and ids below for anything else. The app's own rules select by one or two classes, and a state such as `:hover` counts as one. So a rule of the theme with the same classes wins.
 - It must not rely on the names of elements, their order or their nesting.
 

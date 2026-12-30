@@ -1,10 +1,10 @@
-import type { ComponentChildren } from "preact";
-import { useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
+import { classes } from "../../../shared/views/classes";
+import { Dialog } from "../../../shared/views/dialog";
 import type { App, State } from "../logic/app";
 import { commandsOf, keyText, shortcutsOf } from "../logic/commands";
 import { findGroups } from "../logic/groups";
 import { texts } from "../logic/texts";
-import { classes } from "./classes";
 import { PopupView } from "./popup";
 import { RuleView } from "./rules";
 
@@ -27,30 +27,6 @@ export function DialogView({ app, state }: { app: App; state: State }) {
     case undefined:
       return null;
   }
-}
-
-/** The browser keeps the focus inside, closes it on Escape and gives the focus back. */
-export function Dialog({ id, class: name, title, onClose, children }: { id: string; class?: string; title: string; onClose: () => void; children: ComponentChildren }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useLayoutEffect(() => {
-    const element = dialog.current!;
-    element.showModal();
-    return () => element.close();
-  }, []);
-  return (
-    <dialog ref={dialog} id={id} class={classes("dialog", name)} aria-labelledby="dialog-title"
-      // The event comes late. It must not close the next dialog.
-      onClose={() => dialog.current?.isConnected && onClose()}
-      onClick={(event) => event.target === dialog.current && onClose()}>
-      <div class="dialog-content">
-        <header class="dialog-header">
-          <h2 id="dialog-title" class="dialog-title"><bdi>{title}</bdi></h2>
-          <button class="button is-framed" onClick={onClose}>{texts.close}</button>
-        </header>
-        {children}
-      </div>
-    </dialog>
-  );
 }
 
 /** Where the handbook for readers is: on the same listener, for every site. */
