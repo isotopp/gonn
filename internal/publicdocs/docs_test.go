@@ -20,18 +20,20 @@ var allowed = map[string]string{
 
 	// INN's public list of moderators, which the format of nnrp/moderators
 	// comes from. Operators are meant to use these addresses.
-	"moderators.isc.org":                       "the forwarding service for moderated groups",
-	"%s@moderators.isc.org":                    "its template",
+	"ftp.isc.org":           "the server with the published keys of many hierarchies",
+	"www.dana.de":           "the server with the published key of de.*",
+	"moderators.isc.org":    "the forwarding service for moderated groups",
+	"%s@moderators.isc.org": "its template",
 	"comp-lang-c-moderated@moderators.isc.org": "the template filled in, for a group in the examples",
-	"%s@fido7.org":                             "a template of that list",
-	"news-moderator-%s@perl.org":               "a template of that list",
-	"%s@moderators.fj-news.org":                "a template of that list",
-	"%s@news.medlux.ru":                        "a template of that list",
-	"%s@nl.news-admin.org":                     "a template of that list",
-	"%s@moderators.relcom.ru":                  "a template of that list",
-	"%s@arnes.si":                              "a template of that list",
-	"%s@moderators.dana.de":                    "the template that the administration of de.* recommends",
-	"moderators-request@isc.org":               "where corrections for moderators.isc.org go, as that list says",
+	"%s@fido7.org":               "a template of that list",
+	"news-moderator-%s@perl.org": "a template of that list",
+	"%s@moderators.fj-news.org":  "a template of that list",
+	"%s@news.medlux.ru":          "a template of that list",
+	"%s@nl.news-admin.org":       "a template of that list",
+	"%s@moderators.relcom.ru":    "a template of that list",
+	"%s@arnes.si":                "a template of that list",
+	"%s@moderators.dana.de":      "the template that the administration of de.* recommends",
+	"moderators-request@isc.org": "where corrections for moderators.isc.org go, as that list says",
 }
 
 func TestDocsHaveNothingThatMustNotBePublic(t *testing.T) {

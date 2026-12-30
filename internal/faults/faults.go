@@ -31,6 +31,8 @@
 //	hash slow <duration>       each password hash first sleeps for duration
 //	samples <n>                the history of metrics takes a sample whenever n
 //	                           changes, and none by the clock
+//	keys <address> <file>      the published keys are fetched from address/isc
+//	                           and address/dana, whose certificate is in file
 //
 // Every password hash, faulted or not, is counted and logged as "password
 // hash started count=<n>" (see Set.PasswordHash).

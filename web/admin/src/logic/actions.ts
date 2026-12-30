@@ -82,6 +82,7 @@ export const areas: readonly Area[] = [
     "controlkey.disable": "Disable a key",
     "controlkey.remove": "Remove a key",
     "controlkey.defaults": "Install the default keys",
+    "controlkey.refresh": "Fetch the published keys again",
   } },
   { title: "Spam filter", actions: {
     "spam.drop": "Set the spam filter to drop",

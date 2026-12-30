@@ -11,7 +11,7 @@ gonn [command] [--site <dir>] [--output text|json]
 | Flag | Default | Meaning |
 |---|---|---|
 | `--site <dir>` | `$GONN_SITE`, else `.` | The site directory. Every command takes it. |
-| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list`, `peer status`, `storage buffer list`, `storage rule list`, `search status`, `spam status`, `spam list`, `spam show`, `spam test`, `spam rule list`, `spam rule try`, `reader list`, `group list`, `group show`, `group junk list`, `group unknown list`, `group control list`, `group control show`, `group control key list`, `moderators show`, `motd show`, `admin list` and `admin log`; see [JSON output](json-output.md). Every other command refuses it with exit 2 before it does anything. |
+| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list`, `peer status`, `storage buffer list`, `storage rule list`, `search status`, `spam status`, `spam list`, `spam show`, `spam test`, `spam rule list`, `spam rule try`, `reader list`, `group list`, `group show`, `group junk list`, `group unknown list`, `group control list`, `group control show`, `group control key list`, `group control key refresh`, `moderators show`, `motd show`, `admin list` and `admin log`; see [JSON output](json-output.md). Every other command refuses it with exit 2 before it does anything. |
 
 The site directory comes from `--site`, else the `GONN_SITE` environment variable, else the current directory. An empty `GONN_SITE` counts as unset.
 
@@ -32,7 +32,7 @@ The error goes to standard error after `gonn: `. A script can retry on 3, and tr
 
 ### Confirmations
 
-Commands that delete or discard something ask first when standard input is a terminal: `peer purge`, `peer remove`, `peer inbound remove`, `peer outbound remove`, `peer legacy inbound remove`, `peer legacy outbound remove`, `storage buffer drain`, `storage buffer remove`, `search disable`, `reader remove`, `group remove`, `group control key remove`, and `group apply` when its lines remove a group. `group control key import` asks too, after it has shown the key, and `group junk enable`, `spam mode`, `spam rule add` and `spam rule set` when they have to make a buffer. `group unknown create --like` shows the groups that it creates and asks. The question says what goes, and ends in `[y/N]`:
+Commands that delete or discard something ask first when standard input is a terminal: `peer purge`, `peer remove`, `peer inbound remove`, `peer outbound remove`, `peer legacy inbound remove`, `peer legacy outbound remove`, `storage buffer drain`, `storage buffer remove`, `search disable`, `reader remove`, `group remove`, `group control key remove`, and `group apply` when its lines remove a group. `group control key import` asks too, after it has shown the key, `group control key refresh` asks about each new key, and `group junk enable`, `spam mode`, `spam rule add` and `spam rule set` when they have to make a buffer. `group unknown create --like` shows the groups that it creates and asks. The question says what goes, and ends in `[y/N]`:
 
 ```console
 $ gonn peer remove downstream.example.com
@@ -96,6 +96,7 @@ Carried groups and pending group control messages. See [chapter 7](../handbook/0
 | `group control key disable <key>` | Switch a key off, but keep it. |
 | `group control key remove <key> [--yes]` | Remove a key. Asks first on a terminal. |
 | `group control key defaults` | Install the keys that come with gonn and are not there, as `init` does: those of the Big 8 and of `de.*` switched on, and those of `at.*`, `fr.*`, `nl.*` and `us.*` switched off. A key that is there keeps its patterns and state. |
+| `group control key refresh [--accept <fingerprint>] [--output json]` | Fetch the published copies of the keys that come with gonn, over HTTPS from `ftp.isc.org`, and for `de.*` from `www.dana.de`, and add what is new in them, such as a revocation. Keeps the patterns and states, and all that the site knows of a key. Says for each key whether it is `unchanged` or `updated`, was `not found`, or failed, which leaves it as it was. A new key of a hierarchy is shown and not installed. On a terminal, the command asks about each; in a script, `--accept` installs the one with this fingerprint, with the patterns of the old key. Any other key is `left as it is`. It can take 15 seconds. The exit status is 0 also if a server did not answer. |
 | `group junk add <pattern>...` | Put group patterns on [the junk list](#the-junk-list). |
 | `group junk remove <pattern>...` | Take patterns off the junk list. |
 | `group junk list [--as-subscription] [--output json]` | List the patterns, one per line, or print them as [exclusions for a subscription](#the-junk-list). |

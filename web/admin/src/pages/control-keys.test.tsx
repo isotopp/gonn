@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import offer from "../../../../internal/adminapi/examples/control-key-offer.json";
 import example from "../../../../internal/adminapi/examples/control-keys.json";
+import refreshed from "../../../../internal/adminapi/examples/control-keys-refresh.json";
 import patterns from "../../../../internal/adminapi/examples/patterns.json";
 import { ApiError } from "../logic/api";
 import { maxKeyBytes } from "../logic/control-keys";
@@ -218,4 +219,45 @@ it("keeps the focus in the page when the button that had it is at work or gone",
   await vi.waitFor(() => expect(all(".key-list .key")).toHaveLength(3));
   await vi.advanceTimersByTimeAsync(10);
   expect(document.activeElement!.id).toBe("title");
+});
+
+const job = { id: 1, kind: "controlkey.refresh", about: [], by: "kris", state: "running", can_stop: false, started: "2026-12-30T15:00:00Z", result_count: 0 };
+const openRefreshed = async (own: Record<string, unknown> = {}) => {
+  const shown = await open({ "POST /control-keys/refresh": job, "GET /jobs/1": { ...job, state: "done", ended: job.started, results: [], answer: refreshed }, ...own });
+  await shown.press("Refresh the keys…");
+  expect(shown.one("dialog").textContent).toMatch(/ftp\.isc\.org.*www\.dana\.de/);
+  expect(shown.asked).not.toContain("POST /control-keys/refresh");
+  await shown.press("Refresh the keys");
+  await shown.wait();
+  return shown;
+};
+
+it("says what a refresh did with each key", async () => {
+  const { all, root, bodies, asked } = await openRefreshed();
+  expect(bodies[asked.indexOf("POST /control-keys/refresh")]).toEqual({});
+  const found = all(".keys-found .fact").map((fact) => fact.textContent);
+  expect(found).toHaveLength(4);
+  expect(found[0]).toContain("does not know where it is published");
+  expect(found[1]).toContain("no answer in 15s <i>");
+  expect(found[1]).toContain("https://www.dana.de/pgp/dana.txt");
+  expect(found[2]).toContain("There is a new key, which is not imported");
+  expect(found[3]).toContain("The key is revoked");
+  expect(root.querySelectorAll("img, script, i, b")).toHaveLength(0);
+  // The list is loaded again, since a key may have changed.
+  expect(asked.filter((each) => each === "GET /control-keys").length).toBeGreaterThan(1);
+});
+
+it("imports a new key only after it has shown both", async () => {
+  const [offered] = refreshed.keys[2]!.new;
+  const { press, one, asked, bodies, marks } = await openRefreshed({ [taken]: { text: "" } });
+  await press("Look at the new key…");
+  const dialog = one("dialog").textContent!;
+  expect(dialog).toContain(refreshed.keys[2]!.key.fingerprint);
+  expect(dialog).toContain(offered!.key.fingerprint);
+  expect(dialog).toContain("<b>Trust me</b>");
+  expect(asked).not.toContain(taken);
+  await press("Import this key");
+  expect(bodies[asked.indexOf(taken)]).toEqual({ file: offered!.file, pattern: offered!.key.pattern, shown: offered!.shown });
+  expect(marks.at(-1)).toBe("none");
+  expect(one(".keys-done").textContent).toMatch(/^Imported, and switched on: news\.announce/);
 });

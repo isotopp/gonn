@@ -243,7 +243,7 @@ gonn group control key disable --site /var/lib/gonn 0C18C8B7
 
 ### The keys
 
-The keys come with gonn, or from you. gonn never collects a key from an article or from the network. List them, here on a new site:
+The keys come with gonn, or from you. gonn never takes a key from an article, and asks the network only when [you tell it to](#refresh-the-keys). List them, here on a new site:
 
 ```console
 $ gonn group control key list --site /var/lib/gonn | cut -f1-5
@@ -281,6 +281,7 @@ The key is on from then on. The pattern `*`, for all groups, is refused: the own
 | Switch it on again | `gonn group control key enable <key>` |
 | Remove a key | `gonn group control key remove <key>` |
 | Install the keys that come with gonn where they are missing | `gonn group control key defaults` |
+| Fetch the published keys again | [`gonn group control key refresh`](#refresh-the-keys) |
 
 **In the browser,** the page **Control keys** does all this. It takes the key as a file or as text, shows what is in it, and imports that key only after you have compared it. It also says which keys are weak, revoked or expired.
 
@@ -288,11 +289,27 @@ Each takes effect with the next message. `defaults` brings back a key you remove
 
 - **An unknown key** signed a message that waits as `unknown key`, with the ID of the key. It may be a forger's, or a hierarchy may have a new key. Ask its administration, not the message.
 - **A key past its expiry date** still counts: what is in the set and on is used. gonn logs the warning `group control message signed with a key past its expiry date`. Look whether the hierarchy has published a new one.
-- **A revoked key** does not count: its owner has withdrawn it, and gonn treats its messages like forged ones. That holds also if it is past its expiry date. gonn knows only of a revocation that is in the key you imported, and does not look for others: when you hear of one, switch the key off.
+- **A revoked key** does not count: its owner has withdrawn it, and gonn treats its messages like forged ones. That holds also if it is past its expiry date. gonn knows only of a revocation that is in its copy of the key. A [refresh](#refresh-the-keys) fetches a newer copy, for the keys that come with gonn. When you hear of a revocation of another one, switch the key off.
 
-**When a hierarchy changes its key,** import the new one with the pattern of the old, check that a message signed with it takes effect, and switch the old one off. To replace a key by a newer copy with the same fingerprint, remove it first. Messages that came before you had the key do not come again, except those that wait on the review list; add their groups by hand, or wait for the next `checkgroups`.
+**When a hierarchy changes its key,** import the new one with the pattern of the old, check that a message signed with it takes effect, and switch the old one off. To replace a key by a newer copy with the same fingerprint, refresh the keys, or remove it first. Messages that came before you had the key do not come again, except those that wait on the review list; add their groups by hand, or wait for the next `checkgroups`.
 
 The [site directory reference](../reference/site-directory.md#the-keys-of-control-messages) describes the files.
+
+#### Refresh the keys
+
+Each release of gonn has the keys as they were published then. Between releases, fetch them yourself, a few times a year or when a hierarchy announces a new key:
+
+```sh
+gonn group control key refresh --site /var/lib/gonn
+```
+
+In the browser, it is **Refresh the keys…** on the page **Control keys**. gonn does it only when you ask. It fetches the key of `de.*` from `www.dana.de`, and the others that come with gonn from `ftp.isc.org`, over HTTPS. A firewall has to let it out to port 443 there. A key that you got elsewhere stays as it is.
+
+- **What is new in a key that you have is added:** a revocation, a new date, or another name. Its groups stay, and whether it is on. A revocation that gonn has seen stays, also if the published copy lacks it.
+- **A new key is never installed by itself.** gonn shows its fingerprint and type beside those of the old one. Compare them with what the administration of the hierarchy says elsewhere, such as in its group. Then answer the question of the command, or name the key in a script with `--accept <fingerprint>`. The new key gets the groups of the old one, and is on. Switch the old one off when messages come that are signed with the new.
+- **If a server does not answer, or sends something that is no use,** the keys stay as they were, and gonn says so.
+
+[Chapter 15](15-security.md#control-messages) says whom you trust with it.
 
 ### The control groups
 

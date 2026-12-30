@@ -28,6 +28,41 @@ export interface KeyOffer {
   readonly shown: string;
 }
 
+/** A new key that a refresh found. It is imported with `file`, the groups of `key`, and `shown`. */
+export interface NewKey extends KeyOffer {
+  readonly file: string;
+}
+
+/** What a refresh did with one key. `key` is as it is now. */
+export interface Refreshed {
+  readonly key: ControlKey & { readonly validity?: ListedKey["validity"] };
+  readonly result: "unchanged" | "updated" | "not_found" | "failed" | "no_address";
+  /** Where the key was looked for, or "". */
+  readonly address: string;
+  readonly reason: string;
+  readonly new: readonly NewKey[];
+}
+
+/** The answer of the job that POST /control-keys/refresh starts. */
+export interface Refresh {
+  readonly keys: readonly Refreshed[];
+}
+
+export function resultOf({ result, key }: Refreshed): string {
+  switch (result) {
+    case "unchanged":
+      return "Nothing new.";
+    case "updated":
+      return key.validity === "revoked" ? "Updated. The key is revoked, so messages signed with it no longer count." : "Updated.";
+    case "not_found":
+      return "It is not published there. The key stays as it was.";
+    case "failed":
+      return "That failed. The key stays as it was.";
+    case "no_address":
+      return "gonn does not know where it is published. The key stays as it was.";
+  }
+}
+
 /** The part of GET /stats that says whether gonn can check signatures at all. */
 export interface ControlChecks {
   readonly control_checks: { readonly ready: boolean; readonly reason: string };

@@ -313,6 +313,8 @@ function warningsOf(key: string, { before, after, changed, stays, undo, connecte
         `Whatever collects the metrics at ${old} has to be told the new address. Whoever reaches ${value} can read them without a login, and they name every peer.`, ...unaffected];
     case "search.enabled":
       return !off ? [] : ["This switches search off and deletes the header file, which has the subjects and authors of all articles. The articles stay, and gonn makes the file again when search is switched on. Until then, readers in the browser can search only one group at a time, and more slowly."];
+    case "controls.check-signatures":
+      return !off ? [] : ["gonn then checks no control message, so none takes effect by itself. Those that could change your groups wait for you, forged ones too, and gonn cannot tell you which are genuine."];
     case "articles.history-window":
       return !shorter(old, value) ? [] : ["gonn forgets the Message-IDs of older articles, and refuses articles that are older than this. Forgotten ones do not come back if the time is made longer again."];
     case "login.deadline":

@@ -34,6 +34,7 @@ func registerControlKeys(s *Service) {
 	}), changes(controlKeys))
 	handle(s, "DELETE /control-keys/{key}", act("controlkey.remove", namedControlKey), changes(controlKeys))
 	handle(s, "POST /control-keys/defaults", act("controlkey.defaults", noArguments), unmarked("it changes no key that is there"))
+	handle(s, "POST /control-keys/refresh", job("controlkey.refresh", noArguments), unmarked("it only adds to a key what its owner has published"))
 }
 
 func namedControlKey(c *call, _ none) []string { return []string{c.PathValue("key")} }

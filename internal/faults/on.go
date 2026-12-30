@@ -3,6 +3,7 @@
 package faults
 
 import (
+	"crypto/x509"
 	"database/sql/driver"
 	"fmt"
 	"log/slog"
@@ -17,6 +18,7 @@ import (
 
 	"gonn/internal/admissionstate"
 	"gonn/internal/disksync"
+	"gonn/internal/keysource"
 )
 
 // holdPoll is how often a held sync looks at the fault file again.
@@ -43,6 +45,8 @@ type faults struct {
 	hash   hashFault
 	// samples is the number of the line "samples", or 0 without one.
 	samples int64
+	// keys is the server of the line "keys".
+	keys keysource.Fetcher
 }
 
 // hashFault holds or slows each password hash.
@@ -139,6 +143,9 @@ func (f *faults) add(fields []string) error {
 		f.samples = n
 		return nil
 	}
+	if fields[0] == "keys" {
+		return f.addKeys(fields[1:])
+	}
 	if len(fields) < 3 {
 		return fmt.Errorf("%q: want a kind, a store and a value", strings.Join(fields, " "))
 	}
@@ -188,6 +195,22 @@ func (f *faults) addHash(args []string) error {
 	default:
 		return fmt.Errorf("hash: want hold, or slow with a duration")
 	}
+	return nil
+}
+
+func (f *faults) addKeys(args []string) error {
+	if len(args) != 2 {
+		return fmt.Errorf("keys: want an address and a file")
+	}
+	certificate, err := os.ReadFile(args[1])
+	if err != nil {
+		return fmt.Errorf("keys: %w", err)
+	}
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(certificate) {
+		return fmt.Errorf("keys: %s has no certificate", args[1])
+	}
+	f.keys = keysource.Fetcher{Roots: roots, Addresses: map[string]string{keysource.ISC: args[0] + "/isc", keysource.Dana: args[0] + "/dana"}}
 	return nil
 }
 
@@ -389,4 +412,10 @@ func (s *Set) SampleTimer() func(time.Duration) (<-chan time.Time, func()) {
 		}()
 		return due, func() { close(done) }
 	}
+}
+
+// KeySource returns what fetches the published keys: from the server of a "keys"
+// line, or from where they are.
+func (s *Set) KeySource() func() keysource.Fetcher {
+	return func() keysource.Fetcher { return s.current().keys }
 }

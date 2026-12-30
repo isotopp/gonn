@@ -2,12 +2,13 @@ import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { noMark, type App } from "../logic/app";
 import { presentOf } from "../logic/edit";
-import { base64, effectOf, hasOldFingerprint, madeAt, maxKeyBytes, weaknessOf, type ControlChecks, type ControlKey, type KeyOffer, type ListedKey } from "../logic/control-keys";
+import { base64, effectOf, hasOldFingerprint, madeAt, maxKeyBytes, weaknessOf, type ControlChecks, type ControlKey, resultOf, type KeyOffer, type ListedKey, type NewKey, type Refresh, type Refreshed } from "../logic/control-keys";
 import type { PageProps } from "../logic/pages";
 import { Confirm, focusHeading } from "../views/confirm";
 import { EditNotes, useEdit } from "../views/edit";
 import { Fact } from "../views/fact";
 import { Field } from "../views/field";
+import { JobPanel, useJob } from "../views/jobs";
 import { useLoaded } from "../views/load";
 import { PatternField } from "../views/patterns";
 import { Problem } from "../views/problem";
@@ -19,13 +20,16 @@ export function ControlKeys({ app }: PageProps) {
   const { data, error, reload } = useLoaded<{ keys: ListedKey[] }>(app, "/control-keys");
   const stats = useLoaded<ControlChecks>(app, "/stats");
   const [done, setDone] = useState<ComponentChildren>();
-  const [asking, setAsking] = useState<"import" | "defaults">();
+  const [asking, setAsking] = useState<"import" | "defaults" | "refresh">();
   const checks = stats.data?.control_checks;
 
   const changed = async (what: ComponentChildren) => {
     setDone(what);
     await Promise.all([reload(), stats.reload()]);
   };
+
+  const refresh = useJob<never, Refresh>(app, "controlkey.refresh", { onEnd: () => void Promise.all([reload(), stats.reload()]) });
+  const refreshing = refresh.state.starting || refresh.state.job?.state === "running";
 
   const ask = (what: typeof asking) => {
     setDone(undefined);
@@ -42,6 +46,7 @@ export function ControlKeys({ app }: PageProps) {
       <p class="keys-bar">
         <button class="button is-main" aria-expanded={asking === "import"} onClick={() => ask(asking === "import" ? undefined : "import")}>Import a key…</button>
         <button class="button is-framed" onClick={() => ask("defaults")}>Install the default keys…</button>
+        <button class="button is-framed" aria-disabled={refreshing} onClick={() => !refreshing && ask("refresh")}>{refreshing ? "Fetching the keys…" : "Refresh the keys…"}</button>
       </p>
       <div class="keys-done" role="status">{done}</div>
       {asking === "import" && <Import app={app} onClose={(what) => {
@@ -52,10 +57,62 @@ export function ControlKeys({ app }: PageProps) {
         }
       }} />}
       {asking === "defaults" && <Defaults app={app} onDone={changed} onClose={() => setAsking(undefined)} />}
+      {asking === "refresh" && (
+        <Confirm title="Fetch the published keys?" action="Refresh the keys" onConfirm={() => refresh.start("/control-keys/refresh", {})} onClose={() => setAsking(undefined)}>
+          gonn asks ftp.isc.org for the keys of the Big 8 and most others, and www.dana.de for that of de.*. Both see the address of this server.{"\n\n"}
+          What is new in a key that you have is added, such as a revocation. Its groups stay, and whether it is on. A key that you do not have is only shown: you decide about it.
+        </Confirm>
+      )}
+      <JobPanel app={app} run={refresh}>
+        {({ answer }) => answer && <Found app={app} found={answer} have={data?.keys} onChanged={changed} />}
+      </JobPanel>
       {data ? data.keys.length === 0
         ? <p class="table-empty quiet">There are no keys. Each control message that could change your groups waits for you.</p>
         : <ul class="key-list">{data.keys.map((key) => <Key key={key.state.fingerprint} app={app} listed={key} onChanged={changed} onStale={reload} />)}</ul>
         : error === undefined && <p class="quiet">Loading…</p>}
+    </>
+  );
+}
+
+/** What the refresh did with each key, and the new keys that it found. */
+function Found({ app, found, have, onChanged }: {
+  app: App; found: Refresh; have: readonly ListedKey[] | undefined; onChanged: (what: ComponentChildren) => Promise<void>;
+}) {
+  const [asking, setAsking] = useState<{ readonly old: Refreshed; readonly offer: NewKey }>();
+  if (found.keys.length === 0) {
+    return <p class="job-text">There are no keys to refresh. Install the default keys first.</p>;
+  }
+  const isHere = ({ key }: NewKey) => have?.some(({ state }) => state.fingerprint === key.fingerprint) ?? false;
+  return (
+    <>
+      <dl class="key-facts keys-found">
+        {found.keys.map((one) => (
+          <Fact key={one.key.fingerprint} name={<Names of={one.key} />} note={one.address !== "" && <>Looked for at <bdi>{one.address}</bdi></>} value={(
+            <>
+              {resultOf(one)}{one.reason !== "" && <> <bdi>{one.reason}</bdi></>}
+              {one.new.map((offer) => (
+                <p key={offer.key.fingerprint} class="key-note">
+                  {isHere(offer) ? "The new key is imported: " : "There is a new key, which is not imported: "}
+                  <bdi class="code">{offer.key.fingerprint}</bdi>{" "}
+                  {!isHere(offer) && <button class="button is-framed" onClick={() => setAsking({ old: one, offer })}>Look at the new key…</button>}
+                </p>
+              ))}
+            </>
+          )} />
+        ))}
+      </dl>
+      {asking && (
+        <Confirm title="Import this new key?" action="Import this key" onClose={() => setAsking(undefined)} onConfirm={async () => {
+          const { file, key, shown } = asking.offer;
+          await app.change("PUT", pathOf(key), { file, pattern: key.pattern, shown }, { mark: noMark });
+          await onChanged(<>Imported, and switched on: <Names of={key} /></>);
+        }}>
+          Old key: <Names of={asking.old.key} />, {asking.old.key.type}{"\n"}<span class="code">{asking.old.key.fingerprint}</span>{"\n\n"}
+          New key: <Names of={asking.offer.key} />, {asking.offer.key.type}, made {madeAt(asking.offer.key, Date.now())}{"\n"}<span class="code">{asking.offer.key.fingerprint}</span>{"\n\n"}
+          Compare the fingerprint of the new key, and the type too, with what the hierarchy publishes elsewhere. The names prove nothing.{"\n\n"}
+          From then on, a message signed with it adds, changes and removes the groups <bdi>{asking.offer.key.pattern}</bdi> without asking you. The old key stays as it is until you switch it off.
+        </Confirm>
+      )}
     </>
   );
 }

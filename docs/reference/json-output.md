@@ -514,6 +514,30 @@ The first four fields are those of [`gonn group list`](#gonn-group-list). `stora
 
 `keys` is sorted by fingerprint. `pattern` is the list of group patterns the key is good for. `algorithm`, `RSA` or `DSA`, and `bits` are the two parts of `type`. `weak` is true for a key of fewer than 2048 bits, which is [too weak for new signatures](../handbook/15-security.md#control-messages) and counts all the same. In `user_ids`, characters that cannot be printed are replaced by `?`, and a long one is cut. `validity` is `"revoked"` or `"expired"`, and is left out for any other key. An expired key counts, a revoked one [does not](site-directory.md#the-keys-of-control-messages).
 
+## `gonn group control key refresh`
+
+```json
+{
+  "keys": [
+    {
+      "key": { "fingerprint": "8E181BEF0BE638962C1A5C98FAFE7B550C18C8B7", "key_id": "FAFE7B550C18C8B7", "type": "RSA 4096", "algorithm": "RSA", "bits": 4096, "weak": false, "created": "2021-03-14T00:00:00Z", "user_ids": ["news.announce.newgroups"], "pattern": "comp.*,news.*", "enabled": true },
+      "result": "not_found",
+      "address": "https://ftp.isc.org/pub/pgpcontrol/PGPKEYS",
+      "reason": "",
+      "new": [
+        {
+          "key": { "fingerprint": "0123456789ABCDEF0123456789ABCDEF01234567", "key_id": "89ABCDEF01234567", "type": "RSA 4096", "algorithm": "RSA", "bits": 4096, "weak": false, "created": "2026-03-01T00:00:00Z", "user_ids": ["news.announce.newgroups"], "pattern": "comp.*,news.*", "enabled": true },
+          "shown": "0123456789ABCDEF0123456789ABCDEF01234567 5f2c",
+          "file": "mQINBA..."
+        }
+      ]
+    }
+  ]
+}
+```
+
+`keys` has each key of the site as it is after the refresh, with the fields of [`gonn group control key list`](#gonn-group-control-key-list). `result` is `unchanged`, `updated`, `not_found`, `failed`, or `no_address` for a key that gonn does not know an address for. `address` is where it looked. `reason` says why it failed, or what else is wrong with what is there, and is else empty. `new` has other keys there that claim to be for the same hierarchy, and that the site does not have. **None is installed**, and `key` is what `--accept` would install. `file` is the key in base64, and `shown` is for the web admin interface.
+
 ## `gonn moderators show`
 
 ```json

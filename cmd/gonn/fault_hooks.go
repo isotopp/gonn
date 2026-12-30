@@ -6,6 +6,7 @@ import (
 	"gonn/internal/admissionstate"
 	"gonn/internal/articles"
 	"gonn/internal/faults"
+	"gonn/internal/keysource"
 	"gonn/internal/metadata"
 	"gonn/internal/password"
 	"gonn/internal/peerqueue"
@@ -71,4 +72,13 @@ func hashWithFaults(hooks *faults.Set) {
 	if hash := hooks.PasswordHash(); hash != nil {
 		password.SetVerifyHook(hash)
 	}
+}
+
+// keySourceWithFaults returns what fetches the published keys. A test can name
+// another server for them.
+func keySourceWithFaults(hooks *faults.Set) func() keysource.Fetcher {
+	if source := hooks.KeySource(); source != nil {
+		return source
+	}
+	return func() keysource.Fetcher { return keysource.Fetcher{} }
 }

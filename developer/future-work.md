@@ -8,7 +8,7 @@ This is the one list of work that is not done. It replaces `developer/improvemen
 
 High priority (operator, 2026-12-30). Three reviews of the whole code, not of one branch. The last ones of [security](done/2026-12-13-security-review/security-review.md) and [tests](done/2026-12-13-test-review/test-review.md) are from 2026-12-13, before the reader interface, the newsreader, the article store, signed control messages and legacy feeds. Each gives ranked findings with file and line, and the operator picks from them, as under [Decisions](#decisions).
 
-- **Security review.** What an outsider, a reader, a peer and a stolen session can reach: the web port with all that it serves from strangers, NNTP, control messages and GnuPG, legacy feeds, stored secrets, and what the log gives away. It also checks that the fixes of the first review still hold.
+- **Security review.** What an outsider, a reader, a peer and a stolen session can reach: the web port with all that it serves from strangers, NNTP, control messages and their signatures, legacy feeds, stored secrets, and what the log gives away. It also checks that the fixes of the first review still hold.
 - **Refactoring review.** Where the structure makes changes hard: duplicated logic, shallow or tangled packages, code that nobody uses. It proposes no change of behaviour. The [last one](done/2026-12-11-package-split/refactoring-review.md) led to the package split.
 - **Test review.** Behaviour without a test, tests that say the same twice or test the implementation, flaky tests, and the run time. The suite must not get slower.
 
@@ -100,7 +100,7 @@ Larger, each an epic or more:
   - sign the articles readers post here;
   - verify signed articles in general, optional; PGP Moose signatures on approved articles may belong here.
 
-  The signatures of control messages are checked since 2026-12-29, with GnuPG 1.4 as a program and a store for public keys. Questions: where the keys of other signers come from and who trusts them; which signature formats are in use; which library is pure Go and maintained.
+  The signatures of control messages are checked since 2026-12-29, and since 2026-12-30 by gonn itself, in `internal/pgpcontrol`: RSA and DSA signatures in the old formats, without encryption or signing. Questions: where the keys of other signers come from and who trusts them; which signature formats are in use; whether that package grows or a library takes over.
 - **Review: failure and operations.** Disk full, a corrupt SQLite file, and restore: does the code do what the handbook says?
 - **Review: privacy and retention.** What logs, reader accounts and posting identities keep, and for how long.
 - **Registration of readers.** Nobody reads without an account (2026-12-16), but people could create one themselves in the web app. Questions: who may, how an operator approves or limits it, and how to keep out abuse.

@@ -12,8 +12,8 @@ type Action struct {
 	// Long is set for an action that may outlast the control deadline: storage
 	// allocation (which group.junk.enable and spam.drop do too), retained-record
 	// scans, the check of all of metadata.sqlite and the article store, a list of
-	// spam hits and a try of a rule, which read articles, expiry, and a mail check,
-	// which mail.timeout limits.
+	// spam hits and a try of a rule, which read articles, expiry, a mail check,
+	// which mail.timeout limits, and a refresh of the keys, which fetches them.
 	Long bool
 	// Result is set if the journal gets what the action says when it is done, for one
 	// that people run to see what comes of it.
@@ -176,6 +176,8 @@ var actions = map[string]Action{
 	"controlkey.disable":  changes(thing("key")),
 	"controlkey.remove":   changes(thing("key")),
 	"controlkey.defaults": changes(),
+	// It goes to the network, and names the keys that it changed itself.
+	"controlkey.refresh": changes().long(),
 
 	"peer.list":   reads,
 	"peer.status": reads,

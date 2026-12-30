@@ -163,7 +163,7 @@ If a file has an edit that is not loaded, gonn refuses the change in the browser
 | `gonn group control list`, `gonn group control show`, `gonn group control approve`, `gonn group control ignore` | **Control messages** | |
 | `gonn group control checkgroups` | **Control messages** | In place of a script, the page has the changes to choose from. |
 | `gonn group control forget` | No | It is rare: only to take an older `checkgroups` again. |
-| `gonn group control key list`, `gonn group control key import`, `gonn group control key pattern`, `gonn group control key enable`, `gonn group control key disable`, `gonn group control key remove`, `gonn group control key defaults` | **Control keys** | |
+| `gonn group control key list`, `gonn group control key import`, `gonn group control key pattern`, `gonn group control key enable`, `gonn group control key disable`, `gonn group control key remove`, `gonn group control key defaults`, `gonn group control key refresh` | **Control keys** | |
 | `gonn group unknown list`, `gonn group unknown review`, `gonn group unknown create`, `gonn group unknown junk` | **Unknown groups** | |
 | `gonn group junk list`, `gonn group junk add`, `gonn group junk remove` | **Unknown groups** | |
 | `gonn group junk enable`, `gonn group junk disable` | **Settings** | The setting is `articles.junk`. If there is no buffer for `junk`, only the command makes it in the same step. |
@@ -502,6 +502,7 @@ The first list has every change that was made with this account in the browser. 
 | `peer.user.add`, `peer.user.rotate` | A login for the peers' app | `gonn peer user remove`, or `rotate` |
 | `group.…`, `controlmsg.…` | Nothing, but your groups are not as they were | Add the missing groups again. `group.remove`, `group.apply` and `controlmsg.apply-checkgroups` name them, the removed ones first; if the entry says "and 30 more", take the names from the lines `groups removed` in the log. Articles that are [still stored](07-groups.md#what-removing-a-group-does) come back. Check the junk list. |
 | `controlkey.import`, `controlkey.enable`, `controlkey.pattern` | A key that counts. **Whoever has it can add and remove the groups that it is good for, without a login.** | `gonn group control key list`, and remove what you do not know. Compare the groups of the others. |
+| `controlkey.refresh` | What the owner of a key has published, such as a revocation. The new keys that it finds are imported with `controlkey.import`. | Nothing; what is published counts |
 | `controlkey.disable`, `controlkey.remove` | Nothing, but true messages now wait for you | `gonn group control key enable`, `defaults`, or `import` |
 | `moderators.set`, `moderators.clear` | The posts of your readers to moderated groups, sent by mail to an address of their choice | Set the right list again, from your backup |
 | `config.set`, `reload` | A listener on another address, readers or the metrics open that were not, lower limits, or articles that are forgotten sooner | Each entry has the new value. The old one is in the entry before, or in your backup. Look at `gonn config show --sources`. |

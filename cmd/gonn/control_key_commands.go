@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 
 	"gonn/internal/control"
 	"gonn/internal/controlkeys"
+	"gonn/internal/keysource"
 	"gonn/internal/pgpcontrol"
 )
 
@@ -63,7 +65,70 @@ without it.`
 		change("pattern <key> <patterns>", "Change the groups a key is good for", "controlkey.pattern", 2),
 		change("enable <key>", "Switch a key on", "controlkey.enable", 1),
 		change("disable <key>", "Switch a key off, but keep it", "controlkey.disable", 1),
-		remove, defaults)
+		remove, defaults, controlKeyRefreshCommand(site))
+	return command
+}
+
+func controlKeyRefreshCommand(site *string) *cobra.Command {
+	var accept string
+	command := withJSONOutput(&cobra.Command{
+		Use:   "refresh",
+		Short: "Fetch the keys again from where they are published",
+		Long: `Fetch the published copies of the keys that come with gonn, over HTTPS from the
+addresses in the program, and add what is new in them: user IDs, an end date, or
+a revocation. The groups of a key stay, and whether it is on. Nothing that the
+site knows is lost.
+
+A new key for a hierarchy is shown and not installed. Compare its fingerprint and
+type with what the hierarchy publishes. On a terminal, the command then asks
+whether to install it. In a script, name it with --accept. The new key gets the groups of
+the old one, which stays until you switch it off.`,
+		Args: cobra.NoArgs,
+	})
+	command.Flags().StringVar(&accept, "accept", "", "install the new key with this fingerprint")
+	command.RunE = func(cmd *cobra.Command, _ []string) error {
+		if accept != "" && selectedOutput(cmd) == outputJSON {
+			return usageErrorf("--accept does not go with --output json")
+		}
+		refresh, err := structuredReply[controlkeys.Refresh](cmd, *site, control.Request{Action: "controlkey.refresh"})
+		if err != nil {
+			return err
+		}
+		if err := printReply(cmd, refresh); err != nil || selectedOutput(cmd) == outputJSON {
+			return err
+		}
+		accept = strings.ToUpper(strings.Join(strings.Fields(accept), ""))
+		found := false
+		for _, old := range refresh.Keys {
+			for _, offered := range old.New {
+				if accept == "" {
+					if !canAsk(cmd) {
+						continue
+					}
+					err := confirm(cmd, false, func() (string, error) {
+						return fmt.Sprintf("Old key: %s, %s\nNew key: %s, %s\nLet the new key sign control messages for %s too", old.Key.Fingerprint, old.Key.Type,
+							offered.Key.Fingerprint, offered.Key.Type, offered.Key.Pattern), nil
+					})
+					if errors.Is(err, errNotConfirmed) {
+						continue
+					} else if err != nil {
+						return err
+					}
+				} else if accept != offered.Key.Fingerprint {
+					continue
+				}
+				found = true
+				if err := runControlCommand(cmd, *site, control.Request{Action: "controlkey.import",
+					Args: []string{offered.File, offered.Key.Pattern, offered.Shown}}); err != nil {
+					return err
+				}
+			}
+		}
+		if accept != "" && !found {
+			return fmt.Errorf("no new key %s is published; none was installed", accept)
+		}
+		return nil
+	}
 	return command
 }
 
@@ -244,4 +309,37 @@ func (s *daemon) installDefaultControlKeys() (string, error) {
 		fmt.Fprintf(&out, "%s %s\n", done, key)
 	}
 	return out.String(), nil
+}
+
+// refreshControlKeys fetches the published copies of the keys, and joins them with
+// those of the site. It holds the daemon's mutex only to read and to save them, so
+// nothing waits for the network or for a large key.
+func (s *daemon) refreshControlKeys(ctx context.Context) (controlkeys.Refresh, error) {
+	if !s.refreshingKeys.TryLock() {
+		return controlkeys.Refresh{}, errors.New("the keys are being refreshed already; look again when that has ended")
+	}
+	defer s.refreshingKeys.Unlock()
+	s.mu.Lock()
+	from := s.controlKeys
+	s.mu.Unlock()
+	addresses := from.Addresses()
+	var answers []keysource.Answer
+	if len(addresses) > 0 { // Without an address, Fetch asks all sources.
+		answers = s.keySource().Fetch(ctx, addresses...)
+	}
+	if err := ctx.Err(); err != nil {
+		return controlkeys.Refresh{}, err
+	}
+	next, refresh := from.Refresh(answers, time.Now())
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next, err := s.controlKeys.SaveRefreshed(s.site, from, next)
+	if err != nil {
+		return controlkeys.Refresh{}, err
+	}
+	control.NameThings(ctx, refresh.Updated())
+	s.controlKeys = next
+	s.renewControlChecks()
+	return refresh, nil
 }

@@ -2,12 +2,15 @@ package adminapi
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"gonn/internal/control"
 	"gonn/internal/controlkeys"
+	"gonn/internal/keysource"
 )
 
 const (
@@ -40,6 +43,8 @@ func (a *api) addKeys() *controlkeys.List {
 			data = controlkeys.Offer{Shown: newKey + " 5f2c", Key: controlkeys.Info{
 				Fingerprint: newKey, KeyID: newKey[24:], Type: "RSA 3072", Algorithm: "RSA", Bits: 3072, Created: time.Date(2024, 3, 1, 0, 0, 0, 0, time.UTC),
 				UserIDs: []string{"example.admin", "<b>Trust me</b>"}, Pattern: "example.*", Enabled: true}}
+		case "controlkey.refresh":
+			data = refreshed(list.Keys)
 		default:
 			return control.Response{Output: "done\n"}, nil
 		}
@@ -47,6 +52,19 @@ func (a *api) addKeys() *controlkeys.List {
 		return control.Response{Data: text}, err
 	}
 	return list
+}
+
+// refreshed has each result of a refresh, and a new key with a hostile name.
+func refreshed(keys []controlkeys.Info) controlkeys.Refresh {
+	fresh := controlkeys.NewKey{File: "eA==", Offer: controlkeys.Offer{Shown: newKey + " 5f2c", Key: controlkeys.Info{
+		Fingerprint: newKey, KeyID: newKey[24:], Type: "RSA 3072", Algorithm: "RSA", Bits: 3072, Created: time.Date(2024, 3, 1, 0, 0, 0, 0, time.UTC),
+		UserIDs: []string{"news.announce.newgroups", "<b>Trust me</b>"}, Pattern: keys[2].Pattern, Enabled: true}}}
+	return controlkeys.Refresh{Keys: []controlkeys.Refreshed{
+		{Key: keys[0], Result: controlkeys.RefreshNoAddress, New: []controlkeys.NewKey{}},
+		{Key: keys[1], Result: controlkeys.RefreshFailed, Address: keysource.Dana, Reason: "no answer in 15s <i>", New: []controlkeys.NewKey{}},
+		{Key: keys[2], Result: controlkeys.RefreshNotFound, Address: keysource.ISC, New: []controlkeys.NewKey{fresh}},
+		{Key: keys[3], Result: controlkeys.RefreshUpdated, Address: keysource.ISC, New: []controlkeys.NewKey{}},
+	}}
 }
 
 type keyAnswer struct {
@@ -63,6 +81,20 @@ func TestTheExamplesOfControlKeys(t *testing.T) {
 		full := a.session(a.identity("kris"))
 		checkExample(t, "control-keys.json", []byte(a.expect(200, "", "GET", "control-keys", "", full).body))
 		checkExample(t, "control-key-offer.json", []byte(a.expect(200, "", "POST", "control-keys/look", `{"file":"eA==","pattern":"example.*"}`, full, jsonType).body))
+		started := a.expect(200, "", "POST", "control-keys/refresh", "", full, jsonType)
+		var job struct {
+			ID     int
+			State  string
+			Answer json.RawMessage
+		}
+		if err := json.Unmarshal([]byte(started.body), &job); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if err := json.Unmarshal([]byte(a.expect(200, "", "GET", fmt.Sprintf("jobs/%d", job.ID), "", full).body), &job); err != nil || job.State != "done" {
+			t.Fatalf("%+v, %v", job, err)
+		}
+		checkExample(t, "control-keys-refresh.json", job.Answer)
 	})
 }
 

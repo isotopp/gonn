@@ -6,6 +6,8 @@ import (
 	"database/sql/driver"
 	"os"
 	"time"
+
+	"gonn/internal/keysource"
 )
 
 // Set is the fault hooks of a site. Without the gonnfaults tag it has none.
@@ -41,6 +43,9 @@ func (*Set) PasswordHash() func() { return nil }
 
 // SampleTimer returns nil: the history of metrics takes its samples by the clock.
 func (*Set) SampleTimer() func(time.Duration) (<-chan time.Time, func()) { return nil }
+
+// KeySource returns nil: the published keys are fetched from where they are.
+func (*Set) KeySource() func() keysource.Fetcher { return nil }
 
 // FreeSpace returns the bytes an unprivileged user may still write on the
 // filesystem holding path, which belongs to store.

@@ -10,7 +10,7 @@
   "controlkey.disable",
   "controlkey.enable",
   "controlkey.import",
-  "controlkey.pattern",
+  "controlkey.pattern", "controlkey.refresh",
   "controlkey.remove",
   "controlmsg.applied",
   "controlmsg.apply-checkgroups",

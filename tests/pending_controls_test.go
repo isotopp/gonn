@@ -29,7 +29,12 @@ type controlSite struct {
 
 func startControlSite(t *testing.T, prepare func(site string)) *controlSite {
 	t.Helper()
-	s := &controlSite{t: t, binary: buildControlTestBinary(t), site: shortControlTestDir(t), log: &daemonLog{}}
+	return startControlSiteWith(t, buildControlTestBinary(t), prepare)
+}
+
+func startControlSiteWith(t *testing.T, binary string, prepare func(site string)) *controlSite {
+	t.Helper()
+	s := &controlSite{t: t, binary: binary, site: shortControlTestDir(t), log: &daemonLog{}}
 	initControlTestSite(t, s.binary, s.site)
 	if prepare != nil {
 		prepare(s.site)

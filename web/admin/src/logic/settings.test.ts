@@ -81,6 +81,7 @@ describe("before a change", () => {
 
   it("asks also where the values are gone or nobody could log in", () => {
     expect(words("search.enabled", "false")).toContain("deletes the header file");
+    expect(words("controls.check-signatures", "false")).toContain("none takes effect by itself");
     expect(words("articles.history-window", "24h")).toContain("forgets");
     expect(words("web.login-wait", "1ms")).toContain("gonn config set web.login-wait 20s");
     expect(words("login.deadline", "1s")).toContain("Peers and readers");

@@ -58,6 +58,15 @@ func openTerminal(cmd *cobra.Command, controlling bool) (io.ReadWriter, func(), 
 	}{stdin, cmd.ErrOrStderr()}, func() {}, true
 }
 
+// canAsk reports whether confirm would ask.
+func canAsk(cmd *cobra.Command) bool {
+	_, closeTTY, ok := openTerminal(cmd, false)
+	if ok {
+		closeTTY()
+	}
+	return ok
+}
+
 // confirm asks the question question returns on a terminal, and returns
 // errNotConfirmed unless the answer is y or yes. Without a terminal it
 // returns nil at once, without calling question, so scripts neither block

@@ -205,6 +205,9 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 	case "controlkey.look":
 		offer, err := s.lookAtControlKey(req.Args)
 		return offer, true, err
+	case "controlkey.refresh":
+		refresh, err := s.refreshControlKeys(ctx)
+		return refresh, true, err
 	case "group.list":
 		list, err := s.admission.ListGroups(req.Args)
 		return list, true, err
