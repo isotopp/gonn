@@ -200,6 +200,9 @@ These fields mean the same in every message:
 | `read the counts of the spam filter, new ones are not saved until a restart` | `WARN` | `error` | At the start, `metadata.sqlite` did not give what the [checks that count](nntp-responses.md#the-spam-filter) had counted. They count from zero, and forget it at the stop. Look at the disk, then restart gonn. |
 | `write the counts of the spam filter` | `WARN` | `error` | The counts are not saved. gonn keeps them in memory and tries again every minute. Look at the disk. If `admission state changed` with `failed` comes too, gonn tries no more, and you have to restart it. Logged once until it works again. |
 | `the counts of the spam filter are written again` | `INFO` | | The end of that. Nothing to do. |
+| `read the hits of the spam rules, new ones are not saved until a restart` | `WARN` | `error` | At the start, `metadata.sqlite` did not give the hits that [`gonn spam rule list`](cli.md#spam-rules) shows. The rules work. gonn counts from zero and forgets it at the stop. Look at the disk, then restart gonn. |
+| `write the hits of the spam rules` | `WARN` | `error` | The hits are not saved. gonn keeps them in memory and tries again every minute. Look at the disk. Logged once until it works again. |
+| `the hits of the spam rules are written again` | `INFO` | | The end of that. Nothing to do. |
 
 ## Logins and connections
 

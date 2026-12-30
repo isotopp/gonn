@@ -55,15 +55,16 @@ func StageUpdateYAML(path string, value any) (StagedFile, error) {
 	if err != nil {
 		return StagedFile{}, err
 	}
-	merged, err := mergeYAML(data, value)
+	merged, err := MergeYAML(data, value)
 	if err != nil {
 		return StagedFile{}, fmt.Errorf("update %s: %w", path, err)
 	}
 	return stageFile(path, merged)
 }
 
-// mergeYAML returns data with value merged into it.
-func mergeYAML(data []byte, value any) ([]byte, error) {
+// MergeYAML returns data, the contents of a YAML file, with value merged into it,
+// as StageUpdateYAML does.
+func MergeYAML(data []byte, value any) ([]byte, error) {
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
 	var document yaml.Node
 	if err := decoder.Decode(&document); errors.Is(err, io.EOF) {

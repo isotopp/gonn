@@ -19,6 +19,7 @@ import (
 func spamCommand(site *string) *cobra.Command {
 	spam := &cobra.Command{Use: "spam", Short: "Manage the spam filter"}
 	spam.AddCommand(
+		spamRuleCommand(site),
 		&cobra.Command{
 			Use:   "mode <check> <off|report|drop>",
 			Short: "Switch a check of the spam filter off, or have it report or drop",

@@ -28,6 +28,10 @@ const (
 	Host      Check = "host"
 )
 
+// ByRule stands for the rules of the operator in a Hit. It is no check, and has no
+// settings: each rule has its action.
+const ByRule Check = "rule"
+
 // Settings are the section spam of site.yaml.
 type Settings struct {
 	// ExemptModerated leaves out every article whose carried groups are all

@@ -9,6 +9,12 @@
 // article as a subject. What several checks need, such as the decoded body, is a
 // method of subject that works it out once, and only if it is asked.
 //
+// # Rules
+//
+// The rules of the operator (package spamrules) come first. An article that an
+// accept rule fits is let through: no check sees it, and it does not count. The
+// hits of the other rules are added to those of the checks.
+//
 // # Calls
 //
 // Check is called from many goroutines, for each article of a peer, with no
@@ -65,9 +71,12 @@ type Article struct {
 	ReportOnly bool
 }
 
-// Hit is what a check found.
+// Hit is what a check or a rule found.
 type Hit struct {
+	// Check is ByRule for a hit of a rule of the operator.
 	Check Check
+	// Rule is the name of the rule, or empty.
+	Rule string
 	// Count is above Limit. Both are 0 if the check has nothing to count.
 	Count, Limit int
 	// Action is what the hit does to the article: Report or Drop.
@@ -80,7 +89,10 @@ type Verdict struct {
 	Hits []Hit
 	// Drop says that the article is to be dropped.
 	Drop bool
-	undo []func()
+	// AcceptedBy is the name of the rule that let the article through, or empty.
+	// Such an article has no hits, and no check has seen it.
+	AcceptedBy string
+	undo       []func()
 }
 
 // Spared returns the verdict for an article that is not dropped, whatever the
@@ -98,6 +110,9 @@ func (v Verdict) Spared() Verdict {
 type Filter struct {
 	checks  []check
 	current atomic.Pointer[compiled]
+	rules   atomic.Pointer[countedRules]
+	// rulesCut counts the articles that were not tried against all rules.
+	rulesCut atomic.Int64
 
 	// key is the secret in the keys of the tables.
 	key                []byte
@@ -120,6 +135,7 @@ func New(settings Settings) *Filter {
 		checks: checks, key: newSecret(),
 		body: newTable(bodyQuiet, bodyQuiet), sender: newTable(senderQuiet, keepRuns), host: newTable(hostQuiet, keepRuns),
 	}
+	f.rules.Store(new(countedRules))
 	f.Publish(settings)
 	return f
 }
@@ -156,9 +172,9 @@ type subject struct {
 	filter   *Filter
 	settings *compiled
 	undo     []func()
-	// bodyText is what text returns, once decoded is true.
-	bodyText string
-	decoded  bool
+	// decodedBody is what text returns, once decoded is true.
+	decodedBody string
+	decoded     bool
 	// bodyLines is what lines returns, once counted is true.
 	bodyLines int
 	counted   bool
@@ -176,6 +192,10 @@ func (f *Filter) Check(candidate Article) Verdict {
 		return Verdict{}
 	}
 	s := subject{Article: candidate, filter: f, settings: settings}
+	ruled, accepted := f.findRules(&s)
+	if accepted != "" {
+		return Verdict{AcceptedBy: accepted, undo: s.undo}
+	}
 	var verdict Verdict
 	for _, check := range f.checks {
 		mode := settings.modes[check.name]
@@ -186,6 +206,10 @@ func (f *Filter) Check(candidate Article) Verdict {
 			verdict.Hits = append(verdict.Hits, Hit{Check: check.name, Count: count, Limit: limit, Action: mode})
 			verdict.Drop = verdict.Drop || mode == Drop
 		}
+	}
+	for _, hit := range ruled {
+		verdict.Hits = append(verdict.Hits, hit)
+		verdict.Drop = verdict.Drop || hit.Action == Drop
 	}
 	verdict.undo = s.undo
 	if candidate.ReportOnly {

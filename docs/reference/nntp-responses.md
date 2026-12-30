@@ -181,6 +181,8 @@ The last three count articles, the one at hand included. Dropped ones count too,
 
 Each of these checks remembers at most 100,000 keys. If there are more, new ones take the place of those with a low count that were quiet for long. gonn keeps only hashes made with a secret of the site, no names or addresses. The counts are in `metadata.sqlite`, written once a minute and at the stop, so they survive a restart.
 
+Then come [your own rules](cli.md#spam-rules), each with its action: `report`, `drop` or `accept`. An `accept` rule beats all checks and all other rules, but not the reasons to reject an article: those come before the filter. An article that it lets through is not counted by any check.
+
 The filter never drops:
 
 - an article whose carried groups are all moderated, unless `spam.exempt-moderated` is `false`;

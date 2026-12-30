@@ -41,7 +41,7 @@ func TestCrosspost(t *testing.T) {
 	f := New(DefaultSettings())
 	for groups, hits := range map[string][]Hit{
 		manyGroups(14):               nil,
-		manyGroups(15):               {{Crosspost, 15, 14, Report}},
+		manyGroups(15):               {{Check: Crosspost, Count: 15, Limit: 14, Action: Report}},
 		manyGroups(14) + ",local.g1": nil, // A group counts once.
 	} {
 		if got := f.Check(posted(t, groups, "text\r\n")); !reflect.DeepEqual(got.Hits, hits) || got.Drop {
@@ -107,7 +107,7 @@ func TestUndo(t *testing.T) {
 	candidate := posted(t, "local.test", "")
 	f.Check(candidate)
 	verdict := f.Check(candidate)
-	if !reflect.DeepEqual(verdict.Hits, []Hit{{Crosspost, 2, 1, Report}}) {
+	if !reflect.DeepEqual(verdict.Hits, []Hit{{Check: Crosspost, Count: 2, Limit: 1, Action: Report}}) {
 		t.Errorf("the second article: %+v", verdict)
 	}
 	f.Undo(verdict.Spared())

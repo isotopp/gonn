@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"net/netip"
+	"net/textproto"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,8 +22,6 @@ const (
 	hostQuiet   = time.Hour
 	// minLetters is how many letters and digits a text must have to count.
 	minLetters = 40
-	// maxField is how much of a header field is decoded.
-	maxField = 1000
 )
 
 // findBody counts the articles with the same text by their arrival.
@@ -36,7 +35,11 @@ func findBody(s *subject) (count, limit int, hit bool) {
 	}
 	b := newKeyBuffer(s.filter.key, Body)
 	defer b.release()
-	if letters := b.addLetters(s.text()); letters < minLetters {
+	body, plain := s.plainBody()
+	if !plain {
+		body = []byte(s.text())
+	}
+	if letters := b.addLetters(body); letters < minLetters {
 		return 0, limit, false
 	}
 	count = s.count(s.filter.body, b.sum(), s.Arrived)
@@ -53,7 +56,7 @@ func findSender(s *subject) (count, limit int, hit bool) {
 	b := newKeyBuffer(s.filter.key, Sender)
 	defer b.release()
 	b.add(sender(s.Parsed.Headers.Get("From")))
-	b.add(series(s.Parsed.Headers.Get("Subject")))
+	b.add(series(headerText(s.Parsed.Headers, "Subject")))
 	b.add(strconv.Itoa(s.lines()))
 	count = s.count(s.filter.sender, b.sum(), s.Parsed.PostedAt)
 	return count, limit, count > limit
@@ -113,9 +116,6 @@ func sender(from string) string {
 // series returns a subject without the digits at its end, with which a flood
 // numbers its articles.
 func series(subject string) string {
-	if strings.Contains(subject, "=?") {
-		subject = articletext.DecodeField("Subject", []byte(subject[:min(len(subject), maxField)]))
-	}
 	return strings.TrimRightFunc(subject, func(r rune) bool { return unicode.IsDigit(r) || unicode.IsSpace(r) })
 }
 
@@ -131,12 +131,20 @@ func (s *subject) author() (site, name string) {
 		}
 		return site, hostOf(site, headers.Get("NNTP-Posting-Host"))
 	}
-	info := headers.Get("Injection-Info")
-	site, parameter := articletext.Parameters([]byte(info[:min(len(info), 4*maxField)]))
-	if account := strings.TrimSpace(parameter("posting-account")); account != "" {
+	site, account, host := injectionInfo(headers)
+	if account != "" {
 		return site, "account " + account
 	}
-	return site, hostOf(site, parameter("posting-host"))
+	return site, hostOf(site, host)
+}
+
+// injectionInfo returns the site that injected an article, in lower case, and the
+// account and the host that it names for the author, each empty if it does not
+// (RFC 5536 section 3.2.8).
+func injectionInfo(headers textproto.MIMEHeader) (site, account, host string) {
+	info := headers.Get("Injection-Info")
+	site, parameter := articletext.Parameters([]byte(info[:min(len(info), maxField)]))
+	return site, strings.TrimSpace(parameter("posting-account")), strings.TrimSpace(parameter("posting-host"))
 }
 
 // hostOf returns the name for the author at a posting host, which is a host name,
@@ -195,6 +203,20 @@ var folded = func() (letters [0x800]rune) {
 	return letters
 }()
 
+// asciiLetters has the same for ASCII, with a count of 0 for what is no letter or
+// digit.
+var asciiLetters = func() (letters [utf8.RuneSelf]struct {
+	count int
+	lower byte
+}) {
+	for c := range letters {
+		if r := fold(rune(c)); r != 0 {
+			letters[c].count, letters[c].lower = 1, byte(r)
+		}
+	}
+	return letters
+}()
+
 // fold returns the form of a letter or digit that is the same in upper and lower
 // case, and 0 for any other character. It goes by way of the upper case, since
 // some letters, such as the Greek sigma, have two forms in lower case.
@@ -205,32 +227,59 @@ func fold(r rune) rune {
 	return unicode.ToLower(unicode.ToUpper(r))
 }
 
+// isQuoted reports whether a line begins with ">", after any blanks and characters
+// that nobody sees.
+func isQuoted(line []byte) bool {
+	for len(line) > 0 {
+		r, size := utf8.DecodeRune(line)
+		if r > ' ' && (r < 0x7F || r >= 0xA0) && r != '\uFEFF' {
+			return r == '>'
+		}
+		line = line[size:]
+	}
+	return false
+}
+
 // addLetters adds the letters and digits of a text in lower case, without those
 // of quoted lines, and returns their number.
-func (b *keyBuffer) addLetters(text string) (letters int) {
+func (b *keyBuffer) addLetters(text []byte) (letters int) {
 	// Few letters grow in lower case. For those append makes the room.
-	content := slices.Grow(b.content, len(text))
-	for text != "" {
-		var line string
-		line, text, _ = strings.Cut(text, "\n")
-		if strings.HasPrefix(strings.TrimLeft(line, " \t"), ">") {
+	content := slices.Grow(b.content, len(text)+utf8.UTFMax)
+	for len(text) > 0 {
+		line := text
+		if end := bytes.IndexByte(text, '\n'); end >= 0 {
+			line, text = text[:end], text[end+1:]
+		} else {
+			text = nil
+		}
+		if isQuoted(line) {
 			continue
 		}
-		for _, r := range line {
-			if int(r) < len(folded) {
-				r = folded[r]
-			} else {
-				r = fold(r)
+		for len(line) > 0 {
+			// A run of ASCII is written without a branch for each character: one
+			// that is no letter is written over by the next.
+			content = slices.Grow(content, len(line)+1)
+			run, end, i := content[:cap(content)], len(content), 0
+			for ; i < len(line) && line[i] < utf8.RuneSelf; i++ {
+				c := asciiLetters[line[i]]
+				run[end] = c.lower
+				end += c.count
 			}
-			switch {
-			case r == 0:
-				continue
-			case r < utf8.RuneSelf:
-				content = append(content, byte(r))
-			default:
-				content = utf8.AppendRune(content, r)
+			letters += end - len(content)
+			content, line = run[:end], line[i:]
+			for len(line) > 0 && line[0] >= utf8.RuneSelf {
+				r, size := utf8.DecodeRune(line)
+				line = line[size:]
+				if int(r) < len(folded) {
+					r = folded[r]
+				} else {
+					r = fold(r)
+				}
+				if r != 0 {
+					content = utf8.AppendRune(content, r)
+					letters++
+				}
 			}
-			letters++
 		}
 	}
 	b.content = content

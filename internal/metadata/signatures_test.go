@@ -68,21 +68,21 @@ func TestSchema15IsMigrated(t *testing.T) {
 	}
 }
 
-// Version 16 was never released, but the operator's sites have it. Version 17 is
-// that of v0.7.0.
-func TestLaterSchemasAreMigrated(t *testing.T) {
+// A file from version 16, which was never released, but which the operator's sites
+// have, and one from version 17 get what they lack.
+func TestSchemas16And17AreMigrated(t *testing.T) {
 	fresh, err := Open(t.Context(), filepath.Join(t.TempDir(), Filename))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer fresh.Close()
-	for version, added := range map[int]string{16: addUnknownGroups + addSpamCounts, 17: addSpamCounts} {
+	for version, later := range map[int]string{16: addUnknownGroups + addSpam, 17: addSpam} {
 		path := filepath.Join(t.TempDir(), Filename)
 		db, err := sql.Open("sqlite", path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := db.ExecContext(t.Context(), strings.TrimSuffix(schema, added)+
+		if _, err := db.ExecContext(t.Context(), strings.TrimSuffix(schema, later)+
 			fmt.Sprintf("INSERT INTO group_creations VALUES ('local.admin', 1, 'operator'); PRAGMA user_version = %d", version)); err != nil {
 			t.Fatal(err)
 		}
@@ -95,10 +95,10 @@ func TestLaterSchemasAreMigrated(t *testing.T) {
 		}
 		defer store.Close()
 		if got, want := columns(t, store), columns(t, fresh); got != want {
-			t.Errorf("version %d: migrated columns\n%s\nand those of a new file\n%s", version, got, want)
+			t.Errorf("columns migrated from version %d\n%s\nand those of a new file\n%s", version, got, want)
 		}
 		if groups, err := store.GroupCreations(t.Context()); err != nil || len(groups) != 1 {
-			t.Errorf("version %d: creations after the migration: %v, %v", version, groups, err)
+			t.Errorf("creations after the migration from version %d: %v, %v", version, groups, err)
 		}
 	}
 }

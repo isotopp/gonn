@@ -57,7 +57,18 @@ CREATE TABLE unknown_groups_key (
 );
 `
 
-// addSpamCounts brings a file from version 17 to 18.
+// addSpam brings a file from version 17 to 18: what the spam filter keeps.
+const addSpam = addSpamRuleHits + addSpamCounts
+
+const addSpamRuleHits = `
+CREATE TABLE spam_rule_hits (
+	name  TEXT PRIMARY KEY COLLATE BINARY,
+	finds TEXT NOT NULL,
+	hits  INTEGER NOT NULL,
+	last  INTEGER NOT NULL
+) WITHOUT ROWID;
+`
+
 const addSpamCounts = `
 CREATE TABLE spam_counts (
 	check_name TEXT NOT NULL COLLATE BINARY,
@@ -121,6 +132,9 @@ CREATE TABLE spam_counts_key (
 // spamfilter), which alone reads them. A check has them in numbered parts, so
 // that only those that have changed are written. They hold hashes made with the
 // key in spam_counts_key, and never a name or an address.
+//
+// spam_rule_hits has how often each rule of the spam filter hit, and when it last
+// did (SpamRuleHits).
 const schema = `
 CREATE TABLE pending_controls (
 	id          INTEGER PRIMARY KEY,
@@ -156,7 +170,7 @@ CREATE TABLE applied_checkgroups (
 	serial TEXT NOT NULL,
 	signed INTEGER NOT NULL DEFAULT 0
 ) WITHOUT ROWID;
-` + appliedGroupControls + addUnknownGroups + addSpamCounts
+` + appliedGroupControls + addUnknownGroups + addSpam
 
 const appliedGroupControls = `
 CREATE TABLE applied_group_controls (
@@ -226,11 +240,11 @@ func openSchema(ctx context.Context, db *sql.DB, path string) error {
 	case version == schemaVersion:
 		return nil
 	case version == 15:
-		statements = addSignatures + addUnknownGroups + addSpamCounts
+		statements = addSignatures + addUnknownGroups + addSpam
 	case version == 16:
-		statements = addUnknownGroups + addSpamCounts
+		statements = addUnknownGroups + addSpam
 	case version == 17:
-		statements = addSpamCounts
+		statements = addSpam
 	case version > 0 && version < oldestSchema:
 		return &OldSchemaError{Path: path, Version: version}
 	case version != 0:
