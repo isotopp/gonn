@@ -148,9 +148,24 @@ func (f *Filter) Try(rules spamrules.Rules, candidate Article) (fits, exempt boo
 	return len(s.search(rules).Rules) > 0, false
 }
 
+// Explain says why one rule (spamrules.Alone) fits the article, or does not. The text is
+// a copy. Try would say that it fits if explained is Found and InGroups, and not exempt.
+func (f *Filter) Explain(rules spamrules.Rules, candidate Article) (explained spamrules.Explained, exempt bool) {
+	settings := f.current.Load()
+	s := newSubject(f, settings, candidate, true)
+	defer s.release()
+	explained = rules.Explain(s.forRules())
+	explained.Text = bytes.Clone(explained.Text)
+	return explained, settings.exempts(candidate)
+}
+
 // search finds the rules that the article fits.
 func (s *subject) search(rules spamrules.Rules) spamrules.Found {
-	return rules.Search(spamrules.Article{Groups: s.Parsed.Newsgroups, Arrived: s.Arrived, Text: s.ruleText})
+	return rules.Search(s.forRules())
+}
+
+func (s *subject) forRules() spamrules.Article {
+	return spamrules.Article{Groups: s.Parsed.Newsgroups, Arrived: s.Arrived, Text: s.ruleText}
 }
 
 // ruleText returns a field of the article for the rules. It stays as it is until the
