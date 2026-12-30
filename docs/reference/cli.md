@@ -711,7 +711,7 @@ Admin accounts are for the [web admin interface](management-api.md#the-admin-int
 $ gonn admin log --limit 3
 2026-12-30T14:05:12Z	command	user.rotate	alice	-	done
 2026-12-30T14:03:05Z	command	group.apply	local.a, local.b	changes=2	done
-2026-12-30T14:01:40Z	command	config.set	web.colour	value=blue	failed: "web.colour" is not a setting; gonn config set --help lists them
+2026-12-30T14:01:40Z	command	config.set	web.colour	-	failed: "web.colour" is not a setting; gonn config set --help lists them
 ```
 
 The columns are separated by tabs: the time in UTC, who, the action, what it is about, details, and whether it worked: `done`, `failed:` with the reason, or `stopped by` with who stopped it in the browser. `-` stands for nothing. `command` means that somebody ran a `gonn` command. Text with a line break or another control character is in quotes.

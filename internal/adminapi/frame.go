@@ -19,6 +19,7 @@ import (
 	"gonn/internal/admins"
 	"gonn/internal/control"
 	"gonn/internal/loginguard"
+	"gonn/internal/site"
 	"gonn/internal/webserver"
 )
 
@@ -185,7 +186,7 @@ func (s *Service) act(ctx context.Context, account string, req control.Request) 
 			return nil, errUnavailable
 		}
 		// The log must not have a password that the error quotes.
-		return nil, errors.New(control.Describe(req, err.Error()).Error)
+		return nil, errors.New(control.Describe(req, err.Error(), site.IsSetting).Error)
 	}
 	if resp.Data != nil {
 		return resp.Data, nil

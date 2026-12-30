@@ -379,6 +379,12 @@ func Settings() []Setting {
 	return append([]Setting(nil), settingsTable...)
 }
 
+// IsSetting reports whether key is in the settings table.
+func IsSetting(key string) bool {
+	_, ok := lookupSetting(key)
+	return ok
+}
+
 // Value is a runtime setting's effective value in settings: an int for a
 // count, a time.Duration for a duration, an int64 for a size and a bool for
 // a boolean. It panics

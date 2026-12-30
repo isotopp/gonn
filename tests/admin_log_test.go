@@ -21,6 +21,7 @@ func TestAdminLog(t *testing.T) {
 	if err := os.WriteFile(secret, []byte("journal-secret\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	controlTestCommand(t, binary, site, false, "config", "set", "mail.pasword", "journal-secret")
 	controlTestCommand(t, binary, site, true, "group", "add", "local.test")
 	controlTestCommand(t, binary, site, true, "peer", "outbound", "set", "down", "news.example.org:563", "login", "--password-file", secret, "--connections", "2")
 	controlTestCommand(t, binary, site, false, "reader", "rotate", "nobody", "--password-file", secret)
@@ -50,10 +51,10 @@ func TestAdminLog(t *testing.T) {
 	}
 	output := controlTestCommand(t, binary, site, true, "admin", "log", "--output", "json")
 	decodeOne(t, output, &got)
-	if len(got.Entries) != 3 {
-		t.Fatalf("%d entries, want 3:\n%s", len(got.Entries), output)
+	if len(got.Entries) != 4 {
+		t.Fatalf("%d entries, want 4:\n%s", len(got.Entries), output)
 	}
-	if entry := got.Entries[0]; entry.ID != 3 || entry.By != "command" || entry.Action != "user.rotate" || entry.Error != `unknown reader "nobody"` ||
+	if entry := got.Entries[0]; entry.ID != 4 || entry.By != "command" || entry.Action != "user.rotate" || entry.Error != `unknown reader "nobody"` ||
 		time.Since(entry.Time) > time.Hour {
 		t.Errorf("the latest entry is %+v", entry)
 	}
@@ -65,10 +66,10 @@ func TestAdminLog(t *testing.T) {
 		t.Errorf("the entry of the group is %q", text)
 	}
 	for args, want := range map[string]string{
-		"--before 3 --limit 1":                      "\tpeer.outbound.set\t",
+		"--before 4 --limit 1":                      "\tpeer.outbound.set\t",
 		"--action group.add --since 1h":             "\tgroup.add\t",
 		"--until 2020-01-01":                        "no entries\n",
-		"--since 2020-01-01 --before 2 --limit 100": "\tgroup.add\t",
+		"--since 2020-01-01 --before 2 --limit 100": "\tconfig.set\tmail.pasword\t-\tfailed: ",
 	} {
 		text := controlTestCommand(t, binary, site, true, append([]string{"admin", "log"}, strings.Fields(args)...)...)
 		if !strings.Contains(text, want) || strings.Count(text, "\n") != 1 {

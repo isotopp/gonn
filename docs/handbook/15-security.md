@@ -263,7 +263,7 @@ The commands do all of this. So the [control socket](#the-control-socket) is wor
 
 gonn enters each change of the site in a journal: who, what, on which thing, when, and whether it worked. `gonn admin log` lists it, and the [admin interface](20-admin-interface.md#journal-who-changed-what) has a page for it. [Chapter 20](20-admin-interface.md#the-journal) says how to use it. For the safety of your site, these things matter:
 
-- **It never has a password.** An error that quotes one is replaced by a sentence that says so.
+- **It never has a password.** An error that quotes one is replaced by a sentence that says so. The value for a setting that gonn does not know is left out, since it could be one.
 - **It has names:** of readers, peers, admins and groups. Only admins with full access see it in the browser. Treat the backup of `metadata.sqlite` accordingly.
 - **It does not tell apart who runs commands.** Whoever runs a `gonn` command is `command`. The log of `sudo` has the person.
 - **It is no proof against somebody who has the rights of the daemon user:** they can change the file. The same entries are in the log as `site changed`. Send the log to another machine if you want a record that an intruder on this one cannot change.
