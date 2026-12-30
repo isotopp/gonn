@@ -438,6 +438,13 @@ func TestKeysThatAreNoUse(t *testing.T) {
 		}
 		return append(append([]byte{4, 0, 0, 0, 1, algorithmRSA}, number(n)...), number(big.NewInt(e))...)
 	}
+	dsaKey := func(bits uint) []byte {
+		body := []byte{4, 0, 0, 0, 1, algorithmDSA}
+		for _, size := range []uint{bits, 160, 160, 160} {
+			body = append(body, number(new(big.Int).Lsh(big.NewInt(1), size-1))...)
+		}
+		return body
+	}
 	for _, test := range []struct {
 		name, want string
 		body       []byte
@@ -447,6 +454,9 @@ func TestKeysThatAreNoUse(t *testing.T) {
 		{"1024 bits", "neither itself nor a name", rsaKey(1024, 65537, true)},
 		{"16384 bits", "neither itself nor a name", rsaKey(16384, 65537, true)},
 		{"16385 bits", "has 16385 bits", rsaKey(16385, 65537, true)},
+		{"DSA of 1023 bits", "DSA keys from 1024 to 3072", dsaKey(1023)},
+		{"DSA of 1024 bits", "neither itself nor a name", dsaKey(1024)},
+		{"DSA of 3072 bits", "neither itself nor a name", dsaKey(3072)},
 		{"exponent 1", "not for RSA", rsaKey(2048, 1, true)},
 		{"even exponent", "not for RSA", rsaKey(2048, 4, true)},
 		{"huge exponent", "not for RSA", rsaKey(2048, 1<<32+1, true)},
@@ -554,6 +564,57 @@ func TestRevocationsThatAreEasyToMiss(t *testing.T) {
 		for _, keys := range [][]Key{keys, again} {
 			if got := Check(keys, test.by.signedNow(), today); got.Outcome != test.want || !strings.Contains(got.Reason, test.reason) {
 				t.Errorf("%s: %+v, want %s with %q", test.name, got, test.want, test.reason)
+			}
+		}
+	}
+}
+
+// The size of a file must bound the time to read the keys in it, whoever made it.
+func TestReadingAKeyFileIsQuick(t *testing.T) {
+	t.Parallel()
+	odd := func(bits uint) *big.Int { return new(big.Int).SetBit(new(big.Int).Lsh(big.NewInt(1), bits-1), 0, 1) }
+	prime := func(bits uint, less int64) *big.Int {
+		return new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), bits), big.NewInt(less))
+	}
+	q := prime(256, 189)
+	key := func(algorithm byte, numbers ...*big.Int) []byte {
+		body := append(binary.BigEndian.AppendUint32([]byte{4}, madeAt), algorithm)
+		for _, n := range numbers {
+			body = append(body, number(n)...)
+		}
+		return body
+	}
+	for _, test := range []struct {
+		name, want string
+		body       []byte
+	}{
+		{"RSA", "neither itself nor a name", key(algorithmRSA, odd(16384), big.NewInt(1<<31-1))},
+		{"DSA of 3073 bits", "DSA keys from 1024 to 3072", key(algorithmDSA, odd(3073), q, odd(3000), odd(3000))},
+	} {
+		parsed, err := parsePublicKey(test.body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n, _ := new(big.Int).SetString(parsed.ID, 16)
+		id := n.FillBytes(make([]byte, 8))
+		for name, numbers := range map[string][]byte{"short": {0, 1, 1, 0, 1, 1}, "long": append(number(prime(159, 1)), number(prime(158, 1))...)} {
+			if test.name == "RSA" {
+				if numbers = numbers[:3]; name == "long" {
+					numbers = number(odd(16383))
+				}
+			}
+			own := slices.Concat([]byte{4, classDirect, test.body[5], 8, 0, 6}, seconds(partCreated, madeAt), []byte{0, 10}, part(partIssuer, id...), []byte{0, 0}, numbers)
+			// As many keys as the file has room for, each with as many signatures as count.
+			one, sig := append(packed(tagPublicKey, test.body...), aName...), packed(tagSignature, own...)
+			one = append(one, bytes.Repeat(sig, min(maxOwnSignatures, (MaxKeyBytes-len(one))/len(sig)))...)
+			file := bytes.Repeat(one, MaxKeyBytes/len(one))
+			began := time.Now()
+			keys, err := ParseKeyring(file)
+			took := time.Since(began)
+			t.Logf("%s, %s numbers, %d keys: %s", test.name, name, len(keys), took)
+			// Ten times what it takes on a laptop, for a slow machine that is busy.
+			if err != nil || keys[0].Unusable() == nil || !strings.Contains(keys[0].Unusable().Error(), test.want) || took > 10*time.Second {
+				t.Errorf("%s, %s numbers: %v, %v, in %s", test.name, name, err, keys[0].Unusable(), took)
 			}
 		}
 	}

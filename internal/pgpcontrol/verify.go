@@ -23,6 +23,10 @@ const (
 	// maxKeyBits is the longest key that counts. A check with one takes some
 	// milliseconds.
 	maxKeyBits = 16384
+	// minDSABits and maxDSABits are the sizes in the standard for DSA (FIPS 186-4
+	// §4.2). A check takes longer than with RSA, and shorter keys can be broken.
+	minDSABits = 1024
+	maxDSABits = 3072
 	// maxOwnSignatures bounds the signatures that a key has made on itself.
 	// Real keys have some ten. Foreign ones are not checked, and do not count.
 	maxOwnSignatures = 500
@@ -54,6 +58,8 @@ type verifier struct {
 func (v verifier) unusable() error {
 	size := bitLength(v.numbers[0])
 	switch {
+	case v.algorithm == algorithmDSA && (size < minDSABits || size > maxDSABits):
+		return fmt.Errorf("the key has %d bits; gonn takes DSA keys from %d to %d", size, minDSABits, maxDSABits)
 	case size > maxKeyBits:
 		return fmt.Errorf("the key has %d bits, and gonn takes at most %d", size, maxKeyBits)
 	case v.algorithm == algorithmDSA:
@@ -92,7 +98,9 @@ func (v verifier) verify(sig signaturePacket, content ...[]byte) error {
 	}
 	number := bytes.TrimLeft(sig.numbers[0], "\x00")
 	size := len(v.numbers[0])
-	if len(number) > size {
+	// A genuine one has eight zeros at the start once in 2^64. Without this rule, a
+	// small file could have many signatures that each take the full time.
+	if len(number) > size || len(number) < size-8 {
 		return errDoesNotFit
 	}
 	// PGP leaves out the zeros at the start.
