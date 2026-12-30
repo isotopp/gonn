@@ -126,30 +126,42 @@ func cutLine(text []byte) (line, rest []byte) {
 	return bytes.TrimSuffix(text[:end], []byte("\r")), text[end+1:]
 }
 
+// yEncLine returns the length of a line of yEnc data, as the header in line names
+// it, or 0 if line is no such header.
+func yEncLine(line []byte) int {
+	if !bytes.HasPrefix(line, []byte("=ybegin ")) || !bytes.Contains(line, []byte(" size=")) {
+		return 0
+	}
+	_, value, _ := bytes.Cut(line, []byte(" line="))
+	value, _, _ = bytes.Cut(value, []byte(" "))
+	if len(value) > 4 {
+		return 0
+	}
+	length, err := strconv.Atoi(string(value))
+	if err != nil {
+		return 0
+	}
+	return max(length, 0)
+}
+
+// isYEncLine reports whether line may be data in lines of this length, by what
+// follows it. It has one byte more if its last character is escaped.
+func isYEncLine(line, rest []byte, length int) bool {
+	return len(line) == length || len(line) == length+1 || len(line) > 0 && bytes.HasPrefix(rest, []byte("=yend "))
+}
+
 // startsYEnc reports whether line is the header of yEnc data that follows. A text
 // about yEnc can have the header, but not a line of the length that it names.
 func startsYEnc(line, rest []byte) bool {
-	if !bytes.HasPrefix(line, []byte("=ybegin ")) || !bytes.Contains(line, []byte(" size=")) {
-		return false
-	}
-	_, value, found := bytes.Cut(line, []byte(" line="))
-	if !found {
-		return false
-	}
-	value, _, _ = bytes.Cut(value, []byte(" "))
-	if len(value) > 4 {
-		return false
-	}
-	length, err := strconv.Atoi(string(value))
-	if err != nil || length <= 0 {
+	length := yEncLine(line)
+	if length == 0 {
 		return false
 	}
 	data, rest := cutLine(rest)
 	if bytes.HasPrefix(data, []byte("=ypart ")) {
 		data, rest = cutLine(rest)
 	}
-	// A line has one byte more if its last character is escaped.
-	return len(data) == length || len(data) == length+1 || len(data) > 0 && bytes.HasPrefix(rest, []byte("=yend "))
+	return isYEncLine(data, rest, length)
 }
 
 // startsUU reports whether line is the header of a uuencoded file, such as
@@ -189,6 +201,39 @@ func isUULine(line []byte) bool {
 		}
 	}
 	return true
+}
+
+// aroundBinary returns the lines of a body that are neither yEnc nor uuencode, as many
+// as fit into limit bytes. Base64 stays, since it may be the text.
+func aroundBinary(body []byte, limit int) []byte {
+	var text []byte
+	yEnc, uu := 0, false // yEnc is the length of a line of the data that is being read.
+	for rest := body; len(rest) > 0; {
+		from := rest
+		var line []byte
+		line, rest = cutLine(rest)
+		switch {
+		case startsYEnc(line, rest):
+			yEnc = yEncLine(line)
+			continue
+		case startsUU(line, rest):
+			uu = true
+			continue
+		case yEnc > 0 && bytes.HasPrefix(line, []byte("=yend ")):
+			yEnc = 0
+			continue
+		case yEnc > 0 && (bytes.HasPrefix(line, []byte("=ypart ")) || isYEncLine(line, rest, yEnc)):
+			continue
+		case (uu || len(line) > 0 && line[0] == 'M') && isUULine(line):
+			continue
+		}
+		from = from[:len(from)-len(rest)]
+		if len(text)+len(from) > limit {
+			break
+		}
+		text = append(text, from...)
+	}
+	return text
 }
 
 // base64Scan counts the lines of base64 in a body that hold no text and no

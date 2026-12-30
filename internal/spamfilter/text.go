@@ -2,6 +2,7 @@ package spamfilter
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -37,10 +38,15 @@ func (s *subject) rawBody() []byte {
 // compared returns the text for the check body, as text does: that of the first
 // maxCompared bytes of the body. If there is nothing to decode, as in most articles,
 // it is the body as it came, which differs from the text in the line ends and in
-// control characters alone.
+// control characters alone. It is without yEnc and uuencode, but base64 may be in it.
 func (s *subject) compared() (texts []byte, others int) {
-	body := s.rawBody()
-	header := len(s.Raw) - len(body)
+	raw, body := s.Raw, s.rawBody()
+	header := len(raw) - len(body)
+	_, _, binary := s.binary()
+	if binary {
+		body = aroundBinary(body, maxCompared)
+		raw = append(slices.Clip(raw[:header]), body...)
+	}
 	cut := body
 	if len(body) > maxCompared {
 		cut = body[:maxCompared]
@@ -57,10 +63,10 @@ func (s *subject) compared() (texts []byte, others int) {
 	switch {
 	case s.isPlain(cut):
 		return cut, len(cut)
-	case len(cut) == len(body):
+	case len(cut) == len(body) && !binary:
 		return s.text()
 	}
-	return articletext.AppendTexts(nil, s.Raw[:header+len(cut)], maxCompared)
+	return articletext.AppendTexts(nil, raw[:header+len(cut)], maxCompared)
 }
 
 // isPlain reports whether there is nothing to decode in body, which is the body or

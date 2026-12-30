@@ -43,7 +43,7 @@ func FuzzPlainBody(f *testing.F) {
 		}
 		var a, b keyBuffer
 		texts, _ := s.text()
-		if a.addLetters(plain) != b.addLetters(texts) || !bytes.Equal(a.content, b.content) {
+		if a.addLetters(plain, false) != b.addLetters(texts, false) || !bytes.Equal(a.content, b.content) {
 			t.Errorf("%q as it came, %q decoded", a.content, b.content)
 		}
 	})
