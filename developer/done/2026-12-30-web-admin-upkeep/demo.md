@@ -25,7 +25,7 @@ gonn runs in a scratch directory on loopback, as the site `here.example`. A smal
 | 6. A read-only account sees none of it | |
 | 7. The journal has it all | |
 
-The documentation, US-06, is mostly in [chapter 20](../../docs/handbook/20-admin-interface.md) of the handbook.
+The documentation, US-06, is mostly in [chapter 20](../../../docs/handbook/20-admin-interface.md) of the handbook.
 
 ## Prerequisites
 

@@ -60,7 +60,7 @@ Evidence: a test that goes through all control actions and fails if one does not
 As an operator, I want the first page to tell me whether I have to do something.
 
 - **On top: what needs attention**, worst first, each with what it means and a link to the page or handbook chapter that helps. If nothing does, the page says so.
-- It covers what the [example alerts](../../docs/examples/prometheus/alerts.yml) cover, as far as gonn can know it itself, with the same limits: admission stopped, no articles for an hour, most articles rejected, a peer that takes nothing, a long queue, slow syncs, failing moderator mail, no signature checks, a header file that lags. Also: the certificate ends within 14 days, free space is close to `disk.min-free`, control messages wait for review, and unknown groups wait for a decision.
+- It covers what the [example alerts](../../../docs/examples/prometheus/alerts.yml) cover, as far as gonn can know it itself, with the same limits: admission stopped, no articles for an hour, most articles rejected, a peer that takes nothing, a long queue, slow syncs, failing moderator mail, no signature checks, a header file that lags. Also: the certificate ends within 14 days, free space is close to `disk.min-free`, control messages wait for review, and unknown groups wait for a decision.
 - **Below: the site** with its version, uptime and listeners, the articles of the last day, and each peer with its state and queue.
 - A read-only account sees the same page, without links to what it may not see.
 - It is fresh within 10 seconds while the page is in front, and asks for nothing when it is not. If gonn stops answering, the page says since when.
@@ -74,7 +74,7 @@ As an operator without Prometheus, I want to see how today compares with last we
 - Charts for the last hour, day, week and 90 days: articles by decision, bytes, reply times to peers, the writer and the syncs, queue and deliveries of each peer, posts and web readers, searches, and free space.
 - A restart leaves a gap at most, never a spike or a negative value.
 - Each chart has its unit, says its values under the pointer and by keyboard, and can be shown as a table. No information is in the color alone. It works in light and dark, and on a phone.
-- Each chart names the metric behind it, so that you find it in the [reference](../../docs/reference/metrics.md) and in Prometheus.
+- Each chart names the metric behind it, so that you find it in the [reference](../../../docs/reference/metrics.md) and in Prometheus.
 - The history costs the feed nothing that can be measured, and never stops it.
 
 Evidence: tests of the samples over a restart, a change of the clock and a removed peer; a page with 90 days of data that opens within a second.
@@ -134,5 +134,5 @@ Evidence: two peers with different traffic, each of which sees its own numbers a
 - **A second factor is worth thinking about,** since the web port is usually open to the internet, and a password is then all that protects the site. One-time codes (TOTP) need no new library, but a way to set them up and to lose them. Until then the handbook recommends a long password of its own, and limiting `/admin/` in the proxy or firewall where that is possible.
 - **Lockout by others.** The failure counts are shared, so somebody behind your address can lock it out for 15 minutes. The commands still work.
 - **The documentation can move off the welcome page later,** to the page that `/handbooks/` has already, with one link to it. US-08 keeps it on the page, as a part of its own, which makes that a small step.
-- **Counts of what each peer sends us** would let US-09 show them in place of the site's, and would help the operator too. They mean work on the path of every article, so they are not in this epic but on the [backlog](../future-work.md#backlog). The page is made so that they can take the place of the totals.
+- **Counts of what each peer sends us** would let US-09 show them in place of the site's, and would help the operator too. They mean work on the path of every article, so they are not in this epic but on the [backlog](../../future-work.md#backlog). The page is made so that they can take the place of the totals.
 - "Free space" becomes a metric with this epic. gonn watches it already, but does not report it.

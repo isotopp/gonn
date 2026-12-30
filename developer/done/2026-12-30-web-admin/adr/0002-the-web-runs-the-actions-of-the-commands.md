@@ -18,7 +18,7 @@ A command sends a `control.Request` (an action and its arguments) through the co
 
 - A check or a lock is written once. A fault in a command and in the page is the same fault.
 - `adminapi` is in the layer of `readerapi` and passes the JSON of structured replies on as it is, but for read-only accounts, which get only the fields named for them. So it needs no types of `internal/management`, which is above it.
-- The app itself is at `/admin/v1/`, as [the rule for apps](../../done/2026-12-17-web-versions-and-handbooks/adr/0001-versions-of-interfaces-and-apps.md) wants. That rule also gives each interface a version. This one has none, because nobody else may rely on it.
+- The app itself is at `/admin/v1/`, as [the rule for apps](../../2026-12-17-web-versions-and-handbooks/adr/0001-versions-of-interfaces-and-apps.md) wants. That rule also gives each interface a version. This one has none, because nobody else may rely on it.
 - `internal/apirecord` and the rule in `AGENTS.md` on versions are about `/peers/api/v1/` and `/readers/api/v1/`, and do not cover this interface. `AGENTS.md` gets a line that says so.
 - A change goes on if the browser goes away, as with the commands.
 - Two people can change the same thing. A form sends what it showed, and gonn refuses if that is no longer true. Between that check and the change, a command can still get in. The time is short, and the journal shows both.

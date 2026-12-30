@@ -34,7 +34,7 @@ flowchart TB
 | 🟢 [T-06: Try a rule](#t-06) | US-04 | [T-01](#t-01), [T-05](#t-05) | `1a68ac82` |
 | 🟢 [T-07: Handbook, load, security review](#t-07) | US-05 | [T-03](#t-03), [T-04](#t-04), [T-06](#t-06) | `fce45e92` |
 
-Status: approved by the operator on 2026-12-30. The stories are in [`user-stories.md`](user-stories.md). The epic starts when [stage 1](../2026-12-30-web-admin/tickets.md) of the web admin interface and the [spam filter](../done/2026-12-29-spam-filter/tickets.md) are in `main`. T-01 needs only the former.
+Status: approved by the operator on 2026-12-30. The stories are in [`user-stories.md`](user-stories.md). The epic starts when [stage 1](../2026-12-30-web-admin/tickets.md) of the web admin interface and the [spam filter](../2026-12-29-spam-filter/tickets.md) are in `main`. T-01 needs only the former.
 
 ## Integration
 

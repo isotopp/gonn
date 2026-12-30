@@ -97,6 +97,6 @@ Evidence: a feed between two daemons, set up, paused and removed in the browser;
 
 ## Notes
 
-- **A web review stood under "When the need arises" in [future work](../future-work.md)**, to see first how many unsigned messages are left. The operator asked for it on 2026-12-30.
+- **A web review stood under "When the need arises" in [future work](../../future-work.md)**, to see first how many unsigned messages are left. The operator asked for it on 2026-12-30.
 - Refusing to overwrite edits that are not loaded was on that list too. With two ways to change groups it matters more.
 - Bulk creation of readers stays a shell loop.

@@ -4,7 +4,7 @@ Status: approved in advance by the operator on 2026-12-30.
 
 ## Problem statement
 
-The [spam filter](../done/2026-12-29-spam-filter/user-stories.md) begins by reporting. The operator has to read what it found, judge whether it is right, and then switch checks to `drop`, set limits and write rules. Nobody but the operator learns of a wrongly dropped article. So the work is mostly looking: at many hits, at the articles behind them, and at what a rule would do before it does it. That is hard in a terminal.
+The [spam filter](../2026-12-29-spam-filter/user-stories.md) begins by reporting. The operator has to read what it found, judge whether it is right, and then switch checks to `drop`, set limits and write rules. Nobody but the operator learns of a wrongly dropped article. So the work is mostly looking: at many hits, at the articles behind them, and at what a rule would do before it does it. That is hard in a terminal.
 
 This epic brings the filter to the web admin interface of [stage 1](../2026-12-30-web-admin/user-stories.md). The [plan](../2026-12-30-web-admin/plan.md) has what holds for all stages.
 
@@ -78,5 +78,5 @@ Evidence: a rule from the first letter to the first hit; a try over many article
 
 ## Notes
 
-- **This epic starts when stage 1 of the filter is in `main`.** Its settings, commands and lists are taken from the [tickets](../done/2026-12-29-spam-filter/tickets.md) as approved. If they change on the way, this plan is checked again first.
+- **This epic starts when stage 1 of the filter is in `main`.** Its settings, commands and lists are taken from the [tickets](../2026-12-29-spam-filter/tickets.md) as approved. If they change on the way, this plan is checked again first.
 - Whether the limits are good can be seen only after some weeks of reports. Using this page is how stage 2 of the filter finds its limits.

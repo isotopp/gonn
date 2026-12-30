@@ -2,9 +2,9 @@
 
 What changed in each release of gonn, newest first, for the people who run a site and the people who use one.
 
-## Next release
+## v0.9.0 (2026-12-30)
 
-Epics: [web admin interface](developer/2026-12-30-web-admin/) ([demo](developer/2026-12-30-web-admin/demo.md)), [its daily work](developer/2026-12-30-web-admin-daily/) ([demo](developer/2026-12-30-web-admin-daily/demo.md)), [the spam filter in the browser](developer/2026-12-30-web-admin-spam/) ([demo](developer/2026-12-30-web-admin-spam/demo.md)), [its upkeep of the site](developer/2026-12-30-web-admin-upkeep/) ([demo](developer/2026-12-30-web-admin-upkeep/demo.md)).
+Epics: [web admin interface](developer/done/2026-12-30-web-admin/) ([demo](developer/done/2026-12-30-web-admin/demo.md)), [its daily work](developer/done/2026-12-30-web-admin-daily/) ([demo](developer/done/2026-12-30-web-admin-daily/demo.md)), [the spam filter in the browser](developer/done/2026-12-30-web-admin-spam/) ([demo](developer/done/2026-12-30-web-admin-spam/demo.md)), [its upkeep of the site](developer/done/2026-12-30-web-admin-upkeep/) ([demo](developer/done/2026-12-30-web-admin-upkeep/demo.md)).
 
 gonn can be run in the browser.
 

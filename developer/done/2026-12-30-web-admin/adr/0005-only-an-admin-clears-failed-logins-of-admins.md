@@ -1,6 +1,6 @@
 # 0005 · Only an admin clears failed logins of admins
 
-Status: accepted, 2026-12-30. It adds an exception for the new logins of admins to decision 4 of [ADR 0001 of the first security review](../../done/2026-12-13-security-review/adr/0001-login-throttling-and-control-review.md), which stays as it is for all others.
+Status: accepted, 2026-12-30. It adds an exception for the new logins of admins to decision 4 of [ADR 0001 of the first security review](../../2026-12-13-security-review/adr/0001-login-throttling-and-control-review.md), which stays as it is for all others.
 
 ## Context
 

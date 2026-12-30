@@ -17,7 +17,7 @@ A gonn runs in a scratch directory on loopback. It is a site from before the spa
 | 7. A read-only account | US-01 |
 | 8. The way back, and the journal | US-03 |
 
-The documentation, US-05, is in chapters [19](../../docs/handbook/19-spam-filter.md) and [20](../../docs/handbook/20-admin-interface.md#spam-filter-what-does-it-find) of the handbook.
+The documentation, US-05, is in chapters [19](../../../docs/handbook/19-spam-filter.md) and [20](../../../docs/handbook/20-admin-interface.md#spam-filter-what-does-it-find) of the handbook.
 
 ## Prerequisites
 

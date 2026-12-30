@@ -20,7 +20,7 @@ Two gonns run in a scratch directory on loopback. The first, `here.example`, is 
 | 8. A read-only account sees none of it | |
 | 9. The journal has it all | |
 
-The documentation, US-07, is [chapter 20](../../docs/handbook/20-admin-interface.md) of the handbook.
+The documentation, US-07, is [chapter 20](../../../docs/handbook/20-admin-interface.md) of the handbook.
 
 ## Prerequisites
 

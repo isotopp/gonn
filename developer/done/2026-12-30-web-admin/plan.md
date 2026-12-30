@@ -18,7 +18,7 @@ flowchart LR
 ```
 
 - **Stages 2 and 3 can run side by side.** They share only the menu of the app.
-- **Stage 3 needs the [spam filter](../done/2026-12-29-spam-filter/tickets.md) in `main`**, since it shows what the filter's commands show.
+- **Stage 3 needs the [spam filter](../2026-12-29-spam-filter/tickets.md) in `main`**, since it shows what the filter's commands show.
 - **Stage 4 needs the background jobs that stage 3 builds** for trying a rule. If stage 4 is to come first, that ticket (T-01 of stage 3) moves with it. It needs nothing of the spam filter.
 
 ## What holds for all stages
@@ -29,7 +29,7 @@ flowchart LR
 - **Read-only accounts see statistics only.** Every call needs full access unless its ticket says otherwise.
 - **Every change is in the journal**, with who made it.
 - **Text from strangers** (subjects, senders, group descriptions, the reasons in control messages) is shown as text, isolated in its direction, and never as HTML.
-- **Everything works by keyboard, with a screen reader and on a phone.** Labels as in [future work](../future-work.md#accessible-pages-that-work-on-phones).
+- **Everything works by keyboard, with a screen reader and on a phone.** Labels as in [future work](../../future-work.md#accessible-pages-that-work-on-phones).
 - **English only**, like the rest of gonn.
 
 ## Decided while planning
