@@ -11,7 +11,7 @@ What changed in each release of gonn, newest first, for the people who run a sit
 - **A post with very many quotation marks no longer takes much memory.**
 - **The review list opens quickly, whatever strangers send.** It shows the first 20 hierarchies of a `checkgroups` and how many more there are; `gonn group control show` has all. When the list is full, there is [always room](docs/handbook/07-groups.md#the-review-list) for messages with a good signature and for those about single groups that you carry.
 - **The script of a `checkgroups` shows no hidden characters.** Descriptions with characters that cannot be seen are left out.
-- **No article freezes the newsreader in the browser.** Long texts and headers of a certain kind could stop the page for seconds or minutes, when the article was shown or answered.
+- **The newsreader in the browser goes through long articles much faster.** Very long runs of brackets, blanks or empty lines, or a very long `From`, could stop the page for seconds or minutes.
 
 ### ⚠️ Action required
 
