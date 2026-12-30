@@ -164,7 +164,7 @@ func (s *daemon) spamStatus(args []string) (spamStatus, error) {
 		return spamStatus{}, errors.New("status takes no arguments")
 	}
 	s.mu.Lock()
-	settings, registry, rules, without := s.cfg.Spam, s.peers, s.spamRules, s.dropsWithoutCopies()
+	settings, registry, rules, without := s.cfg.Spam, s.peers, s.spamRules.Rules(), s.dropsWithoutCopies()
 	s.mu.Unlock()
 	now := time.Now()
 	recent := s.spamStats.Recent(now)

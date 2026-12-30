@@ -3,6 +3,7 @@ package readerapi_test
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 
@@ -110,6 +111,39 @@ func TestPostIdentities(t *testing.T) {
 		want := fmt.Sprintf(`{"post-identity":{"name":"%s","address":"alice@example.net"}}`+"\n", "�")
 		if got := a.do("GET", settingsPath, "", cookie).body; got != want {
 			t.Errorf("stored as %s; want %s", got, want)
+		}
+	})
+}
+
+// What the newsreader takes too (web/readers/src/logic/write.test.ts), so
+// that an address that can be set can also be used there.
+func TestAddressesAsInTheBrowser(t *testing.T) {
+	text, err := os.ReadFile("testdata/rules/addresses.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var addresses struct{ Good, Bad []string }
+	if err := json.Unmarshal(text, &addresses); err != nil {
+		t.Fatal(err)
+	}
+	test(t, func(t *testing.T, a *api) {
+		cookie := a.session()
+		put := func(address string) reply {
+			value, err := json.Marshal(map[string]map[string]string{"post-identity": {"name": "Alice", "address": address}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return a.do("PUT", settingsPath, string(value), cookie)
+		}
+		for _, address := range addresses.Good {
+			if got := put(address); got.status != 204 {
+				t.Errorf("%q: %s; want 204", address, got.text())
+			}
+		}
+		for _, address := range addresses.Bad {
+			if got := put(address); got.status != 400 || got.code(t) != "bad_request" {
+				t.Errorf("%q: %s; want 400", address, got.text())
+			}
 		}
 	})
 }

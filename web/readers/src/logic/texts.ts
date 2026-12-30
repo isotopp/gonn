@@ -135,6 +135,7 @@ export const texts = {
   keyUsed: "The text as it was before your last change has been posted already. You can discard this one, or post it as another article.",
   unconfirmed: "It is not known whether the moderator got the text. Ask him, or post it again as another article. He may then have it twice.",
   needAddress: "Enter an address such as name@example.net.",
+  wrongAddress: "This is no plain address, such as name@example.net. A dot cannot be first, last or next to another, and no part after the @ begins or ends with a hyphen.",
   needGroup: "Name a group.",
   needSubject: "The subject is missing.",
   needText: "There is no text yet.",

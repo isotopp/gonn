@@ -251,17 +251,6 @@ func SafeLine(text string, size int) string {
 	return strings.TrimSpace(clean.String())
 }
 
-// SafeText is SafeLine for a text of several lines, without a limit: line feeds
-// stay, and so do the blanks at the beginning of a line.
-func SafeText(text string) string {
-	return strings.Map(func(r rune) rune {
-		if r == '\n' {
-			return r
-		}
-		return safe(r)
-	}, text)
-}
-
 // safe returns what stands for a character on a terminal, or -1 for nothing.
 func safe(r rune) rune {
 	switch {

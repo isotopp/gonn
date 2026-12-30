@@ -1,13 +1,14 @@
-package main
+package spamdesk
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 	"unicode/utf8"
 
+	"gonn/internal/admission"
 	"gonn/internal/article"
 	"gonn/internal/spamrules"
 )
@@ -22,9 +23,9 @@ const (
 	shownFit    = 2000
 )
 
-// spamRuleCheck is the reply of spam.rule.check, which has no command: what is wrong with
+// RuleCheck is the reply of spam.rule.check, which has no command: what is wrong with
 // a rule that somebody types, and whether it fits an article.
-type spamRuleCheck struct {
+type RuleCheck struct {
 	Valid    bool          `json:"valid"`
 	Problems []ruleProblem `json:"problems"`
 	// Notes are what is allowed, but may not be meant.
@@ -35,7 +36,7 @@ type spamRuleCheck struct {
 }
 
 type ruleProblem struct {
-	// Part is name, or one of spamRuleKeys.
+	// Part is name, or a part of a rule, such as pattern.
 	Part string `json:"part"`
 	Text string `json:"text"`
 	// Place is where in the pattern the error is, or null.
@@ -68,30 +69,18 @@ type checkedArticle struct {
 	Place *textPlace `json:"place"`
 }
 
-// checkSpamRule checks a rule. args are its parts as key=value, and id or article if it is
-// to be tried on one: its Message-ID, or its text. It holds no lock while it looks for the
-// pattern.
-func (s *daemon) checkSpamRule(ctx context.Context, args []string) (spamRuleCheck, error) {
-	var rule spamrules.Rule
-	var id, text *string
-	for _, arg := range args {
-		key, value, _ := strings.Cut(arg, "=")
-		switch key {
-		case "name":
-			rule.Name = value
-		case "id":
-			id = &value
-		case "article":
-			text = &value
-		default:
-			if !setRulePart(&rule, key, value) {
-				return spamRuleCheck{}, fmt.Errorf("a rule has no %q", key)
-			}
-		}
-	}
+// Sample is the article to try a rule on: that with a Message-ID, or one in a text. Without
+// both there is none.
+type Sample struct {
+	MessageID, Text *string
+}
+
+// CheckRule checks a rule, and tries it on an article if there is one. It holds no lock
+// while it looks for the pattern.
+func (d *Desk) CheckRule(ctx context.Context, rule spamrules.Rule, on Sample) (RuleCheck, error) {
 	checked := spamrules.Check(rule, time.Now())
-	answer := spamRuleCheck{
-		Valid: len(checked.Problems) == 0, Problems: []ruleProblem{}, Notes: spamRuleNotes(rule, checked.Over, checked.OnEveryArticle),
+	answer := RuleCheck{
+		Valid: len(checked.Problems) == 0, Problems: []ruleProblem{}, Notes: ruleNotes(rule, checked.Over, checked.OnEveryArticle),
 	}
 	for _, problem := range checked.Problems {
 		shown := ruleProblem{Part: problem.Part, Text: problem.Text}
@@ -100,21 +89,21 @@ func (s *daemon) checkSpamRule(ctx context.Context, args []string) (spamRuleChec
 		}
 		answer.Problems = append(answer.Problems, shown)
 	}
-	if id == nil && text == nil {
+	if on == (Sample{}) {
 		return answer, nil
 	}
 	alone, err := spamrules.Alone(spamrules.Rule{Field: rule.Field, Pattern: rule.Pattern, Groups: rule.Groups})
 	if err != nil {
 		return answer, nil // The problems have it.
 	}
-	raw, problem, err := s.articleToCheck(ctx, id, text)
+	raw, problem, err := d.articleToCheck(ctx, on)
 	if err != nil {
-		return spamRuleCheck{}, err
+		return RuleCheck{}, err
 	}
 	if problem == "" {
 		var explained spamrules.Explained
 		var exempt bool
-		if explained, exempt, err = s.admission.ExplainSpamRule(alone, raw, s.config().PathIdentity); err == nil {
+		if explained, exempt, err = d.admission.ExplainSpamRule(alone, raw, d.pathIdentity()); err == nil {
 			answer.Article = excerptOf(explained)
 			answer.Article.InGroups, answer.Article.Exempt = explained.InGroups, exempt
 			return answer, nil
@@ -125,23 +114,22 @@ func (s *daemon) checkSpamRule(ctx context.Context, args []string) (spamRuleChec
 	return answer, nil
 }
 
-// articleToCheck returns the article with a Message-ID, or the one in a text, or in words
-// why there is none.
-func (s *daemon) articleToCheck(ctx context.Context, id, text *string) (raw []byte, problem string, err error) {
+// articleToCheck returns the article of a sample, or in words why there is none.
+func (d *Desk) articleToCheck(ctx context.Context, on Sample) (raw []byte, problem string, err error) {
 	switch {
-	case text != nil && len(*text) > maxCheckedArticle:
+	case on.Text != nil && len(*on.Text) > maxCheckedArticle:
 		return nil, fmt.Sprintf("the article is larger than %d KiB", maxCheckedArticle>>10), nil
-	case text != nil:
-		return withLineEnds([]byte(*text)), "", nil
-	case !article.ValidMessageID(*id):
+	case on.Text != nil:
+		return WithLineEnds([]byte(*on.Text)), "", nil
+	case !article.ValidMessageID(*on.MessageID):
 		return nil, "this is no Message-ID, such as <a1@example.net>", nil
 	}
-	raw, _, err = s.storedArticle(ctx, *id)
+	raw, _, err = d.admission.StoredArticle(ctx, *on.MessageID)
 	switch {
-	case errors.Is(err, errUnreadable):
-		return nil, errUnreadable.Error(), nil
+	case errors.Is(err, admission.ErrUnreadable):
+		return nil, admission.ErrUnreadable.Error(), nil
 	case err == nil && raw == nil:
-		return nil, "the article " + *id + " is not here", nil
+		return nil, "the article " + *on.MessageID + " is not here", nil
 	}
 	return raw, "", err
 }
@@ -180,4 +168,10 @@ func units(text string) (count int) {
 		}
 	}
 	return count
+}
+
+// WithLineEnds returns an article with the line ends that it has in NNTP.
+func WithLineEnds(raw []byte) []byte {
+	raw = bytes.ReplaceAll(raw, []byte("\r\n"), []byte("\n"))
+	return bytes.ReplaceAll(raw, []byte("\n"), []byte("\r\n"))
 }

@@ -1,29 +1,58 @@
-package main
+package spamdesk
 
 import (
 	"strings"
 	"testing"
-	"time"
 	"unicode/utf16"
 
 	"gonn/internal/admission"
 	"gonn/internal/groups"
 	"gonn/internal/spamfilter"
+	"gonn/internal/spamrules"
 	"gonn/internal/storage"
 )
 
-func checkingDaemon(t *testing.T) *daemon {
+func checkingDesk(t *testing.T) *Desk {
 	t.Helper()
 	catalogue, err := groups.NewCatalogue([]groups.Group{{Name: "local.test"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &daemon{admission: admission.New(admission.Options{Site: t.TempDir(), Groups: catalogue, Storage: storage.Fixed(storage.Configuration{}, nil, nil), Spam: spamfilter.New(spamfilter.DefaultSettings())})}
+	return New(Options{
+		Admission:    admission.New(admission.Options{Site: t.TempDir(), Groups: catalogue, Storage: storage.Fixed(storage.Configuration{}, nil, nil), Spam: spamfilter.New(spamfilter.DefaultSettings())}),
+		PathIdentity: func() string { return "" },
+	})
 }
 
-func (s *daemon) checked(t *testing.T, args ...string) spamRuleCheck {
+// checked checks a rule. Each of parts is a name and its value.
+func (d *Desk) checked(t *testing.T, parts ...string) RuleCheck {
 	t.Helper()
-	answer, err := s.checkSpamRule(t.Context(), args)
+	var rule spamrules.Rule
+	var on Sample
+	for _, part := range parts {
+		name, value, _ := strings.Cut(part, "=")
+		switch name {
+		case "name":
+			rule.Name = value
+		case "field":
+			rule.Field = spamrules.Field(value)
+		case "pattern":
+			rule.Pattern = value
+		case "action":
+			rule.Action = spamrules.Action(value)
+		case "groups":
+			rule.Groups = value
+		case "until":
+			rule.Until = spamrules.Date(value)
+		case "id":
+			on.MessageID = &value
+		case "article":
+			on.Text = &value
+		default:
+			t.Fatalf("a rule has no %q", name)
+		}
+	}
+	answer, err := d.CheckRule(t.Context(), rule, on)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,9 +74,9 @@ func (a checkedArticle) fits() string {
 // The examples that the tests of the app use, one for each kind of answer.
 func TestTheExamplesOfCheckedRules(t *testing.T) {
 	t.Parallel()
-	s := checkingDaemon(t)
+	s := checkingDesk(t)
 	hostile := articleWith("Hi", "\U0001F3B0 <b>Our</b> \u202eCASINO\u202c\nand more\n")
-	checkWebExample(t, "spam-rule-checks.json", map[string]spamRuleCheck{
+	checkWebExample(t, "spam-rule-checks.json", map[string]RuleCheck{
 		"wrong":     s.checked(t, "name=casino", "field=body", "pattern=\U0001F3B0 casino(", "action=report"),
 		"parts":     s.checked(t, "name=a b", "field=body", "pattern=casino", "action=report", "groups=a..b", "until=soon", hostile),
 		"notes":     s.checked(t, "name=digits", "field=body", `pattern=\d{30}`, "until=2020-01-31"),
@@ -62,7 +91,7 @@ func TestTheExamplesOfCheckedRules(t *testing.T) {
 // Places are counted as JavaScript counts, before and after characters that take two units.
 func TestThePlacesOfACheckedRule(t *testing.T) {
 	t.Parallel()
-	s := checkingDaemon(t)
+	s := checkingDesk(t)
 	for _, c := range []struct{ field, pattern, article, want string }{
 		{"body", `\x{1F3B0}+`, articleWith("x", "a\U0001F600é\U0001F3B0\U0001F3B0b"), "\U0001F3B0\U0001F3B0"},
 		{"subject", "win .", articleWith("=?UTF-8?Q?=F0=9F=8E=B0_Win_=F0=9F=8E=B0?=", "x"), "Win \U0001F3B0"},
@@ -89,7 +118,7 @@ func TestThePlacesOfACheckedRule(t *testing.T) {
 
 func TestAnArticleThatCannotBeChecked(t *testing.T) {
 	t.Parallel()
-	s := checkingDaemon(t)
+	s := checkingDesk(t)
 	rule := []string{"name=a", "field=body", "pattern=abc"}
 	for want, given := range map[string]string{
 		"larger than 256 KiB": articleWith("x", strings.Repeat("a", maxCheckedArticle)),
@@ -99,50 +128,12 @@ func TestAnArticleThatCannotBeChecked(t *testing.T) {
 			t.Errorf("%+v; want %q", got.Article, want)
 		}
 	}
-	if _, err := s.checkSpamRule(t.Context(), []string{"since=x"}); err == nil {
-		t.Error("an unknown part was taken")
-	}
-}
-
-// Somebody types a pattern that never ends in other engines. gonn answers soon, and
-// commands that need the daemon's mutex do not wait for it.
-func TestACheckHoldsUpNobody(t *testing.T) {
-	t.Parallel()
-	s := checkingDaemon(t)
-	text := articleWith("x", strings.Repeat("a", 64<<10))
-	done := make(chan spamRuleCheck)
-	began := time.Now()
-	go func() {
-		answer, _ := s.checkSpamRule(t.Context(), []string{"name=a", "field=body", "pattern=(a?){240}(a+)+b", text})
-		done <- answer
-	}()
-	tries, held := 0, 0
-	for {
-		select {
-		case answer := <-done:
-			if answer.Article == nil || answer.Article.Problem != "" || answer.Article.Place != nil {
-				t.Errorf("%+v", answer.Article)
-			}
-			// Nobody else has the mutex, so this does not depend on how busy the machine is.
-			if took := time.Since(began); took > time.Minute || held > tries/2 {
-				t.Errorf("the check took %s, and held the mutex at %d of %d looks", took, held, tries)
-			}
-			return
-		default:
-		}
-		if tries++; s.mu.TryLock() {
-			s.mu.Unlock()
-		} else {
-			held++
-		}
-		time.Sleep(100 * time.Microsecond)
-	}
 }
 
 // Each field and each action, and a pattern of the largest size with one byte more.
 func TestEachPartOfACheckedRule(t *testing.T) {
 	t.Parallel()
-	s := checkingDaemon(t)
+	s := checkingDesk(t)
 	text := articleWith("Lunch", "see http://www.casino.example/\n")
 	for field, want := range map[string]string{
 		"from": "eve@example.org", "subject": "Lunch", "body": "see http", "url": "www.casino", "path": "news.example.org",

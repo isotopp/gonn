@@ -1,24 +1,20 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
-	"text/tabwriter"
-	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
 	"gonn/internal/admissionstate"
-	"gonn/internal/articletext"
 	"gonn/internal/control"
 	"gonn/internal/metadata"
-	"gonn/internal/sitefile"
+	"gonn/internal/spamdesk"
 	"gonn/internal/spamfilter"
 	"gonn/internal/spamrules"
 )
@@ -63,7 +59,7 @@ it first makes a buffer if the group spam has none, as gonn spam mode does.`,
 			Short: "List the rules, and how often and when each last hit",
 			Args:  cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {
-				return runStructuredCommand[spamRuleList](cmd, *site, control.Request{Action: "spam.rule.list"})
+				return runStructuredCommand[spamdesk.RuleList](cmd, *site, control.Request{Action: "spam.rule.list"})
 			},
 		}),
 		spamRuleTryCommand(site),
@@ -111,43 +107,22 @@ func (s *daemon) changeSpamRule(args []string, add bool) (string, error) {
 	if len(args) == 0 {
 		return "", errors.New("expected the name of a rule")
 	}
-	name := args[0]
-	rule := spamrules.Rule{Name: name}
-	place, found := s.spamRules.Find(name)
-	switch {
-	case add && found:
-		return "", fmt.Errorf("there is a rule %q already; change it with gonn spam rule set", name)
-	case !add && !found:
-		return "", spamrules.NotFound(name)
-	case !add && len(args) == 1:
-		return "", errors.New("nothing to change; name at least one flag")
-	case !add:
-		rule = s.spamRules.At(place)
-	}
-	for _, change := range args[1:] {
-		key, value, _ := strings.Cut(change, "=")
-		if !setRulePart(&rule, key, value) {
-			return "", fmt.Errorf("a rule has no %q", key)
+	edit := func(rule *spamrules.Rule) error {
+		if !add && len(args) == 1 {
+			return errors.New("nothing to change; name at least one flag")
 		}
+		for _, change := range args[1:] {
+			key, value, _ := strings.Cut(change, "=")
+			if !setRulePart(rule, key, value) {
+				return fmt.Errorf("a rule has no %q", key)
+			}
+		}
+		return nil
 	}
-	next, err := s.spamRules.Put(rule)
-	if err != nil {
-		return "", err
-	}
-	if err := s.saveSpamRules(next); err != nil {
-		return "", err
-	}
-	verb := "changed"
 	if add {
-		verb = "added"
+		return s.spamRules.Add(args[0], edit)
 	}
-	place, _ = next.Find(name)
-	rule = next.At(place)
-	out := fmt.Sprintf("%s rule %s: %s\n", verb, name, rule.Action)
-	for _, note := range spamRuleNotes(rule, next.Over(place, time.Now()), next.OnEveryArticle(place)) {
-		out += note + "\n"
-	}
-	return out, nil
+	return s.spamRules.Set(args[0], edit)
 }
 
 // setRulePart sets one of spamRuleKeys, and reports whether there is one called key.
@@ -171,133 +146,34 @@ func setRulePart(rule *spamrules.Rule, key, value string) bool {
 	return true
 }
 
-// spamRuleNotes says what is allowed in a rule, but may not be meant.
-func spamRuleNotes(rule spamrules.Rule, over, onEveryArticle bool) []string {
-	notes := []string{}
-	if over {
-		notes = append(notes, fmt.Sprintf("its last day, %s, has passed, so it does nothing", rule.Until))
-	}
-	if onEveryArticle && (rule.Field == spamrules.Body || rule.Field == spamrules.URL) {
-		notes = append(notes, "the pattern has no fixed text of three letters or more, so gonn tries it on every article, which takes time")
-	}
-	return notes
-}
-
-// removeSpamRules requires the daemon's mutex.
-func (s *daemon) removeSpamRules(names []string) (string, error) {
-	if len(names) == 0 {
-		return "", errors.New("expected the name of a rule")
-	}
-	next, err := s.spamRules.Remove(names)
-	if err != nil {
-		return "", err
-	}
-	if err := s.saveSpamRules(next); err != nil {
-		return "", err
-	}
-	var out strings.Builder
-	for _, name := range names {
-		fmt.Fprintf(&out, "removed rule %s\n", name)
-	}
-	return out.String(), nil
-}
-
-// saveSpamRules requires the daemon's mutex. It writes changed rules and puts them
-// to use. A file that somebody changed since gonn read it is left alone.
-func (s *daemon) saveSpamRules(next spamrules.Rules) error {
-	if err := sitefile.CheckLoaded(sitefile.Path(s.site, spamrules.File), func() (bool, error) {
-		file, err := spamrules.Load(s.site)
-		return file.SameText(s.spamRules), err
-	}); err != nil {
-		return err
-	}
-	if err := next.Save(s.site); err != nil {
-		return err
-	}
-	s.useSpamRules(next)
-	return nil
-}
-
-// useSpamRules requires the daemon's mutex, or runs before the daemon serves.
-func (s *daemon) useSpamRules(rules spamrules.Rules) {
-	s.spamRules = rules
-	s.spam.PublishRules(rules)
-}
-
-// spamRuleList is the reply of gonn spam rule list.
-type spamRuleList struct {
-	Rules []spamRule `json:"rules"`
-	// ArticlesCut counts the articles since the start that were not tried
-	// against all rules.
-	ArticlesCut int64 `json:"articles_cut"`
-}
-
-type spamRule struct {
-	spamrules.Rule
-	// Over says that the last day has passed.
-	Over bool  `json:"over"`
-	Hits int64 `json:"hits"`
-	// LastHit is null without a hit.
-	LastHit *time.Time `json:"last_hit"`
-}
-
-func (s *daemon) listSpamRules(args []string) (spamRuleList, error) {
+func (s *daemon) listSpamRules(args []string) (spamdesk.RuleList, error) {
 	if len(args) != 0 {
-		return spamRuleList{}, errors.New("list takes no arguments")
+		return spamdesk.RuleList{}, errors.New("list takes no arguments")
 	}
-	s.mu.Lock()
-	rules, counted := s.spamRules, s.spam.RuleHits()
-	s.mu.Unlock()
-	list := spamRuleList{Rules: make([]spamRule, rules.Len()), ArticlesCut: s.spam.RulesCut()}
-	now := time.Now()
-	for i := range list.Rules {
-		list.Rules[i] = spamRule{Rule: rules.At(i), Over: rules.Over(i, now)}
-	}
-	for _, hits := range counted {
-		if place, found := rules.Find(hits.Name); found {
-			last := hits.Last.UTC()
-			list.Rules[place].Hits, list.Rules[place].LastHit = hits.Hits, &last
-		}
-	}
-	return list, nil
+	return s.spamRules.List(), nil
 }
 
-// Text lists the rules in aligned columns, in the order of the file.
-func (l spamRuleList) Text() string {
-	var out strings.Builder
-	if len(l.Rules) == 0 {
-		out.WriteString("there are no rules\n")
-	} else {
-		w := tabwriter.NewWriter(&out, 0, 0, 2, ' ', 0)
-		fmt.Fprintln(w, "NAME\tACTION\tHITS\tLAST HIT\tUNTIL\tGROUPS\tFIELD\tPATTERN\tCOMMENT")
-		for _, rule := range l.Rules {
-			last, until := "never", cmp.Or(string(rule.Until), "-")
-			if rule.LastHit != nil {
-				last = rule.LastHit.Local().Format("2006-01-02 15:04")
+// checkSpamRule checks a rule. args are its parts as key=value, and id or article if it is
+// to be tried on one: its Message-ID, or its text.
+func (s *daemon) checkSpamRule(ctx context.Context, args []string) (spamdesk.RuleCheck, error) {
+	var rule spamrules.Rule
+	var on spamdesk.Sample
+	for _, arg := range args {
+		key, value, _ := strings.Cut(arg, "=")
+		switch key {
+		case "name":
+			rule.Name = value
+		case "id":
+			on.MessageID = &value
+		case "article":
+			on.Text = &value
+		default:
+			if !setRulePart(&rule, key, value) {
+				return spamdesk.RuleCheck{}, fmt.Errorf("a rule has no %q", key)
 			}
-			if rule.Over {
-				until += " (over)"
-			}
-			fmt.Fprintf(w, "%s\t%s\t%d\t%s\t%s\t%s\t%s\t%s\t%s\n", rule.Name, rule.Action, rule.Hits, last, until,
-				articletext.SafeLine(cmp.Or(rule.Groups, "-"), spamrules.MaxPattern), rule.Field,
-				articletext.SafeLine(rule.Pattern, spamrules.MaxPattern), articletext.SafeLine(rule.Comment, spamrules.MaxPattern))
 		}
-		_ = w.Flush()
 	}
-	if l.ArticlesCut > 0 {
-		fmt.Fprintf(&out, "articles since the start that were not tried against all rules, to save time: %d\n", l.ArticlesCut)
-	}
-	return trimLines(out.String())
-}
-
-// trimLines takes the blanks from the ends of lines, which an empty last column
-// leaves there.
-func trimLines(text string) string {
-	lines := strings.Split(text, "\n")
-	for i, line := range lines {
-		lines[i] = strings.TrimRight(line, " ")
-	}
-	return strings.Join(lines, "\n")
+	return s.desk.CheckRule(ctx, rule, on)
 }
 
 // spamRuleSaver keeps the hits of the rules in metadata.sqlite.
