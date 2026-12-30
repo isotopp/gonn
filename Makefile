@@ -8,7 +8,7 @@
 GO        ?= go
 GOFLAGS   ?= -mod=vendor
 BINARY    ?= gonn
-PKG       := ./cmd/gonn
+MAIN      := ./cmd/gonn
 TESTS     := ./tests
 # gonn version prints VERSION; a build without it says devel. Releases are the
 # tags vMAJOR.MINOR.PATCH, so other tags do not count; tr keeps a strange one
@@ -55,7 +55,7 @@ ROUNDS    ?= 10
 # History entries that `make prefill` writes.
 ENTRIES   ?= 10000000
 
-.PHONY: all help build image image-test web web-test control-keys test test-internal test-daemon test-race load relay-load reader-load menu-load prefill vet fmt fmt-check check vulncheck clean
+.PHONY: all help build image image-test web web-test control-keys test test-internal test-daemon test-race mutate load relay-load reader-load menu-load prefill vet fmt fmt-check check vulncheck clean
 
 all: check build ## Format check, vet, test and build
 
@@ -63,7 +63,7 @@ help: ## List the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  %-14s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 build: ## Build ./gonn
-	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BINARY) $(PKG)
+	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BINARY) $(MAIN)
 
 # The image's build has no repository, so it gets the commit that `make build`
 # would record, with Go's mark for a tree with changes.
@@ -131,6 +131,34 @@ RACE_CGO  := $(if $(filter Linux,$(shell uname -s)),1,0)
 test-race: ## Run all tests with the race detector, daemons race-built too (about 4.5 minutes on an Apple M5 Max)
 	CGO_ENABLED=$(RACE_CGO) GONN_TEST_DAEMON_RACE=1 $(GO) test $(GOFLAGS) -race -parallel $(PARALLEL) -timeout 60m ./...
 	CGO_ENABLED=$(RACE_CGO) $(GO) test $(GOFLAGS) -race $(FAULTS) ./internal/faults
+
+# Mutation testing changes the code in many small ways, one at a time, and runs
+# the tests of the package against each change. A change that lives is one that
+# no test of the package notices. The changed files are written below TMPDIR
+# and laid over the module, so nothing in the repository changes. By hand only,
+# and without a lowest score: some changes that live make no difference.
+#
+# gremlins tries one change at a time if the tests write into the module. A
+# TMPDIR inside the module looks like that, unless it is in a folder that
+# gremlins leaves out, such as .idea.
+GREMLINS  := github.com/go-gremlins/gremlins/cmd/gremlins@v0.10.2
+WORKERS   ?= 4
+LIMIT     ?= 20m
+
+mutate: ## Find changes to a package's code that its tests miss (PKG=./internal/article; WORKERS, LIMIT; needs gremlins)
+	@test -n "$(PKG)" || { echo "Name a package: make mutate PKG=./internal/article" >&2; exit 2; }
+	@own=; PATH="$$PATH:$$($(GO) env GOPATH)/bin"; \
+	command -v gremlins >/dev/null || { echo "gremlins is missing. Install it with: go install $(GREMLINS)" >&2; exit 1; }; \
+	command -v timeout >/dev/null || { echo "timeout is missing. It is part of the GNU coreutils." >&2; exit 1; }; \
+	case "$$TMPDIR" in "$(CURDIR)"/*) \
+		own="$$TMPDIR/.idea"; mkdir -p "$$own" && export TMPDIR="$$own" || exit 1;; esac; \
+	GOFLAGS="$(GOFLAGS)" timeout --foreground -k 30 $(LIMIT) gremlins unleash --tags "$(NOSYNC)" \
+		--workers $(WORKERS) --test-cpu 2 --test-map-workers $(WORKERS) \
+		--timeout-min 10s --timeout-max 60s --output-statuses lctve $(PKG); \
+	status=$$?; \
+	if [ -n "$$own" ]; then rmdir "$$own" 2>/dev/null; fi; \
+	if [ $$status -eq 124 ]; then echo "Stopped after $(LIMIT): not every change was tried. LIMIT=1h gives more time." >&2; fi; \
+	exit $$status
 
 load: ## Measure transit ingest in articles/s (ARTICLES, CONNS, RANDOM_IDS, GROUPS, UNKNOWN, JUNK, TRIES, ADMINS, TEXT, RULES, PREFILL, READERS, GREEDY, AT_ONCE)
 	$(LOADENV) $(LOADWEB) $(GO) test $(GOFLAGS) -count=1 -run 'TestTransitLoad$$' -v $(TESTS)
