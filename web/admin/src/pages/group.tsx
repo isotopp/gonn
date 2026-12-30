@@ -105,7 +105,12 @@ function Save({ edit, done, children }: { edit: Edit<GroupState>; done: boolean;
 function Kept({ app, metabuf }: { app: App; metabuf: string }) {
   const { data } = useLoaded<StorageAnswer>(app, "/storage");
   const found = data?.metabufs.find(({ name }) => name === metabuf);
-  return found ? <span class="group-kept">Keeps articles: <KeepsText keeps={found.keeps} /></span> : null;
+  return found ? (
+    <span class="group-kept">
+      Keeps articles: <KeepsText keeps={found.keeps} />
+      {found.keeps.days !== null && <span class="group-note quiet">An estimate: the size of the metabuf by what came in the last day.</span>}
+    </span>
+  ) : null;
 }
 
 function Uses({ app, uses: { storage, moderator, peers } }: { app: App; uses: GroupUses }) {
