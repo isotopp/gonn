@@ -80,3 +80,26 @@ func TestLongerThan(t *testing.T) {
 		}
 	}
 }
+
+// The marks of a quotation are in each of its lines, so a text with very many of them
+// could grow without end. Those over the limit stay as text.
+func TestManyQuoteMarksDoNotMakeATextGrow(t *testing.T) {
+	t.Parallel()
+	text := strings.Repeat(">", 60_000) + " " + strings.Repeat("word ", 12_000) + "end"
+	lines := flow(text)
+	size := 0
+	var back strings.Builder
+	for _, line := range lines {
+		size += len(line)
+		back.WriteString(strings.TrimPrefix(strings.TrimPrefix(line, strings.Repeat(">", maxQuoteLevel)), " "))
+	}
+	if size > 4*len(text) {
+		t.Errorf("%d bytes became %d", len(text), size)
+	}
+	if got := strings.Repeat(">", maxQuoteLevel) + back.String(); got != text {
+		t.Errorf("the text has %d bytes afterwards, and had %d", len(got), len(text))
+	}
+	if got, want := flow(">>> three"), []string{">>> three"}; !slices.Equal(got, want) {
+		t.Errorf("an ordinary quotation: %q, want %q", got, want)
+	}
+}

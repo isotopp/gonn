@@ -256,6 +256,10 @@ func cleanText(text string) string {
 	}, text)
 }
 
+// maxQuoteLevel is how many marks of a quotation flow repeats in each line of a
+// paragraph. Further ones are text.
+const maxQuoteLevel = 100
+
 // flow gives the lines of a text in the format of RFC 3676. A line of the
 // text is a paragraph. A long one goes on in the next line, after a blank at
 // the end. So a user's own blanks there have to go, but for those of the line
@@ -279,7 +283,7 @@ func flow(text string) []string {
 	}
 	for i, paragraph := range paragraphs {
 		level := 0
-		for strings.HasPrefix(paragraph, ">") {
+		for level < maxQuoteLevel && strings.HasPrefix(paragraph, ">") {
 			paragraph = strings.TrimPrefix(paragraph[1:], " ")
 			level++
 		}
