@@ -91,3 +91,43 @@ func TestAdminLog(t *testing.T) {
 		t.Errorf("the password is in the log or the output")
 	}
 }
+
+// Each change has what was there before, so that somebody can undo it.
+func TestAdminLogHasOldAndNewValues(t *testing.T) {
+	t.Parallel()
+	binary, site := buildControlTestBinary(t), shortControlTestDir(t)
+	initControlTestSite(t, binary, site)
+	t.Cleanup(startControlTestDaemon(t, binary, site))
+	secret := filepath.Join(t.TempDir(), "password")
+	if err := os.WriteFile(secret, []byte("journal-secret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ command, want string }{
+		{"config set articles.crosspost-limit 7", "value=7 old=5 new=7\tdone"},
+		{"config set articles.crosspost-limit x", "value=x\tfailed: "},
+		{"config set articles.crosspost-limit 7", "value=7\tdone"},
+		{"reader add alice --groups local.* --password-file " + secret, "groups=local.*\tdone"},
+		{"reader groups alice local.*,!local.x", "old=groups=local.* new=groups=local.*,!local.x\tdone"},
+		{"reader limit alice --posts 3", "posts=3 old=posts=site new=posts=3\tdone"},
+		{"reader rotate alice --password-file " + secret, "\tnew=password=changed\tdone"},
+		{"reader disable alice", "\told=enabled=yes new=enabled=no\tdone"},
+		{"peer outbound set down news.example.org:563 login --password-file " + secret, "\taddress=news.example.org:563 username=login\tdone"},
+		{"peer outbound set down other.example.org:563 login --password-file " + secret, " old=outbound-address=news.example.org:563 new=outbound-address=other.example.org:563\tdone"},
+		{"peer subscription limit down comp.*", " new=allowed=comp.*\tdone"},
+		{"peer remove down --yes", "outbound-address=other.example.org:563 outbound-username=login "},
+		{"group add local.test --description Old", "description=Old\tdone"},
+		{"group describe local.test New", " old=description=Old new=description=New\tdone"},
+		{"group remove local.test --yes", "\told=moderated=false description=New\tdone"},
+		{"storage rule set local --groups local.* --to default", "groups=local.* to=default\tdone"},
+		{"storage rule set local --groups local.*,rec.* --to default", " old=groups=local.* new=groups=local.*,rec.*\tdone"},
+		{"spam rule add ads --field body --pattern casino", "pattern=casino"},
+		{"spam rule set ads --pattern lottery", " old=pattern=casino new=pattern=lottery\tdone"},
+		{"spam rule remove ads", "pattern=lottery"},
+	} {
+		controlTestCommand(t, binary, site, !strings.Contains(c.want, "failed"), strings.Fields(c.command)...)
+		line := controlTestCommand(t, binary, site, true, "admin", "log", "--limit", "1")
+		if plain := strings.ReplaceAll(line, `"`, ""); !strings.Contains(plain, c.want) || strings.Contains(line, "journal-secret") || strings.Contains(line, "argon2") {
+			t.Errorf("%s is entered as %q; want %q", c.command, line, c.want)
+		}
+	}
+}

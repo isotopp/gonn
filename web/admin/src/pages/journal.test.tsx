@@ -48,12 +48,18 @@ it("says who did what, when and about what, and whether it worked", async () => 
   expect(one("time").title).toBe("Wednesday 30 December 2026, 15:05:12 UTC+01:00; in UTC 2026-12-30T14:05:12Z");
 });
 
+it("shows what was there before a change and after it, as far as gonn knows", async () => {
+  const { all } = await open({ entries: [entry(3, { old: "400", new: "2 GiB" }), entry(2, { new: "password=changed" }), entry(1)] });
+  expect(all(".journal-entry").map((line) => texts([...line.querySelectorAll<HTMLElement>("dt, dd")]))).toEqual([
+    ["Before", "400", "After", "2 GiB"], ["After", "password=changed"], []]);
+});
+
 it("shows the names of strangers as text, each kept apart from the words around it", async () => {
   const bad = "<img src=x onerror=boom()>\u202e";
-  const { root, all } = await open({ entries: [entry(1, { by: bad, action: bad, about: [bad, bad], about_count: 2, details: bad, error: bad })] });
+  const { root, all } = await open({ entries: [entry(1, { by: bad, action: bad, about: [bad, bad], about_count: 2, details: bad, error: bad, old: bad, new: bad })] });
   expect(root.querySelectorAll("img, script")).toHaveLength(0);
   const holders = all(".journal-entry bdi").filter((element) => element.textContent === bad);
-  expect(holders).toHaveLength(6);
+  expect(holders).toHaveLength(8);
   // Nowhere else, so nothing turns the text around it.
   holders.forEach((element) => element.remove());
   expect(all(".journal-list")[0]!.textContent).not.toContain("\u202e");

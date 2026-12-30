@@ -86,12 +86,14 @@ func stopText(failure, cause string, stopped bool) string {
 
 // enter writes a change or a check that by asked for to the log and the journal, whether it
 // worked with output or failed with the error failure. named are the things that the action
-// named itself. If the journal cannot be written, it logs that, and the change
-// stands. It takes no lock of the daemon, and the caller holds none.
+// named itself, and ctx may have what it changed (control.NoteChange). If the journal cannot
+// be written, it logs that, and the change stands. It takes no lock of the daemon, and the
+// caller holds none.
 func (s *daemon) enter(ctx context.Context, by string, req control.Request, output, failure string, named ...string) {
 	what := control.Describe(req, failure, site.IsSetting, named...).WithResult(req.Action, output)
 	entry := metadata.JournalEntry{At: time.Now(), By: by, Action: req.Action,
 		About: what.About, AboutCount: what.Count, Details: what.Details, Error: what.Error}
+	entry.Old, entry.New = control.NotedChange(ctx)
 	result := "done"
 	if entry.Error != "" {
 		result = entry.Error
@@ -171,8 +173,10 @@ func (c loggedChange) detailsText() string {
 	if !c.Until.IsZero() {
 		add("until", c.Until.Format(time.RFC3339))
 	}
-	if c.Old != "" || c.New != "" {
+	if c.Old != "" {
 		add("old", c.Old)
+	}
+	if c.New != "" {
 		add("new", c.New)
 	}
 	return strings.Join(parts, " ")
@@ -333,7 +337,9 @@ by tabs. "command" stands for whoever ran a gonn command.
 Actions that failed are listed too, and so are "gonn storage check" and "gonn
 mail check", which change nothing. The journal never has a password, and of
 long input only the size, or the number of changes and the first groups, removed
-ones before the others. The log of gonn has all removed groups.
+ones before the others. The log of gonn has all removed groups. "old" and "new" in
+the details are the value before a change and after it, of a password only that
+it changed.
 
 --kind chooses what is listed:
 

@@ -22,6 +22,9 @@ export interface Entry {
   readonly error?: string;
   /** Somebody stopped it, or gonn was stopped, as `error` says. */
   readonly stopped?: boolean;
+  /** What the change replaced, and with what, if gonn knows that. Of a password, only that it changed. */
+  readonly old?: string;
+  readonly new?: string;
 }
 
 /** How it ended. */

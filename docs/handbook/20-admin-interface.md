@@ -426,7 +426,7 @@ A job that changes something is in the [journal](#the-journal) when it has ended
 
 ### Journal: who changed what?
 
-This page is for accounts with full access. It has [the journal](#the-journal), the latest entry first. Each has the time, what was to be done, on which thing, by whom, and **Done** or **Failed** with the reason.
+This page is for accounts with full access. It has [the journal](#the-journal), the latest entry first. Each has the time, what was to be done, on which thing, by whom, and **Done** or **Failed** with the reason. A change of a value also says what was there **Before** and **After**.
 
 **Show** chooses the [kind of entries](../reference/cli.md#the-kinds-of-entries). Filter by who, what, about what, and when too. **Who** and **About** want a whole name, as in `gonn admin log`: `comp.lang.c` does not find `comp.lang.c.moderated`. New entries do not push away what you are reading: a button says how many there are.
 
@@ -453,6 +453,14 @@ $ gonn admin log --site /var/lib/gonn --limit 4
 | Which groups one large change removed | `journalctl -u gonn \| grep 'groups removed'` |
 | The last day | `gonn admin log --since 24h` |
 | Only one kind of change | `gonn admin log --action config.set` |
+
+**To undo a change, look at what was there before.** The details have it as `old=`, and the page as **Before**:
+
+```text
+2026-12-30T10:58:02Z	kris	config.set	articles.crosspost-limit	value=7 old=5 new=7	done
+```
+
+Of a long list, such as the groups of a reader, the entry has what was removed and what was added. Not every change has old values: the files with the moderators and the messages of the day are too large, and `gonn group apply` changes too much at once. The [command reference](../reference/cli.md#the-journal-of-changes) has the list.
 
 **An entry has at most 20 names.** A list of groups, a `checkgroups` or an approval of a whole hierarchy can change more. Then the entry names the removed groups first and says how many more there are, and `--about` finds only those that it names. The log has every removed group.
 

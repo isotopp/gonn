@@ -16,8 +16,16 @@ import (
 	"testing"
 	"time"
 
+	"gonn/internal/admins"
+	"gonn/internal/admission"
 	"gonn/internal/control"
 	"gonn/internal/metadata"
+	"gonn/internal/password"
+	"gonn/internal/peers"
+	"gonn/internal/reader"
+	"gonn/internal/spamdesk"
+	"gonn/internal/spamfilter"
+	"gonn/internal/storage"
 )
 
 // journalFunc is a journal for tests.
@@ -137,6 +145,27 @@ func commandRequests(t *testing.T) []control.Request {
 	return requests
 }
 
+// siteWithSecrets is a site whose accounts and peer are all called sample. What is stored
+// for each of their passwords is secret.
+func siteWithSecrets(t *testing.T, secret string) *daemon {
+	t.Helper()
+	s := &daemon{site: t.TempDir(), spam: spamfilter.New(spamfilter.DefaultSettings()), storage: storage.Fixed(storage.Configuration{}, nil, nil),
+		readers: reader.Accounts{"sample": {Username: "sample", Verifier: secret}}}
+	s.admission = admission.New(admission.Options{Site: s.site, Storage: s.storage})
+	s.spamRules = spamdesk.NewRuleBook(s.site, s.spam, &s.mu)
+	s.admins.Publish(admins.Accounts{"sample": {Name: "sample", Access: admins.Full, Verifier: secret}})
+	verifier, err := password.Hash(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.peers, err = peers.NewRegistry([]peers.Peer{{Name: "sample", Inbound: &peers.Inbound{Username: "in", Verifier: verifier},
+		Outbound:        &peers.Outbound{Address: "news.example.net:563", Username: "out", Password: secret},
+		ManagementUsers: []peers.ManagementUser{{Username: "sample", Verifier: verifier}}}}); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
 // This goes through all actions that change something, with what the commands send. The arguments fit the
 // table, and no password gets into the journal or the log, also not with an error
 // that quotes everything.
@@ -147,7 +176,8 @@ func TestNoActionEntersAPassword(t *testing.T) {
 		entered = append(entered, entry)
 		return errors.New("full")
 	})}
-	seen, secret := map[string]bool{}, map[string]bool{}
+	was, is := siteWithSecrets(t, "sample-secret-before"), siteWithSecrets(t, "sample-secret")
+	seen, secret, changed := map[string]bool{}, map[string]bool{}, map[string]string{}
 	for _, req := range commandRequests(t) {
 		seen[req.Action] = true
 		action, found := control.ActionOf(req.Action)
@@ -160,7 +190,14 @@ func TestNoActionEntersAPassword(t *testing.T) {
 		if !action.Fits(req.Args) {
 			t.Errorf("the table has other arguments for %s than %q", req.Action, req.Args)
 		}
-		s.enter(t.Context(), control.ByCommand, req, "", "")
+		ctx := control.CollectChange(t.Context(), req)
+		if values := valuesOf[req.Action]; values != nil {
+			control.NoteChange(ctx, req.Action, values(call{was, ctx, control.ByCommand, req}), values(call{is, ctx, control.ByCommand, req}))
+		}
+		s.enter(ctx, control.ByCommand, req, "", "")
+		if entry := entered[len(entered)-1]; entry.Old != "" || entry.New != "" {
+			changed[req.Action] = entry.Old + " -> " + entry.New
+		}
 		if slices.Contains([]string{"group.apply", "motd.set", "moderators.set"}, req.Action) {
 			continue // Long input, but no secret: an error may quote it.
 		}
@@ -185,8 +222,18 @@ func TestNoActionEntersAPassword(t *testing.T) {
 	if len(secret) != len(want) {
 		t.Errorf("passwords in %v; want them in %v", secret, want)
 	}
+	// The old and the new one of each site are at hand here, and only that they differ is entered.
+	for action, want := range map[string]string{
+		"admin.rotate": " -> password=changed", "user.rotate": " -> password=changed",
+		"peer.user.rotate":  " -> web-password:sample=changed inbound-password=changed outbound-password=changed",
+		"peer.outbound.set": " -> web-password:sample=changed inbound-password=changed outbound-password=changed",
+	} {
+		if changed[action] != want {
+			t.Errorf("%s changed %q; want %q", action, changed[action], want)
+		}
+	}
 	for _, entry := range entered {
-		if text := fmt.Sprintf("%+v", entry); strings.Contains(text, "sample-secret") {
+		if text := fmt.Sprintf("%+v", entry); strings.Contains(text, "sample-secret") || strings.Contains(text, "$argon2") {
 			t.Errorf("in the journal: %s", text)
 		}
 	}
@@ -376,7 +423,7 @@ func TestTheChangeLogAsText(t *testing.T) {
 		"2026-12-30T14:03:05Z\tcommand\tgroup.remove\t" + `"a\x1b[2J"` + "\t-\tfailed: " + `"line 1\nline 2"` + "\n" +
 		"2026-12-30T14:03:05Z\tcommand\treload\t-\t-\tdone\n" +
 		"2026-12-30T14:03:05Z\tkris\tstorage.check\t-\t-\tstopped by zoe\n" +
-		"2026-12-30T14:03:05Z\tkris\tconfig.set\tdisk.min-free\tvalue=1 old=\"\" new=\"2 GiB\"\tdone\n" +
+		"2026-12-30T14:03:05Z\tkris\tconfig.set\tdisk.min-free\tvalue=1 new=\"2 GiB\"\tdone\n" +
 		"2026-12-30T14:03:05Z\t-\tlogin\tzoe\tservice=admin address=192.0.2.1 count=3 until=2026-12-30T14:04:05Z\tfailed: refused\n"
 	if got := log.Text(); got != want {
 		t.Errorf("text:\n%s\nwant:\n%s", got, want)
