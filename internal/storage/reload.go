@@ -31,6 +31,7 @@ func (r *Reload) Commit() {
 	}
 	r.done = true
 	r.manager.activate(r.next)
+	r.manager.unloadedWarned = false
 	r.manager.mu.Unlock()
 }
 

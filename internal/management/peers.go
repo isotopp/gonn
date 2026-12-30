@@ -367,10 +367,14 @@ func PeerWithoutDirection(registry peers.Registry, args []string, inbound bool) 
 // SavePeer writes peer's identity file, creating its private peer
 // directory and subscription files when they are missing, and returns the
 // registry with peer in it. The file gets the peer as the registry has it,
-// without a pause that lost its agreement. The caller publishes the registry.
+// without a pause that lost its agreement. If it has changes that are not
+// loaded, SavePeer writes nothing. The caller publishes the registry.
 func SavePeer(root string, registry peers.Registry, peer peers.Peer) (peers.Registry, error) {
 	next, err := registry.WithPeer(peer)
 	if err != nil {
+		return peers.Registry{}, err
+	}
+	if err := CheckPeerLoaded(root, registry, peer.Name); err != nil {
 		return peers.Registry{}, err
 	}
 	if err := os.MkdirAll(root, 0700); err != nil {
@@ -395,6 +399,30 @@ func SavePeer(root string, registry peers.Registry, peer peers.Peer) (peers.Regi
 		return peers.Registry{}, err
 	}
 	return next, nil
+}
+
+// CheckPeerLoaded refuses to save over changes to the named peer's identity file
+// that are not loaded, also if the registry does not have the peer yet.
+func CheckPeerLoaded(root string, registry peers.Registry, name string) error {
+	path := filepath.Join(root, name, peerIdentityFile)
+	return sitefile.CheckLoaded(path, func() (bool, error) {
+		loaded, found := registry.Lookup(name)
+		if !found {
+			return false, nil
+		}
+		peer, err := ReadPeer(path)
+		if err != nil {
+			return false, err
+		}
+		peer.Name = name
+		// A registry can change what the file says, so it goes through one too.
+		alone, err := peers.NewRegistry([]peers.Peer{peer})
+		if err != nil {
+			return false, err
+		}
+		peer, _ = alone.Lookup(name)
+		return sitefile.SameYAML(peer, loaded)
+	})
 }
 
 // RemovedPeersDir is the directory, under the peer root, that removed

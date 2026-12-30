@@ -97,36 +97,50 @@ func ReadAccounts(dir string) (Accounts, error) {
 // does, but an account without an ID keeps the one it has in current if its
 // verifier is unchanged.
 func LoadAccounts(dir string, current Accounts) (Accounts, error) {
+	accounts, newIDs, err := readAccountsFile(dir, current)
+	if err != nil {
+		return nil, err
+	}
+	if newIDs {
+		if err := writeAccounts(dir, accounts); err != nil {
+			return nil, err
+		}
+	}
+	return accounts, nil
+}
+
+// readAccountsFile reads the reader accounts as LoadAccounts does, but writes
+// nothing. newIDs says that an account got an ID that the file does not have.
+func readAccountsFile(dir string, current Accounts) (accounts Accounts, newIDs bool, err error) {
 	path := filepath.Join(dir, AccountsFile)
 	var entries accountFile
 	if _, err := sitefile.ReadPrivateYAML(path, "reader account", &entries); err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	accounts := make(Accounts, len(entries.Users))
+	accounts = make(Accounts, len(entries.Users))
 	accountIDs := make(map[string]bool, len(entries.Users))
-	migrated := false
 	for _, account := range entries.Users {
 		if !password.ValidUsername(account.Username) {
-			return nil, fmt.Errorf("%s: invalid reader username", path)
+			return nil, false, fmt.Errorf("%s: invalid reader username", path)
 		}
 		if _, exists := accounts[account.Username]; exists {
-			return nil, fmt.Errorf("%s: duplicate reader %q", path, account.Username)
+			return nil, false, fmt.Errorf("%s: duplicate reader %q", path, account.Username)
 		}
 		if err := password.ValidateVerifier(account.Verifier); err != nil {
-			return nil, fmt.Errorf("%s: reader %q has an invalid verifier", path, account.Username)
+			return nil, false, fmt.Errorf("%s: reader %q has an invalid verifier", path, account.Username)
 		}
 		var err error
 		account.policy, err = groups.Compile(account.Groups)
 		if err != nil {
-			return nil, fmt.Errorf("%s: reader %q has invalid group patterns", path, account.Username)
+			return nil, false, fmt.Errorf("%s: reader %q has invalid group patterns", path, account.Username)
 		}
 		account.moderates, err = groups.Compile(account.Moderates)
 		if err != nil {
-			return nil, fmt.Errorf("%s: reader %q has invalid patterns of moderated groups", path, account.Username)
+			return nil, false, fmt.Errorf("%s: reader %q has invalid patterns of moderated groups", path, account.Username)
 		}
 		for _, limit := range []*int{account.PostsPerHour, account.ModeratedPostsPerHour} {
 			if limit != nil && *limit < 0 {
-				return nil, fmt.Errorf("%s: reader %q has an invalid post limit", path, account.Username)
+				return nil, false, fmt.Errorf("%s: reader %q has an invalid post limit", path, account.Username)
 			}
 		}
 		if account.AccountID == "" {
@@ -137,21 +151,16 @@ func LoadAccounts(dir string, current Accounts) (Accounts, error) {
 			if account.AccountID == "" {
 				account.AccountID = randomID()
 			}
-			migrated = true
+			newIDs = true
 		}
 		if id, err := hex.DecodeString(account.AccountID); err != nil || len(id) != 16 || hex.EncodeToString(id) != account.AccountID ||
 			accountIDs[account.AccountID] {
-			return nil, fmt.Errorf("%s: reader %q has an invalid or duplicate account ID", path, account.Username)
+			return nil, false, fmt.Errorf("%s: reader %q has an invalid or duplicate account ID", path, account.Username)
 		}
 		accountIDs[account.AccountID] = true
 		accounts[account.Username] = account
 	}
-	if migrated {
-		if err := writeAccounts(dir, accounts); err != nil {
-			return nil, err
-		}
-	}
-	return accounts, nil
+	return accounts, newIDs, nil
 }
 
 // AccountList is the reply of reader list: the accounts sorted by
@@ -215,7 +224,8 @@ func (accounts Accounts) List() AccountList {
 // Change applies a user command (user.add, user.rotate, user.groups,
 // user.moderates, user.limit, user.enable, user.disable or user.remove)
 // with its arguments, saves the accounts in the nnrp directory dir, and
-// returns them. The accounts it was called on are not changed. user.add
+// returns them. If the file has changes that are not loaded, it saves nothing.
+// The accounts it was called on are not changed. user.add
 // takes the username, the group patterns, optionally the patterns of the
 // groups the account moderates, and the password. The arguments of
 // user.limit after the username are the limits for all posts and for
@@ -295,6 +305,9 @@ func (accounts Accounts) Change(dir, action string, args []string) (Accounts, er
 	} else {
 		next[username] = account
 	}
+	if err := accounts.checkLoaded(dir); err != nil {
+		return nil, err
+	}
 	if err := writeAccounts(dir, next); err != nil {
 		return nil, err
 	}
@@ -328,9 +341,26 @@ func writeAccounts(dir string, accounts Accounts) error {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
+	return sitefile.UpdateYAML(filepath.Join(dir, AccountsFile), accounts.file())
+}
+
+// file is the content of the account file.
+func (accounts Accounts) file() accountFile {
 	entries := accountFile{Users: make([]Account, 0, len(accounts))}
 	for _, name := range slices.Sorted(maps.Keys(accounts)) {
 		entries.Users = append(entries.Users, accounts[name])
 	}
-	return sitefile.UpdateYAML(filepath.Join(dir, AccountsFile), entries)
+	return entries
+}
+
+// checkLoaded refuses to save over changes to the account file in dir that are
+// not loaded.
+func (accounts Accounts) checkLoaded(dir string) error {
+	return sitefile.CheckLoaded(filepath.Join(dir, AccountsFile), func() (bool, error) {
+		saved, _, err := readAccountsFile(dir, accounts)
+		if err != nil {
+			return false, err
+		}
+		return sitefile.SameYAML(saved.file(), accounts.file())
+	})
 }

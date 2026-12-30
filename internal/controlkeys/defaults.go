@@ -51,6 +51,9 @@ func (s Set) InstallDefaults(site string) (Set, []Default, error) {
 	if len(next.keys) == len(s.keys) {
 		return s, done, nil
 	}
+	if err := s.checkLoaded(site); err != nil {
+		return s, nil, err
+	}
 	if err := next.saveKeyring(site); err != nil {
 		return s, nil, err
 	}

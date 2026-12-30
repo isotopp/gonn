@@ -34,7 +34,6 @@ Small, kept on the list without a date:
 - **Legacy feeds, what was not tried.** They were tested with INN 2.8.0 (prerelease) over IPv4 ([T-05](done/2026-12-29-legacy-feeds/reports/T-05.md)). Not tried: IPv6 between two hosts, port 119 itself on both sides, and INN 2.6 and 2.7.
 - **Mutual TLS for peers:** a client certificate per peer, as a stronger identity than a login where addresses say nothing (cloud hosting). One possible way: export a public peer identity, import it under a configured peer name, and support rotation and revocation, with private keys staying local.
 
-- **Commands overwrite edits of `groups.yaml` that are not loaded.** `gonn group add` and the like, and approving a message from the review list, write the file from memory. Edits by hand since the last `gonn reload` are lost without a word. Genuine control messages already check for that, and the commands could refuse in the same way ([review](done/2026-12-29-loose-ends/code-review.md), 2026-12-29).
 - **Unknown groups, what is left** ([epic](done/2026-12-29-unknown-groups/user-stories.md), 2026-12-29). None of it is urgent:
   - A `newgroup` keeps its place in a full review list if its hierarchy comes to be carried later ([T-05](done/2026-12-29-unknown-groups/reports/T-05.md#not-covered)).
   - A test for a metadata write that fails after the group file or the junk list was saved ([T-06](done/2026-12-29-unknown-groups/reports/T-06.md#not-covered)).
