@@ -19,7 +19,7 @@ const (
 // streaming negotiates once the session is open, after the login if there
 // is one. A peer without CAPABILITIES is asked with MODE STREAM.
 func (c *outboundClient) streaming() (bool, error) {
-	if err := c.conn.SetDeadline(time.Now().Add(outboundLoginTimeout)); err != nil {
+	if err := c.conn.SetDeadline(time.Now().Add(outboundReplyTimeout)); err != nil {
 		return false, err
 	}
 	if err := c.command("CAPABILITIES"); err != nil {

@@ -632,7 +632,7 @@ A peer login works in transit mode, and on the management service to manage the 
 - A connection stays open while it has work and closes after 30 seconds idle.
 - If a connection breaks, the others go on. The articles it had offered without a final reply are offered again after two seconds or later, one at a time and after all others, as one of them may have broken it.
 - If the peer refuses a further connection, gonn goes on with those it has and tries another after a minute.
-- If the peer is down, refuses the login, or fails TLS verification, gonn retries every two seconds. Queued articles wait for up to the peer's queue window, seven days by default.
+- If the peer is down, refuses the login, or fails TLS verification, gonn retries every two seconds. It waits up to a minute for the answer to a login, since the peer may [delay it after failures](15-security.md#failed-logins-and-the-lockout). Queued articles wait for up to the peer's queue window, seven days by default.
 - An article the peer defers (`431`, `436`) is offered again after two seconds or later. The others go first. But once [10,000 articles](../reference/peer-files.md#the-queue) wait for another try, the peer is offered only those, until it has taken or refused some.
 
 ### Log messages

@@ -23,8 +23,14 @@ import (
 
 const (
 	outboundConnectTimeout = 5 * time.Second
-	outboundLoginTimeout   = 10 * time.Second
-	outboundOfferTimeout   = 30 * time.Second
+	// outboundLoginTimeout bounds the session until its login is accepted. The
+	// peer may delay the login after failures, gonn for up to half a minute by
+	// default, also past its own login deadline. Giving up before that helps
+	// nobody: the next attempt waits as long.
+	outboundLoginTimeout = time.Minute
+	// outboundReplyTimeout bounds what comes before the first offer otherwise.
+	outboundReplyTimeout = 10 * time.Second
+	outboundOfferTimeout = 30 * time.Second
 )
 
 type outboundClient struct {
@@ -74,7 +80,7 @@ func dialLegacy(ctx context.Context, agreement peers.LegacyOutbound) (*outboundC
 	if err != nil {
 		return nil, err
 	}
-	err = client.conn.SetDeadline(time.Now().Add(outboundLoginTimeout))
+	err = client.conn.SetDeadline(time.Now().Add(outboundReplyTimeout))
 	if err == nil {
 		err = client.greeting()
 	}

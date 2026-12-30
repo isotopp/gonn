@@ -194,7 +194,7 @@ The check of 10 million articles in history took less than a second on a Mac wit
 |---|---|---|---|---|
 | `GONN_LOGIN_WINDOW` | `login.window` | restart | `10m` | How long a failure count lasts after its latest failure. A Go duration. |
 | `GONN_LOGIN_DELAY_AFTER` | `login.delay-after` | restart | `5` | Failures of an address or a name after which each further attempt waits. A positive integer. |
-| `GONN_LOGIN_MAX_DELAY` | `login.max-delay` | restart | `30s` | Longest wait. A Go duration. |
+| `GONN_LOGIN_MAX_DELAY` | `login.max-delay` | restart | `30s` | Longest wait. A Go duration. A gonn that feeds this site waits a minute for its login, so keep it below that. |
 | `GONN_LOGIN_LOCKOUT_AFTER` | `login.lockout-after` | restart | `20` | Failures of an address that lock it out. At most 5 of one name count, except for admins. A positive integer, or `0` to turn the lockout off. |
 | `GONN_LOGIN_LOCKOUT` | `login.lockout` | restart | `15m` | How long an address stays locked out. A Go duration. |
 
