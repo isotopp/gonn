@@ -63,6 +63,7 @@ With `--output json`, the commands on this page print one JSON document, indente
 | `web_reader` | The [web newsreader](metrics.md#web-reader-results): `requests` (`ok`, `refused`, `failed`, `aborted`), `running`, `over_limit` (`user`, `site`), `menu` (a latency), `sessions_active`, `databases_open`, and `calls`, a list of `{"call", "requests", "duration"}` with the same for each call; `duration` is a latency. |
 | `filing` | `batches`, `items`, `busy_seconds`, and `batch`, the latency of a batch. |
 | `spools` | A list of `{"name", "syncs", "sync_seconds", "sync"}` per buffer; `sync` is a latency. |
+| `metabufs` | A list of `{"name", "size_bytes", "written_bytes"}` per metabuf, in configuration order: what the articles in its active buffers can fill, and what articles took in it since the start. |
 | `sync_rounds`, `sync_round_waiting`, `sync_round` | Finished sync rounds, the reader posts waiting for a round that has not started, and the latency of a round. |
 | `databases` | A list of `{"database", "peer", "syncs", "sync"}`: `database` is `articles`, `metadata` or `queue`, and `peer` names a queue's peer and is left out for the others. |
 | `article_store` | `size_bytes`, `log_written_bytes`, `flush_written_bytes`, `compaction_written_bytes` and `compaction_debt_bytes`, as in the [article store's series](metrics.md#article-store). `size_bytes` and `compaction_debt_bytes` can be `null`, with `size_bytes_error` or `compaction_debt_bytes_error`. |
@@ -102,6 +103,36 @@ With `--output json`, the commands on this page print one JSON document, indente
 ```
 
 `posting_cutoff` is the posting time plus `articles.history-window`.
+
+## `gonn storage rule list`
+
+`gonn storage rule list --output json` has the storage configuration in effect, and the one that `gonn storage sync` would make of it. The text form shows only the rules of both.
+
+```json
+{
+  "active": {
+    "rules": [{ "name": "default", "groups": "*", "to": "default" }],
+    "metabufs": [{ "name": "default", "members": ["default"] }],
+    "buffers": [{ "name": "default", "capacity_bytes": 1073741824, "state": "active", "auto_remove": false }]
+  },
+  "proposed": {
+    "rules": [
+      { "name": "local", "groups": "local.*", "to": "local" },
+      { "name": "default", "groups": "*", "to": "default" }
+    ],
+    "metabufs": [
+      { "name": "default", "members": ["default"] },
+      { "name": "local", "members": ["local"] }
+    ],
+    "buffers": [
+      { "name": "default", "capacity_bytes": 1073741824, "state": "active", "auto_remove": false },
+      { "name": "local", "capacity_bytes": 10737418240, "state": "active", "auto_remove": false }
+    ]
+  }
+}
+```
+
+`proposed` is `null` if nothing is staged that would change something. Otherwise it is the whole configuration after the sync, not only what is new. `rules` are in the order in which gonn asks them; the first that takes one of an article's groups decides, and `to` is its metabuf, or `trash`. `metabufs` have their members in order, as in [`buffer list`](#gonn-storage-buffer-list). A sync puts a new member of a metabuf in use directly after the current one, so it may end at another place than here. `state` is `active` or `retired`. `capacity_bytes` is `null`, with `capacity_bytes_error`, for a staged size that somebody wrote by hand and that is none.
 
 ## `gonn search status`
 

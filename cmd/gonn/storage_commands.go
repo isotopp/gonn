@@ -105,14 +105,7 @@ func storageCommand(site *string) *cobra.Command {
 	_ = set.MarkFlagRequired("to")
 	rule.AddCommand(
 		set,
-		&cobra.Command{
-			Use:   "list",
-			Short: "List active storage rules and staged changes",
-			Args:  cobra.NoArgs,
-			RunE: func(cmd *cobra.Command, _ []string) error {
-				return runControlCommand(cmd, *site, control.Request{Action: "storage.rule.list"})
-			},
-		},
+		ruleListCommand(site),
 		&cobra.Command{
 			Use:   "remove <name>",
 			Short: "Stage the removal of a rule",
@@ -174,6 +167,17 @@ func bufferListCommand(site *string) *cobra.Command {
 				return runStructuredCommand[storage.RetainedArticles](cmd, *site, req)
 			}
 			return runStructuredCommand[storage.BufferList](cmd, *site, req)
+		},
+	})
+}
+
+func ruleListCommand(site *string) *cobra.Command {
+	return withJSONOutput(&cobra.Command{
+		Use:   "list",
+		Short: "List active storage rules and staged changes",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runStructuredCommand[storage.RuleList](cmd, *site, control.Request{Action: "storage.rule.list"})
 		},
 	})
 }

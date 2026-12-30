@@ -336,6 +336,7 @@ type statsJSON struct {
 	WebReader     json.RawMessage `json:"web_reader"`
 	Filing        json.RawMessage `json:"filing"`
 	Spools        json.RawMessage `json:"spools"`
+	Metabufs      json.RawMessage `json:"metabufs"`
 	SyncRounds    int64           `json:"sync_rounds"`
 	SyncWaiting   int             `json:"sync_round_waiting"`
 	SyncRound     json.RawMessage `json:"sync_round"`
@@ -391,7 +392,7 @@ func TestOutputJSONIsRefusedByOtherCommands(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"storage", "rule", "list", "--output", "json"}, "gonn: --output json is not supported by gonn storage rule list\n"},
+		{[]string{"storage", "sync", "--output", "json"}, "gonn: --output json is not supported by gonn storage sync\n"},
 		{[]string{"--output", "json", "reload"}, "gonn: --output json is not supported by gonn reload\n"},
 		{[]string{"stats", "--output", "yaml"}, `invalid argument "yaml" for "--output" flag: must be text or json`},
 	} {

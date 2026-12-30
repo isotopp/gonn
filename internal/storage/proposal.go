@@ -207,30 +207,6 @@ func ruleIndex(rules []RuleSettings, name string) int {
 	return slices.IndexFunc(rules, func(rule RuleSettings) bool { return rule.Name == name })
 }
 
-// ListRules lists the active storage rules, and the proposed ones when a
-// proposal differs from the active configuration.
-func (m *Manager) ListRules() (string, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	proposed, err := m.draft()
-	if err != nil {
-		return "", err
-	}
-	var out strings.Builder
-	write := func(heading string, rules []RuleSettings) {
-		fmt.Fprintln(&out, heading)
-		for _, rule := range rules {
-			fmt.Fprintf(&out, "%s\t%s\t%s\n", rule.Name, rule.Groups, rule.Destination)
-		}
-	}
-	active := m.Active().Config
-	write("active", active.Rules)
-	if !equalConfigurations(active, proposed) {
-		write("proposed (awaiting sync)", proposed.Rules)
-	}
-	return out.String(), nil
-}
-
 // Sync preallocates the buffers the proposal adds and activates the
 // proposal. Filing continues in the running configuration while the
 // buffers are allocated. Storage changes are refused meanwhile.

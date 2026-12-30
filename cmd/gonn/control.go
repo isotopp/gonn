@@ -176,6 +176,9 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 	case "storage.buffer.list":
 		list, err := s.listBuffers(ctx, req.Args)
 		return list, true, err
+	case "storage.rule.list":
+		list, err := s.storage.ListRules()
+		return list, true, err
 	case "admin.list":
 		return s.admins.Accounts().List(), true, nil
 	case "user.list":
@@ -333,8 +336,6 @@ func (s *daemon) handle(ctx context.Context, req control.Request) (string, error
 		return s.storage.AddMetabuf(req.Args)
 	case "storage.metabuf.remove":
 		return s.storage.RemoveMetabuf(req.Args)
-	case "storage.rule.list":
-		return s.storage.ListRules()
 	case "storage.rule.set":
 		return s.storage.SetRule(req.Args)
 	case "storage.rule.remove":

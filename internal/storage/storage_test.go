@@ -155,8 +155,8 @@ func TestSyncActivatesStagedChanges(t *testing.T) {
 		t.Fatalf("SetRule = %q, %v", out, err)
 	}
 	want := "active\ndefault\t*\tdefault\nproposed (awaiting sync)\nlocal\tlocal.*\tdefault\ndefault\t*\tdefault\n"
-	if out, err := manager.ListRules(); err != nil || out != want {
-		t.Fatalf("ListRules = %q, %v; want %q", out, err, want)
+	if list, err := manager.ListRules(); err != nil || list.Text() != want {
+		t.Fatalf("ListRules = %q, %v; want %q", list.Text(), err, want)
 	}
 	if manager.Active().Buffers["extra"] != nil {
 		t.Fatal("a staged cycbuff is active before sync")
