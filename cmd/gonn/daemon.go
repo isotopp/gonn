@@ -308,7 +308,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	if err != nil {
 		return err
 	}
-	catalogue, groupControls, err := admission.ReadGroups(siteDir)
+	catalogue, err := admission.ReadGroups(siteDir)
 	if err != nil {
 		return err
 	}
@@ -370,11 +370,6 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		if err := checkArticlesAtStart(ctx, articleStorePath(siteDir, cfg), articleOptions); err != nil {
 			return unlessStopped(err)
 		}
-	}
-	// Control messages an older group file lists pending move to the
-	// metadata store before the sync round and the services start.
-	if err := admission.MovePendingControls(ctx, siteDir, controls, catalogue, groupControls); err != nil {
-		return unlessStopped(err)
 	}
 	// Every carried group has a creation time: one without, in a new metadata
 	// database or from a file edited while stopped, gets this start.

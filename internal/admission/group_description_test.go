@@ -122,7 +122,7 @@ func TestGroupFileDescriptionChecked(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(s.dir, "groups.yaml"), []byte(bad), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := admission.ReadGroups(s.dir); err == nil || !strings.Contains(err.Error(), `"local.test"`) {
+	if _, err := admission.ReadGroups(s.dir); err == nil || !strings.Contains(err.Error(), `"local.test"`) {
 		t.Errorf("ReadGroups = %v, want an error naming local.test", err)
 	}
 	if reload, err := s.service.PrepareGroupsReload(); err == nil {

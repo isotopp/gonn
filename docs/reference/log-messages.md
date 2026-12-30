@@ -40,7 +40,6 @@ These fields mean the same in every message:
 | `site.yaml migrated; an older copy was there and was kept as it was, so this original is not kept` | `WARN` | `copy` | A copy from an earlier migration has the name already. The file from just before this migration is lost; it is in your backup. |
 | `metadata database checked` | `INFO` | `took` | `metadata.sqlite` was [checked at the start](environment.md#checking-the-stores-at-start) and is sound. Nothing to do. |
 | `article store checked` | `INFO` | `took` | The same for `articles.pebble`. Nothing to do. |
-| `moved pending control messages from groups.yaml to metadata.sqlite` | `INFO` | `count` | An old `groups.yaml` still held control messages for review. They are on the [review list](../handbook/07-groups.md#the-review-list) now. Nothing to do. |
 | `start waits for space to open the article store` | `WARN` | `path` | The disk is full. Free some megabytes, and the start goes on by itself ([chapter 17](../handbook/17-troubleshooting.md#admission-paused-or-stopped)). |
 | `start goes on, the article store has space again` | `INFO` | `path` | The end of that wait. Nothing to do. |
 | `start waits to open the article store` | `WARN` | `path`, `error` | Too many files are open. Raise the limit of open files for gonn (`LimitNOFILE`) or of the whole system. The start goes on by itself. |
