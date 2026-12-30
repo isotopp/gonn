@@ -356,6 +356,46 @@
 .peer-gone:focus { outline: none; }
 .peer-links { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: var(--space-2) 0 0; }
 
+/* The storage: metabufs, buffers and rules. */
+.storage-part { margin-bottom: var(--space-6); }
+.storage-title { margin: 0 0 var(--space-2); font-size: var(--text-title); }
+.storage-intro { margin: 0 0 var(--space-3); }
+.staged { display: block; max-width: none; margin: 0 0 var(--space-5); border: var(--border-strong) dashed var(--color-warning); }
+.staged-list { margin: var(--space-2) 0; padding-inline-start: var(--space-5); }
+.staged-actions { margin: 0; }
+.space-metabuf { background: var(--color-page); }
+.space-head { display: grid; grid-template-columns: var(--width-pages) 1fr; align-items: baseline; gap: 0 var(--space-4); }
+.space .is-number { white-space: nowrap; }
+.space-name { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); }
+.space-metabuf .space-name { font-weight: var(--weight-strong); }
+.space-note, .keeps-note, .rule-now, .group-kept { display: block; }
+.space-name .rule-now { display: inline; }
+.space-buffer { padding-inline-start: var(--space-6); }
+.space-badge { padding: 0 var(--space-2); border: var(--border) solid var(--color-field-line); border-radius: var(--radius); color: var(--color-text-quiet); font-size: var(--text-small); font-weight: normal; white-space: nowrap; }
+.space-badge.is-on { border-color: transparent; background: var(--color-selected); color: var(--color-accent); font-weight: var(--weight-strong); }
+.space-badge.is-bad { border-color: var(--color-error); color: var(--color-error); }
+.space-badge.is-staged { border-style: dashed; border-color: var(--color-warning); color: var(--color-warning); }
+.rule-place { font-variant-numeric: tabular-nums; }
+.rules .table-rows { overflow-wrap: anywhere; }
+.storage-commands { margin-bottom: var(--space-6); }
+.storage-command-list { display: grid; gap: var(--space-2); margin: var(--space-3) 0 0; }
+.storage-command { display: grid; grid-template-columns: var(--width-form) 1fr; gap: var(--space-3); }
+.rule-to { display: none; color: var(--color-text-quiet); }
+.storage-command-text { margin: 0; }
+@media (max-width: 40em) {
+  .space-head { grid-template-columns: 1fr; }
+  .space .table-head, .space .table-cell { padding-inline: var(--space-2); }
+  .space .space-buffer { padding-inline-start: var(--space-3); }
+  .space-badge { white-space: normal; }
+  /* Patterns need the whole width. */
+  .rules .table-head { position: absolute; clip-path: inset(50%); }
+  .rules .table-row, .rules .table-cell { display: block; }
+  .rules .table-row { padding-block: var(--space-2); }
+  .rules .table-cell { padding-block: 0; }
+  .rule-to { display: inline; }
+  .storage-command { grid-template-columns: 1fr; gap: 0; }
+}
+
 /* As narrow as a phone. */
 @media (max-width: 40em) {
   .pick-box { width: var(--symbol-size); height: var(--symbol-size); margin: 0; }

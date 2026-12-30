@@ -11,7 +11,7 @@ gonn [command] [--site <dir>] [--output text|json]
 | Flag | Default | Meaning |
 |---|---|---|
 | `--site <dir>` | `$GONN_SITE`, else `.` | The site directory. Every command takes it. |
-| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list`, `peer status`, `storage buffer list`, `search status`, `reader list`, `group list`, `group show`, `group junk list`, `group unknown list`, `group control list`, `group control show`, `group control key list`, `moderators show`, `motd show`, `admin list` and `admin log`; see [JSON output](json-output.md). Every other command refuses it with exit 2 before it does anything. |
+| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list`, `peer status`, `storage buffer list`, `storage rule list`, `search status`, `reader list`, `group list`, `group show`, `group junk list`, `group unknown list`, `group control list`, `group control show`, `group control key list`, `moderators show`, `motd show`, `admin list` and `admin log`; see [JSON output](json-output.md). Every other command refuses it with exit 2 before it does anything. |
 
 The site directory comes from `--site`, else the `GONN_SITE` environment variable, else the current directory. An empty `GONN_SITE` counts as unset.
 
@@ -360,7 +360,7 @@ Changes to buffers, metabufs, and rules are staged in `storage-proposed.yaml` an
 | `storage buffer cleanup` | Delete every ready retired buffer, and report those kept. |
 | `storage rule set <name> --groups <patterns> --to <metabuf\|trash> [--before <rule>]` | Stage a new or changed rule. New rules go before the final catch-all unless `--before` is given. |
 | `storage rule remove <name>` | Stage the removal of a rule. |
-| `storage rule list` | Show active rules and staged changes. |
+| `storage rule list [--output json]` | Show the active rules, and the staged ones if anything is staged. The JSON form has the metabufs and buffers of both too. |
 | `storage expire` | Run expiry now and print what it cleared: body references, whole weeks of history, queued deliveries and ownership records ([chapter 12](../handbook/12-maintenance.md)). |
 | `storage check` | Check every page of `metadata.sqlite` (`PRAGMA quick_check`), then the checksum of every block in the tables of the article store (`articles.pebble`), and print the time each took. Damage is reported, and fails the store: admission stops until a restart. The log and the manifest of the article store are checked at every start, not here ([details](environment.md#checking-the-stores-at-start)). |
 | `storage sync` | Create staged buffers, then activate the staged configuration. New members of a metabuf in use go after its current member and become current. |

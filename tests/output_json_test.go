@@ -84,7 +84,8 @@ func outputSite(t *testing.T) (binary, site string) {
 
 // The text form of the commands with JSON output is the same as before
 // they had it (US-09), except that group list now shows the submission
-// form, peer status the agreed connections, and stats the web newsreader.
+// form, peer status the agreed connections, and stats the web newsreader and
+// the bytes of each metabuf.
 // Readers are listed without their verifiers.
 func TestTextOutputIsUnchanged(t *testing.T) {
 	t.Parallel()
@@ -355,6 +356,7 @@ type statsJSON struct {
 	WebReader     json.RawMessage `json:"web_reader"`
 	Filing        json.RawMessage `json:"filing"`
 	Spools        json.RawMessage `json:"spools"`
+	Metabufs      json.RawMessage `json:"metabufs"`
 	SyncRounds    int64           `json:"sync_rounds"`
 	SyncWaiting   int             `json:"sync_round_waiting"`
 	SyncRound     json.RawMessage `json:"sync_round"`
@@ -410,7 +412,7 @@ func TestOutputJSONIsRefusedByOtherCommands(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"storage", "rule", "list", "--output", "json"}, "gonn: --output json is not supported by gonn storage rule list\n"},
+		{[]string{"storage", "sync", "--output", "json"}, "gonn: --output json is not supported by gonn storage sync\n"},
 		{[]string{"--output", "json", "reload"}, "gonn: --output json is not supported by gonn reload\n"},
 		{[]string{"stats", "--output", "yaml"}, `invalid argument "yaml" for "--output" flag: must be text or json`},
 	} {

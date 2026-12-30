@@ -157,6 +157,18 @@
         }
       }
     ],
+    "metabufs": [
+      {
+        "name": "default",
+        "size_bytes": 1073741824,
+        "written_bytes": 98765
+      },
+      {
+        "name": "junk",
+        "size_bytes": 268435456,
+        "written_bytes": 0
+      }
+    ],
     "sync_rounds": 3,
     "sync_round_waiting": 2,
     "sync_round": {
@@ -331,6 +343,10 @@
     "gonn_search_size_bytes",
     "gonn_search_behind_articles",
     "gonn_search_lag_seconds",
+    "gonn_metabuf_size_bytes{metabuf=\"default\"}",
+    "gonn_metabuf_written_bytes_total{metabuf=\"default\"}",
+    "gonn_metabuf_size_bytes{metabuf=\"junk\"}",
+    "gonn_metabuf_written_bytes_total{metabuf=\"junk\"}",
     "gonn_spool_syncs_total{buffer=\"default\"}",
     "gonn_spool_sync_seconds_total{buffer=\"default\"}",
     "gonn_spool_sync_duration_seconds{buffer=\"default\"}",

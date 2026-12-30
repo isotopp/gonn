@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"slices"
 	"sync"
+	"sync/atomic"
 
 	"gonn/internal/articles"
 	"gonn/internal/spool"
@@ -57,6 +58,9 @@ type metabufTurn struct {
 	member     string
 	end        int64
 	generation uint64
+	// written is the size of all records since the start of gonn. It never falls, also
+	// not when the metabuf is removed and made again, and is read without mu.
+	written atomic.Int64
 }
 
 func newMetabufRotation(history ArticleStore) *metabufRotation {
@@ -130,6 +134,7 @@ func (r *metabufRotation) tryStore(ctx context.Context, storage Snapshot, metabu
 		release()
 		return spool.Token{}, nil, nil, err
 	}
+	turn.written.Add(spool.RecordSize(len(raw)))
 	return token, release, nil, nil
 }
 

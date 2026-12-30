@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import group from "../../../../internal/adminapi/examples/group.json";
 import uses from "../../../../internal/adminapi/examples/group-uses.json";
+import storage from "../../../../internal/adminapi/examples/storage.json";
 import found from "../../../../internal/adminapi/examples/groups.json";
 import { refusal } from "../logic/testing";
 import { pages } from "../pages";
@@ -104,6 +105,15 @@ describe("the list of groups", () => {
 describe("the page of a group", () => {
   const page = { "GET /groups/local.review": group, "GET /groups/local.review/uses": uses, "GET /groups/local.review/removal": { text: "Readers no longer see it.\n" }, "GET /groups": found };
   const open = (own: Record<string, unknown> = {}) => showApp({ ...page, ...own }, "#/groups/local.review");
+
+  it("says how long the metabuf keeps articles, and does without that", async () => {
+    const { one } = await open({ "GET /storage": { ...storage, metabufs: [{ ...storage.metabufs[0]!, name: uses.storage.to }] } });
+    expect(one(".group-kept").textContent).toContain("Keeps articles: About 13 days");
+    cleanUp();
+    const without = await open();
+    expect(without.all(".group-kept, .problem")).toEqual([]);
+    expect(without.one(".group-uses").textContent).toContain(uses.storage.to);
+  });
 
   it("says where its articles are, who moderates it and who gets it", async () => {
     const { all, one, root } = await open({ "GET /groups/local.review/uses": { ...uses, peers: [{ name: bad, paused: true }] } });

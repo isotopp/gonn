@@ -61,6 +61,10 @@ spool default syncs: 1
 spool default sync time: 4ms
 spool default sync p50: 3.5ms
 spool default sync p99: 4.97ms
+metabuf default size bytes: 1073741824
+metabuf default written bytes: 98765
+metabuf junk size bytes: 268435456
+metabuf junk written bytes: 0
 sync rounds: 3
 sync round waiting: 2
 sync round p50: 1.75ms

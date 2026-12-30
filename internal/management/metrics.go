@@ -48,6 +48,9 @@ func (s *Service) countersInMemory() counters.Snapshot {
 		snapshot.Spools = append(snapshot.Spools, counters.Spool{Name: name, Syncs: buffer.SyncStats()})
 	}
 	slices.SortFunc(snapshot.Spools, func(a, b counters.Spool) int { return strings.Compare(a.Name, b.Name) })
+	for _, metabuf := range s.storage.Usage() {
+		snapshot.Metabufs = append(snapshot.Metabufs, counters.Metabuf(metabuf))
+	}
 	snapshot.LegacyPeers = LegacyPeers(registry)
 	for _, peer := range registry.Entries() {
 		if !peer.HasOutbound() {
@@ -212,6 +215,14 @@ func prometheusText(c counters.Snapshot) string {
 	metric("gonn_spool_sync_duration_seconds", "histogram", "Time each data sync of a buffer took.")
 	for _, spool := range c.Spools {
 		histogram("gonn_spool_sync_duration_seconds", "buffer="+promLabel(spool.Name), spool.Syncs.Durations)
+	}
+	metric("gonn_metabuf_size_bytes", "gauge", "Bytes that the records in the active buffers of each metabuf can fill.")
+	for _, metabuf := range c.Metabufs {
+		fmt.Fprintf(&out, "gonn_metabuf_size_bytes{metabuf=%s} %d\n", promLabel(metabuf.Name), metabuf.Size)
+	}
+	metric("gonn_metabuf_written_bytes_total", "counter", "Bytes of the records of articles stored in each metabuf.")
+	for _, metabuf := range c.Metabufs {
+		fmt.Fprintf(&out, "gonn_metabuf_written_bytes_total{metabuf=%s} %d\n", promLabel(metabuf.Name), metabuf.Written)
 	}
 	metric("gonn_sync_rounds_total", "counter", "Sync rounds run: each syncs the changed buffers, then the article store, then the metadata database, then the changed peer queues.")
 	fmt.Fprintf(&out, "gonn_sync_rounds_total %d\n", c.SyncRounds)

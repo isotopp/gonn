@@ -1,0 +1,593 @@
+{
+ "metabufs": [
+  {
+   "name": "main",
+   "members": [
+    "main0",
+    "main1",
+    "main2"
+   ],
+   "articles": 2048211,
+   "oldest": {
+    "arrived": "1999-12-21T04:00:00Z",
+    "posted": "1999-12-21T03:59:00Z"
+   },
+   "newest": {
+    "arrived": "2000-01-01T00:00:00Z",
+    "posted": "1999-12-31T23:59:00Z"
+   },
+   "current_member": "main2",
+   "horizon": 0,
+   "horizon_arrived": null,
+   "size_bytes": 107374170112,
+   "used_bytes": 107374170112,
+   "keeps": {
+    "days": 12.5,
+    "written_bytes": 8589934592,
+    "filling": false,
+    "resized": true,
+    "retired": true
+   },
+   "buffers": [
+    {
+     "name": "main0",
+     "metabuf": "main",
+     "state": "retired",
+     "capacity_bytes": 107374182400,
+     "used_bytes": 107374170112,
+     "data_bytes": 107374170112,
+     "articles": 0,
+     "oldest": null,
+     "newest": null,
+     "current": false,
+     "auto_remove": false,
+     "ready_for_removal": true
+    },
+    {
+     "name": "main1",
+     "metabuf": "main",
+     "state": "retired",
+     "capacity_bytes": 107374182400,
+     "used_bytes": 107374170112,
+     "data_bytes": 107374170112,
+     "articles": 48211,
+     "oldest": null,
+     "newest": null,
+     "current": false,
+     "auto_remove": true,
+     "ready_for_removal": false
+    },
+    {
+     "name": "main2",
+     "metabuf": "main",
+     "state": "active",
+     "capacity_bytes": 107374182400,
+     "used_bytes": 107374170112,
+     "data_bytes": 107374170112,
+     "articles": 2000000,
+     "oldest": null,
+     "newest": null,
+     "current": true,
+     "auto_remove": false,
+     "ready_for_removal": false
+    }
+   ]
+  },
+  {
+   "name": "bin",
+   "members": [
+    "bin1"
+   ],
+   "articles": 90000,
+   "oldest": {
+    "arrived": "1999-12-31T04:00:00Z",
+    "posted": "1999-12-31T03:59:00Z"
+   },
+   "newest": {
+    "arrived": "2000-01-01T00:00:00Z",
+    "posted": "1999-12-31T23:59:00Z"
+   },
+   "current_member": "bin1",
+   "horizon": 0,
+   "horizon_arrived": null,
+   "size_bytes": 107374170112,
+   "used_bytes": 21474836480,
+   "keeps": {
+    "days": 2.5,
+    "written_bytes": 42949672960,
+    "filling": true,
+    "resized": false,
+    "retired": false
+   },
+   "buffers": [
+    {
+     "name": "bin1",
+     "metabuf": "bin",
+     "state": "active",
+     "capacity_bytes": 107374182400,
+     "used_bytes": 21474836480,
+     "data_bytes": 107374170112,
+     "articles": 90000,
+     "oldest": null,
+     "newest": null,
+     "current": false,
+     "auto_remove": false,
+     "ready_for_removal": false
+    }
+   ]
+  },
+  {
+   "name": "archive",
+   "members": [
+    "archive"
+   ],
+   "articles": 12,
+   "oldest": {
+    "arrived": "1998-12-22T00:00:00Z",
+    "posted": "1998-12-21T23:59:00Z"
+   },
+   "newest": {
+    "arrived": "2000-01-01T00:00:00Z",
+    "posted": "1999-12-31T23:59:00Z"
+   },
+   "current_member": "archive",
+   "horizon": 0,
+   "horizon_arrived": null,
+   "size_bytes": 107374170112,
+   "used_bytes": 1073741824,
+   "keeps": {
+    "days": null,
+    "why": "idle",
+    "written_bytes": 0,
+    "filling": true,
+    "resized": false,
+    "retired": false
+   },
+   "buffers": [
+    {
+     "name": "archive",
+     "metabuf": "archive",
+     "state": "active",
+     "capacity_bytes": 107374182400,
+     "used_bytes": 1073741824,
+     "data_bytes": 107374170112,
+     "articles": 12,
+     "oldest": null,
+     "newest": null,
+     "current": false,
+     "auto_remove": false,
+     "ready_for_removal": false
+    }
+   ]
+  },
+  {
+   "name": "fresh",
+   "members": [
+    "fresh"
+   ],
+   "articles": null,
+   "oldest": null,
+   "newest": null,
+   "current_member": "fresh",
+   "horizon": 0,
+   "horizon_arrived": null,
+   "size_bytes": 107374170112,
+   "used_bytes": 0,
+   "keeps": {
+    "days": null,
+    "why": "added",
+    "written_bytes": null,
+    "filling": true,
+    "resized": false,
+    "retired": false
+   },
+   "buffers": [
+    {
+     "name": "fresh",
+     "metabuf": "fresh",
+     "state": "active",
+     "capacity_bytes": 107374182400,
+     "used_bytes": 0,
+     "data_bytes": 107374170112,
+     "articles": null,
+     "oldest": null,
+     "newest": null,
+     "current": false,
+     "auto_remove": false,
+     "ready_for_removal": false
+    }
+   ]
+  },
+  {
+   "name": "broken",
+   "members": [
+    "lost",
+    "bad"
+   ],
+   "articles": 5,
+   "oldest": null,
+   "oldest_error": "read article: input/output error",
+   "newest": {
+    "arrived": "2000-01-01T00:00:00Z",
+    "posted": "1999-12-31T23:59:00Z"
+   },
+   "current_member": null,
+   "current_member_error": "read the turn: input/output error",
+   "horizon": 0,
+   "horizon_arrived": null,
+   "size_bytes": 107374170112,
+   "used_bytes": 1073741824,
+   "keeps": {
+    "days": 100,
+    "written_bytes": 1073741824,
+    "filling": true,
+    "resized": false,
+    "retired": false
+   },
+   "buffers": [
+    {
+     "name": "lost",
+     "metabuf": "",
+     "state": "",
+     "capacity_bytes": 0,
+     "used_bytes": 0,
+     "data_bytes": 0,
+     "articles": null,
+     "oldest": null,
+     "newest": null,
+     "current": false,
+     "auto_remove": false,
+     "ready_for_removal": null,
+     "missing": true
+    },
+    {
+     "name": "bad",
+     "metabuf": "broken",
+     "state": "active",
+     "capacity_bytes": 107374182400,
+     "used_bytes": 1073741824,
+     "data_bytes": 107374170112,
+     "articles": 5,
+     "oldest": null,
+     "oldest_error": "read article: input/output error",
+     "newest": null,
+     "current": false,
+     "auto_remove": false,
+     "ready_for_removal": false,
+     "failed": "buffer write failed: input/output error"
+    }
+   ]
+  },
+  {
+   "name": "old",
+   "members": [],
+   "articles": 0,
+   "oldest": null,
+   "newest": null,
+   "current_member": null,
+   "horizon": 0,
+   "horizon_arrived": null,
+   "size_bytes": 0,
+   "used_bytes": 0,
+   "keeps": {
+    "days": null,
+    "why": "no_active_buffer",
+    "written_bytes": null,
+    "filling": false,
+    "resized": false,
+    "retired": false
+   },
+   "buffers": []
+  },
+  {
+   "name": "junk",
+   "members": [
+    "junk"
+   ],
+   "articles": 310,
+   "oldest": {
+    "arrived": "1999-12-27T20:00:00Z",
+    "posted": "1999-12-27T19:59:00Z"
+   },
+   "newest": {
+    "arrived": "2000-01-01T00:00:00Z",
+    "posted": "1999-12-31T23:59:00Z"
+   },
+   "current_member": "junk",
+   "horizon": 0,
+   "horizon_arrived": null,
+   "size_bytes": 107374170112,
+   "used_bytes": 107374170112,
+   "keeps": {
+    "days": 5.88,
+    "written_bytes": 18253611008,
+    "filling": false,
+    "resized": false,
+    "retired": false
+   },
+   "buffers": [
+    {
+     "name": "junk",
+     "metabuf": "junk",
+     "state": "active",
+     "capacity_bytes": 107374182400,
+     "used_bytes": 107374170112,
+     "data_bytes": 107374170112,
+     "articles": 310,
+     "oldest": null,
+     "newest": null,
+     "current": false,
+     "auto_remove": false,
+     "ready_for_removal": false
+    }
+   ]
+  }
+ ],
+ "rules": {
+  "active": {
+   "rules": [
+    {
+     "name": "cancels",
+     "groups": "control.cancel",
+     "to": "trash"
+    },
+    {
+     "name": "binaries",
+     "groups": "alt.binaries.*,!alt.binaries.test",
+     "to": "bin"
+    },
+    {
+     "name": "history",
+     "groups": "comp.*,de.comp.*",
+     "to": "archive"
+    },
+    {
+     "name": "default",
+     "groups": "*",
+     "to": "main"
+    }
+   ],
+   "metabufs": [
+    {
+     "name": "main",
+     "members": [
+      "main0",
+      "main1",
+      "main2"
+     ]
+    },
+    {
+     "name": "bin",
+     "members": [
+      "bin1"
+     ]
+    },
+    {
+     "name": "archive",
+     "members": [
+      "archive"
+     ]
+    },
+    {
+     "name": "fresh",
+     "members": [
+      "fresh"
+     ]
+    },
+    {
+     "name": "broken",
+     "members": [
+      "lost",
+      "bad"
+     ]
+    },
+    {
+     "name": "old",
+     "members": []
+    },
+    {
+     "name": "junk",
+     "members": [
+      "junk"
+     ]
+    }
+   ],
+   "buffers": [
+    {
+     "name": "main0",
+     "capacity_bytes": 107374182400,
+     "state": "retired",
+     "auto_remove": false
+    },
+    {
+     "name": "main1",
+     "capacity_bytes": 107374182400,
+     "state": "retired",
+     "auto_remove": true
+    },
+    {
+     "name": "main2",
+     "capacity_bytes": 107374182400,
+     "state": "active",
+     "auto_remove": false
+    },
+    {
+     "name": "bin1",
+     "capacity_bytes": 107374182400,
+     "state": "active",
+     "auto_remove": false
+    },
+    {
+     "name": "archive",
+     "capacity_bytes": 107374182400,
+     "state": "active",
+     "auto_remove": false
+    },
+    {
+     "name": "fresh",
+     "capacity_bytes": 107374182400,
+     "state": "active",
+     "auto_remove": false
+    },
+    {
+     "name": "lost",
+     "capacity_bytes": 107374182400,
+     "state": "active",
+     "auto_remove": false
+    },
+    {
+     "name": "bad",
+     "capacity_bytes": 107374182400,
+     "state": "active",
+     "auto_remove": false
+    },
+    {
+     "name": "junk",
+     "capacity_bytes": 107374182400,
+     "state": "active",
+     "auto_remove": false
+    }
+   ]
+  },
+  "proposed": {
+   "rules": [
+    {
+     "name": "history",
+     "groups": "comp.*,de.comp.*",
+     "to": "archive"
+    },
+    {
+     "name": "local",
+     "groups": "local.*",
+     "to": "local"
+    },
+    {
+     "name": "binaries",
+     "groups": "alt.binaries.*",
+     "to": "bin"
+    },
+    {
+     "name": "default",
+     "groups": "*",
+     "to": "main"
+    }
+   ],
+   "metabufs": [
+    {
+     "name": "main",
+     "members": [
+      "main0",
+      "main1",
+      "main2"
+     ]
+    },
+    {
+     "name": "bin",
+     "members": [
+      "bin1",
+      "bin2"
+     ]
+    },
+    {
+     "name": "archive",
+     "members": [
+      "archive"
+     ]
+    },
+    {
+     "name": "fresh",
+     "members": [
+      "fresh"
+     ]
+    },
+    {
+     "name": "broken",
+     "members": [
+      "lost",
+      "bad"
+     ]
+    },
+    {
+     "name": "junk",
+     "members": [
+      "junk"
+     ]
+    },
+    {
+     "name": "local",
+     "members": [
+      "local"
+     ]
+    }
+   ],
+   "buffers": [
+    {
+     "name": "main0",
+     "capacity_bytes": 107374182400,
+     "state": "retired",
+     "auto_remove": false
+    },
+    {
+     "name": "main1",
+     "capacity_bytes": 107374182400,
+     "state": "retired",
+     "auto_remove": true
+    },
+    {
+     "name": "main2",
+     "capacity_bytes": 107374182400,
+     "state": "active",
+     "auto_remove": false
+    },
+    {
+     "name": "bin1",
+     "capacity_bytes": 107374182400,
+     "state": "active",
+     "auto_remove": false
+    },
+    {
+     "name": "archive",
+     "capacity_bytes": 107374182400,
+     "state": "active",
+     "auto_remove": false
+    },
+    {
+     "name": "fresh",
+     "capacity_bytes": 107374182400,
+     "state": "active",
+     "auto_remove": false
+    },
+    {
+     "name": "lost",
+     "capacity_bytes": 107374182400,
+     "state": "active",
+     "auto_remove": false
+    },
+    {
+     "name": "bad",
+     "capacity_bytes": 107374182400,
+     "state": "active",
+     "auto_remove": false
+    },
+    {
+     "name": "junk",
+     "capacity_bytes": 107374182400,
+     "state": "active",
+     "auto_remove": false
+    },
+    {
+     "name": "bin2",
+     "capacity_bytes": 107374182400,
+     "state": "active",
+     "auto_remove": false
+    },
+    {
+     "name": "local",
+     "capacity_bytes": 107374182400,
+     "state": "active",
+     "auto_remove": false
+    }
+   ]
+  }
+ }
+}
