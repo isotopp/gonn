@@ -55,7 +55,7 @@ ROUNDS    ?= 10
 # History entries that `make prefill` writes.
 ENTRIES   ?= 10000000
 
-.PHONY: all help build image image-test web web-test test test-internal test-daemon test-race load relay-load reader-load menu-load prefill vet fmt fmt-check check vulncheck clean
+.PHONY: all help build image image-test web web-test control-keys test test-internal test-daemon test-race load relay-load reader-load menu-load prefill vet fmt fmt-check check vulncheck clean
 
 all: check build ## Format check, vet, test and build
 
@@ -85,6 +85,11 @@ web: ## Rebuild the embedded web apps in web/dist
 
 web-test: ## Run the web apps' tests
 	cd web && npm ci && npm test
+
+# A step of making a release (chapter 16 of the handbook). It needs the network
+# and changes files, so nothing else runs it: a build has the keys of its commit.
+control-keys: ## Download the keys that come with gonn into internal/controlkeys/keys (needs network)
+	$(GO) run $(GOFLAGS) ./tests/controlkeys
 
 # The fault hooks of the daemon tests compile only with this tag. The daemon
 # tests build their own gonnfaults binary; the hooks' package tests and vet

@@ -185,7 +185,7 @@ This needs a key that is switched on ([chapter 5](05-configuration.md#signed-con
 
 ### Signed messages take effect at once
 
-**A new site has the keys of the Big 8 and of `de.*`, switched on.** The Big 8 are `comp.*`, `humanities.*`, `misc.*`, `news.*`, `rec.*`, `sci.*`, `soc.*` and `talk.*`. If you change nothing, this follows:
+**A new site has the keys of the Big 8 and of `de.*`, switched on.** Four more are there [switched off](#the-keys). The Big 8 are `comp.*`, `humanities.*`, `misc.*`, `news.*`, `rec.*`, `sci.*`, `soc.*` and `talk.*`. If you change nothing, this follows:
 
 - A genuine `newgroup` creates the group, or changes its moderation and description. The article may name no group that you carry, since most hierarchies announce a group in that group alone.
 - A genuine `rmgroup` removes the group.
@@ -243,17 +243,23 @@ gonn group control key disable --site /var/lib/gonn 0C18C8B7
 
 ### The keys
 
-The keys come with gonn, or from you. gonn never collects a key from an article or from the network. List them:
+The keys come with gonn, or from you. gonn never collects a key from an article or from the network. List them, here on a new site:
 
 ```console
 $ gonn group control key list --site /var/lib/gonn | cut -f1-5
+45200BD5A121EA7CEFB2956C25754D27	off	nl.*	RSA 1024	1997-01-08
+55A1EAA843E0E904FBE50572003A99CC	off	at.*	RSA 1024	1997-04-10
 5BB05288BF55194F667DC2AE16262825	on	de.*	RSA 1024	1996-05-18
 8E181BEF0BE638962C1A5C98FAFE7B550C18C8B7	on	comp.*,humanities.*,misc.*,news.*,rec.*,sci.*,soc.*,talk.*	RSA 4096	2021-03-14
+BB96EB2CCFD075C8E9DEC2C21DA29D87B73CAF1B	off	us.*	DSA 1024	2008-08-29
+D5F369B297573622015354E7FA423E89970EB10B	off	fr.*	RSA 4096	2020-11-20
 ```
+
+**To carry `at.*`, `fr.*`, `nl.*` or `us.*` as its administration says,** switch its key on. Its next `checkgroups` then [adds and removes groups](#signed-messages-take-effect-at-once), as for `de.*`. The keys of `at.*`, `nl.*` and `us.*` have only 1024 bits, which is [weak](15-security.md#control-messages).
 
 The fields are the fingerprint, the state, the groups the key is good for, its type and its date. The sixth field, cut off here, has the user IDs. They prove nothing: whoever makes a key writes them. A seventh field says `revoked` or `expired`, and is there only for such a key.
 
-**Compare the fingerprint** with the one the hierarchy publishes, and the type and size too: for a key as old as that of `de.*`, somebody can make another one with the same fingerprint, but of another size. INN's sample [`control.ctl`](https://github.com/InterNetNews/inn/blob/main/samples/control.ctl) has the fingerprints of many hierarchies, among them these two.
+**Compare the fingerprint** with the one the hierarchy publishes, and the type and size too: for a key as old as that of `de.*`, somebody can make another one with the same fingerprint, but of another size. INN's sample [`control.ctl`](https://github.com/InterNetNews/inn/blob/main/samples/control.ctl) has the fingerprints of many hierarchies, among them these, except for `at.*`.
 
 **Import a key** for another hierarchy from a file you got from its administration. On a terminal, gonn shows the key and asks before it installs it. Here the key of the Big 8 is imported again after it was removed, for two hierarchies only:
 
@@ -274,11 +280,11 @@ The key is on from then on. The pattern `*`, for all groups, is refused: the own
 | Switch a key off, but keep it | `gonn group control key disable <key>` |
 | Switch it on again | `gonn group control key enable <key>` |
 | Remove a key | `gonn group control key remove <key>` |
-| Install the keys of the Big 8 and of `de.*` where they are missing | `gonn group control key defaults` |
+| Install the keys that come with gonn where they are missing | `gonn group control key defaults` |
 
 **In the browser,** the page **Control keys** does all this. It takes the key as a file or as text, shows what is in it, and imports that key only after you have compared it. It also says which keys are weak, revoked or expired.
 
-Each takes effect with the next message. `defaults` brings back a key you removed, so switch one off to do without it for good. It does not change a key that is there.
+Each takes effect with the next message. `defaults` brings back a key you removed, that of the Big 8 or of `de.*` switched on, so switch one off to do without it for good. It does not change a key that is there.
 
 - **An unknown key** signed a message that waits as `unknown key`, with the ID of the key. It may be a forger's, or a hierarchy may have a new key. Ask its administration, not the message.
 - **A key past its expiry date** still counts: what is in the set and on is used. gonn logs the warning `group control message signed with a key past its expiry date`. Look whether the hierarchy has published a new one.

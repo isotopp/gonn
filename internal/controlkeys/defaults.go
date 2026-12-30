@@ -3,18 +3,31 @@ package controlkeys
 import (
 	"embed"
 	"fmt"
+	"path"
 
+	"gonn/internal/keysource"
 	"gonn/internal/pgpcontrol"
 )
 
 //go:embed keys/*.asc
 var keyFiles embed.FS
 
-// defaults are the keys that a new site has. The patterns are those in the
-// control.ctl of INN, which excludes nothing for either.
-var defaults = []struct{ file, pattern string }{
-	{"keys/big8.asc", "comp.*,humanities.*,misc.*,news.*,rec.*,sci.*,soc.*,talk.*"},
-	{"keys/de.asc", "de.*"},
+// Embedded returns the copy of a key that comes with gonn. It refuses one that is
+// not the key in keysource.
+func Embedded(key keysource.Key) (pgpcontrol.Key, error) {
+	name := path.Join("keys", key.File)
+	data, err := keyFiles.ReadFile(name)
+	if err != nil {
+		return pgpcontrol.Key{}, err
+	}
+	public, err := pgpcontrol.ParseKeyFile(data)
+	if err != nil {
+		return pgpcontrol.Key{}, fmt.Errorf("%s: %w", name, err)
+	}
+	if !key.Is(public) {
+		return pgpcontrol.Key{}, fmt.Errorf("%s has key %s, %s; it must be %s, %s %d", name, public.Fingerprint, public.Type, key.Fingerprint, key.Algorithm, key.Bits)
+	}
+	return public, nil
 }
 
 // Default says what InstallDefaults did with one of the default keys.
@@ -25,23 +38,20 @@ type Default struct {
 	Installed bool
 }
 
-// InstallDefaults adds the keys of the Big 8 and of de.*, switched on, unless
-// they are there. It changes no key of the site.
+// InstallDefaults adds the keys that come with gonn unless they are there: those
+// of the Big 8 and of de.* switched on, the others off. It changes no key of the
+// site.
 func (s Set) InstallDefaults(site string) (Set, []Default, error) {
 	next := s
 	var done []Default
-	for _, d := range defaults {
-		data, err := keyFiles.ReadFile(d.file)
+	for _, d := range keysource.Keys() {
+		public, err := Embedded(d)
 		if err != nil {
 			return s, nil, err
 		}
-		public, err := pgpcontrol.ParseKeyFile(data)
-		if err != nil {
-			return s, nil, fmt.Errorf("%s: %w", d.file, err)
-		}
 		key, there := s.keys[public.Fingerprint]
 		if !there {
-			if key, err = newKey(public, d.pattern, true); err != nil {
+			if key, err = newKey(public, d.Pattern, d.On); err != nil {
 				return s, nil, err
 			}
 			next = next.with(key)

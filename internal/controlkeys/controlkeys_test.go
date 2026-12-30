@@ -25,6 +25,9 @@ import (
 //     Use Checkgroups and Control Messages" at www.big-8.org quotes it too, and
 //     names the key ID FAFE7B550C18C8B7 as the one since 2021-06-28.
 //   - de.*: www.dana.de/mod/tech-info.html, and both files of the ISC and INN.
+//
+// Looked up on 2026-12-30 in the PGPKEYS of the ISC: at.*, fr.*, nl.* and us.*.
+// INN's control.ctl has the same for the last three, and none for at.*.
 const (
 	big8Key = "8E181BEF0BE638962C1A5C98FAFE7B550C18C8B7"
 	deKey   = "5BB05288BF55194F667DC2AE16262825"
@@ -39,13 +42,20 @@ func TestDefaultKeysAreThePublishedOnes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := deKey + "\ton\tde.*\tRSA 1024\t1996-05-18\tde.admin.news.announce, <moderator@dana.de>\n" +
-		big8Key + "\ton\t" + big8Pattern + "\tRSA 4096\t2021-03-14\tnews.announce.newgroups\n"
+	want := "45200BD5A121EA7CEFB2956C25754D27\toff\tnl.*\tRSA 1024\t1997-01-08\tnl.newsgroups\n" +
+		"55A1EAA843E0E904FBE50572003A99CC\toff\tat.*\tRSA 1024\t1997-04-10\taustrian usenet coordinator <control@usenet.backbone.at>\n" +
+		deKey + "\ton\tde.*\tRSA 1024\t1996-05-18\tde.admin.news.announce, <moderator@dana.de>\n" +
+		big8Key + "\ton\t" + big8Pattern + "\tRSA 4096\t2021-03-14\tnews.announce.newgroups\n" +
+		"BB96EB2CCFD075C8E9DEC2C21DA29D87B73CAF1B\toff\tus.*\tDSA 1024\t2008-08-29\tus-control@lists.killfile.org\n" +
+		"D5F369B297573622015354E7FA423E89970EB10B\toff\tfr.*\tRSA 4096\t2020-11-20\tcontrol@usenet-fr.news.eu.org\n"
 	if got := set.List().Text(); got != want {
 		t.Errorf("the default keys are\n%swant\n%s", got, want)
 	}
-	if len(done) != 2 || !done[0].Installed || !done[1].Installed {
+	if len(done) != 6 || slices.ContainsFunc(done, func(key Default) bool { return !key.Installed }) {
 		t.Errorf("reported %+v", done)
+	}
+	if files, err := keyFiles.ReadDir("keys"); err != nil || len(files) != len(done) {
+		t.Errorf("%d files, %v; want one for each key", len(files), err)
 	}
 	if loaded := load(t, site); loaded.List().Text() != want {
 		t.Errorf("loaded again they are\n%s", loaded.List().Text())
@@ -55,8 +65,7 @@ func TestDefaultKeysAreThePublishedOnes(t *testing.T) {
 			t.Errorf("%s: %v, %v; want mode 0600", name, info, err)
 		}
 	}
-	const file = `keys:
-  # de.admin.news.announce, <moderator@dana.de>
+	const file = `  # de.admin.news.announce, <moderator@dana.de>
   5BB05288BF55194F667DC2AE16262825:
     pattern: de.*
     enabled: true
@@ -64,8 +73,12 @@ func TestDefaultKeysAreThePublishedOnes(t *testing.T) {
   8E181BEF0BE638962C1A5C98FAFE7B550C18C8B7:
     pattern: comp.*,humanities.*,misc.*,news.*,rec.*,sci.*,soc.*,talk.*
     enabled: true
+  # us-control@lists.killfile.org
+  BB96EB2CCFD075C8E9DEC2C21DA29D87B73CAF1B:
+    pattern: us.*
+    enabled: false
 `
-	if got := read(t, site, SettingsFile); got != file {
+	if got := read(t, site, SettingsFile); !strings.HasPrefix(got, "keys:\n  # nl.newsgroups\n") || !strings.Contains(got, file) {
 		t.Errorf("%s:\n%s", SettingsFile, got)
 	}
 }
@@ -95,11 +108,14 @@ func write(t *testing.T, site, name, text string) {
 	}
 }
 
-// newSite returns a site directory with the default keys.
+// newSite returns a site directory with the two default keys that are on.
 func newSite(t *testing.T) (string, Set) {
 	t.Helper()
 	site := t.TempDir()
-	set, _, err := Set{}.InstallDefaults(site)
+	set, _, err := Set{}.Import(site, publicKey(t, "keys/de.asc"), "de.*", "")
+	if err == nil {
+		set, _, err = set.Import(site, publicKey(t, "keys/big8.asc"), big8Pattern, "")
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,16 +146,16 @@ func TestDefaultsLeaveTheKeysOfTheSite(t *testing.T) {
 		t.Fatal(err)
 	}
 	set, done, err := set.InstallDefaults(site)
-	if err != nil || len(done) != 2 || !done[0].Installed || done[1].Installed || done[1].Pattern != "de.comp.*" || done[1].Enabled {
+	if err != nil || len(done) != 6 || !done[0].Installed || done[1].Installed || done[1].Pattern != "de.comp.*" || done[1].Enabled {
 		t.Fatalf("reported %+v, %v", done, err)
 	}
 	for _, set := range []Set{set, load(t, site)} {
-		if de := set.keys[deKey]; de.Pattern != "de.comp.*" || de.Enabled || len(set.keys) != 2 {
+		if de := set.keys[deKey]; de.Pattern != "de.comp.*" || de.Enabled || len(set.keys) != 6 {
 			t.Errorf("the keys are\n%s", set.List().Text())
 		}
 	}
 	before := read(t, site, SettingsFile)
-	if _, done, err = set.InstallDefaults(site); err != nil || done[0].Installed || done[1].Installed || read(t, site, SettingsFile) != before {
+	if _, done, err = set.InstallDefaults(site); err != nil || slices.ContainsFunc(done, func(key Default) bool { return key.Installed }) || read(t, site, SettingsFile) != before {
 		t.Errorf("a second time: %+v, %v", done, err)
 	}
 }
@@ -674,11 +690,12 @@ func twin(t *testing.T, key pgpcontrol.Key) pgpcontrol.Key {
 	e := key.Data[start+2+modulus+2 : 3+packet]
 	body := slices.Concat(key.Data[3:start], number(n[:modulus-1]), number(append([]byte{n[modulus-1]}, e...)))
 	data := slices.Concat([]byte{key.Data[0], byte(len(body) >> 8), byte(len(body))}, body, key.Data[3+packet:])
-	other, err := pgpcontrol.ParseKeyFile(data)
-	if err != nil || other.Fingerprint != key.Fingerprint || other.Type == key.Type {
-		t.Fatalf("no twin: %s, %s, %v", other.Fingerprint, other.Type, err)
+	// It is too small for ParseKeyFile.
+	others, err := pgpcontrol.ParseKeyring(data)
+	if err != nil || len(others) != 1 || others[0].Fingerprint != key.Fingerprint || others[0].Type == key.Type {
+		t.Fatalf("no twin: %+v, %v", others, err)
 	}
-	return other
+	return others[0]
 }
 
 // What was shown is what is imported, or nothing.

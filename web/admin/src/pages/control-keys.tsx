@@ -309,8 +309,8 @@ function Defaults({ app, onDone, onClose }: { app: App; onDone: (what: Component
       const { text } = await app.change<{ text: string }>("POST", "/control-keys/defaults", {});
       await onDone(<bdi class="keys-answer">{text}</bdi>);
     }}>
-      These are the keys of the Big 8 and of de.*. A key that is not here comes back, switched on, also if you removed it. One that is here stays as it is, also if it is off.{"\n\n"}
-      The next signed list of a hierarchy then adds all of its groups, and removes those that it does not have.
+      These are the keys of the Big 8 and of de.*, which will be on, and those of at.*, fr.*, nl.* and us.*, which will be off. A key that is not here comes back, also if you removed it. One that is here stays as it is, also if it is off.{"\n\n"}
+      The next signed list of a hierarchy whose key is on then adds all of its groups, and removes those that it does not have.
     </Confirm>
   );
 }

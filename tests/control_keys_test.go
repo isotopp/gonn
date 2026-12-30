@@ -42,6 +42,17 @@ func TestControlKeyCommandsAndReload(t *testing.T) {
 	}
 	const deRest = "\tRSA 1024\t1996-05-18\tde.admin.news.announce, <moderator@dana.de>\n"
 	const big8Line = big8 + "\ton\tcomp.*,humanities.*,misc.*,news.*,rec.*,sci.*,soc.*,talk.*\tRSA 4096\t2021-03-14\tnews.announce.newgroups\n"
+	// The other keys that come with gonn are off, and only in the way here.
+	off := 0
+	for line := range strings.Lines(key(true, "list")) {
+		if fingerprint, rest, _ := strings.Cut(line, "\t"); strings.HasPrefix(rest, "off\t") {
+			key(true, "remove", fingerprint)
+			off++
+		}
+	}
+	if off != 4 {
+		t.Fatalf("a new site has %d keys that are off, want 4", off)
+	}
 	gives(de+"\ton\tde.*"+deRest+big8Line, "list")
 	if got := key(true, "list", "--output", "json"); !strings.Contains(got, `"fingerprint": "`+de+`"`) || !strings.Contains(got, `"enabled": true`) {
 		t.Fatalf("list as JSON: %s", got)
@@ -58,8 +69,14 @@ func TestControlKeyCommandsAndReload(t *testing.T) {
 	gives("imported "+big8+" (news.announce.newgroups) for news.*, on\n", "import", file, "--pattern", "news.*")
 	fails("there already", "import", file, "--pattern", "comp.*")
 	gives("removed "+big8+" (news.announce.newgroups) for news.*, on\n", "remove", big8)
-	if got := key(true, "defaults"); !strings.Contains(got, "installed "+big8) || !strings.Contains(got, "kept "+deID+"de.comp.*, off") {
+	const fr = "D5F369B297573622015354E7FA423E89970EB10B (control@usenet-fr.news.eu.org) for fr.*, off\n"
+	if got := key(true, "defaults"); !strings.Contains(got, "installed "+big8) || !strings.Contains(got, "kept "+deID+"de.comp.*, off") || !strings.Contains(got, "installed "+fr) {
 		t.Fatalf("defaults: %s", got)
+	}
+	for line := range strings.Lines(key(true, "list")) {
+		if fingerprint, rest, _ := strings.Cut(line, "\t"); strings.HasPrefix(rest, "off\t") && fingerprint != de {
+			key(true, "remove", fingerprint)
+		}
 	}
 	gives(de+"\toff\tde.comp.*"+deRest+big8Line, "list")
 
