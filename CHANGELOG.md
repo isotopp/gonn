@@ -10,6 +10,7 @@ What changed in each release of gonn, newest first, for the people who run a sit
 - **Large articles no longer hold up your peers.** An article with very many groups, or a `checkgroups` for very many hierarchies, could take seconds to file. A `checkgroups` for more than 1,000 hierarchies is not read now, and the log says so. The same holds for posts to moderators and for answers in the newsreader.
 - **A post with very many quotation marks no longer takes much memory.**
 - **The review list opens quickly, whatever strangers send.** It shows the first 20 hierarchies of a `checkgroups` and how many more there are; `gonn group control show` has all. When the list is full, there is [always room](docs/handbook/07-groups.md#the-review-list) for messages with a good signature and for those about single groups that you carry.
+- **A full review list no longer slows gonn down.** With thousands of long `checkgroups` waiting, each further one took tens of milliseconds, and articles could wait meanwhile. Now a message costs about the same however many wait.
 - **The script of a `checkgroups` shows no hidden characters.** Descriptions with characters that cannot be seen are left out.
 - **The newsreader in the browser goes through long articles much faster.** Very long runs of brackets, blanks or empty lines, or a very long `From`, could stop the page for seconds or minutes. In a quotation, a text of more than 4,000 characters without a blank is cut, and ends with `[…]`: Safari stood still with it. The article itself is shown whole.
 - **A new name or password for a peer's feed ends its [open sessions](docs/handbook/08-peers.md#rotating-credentials).** They finish the transfers in progress and close. Before, they went on with the old login.
@@ -21,6 +22,7 @@ What changed in each release of gonn, newest first, for the people who run a sit
 
 ### ⚠️ Action required
 
+- **Back up `metadata.sqlite` before the upgrade.** It gets schema version 21 at the first start, and an older gonn refuses it ([Going back](docs/handbook/16-upgrading.md#going-back)).
 - **If a reverse proxy on another host serves the web port, name it in [`web.trusted-proxies`](docs/handbook/05-configuration.md#behind-a-reverse-proxy).** Otherwise all its users together have 100 connections. If many readers share one address, as behind the NAT of a school, raise `web.max-connections-per-address`.
 - **If a hook of certbot or Apache copies your certificate to gonn, replace it,** and give `/etc/gonn/tls` to `gonn` once ([chapter 4](docs/handbook/04-tls.md#who-owns-the-directory), for containers [chapter 18](docs/handbook/18-containers.md#the-certificate)).
 - **In a container, add `NoNewPrivileges=true` and `DropCapability=all`** to your unit ([chapter 16](docs/handbook/16-upgrading.md#the-hooks-for-the-certificate-and-the-containers-unit-2026-12-30)).
