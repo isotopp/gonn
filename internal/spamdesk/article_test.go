@@ -37,3 +37,23 @@ func TestFatesOfArticles(t *testing.T) {
 		}
 	}
 }
+
+// A character that stands as [U+200B] takes more room than it did, so a text can be cut
+// although the article is not that long. The end says so.
+func TestAShownTextSaysThatItIsCut(t *testing.T) {
+	const cut = "\n[cut after 1 MiB]\n"
+	article := func(body string) []byte { return []byte("Subject: x\r\n\r\n" + body) }
+	for name, test := range map[string]struct {
+		body string
+		cut  bool
+	}{
+		"short":             {"PAYLOAD\r\n", false},
+		"long":              {strings.Repeat(strings.Repeat("x", 70)+"\r\n", 20_000), true},
+		"longer when shown": {strings.Repeat(strings.Repeat("\u200b", 300)+"\r\n", 450) + "PAYLOAD\r\n", true},
+	} {
+		text := contentOf(article(test.body)).Text
+		if strings.HasSuffix(text, cut) != test.cut || test.cut && strings.Contains(text, "PAYLOAD") || len(text) > maxShownText+len(cut) {
+			t.Errorf("%s: %d bytes that end with %q", name, len(text), text[max(0, len(text)-40):])
+		}
+	}
+}

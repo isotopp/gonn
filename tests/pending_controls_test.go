@@ -12,10 +12,9 @@ import (
 	"time"
 )
 
-// Pending newgroup and rmgroup control messages live in metadata.sqlite
-// (T-05 of the security review): many of them leave groups.yaml alone, a
-// newer one for the same group replaces the older, the list is bounded,
-// and an old groups.yaml with a pending list is refused.
+// Pending newgroup and rmgroup control messages live in metadata.sqlite: many of
+// them leave groups.yaml alone, a newer one for the same group replaces the older,
+// the list is bounded, and an old groups.yaml with a pending list is refused.
 
 // controlSite is a running daemon with an inbound feed and a downstream
 // peer that wants local.admin, whose log the test reads.

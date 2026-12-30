@@ -109,7 +109,7 @@ Please read it before you ask your first question.
 
 **In the browser,** the subject of a hit leads to its article: what became of it, all its hits, its text and its header. **It is safe to open the worst of them there.** The page shows text only. It loads no picture, its addresses are no links, and it names attachments but does not open them.
 
-**Characters that would hide something stand there as numbers,** such as `[U+202E]`, in the browser and in the output of `gonn spam show` and `gonn spam list`. So you see the same text in both. A few stay unmarked, since some languages and emoji need them. A pattern that gonn [makes from the article](#let-something-through) shows these too.
+**Characters that would hide something stand there as numbers,** such as `[U+202E]`, in the browser and in the output of `gonn spam show`, `gonn spam list` and `gonn spam rule try`. So you see the same text in both. A few stay unmarked, since some languages and emoji need them. A pattern that gonn [makes from the article](#let-something-through) shows these too.
 
 In this list, the check `body` was right about the casino, and wrong about the FAQ, which somebody posts to each group by itself. With `drop`, the groups at the end of the round would not have got it.
 

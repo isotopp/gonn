@@ -30,6 +30,7 @@ Thanks to [go-while](https://github.com/go-while), who examined v0.10.0 and repo
 - **The journal leaves out the value of a setting that gonn does not know,** since it can be a password.
 - **gonn warns at the start if others can write to the site directory.**
 - **The example for the container forbids rights of root,** with two more lines in its unit. gonn ran as an ordinary user there before, and these lines see that nothing in the container gets more. You can [add them](docs/handbook/16-upgrading.md#the-hooks-for-the-certificate-and-the-containers-unit-2026-12-30) to your unit.
+- All answers of the readers' JSON interface have the headers `Content-Security-Policy` and `Cross-Origin-Resource-Policy`, as those for admins do.
 - The example for Apache sends `Strict-Transport-Security`.
 
 ### ⚠️ Action required
@@ -45,14 +46,19 @@ Thanks to [go-while](https://github.com/go-while), who examined v0.10.0 and repo
 - **The newsreader in the browser has signatures.** Readers enter one under **Settings**, with up to 4 lines of 80 characters. It then stands below each text they begin, where they can change it or take it out ([handbook](docs/reader/browser/08-writing.md#your-signature)).
 - **The lines of a signature stay whole.** gonn folded those with more than 72 characters, so some newsreaders showed one line as two. This holds for all programs that post through `/readers/api/v1/`.
 - **You can keep others from cancelling articles without a lock:** set [`articles.strict-cancels`](docs/handbook/15-security.md#strict-cancels) to `true`. It is off by default, as before.
+- **You can see what an article hides.** `gonn spam show`, `gonn spam list` and `gonn spam rule try` write characters that act without being seen as `[U+202E]`, as the browser does.
+- **The newsreader in the browser takes the same addresses as gonn.** `joe@intranet` works now, `a..b@example.org` is refused, and the message says why. The same holds for answers by mail.
 
 ### Good to know
 
+- gonn no longer takes over control messages from a `groups.yaml` of before v0.1.0. If the file has the key `pending:`, gonn refuses it, and says [what to do](docs/handbook/16-upgrading.md#an-old-list-in-groupsyaml-2026-12-30).
 - gonn waits up to a minute for a peer to answer its login, and no longer 10 seconds. A peer that runs gonn can take that long after failed logins.
 - The check `body` of the spam filter compares whole texts, with the signature. Very short posts such as "Thanks!" were too short to count. With the same signature below them they can be, and then count as the same text.
 
 ### Infrastructure and cleanup
 
+- The actions of the daemon stand in one table, the desk of the spam filter in a package of its own, and the three JSON interfaces share how they read and send.
+- Tests open stores that v0.10.0 has written, so that no change of a format goes unseen.
 - The release publishes only the two images that it has built and tried, and the workflows name their actions by commit.
 - `make control-keys` adds what is new in a published key, and takes nothing away.
 
