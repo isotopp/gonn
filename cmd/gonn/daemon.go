@@ -543,7 +543,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		Admission: server.admission, History: history, Controls: controls, Storage: storageManager, Outbound: server.outbound,
 		FreeSpace: func() (uint64, error) { return freeSpaceOf(hooks, storageDir) },
 		MinFree:   settings.MinFree, CertificateEnds: func() time.Time { return firstEnd(server.certificate.Load()) },
-		NNTP:       server.nntp.Connections,
+		NNTP: server.nntp.Connections, BrokenOff: server.nntp.BrokenOff,
 		SyncRounds: server.rounds, Spam: server.spam, SpamStats: server.spamStats, Search: server.headers, LoginFailures: server.logins, Readers: server.readerCore, Users: server.users,
 		Admins: &server.admins, AdminContext: webActions, AdminAct: server.respondToWeb, AdminSite: server.webSite, AdminConnected: server.webConnected,
 		AdminAttention: func(ctx context.Context) (attention.List, error) { return server.attention.List(ctx) },

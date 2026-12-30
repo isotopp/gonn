@@ -183,6 +183,7 @@ func (s *nntpSession) pipelineTake(args string) (bool, error) {
 	if errors.Is(err, nntpwire.ErrArticleTooLarge) || errors.Is(err, nntpwire.ErrArticleFraming) {
 		unread = err
 	} else if err != nil {
+		s.brokeOff()
 		flow.FinishInbound(s.inbound)
 		return true, err
 	}

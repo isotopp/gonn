@@ -101,6 +101,7 @@ const (
 	ControlChecksOff    = "control-checks-off"
 	WebReaderFails      = "web-reader-fails"
 	SearchBehind        = "search-behind"
+	SearchDamaged       = "search-damaged"
 	HistoryUnreadable   = "history-unreadable"
 	FreeSpaceUnreadable = "free-space-unreadable"
 	QueueUnreadable     = "queue-unreadable"
@@ -151,6 +152,7 @@ var kinds = []struct {
 	{ControlChecksOff, Warning, "", "handbook/17-troubleshooting#control-messages-do-not-do-what-you-expect"},
 	{WebReaderFails, Warning, "readers", "handbook/17-troubleshooting#the-web-interface-for-readers"},
 	{SearchBehind, Warning, "searches", "handbook/17-troubleshooting#searches-fail-or-find-too-little"},
+	{SearchDamaged, Warning, "searches", "handbook/17-troubleshooting#searches-fail-or-find-too-little"},
 	{SpamFilterFails, Warning, "spam", "handbook/19-spam-filter#memory-restarts-and-failures"},
 	{SpamWithoutCopies, Warning, "spam/checks", "handbook/19-spam-filter#the-copies-in-spam"},
 	{HistoryUnreadable, Warning, "", "handbook/11-monitoring#logs"},
@@ -492,6 +494,9 @@ func (f *finder) readers() {
 	if f.Search.Enabled && f.SearchErr == nil && f.Search.State != headerfollow.Rebuilding && f.Search.Lag.Seconds() > searchLag &&
 		held(time.Minute, searchLagFor, mostly, func(at span) bool { return at.mean(lag) > searchLag }, lag) {
 		f.add(SearchBehind, nil, "Searches miss the articles of the last %.0f minutes.", f.Search.Lag.Minutes())
+	}
+	if f.Search.Enabled && f.Search.File.DamagedBlocks > 0 {
+		f.add(SearchDamaged, nil, "Parts of the header file are damaged, and searches find nothing in them. gonn makes it again by itself, but at most once a day. If this stays or comes back, check the disk.")
 	}
 }
 

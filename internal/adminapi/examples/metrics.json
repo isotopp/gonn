@@ -106,6 +106,112 @@
       "older": 1
     },
     "group_proposals": 7,
+    "control_messages_waiting": 14,
+    "moderator_mail": {
+      "count": 2,
+      "p50_seconds": 1,
+      "p99_seconds": 9.9
+    },
+    "reader_commands": [
+      {
+        "command": "article",
+        "ok": 70,
+        "busy": 71,
+        "failed": 72,
+        "aborted": 80,
+        "time": {
+          "count": 0,
+          "p50_seconds": null,
+          "p99_seconds": null
+        }
+      },
+      {
+        "command": "overview",
+        "ok": 70,
+        "busy": 71,
+        "failed": 72,
+        "aborted": 81,
+        "time": {
+          "count": 2,
+          "p50_seconds": 0.035,
+          "p99_seconds": 0.0497
+        }
+      },
+      {
+        "command": "search",
+        "ok": 70,
+        "busy": 71,
+        "failed": 72,
+        "aborted": 82,
+        "time": {
+          "count": 0,
+          "p50_seconds": null,
+          "p99_seconds": null
+        }
+      },
+      {
+        "command": "list",
+        "ok": 70,
+        "busy": 71,
+        "failed": 72,
+        "aborted": 83,
+        "time": {
+          "count": 0,
+          "p50_seconds": null,
+          "p99_seconds": null
+        }
+      },
+      {
+        "command": "group",
+        "ok": 70,
+        "busy": 71,
+        "failed": 72,
+        "aborted": 84
+      },
+      {
+        "command": "news",
+        "ok": 70,
+        "busy": 71,
+        "failed": 72,
+        "aborted": 85
+      },
+      {
+        "command": "post",
+        "ok": 70,
+        "busy": 71,
+        "failed": 72,
+        "aborted": 86
+      },
+      {
+        "command": "other",
+        "ok": 70,
+        "busy": 71,
+        "failed": 72,
+        "aborted": 87
+      }
+    ],
+    "web_apps": [
+      {
+        "app": "admin",
+        "ok": 51,
+        "refused": 52,
+        "failed": 53,
+        "aborted": 54
+      },
+      {
+        "app": "peers",
+        "ok": 55,
+        "refused": 56,
+        "failed": 57,
+        "aborted": 58
+      }
+    ],
+    "inbound": [
+      {
+        "name": "sender.example",
+        "aborted": 61
+      }
+    ],
     "nntp_connections": {
       "sessions": {
         "login": 4,
@@ -341,6 +447,7 @@
         "refused": 1,
         "deferred": 2,
         "not_queued": 0,
+        "aborted": 62,
         "failures": {
           "connect": 11,
           "login": 12,
@@ -380,6 +487,7 @@
         "refused": 0,
         "deferred": 0,
         "not_queued": 0,
+        "aborted": 0,
         "failures": {
           "connect": 0,
           "login": 0,

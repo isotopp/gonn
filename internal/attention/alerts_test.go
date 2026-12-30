@@ -68,6 +68,7 @@ func TestTheLimitsAreThoseOfTheAlerts(t *testing.T) {
 		"GonnWebReaderFailing": {WebReaderFails, fmt.Sprintf(`sum without (call, result) (increase(gonn_web_reader_requests_total{result="failed"}[%s])) > 0`,
 			span(webReaderWindow)), ""},
 		"GonnSpamFilterFailing":   {SpamFilterFails, fmt.Sprintf("increase(gonn_spam_errors_total[%s]) > 0", span(spamErrorsWindow)), ""},
+		"GonnSearchDamaged":       {SearchDamaged, "gonn_search_damaged_blocks > 0", atOnce},
 		"GonnSearchBehind":        {SearchBehind, fmt.Sprintf(`gonn_search_lag_seconds > %d unless on (job, instance) gonn_search_state{state="rebuilding"} == 1`, searchLag), span(searchLagFor)},
 		"GonnCertificateExpiring": {CertificateEnds, fmt.Sprintf(`probe_ssl_earliest_cert_expiry{job="gonn-nntp"} - time() < %d * 86400`, certificateDays), atOnce},
 	}

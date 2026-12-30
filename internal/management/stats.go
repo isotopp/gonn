@@ -42,23 +42,30 @@ type Counters struct {
 	ForwardFailed   map[string]int64 `json:"posts_forward_failed"`
 	ControlChecks   ControlChecks    `json:"control_checks"`
 	// Proposals is the number of unknown groups that gonn proposes.
-	Proposals      *int               `json:"group_proposals"`
-	ProposalsError string             `json:"group_proposals_error,omitempty"`
-	NNTP           NNTPConnections    `json:"nntp_connections"`
-	Web            []WebConnections   `json:"web_connections"`
-	Logins         []Login            `json:"logins"`
-	LoginsLocked   int                `json:"login_addresses_locked"`
-	WebReader      WebReader          `json:"web_reader"`
-	Filing         Filing             `json:"filing"`
-	Spools         []SpoolSyncs       `json:"spools"`
-	Metabufs       []MetabufBytes     `json:"metabufs"`
-	SyncRounds     int64              `json:"sync_rounds"`
-	SyncWaiting    int                `json:"sync_round_waiting"`
-	SyncRound      Latency            `json:"sync_round"`
-	Databases      []DatabaseSyncs    `json:"databases"`
-	ArticleStore   ArticleStoreStats  `json:"article_store"`
-	LegacyPeers    []LegacyPeer       `json:"legacy_peers"`
-	Outbound       []OutboundCounters `json:"outbound"`
+	Proposals      *int   `json:"group_proposals"`
+	ProposalsError string `json:"group_proposals_error,omitempty"`
+	// ControlsWaiting is the number of control messages that wait for a decision.
+	ControlsWaiting      *int               `json:"control_messages_waiting"`
+	ControlsWaitingError string             `json:"control_messages_waiting_error,omitempty"`
+	Mail                 Latency            `json:"moderator_mail"`
+	ReaderCommands       []ReaderCommand    `json:"reader_commands"`
+	WebApps              []WebAppRequests   `json:"web_apps"`
+	Inbound              []InboundCounters  `json:"inbound"`
+	NNTP                 NNTPConnections    `json:"nntp_connections"`
+	Web                  []WebConnections   `json:"web_connections"`
+	Logins               []Login            `json:"logins"`
+	LoginsLocked         int                `json:"login_addresses_locked"`
+	WebReader            WebReader          `json:"web_reader"`
+	Filing               Filing             `json:"filing"`
+	Spools               []SpoolSyncs       `json:"spools"`
+	Metabufs             []MetabufBytes     `json:"metabufs"`
+	SyncRounds           int64              `json:"sync_rounds"`
+	SyncWaiting          int                `json:"sync_round_waiting"`
+	SyncRound            Latency            `json:"sync_round"`
+	Databases            []DatabaseSyncs    `json:"databases"`
+	ArticleStore         ArticleStoreStats  `json:"article_store"`
+	LegacyPeers          []LegacyPeer       `json:"legacy_peers"`
+	Outbound             []OutboundCounters `json:"outbound"`
 }
 
 // Admission is the admission state, why the site is in it, and the stores
@@ -199,6 +206,29 @@ type WebRefused struct {
 	AcceptFailed int64 `json:"accept_failed"`
 }
 
+// ReaderCommand counts one group of the commands of newsreaders, by result. Time is of
+// those answered, and is missing for groups that are not timed.
+type ReaderCommand struct {
+	Command string   `json:"command"`
+	OK      int64    `json:"ok"`
+	Busy    int64    `json:"busy"`
+	Failed  int64    `json:"failed"`
+	Aborted int64    `json:"aborted"`
+	Time    *Latency `json:"time,omitempty"`
+}
+
+// WebAppRequests counts the requests of one app by result.
+type WebAppRequests struct {
+	App string `json:"app"`
+	WebRequests
+}
+
+// InboundCounters is about a peer that feeds this site.
+type InboundCounters struct {
+	Name    string `json:"name"`
+	Aborted int64  `json:"aborted"`
+}
+
 // Login counts the logins of a service since the start, by result.
 type Login struct {
 	Service   string `json:"service"`
@@ -291,6 +321,7 @@ type OutboundCounters struct {
 	Refused      int64            `json:"refused"`
 	Deferred     int64            `json:"deferred"`
 	NotQueued    int64            `json:"not_queued"`
+	Aborted      int64            `json:"aborted"`
 	Failures     map[string]int64 `json:"failures"`
 	Dropped      map[string]int64 `json:"dropped"`
 	Waiting      *int64           `json:"waiting"`
@@ -322,9 +353,9 @@ func countersOf(c counters.Snapshot, now time.Time) Counters {
 			StoreError:       c.OffersDeferred[counters.OfferStoreError],
 		},
 		Transit:     commandLatencies(c.Replies),
-		ReaderPosts: latencyOf(c.ReaderPosts),
-		OverLimit:   PostsOverLimit{Posts: c.PostsOverLimit[postlimit.Posts], Moderated: c.PostsOverLimit[postlimit.Moderated]},
-		Forwarded:   c.Forwarded, ForwardFailed: map[string]int64{},
+		ReaderPosts: latencyOf(c.ReaderPosts), Mail: latencyOf(c.Mails), Inbound: []InboundCounters{},
+		OverLimit: PostsOverLimit{Posts: c.PostsOverLimit[postlimit.Posts], Moderated: c.PostsOverLimit[postlimit.Moderated]},
+		Forwarded: c.Forwarded, ForwardFailed: map[string]int64{},
 		ControlChecks: ControlChecks{Ready: c.ControlChecks.Ready,
 			Reason: c.ControlChecks.Reason, Messages: map[string]int64{},
 			Applied: c.ControlChecks.Applied, Older: c.ControlChecks.Older},
@@ -355,6 +386,29 @@ func countersOf(c counters.Snapshot, now time.Time) Counters {
 	if !c.CertificateEnds.IsZero() {
 		ends := c.CertificateEnds.UTC()
 		out.CertificateEnds = &ends
+	}
+	if c.ControlsWaitingErr != nil {
+		out.ControlsWaitingError = c.ControlsWaitingErr.Error()
+	} else {
+		out.ControlsWaiting = &c.ControlsWaiting
+	}
+	for _, command := range counters.ReaderCommands {
+		read := c.NNTP.Commands[command]
+		entry := ReaderCommand{Command: command.String(), OK: read.Results[counters.ReaderOK], Busy: read.Results[counters.ReaderBusy],
+			Failed: read.Results[counters.ReaderFailed], Aborted: read.Results[counters.ReaderAborted]}
+		if command.Timed() {
+			took := latencyOf(read.Duration)
+			entry.Time = &took
+		}
+		out.ReaderCommands = append(out.ReaderCommands, entry)
+	}
+	for _, app := range counters.WebApps {
+		requests := c.WebApps[app]
+		out.WebApps = append(out.WebApps, WebAppRequests{app.String(), WebRequests{
+			OK: requests[counters.WebOK], Refused: requests[counters.WebRefused], Failed: requests[counters.WebFailed], Aborted: requests[counters.WebAborted]}})
+	}
+	for _, peer := range c.Inbound {
+		out.Inbound = append(out.Inbound, InboundCounters(peer))
 	}
 	if c.ProposalsErr != nil {
 		out.ProposalsError = c.ProposalsErr.Error()
@@ -408,8 +462,8 @@ func countersOf(c counters.Snapshot, now time.Time) Counters {
 	for _, peer := range c.Peers {
 		outbound := OutboundCounters{
 			Name: peer.Name, Accepted: peer.Accepted, Refused: peer.Refused, Deferred: peer.Deferred,
-			NotQueued: peer.NotQueued,
-			Failures:  map[string]int64{}, Dropped: map[string]int64{},
+			NotQueued: peer.NotQueued, Aborted: peer.Aborted,
+			Failures: map[string]int64{}, Dropped: map[string]int64{},
 			Connections: peer.Connections,
 			RoundTrips:  commandLatencies(peer.RoundTrips),
 		}
@@ -518,6 +572,7 @@ func (c Counters) Text() string {
 	for _, step := range submission.Steps {
 		fmt.Fprintf(&out, "reader posts forward failed %s: %d\n", step, c.ForwardFailed[string(step)])
 	}
+	percentiles("moderator mail", c.Mail)
 	if c.ControlChecks.Ready {
 		out.WriteString("control message check: ready\n")
 	} else {
@@ -532,6 +587,23 @@ func (c Counters) Text() string {
 		fmt.Fprintf(&out, "group proposals: %d\n", *c.Proposals)
 	} else {
 		fmt.Fprintf(&out, "group proposals: unknown (%s)\n", oneLine(c.ProposalsError))
+	}
+	if c.ControlsWaiting != nil {
+		fmt.Fprintf(&out, "control messages waiting: %d\n", *c.ControlsWaiting)
+	} else {
+		fmt.Fprintf(&out, "control messages waiting: unknown (%s)\n", oneLine(c.ControlsWaitingError))
+	}
+	var commands ReaderCommand // All groups together. The JSON form has each.
+	for _, command := range c.ReaderCommands {
+		commands.OK, commands.Busy = commands.OK+command.OK, commands.Busy+command.Busy
+		commands.Failed, commands.Aborted = commands.Failed+command.Failed, commands.Aborted+command.Aborted
+	}
+	fmt.Fprintf(&out, "reader commands ok: %d\nreader commands busy: %d\nreader commands failed: %d\nreader commands aborted: %d\n",
+		commands.OK, commands.Busy, commands.Failed, commands.Aborted)
+	for _, command := range c.ReaderCommands {
+		if command.Time != nil {
+			percentiles("reader command "+command.Command, *command.Time)
+		}
 	}
 	for _, state := range counters.SessionStates {
 		fmt.Fprintf(&out, "nntp sessions %s: %d\n", state, c.NNTP.Sessions[state.String()])
@@ -558,6 +630,10 @@ func (c Counters) Text() string {
 		fmt.Fprintf(&out, "logins %[1]s ok: %[2]d\nlogins %[1]s failed: %[3]d\nlogins %[1]s locked out: %[4]d\nlogins %[1]s busy: %[5]d\n", name, login.OK, login.Failed, login.LockedOut, login.Busy)
 	}
 	fmt.Fprintf(&out, "login addresses locked: %d\n", c.LoginsLocked)
+	for _, app := range c.WebApps {
+		fmt.Fprintf(&out, "web app %[1]s requests ok: %[2]d\nweb app %[1]s requests refused: %[3]d\nweb app %[1]s requests failed: %[4]d\nweb app %[1]s requests aborted: %[5]d\n",
+			app.App, app.OK, app.Refused, app.Failed, app.Aborted)
+	}
 	web := c.WebReader
 	fmt.Fprintf(&out, "web reader requests ok: %d\nweb reader requests refused: %d\nweb reader requests failed: %d\nweb reader requests aborted: %d\n",
 		web.Requests.OK, web.Requests.Refused, web.Requests.Failed, web.Requests.Aborted)
@@ -594,10 +670,13 @@ func (c Counters) Text() string {
 			fmt.Fprintf(&out, "legacy peer %s outbound: %s\n", peer.Name, peer.Outbound)
 		}
 	}
+	for _, peer := range c.Inbound {
+		fmt.Fprintf(&out, "inbound %s aborted: %d\n", peer.Name, peer.Aborted)
+	}
 	for _, peer := range c.Outbound {
 		fmt.Fprintf(&out, "outbound %s accepted: %d\noutbound %s refused: %d\noutbound %s deferred: %d\n",
 			peer.Name, peer.Accepted, peer.Name, peer.Refused, peer.Name, peer.Deferred)
-		fmt.Fprintf(&out, "outbound %s not queued: %d\n", peer.Name, peer.NotQueued)
+		fmt.Fprintf(&out, "outbound %s not queued: %d\noutbound %s aborted: %d\n", peer.Name, peer.NotQueued, peer.Name, peer.Aborted)
 		for _, step := range counters.DeliverySteps {
 			fmt.Fprintf(&out, "outbound %s failures %s: %d\n", peer.Name, step, peer.Failures[step.String()])
 		}

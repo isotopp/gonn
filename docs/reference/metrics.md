@@ -76,9 +76,14 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_posts_forwarded_total` | counter | | Reader posts [mailed to the moderator](nntp-responses.md#posts-to-moderated-groups) of a moderated group |
 | `gonn_posts_forward_failed_total` | counter | `step` | Reader posts that could not be mailed to the moderator, by the step that failed: `prepare` (mail is off, or no address for the group), `wait`, `connect`, `tls`, `login`, `sender`, `recipient` or `message`, as [`gonn mail check`](cli.md#gonn-mail) names them |
 | `gonn_control_check_ready` | gauge | | 1 if gonn can check the signatures of group control messages, else 0; see [Control messages](#control-messages) |
+| `gonn_mail_duration_seconds` | histogram | | Time that the mail server took for each post to a moderator, also if it failed; see [Latency histograms](#latency-histograms) |
 | `gonn_control_messages_checked_total` | counter | `state` | Group control messages checked, by the [state](#control-messages) found |
 | `gonn_control_messages_genuine_total` | counter | `result` | Those with a good signature that took effect (`applied`), and those that did not because a newer message had (`older`), without a `checkgroups` with an [older serial](checkgroups.md#applied-serials), which is not checked; see [genuine messages](cli.md#genuine-messages) |
 | `gonn_group_proposals` | gauge | | [Unknown groups](cli.md#unknown-groups) that gonn proposes. Absent from a scrape if they cannot be counted |
+| `gonn_control_messages_waiting` | gauge | | Control messages that wait for [your decision](../handbook/07-groups.md#the-review-list). Absent if they cannot be counted. |
+| `gonn_reader_commands_total` | counter | `command`, `result` | Commands of newsreaders that have logged in, by [group and result](#commands-of-newsreaders) |
+| `gonn_reader_command_duration_seconds` | histogram | `command` | Time of those with the result `ok`, for `article`, `overview`, `search` and `list`; see [Latency histograms](#latency-histograms) |
+| `gonn_web_requests_total` | counter | `app`, `result` | Requests to the [admin interface and the interface for peers](#requests-to-the-other-apps), `admin` and `peers`, by result |
 | `gonn_web_reader_requests_total` | counter | `call`, `result` | Requests of the [web newsreader](reader-api.md), by call and [result](#web-reader-results) |
 | `gonn_web_reader_request_duration_seconds` | histogram | `call` | Time to answer those with the result `ok`; see [Latency histograms](#latency-histograms). A call has no series before its first answer. |
 | `gonn_web_reader_requests_running` | gauge | | Requests that gonn works on now, at most 64. Logins, and requests whose body is still arriving or whose reply is being sent, are not in it. |
@@ -117,9 +122,11 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_searches_total` | counter | `kind`, `result` | Searches (`kind="search"`) and thread lookups (`kind="thread"`) in the header file, by [result](#searches) |
 | `gonn_search_duration_seconds` | histogram | `kind` | Time of those with the result `ok`; see [Latency histograms](#latency-histograms) |
 | `gonn_legacy_peer` | gauge | `peer`, `direction` | 1 for each feed that runs without TLS and login (`inbound`, `outbound`), whether it is paused or not. Absent for other peers. See [legacy peers](cli.md#legacy-peers) |
+| `gonn_inbound_aborted_total` | counter | `peer` | Articles that the peer began to send and did not end, as the connection broke or it sent nothing for too long. A few are normal; many mean a bad line. |
 | `gonn_outbound_replies_total` | counter | `peer`, `result` | Replies from each outbound peer: `accepted`, `refused`, `deferred` |
 | `gonn_outbound_failures_total` | counter | `peer`, `step` | Connections to the peer that failed, by the [step](#failed-connections-to-a-peer) |
 | `gonn_outbound_not_queued_total` | counter | `peer` | Accepted articles for the peer that its queue did not take: the queue could not be opened, had failed, or the append failed. The peer does not get them from gonn. |
+| `gonn_outbound_aborted_total` | counter | `peer` | Offers with `IHAVE` that the peer accepted, and that gonn ended with the connection, since the article had been cancelled or overwritten meanwhile. No fault, if there are few. |
 | `gonn_outbound_dropped_total` | counter | `peer`, `reason` | Articles that left the peer's queue before it could get them: `expired` were older than the queue window, the text of `overwritten` was gone, and `malformed` cannot be forwarded. `withdrawn` were cancelled, which is no loss. `gonn peer purge` counts nothing here. |
 | `gonn_outbound_waiting` | gauge | `peer` | Articles waiting in the peer's queue, not counting transfers in progress. It can include [some that will not be sent](peer-files.md#the-queue) |
 | `gonn_outbound_connections` | gauge | `peer` | Connections to the peer that are open and logged in, or for a [legacy peer](cli.md#legacy-peers) open and greeted; 0 for a peer with none |
@@ -181,6 +188,32 @@ gonn checks the signature of each `newgroup`, `rmgroup` and `checkgroups` that w
 
 `gonn_control_check_ready` is 0 if no message can have a good signature: `controls.check-signatures` is `false`, or no key is on. `control message check` in `gonn stats` gives the reason.
 
+### Commands of newsreaders
+
+`gonn_reader_commands_total` counts what a session in reader mode sends after its login. `command` is a group:
+
+| `command` | Commands |
+|---|---|
+| `article` | `ARTICLE`, `HEAD`, `BODY`, `STAT` |
+| `overview` | `OVER`, `XOVER`, `HDR`, `XHDR` |
+| `search` | `XPAT` |
+| `list` | `LIST` with all its keywords |
+| `group` | `GROUP`, `LISTGROUP`, `NEXT`, `LAST` |
+| `news` | `NEWNEWS`, `NEWGROUPS` |
+| `post` | `POST` |
+| `other` | All others, also words that are no command |
+
+| `result` | Meaning |
+|---|---|
+| `ok` | Answered, also with "no such article" or "wrong command" |
+| `busy` | A search or a [long range](nntp-responses.md#long-ranges) that waited 10 seconds for others, and got `403 Too many …` |
+| `failed` | gonn could not answer: `403 … temporarily unavailable`, `441 Posting temporarily unavailable`, an error in the middle of an answer, or one that took too long |
+| `aborted` | The connection ended before the whole answer: the newsreader went, or took nothing for too long |
+
+### Requests to the other apps
+
+`gonn_web_requests_total` counts all requests to paths below `/admin/` and `/peers/`: the pages and files of the app, and its calls. It goes by the status of the answer, with the results of the web newsreader below: `ok`, `refused`, `failed` and `aborted`. A `503` is always `refused`, also when the server is busy. While an app is off, a request to it is `refused` with `404`.
+
 ### Web reader results
 
 `call` is the method and path of a call as the [reader API reference](reader-api.md#calls) lists them, such as `GET /groups/{group}/menu`, never the path that a client sent. `other` stands for requests to an address that is no call, and for changing requests from another site. A `HEAD` counts as its `GET`.
@@ -212,6 +245,8 @@ Each histogram has the usual `_bucket`, `_sum` and `_count` series. The buckets 
 | `…{command="check"}` | Reading the `CHECK` line | Its reply. A reply waits behind earlier `TAKETHIS` replies on the same session, so this includes that wait. |
 | `…{command="takethis"}` | The end of the article | Its reply, including the wait for a free ingest worker and behind earlier replies |
 | `gonn_reader_post_duration_seconds` | The end of the article | The `240` or `441` reply. A `240` waits for a sync round, so this includes the round, and the reverse lookup of the reader's address (at most 1 s). The `340` reply to `POST` itself is not timed, and neither are posts to moderated groups that go to the moderator, mailed or not, since the time is the mail server's. |
+| `gonn_reader_command_duration_seconds` | Reading the command line | The end of the answer. The newsreader has to take it, so a slow line makes it longer. A search and a long range include the wait for others. |
+| `gonn_mail_duration_seconds` | The first connection to the mail server | Its last reply, or the failure. Posts for which gonn did not ask the mail server are not timed. |
 | `gonn_web_reader_request_duration_seconds` | The end of the request, its body included | The beginning of the reply. The time to send it depends on the client's line and is not included. The time of a login includes the wait after failed logins, and for a password check slot. |
 | `gonn_spam_check_seconds` | | All checks and rules on one article of a peer or post of a reader. It is a few microseconds for most, so nearly all are in the first bucket, and the average (`_sum` by `_count`) tells more than the p50. |
 | `gonn_search_duration_seconds` | | One look through the header file. Looking up the hits in the article store is not included. |
@@ -459,6 +494,8 @@ reader posts forward failed login: 0
 reader posts forward failed sender: 0
 reader posts forward failed recipient: 0
 reader posts forward failed message: 0
+moderator mail p50: none
+moderator mail p99: none
 control message check: ready
 control messages good signature: 0
 control messages key switched off: 0
@@ -470,6 +507,27 @@ control messages bad signature: 0
 genuine control messages applied: 0
 genuine control messages older than the last one applied: 0
 group proposals: 0
+control messages waiting: 0
+reader commands ok: 5321
+reader commands busy: 0
+reader commands failed: 0
+reader commands aborted: 3
+reader command article p50: 350µs
+reader command article p99: 4.6ms
+reader command overview p50: 7.5ms
+reader command overview p99: 96ms
+reader command search p50: none
+reader command search p99: none
+reader command list p50: 1.5ms
+reader command list p99: 9.8ms
+web app admin requests ok: 97
+web app admin requests refused: 2
+web app admin requests failed: 0
+web app admin requests aborted: 0
+web app peers requests ok: 31
+web app peers requests refused: 0
+web app peers requests failed: 0
+web app peers requests aborted: 0
 web reader requests ok: 214
 web reader requests refused: 3
 web reader requests failed: 0
@@ -514,6 +572,7 @@ outbound downstream.example.com accepted: 2
 outbound downstream.example.com refused: 0
 outbound downstream.example.com deferred: 0
 outbound downstream.example.com not queued: 0
+outbound downstream.example.com aborted: 0
 outbound downstream.example.com failures connect: 0
 outbound downstream.example.com failures login: 0
 outbound downstream.example.com failures negotiate: 0
@@ -574,10 +633,15 @@ storage default capacity bytes: 1073741824
 | `reader posts over limit`, `reader moderated posts over limit` | `gonn_posts_over_limit_total` |
 | `reader posts forwarded` | `gonn_posts_forwarded_total` |
 | `reader posts forward failed <step>` | `gonn_posts_forward_failed_total` |
+| `moderator mail p50`, `p99` | `gonn_mail_duration_seconds` |
 | `control message check` | `gonn_control_check_ready`. `ready`, or `not ready` and the reason. |
 | `control messages good signature`, `key switched off`, `wrong hierarchy`, `unknown key`, `cannot be checked`, `unsigned`, `bad signature` | `gonn_control_messages_checked_total` |
 | `genuine control messages applied`, `older than the last one applied` | `gonn_control_messages_genuine_total` |
 | `group proposals` | `gonn_group_proposals`; `unknown` and the reason if they cannot be counted |
+| `control messages waiting` | `gonn_control_messages_waiting`; `unknown` and the reason if they cannot be counted |
+| `reader commands ok`, `busy`, `failed`, `aborted` | `gonn_reader_commands_total`, over all groups. The JSON form has each. |
+| `reader command <command> p50`, `p99` | `gonn_reader_command_duration_seconds` |
+| `web app <app> requests ok`, `refused`, `failed`, `aborted` | `gonn_web_requests_total` |
 | `web reader requests ok`, `refused`, `failed`, `aborted` | `gonn_web_reader_requests_total`, over all calls |
 | `web reader requests running` | `gonn_web_reader_requests_running` |
 | `web reader requests over user limit`, `over site limit` | `gonn_web_reader_over_limit_total` |
@@ -600,8 +664,10 @@ storage default capacity bytes: 1073741824
 | `article store log written bytes`, `flush written bytes`, `compaction written bytes` | `gonn_article_store_written_bytes_total` |
 | `article store compaction debt bytes` | `gonn_article_store_compaction_debt_bytes` |
 | `legacy peer <peer> inbound`, `legacy peer <peer> outbound` | `gonn_legacy_peer`. The line also has where the peer connects from (`from …`), or the address where gonn feeds it. Only for [legacy peers](cli.md#legacy-peers). |
+| `inbound <peer> aborted` | `gonn_inbound_aborted_total` |
 | `outbound <peer> accepted`, `refused`, `deferred` | `gonn_outbound_replies_total` |
 | `outbound <peer> not queued` | `gonn_outbound_not_queued_total` |
+| `outbound <peer> aborted` | `gonn_outbound_aborted_total` |
 | `outbound <peer> failures <step>` | `gonn_outbound_failures_total` |
 | `outbound <peer> dropped <reason>` | `gonn_outbound_dropped_total` |
 | `outbound <peer> waiting` | `gonn_outbound_waiting` |

@@ -76,6 +76,8 @@ type NNTPConnections struct {
 	Limit        int
 	Refused      [refusals]int64
 	AcceptFailed int64
+	// Commands are those of newsreaders since the start, by ReaderCommand.
+	Commands [readerCommands]ReaderCommandSnapshot
 }
 
 // WebConnections are the open connections of a web listener, and those that it closed

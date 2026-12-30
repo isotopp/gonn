@@ -273,3 +273,30 @@ func TestDroppedArticlesAreCountedByReason(t *testing.T) {
 		t.Errorf("dropped %v, want one for each of %v", got, counters.DropReasons)
 	}
 }
+
+// An article can go while the downstream thinks about the offer. gonn then has to end the
+// connection, and counts that apart from the replies and the failures.
+func TestAnOfferThatGonnEnds(t *testing.T) {
+	const id = "<withdrawn@example.net>"
+	h := newHarness(t, harnessOptions{connections: 1})
+	h.add(id)
+	h.peer.play(func(w *wire) error {
+		if err := ihaveCapabilities(w); err != nil {
+			return err
+		}
+		if err := w.expect("IHAVE " + id); err != nil {
+			return err
+		}
+		cancel := articles.Article{History: articles.History{MessageID: "<cancel@example.net>", PostedAt: h.queued, ArrivedAt: h.queued}}
+		if err := h.history.Record(t.Context(), cancel, func(filing articles.Filing) error { return filing.Withdraw(id) }); err != nil {
+			return err
+		}
+		return w.send("335 Send it")
+	})
+	h.start()
+	h.waitFor("the end of the offer", func() bool { return h.counts().Aborted == 1 })
+	h.wantCounts(0, 0, 0)
+	if got := h.counts().Failures; got != [5]int64{} {
+		t.Errorf("failures: %v", got)
+	}
+}

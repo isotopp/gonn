@@ -245,6 +245,7 @@ func TestEachItemOnBothSidesOfItsLimit(t *testing.T) {
 			func(s *site) {
 				s.Search.State, s.Search.Lag, s.history[lagSeries] = headerfollow.Failed, time.Hour, always(3600)
 			}},
+		{"search, damaged", SearchDamaged, func(s *site) { s.Search.Enabled, s.Search.File.DamagedBlocks = false, 1 }, func(s *site) { s.Search.File.DamagedBlocks = 1 }},
 		{"stuck, by time", PeerTakesNothing + " " + peer,
 			func(s *site) { s.history[taken] = lately(59, 0, 5) },
 			func(s *site) { s.history[taken] = lately(60, 0, 5) }},
@@ -399,6 +400,7 @@ func broken() List {
 	bad.Counters.ControlChecks.Ready = false
 	bad.Counters.Proposals, bad.Controls = 12, 1
 	bad.Search.Lag = 42 * time.Minute
+	bad.Search.File.DamagedBlocks = 3
 	bad.history[lagSeries] = always(42 * 60)
 	bad.history[articles("accepted")] = always(0)
 	bad.history[articles("rejected")] = always(1)

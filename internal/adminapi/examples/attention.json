@@ -209,6 +209,13 @@
       "chapter": "/handbooks/operator/handbook/17-troubleshooting#searches-fail-or-find-too-little"
     },
     {
+      "name": "search-damaged",
+      "severity": "warning",
+      "text": "Parts of the header file are damaged, and searches find nothing in them. gonn makes it again by itself, but at most once a day. If this stays or comes back, check the disk.",
+      "page": "searches",
+      "chapter": "/handbooks/operator/handbook/17-troubleshooting#searches-fail-or-find-too-little"
+    },
+    {
       "name": "spam-filter-fails",
       "severity": "warning",
       "text": "In the last hour, the spam filter failed on some articles, and let them through. That is an error in gonn. The log has the reason.",

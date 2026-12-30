@@ -329,6 +329,7 @@ func (a *outboundAttempt) deliverIHAVEBatch(ctx context.Context, connection *out
 			return wire, nil
 		})
 		if result == counters.DeliveryAborted {
+			a.counters.Record(result)
 			connection.close()
 		} else if err == nil {
 			a.counters.Record(result)

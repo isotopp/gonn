@@ -62,7 +62,11 @@ func (s *Service) sendToModerator(ctx context.Context, mail *moderatorMail) erro
 	err := mail.unsendable
 	if err == nil {
 		text := moderators.Mail(mail.post.Moderated, mail.settings.From, mail.to, mail.site, mail.post.Proto.Raw, mail.post.Proto.Parsed.Headers, s.admission.Now())
+		began := time.Now()
 		err = s.submitter.Send(ctx, mail.settings, mail.to, text)
+		if failed, ok := errors.AsType[*submission.Error](err); !ok || failed.Step != submission.StepPrepare {
+			s.admission.RecordMail(time.Since(began))
+		}
 	}
 	log := slog.With("account", mail.accountID, "group", mail.post.Moderated.Name, "message-id", mail.post.Proto.Parsed.MessageID)
 	if err == nil {

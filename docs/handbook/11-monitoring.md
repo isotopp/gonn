@@ -62,6 +62,7 @@ outbound downstream.example.com accepted: 1102877
 outbound downstream.example.com refused: 51302
 outbound downstream.example.com deferred: 0
 outbound downstream.example.com not queued: 0
+...
 outbound downstream.example.com waiting: 12
 outbound downstream.example.com open connections: 1
 outbound downstream.example.com ihave round trip p50: none
@@ -298,14 +299,19 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | Articles lost to a peer | `increase(gonn_outbound_not_queued_total[1h])`, and `sum by (peer) (increase(gonn_outbound_dropped_total{reason!="withdrawn"}[1h]))` for those that left its queue | Zero |
 | Failed connections to a peer | `sum by (peer, step) (increase(gonn_outbound_failures_total[1h]))` | A few; [the step](../reference/metrics.md#failed-connections-to-a-peer) says why a peer gets nothing |
 | Downstream round trip | `histogram_quantile(0.5, sum by (peer, command, le) (rate(gonn_outbound_round_trip_seconds_bucket[5m])))` | Near the network round trip to the peer |
+| Articles that a peer broke off | `sum by (peer) (increase(gonn_inbound_aborted_total[1h]))` | A few |
 | Posts that did not reach a moderator | `sum by (step) (increase(gonn_posts_forward_failed_total[1h]))` | Zero |
 | Posts over a limit | `sum by (limit) (increase(gonn_posts_over_limit_total[1h]))` | Zero or a few |
+| Time for a mail to a moderator | `histogram_quantile(0.9, rate(gonn_mail_duration_seconds_bucket[1h]))` | A second or two. The reader waits as long |
 | Check of control messages | `gonn_control_check_ready` | 1, unless you switched it off |
 | Web interface errors | `sum by (call) (increase(gonn_web_reader_requests_total{result="failed"}[1h]))` | Zero |
 | Web interface over a limit | `sum by (limit) (increase(gonn_web_reader_over_limit_total[1h]))` | Zero or a few |
 | Refused web logins | `increase(gonn_web_reader_requests_total{call="POST /session",result="refused"}[1h])` | A few; many mean that somebody guesses passwords, or a proxy that is not [trusted](05-configuration.md#behind-a-reverse-proxy) |
 | Time for a menu | `histogram_quantile(0.99, rate(gonn_web_reader_request_duration_seconds_bucket{call="GET /groups/{group}/menu"}[1h]))` | Well below a second |
 | Searches behind the feed | `gonn_search_lag_seconds` | About a second; more while a large backlog arrives. While the file is made for the first time, it is the age of the article that gonn has reached |
+| Newsreaders without an answer | `sum by (command, result) (increase(gonn_reader_commands_total{result!="ok",result!="aborted"}[1h]))` | Zero; `busy` now and then with large groups |
+| Time to load the articles of a group | `histogram_quantile(0.99, rate(gonn_reader_command_duration_seconds_bucket{command="overview"}[1h]))` | Below a second or two |
+| Errors of the other web apps | `sum by (app) (increase(gonn_web_requests_total{result="failed"}[1h]))` | Zero |
 | Damage in the header file | `gonn_search_damaged_blocks + gonn_search_missing_segments` | Zero |
 | Restarts | `changes(gonn_start_time_seconds[1d])` | Zero, or your planned restarts |
 
@@ -342,6 +348,7 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | `GonnControlChecksOff` | gonn cannot check signatures of control messages for an hour. Remove the rule if you set `controls.check-signatures` to `false`. | No key switched on ([chapter 5](05-configuration.md#signed-control-messages)) |
 | `GonnWebReaderFailing` | The web interface answered a reader with an error of the server in the last hour | Damaged user database, disk full or failing (chapter 17) |
 | `GonnSpamFilterFailing` | The [spam filter](#the-spam-filter) failed on an article in the last hour, and let it through | An error in gonn: report it, with the line of the log |
+| `GonnSearchDamaged` | The header file has had damaged blocks for two hours. gonn repairs it by itself, but at most once a day | A failing disk ([chapter 17](17-troubleshooting.md#searches-fail-or-find-too-little)) |
 | `GonnSearchBehind` | The header file has been more than 10 minutes behind the feed for 15 minutes, and is not being made for the first time | Disk too full or failing; a feed at full speed for long ([chapter 17](17-troubleshooting.md#searches-fail-or-find-too-little)) |
 | `GonnCertificateEnding` | The certificate that gonn uses, or one in its chain, ends within 14 days. Needs no probe | Renewal hook not running, or gonn could not load the new files ([chapter 17](17-troubleshooting.md#the-certificate-is-not-renewed)) |
 | `GonnCertificateExpiring` | Certificate expires within 14 days | Renewal hook not running (chapter 4) |

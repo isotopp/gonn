@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"gonn/internal/counters"
 	"gonn/internal/loginguard"
 	"gonn/internal/nntpwire"
 	"gonn/internal/peerflow"
@@ -71,6 +72,8 @@ type nntpSession struct {
 	failed    int
 	loginBy   time.Time
 	place     *place // Among the sessions of the service.
+	// result is what the replies to the command said so far (counted).
+	result counters.ReaderResult
 	// disconnected stops the session from counting as one of who is connected
 	// (Service.Connected). It may be called more than once.
 	disconnected func()
@@ -206,7 +209,7 @@ func (s *nntpSession) run() {
 			}
 			continue
 		}
-		stop, err := s.command(command, strings.TrimLeft(args, " \t"))
+		stop, err := s.counted(command, strings.TrimLeft(args, " \t"))
 		if errors.Is(err, nntpwire.ErrArticleEnd) {
 			s.lingeringClose()
 		}
@@ -480,6 +483,9 @@ func (s *nntpSession) reply(code int, text string) error {
 }
 
 func (s *nntpSession) send(reply nntpReply) error {
+	if reply.code == 403 && s.result == counters.ReaderOK {
+		s.result = counters.ReaderFailed // It is the reply to all that gonn itself fails at.
+	}
 	s.drainPipeline()
 	return reply.write(s.conn)
 }

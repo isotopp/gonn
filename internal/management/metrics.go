@@ -34,6 +34,7 @@ func (s *Service) counters() counters.Snapshot {
 	ctx, cancel := context.WithTimeout(context.Background(), proposalsWait)
 	defer cancel()
 	snapshot.Proposals, snapshot.ProposalsErr = s.admission.CountProposals(ctx)
+	snapshot.ControlsWaiting, snapshot.ControlsWaitingErr = s.controls.CountPendingControls(ctx)
 	return snapshot
 }
 
@@ -56,7 +57,11 @@ func (s *Service) countersInMemory() counters.Snapshot {
 	}
 	snapshot.LegacyPeers = LegacyPeers(registry)
 	s.countSpam(&snapshot, registry)
+	snapshot.WebApps = s.webApps.Snapshot()
 	for _, peer := range registry.Entries() {
+		if peer.HasInbound() && s.brokenOff != nil {
+			snapshot.Inbound = append(snapshot.Inbound, counters.InboundPeer{Name: peer.Name, Aborted: s.brokenOff(peer.Name)})
+		}
 		if !peer.HasOutbound() {
 			continue
 		}
@@ -240,6 +245,8 @@ func prometheusText(c counters.Snapshot) string {
 		ready = 1
 	}
 	fmt.Fprintf(&out, "gonn_control_check_ready %d\n", ready)
+	metric("gonn_mail_duration_seconds", "histogram", "Time that the mail server took for each post to a moderator, also if it failed.")
+	histogram("gonn_mail_duration_seconds", "", c.Mails)
 	metric("gonn_control_messages_checked_total", "counter", "Group control messages whose signature was checked, by the state found.")
 	for i, state := range controlkeys.States {
 		fmt.Fprintf(&out, "gonn_control_messages_checked_total{state=%q} %d\n", state.Label(), c.ControlChecks.States[i])
@@ -250,6 +257,28 @@ func prometheusText(c counters.Snapshot) string {
 	metric("gonn_group_proposals", "gauge", "Groups that the site does not carry and gonn proposes. Absent if they cannot be counted.")
 	if c.ProposalsErr == nil {
 		fmt.Fprintf(&out, "gonn_group_proposals %d\n", c.Proposals)
+	}
+	metric("gonn_control_messages_waiting", "gauge", "Control messages that wait for a decision. Absent if they cannot be counted.")
+	if c.ControlsWaitingErr == nil {
+		fmt.Fprintf(&out, "gonn_control_messages_waiting %d\n", c.ControlsWaiting)
+	}
+	metric("gonn_reader_commands_total", "counter", "Commands of newsreaders that have logged in, by group of commands and result.")
+	for _, command := range counters.ReaderCommands {
+		for _, result := range counters.ReaderResults {
+			fmt.Fprintf(&out, "gonn_reader_commands_total{command=%q,result=%q} %d\n", command.String(), result.String(), c.NNTP.Commands[command].Results[result])
+		}
+	}
+	metric("gonn_reader_command_duration_seconds", "histogram", "Time from an answered command of a newsreader to the end of its answer, which the newsreader has to take, by group of commands.")
+	for _, command := range counters.ReaderCommands {
+		if command.Timed() {
+			histogram("gonn_reader_command_duration_seconds", fmt.Sprintf("command=%q", command.String()), c.NNTP.Commands[command].Duration)
+		}
+	}
+	metric("gonn_web_requests_total", "counter", "Requests to the admin interface and to the interface for peers, by app and result. Files of the app count too.")
+	for _, app := range counters.WebApps {
+		for _, result := range counters.WebResults {
+			fmt.Fprintf(&out, "gonn_web_requests_total{app=%q,result=%q} %d\n", app.String(), result.String(), c.WebApps[app][result])
+		}
 	}
 	web := c.WebReader
 	metric("gonn_web_reader_requests_total", "counter", "Requests of the web newsreader, by call and result.")
@@ -359,6 +388,10 @@ func prometheusText(c counters.Snapshot) string {
 			fmt.Fprintf(&out, "gonn_legacy_peer{peer=%s,direction=\"outbound\"} 1\n", promLabel(peer.Name))
 		}
 	}
+	metric("gonn_inbound_aborted_total", "counter", "Articles that each peer began to send and did not end.")
+	for _, peer := range c.Inbound {
+		fmt.Fprintf(&out, "gonn_inbound_aborted_total{peer=%s} %d\n", promLabel(peer.Name), peer.Aborted)
+	}
 	metric("gonn_outbound_replies_total", "counter", "Downstream replies to offered articles, by peer and result.")
 	for _, peer := range c.Peers {
 		for _, r := range []struct {
@@ -377,6 +410,10 @@ func prometheusText(c counters.Snapshot) string {
 	metric("gonn_outbound_not_queued_total", "counter", "Accepted articles for each peer that its queue did not take: it could not be opened, had failed, or the append failed.")
 	for _, peer := range c.Peers {
 		fmt.Fprintf(&out, "gonn_outbound_not_queued_total{peer=%s} %d\n", promLabel(peer.Name), peer.NotQueued)
+	}
+	metric("gonn_outbound_aborted_total", "counter", "Offers that each peer accepted, and that gonn ended with the connection since the article had gone meanwhile.")
+	for _, peer := range c.Peers {
+		fmt.Fprintf(&out, "gonn_outbound_aborted_total{peer=%s} %d\n", promLabel(peer.Name), peer.Aborted)
 	}
 	metric("gonn_outbound_failures_total", "counter", "Connections to each peer that failed, by the step.")
 	for _, peer := range c.Peers {

@@ -277,6 +277,17 @@ groups:
           summary: "the spam filter of gonn on {{ $labels.instance }} fails"
           description: "Articles went past it unchecked. This is an error in gonn: report it, with 'the spam filter failed, the article goes past it' from the log."
 
+      # gonn makes the file again by itself, at most once a day. This is for what it
+      # could not repair.
+      - alert: GonnSearchDamaged
+        expr: gonn_search_damaged_blocks > 0
+        for: 2h
+        labels:
+          severity: ticket
+        annotations:
+          summary: "the header file of gonn on {{ $labels.instance }} has {{ $value }} damaged blocks"
+          description: "Searches find nothing in them. Check the disk, then run gonn search rebuild."
+
       # This is about the file in use. Only in the state rebuilding there is no
       # complete one yet, and the lag is the age of the article gonn has reached.
       - alert: GonnSearchBehind

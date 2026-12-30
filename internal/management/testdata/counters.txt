@@ -40,6 +40,8 @@ reader posts forward failed login: 0
 reader posts forward failed sender: 0
 reader posts forward failed recipient: 0
 reader posts forward failed message: 0
+moderator mail p50: 1s
+moderator mail p99: 9.9s
 control message check: not ready; reason: no key is switched on
 control messages good signature: 0
 control messages key switched off: 0
@@ -51,6 +53,19 @@ control messages bad signature: 0
 genuine control messages applied: 3
 genuine control messages older than the last one applied: 1
 group proposals: 7
+control messages waiting: 14
+reader commands ok: 560
+reader commands busy: 568
+reader commands failed: 576
+reader commands aborted: 668
+reader command article p50: none
+reader command article p99: none
+reader command overview p50: 35ms
+reader command overview p99: 49.7ms
+reader command search p50: none
+reader command search p99: none
+reader command list p50: none
+reader command list p99: none
 nntp sessions login: 4
 nntp sessions reader: 5
 nntp sessions peer: 2
@@ -93,6 +108,14 @@ logins peer failed: 48
 logins peer locked out: 49
 logins peer busy: 50
 login addresses locked: 2
+web app admin requests ok: 51
+web app admin requests refused: 52
+web app admin requests failed: 53
+web app admin requests aborted: 54
+web app peers requests ok: 55
+web app peers requests refused: 56
+web app peers requests failed: 57
+web app peers requests aborted: 58
 web reader requests ok: 2
 web reader requests refused: 7
 web reader requests failed: 1
@@ -139,10 +162,12 @@ legacy peer both.example inbound: from news.example.org, 192.0.2.0/28
 legacy peer both.example outbound: news.example.org:119
 legacy peer sender.example inbound: from 192.0.2.17
 legacy peer taker.example outbound: [2001:db8::1]:8119
+inbound sender.example aborted: 61
 outbound down.example accepted: 7
 outbound down.example refused: 1
 outbound down.example deferred: 2
 outbound down.example not queued: 0
+outbound down.example aborted: 62
 outbound down.example failures connect: 11
 outbound down.example failures login: 12
 outbound down.example failures negotiate: 13
@@ -164,6 +189,7 @@ outbound stuck.example accepted: 0
 outbound stuck.example refused: 0
 outbound stuck.example deferred: 0
 outbound stuck.example not queued: 0
+outbound stuck.example aborted: 0
 outbound stuck.example failures connect: 0
 outbound stuck.example failures login: 0
 outbound stuck.example failures negotiate: 0

@@ -91,6 +91,8 @@ type Options struct {
 	// returns when the first certificate of the chain in use ends.
 	MinFree         int64
 	CertificateEnds func() time.Time
+	// BrokenOff, when set, returns how many articles a peer began to send and did not end.
+	BrokenOff func(peer string) int64
 	// Spam and SpamStats, when set, are the spam filter and what it found.
 	Spam      *spamfilter.Filter
 	SpamStats *spamstats.Stats
@@ -164,6 +166,7 @@ type Service struct {
 	syncRounds      *syncround.Runner
 	search          *headerfollow.Follower
 	nntp            func() counters.NNTPConnections
+	brokenOff       func(peer string) int64
 	minFree         int64
 	certificateEnds func() time.Time
 	failures        *loginguard.Counter
@@ -175,7 +178,8 @@ type Service struct {
 	// listeners.
 	webLimits, metricsLimits *webserver.Limits
 	// webMux has the routes of the HTTPS listener for the settings in use.
-	webMux atomic.Pointer[http.ServeMux]
+	webApps counters.WebAppCounts
+	webMux  atomic.Pointer[http.ServeMux]
 	// metricsListener serves metrics over plain HTTP when enabled.
 	metricsListener *managementEndpoint
 	managementWork  managementRequests
@@ -241,7 +245,7 @@ func New(options Options) *Service {
 		freeSpace:  freeSpace,
 		syncRounds: options.SyncRounds,
 		nntp:       options.NNTP,
-		minFree:    options.MinFree, certificateEnds: options.CertificateEnds,
+		brokenOff:  options.BrokenOff, minFree: options.MinFree, certificateEnds: options.CertificateEnds,
 		search:    options.Search,
 		spam:      options.Spam,
 		spamStats: options.SpamStats,
@@ -348,7 +352,7 @@ func (s *Service) PrepareHTTPS(cfg site.WebSettings) (*Change, error) {
 			http.NotFound(w, r)
 			return
 		}
-		s.webMux.Load().ServeHTTP(w, r)
+		s.countRequests(w, r, s.webMux.Load())
 	})))
 	server.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: s.certificate}
 	change.next = &managementEndpoint{bind: cfg.Address, listener: socket, limits: s.webLimits, server: server}

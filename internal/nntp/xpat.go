@@ -17,6 +17,7 @@ import (
 
 	"gonn/internal/articles"
 	"gonn/internal/articletext"
+	"gonn/internal/counters"
 	"gonn/internal/nntpwire"
 	"gonn/internal/reader"
 	"gonn/internal/searchlimit"
@@ -71,7 +72,7 @@ func (s *nntpSession) readerSearch(ctx context.Context, view *reader.View, comma
 	return s.whileConnected(ctx, func(ctx context.Context) error {
 		running, err := s.service.searches.Begin(ctx, searchlimit.XPAT, s.readerIdentity.AccountID())
 		if errors.Is(err, searchlimit.ErrTooMany) {
-			return s.reply(403, "Too many searches at once; try again later")
+			return s.unable(counters.ReaderBusy, 403, "Too many searches at once; try again later")
 		}
 		if err != nil {
 			return err

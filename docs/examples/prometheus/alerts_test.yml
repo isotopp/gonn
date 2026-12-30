@@ -617,6 +617,23 @@ tests:
               summary: "searches on stuck miss the articles of the last 50m 0s"
               description: "The header file is behind the feed. gonn search status shows its state and the reason."
 
+  # A damaged header file: one that gonn repairs, and one that stays.
+  - interval: 1m
+    input_series:
+      - series: 'gonn_search_damaged_blocks{job="gonn",instance="repaired"}'
+        values: '0x9 3x90 0x100'
+      - series: 'gonn_search_damaged_blocks{job="gonn",instance="stays"}'
+        values: '0x9 3x190'
+    alert_rule_test:
+      - {eval_time: 129m, alertname: GonnSearchDamaged}
+      - eval_time: 130m
+        alertname: GonnSearchDamaged
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: gonn, instance: stays}
+            exp_annotations:
+              summary: "the header file of gonn on stays has 3 damaged blocks"
+              description: "Searches find nothing in them. Check the disk, then run gonn search rebuild."
+
   # A healthy site fires nothing.
   - interval: 1m
     input_series:
@@ -650,6 +667,8 @@ tests:
         values: '0x180'
       - series: 'gonn_storage_free_bytes{job="gonn",instance="ok"}'
         values: '100000000000x180'
+      - series: 'gonn_search_damaged_blocks{job="gonn",instance="ok"}'
+        values: '0x180'
       - series: 'gonn_storage_min_free_bytes{job="gonn",instance="ok"}'
         values: '1073741824x180'
       - series: 'gonn_certificate_expiry_timestamp_seconds{job="gonn",instance="ok"}'
@@ -675,6 +694,7 @@ tests:
       - {eval_time: 179m, alertname: GonnSessionsFull}
       - {eval_time: 179m, alertname: GonnAcceptFailing}
       - {eval_time: 179m, alertname: GonnFreeSpaceLow}
+      - {eval_time: 179m, alertname: GonnSearchDamaged}
       - {eval_time: 179m, alertname: GonnCertificateEnding}
       - {eval_time: 179m, alertname: GonnArticlesLost}
       - {eval_time: 179m, alertname: GonnManyFailedLogins}

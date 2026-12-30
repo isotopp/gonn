@@ -100,10 +100,13 @@ type Service struct {
 	refusals   chan struct{} // Refused connections being greeted.
 	refusalLog *refusalLog
 	// failedAccepts counts those of all listeners.
-	failedAccepts listen.Failures
-	auth          *loginguard.Slots
-	ingest        chan struct{} // Limits concurrent article filings.
-	searches      *searchlimit.Limit
+	failedAccepts  listen.Failures
+	auth           *loginguard.Slots
+	ingest         chan struct{} // Limits concurrent article filings.
+	readerCommands counters.ReaderCommandCounts
+	// brokenOff counts by peer the articles whose transfer the peer broke off.
+	brokenOff counters.ByName
+	searches  *searchlimit.Limit
 	// searchReading has a place for each goroutine that reads articles at this
 	// moment for any XPAT command or long range. The places leave half of the
 	// processors to everything else.
@@ -320,6 +323,7 @@ func (c *Change) Commit() {
 func (s *Service) Connections() counters.NNTPConnections {
 	return counters.NNTPConnections{
 		Sessions: s.places.count(), Limit: s.places.limit, Refused: s.refusalLog.counts.Snapshot(), AcceptFailed: s.failedAccepts.Count(),
+		Commands: s.readerCommands.Snapshot(),
 	}
 }
 

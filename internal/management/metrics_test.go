@@ -48,13 +48,21 @@ func latencyFixture() counters.Snapshot {
 	c.Filings = articles.FilingStats{Batches: 2, Items: 3, Busy: 3 * time.Millisecond, Durations: observed(time.Millisecond+500*time.Microsecond, time.Millisecond+500*time.Microsecond)}
 	c.Spools = []counters.Spool{{Name: "default", Syncs: spool.SyncStats{Syncs: 1, Time: 4 * time.Millisecond, Durations: observed(4 * time.Millisecond)}}}
 	c.Metabufs = []counters.Metabuf{{Name: "default", Size: 1 << 30, Written: 98765}, {Name: "junk", Size: 256 << 20}}
-	peer := counters.Peer{Name: "down.example", Connections: 3, Failures: [5]int64{11, 12, 13, 14, 15}, Dropped: [4]int64{21, 22, 23, 24}}
+	peer := counters.Peer{Name: "down.example", Connections: 3, Failures: [5]int64{11, 12, 13, 14, 15}, Dropped: [4]int64{21, 22, 23, 24}, Aborted: 62}
 	peer.RoundTrips[counters.CommandCHECK] = observed(800 * time.Microsecond)
 	c.Peers = []counters.Peer{peer, {Name: "idle.example"}}
 	c.ReaderPosts = observed(3*time.Millisecond, 3*time.Millisecond, 300*time.Millisecond)
 	c.PostsOverLimit[postlimit.Posts], c.PostsOverLimit[postlimit.Moderated] = 4, 1
 	c.OffersDeferred[counters.OfferInTransfer], c.OffersDeferred[counters.OfferAdmissionStopped], c.OffersDeferred[counters.OfferStoreError] = 9, 8, 6
 	c.Forwarded = 5
+	c.Mails = observed(800*time.Millisecond, 9*time.Second)
+	c.ControlsWaiting = 14
+	c.WebApps = [2][4]int64{{51, 52, 53, 54}, {55, 56, 57, 58}}
+	c.Inbound = []counters.InboundPeer{{Name: "sender.example", Aborted: 61}}
+	for i := range c.NNTP.Commands {
+		c.NNTP.Commands[i].Results = [4]int64{70, 71, 72, int64(80 + i)}
+	}
+	c.NNTP.Commands[counters.ReaderOverview].Duration = observed(30*time.Millisecond, 30*time.Millisecond)
 	c.ForwardFailed[slices.Index(submission.Steps[:], submission.StepPrepare)] = 2
 	c.ForwardFailed[slices.Index(submission.Steps[:], submission.StepConnect)] = 1
 	c.ControlChecks = counters.ControlChecks{Reason: "no key is switched on", Applied: 3, Older: 1}
@@ -153,6 +161,13 @@ func TestCountersReportPercentiles(t *testing.T) {
 		"logins web reader busy: 42\n",
 		"logins peer failed: 48\n",
 		"login addresses locked: 2\n",
+		"control messages waiting: 14\nreader commands ok: 560\nreader commands busy: 568\nreader commands failed: 576\nreader commands aborted: 668\n",
+		"reader command overview p50: 35ms\n",
+		"reader command search p99: none\n",
+		"web app admin requests ok: 51\nweb app admin requests refused: 52\nweb app admin requests failed: 53\nweb app admin requests aborted: 54\n",
+		"moderator mail p50: 1s\n",
+		"inbound sender.example aborted: 61\n",
+		"outbound down.example aborted: 62\n",
 		"storage minimum free bytes: 1073741824\ncertificate ends: 2027-03-01T10:00:00Z\n",
 		"outbound down.example failures connect: 11\noutbound down.example failures login: 12\n",
 		"outbound down.example dropped overwritten: 22\n",
@@ -271,6 +286,16 @@ func TestPrometheusTextHasHistograms(t *testing.T) {
 		`gonn_web_connections_refused_total{service="management",reason="accept_failed"} 3` + "\n",
 		"# TYPE process_open_fds gauge\nprocess_open_fds 47\n",
 		"process_max_fds 1024\n",
+		"gonn_control_messages_waiting 14\n",
+		"gonn_reader_commands_total{command=\"overview\",result=\"busy\"} 71\n",
+		"gonn_reader_commands_total{command=\"other\",result=\"aborted\"} 87\n",
+		"gonn_reader_command_duration_seconds_count{command=\"overview\"} 2\n",
+		"gonn_reader_command_duration_seconds_count{command=\"list\"} 0\n",
+		"gonn_web_requests_total{app=\"admin\",result=\"refused\"} 52\n",
+		"gonn_web_requests_total{app=\"peers\",result=\"aborted\"} 58\n",
+		"gonn_mail_duration_seconds_count 2\n",
+		"gonn_inbound_aborted_total{peer=\"sender.example\"} 61\n",
+		"gonn_outbound_aborted_total{peer=\"down.example\"} 62\n",
 		"process_resident_memory_bytes 102760448\n",
 		"# TYPE process_cpu_seconds_total counter\nprocess_cpu_seconds_total 1234.5\n",
 		"go_goroutines 53\n",
@@ -404,7 +429,11 @@ func TestFreeSpaceThatCannotBeRead(t *testing.T) {
 func TestProposalsThatCannotBeCounted(t *testing.T) {
 	c := latencyFixture()
 	c.ProposalsErr = errors.New("disk\ngone")
+	c.ControlsWaitingErr = c.ProposalsErr
 	stats := countersOf(c, time.Now())
+	if stats.ControlsWaiting != nil || !strings.Contains(stats.Text(), "control messages waiting: unknown (disk gone)\n") {
+		t.Errorf("control messages that wait: %v in\n%s", stats.ControlsWaiting, stats.Text())
+	}
 	if stats.Proposals != nil || !strings.Contains(stats.Text(), "group proposals: unknown (disk gone)\n") {
 		t.Errorf("stats have %v in\n%s", stats.Proposals, stats.Text())
 	}

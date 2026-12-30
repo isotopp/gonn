@@ -1,6 +1,7 @@
 package tests
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -204,6 +205,12 @@ func TestJSONOutput(t *testing.T) {
 	if stats.StorageFree == nil || *stats.StorageFree == 0 {
 		t.Errorf("stats JSON has no free space:\n%s", output)
 	}
+	if stats.MinFree == nil || *stats.MinFree == 0 || stats.Certificate == nil || !stats.Certificate.After(time.Now()) || stats.Waiting == nil || *stats.Waiting != 0 {
+		t.Errorf("stats JSON lacks the least free space, the end of the certificate or the control messages that wait:\n%s", output)
+	}
+	if want := `[{"name":"both","aborted":0},{"name":"up","aborted":0}]`; string(compactJSON(t, stats.Inbound)) != want {
+		t.Errorf("stats JSON has the inbound peers %s, want %s", stats.Inbound, want)
+	}
 	var outbound []string
 	for _, peer := range stats.Outbound {
 		outbound = append(outbound, peer.Name)
@@ -361,6 +368,11 @@ type statsJSON struct {
 	Logins        json.RawMessage `json:"logins"`
 	LoginsLocked  int             `json:"login_addresses_locked"`
 	Proposals     *int            `json:"group_proposals"`
+	Waiting       *int            `json:"control_messages_waiting"`
+	Mail          json.RawMessage `json:"moderator_mail"`
+	Commands      json.RawMessage `json:"reader_commands"`
+	WebApps       json.RawMessage `json:"web_apps"`
+	Inbound       json.RawMessage `json:"inbound"`
 	WebReader     json.RawMessage `json:"web_reader"`
 	Filing        json.RawMessage `json:"filing"`
 	Spools        json.RawMessage `json:"spools"`
@@ -377,6 +389,7 @@ type statsJSON struct {
 		Refused    int64           `json:"refused"`
 		Deferred   int64           `json:"deferred"`
 		NotQueued  int64           `json:"not_queued"`
+		Aborted    int64           `json:"aborted"`
 		Failures   json.RawMessage `json:"failures"`
 		Dropped    json.RawMessage `json:"dropped"`
 		Waiting    *int64          `json:"waiting"`
@@ -434,4 +447,13 @@ func TestOutputJSONIsRefusedByOtherCommands(t *testing.T) {
 	if code, output := exitCodeOf(t, binary, site, "storage", "rule", "list", "--output", "text"); code != 3 {
 		t.Errorf("storage rule list --output text: exit %d, output %q; want it to look for the site", code, output)
 	}
+}
+
+func compactJSON(t *testing.T, data []byte) []byte {
+	t.Helper()
+	var out bytes.Buffer
+	if err := json.Compact(&out, data); err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes()
 }

@@ -130,6 +130,8 @@ func TestAPostToAModeratedGroupIsMailedWrapped(t *testing.T) {
 	}
 	if got := s.admission.Counters(); got.Forwarded != 1 || got.ReaderPosts.Count != 0 {
 		t.Errorf("counted %d forwarded, %d timed as filed; want 1 and 0", got.Forwarded, got.ReaderPosts.Count)
+	} else if got.Mails.Count != 1 || got.Mails.Sum <= 0 {
+		t.Errorf("%d mails took %s; want one", got.Mails.Count, got.Mails.Sum)
 	}
 
 	// The poster may send it again, and the moderator approve it.
