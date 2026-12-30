@@ -58,20 +58,6 @@ func (e *UnreachableError) Error() string {
 
 func (e *UnreachableError) Unwrap() error { return e.Err }
 
-// LongAction reports whether a control action may outlast the
-// control deadline: storage allocation (which group.junk.enable does too), retained-record scans, the check of
-// all of metadata.sqlite and the article store, expiry, and a mail check, which
-// mail.timeout limits.
-func LongAction(action string) bool {
-	switch action {
-	case "storage.sync", "group.junk.enable", "storage.buffer.list", "storage.buffer.drain", "storage.buffer.remove",
-		"storage.buffer.autoremove", "storage.buffer.cleanup", "storage.check", "operator.expire", "mail.check":
-		return true
-	default:
-		return false
-	}
-}
-
 // Call sends req to the daemon running the site in the site directory and
 // returns its output, or the error it reported.
 func Call(ctx context.Context, site string, req Request) (string, error) {

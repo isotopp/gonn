@@ -68,7 +68,7 @@ import (
 // commands, the other group and control message commands, expiry, peer status
 // and purge, and the counters run without mu; a group change takes mu
 // only to publish the settings of the sessions and of the reader core
-// afterwards.
+// afterwards. The journal of changes (journal.go) is written and read without mu.
 //
 // # Lock order
 //
@@ -179,7 +179,9 @@ type daemon struct {
 
 	articles *articles.Store
 	controls *metadata.Store
-	storage  *storage.Manager
+	// journal is where changes are entered, which is controls.
+	journal journal
+	storage *storage.Manager
 	// storageRoom is how many bytes fit on the disk of the storage directory
 	// before gonn takes no more articles.
 	storageRoom func() (int64, error)
@@ -375,7 +377,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		_, err := history.State()
 		return err
 	})
-	server := &daemon{groupsChanged: newWakeup(), socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, motd: motd, moderators: moderatorsList, controlKeys: controlKeys, junkList: junkList, mail: mail, submitter: submission.New(), articles: history, controls: controls, storage: storageManager, state: state, runtime: settings, started: time.Now()}
+	server := &daemon{groupsChanged: newWakeup(), socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, motd: motd, moderators: moderatorsList, controlKeys: controlKeys, junkList: junkList, mail: mail, submitter: submission.New(), articles: history, controls: controls, journal: controls, storage: storageManager, state: state, runtime: settings, started: time.Now()}
 	server.storageRoom = func() (int64, error) { return roomFor(hooks, storageDir, settings.MinFree) }
 	server.outbound = outbound.New(outbound.Options{
 		Site: siteDir, QueueRoot: filepath.Join(storageDir, outbound.QueueDir), QueueOptions: queueWithFaults(hooks),
@@ -529,8 +531,8 @@ func closeArticleStore(store *articles.Store) {
 }
 
 // openControlStore opens metadata.sqlite, which holds the pending control
-// messages, the group creations, the applied checkgroups and the unknown
-// groups. The daemon owns it and passes it to the subsystems that use it.
+// messages, the group creations, the applied checkgroups, the unknown groups
+// and the journal of changes. The daemon owns it and passes it to the subsystems that use it.
 func openControlStore(ctx context.Context, siteDir string, cfg site.Config, options metadata.Options) (*metadata.Store, error) {
 	return metadata.OpenWithOptions(ctx, filepath.Join(sitefile.Path(siteDir, cfg.Paths.Storage), metadata.Filename), options)
 }

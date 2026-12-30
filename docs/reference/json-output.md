@@ -204,6 +204,19 @@ With `--output json`, the commands on this page print one JSON document, indente
 
 `keys` is sorted by fingerprint. `pattern` is the list of group patterns the key is good for. In `user_ids`, characters that cannot be printed are replaced by `?`, and a long one is cut. `validity` is `"revoked"` or `"expired"`, and is left out for any other key. An expired key counts, a revoked one [does not](site-directory.md#the-keys-of-control-messages). It is what GnuPG last said, so it is also left out while GnuPG does not work.
 
+## `gonn admin log`
+
+```json
+{
+  "entries": [
+    { "id": 812, "time": "2026-12-30T14:03:05Z", "by": "command", "action": "group.apply", "about": ["local.a", "local.b"], "about_count": 2, "details": "changes=2" },
+    { "id": 811, "time": "2026-12-30T14:01:12Z", "by": "command", "action": "group.remove", "about": ["local.x"], "about_count": 1, "details": "", "error": "group \"local.x\" is not carried" }
+  ]
+}
+```
+
+`entries` has the latest first. `id` rises with each entry. `about` has the first 20 things that the change is about, and `about_count` the number of all. `details` is text for people. `error` says why the change failed, and is left out if it worked. The [command reference](cli.md#gonn-admin) says what is entered and what is left out.
+
 ## See also
 
 - [Command reference](cli.md)

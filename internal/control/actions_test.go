@@ -1,0 +1,150 @@
+package control_test
+
+import (
+	"encoding/base64"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"unicode/utf8"
+
+	"gonn/internal/control"
+	"gonn/internal/pgpcontrol"
+)
+
+// Every action says whether it changes something, and has a name for each of its
+// arguments.
+func TestEveryActionIsComplete(t *testing.T) {
+	t.Parallel()
+	for _, name := range control.ActionNames() {
+		action, found := control.ActionOf(name)
+		if !found || action.Effect != control.Reads && action.Effect != control.Changes {
+			t.Errorf("%s does not say whether it changes something", name)
+		}
+		if action.Effect == control.Reads && action.Args != nil {
+			t.Errorf("%s changes nothing, so nobody sees the names of its arguments", name)
+		}
+		if action.Repeats && len(action.Args) == 0 {
+			t.Errorf("%s repeats an argument that it does not have", name)
+		}
+		for _, arg := range action.Args {
+			if arg.Name == "" {
+				t.Errorf("%s has an argument without a name", name)
+			}
+		}
+	}
+	if _, found := control.ActionOf("nope"); found {
+		t.Error("there is an action nope")
+	}
+}
+
+func TestDescribe(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		action  string
+		args    []string
+		about   []string
+		details string
+	}{
+		{"reload", nil, nil, ""},
+		{"config.set", []string{"web.peers", "true"}, []string{"web.peers"}, "value=true"},
+		{"config.set", []string{"mail.password-file", "hunter2"}, []string{"mail.password-file"}, ""},
+		{"group.add", []string{"local.a", "false"}, []string{"local.a"}, "moderated=false"},
+		{"group.add", []string{"local.a", "true", "", "plain"}, []string{"local.a"}, "moderated=true submission=plain"},
+		{"group.describe", []string{"local.a", ""}, []string{"local.a"}, `description=""`},
+		{"group.describe", []string{"local.a", "a=\"b\"\nc"}, []string{"local.a"}, `description="a=\"b\"\nc"`},
+		{"group.apply", []string{"# all\nadd local.a moderated About # it\n\nremove local.b\ndescribe local.a A\nadd\n"}, []string{"local.a", "local.b"}, "changes=4"},
+		{"group.junk.add", []string{"alt.*", "!alt.good"}, []string{"alt.*", "!alt.good"}, ""},
+		{"group.unknown.create", []string{"", "local.a moderated", "local.b"}, []string{"local.a", "local.b"}, "local.a=moderated"},
+		{"group.unknown.junk", []string{"hierarchy", "local.a"}, []string{"local.a"}, "what=hierarchy"},
+		{"motd.set", []string{"hello\n"}, nil, `message="6 bytes"`},
+		{"user.limit", []string{"alice", "", "0"}, []string{"alice"}, "moderated-posts=0"},
+		{"peer.legacy.inbound.set", []string{"up", "from", "192.0.2.1", "from", "192.0.2.2"}, []string{"up"}, "from=192.0.2.1 from=192.0.2.2"},
+		{"group.remove", []string{"a", "b"}, nil, `arguments="2 that do not fit"`},
+	} {
+		got := control.Describe(control.Request{Action: test.action, Args: test.args}, "")
+		if want := (control.Description{About: test.about, Count: len(test.about), Details: test.details}); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s %q: %+v; want %+v", test.action, test.args, got, want)
+		}
+	}
+}
+
+func TestDescribeNamesAnImportedKeyByItsFingerprint(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile(filepath.Join("..", "pgpcontrol", "testdata", "de.asc"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := pgpcontrol.ParseKeyFile(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := control.Describe(control.Request{Action: "controlkey.import", Args: []string{base64.StdEncoding.EncodeToString(data), "de.*"}}, "")
+	if len(got.About) != 1 || got.About[0] != key.Fingerprint || got.Details != "patterns=de.*" {
+		t.Errorf("%+v; want the key %s", got, key.Fingerprint)
+	}
+}
+
+// These are all the actions with a password, wherever it is. The table in the code
+// is not asked, since it could be wrong.
+func TestASecretIsNeverDescribed(t *testing.T) {
+	t.Parallel()
+	const secret = "s3cret \"wörd\"\\"
+	for _, req := range []control.Request{
+		{Action: "peer.inbound.set", Args: []string{"up", "login", secret}},
+		{Action: "peer.inbound.set", Args: []string{"up", "login", secret, "path-identity", "news.example"}},
+		{Action: "peer.outbound.set", Args: []string{"down", "news.example:563", "login", secret}},
+		{Action: "peer.outbound.set", Args: []string{"down", "news.example:563", "login", secret, "tls-mode", "starttls", "connections", "4"}},
+		{Action: "peer.user.add", Args: []string{"up", "login", secret}},
+		{Action: "peer.user.rotate", Args: []string{"up", "login", secret}},
+		{Action: "user.add", Args: []string{"alice", "local.*", secret}},
+		{Action: "user.add", Args: []string{"alice", "local.*", "local.mod", secret}},
+		{Action: "user.rotate", Args: []string{"alice", secret}},
+		{Action: "config.set", Args: []string{"mail.password", secret}},
+		// Nobody sends these, but then any argument can be the password.
+		{Action: "peer.inbound.set", Args: []string{"up", secret}},
+		{Action: "peer.inbound.set", Args: []string{"up", "login", "other", secret, "path-identity"}},
+		{Action: "peer.outbound.set", Args: []string{"down", "news.example:563", "login", "", secret, "x"}},
+		{Action: "user.rotate", Args: []string{"alice", "x", secret}},
+	} {
+		for _, form := range []string{"%s", "%q", "%+q", "%#v"} {
+			failure := fmt.Sprintf("refused: "+form+" is no good", secret)
+			got := control.Describe(req, failure)
+			if text := fmt.Sprintf("%v", got); strings.Contains(text, "s3cret") || got.Error != control.HiddenError {
+				t.Errorf("%s %q, %s: %+v", req.Action, req.Args, failure, got)
+			}
+		}
+		if got := control.Describe(req, "the disk is full"); got.Error != "the disk is full" {
+			t.Errorf("%s: an error without the secret became %q", req.Action, got.Error)
+		}
+	}
+	// An empty password is in every text.
+	if got := control.Describe(control.Request{Action: "user.rotate", Args: []string{"alice", ""}}, "no password"); got.Error != "no password" {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestDescribeCutsLongInput(t *testing.T) {
+	t.Parallel()
+	var lines strings.Builder
+	for i := range 250 {
+		fmt.Fprintf(&lines, "add local.g%03d\n", i)
+	}
+	got := control.Describe(control.Request{Action: "group.apply", Args: []string{lines.String()}}, "")
+	if len(got.About) != control.MaxThings || got.About[19] != "local.g019" || got.Count != 250 || got.Details != "changes=250" {
+		t.Errorf("%+v", got)
+	}
+	long := strings.Repeat("ü", control.MaxText)
+	got = control.Describe(control.Request{Action: "group.describe", Args: []string{long, long}}, long)
+	for _, text := range []string{got.About[0], got.Details, got.Error} {
+		if len(text) > control.MaxText || len(text) < control.MaxText-8 || !utf8.ValidString(text) || !strings.HasSuffix(text, "…") {
+			t.Errorf("%d bytes, ending in %q", len(text), text[len(text)-8:])
+		}
+	}
+	got = control.Describe(control.Request{Action: "group.junk.add", Args: []string{"first", long, "b"}}, "")
+	if len(got.About) != 1 || got.Count != 3 {
+		t.Errorf("%d things of %d, although they are longer than the limit together", len(got.About), got.Count)
+	}
+}

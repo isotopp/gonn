@@ -79,7 +79,7 @@ func TestSchema16IsMigrated(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.ExecContext(t.Context(), strings.TrimSuffix(schema, addUnknownGroups)+
+	if _, err := db.ExecContext(t.Context(), strings.TrimSuffix(schema, addUnknownGroups+addJournal)+
 		"INSERT INTO group_creations VALUES ('local.admin', 1, 'operator'); PRAGMA user_version = 16"); err != nil {
 		t.Fatal(err)
 	}

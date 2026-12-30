@@ -136,7 +136,7 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **Header file.** The directory `storage/headers/`: subject, author, date and groups of each stored article, which the searches of the web newsreader read. gonn makes it from the articles, and can make it again at any time.
 
-**Metadata database.** `storage/metadata.sqlite`: pending controls, the last applied control messages, the creation times of groups, and the counts of unknown groups.
+**Metadata database.** `storage/metadata.sqlite`: pending controls, the last applied control messages, the creation times of groups, the counts of unknown groups, and the journal of changes.
 
 **History.** The record of Message-IDs the site does not want again: of the articles it accepted, and of those it [rejected](nntp-responses.md#rejected-articles). An entry can outlive the article's body; that of a rejected article never has one.
 
