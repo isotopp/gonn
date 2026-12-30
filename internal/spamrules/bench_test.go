@@ -91,7 +91,18 @@ func BenchmarkSearch(b *testing.B) {
 			}
 		})
 	}
-	// The same, one regular expression after the other.
+	// The most work that an article can cause.
+	hostile := make([]string, 1000)
+	for i := range hostile {
+		hostile[i] = `aaa.*x\d`
+	}
+	worst, long := benchmarkRules(b, vocabulary, 1000, hostile...), strings.Repeat("a", MaxText)
+	b.Run("1000 rules that all have to be tried, 64 kB", func(b *testing.B) {
+		for b.Loop() {
+			worst.Search(Article{Text: func(Field) string { return long }})
+		}
+	})
+	// An ordinary article, one regular expression after the other.
 	rules, body := benchmarkRules(b, vocabulary, 1000), text(2<<10, vocabulary)
 	b.Run("1000 rules, 2 kB, one by one", func(b *testing.B) {
 		for b.Loop() {

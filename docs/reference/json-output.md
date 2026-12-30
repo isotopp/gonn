@@ -136,6 +136,30 @@ With `--output json`, the commands on this page print one JSON document, indente
 
 `checks` has every check of [the spam filter](nntp-responses.md#the-spam-filter), with its mode (`off`, `report` or `drop`) and the limits that you can set. `exempt_moderated` and `binary_groups` are [the settings](site-yaml.md#spam) of these names. These are the values in use, also if a flag or variable sets them.
 
+## `gonn spam rule list`
+
+```json
+{
+  "rules": [
+    {
+      "name": "casino",
+      "field": "subject",
+      "pattern": "casino|roulette",
+      "action": "drop",
+      "groups": "",
+      "comment": "since October",
+      "until": "",
+      "over": false,
+      "hits": 12,
+      "last_hit": "2026-12-30T08:14:02.51Z"
+    }
+  ],
+  "articles_cut": 0
+}
+```
+
+`rules` has the [rules](cli.md#spam-rules) in the order of the file, with the keys that they have [there](site-directory.md#the-spam-rules). What a rule does not have is empty. `over` is `true` after its last day. `last_hit` is `null` without a hit. `articles_cut` counts the articles since the start that were not tried against all rules.
+
 ## `gonn reader list`
 
 ```json

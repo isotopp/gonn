@@ -170,6 +170,8 @@ A dropped article gets `235` or `239`, so the peer does not learn of it. Its Mes
 | `crosspost` | names more groups than `spam.crosspost-limit`, carried or not |
 | `binary` | has a binary in yEnc or uuencode, or more than 150 lines of base64 that are neither text nor a signature, unless every group that it names [takes binaries](site-yaml.md#spam) |
 
+Then come [your own rules](cli.md#spam-rules), each with its action: `report`, `drop` or `accept`. An `accept` rule beats all checks and all other rules, but not the reasons to reject an article: those come before the filter. An article that it lets through is not counted by any check.
+
 The filter never drops:
 
 - an article whose carried groups are all moderated, unless `spam.exempt-moderated` is `false`;

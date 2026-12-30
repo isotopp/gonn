@@ -35,7 +35,7 @@ func parse(t testing.TB, text string) Rules {
 func TestChangesKeepTheFile(t *testing.T) {
 	site := t.TempDir()
 	rules := parse(t, file)
-	next, err := rules.Put(Rule{Name: "path", Field: Path, Pattern: `!bad\.example!`, Comment: "no: more"})
+	next, err := rules.Put(Rule{Name: "path", Field: Path, Pattern: `!bad\.example!`, Comment: "no: more", Until: "2027-02-01"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,6 +53,7 @@ func TestChangesKeepTheFile(t *testing.T) {
     pattern: '!bad\.example!'
     action: report
     comment: 'no: more'
+    until: 2027-02-01
 `
 	if got, _ := os.ReadFile(filepath.Join(site, File)); string(got) != want {
 		t.Errorf("the file is\n%s\nwant\n%s", got, want)
