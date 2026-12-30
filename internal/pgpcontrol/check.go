@@ -9,7 +9,6 @@ package pgpcontrol
 
 import (
 	"errors"
-	"strings"
 	"time"
 )
 
@@ -79,17 +78,4 @@ func refused(err error) Result {
 		outcome = UnknownKey
 	}
 	return Result{Outcome: outcome, Reason: err.Error()}
-}
-
-// printable makes a short line of printable ASCII from words that may be from
-// a stranger.
-func printable(s string) string {
-	const most = 200
-	s = strings.Map(func(r rune) rune {
-		if r < ' ' || r > '~' {
-			return '?'
-		}
-		return r
-	}, s)
-	return s[:min(len(s), most)]
 }

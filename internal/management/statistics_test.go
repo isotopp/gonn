@@ -19,8 +19,6 @@ import (
 	"gonn/internal/peers"
 )
 
-type readHistory = func(context.Context, metrichistory.Query) (metrichistory.Answer, error)
-
 // numbered is a history in which each series has a value of its own at each time that is
 // asked for: its place in readings, and a thousand. It keeps what was asked for.
 type numbered struct {

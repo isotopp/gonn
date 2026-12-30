@@ -30,65 +30,67 @@ import (
 )
 
 // groupFile holds the carried catalogue, relative to the site directory.
-// Before pending control messages moved to the metadata store, it held
-// them too, under pending.
 const groupFile = "groups.yaml"
 
-// ControlMessage is a newgroup or rmgroup control message, as an older
-// group file lists it pending.
-type ControlMessage struct {
-	MessageID string `yaml:"message-id"`
-	Command   string `yaml:"command"`
-	Group     string `yaml:"group"`
-	Moderated bool   `yaml:"moderated,omitempty"`
-}
-
 type groupFileContents struct {
-	Groups  []groups.Group   `yaml:"groups"`
-	Pending []ControlMessage `yaml:"pending,omitempty"`
+	Groups []groups.Group `yaml:"groups"`
+	// Pending is where gonn before v0.1.0 kept the control messages that waited for
+	// review. The file is refused with it, so that no save drops them.
+	Pending yaml.Node `yaml:"pending,omitempty"`
 }
 
-// ReadGroups reads the site's carried catalogue, and the group control
-// messages the file still lists pending, which MovePendingControls moves
-// to the metadata store. A missing group file is an empty catalogue.
-func ReadGroups(site string) (groups.Catalogue, []ControlMessage, error) {
+// errPendingInFile is the error for a group file that still has the key pending.
+var errPendingInFile = errors.New("gonn no longer reads the control messages under pending: in this file; " +
+	"start gonn v0.10.0 once, which moves them to metadata.sqlite, or delete them from the file")
+
+// ReadGroups reads the site's carried catalogue. A missing group file is an
+// empty one.
+func ReadGroups(site string) (groups.Catalogue, error) {
 	filename := sitefile.Path(site, groupFile)
 	f, err := os.Open(filename)
 	if errors.Is(err, os.ErrNotExist) {
-		return groups.Catalogue{}, nil, nil
+		return groups.Catalogue{}, nil
 	}
 	if err != nil {
-		return groups.Catalogue{}, nil, err
+		return groups.Catalogue{}, err
 	}
 	defer f.Close()
 	decoder := yaml.NewDecoder(f)
 	decoder.KnownFields(true)
 	var contents groupFileContents
 	if err := decoder.Decode(&contents); err != nil {
-		return groups.Catalogue{}, nil, fmt.Errorf("%s: %w", filename, err)
+		return groups.Catalogue{}, fmt.Errorf("%s: %w", filename, err)
 	}
 	var extra any
 	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
 		if err == nil {
 			err = errors.New("expected one YAML document")
 		}
-		return groups.Catalogue{}, nil, fmt.Errorf("%s: %w", filename, err)
+		return groups.Catalogue{}, fmt.Errorf("%s: %w", filename, err)
+	}
+	if !contents.Pending.IsZero() {
+		return groups.Catalogue{}, fmt.Errorf("%s: %w", filename, errPendingInFile)
 	}
 	catalogue, err := groups.NewCatalogue(contents.Groups)
 	if err != nil {
-		return groups.Catalogue{}, nil, fmt.Errorf("%s: %w", filename, err)
+		return groups.Catalogue{}, fmt.Errorf("%s: %w", filename, err)
 	}
-	if err := validateGroupControlMessages(contents.Pending); err != nil {
-		return groups.Catalogue{}, nil, fmt.Errorf("%s: %w", filename, err)
-	}
-	return catalogue, contents.Pending, nil
+	return catalogue, nil
+}
+
+// groupControl is what the Control header of a newgroup or rmgroup says.
+type groupControl struct {
+	MessageID string
+	Command   string
+	Group     string
+	Moderated bool
 }
 
 // groupControlFromArticle reads a newgroup or rmgroup. The Control header can be
 // as long as the article, so one with a longer name than groups.MaxNameBytes is
 // not valid.
-func groupControlFromArticle(parsed article.Parsed) (ControlMessage, bool) {
-	message := ControlMessage{MessageID: parsed.MessageID}
+func groupControlFromArticle(parsed article.Parsed) (groupControl, bool) {
+	message := groupControl{MessageID: parsed.MessageID}
 	values := parsed.Headers.Values("Control")
 	if len(values) != 1 {
 		return message, false
@@ -108,23 +110,9 @@ func groupControlFromArticle(parsed article.Parsed) (ControlMessage, bool) {
 	return message, message.valid() && len(message.Group) <= groups.MaxNameBytes
 }
 
-func (m ControlMessage) valid() bool {
+func (m groupControl) valid() bool {
 	return article.ValidMessageID(m.MessageID) && groups.ValidName(m.Group) &&
 		(m.Command == "newgroup" || m.Command == "rmgroup" && !m.Moderated)
-}
-
-func validateGroupControlMessages(messages []ControlMessage) error {
-	seen := make(map[string]struct{}, len(messages))
-	for _, message := range messages {
-		if !message.valid() {
-			return fmt.Errorf("invalid pending group control message %q", message.MessageID)
-		}
-		if _, exists := seen[message.MessageID]; exists {
-			return fmt.Errorf("duplicate pending group control Message-ID %q", message.MessageID)
-		}
-		seen[message.MessageID] = struct{}{}
-	}
-	return nil
 }
 
 // Groups returns the carried catalogue.
@@ -142,19 +130,14 @@ type GroupsReload struct {
 	done    bool
 }
 
-// PrepareGroupsReload reads the group file again, and moves the control
-// messages it lists pending to the metadata store, as at start. On
-// success it returns with the groups lock held, so no control message is
+// PrepareGroupsReload reads the group file again. On success it returns with the groups lock held, so no control message is
 // judged against the old catalogue between the read and the publication;
 // the caller commits or discards the reload.
 func (a *Service) PrepareGroupsReload() (*GroupsReload, error) {
 	a.groupsMu.Lock()
-	catalogue, pending, err := ReadGroups(a.site)
+	catalogue, err := ReadGroups(a.site)
 	if err == nil {
 		err = checkOwnNotAdded(a.groups, catalogue)
-	}
-	if err == nil {
-		err = movePendingControls(context.Background(), a.site, a.controls, catalogue, pending, a.now())
 	}
 	if err != nil {
 		a.groupsMu.Unlock()
@@ -188,42 +171,6 @@ func (r *GroupsReload) Discard() {
 	}
 	r.done = true
 	r.service.groupsMu.Unlock()
-}
-
-// MovePendingControls moves the control messages pending lists, which an
-// older group file kept, to the metadata store, in their order and
-// without the limit. Once the store has synced them, it rewrites the group
-// file once with catalogue alone. With nothing pending it does nothing.
-// If it stops before the rewrite, the next start moves the same messages
-// again, which changes nothing in the store.
-func MovePendingControls(ctx context.Context, site string, store *metadata.Store, catalogue groups.Catalogue, pending []ControlMessage) error {
-	return movePendingControls(ctx, site, store, catalogue, pending, time.Now())
-}
-
-func movePendingControls(ctx context.Context, site string, store *metadata.Store, catalogue groups.Catalogue,
-	pending []ControlMessage, now time.Time) error {
-	if len(pending) == 0 {
-		return nil
-	}
-	controls := make([]metadata.PendingControl, len(pending))
-	for i, message := range pending {
-		controls[i] = metadata.PendingControl{
-			Kind: message.Command, Scope: message.Group, MessageID: message.MessageID, Moderated: message.Moderated,
-			// A nanosecond apart keeps the file's order.
-			Received: now.Add(time.Duration(i)),
-		}
-	}
-	if err := store.ImportPendingControls(ctx, controls); err != nil {
-		return fmt.Errorf("move pending control messages to the metadata database: %w", err)
-	}
-	if err := store.Sync(ctx); err != nil {
-		return fmt.Errorf("move pending control messages to the metadata database: %w", err)
-	}
-	if err := writeGroups(site, catalogue); err != nil {
-		return err
-	}
-	slog.Info("moved pending control messages from groups.yaml to metadata.sqlite", "count", len(pending))
-	return nil
 }
 
 // GroupList is the reply of group list: the carried groups by name.
@@ -693,8 +640,8 @@ func (a *Service) putPendingControl(ctx context.Context, control metadata.Pendin
 // groupsMu.
 func (a *Service) saveGroups(catalogue groups.Catalogue) error {
 	if err := sitefile.CheckLoaded(sitefile.Path(a.site, groupFile), func() (bool, error) {
-		file, pending, err := ReadGroups(a.site)
-		return len(pending) == 0 && file.Equal(a.groups), err
+		file, err := ReadGroups(a.site)
+		return file.Equal(a.groups), err
 	}); err != nil {
 		return err
 	}

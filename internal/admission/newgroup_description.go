@@ -23,7 +23,7 @@ const newsgroupsTag = "For your newsgroups file:"
 // group, its " (Moderated)" flag agrees with the header, and it passes
 // the character rules. A description found but not used is written to log;
 // the newgroup itself is handled as without one.
-func newgroupDescription(log *slog.Logger, parsed article.Parsed, body []byte, message ControlMessage) string {
+func newgroupDescription(log *slog.Logger, parsed article.Parsed, body []byte, message groupControl) string {
 	var line string
 	var found bool
 	entity, isEntity, err := article.Entity(parsed.Headers, body, "application/news-groupinfo")
@@ -54,7 +54,7 @@ func newgroupDescription(log *slog.Logger, parsed article.Parsed, body []byte, m
 	return description
 }
 
-func dropDescription(log *slog.Logger, message ControlMessage, reason string) string {
+func dropDescription(log *slog.Logger, message groupControl, reason string) string {
 	log.Info("newgroup description not used", "message-id", message.MessageID, "group", logtext.Value(message.Group), "reason", reason)
 	return ""
 }

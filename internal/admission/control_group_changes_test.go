@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/admission"
+	"gonn/internal/metadata"
 )
 
 // No command and no control message changes a control group, also if
@@ -41,8 +41,8 @@ func TestControlGroupsCannotBeChanged(t *testing.T) {
 	}
 
 	// An entry that an older gonn left on the review list.
-	pending := []admission.ControlMessage{{MessageID: "<old@example.net>", Command: "rmgroup", Group: "control.cancel"}}
-	if err := admission.MovePendingControls(t.Context(), s.dir, s.controls, s.service.Groups(), pending); err != nil {
+	pending := []metadata.PendingControl{{Kind: "rmgroup", Scope: "control.cancel", MessageID: "<old@example.net>", Received: s.clock()}}
+	if err := s.controls.ImportPendingControls(t.Context(), pending); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.service.ReviewControl(t.Context(), []string{"<old@example.net>"}, true); err == nil {

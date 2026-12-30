@@ -128,22 +128,6 @@ func expectNNTPResponse(t *testing.T, reader *bufio.Reader, want int) {
 	}
 }
 
-func getTransitCapabilities(t *testing.T, conn net.Conn, reader *bufio.Reader) string {
-	t.Helper()
-	sendNNTPCommand(t, conn, reader, "CAPABILITIES", 101)
-	var capabilities strings.Builder
-	for {
-		line, err := reader.ReadString('\n')
-		if err != nil {
-			t.Fatal(err)
-		}
-		if line == ".\r\n" {
-			return capabilities.String()
-		}
-		capabilities.WriteString(line)
-	}
-}
-
 func TestTransitListenerReload(t *testing.T) {
 	t.Parallel()
 	binary := buildControlTestBinary(t)
