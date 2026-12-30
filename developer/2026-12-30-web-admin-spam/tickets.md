@@ -29,7 +29,7 @@ flowchart TB
 | Ticket | Stories | Prerequisites | Merge commit |
 |---|---|---|---|
 | 🟢 [T-01: Background jobs](#t-01) | US-04 | none | `b8b3dcb3` |
-| 🟢 [T-02: Overview of the filter](#t-02) | US-01 | none | |
+| 🟢 [T-02: Overview of the filter](#t-02) | US-01 | none | `b9f1dc1e` |
 | 🔶 [T-03: Hits and articles](#t-03) | US-02 | [T-02](#t-02) | |
 | 🔶 [T-04: Checks and limits](#t-04) | US-03 | [T-02](#t-02) | |
 | 🔶 [T-05: Rule editor](#t-05) | US-04 | [T-02](#t-02) | |
