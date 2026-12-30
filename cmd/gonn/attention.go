@@ -18,7 +18,7 @@ const attentionWait = time.Second
 // its field, and the others are read all the same.
 func (s *daemon) lookForAttention(ctx context.Context) attention.State {
 	s.mu.Lock()
-	cfg, registry, rules, without := s.cfg, s.peers, s.spamRules, s.dropsWithoutCopies()
+	cfg, registry, rules, without := s.cfg, s.peers, s.spamRules.Rules(), s.dropsWithoutCopies()
 	s.mu.Unlock()
 	state := attention.State{
 		Now: time.Now(), Counters: s.management.Snapshot(), CertificateEnds: firstEnd(s.certificate.Load()),

@@ -1,4 +1,4 @@
-package main
+package spamdesk
 
 import (
 	"encoding/base64"
@@ -34,9 +34,10 @@ func TestPagesOfTenThousandHits(t *testing.T) {
 		hits = append(hits, webHit(id, at.Add(time.Duration(id)*time.Second), "body", key))
 	}
 	seen, pages, rowsSeen := map[int64]int{}, 0, 0
-	var question hitQuestion
+	var question Question
+	var next int64
 	for {
-		page, rows := pageOfHits(hits, question)
+		page, rows := pageOfHits(hits, question, next)
 		if page.Found != 10_000 || page.Total != 5_050 || page.Before != rowsSeen || page.Until != 10_000 || len(rows) > hitRowsPerPage {
 			t.Fatalf("page %d: %+v with %d rows", pages, page, len(rows))
 		}
@@ -49,7 +50,7 @@ func TestPagesOfTenThousandHits(t *testing.T) {
 		if page.Next == 0 {
 			break
 		}
-		question.until, question.next = page.Until, page.Next
+		question.Until, next = page.Until, page.Next
 		// A new hit in a flood that was not shown yet, and one of its own.
 		newest := hits[0].ID
 		hits = append([]spamhits.Hit{webHit(newest+2, at.Add(20_000*time.Second), "body", "flood98"), webHit(newest+1, at.Add(20_000*time.Second), "body", "new")}, hits...)
@@ -62,10 +63,10 @@ func TestPagesOfTenThousandHits(t *testing.T) {
 			t.Fatalf("hit %d came %d times", id, times)
 		}
 	}
-	if page, rows := pageOfHits(hits, hitQuestion{until: 10_000, next: 1_000_000}); page.Before != 0 || len(rows) != 50 {
+	if page, rows := pageOfHits(hits, Question{Until: 10_000}, 1_000_000); page.Before != 0 || len(rows) != 50 {
 		t.Errorf("a place that is not there: %+v", page)
 	}
-	if page, rows := pageOfHits(hits[len(hits)-1:], hitQuestion{until: 10_000, next: 0}); page.Total != 1 || len(rows) != 1 {
+	if page, rows := pageOfHits(hits[len(hits)-1:], Question{Until: 10_000}, 0); page.Total != 1 || len(rows) != 1 {
 		t.Errorf("one hit: %+v", page)
 	}
 }
@@ -79,41 +80,29 @@ func TestFiltersOfHits(t *testing.T) {
 	post.Peer, post.Account = "", "alice"
 	hits := []spamhits.Hit{rule, post, webHit(1, at, "crosspost", "")}
 	for _, c := range []struct {
-		args []string
-		want string // The IDs, or an error.
+		question Question
+		want     string // The IDs.
 	}{
-		{nil, "3 2 1"},
-		{[]string{"check=rule"}, "3"},
-		{[]string{"rule=a=b"}, "3"}, // The value is not another argument.
-		{[]string{"peer=upstream"}, "3 1"},
-		{[]string{"peer=upstream", "action=report"}, "1"},
-		{[]string{"account=alice", "check="}, "2"},
-		{[]string{"account=limit=5"}, ""},
-		{[]string{"until=2"}, "2 1"},
-		{[]string{"check=other"}, "is not a check"},
-		{[]string{"action=accept"}, "the action must be report or drop"},
-		{[]string{"until=-1"}, "until must be 0 or more"},
-		{[]string{"open=x"}, "open must be 0 or more"},
-		{[]string{"limit=0"}, `find takes no "limit"`},
+		{Question{}, "3 2 1"},
+		{Question{Check: "rule"}, "3"},
+		{Question{Rule: "a=b"}, "3"},
+		{Question{Peer: "upstream"}, "3 1"},
+		{Question{Peer: "upstream", Action: "report"}, "1"},
+		{Question{Account: "alice"}, "2"},
+		{Question{Account: "limit=5"}, ""},
+		{Question{Until: 2}, "2 1"},
 	} {
-		question, err := readHitQuestion(c.args)
-		if err != nil {
-			if c.want == "" || !strings.Contains(err.Error(), c.want) {
-				t.Errorf("%q: %v", c.args, err)
-			}
-			continue
-		}
-		page, rows := pageOfHits(hits, question)
+		page, rows := pageOfHits(hits, c.question, 0)
 		var ids []string
 		for _, row := range rows {
 			ids = append(ids, fmt.Sprint(row[0].ID))
 		}
 		if got := strings.Join(ids, " "); got != c.want {
-			t.Errorf("%q: %s; want %s", c.args, got, c.want)
+			t.Errorf("%+v: %s; want %s", c.question, got, c.want)
 		}
-		want := spamHitChoices{[]string{"crosspost", "binary", "body", "sender", "host"}, []string{"a=b"}, []string{"upstream"}, []string{"alice"}}
+		want := hitChoices{[]string{"crosspost", "binary", "body", "sender", "host"}, []string{"a=b"}, []string{"upstream"}, []string{"alice"}}
 		if !reflect.DeepEqual(page.Choices, want) {
-			t.Errorf("%q: the choices are %+v", c.args, page.Choices)
+			t.Errorf("%+v: the choices are %+v", c.question, page.Choices)
 		}
 	}
 }
@@ -204,7 +193,7 @@ func TestAHostileArticleIsText(t *testing.T) {
 		t.Errorf("the attachments are %+v", content.Attachments)
 	}
 	var listed viewedHit
-	listed.describe([]byte(hostileArticle))
+	listed.describe(readLine([]byte(hostileArticle)))
 	if invisible(*listed.Sender+*listed.Subject+strings.Join(listed.Groups, "")) || listed.GroupCount != 2 || !strings.Contains(*listed.Sender, "[U+202E]") {
 		t.Errorf("the list has %+v", listed)
 	}
@@ -242,7 +231,7 @@ func TestALongArticleIsCut(t *testing.T) {
 		t.Errorf("a long header: %d fields, %v, %q", len(header.Headers), header.HeadersCut, header.Text)
 	}
 	var listed viewedHit
-	listed.describe(article(""))
+	listed.describe(readLine(article("")))
 	if subject := *listed.Subject; len(subject) > maxHitSubject+3 || !strings.HasSuffix(subject, "é…") {
 		t.Errorf("the subject in the list is %q", subject)
 	}
@@ -269,7 +258,7 @@ func TestTheExamplesOfSpamHits(t *testing.T) {
 		flood[i].Sender, flood[i].Subject, flood[i].Groups, flood[i].GroupCount = text(fmt.Sprintf("Joe <joe%d@example.net>", 9-i)), text([]string{"Win today", "A tip for you", "Easy money"}[i]), []string{"comp.misc"}, 1
 	}
 	hostile := hit(810, at(14, 4, 30), "evil/'$x@example.net", "crosspost", "", 16, 14, "report", "accepted")
-	hostile.describe([]byte(hostileArticle))
+	hostile.describe(readLine([]byte(hostileArticle)))
 	hostile.GroupCount = 16
 	ruled := hit(809, at(14, 4, 10), "note1@example.org", "rule", "casino", 0, 0, "drop", "dropped")
 	ruled.Sender, ruled.Subject, ruled.Groups, ruled.GroupCount = text("Ann <ann@example.org>"), text("Warning: a new casino flood"), []string{"misc.test"}, 1
@@ -277,23 +266,23 @@ func TestTheExamplesOfSpamHits(t *testing.T) {
 	refused.Peer, refused.Account = "", "alice"
 	broken := hit(806, at(14, 3, 10), "broken@example.net", "binary", "", 0, 0, "report", "accepted")
 	broken.Unreadable = true
-	single := func(hit viewedHit) spamHitRow {
-		row := spamHitRow{viewedHit: hit, Hits: 1, First: hit.Time, Sources: 1}
+	single := func(hit viewedHit) hitRow {
+		row := hitRow{viewedHit: hit, Hits: 1, First: hit.Time, Sources: 1}
 		if hit.Result != "accepted" {
 			row.Dropped = 1
 		}
 		return row
 	}
-	page := spamHitPage{
-		Rows:  []spamHitRow{{viewedHit: flood[0], Hits: 3, First: at(14, 3, 0), Dropped: 1, Sources: 2, Earlier: 40}, single(hostile), single(ruled), single(refused), single(broken)},
+	page := HitPage{
+		Rows:  []hitRow{{viewedHit: flood[0], Hits: 3, First: at(14, 3, 0), Dropped: 1, Sources: 2, Earlier: 40}, single(hostile), single(ruled), single(refused), single(broken)},
 		Found: 120, Total: 61, Until: 812, Next: 700,
-		Choices: spamHitChoices{spamCheckNames(), []string{"casino", "old"}, []string{"both.example", "upstream.example"}, []string{"alice"}},
+		Choices: hitChoices{Checks(), []string{"casino", "old"}, []string{"both.example", "upstream.example"}, []string{"alice"}},
 	}
 	checkWebExample(t, "spam-hits.json", page)
 	page.Rows[0].Opened = flood
 	checkWebExample(t, "spam-hits-open.json", page)
 
-	checkWebExample(t, "spam-article.json", viewedArticle{
+	checkWebExample(t, "spam-article.json", ViewedArticle{
 		MessageID: "<evil/'$x@example.net>", Fate: "accepted, and is in local.test", Hits: []spamHit{hostile.spamHit, hit(811, at(14, 4, 30), "evil/'$x@example.net", "body", "", 7, 5, "report", "accepted").spamHit},
 		Article: viewContent([]byte(hostileArticle)), RuleGroups: "local.test", Traits: []viewedTrait{
 			{spamfilter.SenderAddress, "evil@example.net", "from", `<evil@example\.net>`},
@@ -302,10 +291,10 @@ func TestTheExamplesOfSpamHits(t *testing.T) {
 			{spamfilter.PostingHost, "[2001:db8::1]", "host", `^\[2001:db8::1\]$`},
 		},
 	})
-	checkWebExample(t, "spam-article-gone.json", viewedArticle{
+	checkWebExample(t, "spam-article-gone.json", ViewedArticle{
 		MessageID: "<sswil23@news.example.net>", Fate: "refused when a reader posted it; no copy is kept", Hits: []spamHit{refused.spamHit}, Traits: []viewedTrait{},
 	})
-	checkWebExample(t, "spam-article-unknown.json", viewedArticle{
+	checkWebExample(t, "spam-article-unknown.json", ViewedArticle{
 		MessageID: "<never@example.net>", Fate: "gonn does not know this Message-ID", Hits: []spamHit{}, Traits: []viewedTrait{},
 	})
 }

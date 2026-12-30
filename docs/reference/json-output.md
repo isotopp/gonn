@@ -307,7 +307,7 @@ With `--output json`, the commands on this page print one JSON document, indente
 | `result` | What became of the article: `accepted`, `junk`, `dropped`, `rejected`, or for a post of a reader `refused` or `forwarded`. |
 | `peer`, `account` | Who sent the article. The other one is empty. |
 | `earlier` | For the oldest hit of a flood in the list, how many hits like it came before and are no longer there. Else 0. |
-| `sender`, `subject` | From the article, `null` if it is gone or `unreadable`. |
+| `sender`, `subject` | From the article, `null` if it is gone or `unreadable`. Characters that act without being seen are written as `[U+202E]`. |
 | `unreadable` | `true` if the article is here, but could not be read from the disk. |
 
 ## `gonn spam show`
@@ -328,7 +328,7 @@ With `--output json`, the commands on this page print one JSON document, indente
 }
 ```
 
-`result` is as in `spam list`, or empty if gonn cannot tell. `known` says whether the Message-ID is in history. `groups` has the groups that the article is in. `hits` has the hits as in `spam list`, without `sender`, `subject` and `unreadable`. `article` is `null` if the article is not here, or if it could not be read from the disk; `unreadable` is `true` then. Its text is decoded, without characters that a terminal would obey, and cut after 1 MiB. `--full` makes no difference.
+`result` is as in `spam list`, or empty if gonn cannot tell. `known` says whether the Message-ID is in history. `groups` has the groups that the article is in. `hits` has the hits as in `spam list`, without `sender`, `subject` and `unreadable`. `article` is `null` if the article is not here, or if it could not be read from the disk; `unreadable` is `true` then. Its text is decoded, without the control characters that a terminal would obey, and cut after 1 MiB. Characters that act without being seen are written as `[U+202E]`, also in the headers and the names of attachments. `--full` makes no difference.
 
 ## `gonn spam test`
 

@@ -3,37 +3,46 @@ package main
 import (
 	"strings"
 	"testing"
+
+	"gonn/internal/spamdesk"
 )
 
-// History does not say why it has a Message-ID without an article, so the answer
-// names each cause, also a drop whose hits have left the list.
-func TestFateOfAKnownArticleThatIsNotHere(t *testing.T) {
-	for _, cause := range []string{"dropped", "rejected", "withdrawn", "gone"} {
-		if got := (shownArticle{Known: true}).fate(); !strings.Contains(got, cause) {
-			t.Errorf("%q does not name %q", got, cause)
+func TestTheArgumentsOfTheHits(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		args  []string
+		want  spamdesk.Question
+		place spamdesk.Place
+		error string
+	}{
+		{args: nil},
+		{args: []string{"check=rule"}, want: spamdesk.Question{Check: "rule"}},
+		{args: []string{"rule=a=b"}, want: spamdesk.Question{Rule: "a=b"}}, // The value is not another argument.
+		{args: []string{"peer=upstream", "action=report"}, want: spamdesk.Question{Peer: "upstream", Action: "report"}},
+		{args: []string{"account=alice", "check="}, want: spamdesk.Question{Account: "alice"}},
+		{args: []string{"account=limit=5"}, want: spamdesk.Question{Account: "limit=5"}},
+		{args: []string{"until=2", "next=1", "open=3"}, want: spamdesk.Question{Until: 2}, place: spamdesk.Place{Next: 1, Open: 3}},
+		{args: []string{"check=other"}, error: "is not a check"},
+		{args: []string{"action=accept"}, error: "the action must be report or drop"},
+		{args: []string{"until=-1"}, error: "until must be 0 or more"},
+		{args: []string{"open=x"}, error: "open must be 0 or more"},
+		{args: []string{"limit=0"}, error: `find takes no "limit"`},
+	} {
+		question, place, err := readHitQuestion(c.args)
+		switch {
+		case err != nil:
+			if c.error == "" || !strings.Contains(err.Error(), c.error) {
+				t.Errorf("%q: %v", c.args, err)
+			}
+		case c.error != "" || question != c.want || place != c.place:
+			t.Errorf("%q: %+v and %+v; want %+v and %+v", c.args, question, place, c.want, c.place)
 		}
 	}
-}
-
-// The browser asks for the words before the article is decoded, and the command after.
-func TestFatesOfArticles(t *testing.T) {
-	t.Parallel()
-	here := new(articleContent)
-	for want, shown := range map[string]shownArticle{
-		"dropped, with a copy in the group spam":           {Result: "dropped", Known: true, Groups: []string{"spam"}, Article: here},
-		"dropped; there is no copy, or not any more":       {Result: "dropped", Known: true},
-		"accepted, and is in a, b":                         {Result: "accepted", Known: true, Groups: []string{"a", "b"}, Article: here},
-		"accepted, and is in a, but cannot be read":        {Result: "accepted", Known: true, Groups: []string{"a"}, Unreadable: true},
-		"accepted, but not here any more":                  {Result: "accepted", Known: true},
-		"junk, and is in junk":                             {Result: "junk", Known: true, Groups: []string{"junk"}, Article: here},
-		"refused when a reader posted it; no copy is kept": {Result: "refused"},
-		"forwarded to the moderator, and not here":         {Result: "forwarded"},
-		"rejected after the filter had seen it":            {Result: "rejected"},
-		"gonn knows the Message-ID, but has no article: it was dropped, rejected or withdrawn, or is gone": {Known: true},
-		"gonn does not know this Message-ID": {},
+	for want, args := range map[string][]string{
+		"--limit must be 0 or more": {"limit=-1"}, "--rule needs a name": {"rule="}, "is not a check": {"check="}, `list takes no "action"`: {"action=drop"},
 	} {
-		if got := shown.fate(); got != want {
-			t.Errorf("%+v: %q; want %q", shown, got, want)
+		if _, err := (&daemon{}).listSpamHits(t.Context(), args); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: %v; want %q", args, err, want)
 		}
 	}
 }
