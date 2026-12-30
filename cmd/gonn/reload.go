@@ -153,8 +153,8 @@ func (c *siteChange) Discard() {
 // active: the certificate, the configuration with the mail settings, and
 // admission's article settings (which reschedule expiry when its time
 // changed), then the listeners, warning about an exposed metrics listener,
-// reader mode, whose end ends the sessions in it, and the header file, which is
-// deleted or made beside other work.
+// reader mode, whose end ends the sessions in it, the header file, which is
+// deleted or made beside other work, and the history of metrics.
 // The caller then publishes the settings outbound delivery and the NNTP
 // sessions read, with publishPeerRegistry or publishSettings.
 func (s *daemon) activate(change *siteChange) {
@@ -169,6 +169,7 @@ func (s *daemon) activate(change *siteChange) {
 	change.listeners.commit()
 	s.nntp.SetReaderMode(change.cfg.Reader.Enabled)
 	s.headers.SetEnabled(change.cfg.Search.Enabled)
+	s.metrics.SetEnabled(showsMetrics(change.cfg.Web))
 	s.warnExposedMetrics()
 }
 

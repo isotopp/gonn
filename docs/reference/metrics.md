@@ -20,6 +20,7 @@ The plain listener has no authentication. Anyone who can reach it reads every se
 - each peer's queue depth (`gonn_outbound_waiting`) and open connections (`gonn_outbound_connections`), and so when a peer is down or slow;
 - each peer's reply counts (`gonn_outbound_replies_total`) and round-trip times (`gonn_outbound_round_trip_seconds`);
 - each peer queue's sync times (`gonn_database_sync_duration_seconds{database="queue"}`), and the site's own sync rounds;
+- how much space is left on the filesystem of the storage directory;
 - the size of the article store and what it writes, and so how much history the site keeps and how fast it files;
 - the article and byte counts, the admission state and failed stores, and the buffer names;
 - whether gonn can check the signatures of control messages, and how many it found unsigned, forged and so on;
@@ -41,6 +42,7 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_start_time_seconds` | gauge | | Daemon start time, Unix seconds |
 | `gonn_admission_state` | gauge | `state` | One series for each admission state, `running`, `disk_full`, `low_space` and `failed`; the current one is 1, the others 0. See [Admission state](#admission-state) |
 | `gonn_store_failed` | gauge | `store` | 1 for each store that failed permanently since the start (`articles`, `metadata`, `cycbuff:<name>`, `queue:<peer>`); absent for the others |
+| `gonn_storage_free_bytes` | gauge | | Bytes that gonn can still write on the filesystem of the storage directory (`paths.storage`), without what the filesystem reserves for root. Absent from a scrape if they cannot be read. Buffers and stores that you put on other filesystems are not in it |
 | `gonn_articles_total` | counter | `decision` | Transit articles by decision: `accepted`, `refused`, `rejected`, `deferred`, `junk` |
 | `gonn_offers_deferred_total` | counter | `reason` | Offers of peers that gonn put off: `in_transfer`, `admission_stopped`, `store_error`. See [Deferred offers](#deferred-offers) |
 | `gonn_accepted_bytes_total` | counter | | Bytes of accepted transit articles |
@@ -287,6 +289,28 @@ Each article a peer's queue did not take, in all these cases, counts in `gonn_ou
 
 A failed sync is also logged once per store as `sync failed store=<store>`. A buffer whose write failed permanently asks for a sync round at once; the round syncs what the buffer wrote before, and reports the write failure the same way, as `sync failed store=cycbuff:<name> error="buffer write failed: …"`, so it reaches `gonn_store_failed` within one round. A failed sync of a cursor reservation, which a filing runs outside the round, asks for a round in the same way and is reported as `sync failed store=cycbuff:<name> error="buffer sync failed: …"`, also on a site with no other writes. Every permanently failed store appears in `gonn_store_failed` and in the `admission` line of `gonn stats`, with its first error, until a restart.
 
+## The history of metrics
+
+gonn keeps a short past of its metrics by itself, for the charts of its web interfaces. It does so while `web.enabled` and `web.peers` are on, and needs nothing from Prometheus. It does not replace Prometheus: nothing raises an alert from it.
+
+Once a minute gonn takes a sample. It keeps a value for each minute for 48 hours, and one for each hour for 90 days, in [`storage/metrics-history.sqlite`](site-directory.md#the-history-of-metrics).
+
+| Of a | It keeps | An hour has |
+|---|---|---|
+| counter | How much it gained in a second | The mean of its minutes |
+| gauge | The value | The last value |
+| histogram | The 99th percentile of what came in that minute, and nothing if nothing came | The highest of its minutes |
+
+The names are those of the series above. Where a label is left out, the value is the sum over it. The history has these:
+
+- **The feed:** `gonn_admission_state` for `running`, `gonn_articles_total`, `gonn_offers_deferred_total`, `gonn_accepted_bytes_total`, `gonn_transit_reply_duration_seconds`.
+- **Storage:** `gonn_storage_free_bytes`, the three `gonn_article_store_…` series, all of `gonn_filing_…`, `gonn_sync_round…` and `gonn_spool_sync_duration_seconds`, `gonn_spool_syncs_total`, and `gonn_database_sync_duration_seconds` for `articles` and `metadata`.
+- **Readers:** `gonn_reader_post_duration_seconds` and its count, the `gonn_posts_…` series, and `gonn_web_reader_…` without the open databases, with the time for menus only.
+- **Searches:** `gonn_searches_total`, `gonn_search_duration_seconds`, `gonn_search_size_bytes`, `gonn_search_behind_articles`, `gonn_search_lag_seconds`.
+- **Each outbound peer:** all `gonn_outbound_…` series.
+
+After a restart there is a gap of a minute or two, and also where gonn did not run. A sample has at most 1,000 series. On a site with more, which takes about a hundred outbound peers, the peers with the fewest replies since the start have no history.
+
 ## `gonn stats`
 
 `gonn stats --output json` prints the same values as one JSON document; its fields are in [JSON output](json-output.md#gonn-stats).
@@ -299,6 +323,7 @@ management HTTPS:
 metrics HTTP:
 uptime: 7m11s
 admission: running
+storage free bytes: 412316860416
 articles accepted: 2
 articles accepted bytes: 578
 articles refused: 1
@@ -403,6 +428,7 @@ storage default capacity bytes: 1073741824
 | listener lines | Bound addresses; empty when off |
 | `uptime` | now − `gonn_start_time_seconds` |
 | `admission` | `gonn_admission_state`, `gonn_store_failed`. The state, then `; reason: <reason>` unless running, then `; failed: <store> (<error>), …` for each failed store. For example `admission: failed; reason: article store failed; failed: articles (write …: input/output error)`. The reason is `metadata database failed` for `metadata.sqlite`. |
+| `storage free bytes` | `gonn_storage_free_bytes`; `unknown` and the reason if they cannot be read |
 | `articles accepted`, `refused`, `rejected`, `deferred`, `junk` | `gonn_articles_total` |
 | `offers deferred in transfer`, `admission stopped`, `store error` | `gonn_offers_deferred_total` |
 | `articles accepted bytes` | `gonn_accepted_bytes_total` |
