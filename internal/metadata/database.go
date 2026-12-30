@@ -1,7 +1,7 @@
 // Package metadata keeps the control messages that wait for review, the
-// applied checkgroups, the creation times of groups and the counts of unknown
-// groups in SQLite. What gonn
-// records about articles is in package articles.
+// applied checkgroups, the creation times of groups, and the counts of unknown
+// groups and of the spam filter in SQLite. What gonn records about articles is in
+// package articles.
 package metadata
 
 import (
@@ -29,7 +29,8 @@ const Filename = "metadata.sqlite"
 const readers = 4
 
 // Store keeps the control messages that wait for review, the applied
-// checkgroups, the creation times of groups and the counts of unknown groups.
+// checkgroups, the creation times of groups, and the counts of unknown groups
+// and of the spam filter.
 type Store struct {
 	db     *sql.DB
 	syncer *walsync.Syncer

@@ -2,11 +2,41 @@
 
 What changed in each release of gonn, newest first, for the people who run a site and the people who use one.
 
-## Next release
+## v0.8.0 (2026-12-30)
+
+Epic: [spam filter](developer/done/2026-12-29-spam-filter/) ([demo](developer/done/2026-12-29-spam-filter/demo.md)).
+
+gonn has a spam filter of its own. It begins by telling you what it would drop, and drops nothing until you say so. Two keys of the web newsreader have changed.
+
+### Security
+
+- **The spam filter finds floods, binaries in text groups and mass crossposts.** It is on after the upgrade, and only reports. See [chapter 19 of the handbook](docs/handbook/19-spam-filter.md).
+- **It keeps what it finds for up to 30 days,** with the names of your readers' accounts where a post of theirs was a hit. If you tell your readers what you store, add that. See [chapter 15](docs/handbook/15-security.md#the-spam-filter).
+
+### ⚠️ Action required
+
+1. **Take a backup before you upgrade.** `metadata.sqlite` goes to schema 18, which an older gonn refuses. `site.yaml` stays at version 2.
+2. **Allow for about 80 MB more memory** at the peak of a fast feed, and 30 MB at rest.
+3. **Look at `gonn spam status` and `gonn spam list` after a week or two,** and decide for each check whether to switch it to `drop`. Do that with `gonn spam mode <check> drop`: on a site that you have already, the first such command makes a buffer of 64 MiB for copies of what is dropped, and asks first. See [Read the reports](docs/handbook/19-spam-filter.md#read-the-reports).
+4. **Add `spam-rules.yaml` to your backup** once you have rules of your own, if you name the files one by one.
+5. Scripts that read `gonn peer status` or `gonn stats` find new lines in them, and `gonn_articles_total` has the new decision `spam`. See [the upgrade note](docs/handbook/16-upgrading.md#the-spam-filter-2026-12-30).
 
 ### Features
 
+- **Five checks,** each `off`, `report` or `drop`: the same text again and again (`body`), the same sender and subject (`sender`), many articles of one author (`host`), too many groups (`crosspost`), and binaries in groups for text (`binary`). The [limits](docs/reference/site-yaml.md#spam) can be changed while gonn runs.
+- **Rules of your own** for the sender, the subject, the text, the addresses in it, the posting host and the path. A rule reports, drops, or lets through what the checks would drop, for all groups or some, and can have a last day. **`gonn spam rule try`** shows which stored articles a rule would have hit, before you use it. See [Rules of your own](docs/handbook/19-spam-filter.md#rules-of-your-own).
+- **A dropped article vanishes silently.** The peer gets the reply of an accepted article. gonn remembers the Message-ID, and keeps a copy for a while in the group `spam`, which only accounts that name it can read.
+- **`gonn spam list` and `gonn spam show`** say what was found, why, and what became of an article. `gonn spam test` says what the filter would do with one now.
+- **Posts of your readers go through the text and binary checks and your rules too.** They are told: `441` with a reason, and the text is not lost. A cancel is not checked.
+- **Moderated groups are exempt,** since a moderator has read the articles. A crosspost to a moderated and an ordinary group is checked. `spam.exempt-moderated` ends the exemption.
+- **`gonn peer spam <peer> report`** never drops the articles of a peer that you trust.
+- **The log tells when a flood begins and ends,** with one line each. The [metrics](docs/reference/metrics.md) and `gonn stats` count what each check and rule found.
 - **Two keys of the web newsreader changed.** `Shift+S` now finds groups to subscribe to, beside `Shift+U`, which unsubscribes. It works on every screen, takes the place of `Shift+A`, and Esc leads back to where you were. The search over all groups moved from `Shift+S` to `Shift+F` and `/`. While reading, only `/` searches, since `Shift+F` still answers. In the menu of a group, only `Shift+F` does, since `/` still finds a thread there. See [Keys](docs/reader/browser/11-keys.md).
+
+### Infrastructure and cleanup
+
+- New sites have a third buffer, `spam`, with 64 MiB.
+- The load test can send real texts and add rules (`make load TEXT=1 RULES=100`), and measure a try beside the feed (`TRIES=1`).
 
 ## v0.7.0 (2026-12-29)
 

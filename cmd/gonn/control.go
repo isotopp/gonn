@@ -185,6 +185,27 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 	case "controlmsg.list":
 		list, err := s.admission.ListControls(ctx, req.Args)
 		return list, true, err
+	case "spam.drop.plan":
+		plan, err := s.planSpamDrop(req.Args)
+		return plan, true, err
+	case "spam.status":
+		status, err := s.spamStatus(req.Args)
+		return status, true, err
+	case "spam.list":
+		list, err := s.listSpamHits(ctx, req.Args)
+		return list, true, err
+	case "spam.show":
+		shown, err := s.showSpam(ctx, req.Args)
+		return shown, true, err
+	case "spam.test":
+		test, err := s.testSpam(ctx, req.Args)
+		return test, true, err
+	case "spam.rule.list":
+		list, err := s.listSpamRules(req.Args)
+		return list, true, err
+	case "spam.rule.try":
+		try, err := s.trySpamRule(ctx, req.Args)
+		return try, true, err
 	case "search.status":
 		return s.searchStatus(ctx), true, nil
 	default:
@@ -313,6 +334,8 @@ func (s *daemon) handle(ctx context.Context, req control.Request) (string, error
 		return s.enableJunk(ctx, req.Args)
 	case "group.junk.disable":
 		return s.disableJunk(ctx, req.Args)
+	case "spam.drop":
+		return s.spamDrop(ctx, req.Args)
 	case "controlmsg.approve":
 		return s.admission.ReviewControl(ctx, req.Args, true)
 	case "controlmsg.applied":
@@ -367,6 +390,12 @@ func (s *daemon) handleLocked(req control.Request) (string, error) {
 		return s.removeJunk(req.Args)
 	case "group.unknown.junk":
 		return s.junkUnknown(req.Args)
+	case "spam.rule.add":
+		return s.changeSpamRule(req.Args, true)
+	case "spam.rule.set":
+		return s.changeSpamRule(req.Args, false)
+	case "spam.rule.remove":
+		return s.removeSpamRules(req.Args)
 	case "motd.show", "motd.set", "motd.clear":
 		return s.motdAction(req.Action, req.Args)
 	case "user.add", "user.rotate", "user.groups", "user.moderates", "user.limit", "user.enable", "user.disable", "user.remove":
@@ -375,6 +404,8 @@ func (s *daemon) handleLocked(req control.Request) (string, error) {
 		return s.pausePeer(req.Args, true)
 	case "peer.resume":
 		return s.pausePeer(req.Args, false)
+	case "peer.spam":
+		return s.savePeer(management.PeerWithSpam(s.peers, req.Args))
 	case "peer.inbound.set":
 		return s.savePeer(management.InboundPeer(s.peers, req.Args))
 	case "peer.outbound.set":

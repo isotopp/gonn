@@ -44,7 +44,7 @@ flowchart LR
 ```
 
 1. **Offer.** An upstream peer offers an article by its Message-ID. gonn answers whether it wants it. It refuses an article it already knows, and defers one that another peer is sending at that moment. It cannot judge more than that: an offer has only the Message-ID.
-2. **Admission.** gonn reads the article and checks its headers. An article for no carried group goes to [`junk`](07-groups.md#unknown-groups), or is rejected if that is off (except a [signed control message](07-groups.md#control-messages)). gonn rejects one that is too old or too large, and one whose `Path` already names the site. It adds its own name to the `Path` of an article it accepts. A reader's post goes through the same checks, plus the reader's posting rules, and gets `.POSTED` in its `Path`.
+2. **Admission.** gonn reads the article and checks its headers. An article for no carried group goes to [`junk`](07-groups.md#unknown-groups), or is rejected if that is off (except a [signed control message](07-groups.md#control-messages)). gonn rejects one that is too old or too large, and one whose `Path` already names the site. The [spam filter](19-spam-filter.md) looks at the rest; it reports what it finds, and drops articles only if you tell it to. It adds its own name to the `Path` of an article it accepts. A reader's post goes through the same checks, plus the reader's posting rules, and gets `.POSTED` in its `Path`.
 3. **Filing.** gonn chooses a storage destination with the first matching **storage rule**. It writes the body to the current **buffer** of that **metabuf**. In the **article store** it records the Message-ID in **history**, where the body is, and an article number in each carried group the article names. Cancels and the messages that create and remove groups go into the [control groups](07-groups.md#the-control-groups) instead.
 4. **Queueing.** For every downstream peer whose **effective subscription** matches at least one of the article's groups, gonn adds the Message-ID to that peer's **outbound queue**. This decision is made once, at arrival.
 5. **Delivery.** gonn connects to each downstream peer that has work waiting, over several connections if there is much of it, and sends queued articles, the most recent part of the queue first. It sends the article as stored and never sends an article back to a site already in its `Path`.
@@ -70,13 +70,13 @@ What you send a downstream peer is decided by two group patterns:
 
 A group is sent only if it matches both. The result is the **effective subscription**. A peer can ask for more than you allow; the extra patterns wait until you widen the limit. Chapter 9 covers this.
 
-There is no inbound subscription in gonn. What an upstream sends you is up to the upstream; gonn files nothing outside your carried groups, except in `junk`.
+There is no inbound subscription in gonn. What an upstream sends you is up to the upstream; gonn files nothing outside your carried groups, except in `junk`, and in `spam` what the [spam filter](19-spam-filter.md) dropped.
 
 ### Storage is circular
 
 Article bodies live in **buffers**: files of fixed size, created at full size up front. Buffers are grouped into **metabufs**, and a metabuf writes its buffers in turn, each new article after the previous one. When the last is full, writing goes round to the first and overwrites the oldest articles. How long an article stays available depends on the metabuf's total size and how fast articles arrive, not on a configured age.
 
-A site starts with two metabufs of one buffer each: `default` with 1 GiB, and `junk` with 256 MiB for [articles that name only unknown groups](07-groups.md#unknown-groups). Chapter 6 explains how to size and grow metabufs, and how storage rules send different groups to different metabufs.
+A site starts with three metabufs of one buffer each: `default` with 1 GiB, `junk` with 256 MiB for [articles that name only unknown groups](07-groups.md#unknown-groups), and `spam` with 64 MiB for copies of [what the spam filter dropped](19-spam-filter.md#the-copies-in-spam). Chapter 6 explains how to size and grow metabufs, and how storage rules send different groups to different metabufs.
 
 ### Known is not the same as available
 
@@ -107,9 +107,10 @@ After `gonn init` and a first start, a site directory looks like this:
 ├── storage/                  the storage directory: all data
 │   ├── default.cycbuff       1 GiB article buffer
 │   ├── junk.cycbuff          256 MiB buffer for articles for unknown groups
+│   ├── spam.cycbuff          64 MiB buffer for copies of dropped articles
 │   ├── articles.pebble/      article store: history, article numbers, post ownership
 │   └── metadata.sqlite       control messages waiting for review, creation times of groups,
-│                             counts of unknown groups
+│                             counts of unknown groups and of the spam filter
 ├── storage.yaml              buffers and storage rules
 ├── control-keys.yaml         the keys that sign control messages, and their groups
 ├── control-keys.gpg          the keys themselves
@@ -122,7 +123,7 @@ After `gonn init` and a first start, a site directory looks like this:
 └── .serve.lock               held while the daemon runs
 ```
 
-Further files appear as you configure the site: `groups.yaml` (the carried-group catalogue), `junk-groups.txt` (the unknown groups that you decided against), `nnrp/readers.yaml`, `storage-proposed.yaml` (staged changes of the storage), and per-peer files. In `storage/`, `queues/` gets the peers' queues and `users/` the web readers' databases. Everything in the directory is private to the daemon user.
+Further files appear as you configure the site: `groups.yaml` (the carried-group catalogue), `junk-groups.txt` (the unknown groups that you decided against), `spam-rules.yaml` (your rules of the spam filter), `nnrp/readers.yaml`, `storage-proposed.yaml` (staged changes of the storage), and per-peer files. In `storage/`, `queues/` gets the peers' queues and `users/` the web readers' databases. Everything in the directory is private to the daemon user.
 
 ## See also
 

@@ -31,6 +31,7 @@ func TestConfigSetHelpListsTheSettableSections(t *testing.T) {
 		"  web: enabled, address, peers, readers, show-version, login-wait, trusted-proxies\n",
 		"  metrics: token-file, enabled, address\n",
 		"  articles: max-bytes, history-window, expire-at, crosspost-limit, owner-withdrawal-window, junk\n",
+		"  spam: exempt-moderated, crosspost, crosspost-limit, binary, binary-groups, body, body-limit, body-followup-limit, sender, sender-limit, host, host-limit\n",
 		"  tls: certificate, key\n",
 		"  login: deadline\n",
 		"  mail: server, username, password-file, from, timeout, ca-file\n",

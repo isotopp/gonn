@@ -24,6 +24,7 @@ import (
 	"gonn/internal/loginguard"
 	"gonn/internal/reader"
 	"gonn/internal/readerapi"
+	"gonn/internal/storage"
 	"gonn/internal/userdb"
 	"gonn/internal/weblogin"
 )
@@ -41,6 +42,9 @@ const (
 	sessionPath   = readerapi.Prefix + "session"
 	loginBody     = `{"username":"` + username + `","password":"` + secret + `"}`
 )
+
+// noStorage is the storage of a site without a buffer.
+var noStorage = storage.Fixed(storage.Configuration{}, nil, nil)
 
 // api is the interface on an HTTPS server in the fake network and time of a
 // synctest bubble, with one account.
@@ -76,7 +80,7 @@ func testAlone(t *testing.T, run func(*testing.T, *api)) {
 			t.Fatal(err)
 		}
 		a.articles = make(watermarks)
-		a.core = reader.New(reader.Options{Articles: a.articles}, reader.Settings{})
+		a.core = reader.New(reader.Options{Articles: a.articles, Storage: noStorage}, reader.Settings{})
 		a.settings.Motd = motd
 		a.account("verifier: " + verifier)
 		a.users = userdb.Open(filepath.Join(a.dir, "users"))

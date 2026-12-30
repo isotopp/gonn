@@ -20,6 +20,9 @@ import (
 	"gonn/internal/nntpwire"
 	"gonn/internal/postlimit"
 	"gonn/internal/site"
+	"gonn/internal/spamfilter"
+	"gonn/internal/spamhits"
+	"gonn/internal/spamstats"
 	"gonn/internal/spool"
 	"gonn/internal/storage"
 	"gonn/internal/submission"
@@ -100,6 +103,12 @@ type Options struct {
 	// Unknown counts the articles that name no carried group. Nil counts
 	// nothing.
 	Unknown *unknowngroups.Table
+	// Spam checks the articles of peers. Nil checks nothing.
+	Spam SpamFilter
+	// SpamHits gets what Spam found. Nil keeps nothing.
+	SpamHits *spamhits.List
+	// SpamStats counts what Spam found. Nil counts nothing.
+	SpamStats *spamstats.Stats
 }
 
 // Service files articles: it checks offers against history, stores
@@ -127,6 +136,14 @@ type Service struct {
 	// could not be checked, an article that the junk buffer did not take, a full
 	// list of pending controls, and its full size cap for checkgroups.
 	uncheckedWarned, junkWarned, fullWarned, sizeWarned everyMinute
+	// spamWarned does the same for a spam filter that fails, and copyWarned for a
+	// dropped article of which no copy is kept.
+	spamWarned, copyWarned everyMinute
+	// spam is Options.Spam, spamHits Options.SpamHits and spamStats
+	// Options.SpamStats. The last two have a lock of their own.
+	spam      SpamFilter
+	spamHits  *spamhits.List
+	spamStats *spamstats.Stats
 
 	// unknown is Options.Unknown, which has a lock of its own. unknownFailed
 	// says that the last SaveUnknownGroups failed.
@@ -205,6 +222,8 @@ func New(options Options) *Service {
 		site: options.Site, history: options.History, controls: options.Controls, storage: options.Storage, delivery: options.Delivery, state: state,
 		pending: make(map[string]struct{}), checkFailed: make(map[string]time.Time), checks: newCheckQueue(options.Stop), groupsChanged: options.GroupsChanged,
 		unknown:  options.Unknown,
+		spam:     options.Spam,
+		spamHits: options.SpamHits, spamStats: options.SpamStats,
 		articles: options.Articles, maxPending: maxPending,
 		checkgroupsLimits: options.Checkgroups, maxCheckgroupsBytes: maxCheckgroupsBytes,
 		controlChecks: ControlChecks{Err: errNoControlChecker},
@@ -257,13 +276,15 @@ func (a *Service) RecordPostOverLimit(kind postlimit.Kind) {
 	a.inbound.PostOverLimit(kind)
 }
 
-// RecordForwarded counts a reader post mailed to a moderator.
-func (a *Service) RecordForwarded() {
+// RecordForwarded counts a reader post mailed to a moderator, and enters what the
+// spam filter found in it into the list of hits.
+func (a *Service) RecordForwarded(post CheckedPost) {
 	a.inbound.Forwarded()
+	a.recordHits(post.Proto.Parsed.MessageID, a.now(), spamhits.Source{Account: post.request.Account}, post.spam, spamhits.Forwarded)
 }
 
 // RecordForwardFailed counts a reader post that could not be mailed to the
-// moderator, by the step that failed.
+// moderator, by the step that failed. It leaves no hits.
 func (a *Service) RecordForwardFailed(step submission.Step) {
 	a.inbound.ForwardFailed(step)
 }
@@ -385,6 +406,8 @@ type Transfer struct {
 	Identities []string
 	// PathIdentity is the site's own.
 	PathIdentity string
+	// SpamReportOnly has the spam filter only report the article (peers.Peer).
+	SpamReportOnly bool
 	// Apart, if set, runs the check of a control message's signature. That can
 	// take seconds, so the session gives back what others wait for until check
 	// returns, and runs one check at a time.
@@ -404,8 +427,8 @@ var errDateInFuture = errors.New("article date is more than 24 hours in the futu
 // File files an article a peer transferred, and counts the outcome. It
 // refuses an article whose Path already names the site, rejects one dated
 // more than maxDateAhead after its arrival or without approval for a
-// moderated group (RFC 5537 section 3.7 step 5), and stores an accepted
-// one with the site's identity and a Path diagnostic added (RFC 5537
+// moderated group (RFC 5537 section 3.7 step 5), drops what the spam filter
+// says, and stores an accepted one with the site's identity and a Path diagnostic added (RFC 5537
 // section 3.2.1).
 //
 // A final rejection enters history before File returns, so the caller must
@@ -525,41 +548,93 @@ func (a *Service) fileArticle(ctx context.Context, transfer Transfer, id string,
 		return rejected(errDateInFuture)
 	}
 
-	var carried []string
-	moderated := ""
-	for _, name := range parsed.Newsgroups {
-		if group, found := active.Groups.Lookup(name); found {
-			carried = append(carried, name)
-			if group.Moderated && moderated == "" {
-				moderated = name
-			}
-		}
-	}
+	carried, moderated, unmoderated := active.carried(parsed)
 	// Control messages need approval too (RFC 5537 section 5).
 	if moderated != "" && !parsed.Approved() {
 		slog.Log(ctx, a.unapprovedLevel(transfer.Peer, arrived), "article rejected: no Approved header for moderated group",
 			"group", moderated, "message-id", id, "peer", transfer.Peer)
 		return rejected(fmt.Errorf("no Approved header for moderated group %s", moderated))
 	}
-	var checked *checkedControl
+	var found uncarried
+	var unlisted []string // The unknown groups that count, if no group is carried.
 	if len(carried) == 0 {
-		found := a.checkUncarried(ctx, transfer, parsed, raw, active.Storage)
+		found = a.checkUncarried(ctx, transfer, parsed, raw, active.Storage)
 		if found.later != nil {
 			return deferred(found.later)
 		}
 		if found.genuine == nil {
-			return a.fileUnknown(ctx, transfer, parsed, raw, active, found.newgroup)
+			if unlisted = a.unlisted(parsed, active); len(unlisted) == 0 {
+				return rejected(errNoCarriedGroup)
+			}
 		}
-		checked = found.genuine
-		// The check may have taken a while. The article arrives now, so that
-		// it comes after those that were filed meanwhile.
-		active, arrived = a.State(), a.now()
 	}
+
+	spam := a.checkSpam(spamfilter.Article{
+		Parsed: parsed, Raw: raw, Arrived: arrived,
+		Moderated: moderated != "" && !unmoderated, ReportOnly: transfer.SpamReportOnly,
+	})
+	checked := found.genuine
+	if spam.Drop {
+		if len(carried) > 0 {
+			checked = a.keepControl(ctx, transfer, parsed, raw)
+		}
+		if checked == nil {
+			a.recordHits(id, arrived, spamhits.Source{Peer: transfer.Peer}, spam, spamhits.Dropped)
+			return a.drop(ctx, transfer, parsed, raw, active)
+		}
+		spam = spam.Spared()
+	}
+	var decided decision
+	if len(carried) == 0 && checked == nil {
+		decided = a.fileUnknown(ctx, transfer, parsed, raw, active, unlisted, found.newgroup)
+	} else {
+		if checked != nil {
+			// The check may have taken a while. The article arrives now, so that
+			// it comes after those that were filed meanwhile.
+			active, arrived = a.State(), a.now()
+		}
+		decided = a.fileCarried(ctx, transfer, parsed, raw, active, arrived, carried, checked)
+	}
+	a.spamSettled(id, spam, decided)
+	if decided.settled() {
+		result := spamhits.Rejected
+		switch decided.disposition {
+		case counters.TransferAccepted:
+			result = spamhits.Accepted
+		case counters.TransferJunked:
+			result = spamhits.Junk
+		}
+		a.recordHits(id, arrived, spamhits.Source{Peer: transfer.Peer}, spam, result)
+	}
+	return decided
+}
+
+// carried returns the carried groups that an article names, the first moderated one
+// of them, and whether one is not moderated.
+func (s State) carried(parsed article.Parsed) (carried []string, moderated string, unmoderated bool) {
+	for _, name := range parsed.Newsgroups {
+		if group, found := s.Groups.Lookup(name); found {
+			carried = append(carried, name)
+			if !group.Moderated {
+				unmoderated = true
+			} else if moderated == "" {
+				moderated = name
+			}
+		}
+	}
+	return carried, moderated, unmoderated
+}
+
+// fileCarried files an article that passed all checks in the carried groups that
+// it names, or in the control group of its command. checked is the control message
+// in it, if that was checked already.
+func (a *Service) fileCarried(ctx context.Context, transfer Transfer, parsed article.Parsed, raw []byte, active State, arrived time.Time,
+	carried []string, checked *checkedControl) decision {
 	filed, destination, found := place(active.Storage.Rules, parsed, carried)
 	if !found {
 		return deferred(errors.New("article storage has no matching rule"))
 	}
-	raw, parsed, err = article.RelayPath(raw, parsed, transfer.PathIdentity, transfer.Identities)
+	raw, parsed, err := article.RelayPath(raw, parsed, transfer.PathIdentity, transfer.Identities)
 	if err != nil {
 		return deferred(err)
 	}
@@ -606,8 +681,8 @@ type Article struct {
 	// the article was filed. checkApart is Transfer.Apart.
 	checked    *checkedControl
 	checkApart func(check func())
-	// junk is set for an article in groups.Junk (fileUnknown).
-	junk bool
+	// own is the own group that the article is filed in (fileOwn), or empty.
+	own string
 }
 
 // Committed is the outcome of Commit: the disposition, and the article's body,
@@ -627,6 +702,10 @@ func (a *Service) Commit(ctx context.Context, active State, incoming Article) (C
 	id := parsed.MessageID
 	entry := articles.Article{History: articles.History{MessageID: id, ArrivedAt: incoming.Arrived, PostedAt: parsed.PostedAt}}
 	if incoming.Destination != "trash" {
+		store := a.storage.Store
+		if incoming.own == groups.Spam {
+			store = a.storage.TryStore // The peer does not wait for a copy.
+		}
 		var protected spool.Token
 		if incoming.withdrawal != nil && parsed.Headers.Get("Supersedes") != "" {
 			var err error
@@ -635,14 +714,14 @@ func (a *Service) Commit(ctx context.Context, active State, incoming Article) (C
 				return Committed{Result: counters.TransferDeferred}, err
 			}
 		}
-		token, release, err := a.storage.Store(ctx, active.Storage, incoming.Destination, incoming.Raw, protected)
+		token, release, err := store(ctx, active.Storage, incoming.Destination, incoming.Raw, protected)
 		for errors.Is(err, storage.ErrStaleStorage) || errors.Is(err, storage.ErrMemberRetired) {
 			// A sync made a member current after this filing took its
 			// snapshot, or the member it chose was retired before it could
 			// append. Either change is published by now, so file into the
 			// published configuration instead.
 			active.Storage = a.State().Storage
-			token, release, err = a.storage.Store(ctx, active.Storage, incoming.Destination, incoming.Raw, protected)
+			token, release, err = store(ctx, active.Storage, incoming.Destination, incoming.Raw, protected)
 		}
 		if errors.Is(err, spool.ErrRecordDoesNotFit) {
 			return Committed{Result: counters.TransferRejected, unstored: true}, err
@@ -671,12 +750,9 @@ func (a *Service) Commit(ctx context.Context, active State, incoming Article) (C
 				return err
 			}
 		}
-		return applyWithdrawal(filing, active.Storage, parsed, incoming.junk)
+		return applyWithdrawal(filing, active.Storage, parsed, incoming.own)
 	})
 	result, err := filingResult(recorded)
-	if result == counters.TransferAccepted && incoming.junk {
-		result = counters.TransferJunked
-	}
 	return Committed{Result: result, body: entry.Body}, err
 }
 

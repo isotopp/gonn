@@ -569,7 +569,7 @@ The article is 8-bit. It is quoted-printable if a word is too long for a line of
 | `403` | `no_post_identity` | The user has not set [`post-identity`](#put-settings) |
 | `403` | `group_refused` | A group does not exist, or the account may not use it. The text names the group, but not which of the two it is. |
 | `403` | `answer_by_mail` | See above |
-| `403` | `post_refused` | Any other rule of the site. The text has the reason, in the words of NNTP. |
+| `403` | `post_refused` | Any other rule of the site, [the spam filter](nntp-responses.md#posts-and-the-spam-filter) included. The text has the reason, in the words of NNTP. |
 | `404` | `not_found` | The article in `answers` is gone or hidden, or never was here |
 | `409` | `key_used` | [Another post](#sending-a-post-again) had this key |
 | `409` | `unconfirmed` | It is not known whether the moderator [got the post](#sending-a-post-again) |

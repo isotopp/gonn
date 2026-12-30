@@ -24,6 +24,7 @@ gonn is a Usenet news server. These pages are for the people who run a gonn site
 | Offer the web interface for readers | [The web interface](handbook/10-readers.md#the-web-interface-for-readers), and [a reverse proxy](handbook/05-configuration.md#behind-a-reverse-proxy) before it |
 | Carry moderated groups | [Set up moderated groups](handbook/10-readers.md#set-up-moderated-groups) |
 | Keep articles longer, or replace a buffer | [Setting up storage](handbook/06-storage.md) |
+| Keep spam out | [The spam filter](handbook/19-spam-filter.md) |
 | Know that the site is well | [Monitoring](handbook/11-monitoring.md) and [Maintenance jobs](handbook/12-maintenance.md) |
 | Prepare for the loss of a disk, or recover from it | [Backup and recovery](handbook/13-backup-and-recovery.md) |
 | Find out why something does not work | [Troubleshooting](handbook/17-troubleshooting.md) |
@@ -78,6 +79,8 @@ The handbook says what to do instead. What is planned is in [`developer/future-w
 - Client certificates for peers ([chapter 15](handbook/15-security.md#network-exposure)).
 - A command to create many reader accounts ([chapter 10](handbook/10-readers.md#many-accounts-at-once) has a shell loop).
 - A command for the operator to cancel a reader's post ([chapter 10](handbook/10-readers.md#handling-abuse)).
+- A command that puts a wrongly dropped article back into its groups ([chapter 19](handbook/19-spam-filter.md#when-a-good-article-was-dropped)).
+- NoCeM, and a search for texts that are similar but not equal ([chapter 19](handbook/19-spam-filter.md#what-it-does-not-find)).
 - A tool for moderators. They read mail, and post with their own software or the small program in the [handout](handouts/moderators/approving.md#posting-the-approved-article).
 - A load test on a disk of your choice: it always creates its site under `/tmp` ([chapter 14](handbook/14-performance.md#measuring-your-hardware)).
 - A Grafana dashboard ([chapter 11](handbook/11-monitoring.md#dashboards) suggests a layout).

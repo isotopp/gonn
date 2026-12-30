@@ -18,6 +18,7 @@ import (
 	"gonn/internal/groups"
 	"gonn/internal/loginguard"
 	"gonn/internal/reader"
+	"gonn/internal/storage"
 	"gonn/internal/userdb"
 	"gonn/internal/weblogin"
 )
@@ -48,7 +49,7 @@ func TestARegisteredCall(t *testing.T) {
 		}
 		users := userdb.Open(filepath.Join(dir, "users"))
 		defer users.Close()
-		core := reader.New(reader.Options{}, settings)
+		core := reader.New(reader.Options{Storage: storage.Fixed(storage.Configuration{}, nil, nil)}, settings)
 		s := New(Options{Readers: core, Users: users, Logins: weblogin.New(loginguard.New(loginguard.Options{}, nil, nil), nil)}).(*service)
 
 		type input struct {

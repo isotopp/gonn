@@ -84,7 +84,8 @@ func outputSite(t *testing.T) (binary, site string) {
 
 // The text form of the commands with JSON output is the same as before
 // they had it (US-09), except that group list now shows the submission
-// form, peer status the agreed connections, and stats the web newsreader.
+// form, peer status the agreed connections and the spam filter, and stats the web newsreader
+// and the spam filter.
 // Readers are listed without their verifiers.
 func TestTextOutputIsUnchanged(t *testing.T) {
 	t.Parallel()
@@ -130,6 +131,7 @@ type peerDirectionsJSON struct {
 		Connections int    `json:"connections"`
 	} `json:"outbound"`
 	PathIdentities []string `json:"path_identities"`
+	SpamReportOnly bool     `json:"spam_report_only"`
 }
 
 // stats --output json, peer list --output json and peer status --output
@@ -144,9 +146,9 @@ func TestJSONOutput(t *testing.T) {
 	decodeOne(t, controlTestCommand(t, binary, site, true, "peer", "list", "--output", "json"), &list)
 	want := `{"peers":[` +
 		`{"name":"both","legacy":false,"inbound":{"username":"both-in","paused":true},"outbound":{"address":"news.example.net:563","username":"both-out","paused":false,"connections":4},` +
-		`"path_identities":["news.example.net","old.example.net"]},` +
-		`{"name":"down","legacy":false,"inbound":null,"outbound":{"address":"news.example.org:563","username":"down-login","paused":false,"connections":4},"path_identities":["down"]},` +
-		`{"name":"up","legacy":false,"inbound":{"username":"up-login","paused":false},"outbound":null,"path_identities":["up"]}]}`
+		`"path_identities":["news.example.net","old.example.net"],"spam_report_only":false},` +
+		`{"name":"down","legacy":false,"inbound":null,"outbound":{"address":"news.example.org:563","username":"down-login","paused":false,"connections":4},"path_identities":["down"],"spam_report_only":false},` +
+		`{"name":"up","legacy":false,"inbound":{"username":"up-login","paused":false},"outbound":null,"path_identities":["up"],"spam_report_only":false}]}`
 	if got, _ := json.Marshal(list); string(got) != want {
 		t.Errorf("peer list JSON = %s\nwant %s", got, want)
 	}
@@ -320,6 +322,7 @@ type statsJSON struct {
 		Failed []json.RawMessage `json:"failed"`
 	} `json:"admission"`
 	Articles      json.RawMessage `json:"articles"`
+	SpamFilter    json.RawMessage `json:"spam_filter"`
 	Offers        json.RawMessage `json:"offers_deferred"`
 	Transit       json.RawMessage `json:"transit_replies"`
 	ReaderPosts   json.RawMessage `json:"reader_posts"`

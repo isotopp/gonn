@@ -1,6 +1,6 @@
 # Spam filter: findings
 
-Status: research of 2026-12-29, set aside by the operator for later. There are no stories yet. What gonn's filter does is still to be decided.
+Status: research of 2026-12-29. What gonn builds from it is in the [user stories](user-stories.md); where the two differ, the stories hold.
 
 **Decided by the operator (2026-12-29):** gonn gets a filter of its own, written in Go and built in. It does not run Cleanfeed or another filter program.
 

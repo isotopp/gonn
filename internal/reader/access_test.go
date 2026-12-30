@@ -4,12 +4,14 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"gonn/internal/storage"
 )
 
 // HoldPosts is new with the package split (the daemon held its own lock
 // before), and no daemon test changes the policy while a post is filing.
 func TestHoldPostsWaitsForFilingPostAndKeepsNextOut(t *testing.T) {
-	access := New(Options{}, Settings{})
+	access := New(Options{Storage: storage.Fixed(storage.Configuration{}, nil, nil)}, Settings{})
 	leave, err := access.posts.Enter(t.Context()) // A post is being filed.
 	if err != nil {
 		t.Fatal(err)
@@ -53,7 +55,7 @@ func TestHoldPostsWaitsForFilingPostAndKeepsNextOut(t *testing.T) {
 func TestPublishedSettingsDecideReaderAccess(t *testing.T) {
 	accounts := Accounts{"reader": {Username: "reader", Verifier: "v", AccountID: "id"}}
 	identity := Identity{username: "reader", verifier: "v", accountID: "id"}
-	access := New(Options{}, Settings{})
+	access := New(Options{Storage: storage.Fixed(storage.Configuration{}, nil, nil)}, Settings{})
 	if _, ok := access.View(identity); ok {
 		t.Fatal("reader allowed without an account")
 	}

@@ -189,6 +189,8 @@ Compare the inbound counters in `gonn stats`:
 
 In Prometheus, `rate(gonn_articles_total{decision=~"rejected|junk"}[1h])` shows the same (chapter 11).
 
+**`articles spam` and `articles spam reported`** show how much spam comes, whatever the groups. `gonn spam list --peer <peer>` has examples to send to the upstream ([chapter 19](19-spam-filter.md#peers)).
+
 ## Checklist
 
 - [ ] Every outbound peer has a limit you chose and a request it asked for

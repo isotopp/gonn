@@ -29,6 +29,7 @@ import (
 	"gonn/internal/groups"
 	"gonn/internal/moderators"
 	"gonn/internal/sitefile"
+	"gonn/internal/spamfilter"
 	"gonn/internal/spool"
 
 	"go.yaml.in/yaml/v3"
@@ -49,7 +50,7 @@ type newBuffer struct {
 }
 
 // newBuffers are the buffers Init makes. The tests make smaller ones.
-var newBuffers = []newBuffer{{"default", 1 << 30}, {groups.Junk, JunkBufferBytes}}
+var newBuffers = []newBuffer{{"default", 1 << 30}, {groups.Junk, JunkBufferBytes}, {groups.Spam, SpamBufferBytes}}
 
 // Config is the site configuration as site.yaml holds it.
 type Config struct {
@@ -62,8 +63,10 @@ type Config struct {
 	Search           SearchSettings  `yaml:"search"`
 	Metrics          MetricsSettings `yaml:"metrics"`
 	Articles         ArticleSettings `yaml:"articles"`
-	TLS              TLSSettings     `yaml:"tls"`
-	Paths            DataPaths       `yaml:"paths"`
+	// Spam are the settings of the spam filter.
+	Spam  spamfilter.Settings `yaml:"spam"`
+	TLS   TLSSettings         `yaml:"tls"`
+	Paths DataPaths           `yaml:"paths"`
 
 	// The runtime settings of the settings table (table.go) that have
 	// their own sections. Each is read at start; a site without them keeps
@@ -270,6 +273,7 @@ func defaultConfig() Config {
 		Web:          WebSettings{Address: "127.0.0.1:8443", Peers: true, ShowVersion: true},
 		Metrics:      MetricsSettings{Address: "127.0.0.1:9564"},
 		Articles:     articles,
+		Spam:         spamfilter.DefaultSettings(),
 		TLS:          TLSSettings{Certificate: "tls/cert.pem", Key: "tls/key.pem"},
 		Paths:        DataPaths{Storage: "storage", Peers: "peers", NNRP: "nnrp", Control: DefaultControlPath},
 	}
@@ -277,7 +281,7 @@ func defaultConfig() Config {
 
 // Init creates a site in the directory site: the TLS certificate, unless
 // cert and key name existing files, the storage directory with a default
-// cycbuff and one for the group junk, storage.yaml, the peers and nnrp directories, the moderators list of INN's
+// cycbuff and one each for the groups junk and spam, storage.yaml, the peers and nnrp directories, the moderators list of INN's
 // sample, the keys that sign the control messages of the Big 8 and of de.*,
 // and site.yaml last, which shows the settings it leaves out as
 // commented-out defaults. The storage directory is storage, which counts
@@ -428,7 +432,7 @@ func Init(site, storage, cert, key string) (err error) {
 }
 
 // newStorage is the storage.yaml of a new site: newBuffers, and one rule that
-// sends every carried group to the first of them. The group junk needs no rule.
+// sends every carried group to the first of them. The own groups need no rule.
 func newStorage() any {
 	type buffer struct{ Name, Size string }
 	type metabuf struct {
@@ -565,7 +569,7 @@ func readSiteFile(site string) (siteFile, error) {
 // memory, without decoding the result.
 func loadSiteFile(site string) (siteFile, *yaml.Node, error) {
 	file := siteFile{name: sitefile.Path(site, File), cfg: Config{
-		PathIdentity: "gonn", Articles: DefaultArticleSettings(),
+		PathIdentity: "gonn", Articles: DefaultArticleSettings(), Spam: spamfilter.DefaultSettings(),
 		Reader: ReaderSettings{PostsPerHour: DefaultPostsPerHour, ModeratedPostsPerHour: DefaultModeratedPostsPerHour},
 		Search: SearchSettings{Enabled: true},
 		Web:    WebSettings{Peers: true, ShowVersion: true},
@@ -656,6 +660,9 @@ func (cfg Config) Validate() error {
 	}
 	if cfg.Articles.CrosspostLimit <= 0 {
 		return errors.New("articles.crosspost-limit must be positive")
+	}
+	if err := cfg.Spam.Validate(); err != nil {
+		return err
 	}
 	if cfg.Reader.PostsPerHour < 0 || cfg.Reader.ModeratedPostsPerHour < 0 {
 		return errors.New("reader.posts-per-hour and reader.moderated-posts-per-hour must be positive, or 0 for no limit")

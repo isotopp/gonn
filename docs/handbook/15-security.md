@@ -232,8 +232,9 @@ You run the server, so you can see more of your readers than they may think. The
 | When each session began and was last used, without the address or the device | `storage/users/` | Web readers | Until the session ends. One that nobody used for 30 days is deleted when the reader next logs in or uses another device. |
 | Message-IDs of the newest 2,000 posts, over NNTP too | `storage/users/` | Who has logged in on the web once | Until the account is removed |
 | Which account made which post | `storage/articles.pebble` | Everybody | [`articles.owner-withdrawal-window`](../reference/site-yaml.md#articles), 30 days by default |
+| Posts that the [spam filter](#the-spam-filter) found or refused: the account, the Message-ID, the time and the reason, without the text | `storage/metadata.sqlite` | Everybody who posts | 30 days at most |
 | The address a post came from | The article, for the whole world | Everybody who posts | As long as the article exists anywhere |
-| Failed logins with name and address; refused connections with the address; posts to moderators and posts over a limit with the account | The log | Everybody | As long as you keep the log |
+| Failed logins with name and address; refused connections with the address; posts to moderators, posts over a limit, and floods of posts, with the account | The log | Everybody | As long as you keep the log |
 
 **gonn does not record** what a reader searches for, successful logins, the address of somebody who only reads, or what is read with a newsreader: there the program on the reader's computer keeps the list. It does not log requests of the web interface either. But:
 
@@ -263,7 +264,7 @@ Anyone can send a cancel message. gonn decides whether to honour one as INN does
 
 ## Moderated groups
 
-**Approvals are not proof.** `Approved` is a line of text that anyone can write, and gonn cannot check it. From peers, gonn refuses articles to moderated groups without the header and accepts those with one, so a forged approval gets in, as at any site. For your own readers it is stricter: only an account that [moderates](10-readers.md#accounts-that-moderate) the group can post with `Approved`. Give that right only for the groups a person moderates, and treat the account's password accordingly.
+**Approvals are not proof.** `Approved` is a line of text that anyone can write, and gonn cannot check it. From peers, gonn refuses articles to moderated groups without the header and accepts those with one, so a forged approval gets in, as at any site. The spam filter does not look at articles in moderated groups alone, so it does not stop such a forgery unless you [switch that exemption off](19-spam-filter.md#moderated-groups). For your own readers it is stricter: only an account that [moderates](10-readers.md#accounts-that-moderate) the group can post with `Approved`. Give that right only for the groups a person moderates, and treat the account's password accordingly.
 
 **What the mail contains.** A post to a moderated group leaves your site as mail. It holds the whole post with the headers the reader's newsreader wrote, often with a name, an address and the name of the program. gonn adds a `Message-ID` and a `Date` if they are missing, but no host name, IP address or account name of the reader. The mail server and the moderator's provider can read it: TLS protects only the way from gonn to your mail server. `LIST MODERATORS` shows the whole moderators list, with your local addresses, to every reader who logs in.
 
@@ -294,7 +295,7 @@ A feed cannot use control messages to fill your disk or slow the site. The revie
 
 ## Unknown groups
 
-**`junk` holds whatever strangers send** to groups that you do not carry, spam and worse included, until its buffer wraps. gonn does not look at the contents. No reader sees it unless you name `junk` in the pattern of an account, and it is not passed on. If you do not want such articles on your disk at all, run `gonn group junk disable`.
+**`junk` holds whatever strangers send** to groups that you do not carry, spam and worse included, until its buffer wraps. The [spam filter](#the-spam-filter) looks at them, but drops nothing unless you tell it to. No reader sees `junk` unless you name it in the pattern of an account, and it is not passed on. If you do not want such articles on your disk at all, run `gonn group junk disable`.
 
 **Names of groups cost little.** Anybody can invent them. gonn counts at most 10,000 unknown groups, in memory and in `metadata.sqlite`. At most 9,000 of them can be proposals, so that there is always room for a new group to be counted. When the places are full, the ones with the fewest articles go. A group without articles for 90 days goes too.
 
@@ -302,9 +303,25 @@ A feed cannot use control messages to fill your disk or slow the site. The revie
 
 **A proposal is no recommendation.** Two addresses and three articles are enough for one, and anybody can have two addresses. gonn creates nothing by itself.
 
+## The spam filter
+
+**The filter treats what it reads as hostile.** It looks at limited parts of an article, and the patterns of your rules take a time that grows only with the length of the text, so no article can stall it. If it fails, the article passes: a fault in the filter lets spam in, but does not stop the feed.
+
+**It is no protection against an attacker.** Whoever knows the limits can stay below them, or change each text. It takes the load off you and your readers, not more.
+
+**An `accept` rule opens a door.** It beats every check and every other rule, and anybody can write any `From`. Make it narrow, and do not publish it.
+
+**The group `spam` holds what was dropped,** the worst included, until its buffer wraps. No reader sees it unless you name `spam` in the pattern of an account. Give it only to yourself, and look at attachments with care.
+
+**What gonn keeps about authors.** For the counts, it keeps only hashes of texts, senders and hosts, made with a secret key, and no names or addresses. As with the [unknown groups](#unknown-groups), the key is in `metadata.sqlite` beside the hashes, so whoever has that file can test a guess. The list of hits has Message-IDs, peers, and the names of accounts of your own readers. Sender and subject come from the article, and are gone with it.
+
+**`spam-rules.yaml` tells a spammer how to get past you,** and may name people. It belongs to the daemon user alone, like the rest of the site directory.
+
+**Silence has a price.** Peers are not told that you dropped their articles. If you drop, tell your readers that you filter, and look through [what was dropped](19-spam-filter.md#when-a-good-article-was-dropped).
+
 ## Crossposts on transit
 
-`articles.crosspost-limit` applies only to reader posts. An article from a peer may name any number of groups, as in INN, which has no default limit either. The article was accepted upstream, and refusing it here would only make your site miss what the rest of the network carries. It costs one index row per group you carry, not per group it names, so the catalogue bounds the cost.
+`articles.crosspost-limit` applies only to reader posts. An article from a peer may name any number of groups, as in INN, which has no default limit either. The check `crosspost` of the [spam filter](19-spam-filter.md#the-checks) reports one with more than 14, and drops it only if you say so. Such an article costs one index row per group you carry, not per group it names, so the catalogue bounds the cost.
 
 ## Articles
 
@@ -324,6 +341,7 @@ gonn refuses articles whose header block could be read in two ways (the [malform
 - [ ] Firewall: NNTP limited to peers, and readers' networks, where possible
 - [ ] Every peer and person has an own login; only moderators have `moderates` patterns in `gonn reader list`
 - [ ] Keys that sign control messages: only those you want in `gonn group control key list`, with patterns that leave out your own groups
+- [ ] No account but your own has `spam` or `junk` in its pattern; `accept` rules of the spam filter are narrow
 - [ ] Backups encrypted
 - [ ] systemd hardening kept
 

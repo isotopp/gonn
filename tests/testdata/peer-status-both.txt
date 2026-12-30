@@ -1,5 +1,6 @@
 both
 path identities: news.example.net, old.example.net
+spam filter: check
 inbound: paused (both-in)
 outbound: active (news.example.net:563 as both-out)
 outbound connections: 0 open, at most 4

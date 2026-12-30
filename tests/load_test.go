@@ -51,6 +51,16 @@ import (
 // GONN_LOAD_JUNK=1 switches junk on for articles of carried groups, as it is on
 // a new site. The sites here come without it.
 //
+// GONN_LOAD_TRIES=1 keeps one gonn spam rule try after the other running beside the
+// load, over all stored articles. Only TestTransitLoad has it.
+//
+// GONN_LOAD_TEXT=1 gives each article a text, a subject and a sender of its
+// own, as real articles have. Without it all are alike, so that the spam filter
+// has a hit for almost every one.
+//
+// GONN_LOAD_RULES adds that many rules of the spam filter, for the subject, the
+// sender, the body and the addresses in it by turns. None of them fits.
+//
 // GONN_LOAD_SECONDS ends the feed after that time, also if not all articles
 // were sent.
 //
@@ -90,12 +100,19 @@ func transitLoad(t *testing.T, articles int, beside webLoad) loadResult {
 	prepareLoadStorage(t, binary, site)
 	readers := newWebReaders(t, binary, site, beside)
 	var watch func() processUse
+	stopTries := func() int { return 0 }
 	_, rate := feedLoad(t, binary, site, articles, beside.threads, func() {
 		watch = watchProcess(t, pid)
 		readers.start()
+		if loadSetting(t, "GONN_LOAD_TRIES", 0) != 0 {
+			stopTries = startTries(t, binary, site)
+		}
 	})
 	result := loadResult{rate: rate, use: watch()}
 	result.report(t)
+	if looked := stopTries(); looked > 0 {
+		t.Logf("the tries of a rule looked at %d articles", looked)
+	}
 	result.calls = readers.stop()
 	return result
 }
@@ -423,6 +440,19 @@ func prepareLoadStorage(t *testing.T, binary, site string) {
 	}
 	controlTestCommand(t, binary, site, true, "storage", "buffer", "add", "load", "--size", size)
 	controlTestCommand(t, binary, site, true, "storage", "rule", "set", "all", "--groups", "*", "--to", "load")
+	if n := loadSetting(t, "GONN_LOAD_RULES", 0); n > 0 {
+		// As a file, since n commands that each change it would raise the peak of the memory.
+		var rules strings.Builder
+		rules.WriteString("rules:\n")
+		for i := range n {
+			field := []string{"subject", "from", "body", "url"}[i%4]
+			fmt.Fprintf(&rules, "  - {name: load-%d, field: %s, pattern: 'casino%d|roulette-?%d', action: report}\n", i, field, i, i)
+		}
+		if err := os.WriteFile(filepath.Join(site, "spam-rules.yaml"), []byte(rules.String()), 0600); err != nil {
+			t.Fatal(err)
+		}
+		controlTestCommand(t, binary, site, true, "reload")
+	}
 	junk := loadSetting(t, "GONN_LOAD_UNKNOWN", 0) != 0 || loadSetting(t, "GONN_LOAD_JUNK", 0) != 0
 	if junk {
 		controlTestCommand(t, binary, site, true, "storage", "buffer", "add", "junk", "--size", size)
@@ -457,6 +487,8 @@ func feedLoad(t *testing.T, binary, site string, articles int, threads bool, beg
 	}
 	var thread loadThreads
 	unknown := loadSetting(t, "GONN_LOAD_UNKNOWN", 0) != 0
+	texts := loadSetting(t, "GONN_LOAD_TEXT", 0) != 0
+	random := rand.New(rand.NewPCG(3, 3))
 	for i, a := range loadArticles(articles, loadSetting(t, "GONN_LOAD_GROUPS", 0), loadSetting(t, "GONN_LOAD_RANDOM_IDS", 0) != 0) {
 		ids[i] = a.id
 		if unknown {
@@ -465,6 +497,9 @@ func feedLoad(t *testing.T, binary, site string, articles int, threads bool, beg
 		s := &streams[i%conns]
 		s.starts = append(s.starts, s.wire.Len())
 		raw := ihaveArticle(a.id, a.group, now, "", body)
+		if texts {
+			raw = loadText(random, ihaveArticle(a.id, a.group, now, "", ""), len(body))
+		}
 		if threads {
 			raw = thread.add(a, raw)
 		}
@@ -565,6 +600,32 @@ func feedLoad(t *testing.T, binary, site string, articles int, threads bool, beg
 		ids = sent
 	}
 	return ids, rate
+}
+
+// loadText gives an article without a body about size bytes of text, in lines
+// of random words, and a subject and a sender of its own.
+func loadText(random *rand.Rand, head string, size int) string {
+	const letters = "etaoinshrdlucmfwypvbgk"
+	word := func(b []byte) []byte {
+		for range 2 + random.IntN(8) {
+			b = append(b, letters[random.IntN(len(letters))])
+		}
+		return b
+	}
+	subject := word(append(word(nil), ' '))
+	head = strings.Replace(head, "Subject: Fixture", "Subject: "+string(subject), 1)
+	head = strings.Replace(head, "<poster@", "<"+string(word(nil))+"@", 1)
+	b := append(make([]byte, 0, len(head)+size+100), head...)
+	for line := len(b); len(b) < len(head)+size; {
+		b = word(b)
+		if len(b)-line > 60 {
+			b = append(b, "\r\n"...)
+			line = len(b)
+		} else {
+			b = append(b, ' ')
+		}
+	}
+	return string(append(b, "\r\n"...))
 }
 
 func loadSetting(t *testing.T, name string, fallback int) int {

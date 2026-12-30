@@ -56,6 +56,14 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **`junk`.** The group for articles that name only unknown groups, with a buffer of its own. Readers do not see it unless their pattern names it.
 
+**`spam`.** The group for copies of the articles that [the spam filter](nntp-responses.md#the-spam-filter) dropped, with a buffer of its own. Readers do not see it unless their pattern names it.
+
+**Spam filter.** Five checks and your own rules, which [report or drop](nntp-responses.md#the-spam-filter) unwanted articles. See [chapter 19](../handbook/19-spam-filter.md).
+
+**Hit.** What a check or a rule of the spam filter found in one article. gonn keeps a [list](cli.md#the-list-of-hits) of them.
+
+**Flood.** Many hits of the same kind in a short time, for example articles with the same text.
+
 **Junk list.** The unknown groups that the operator decided against, in `junk-groups.txt`.
 
 **Moderated group.** A group whose posts must be approved by a moderator. gonn mails a reader's post to the moderator, and files an approved one from an account that moderates the group.
@@ -136,7 +144,7 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **Header file.** The directory `storage/headers/`: subject, author, date and groups of each stored article, which the searches of the web newsreader read. gonn makes it from the articles, and can make it again at any time.
 
-**Metadata database.** `storage/metadata.sqlite`: pending controls, the last applied control messages, the creation times of groups, and the counts of unknown groups.
+**Metadata database.** `storage/metadata.sqlite`: pending controls, the last applied control messages, the creation times of groups, and the counts of unknown groups and of the spam filter, with the list of its hits.
 
 **History.** The record of Message-IDs the site does not want again: of the articles it accepted, and of those it [rejected](nntp-responses.md#rejected-articles). An entry can outlive the article's body; that of a rejected article never has one.
 

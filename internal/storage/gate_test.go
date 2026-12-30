@@ -108,6 +108,9 @@ func TestCommandsWaitForAFilingWithoutALock(t *testing.T) {
 			if _, _, err := store(t, manager, ctx); !errors.Is(err, context.DeadlineExceeded) {
 				t.Fatalf("a filing at the shut gate = %v", err)
 			}
+			if _, _, err := manager.TryStore(t.Context(), manager.Active(), "default", []byte("article\r\n"), spool.Token{}); !errors.Is(err, errBufferShut) {
+				t.Fatalf("TryStore at the shut gate = %v", err)
+			}
 			kept := make(chan error, 1)
 			go func() {
 				_, release, err := store(t, manager, t.Context())

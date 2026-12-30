@@ -14,21 +14,23 @@ With `--output json`, the commands on this page print one JSON document, indente
       "legacy": false,
       "inbound": { "username": "both-in", "paused": true },
       "outbound": { "address": "news.example.net:563", "username": "both-out", "paused": false, "connections": 4 },
-      "path_identities": ["news.example.net", "old.example.net"]
+      "path_identities": ["news.example.net", "old.example.net"],
+      "spam_report_only": false
     },
-    { "name": "idle", "legacy": false, "inbound": null, "outbound": null, "path_identities": ["idle"] },
+    { "name": "idle", "legacy": false, "inbound": null, "outbound": null, "path_identities": ["idle"], "spam_report_only": false },
     {
       "name": "inn",
       "legacy": true,
       "inbound": { "from": ["news.example.org", "192.0.2.0/28"], "paused": false },
       "outbound": { "address": "news.example.org:119", "paused": false, "connections": 4 },
-      "path_identities": ["inn"]
+      "path_identities": ["inn"],
+      "spam_report_only": true
     }
   ]
 }
 ```
 
-`peers` is sorted by name; a direction without an agreement is `null`. `legacy` is `true` for a peer whose feeds run without TLS and login; its directions have no `username`, and `inbound.from` lists the host names, addresses and networks it connects from. `path_identities` are the names gonn looks for in `Path` before it queues an article for the peer: those set with `--path-identity`, or else the peer's name. `connections` is the largest number of connections to open to the peer, the default included. No password or verifier appears.
+`peers` is sorted by name; a direction without an agreement is `null`. `legacy` is `true` for a peer whose feeds run without TLS and login; its directions have no `username`, and `inbound.from` lists the host names, addresses and networks it connects from. `path_identities` are the names gonn looks for in `Path` before it queues an article for the peer: those set with `--path-identity`, or else the peer's name. `spam_report_only` is `true` if [the spam filter](nntp-responses.md#the-spam-filter) drops no article of the peer. `connections` is the largest number of connections to open to the peer, the default included. No password or verifier appears.
 
 ## `gonn peer status`
 
@@ -36,7 +38,7 @@ With `--output json`, the commands on this page print one JSON document, indente
 
 | Field | Meaning |
 |---|---|
-| `name`, `legacy`, `inbound`, `outbound`, `path_identities` | As in `peer list`. |
+| `name`, `legacy`, `inbound`, `outbound`, `path_identities`, `spam_report_only` | As in `peer list`. |
 | `outbound_queue_waiting` | Articles waiting in the peer's queue. |
 | `outbound_in_flight` | Articles being transferred to the peer now. |
 | `outbound_open_connections` | Connections open to the peer now. `outbound.connections` is the most there may be. |
@@ -50,7 +52,8 @@ With `--output json`, the commands on this page print one JSON document, indente
 | `listeners` | `nntp_implicit_tls`, `nntp_starttls`, `management_https`, `metrics_http`: each listener's address, `""` when it is not configured. |
 | `started`, `uptime_seconds` | When the daemon started, and for how many whole seconds it has run. |
 | `admission` | `state` (`running`, `disk_full`, `low_space`, `failed`), `reason` (`""` while running), and `failed`: a list of `{"store", "error"}`. |
-| `articles` | `accepted`, `accepted_bytes`, `refused`, `rejected`, `deferred`, and `junk`: the articles for [unknown groups](nntp-responses.md#articles-for-unknown-groups) that were kept. |
+| `articles` | `accepted`, `accepted_bytes`, `refused`, `rejected`, `deferred`, `junk`: the articles for [unknown groups](nntp-responses.md#articles-for-unknown-groups) that were kept, `spam`: those that [the spam filter](nntp-responses.md#the-spam-filter) dropped, `spam_reported`: those with a hit that it did not drop, and `spam_filter_failures`: those that went past it because it failed. |
+| `spam_filter` | `check`: the latency of [the spam filter](nntp-responses.md#the-spam-filter) for each article, and `keys`: a list of `{"check", "keys", "dropped"}`, the [keys](metrics.md#prometheus-series) in the table of each check that counts articles, and those that lost their place in it. |
 | `offers_deferred` | `in_transfer`, `admission_stopped`, `store_error`: [offers of peers put off](metrics.md#deferred-offers), by reason. |
 | `transit_replies` | By command: the transit reply times. |
 | `reader_posts` | Latency of reader posts. |
@@ -118,6 +121,141 @@ With `--output json`, the commands on this page print one JSON document, indente
 | `unreadable_articles` | Articles the file lacks because the disk failed to read them. |
 | `rebuild` | The new file while the file is made again, else `null`: `started`, `rows`, `size_bytes`, and `behind_articles`, the articles it has yet to look at. All other fields are about the file in use. |
 | `searches`, `threads` | `ok`, `failed`, `aborted`, and `duration`, the latency of those with the result `ok`. |
+
+## `gonn spam status`
+
+```json
+{
+  "checks": [
+    { "check": "crosspost", "mode": "report", "limits": [{ "setting": "spam.crosspost-limit", "value": 14 }], "hits": { "last_day": 3, "last_week": 41 } },
+    { "check": "binary", "mode": "report", "limits": [], "hits": { "last_day": 0, "last_week": 2 } },
+    { "check": "body", "mode": "report", "limits": [{ "setting": "spam.body-limit", "value": 5 }, { "setting": "spam.body-followup-limit", "value": 10 }], "hits": { "last_day": 120, "last_week": 310 } },
+    { "check": "sender", "mode": "report", "limits": [{ "setting": "spam.sender-limit", "value": 20 }], "hits": { "last_day": 95, "last_week": 95 } },
+    { "check": "host", "mode": "report", "limits": [{ "setting": "spam.host-limit", "value": 20 }], "hits": { "last_day": 0, "last_week": 0 } }
+  ],
+  "rule_hits": { "last_day": 1, "last_week": 7 },
+  "exempt_moderated": true,
+  "binary_groups": ""
+}
+```
+
+`checks` has every check of [the spam filter](nntp-responses.md#the-spam-filter), with its mode (`off`, `report` or `drop`) and the limits that you can set. `exempt_moderated` and `binary_groups` are [the settings](site-yaml.md#spam) of these names. These are the values in use, also if a flag or variable sets them.
+
+`hits` has the articles and posts that the check hit in the last day and the last week, and `rule_hits` those that your rules hit. An article counts once for each check. Both times are counted in full hours, with the one that runs now. The numbers survive a restart.
+
+## `gonn spam list`
+
+```json
+{
+  "hits": [
+    {
+      "time": "2026-12-30T08:14:07.51Z",
+      "message_id": "<c7@example.net>",
+      "check": "body", "rule": "", "count": 31, "limit": 5, "action": "report",
+      "result": "dropped", "peer": "upstream", "account": "", "earlier": 0,
+      "sender": "Joe <joe@example.net>", "subject": "Our casino", "unreadable": false
+    }
+  ],
+  "found": 212
+}
+```
+
+`hits` has the [hits](cli.md#the-list-of-hits), the latest first, and `found` how many there are without `--limit`. An article with several hits is there several times.
+
+| Field | Meaning |
+|---|---|
+| `check`, `rule` | The check that hit, or `rule` and the name of your rule. |
+| `count`, `limit` | The count and the limit that it is above. Both are 0 if there is nothing to count. |
+| `action` | What the check or rule says: `report` or `drop`. |
+| `result` | What became of the article: `accepted`, `junk`, `dropped`, `rejected`, or for a post of a reader `refused` or `forwarded`. |
+| `peer`, `account` | Who sent the article. The other one is empty. |
+| `earlier` | For the oldest hit of a flood in the list, how many hits like it came before and are no longer there. Else 0. |
+| `sender`, `subject` | From the article, `null` if it is gone or `unreadable`. |
+| `unreadable` | `true` if the article is here, but could not be read from the disk. |
+
+## `gonn spam show`
+
+```json
+{
+  "message_id": "<c7@example.net>",
+  "result": "dropped",
+  "known": true,
+  "groups": ["spam"],
+  "hits": [],
+  "article": {
+    "headers": [{ "name": "Subject", "value": "Our casino" }],
+    "text": "Come to our casino.\n",
+    "attachments": [{ "name": "a.png", "type": "image/png", "size": 4096 }]
+  },
+  "unreadable": false
+}
+```
+
+`result` is as in `spam list`, or empty if gonn cannot tell. `known` says whether the Message-ID is in history. `groups` has the groups that the article is in. `hits` has the hits as in `spam list`, without `sender`, `subject` and `unreadable`. `article` is `null` if the article is not here, or if it could not be read from the disk; `unreadable` is `true` then. Its text is decoded, without characters that a terminal would obey, and cut after 1 MiB. `--full` makes no difference.
+
+## `gonn spam test`
+
+```json
+{
+  "message_id": "<c7@example.net>",
+  "result": "accepted",
+  "accepted_by": "",
+  "exempt": false,
+  "hits": [{ "check": "body", "rule": "", "count": 32, "limit": 5, "action": "report" }]
+}
+```
+
+`result` is what the filter would do: `accepted` or `dropped`. `accepted_by` is the `accept` rule that lets the article through, or empty. `exempt` is `true` if the filter leaves the article out, since all carried groups that it names are moderated. In both cases there are no hits.
+
+## `gonn spam rule list`
+
+```json
+{
+  "rules": [
+    {
+      "name": "casino",
+      "field": "subject",
+      "pattern": "casino|roulette",
+      "action": "drop",
+      "groups": "",
+      "comment": "since October",
+      "until": "",
+      "over": false,
+      "hits": 12,
+      "last_hit": "2026-12-30T08:14:02.51Z"
+    }
+  ],
+  "articles_cut": 0
+}
+```
+
+`rules` has the [rules](cli.md#spam-rules) in the order of the file, with the keys that they have [there](site-directory.md#the-spam-rules). What a rule does not have is empty. `over` is `true` after its last day. `last_hit` is `null` without a hit. `articles_cut` counts the articles since the start that were not tried against all rules.
+
+## `gonn spam rule try`
+
+```json
+{
+  "rule": { "name": "casino", "field": "subject", "pattern": "casino|roulette", "action": "drop", "groups": "", "comment": "since October", "until": "" },
+  "since": "2026-12-23T09:02:55.104Z",
+  "articles": 48211,
+  "exempt": 310,
+  "unreadable": 0,
+  "back_to": "2026-12-29T20:40:12.7Z",
+  "complete": false,
+  "found": 1,
+  "hits": [
+    {
+      "time": "2026-12-30T08:14:07.318Z",
+      "message_id": "<c7@example.net>",
+      "groups": ["local.test"],
+      "sender": "Joe <joe@example.net>",
+      "subject": "Our casino"
+    }
+  ]
+}
+```
+
+`rule` is the rule that was [tried](cli.md#trying-a-rule); without a name, the command described it. `since` is how far back the try was to go. `articles` is how many articles gonn looked at. The filter leaves `exempt` of them out, since all carried groups that they name are moderated. `unreadable` more could not be read. `back_to` is when the last of all these arrived, or `null` without any. `complete` is `false` if the try stopped there, at the limit or because it was interrupted. `hits` has the hits, the latest first, and `found` is their number.
 
 ## `gonn reader list`
 

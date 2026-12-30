@@ -17,7 +17,7 @@ Before you start, decide your site's Netnews name (its Path identity) and the ho
 
 - Linux or macOS. gonn uses platform-specific calls to preallocate and flush article storage and supports only these two.
 - Go 1.27.5 or later, to build; earlier releases lack two fixes in the standard library that gonn needs. The build needs no network access: dependencies are vendored.
-- Disk space for article storage. A new site creates buffers of 1 GiB and 256 MiB; a real feed needs far more (chapter 6).
+- Disk space for article storage. A new site creates buffers of 1 GiB, 256 MiB and 64 MiB; a real feed needs far more (chapter 6).
 - GnuPG 1.4, if gonn shall act on signed control messages by itself ([chapter 5](05-configuration.md#gnupg-for-signed-control-messages)). gonn runs without it too.
 - A host name with forward and reverse DNS, and a TLS certificate for it, if peers or readers connect over the internet.
 
@@ -91,7 +91,8 @@ runuser -u gonn -- gonn init --site /etc/gonn/site --storage /var/spool/news/gon
 | `tls/cert.pem`, `tls/key.pem` | Self-signed certificate and key, valid for one year (only without `--tls-cert`) |
 | `storage/default.cycbuff`, or `default.cycbuff` in the directory from `--storage` | A 1 GiB article buffer, allocated in full |
 | `storage/junk.cycbuff`, beside it | A buffer of 256 MiB for [articles for unknown groups](07-groups.md#unknown-groups), allocated in full |
-| `storage.yaml` | The two buffers, and the rule that sends the articles of all your groups to the first |
+| `storage/spam.cycbuff`, beside it | A buffer of 64 MiB for copies of [what the spam filter dropped](19-spam-filter.md#the-copies-in-spam), allocated in full |
+| `storage.yaml` | The three buffers, and the rule that sends the articles of all your groups to the first |
 | `peers/` | Empty; one directory per peer will appear here |
 | `control-keys.yaml`, `control-keys.gpg` | The keys that sign the control messages of the Big 8 and of `de.*` |
 | `nnrp/moderators` | The moderators list of INN's sample: where posts to moderated groups go ([chapter 10](10-readers.md#moderated-groups)) |
