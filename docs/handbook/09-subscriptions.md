@@ -107,11 +107,13 @@ gonn peer user rotate --site /var/lib/gonn downstream.example.com downstream-adm
 gonn peer user remove --site /var/lib/gonn downstream.example.com downstream-admin
 ```
 
-`add` and `rotate` prompt for the password, or take `--password-file`. Usernames must be unique across all peers' feed and management logins. A login can reach only its own peer's subscription.
+`add` and `rotate` prompt for the password, or take `--password-file`. Usernames must be unique across all peers' feed and management logins. A login can reach only its own peer's subscription and statistics.
 
-**3. Send the peer the instructions.** Fill in and send [the feed subscription handout](../handouts/peers/feed-subscription.md), and the login through a separate channel. It has the values of your site, and leads to the [handbook for peers](../peer/README.md), which your site serves at `/handbooks/peer/`. The handbook explains the app, the patterns and the messages, and has a [guide for programs](../peer/client/README.md).
+**3. Send the peer the instructions.** Fill in and send [the feed subscription handout](../handouts/peers/feed-subscription.md), and the login through a separate channel. It has the values of your site, and leads to the [handbook for peers](../peer/README.md), which your site serves at `/handbooks/peer/`. The handbook explains the app, the patterns, the statistics and the messages, and has a [guide for programs](../peer/client/README.md).
 
 A peer's change takes effect at once, for new arrivals, exactly as if you had run `peer subscription request`. `peer subscription show` shows it.
+
+**The app also shows the peer how its feed is doing:** how many articles wait for it, what its server answers and how fast, and whether you have paused it. Beside that it has numbers of your whole site: how many articles all peers together send, their size, and how fast your site answers. It names no other peer. On a site that only one or two peers feed, these sums [tell something about them](../reference/management-api.md#get-peersapiv1peerstatistics).
 
 Turning `web.peers` or `web.enabled` off rejects all management logins at once, including requests already authenticated.
 

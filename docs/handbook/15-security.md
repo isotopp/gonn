@@ -10,7 +10,7 @@ This chapter describes who can reach what on a gonn site, with which credential,
 | NNTP listeners, transit mode | Peers | Inbound username and password (per peer) | Offer articles. Nothing else. |
 | STARTTLS listener, without TLS | [Legacy peers](#legacy-peers) | Their address | Offer articles. Nothing else. |
 | NNTP listeners, reader mode (after `MODE READER`, while `reader.enabled` is on) | Readers | Reader username and password | Read allowed groups; post to allowed groups, and so send mail to the moderators of moderated ones; cancel own posts |
-| Management HTTPS `/peers/` | Peers' staff | Inbound login or dedicated management login | Read the peer's subscription; change its request |
+| Management HTTPS `/peers/` | Peers' staff | Inbound login or dedicated management login | Read the peer's subscription and statistics, and the [sums of the whole site](../reference/management-api.md#get-peersapiv1peerstatistics); change its request |
 | Management HTTPS `/readers/`, if `web.readers` is on | Readers | Reader username and password, then a session cookie | As in reader mode, and keep their own groups, marks, rules and settings |
 | Management HTTPS `/` and `/handbooks/` | Anyone who can reach it | None | Read the welcome page and this documentation |
 | Management HTTPS `/metrics` | Prometheus | Bearer token from `metrics.token-file` | Read counters |
