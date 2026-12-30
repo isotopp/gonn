@@ -217,7 +217,8 @@ func ruleIndex(rules []RuleSettings, name string) int {
 //
 // shown is SyncPlan.Shown of the plan that somebody has seen, or empty. room
 // refuses new buffers that do not fit on the disk. If Sync fails, storage is
-// as before, and the changes stay staged.
+// as before, and the changes stay staged, unless the error matches
+// sitefile.ErrNotSynced: then they are in effect.
 func (m *Manager) Sync(ctx context.Context, shown string, room func(int64) error) error {
 	return m.change(ctx, func() (next, draft Configuration, err error) {
 		draft, err = m.editDraft()
@@ -257,8 +258,14 @@ func (m *Manager) change(ctx context.Context, plan func() (next, draft Configura
 	if err != nil {
 		return err
 	}
-	if err := m.publish(ctx, prepared, draft); err != nil {
+	unsynced, err := m.publish(ctx, prepared, draft)
+	if err != nil {
 		return errors.Join(err, prepared.discard())
+	}
+	if unsynced != nil {
+		// The new buffers keep their second names until the next start. If a power failure
+		// brings the old storage.yaml back, a sync knows them by those and takes them.
+		return notConfirmed("the new storage is in use", unsynced)
 	}
 	for _, allocation := range prepared.additions {
 		removePublishedBufferLink(allocation.final)
@@ -273,38 +280,40 @@ func (m *Manager) change(ctx context.Context, plan func() (next, draft Configura
 // turn lock is held from choosing that place until the switch is recorded.
 // The recorded state of each metabuf the sync removes is dropped before the
 // configuration is published: such a metabuf has no members, so losing its
-// state to a failed publish costs nothing.
-func (m *Manager) publish(ctx context.Context, prepared *preparedStorage, planned Configuration) error {
+// state to a failed publish costs nothing. The errors are those of saveRules:
+// after an err nothing uses the new buffers, and with unsynced they are in use.
+func (m *Manager) publish(ctx context.Context, prepared *preparedStorage, planned Configuration) (unsynced, err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	draft, err := m.draft()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if !equalConfigurations(draft, planned) {
-		return errors.New("storage proposal changed during sync")
+		return nil, errors.New("storage proposal changed during sync")
 	}
 	if err := m.checkRulesLoaded(); err != nil {
-		return err
+		return nil, err
 	}
 	activation, err := m.rotation.placeAdded(ctx, m.Active(), &prepared.next)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := m.forgetRemovedMetabufs(ctx, m.Active(), prepared.next); err != nil {
 		activation.cancel()
-		return err
+		return nil, err
 	}
-	if err := sitefile.UpdateYAML(sitefile.Path(m.site, rulesFilename), prepared.next.Config); err != nil {
+	unsynced, err = m.saveRules(prepared.next.Config)
+	if err != nil {
 		activation.cancel()
-		return err
+		return nil, err
 	}
 	m.activate(prepared.next)
 	activation.activate(ctx, prepared.next)
 	if err := os.Remove(sitefile.Path(m.site, draftFilename)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		slog.Warn("remove published storage draft", "error", err)
 	}
-	return nil
+	return unsynced, nil
 }
 
 // forgetRemovedMetabufs drops the recorded state of every metabuf that

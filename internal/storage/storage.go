@@ -228,7 +228,11 @@ func (m *Manager) draft() (Configuration, error) {
 }
 
 func (m *Manager) saveDraft(cfg Configuration) error {
-	return sitefile.UpdateYAML(sitefile.Path(m.site, draftFilename), withImplicitMetabufs(cfg))
+	err := sitefile.UpdateYAML(sitefile.Path(m.site, draftFilename), withImplicitMetabufs(cfg))
+	if errors.Is(err, sitefile.ErrNotSynced) {
+		return notConfirmed("the change is staged", err)
+	}
+	return err
 }
 
 func (m *Manager) bufferPath(name string) string {

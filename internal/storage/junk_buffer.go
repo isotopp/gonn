@@ -44,7 +44,8 @@ func (m *Manager) CheckJunkBuffer(size, defaultSize int64, room func(int64) erro
 
 // MakeJunkBuffer gives the group junk a buffer in a metabuf of its own, without
 // staging it, and returns its name, or "" if junk has one already. It takes the
-// arguments of CheckJunkBuffer. When it fails, storage is as before.
+// arguments of CheckJunkBuffer. When it fails, storage is as before, unless the
+// error matches sitefile.ErrNotSynced: then the buffer is in use.
 func (m *Manager) MakeJunkBuffer(ctx context.Context, size, defaultSize int64, room func(int64) error) (string, error) {
 	var name string
 	err := m.change(ctx, func() (next, draft Configuration, err error) {
@@ -113,12 +114,14 @@ func (m *Manager) planJunkBuffer(size, defaultSize int64, room func(int64) error
 }
 
 // UndoJunkBuffer removes the buffer name that MakeJunkBuffer has just made, and
-// the metabuf if nothing else is in it. It fails if an article is in the buffer.
+// the metabuf if nothing else is in it. It fails if an article is in the buffer. If the
+// disk does not confirm a step, it goes on: at worst, an empty buffer is there again
+// after a power failure.
 func (m *Manager) UndoJunkBuffer(ctx context.Context, name string) error {
-	if _, err := m.RetireBuffer(ctx, []string{name}); err != nil {
+	if _, err := m.RetireBuffer(ctx, []string{name}); err != nil && !errors.Is(err, sitefile.ErrNotSynced) {
 		return err
 	}
-	if _, err := m.RemoveBuffer(ctx, []string{name}); err != nil {
+	if _, err := m.RemoveBuffer(ctx, []string{name}); err != nil && !errors.Is(err, sitefile.ErrNotSynced) {
 		return err
 	}
 	m.mu.Lock()
@@ -137,7 +140,7 @@ func (m *Manager) UndoJunkBuffer(ctx context.Context, name string) error {
 	}
 	cfg := cloneConfiguration(active.Config)
 	cfg.Metabufs = slices.Delete(cfg.Metabufs, index, index+1)
-	if err := sitefile.UpdateYAML(sitefile.Path(m.site, rulesFilename), cfg); err != nil {
+	if _, err := m.saveRules(cfg); err != nil {
 		return err
 	}
 	active.Config = cfg
