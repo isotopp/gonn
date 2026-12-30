@@ -29,6 +29,8 @@ Anyone who can connect to the control socket controls the site. gonn has no othe
 - The socket itself is `0600`.
 - Root can always connect.
 
+**The commands check whom they talk to,** since a request can have a password. They send nothing if `.control-address` or the gonn at the socket belongs to another user than your own or root. Root also accepts the owner of `site.yaml`. So a command that you run by mistake in a directory of somebody else gives nothing away. This does not hold for root itself in a directory with a `site.yaml` of theirs: run commands as the daemon user, and name the site with `--site` or `GONN_SITE`. By default `sudo` does not pass on `GONN_SITE`, and without it a command looks in the current directory.
+
 Run administrative commands as the daemon user (`runuser -u gonn -- gonn ...`, chapter 3). Do not add people to the `gonn` group to give them access; the directory is closed to the group anyway. Give administrators `sudo` rights to run `gonn` as the daemon user instead, and log those.
 
 If you move the socket with `paths.control-socket`, the same rules apply to its directory.

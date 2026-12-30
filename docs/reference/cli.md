@@ -15,7 +15,7 @@ gonn [command] [--site <dir>] [--output text|json]
 
 The site directory comes from `--site`, else the `GONN_SITE` environment variable, else the current directory. An empty `GONN_SITE` counts as unset.
 
-Commands other than `init`, `serve` and `version` talk to the running daemon through its control socket. Run them as the daemon user. They fail with `find the running site in <dir> (<source>): ...`, or `connect to the running site in ...` after an unclean stop, if the daemon is not running, naming the directory and where it came from: `from --site`, `from GONN_SITE`, or `the default`.
+Commands other than `init`, `serve` and `version` talk to the running daemon through its control socket. Run them as the daemon user. They fail with `find the running site in <dir> (<source>): ...`, or `connect to the running site in ...` after an unclean stop, if the daemon is not running, naming the directory and where it came from: `from --site`, `from GONN_SITE`, or `the default`. They fail in the same way, without sending anything, if `.control-address` or the gonn at the socket belongs neither to you nor to root ([chapter 15](../handbook/15-security.md#the-control-socket)).
 
 ### Exit codes
 
@@ -26,7 +26,7 @@ Every command exits with one of these codes:
 | 0 | Success. `gonn <command> --help`, and a command that only holds others run on its own (`gonn group`), print help and exit 0. |
 | 1 | The operation failed, or the daemon refused it: an unknown group, a setting that does not validate, a full disk. |
 | 2 | Usage error: an unknown command or flag, a bad flag value, a missing required flag, or the wrong number of arguments. Nothing ran. |
-| 3 | The daemon is not running or cannot be reached: no `.control-address`, no control socket, or a connection refused or timed out. Nothing ran. |
+| 3 | The daemon is not running or cannot be reached: no `.control-address`, no control socket, a connection refused or timed out, or a daemon of another user. Nothing ran. |
 
 The error goes to standard error after `gonn: `. A script can retry on 3, and treat 2 as a bug in itself.
 

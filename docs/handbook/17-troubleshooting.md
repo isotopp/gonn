@@ -10,6 +10,9 @@ The daemon is not running, or the site directory is wrong. The message names the
 **`... open /var/lib/gonn/.control-address: permission denied`**
 You are not the daemon user. Run the command as `gonn`: `runuser -u gonn -- gonn ...` (chapter 3).
 
+**`... belongs to user 1001, which is neither you nor root, so nothing was sent`**, or `whoever listens at ... is user 1001 ...`
+The site directory is not that of your gonn, or you are not the daemon user. gonn did not send the command, since it can have a password. Look at the directory that the message names, and give the right one with `--site` or `GONN_SITE`. Run the command as `gonn`: `runuser -u gonn -- gonn ...` (chapter 3). For root the message says `neither root nor the owner of site.yaml`: then `site.yaml` has the wrong owner, or the directory is not gonn's.
+
 **`gonn: connect to the running site in /var/lib/gonn (from --site): dial unix ...: connect: connection refused`**
 The daemon crashed or was killed and left its address file behind. Start it; it cleans up.
 
