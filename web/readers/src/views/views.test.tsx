@@ -133,6 +133,18 @@ describe("a screen reader", () => {
   });
 });
 
+it("the key for finding groups leads into the field, also from a row of the list", async () => {
+  const { app, one, press, wait } = await show(fakeSite({ a: [1] }).site, "#/group/a");
+  await press("S");
+  await wait();
+  expect(document.activeElement).toBe(one("#filter"));
+  act(() => app.setCursor("a"));
+  (one("#all-groups [data-group]") as HTMLElement).focus();
+  expect(document.activeElement).not.toBe(one("#filter"));
+  await press("S");
+  expect(document.activeElement).toBe(one("#filter"));
+});
+
 describe("the list of what is kept for later", () => {
   it("names each row, keeps the focus, and opens with a click", async () => {
     const { app, one, press, wait } = await show(fakeSite({ a: [1, 1, 1] }).site, "#/group/a");

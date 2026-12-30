@@ -82,7 +82,7 @@ export function GroupsView({ app, state }: { app: App; state: State }) {
         ))}
       </ul>
       <p class="page-actions">
-        <button class="button is-framed" onClick={() => app.go({ screen: "all" })}>{texts.findGroups}</button>
+        <button class="button is-framed" onClick={() => app.run("findGroups")}>{texts.findGroups}</button>
         {state.narrow && <CommandButton app={app} id="search" class="button is-framed">{texts.searchArticles}</CommandButton>}
         <CommandButton app={app} id="laterList" class="button is-framed">{texts.laterTitle}</CommandButton>
         <CommandButton app={app} id="catchUp" class="button is-framed">{texts.catchUp}</CommandButton>
@@ -121,7 +121,13 @@ export function AllGroupsView({ app, state }: { app: App; state: State }) {
   const [first] = useState(state.groups?.groups.length === 0);
   const list = useCursor(state.cursor, "");
   const filter = useRef<HTMLInputElement>(null);
-  useLayoutEffect(() => filter.current?.focus(), []);
+  // Also when the key for this list is pressed on a row.
+  const inField = state.cursor === undefined;
+  useLayoutEffect(() => {
+    if (inField) {
+      filter.current?.focus();
+    }
+  }, [inField]);
   return (
     <div class="page">
       {first && <p class="first-visit">{texts.firstVisit}</p>}

@@ -2,6 +2,12 @@
 
 What changed in each release of gonn, newest first, for the people who run a site and the people who use one.
 
+## Next release
+
+### Features
+
+- **Two keys of the web newsreader changed.** `Shift+S` now finds groups to subscribe to, beside `Shift+U`, which unsubscribes. It works on every screen, takes the place of `Shift+A`, and Esc leads back to where you were. The search over all groups moved from `Shift+S` to `Shift+F` and `/`. While reading, only `/` searches, since `Shift+F` still answers. In the menu of a group, only `Shift+F` does, since `/` still finds a thread there. See [Keys](docs/reader/browser/11-keys.md).
+
 ## v0.7.0 (2026-12-29)
 
 Epics: [header search](developer/done/2026-12-29-header-search/) ([demo](developer/done/2026-12-29-header-search/demo.md)), [signed control messages](developer/done/2026-12-29-signed-control-messages/) ([demo](developer/done/2026-12-29-signed-control-messages/demo.md)), [unknown groups](developer/done/2026-12-29-unknown-groups/) ([demo](developer/done/2026-12-29-unknown-groups/demo.md)), [legacy feeds](developer/done/2026-12-29-legacy-feeds/) ([demo](developer/done/2026-12-29-legacy-feeds/demo.md)), [loose ends](developer/done/2026-12-29-loose-ends/) ([demo](developer/done/2026-12-29-loose-ends/demo.md)).
