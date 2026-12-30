@@ -26,7 +26,7 @@ gonn is a Usenet news server. These pages are for the people who run a gonn site
 | Keep articles longer, or replace a buffer | [Setting up storage](handbook/06-storage.md) |
 | Keep spam out | [The spam filter](handbook/19-spam-filter.md) |
 | Know that the site is well | [Monitoring](handbook/11-monitoring.md) and [Maintenance jobs](handbook/12-maintenance.md) |
-| See in the browser how the site does, and who changed what | [The admin interface](handbook/20-admin-interface.md) |
+| Run the site in the browser: see how it does, decide what waits, change groups, readers and peers | [The admin interface](handbook/20-admin-interface.md) |
 | Prepare for the loss of a disk, or recover from it | [Backup and recovery](handbook/13-backup-and-recovery.md) |
 | Find out why something does not work | [Troubleshooting](handbook/17-troubleshooting.md) |
 | Look up a word | [Glossary](reference/glossary.md) |

@@ -7,6 +7,7 @@ import type { App, State } from "../logic/app";
 import { findPage, handbookOf, mayOpen, menuOf, type Page } from "../logic/pages";
 import { hashOf } from "../logic/place";
 import { clock } from "../logic/time";
+import { Pages } from "./link";
 import { Problem } from "./problem";
 
 /** `host` is where the browser found gonn. Before the login, nothing else tells the sites apart. */
@@ -78,6 +79,12 @@ function Inside({ app, pages, state, host }: { app: App; pages: readonly Page[];
   const session = state.session!;
   const { path } = state.place;
   useLayoutEffect(() => setOpen(false), [state.arrivals]);
+  const follow = () => {
+    if (open) {
+      setOpen(false);
+      document.getElementById("title")?.focus(); // The link goes with the menu, and to the page that is there already nobody arrives.
+    }
+  };
   return (
     <>
       <button class="button skip" onClick={() => document.getElementById("title")?.focus()}>Skip to the page</button>
@@ -99,7 +106,7 @@ function Inside({ app, pages, state, host }: { app: App; pages: readonly Page[];
           <ul class="pages-list">
             {menuOf(pages, session.access).map((page) => (
               <li key={page.path}>
-                <a class="pages-link" href={hashOf({ path: page.path, query: {} })} onClick={() => setOpen(false)}
+                <a class="pages-link" href={hashOf({ path: page.path, query: {} })} onClick={follow}
                   aria-current={page.path === path ? "page" : page.path !== "/" && path.startsWith(`${page.path}/`) ? "true" : undefined}>{page.title}</a>
               </li>
             ))}
@@ -142,7 +149,7 @@ function PageView({ app, pages, state }: { app: App; pages: readonly Page[]; sta
           <p class="quiet">Somebody with a shell on the server can change that with <code class="code">gonn admin access</code>.</p>
         </>
       )}
-      {found && allowed && View && <View app={app} pages={pages} params={found.params} query={state.place.query} />}
+      {found && allowed && View && <Pages.Provider value={pages}><View app={app} pages={pages} params={found.params} query={state.place.query} /></Pages.Provider>}
     </div>
   );
 }

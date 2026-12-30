@@ -26,11 +26,12 @@ type journal interface {
 const journalWait = 2 * time.Second
 
 // enter writes a change that by asked for to the log and the journal, whether it
-// worked or failed with the error failure. If the journal cannot be written, it
+// worked or failed with the error failure. named are the things that the action
+// named itself. If the journal cannot be written, it
 // logs that, and the change stands. It takes no lock of the daemon, and the
 // caller holds none.
-func (s *daemon) enter(ctx context.Context, by string, req control.Request, failure string) {
-	what := control.Describe(req, failure)
+func (s *daemon) enter(ctx context.Context, by string, req control.Request, failure string, named ...string) {
+	what := control.Describe(req, failure, named...)
 	entry := metadata.JournalEntry{At: time.Now(), By: by, Action: req.Action,
 		About: what.About, AboutCount: what.Count, Details: what.Details, Error: what.Error}
 	result := "done"
@@ -202,8 +203,9 @@ time, who, action, what it is about, details, and whether it worked, separated
 by tabs. "command" stands for whoever ran a gonn command.
 
 Actions that failed are listed too. The journal never has a password, and of
-long input only the size, or the number of changes and the first groups. It
-keeps the last ` + strconv.Itoa(metadata.MaxJournalEntries) + ` entries.
+long input only the size, or the number of changes and the first groups, removed ones
+before the others. The log of gonn has all removed groups. The journal keeps the
+last ` + strconv.Itoa(metadata.MaxJournalEntries) + ` entries.
 
 --since and --until take a time such as 2026-12-30T14:00:00Z, a date, which is
 its midnight here, or a duration such as 24h, which is so long before now.`,

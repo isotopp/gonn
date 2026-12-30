@@ -108,7 +108,13 @@ Things to know about hand edits:
 - **Leave `version` at the top of `site.yaml` as it is.** It is the format of the file, `2` for this gonn, not a setting, and gonn writes it on every save. A file without it is an older format, version 1, which `gonn serve` migrates on start and keeps as `site.yaml.v1` ([chapter 16](16-upgrading.md#what-happens-on-start)).
 - **gonn saves the files again, but keeps your notes.** The next `config set`, `storage`, `group`, `reader`, `admin`, or `peer` command saves the file it changes from the daemon's settings. It changes only the values that differ and keeps your comments (above, beside and below a key) and the order of keys. Entries in a list keep their comments by `name` (groups, buffers, metabufs, rules, admins) or `username` (reader logins), so adding one does not move another's notes. A value the command changes, a rotated password's verifier for instance, replaces the old one. Every save writes two-space indentation, list dashes indented under their key; a file indented otherwise is re-indented on its first save, with its comments. Blank lines between keys are dropped. Comments you add to `storage-proposed.yaml` stay until `storage sync`, which keeps those of `storage.yaml` instead. `peers/<peer>/effective.yaml` is generated and rewritten whole.
 - **Buffers and metabufs cannot be changed by hand.** `reload` applies changes to storage *rules* in `storage.yaml`, but rejects changes to the buffers with `buffer changes require storage commands` and to metabuf membership with `metabuf changes require storage sync`. Use the commands in chapter 6.
-- **Edit while the daemon runs, or while it is stopped, but finish before the next command.** If a command saves a file between your edit and your `reload`, your edit is overwritten. `junk-groups.txt` and `spam-rules.yaml` are safe: their commands refuse until you have run `gonn reload`.
+- **Load an edit before the next command.** A command never overwrites an edit that is not loaded. It changes nothing, and names the file:
+
+  ```text
+  gonn: /var/lib/gonn/groups.yaml has changes that are not loaded yet; run gonn reload, or undo them
+  ```
+
+  The same holds for `nnrp/motd.txt`, `nnrp/moderators`, `junk-groups.txt` and `spam-rules.yaml`, and for what gonn saves by itself. An edit of comments only does not count, since those are kept. If you delete a file, the next command that saves it writes it again.
 - **Do not write `drop` for the spam filter by hand.** It works, but makes no buffer for the copies of dropped articles. Use [`gonn spam mode`](19-spam-filter.md#switch-a-check-to-drop) or `gonn spam rule`.
 
 Write a hand-edited file through a temporary file and a rename, keeping it private to the daemon user, so the daemon never reads half a file:

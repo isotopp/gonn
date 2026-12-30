@@ -12,25 +12,50 @@ With `--output json`, the commands on this page print one JSON document, indente
     {
       "name": "both",
       "legacy": false,
-      "inbound": { "username": "both-in", "paused": true },
-      "outbound": { "address": "news.example.net:563", "username": "both-out", "paused": false, "connections": 4 },
+      "inbound": { "username": "both-in", "paused": true, "has_password": true },
+      "outbound": {
+        "address": "news.example.net:563", "username": "both-out", "paused": false, "connections": 4,
+        "has_password": true, "tls_mode": "implicit", "tls_name": "feed.example.net", "queue_window_seconds": 604800
+      },
       "path_identities": ["news.example.net", "old.example.net"],
-      "spam_report_only": false
+      "spam_report_only": false,
+      "subscription": {
+        "allowed": "*", "requested": "comp.*",
+        "effective": { "allowed": "*", "requested": "comp.*" }
+      },
+      "management_users": ["both-staff"]
     },
-    { "name": "idle", "legacy": false, "inbound": null, "outbound": null, "path_identities": ["idle"], "spam_report_only": false },
     {
       "name": "inn",
       "legacy": true,
-      "inbound": { "from": ["news.example.org", "192.0.2.0/28"], "paused": false },
-      "outbound": { "address": "news.example.org:119", "paused": false, "connections": 4 },
+      "inbound": { "from": ["news.example.org", "192.0.2.0/28"], "paused": false, "has_password": false },
+      "outbound": {
+        "address": "news.example.org:119", "paused": false, "connections": 4,
+        "has_password": false, "queue_window_seconds": 604800
+      },
       "path_identities": ["inn"],
-      "spam_report_only": true
+      "spam_report_only": true,
+      "subscription": { "allowed": "", "requested": "", "effective": { "allowed": "", "requested": "" } },
+      "management_users": []
     }
   ]
 }
 ```
 
-`peers` is sorted by name; a direction without an agreement is `null`. `legacy` is `true` for a peer whose feeds run without TLS and login; its directions have no `username`, and `inbound.from` lists the host names, addresses and networks it connects from. `path_identities` are the names gonn looks for in `Path` before it queues an article for the peer: those set with `--path-identity`, or else the peer's name. `spam_report_only` is `true` if [the spam filter](nntp-responses.md#the-spam-filter) drops no article of the peer. `connections` is the largest number of connections to open to the peer, the default included. No password or verifier appears.
+`peers` is sorted by name; a direction without an agreement is `null`. No password or verifier appears.
+
+| Field | Meaning |
+|---|---|
+| `legacy` | `true` for a peer whose feeds run without TLS and login. Its directions have no `username` and no `tls_` fields. |
+| `inbound.from` | The host names, addresses and networks that a legacy peer connects from. |
+| `paused`, `has_password` | Whether the direction is paused, and whether a password is set for its login. |
+| `outbound.connections` | The largest number of connections to open to the peer, the default included. |
+| `outbound.tls_mode`, `tls_name`, `tls_ca` | As set with `gonn peer outbound set`; the mode is `implicit` or `starttls`. The name and the CA file are left out if they are not set. |
+| `outbound.queue_window_seconds` | How long an article waits for the peer at most, the default included. |
+| `path_identities` | The names gonn looks for in `Path` before it queues an article for the peer: those set with `--path-identity`, or else the peer's name. |
+| `spam_report_only` | Whether the [spam filter](nntp-responses.md#the-spam-filter) only reports what it finds in the peer's articles, as set with `gonn peer spam`. |
+| `subscription` | The patterns that you allow the peer and that it requests, as in `gonn peer subscription show`. `effective` has those in use. |
+| `management_users` | The names of the peer's management logins, sorted. |
 
 ## `gonn peer status`
 
@@ -38,7 +63,7 @@ With `--output json`, the commands on this page print one JSON document, indente
 
 | Field | Meaning |
 |---|---|
-| `name`, `legacy`, `inbound`, `outbound`, `path_identities`, `spam_report_only` | As in `peer list`. |
+| `name`, `legacy`, `inbound`, `outbound`, `path_identities`, `spam_report_only`, `subscription`, `management_users` | As in `peer list`. |
 | `outbound_queue_waiting` | Articles waiting in the peer's queue. |
 | `outbound_in_flight` | Articles being transferred to the peer now. |
 | `outbound_open_connections` | Connections open to the peer now. `outbound.connections` is the most there may be. |
@@ -265,11 +290,12 @@ With `--output json`, the commands on this page print one JSON document, indente
   "readers": [
     { "username": "alice", "enabled": true, "groups": "", "moderates": "" },
     { "username": "bob", "enabled": false, "groups": "local.*,!local.review", "moderates": "", "posts_per_hour": 100, "moderated_posts_per_hour": 0 }
-  ]
+  ],
+  "site_limits": { "posts_per_hour": 60, "moderated_posts_per_hour": 10 }
 }
 ```
 
-`readers` is sorted by username; `groups` is the account's group patterns and `moderates` those of the moderated groups it may approve posts for, as `nnrp/readers.yaml` has them. `posts_per_hour` and `moderated_posts_per_hour` are the account's own [post limits](site-yaml.md#post-limits), 0 for none; each is left out when the site's applies. No verifier, account ID or password appears.
+`readers` is sorted by username; `groups` is the account's group patterns and `moderates` those of the moderated groups it may approve posts for, as `nnrp/readers.yaml` has them. `posts_per_hour` and `moderated_posts_per_hour` are the account's own [post limits](site-yaml.md#post-limits), 0 for none; each is left out when the site's applies. `site_limits` has those of the site. No verifier, account ID or password appears.
 
 ## `gonn group junk list`
 
@@ -312,6 +338,21 @@ With `--output json`, the commands on this page print one JSON document, indente
 
 `groups` is sorted by name. `submission` is the [submission form](cli.md#submission-form) of a moderated group, `wrapped` or `plain`, and left out for an unmoderated one. `description` is left out for a group without one.
 
+## `gonn group show`
+
+```json
+{
+  "name": "local.review", "moderated": true, "submission": "wrapped", "description": "Reviewed posts",
+  "storage": { "rule": "default", "to": "default" },
+  "moderator": { "address": "local-review@example.net" },
+  "peers": [
+    { "name": "downstream", "paused": false }
+  ]
+}
+```
+
+The first four fields are those of [`gonn group list`](#gonn-group-list). `storage` has the [rule](storage-yaml.md) for an article that is in this group alone, and `to` its metabuf, or `trash`. `moderator` is `null` for an unmoderated group. `address` is left out if there is none. `problem` says why gonn cannot mail posts to the moderator, and is left out if it can; it may be there beside an address. `peers` are those with an outbound feed whose effective subscription has the group, by name; `paused` is that of the feed.
+
 ## `gonn group control list`
 
 ```json
@@ -319,8 +360,11 @@ With `--output json`, the commands on this page print one JSON document, indente
   "pending_count": 2,
   "pending_limit": 10000,
   "pending": [
-    { "message_id": "<ng@example.org>", "command": "newgroup", "scope": "local.review", "moderated": true, "description": "Reviewed posts", "signature": { "state": "unsigned" } },
-    { "message_id": "<cg@example.org>", "command": "checkgroups", "scope": "de.comp", "moderated": false, "serial": "2026121401", "new_hierarchies": ["de.comp"], "signature": { "state": "unknown key", "reason": "no key C25D3AD3B88DA9C1" } }
+    { "message_id": "<ng@example.org>", "command": "newgroup", "scope": "local.review", "moderated": true, "description": "Reviewed posts", "signature": { "state": "unsigned" },
+      "sender": "Jo Doe <jo@example.org>", "posted": "2026-12-20T09:14:02Z", "received": "2026-12-20T09:15:40Z",
+      "effect": { "kind": "change", "before": { "name": "local.review", "moderated": false }, "after": { "name": "local.review", "moderated": true, "submission": "wrapped", "description": "Reviewed posts" } } },
+    { "message_id": "<cg@example.org>", "command": "checkgroups", "scope": "de.comp", "moderated": false, "serial": "2026121401", "new_hierarchies": ["de.comp"], "signature": { "state": "unknown key", "reason": "no key C25D3AD3B88DA9C1" },
+      "sender": "de.admin <moderator@example.org>", "posted": "2026-12-14T06:00:00Z", "received": "2026-12-14T06:02:11Z" }
   ],
   "applied_checkgroups": [
     { "scope": "comp", "serial": "", "signed": "2026-12-01T20:00:02Z" },
@@ -329,7 +373,23 @@ With `--output json`, the commands on this page print one JSON document, indente
 }
 ```
 
-`pending_count` counts every pending message, also those `--limit` leaves out of `pending`. `scope` is the group of a `newgroup` or `rmgroup`. `description`, `serial` and `new_hierarchies` are left out when the message has none. `signature` has the [state](cli.md#signatures), the fingerprint of the `key` if the signature is good, and a `reason` if there is more to say. Serials are strings, since they may have any number of digits. `applied_checkgroups` is sorted by scope and holds the last [applied](checkgroups.md#applied-serials) `checkgroups` of each: its serial, `""` without one, and `signed`, when it was signed, left out if that is not known.
+`pending_count` counts every pending message, also those `--limit` leaves out of `pending`. `scope` is the group of a `newgroup` or `rmgroup`. `description`, `serial` and `new_hierarchies` are left out when the message has none. `signature` has the [state](cli.md#signatures), the fingerprint of the `key` if the signature is good, and a `reason` if there is more to say. `sender` is the `Sender` of the article, else its `From`, decoded. `posted` is its date, `received` when gonn listed it, and `signed` when it was signed, if the signature is good. What is not known is left out. `effect` is what approving the message would do now, and left out for a `checkgroups`. Its `kind` is `add`, `change`, `remove`, `none` if the group is already as the message wants it, or `refused`, with the reason in `refused`. `before` and `after` are the group, as in [`group list`](#gonn-group-list), and left out if it is not carried then. Serials are strings, since they may have any number of digits. `applied_checkgroups` is sorted by scope and holds the last [applied](checkgroups.md#applied-serials) `checkgroups` of each: its serial, `""` without one, and `signed`, when it was signed, left out if that is not known.
+
+## `gonn group control show`
+
+```json
+{
+  "message": { "message_id": "<cg@example.org>", "command": "checkgroups", "scope": "de.comp", "moderated": false, "serial": "2026121401", "signature": { "state": "unsigned" }, "sender": "de.admin <moderator@example.org>", "posted": "2026-12-14T06:00:00Z", "received": "2026-12-14T06:02:11Z" },
+  "checkgroups": { "listed": 4, "skipped": 2, "add": 2, "remove": 1, "moderate": 1, "describe": 2 },
+  "article": {
+    "headers": [ { "name": "From", "value": "de.admin <moderator@example.org>" }, { "name": "Control", "value": "checkgroups de.comp #2026121401" } ],
+    "text": "de.comp.lang.c\t\tDie Programmiersprache C. (Moderated)\nde.comp.lang.go\t\tDie Programmiersprache Go.",
+    "cut": false
+  }
+}
+```
+
+`message` is the entry of `group control list`. `checkgroups` is there for a `checkgroups` only: how many groups it lists, how many of its lines gonn skipped, and the number of changes of each kind in its [script](../handbook/07-groups.md#the-checkgroups-script). `article` is the decoded article. Characters that act without being seen are written as `[U+202E]`. `cut` is `true` if a line, the header or the text was too long and is not shown whole. If gonn does not have the article, `article` is `null`, and `article_error` says why.
 
 ## `gonn group control key list`
 

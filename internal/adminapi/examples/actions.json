@@ -13,6 +13,7 @@
   "controlkey.pattern",
   "controlkey.remove",
   "controlmsg.applied",
+  "controlmsg.apply-checkgroups",
   "controlmsg.approve",
   "controlmsg.forget",
   "controlmsg.ignore",

@@ -1,0 +1,39 @@
+{
+  "article": {
+    "cut": false,
+    "headers": [
+      {
+        "name": "From",
+        "value": "Group Admin \u003cadmin@example.org\u003e"
+      },
+      {
+        "name": "Control",
+        "value": "newgroup comp.lang.zig"
+      }
+    ],
+    "text": "For your newsgroups file:\ncomp.lang.zig\tThe Zig programming language."
+  },
+  "mark": "pyUI-DQBpOSjUZ-Y-OTQmg",
+  "state": {
+    "command": "newgroup",
+    "description": "The Zig programming language.",
+    "effect": {
+      "after": {
+        "description": "The Zig programming language.",
+        "moderated": false,
+        "name": "comp.lang.zig"
+      },
+      "kind": "add"
+    },
+    "message_id": "\u003cunknown/key?@example.org\u003e",
+    "moderated": false,
+    "posted": "2026-12-23T09:58:12Z",
+    "received": "2026-12-23T10:00:00Z",
+    "scope": "comp.lang.zig",
+    "sender": "Group Admin \u003cadmin@example.org\u003e",
+    "signature": {
+      "reason": "no key C25D3AD3B88DA9C1",
+      "state": "unknown key"
+    }
+  }
+}

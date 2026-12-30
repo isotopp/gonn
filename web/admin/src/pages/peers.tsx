@@ -1,28 +1,22 @@
+import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useMemo, useRef } from "preact/hooks";
 import { smallLine, valueText, type Values } from "../../../shared/charts/chart";
+import { classes } from "../../../shared/views/classes";
 import type { App } from "../logic/app";
 import { fewer, highestOf, namesOf, valuesOf } from "../logic/history";
 import type { PageProps } from "../logic/pages";
 import { addressOf } from "../logic/place";
 import { peerPlans, queuesPlan, takenBy, waitingFor } from "../logic/plans";
-import { feedsText, type OutboundStats, type PeerDirections, type PeersAnswer, type Stats } from "../logic/stats";
-import { duration } from "../logic/time";
+import type { Numbers, Peer } from "../logic/overview";
+import { feedsOf, listed, type ListedPeer, type PeerList } from "../logic/peers";
+import type { OutboundStats, Stats } from "../logic/stats";
 import { Charts, PastView, Periods, refresh, useHistory } from "../views/charts";
 import { Fact } from "../views/fact";
 import { useLoaded } from "../views/load";
+import { Answers, lookEvery, ManagedPeer, NoPeer } from "./peer";
 import { Problem } from "../views/problem";
 import { useQuery } from "../views/query";
 import { Table } from "../views/table";
-
-/** The peers with their feeds, and what the statistics have of the feeds to them. */
-function usePeers(app: App) {
-  const peers = useLoaded<PeersAnswer>(app, "/metrics/peers", { every: refresh });
-  const stats = useLoaded<Stats>(app, "/stats", { every: refresh });
-  return {
-    peers: peers.data?.peers, stats: stats.data, error: peers.error ?? stats.error,
-    reload: () => void Promise.all([peers.reload(), stats.reload()]),
-  };
-}
 
 /** The period stays the same on the way from one page to the other. */
 const periodIn = (app: App) => ({ period: app.state.place.query.period ?? "" });
@@ -30,27 +24,46 @@ const count = (value: number | null | undefined) => (value == null ? "–" : val
 
 // All peers
 
+/** The state of each peer is for all accounts, and the settings only for those with full access. */
 export function PeersPage({ app }: PageProps) {
-  const { peers, stats, error, reload } = usePeers(app);
+  return app.state.session!.access === "full" ? <AllOfPeers app={app} /> : <StateOfPeers app={app} />;
+}
+
+function AllOfPeers({ app }: { app: App }) {
+  const { data, error, reload } = useLoaded<PeerList>(app, "/peers", { every: lookEvery });
+  const peers = useMemo(() => data && listed(data), [data]);
+  return (
+    <>
+      <p class="account-actions account-state"><a class="button is-framed accounts-add" href={addressOf("/new-peer")}>Add a peer</a></p>
+      <List app={app} peers={peers} error={error} reload={reload} />
+    </>
+  );
+}
+
+function StateOfPeers({ app }: { app: App }) {
+  const { data, error, reload } = useLoaded<Numbers>(app, "/overview", { every: lookEvery });
+  return <List app={app} peers={data?.peers} error={error} reload={reload} />;
+}
+
+function List({ app, peers, error, reload }: { app: App; peers: readonly ListedPeer[] | undefined; error: unknown; reload: () => Promise<void> }) {
   return (
     <>
       <Periods app={app} />
-      <Problem error={error} onRetry={reload} />
-      {peers && stats && (peers.length > 0
-        ? <Peers app={app} peers={peers} stats={stats} />
+      <Problem error={error} onRetry={() => void reload()} />
+      {peers && (peers.length > 0
+        ? <Peers app={app} peers={peers} />
         : <p class="notice notice-text">This site has no peers yet. The handbook says how to agree on a feed with another site.</p>)}
     </>
   );
 }
 
-interface Row extends PeerDirections {
-  readonly now: OutboundStats | undefined;
-  readonly waiting: Values;
+interface Row extends ListedPeer {
+  readonly past: Values;
   /** The mean of the period, or null without a value. */
   readonly taken: number | null;
 }
 
-function Peers({ app, peers, stats }: { app: App; peers: readonly PeerDirections[]; stats: Stats }) {
+function Peers({ app, peers }: { app: App; peers: readonly ListedPeer[] }) {
   const filter = useQuery(app, "filter");
   const fed = peers.filter(({ outbound }) => outbound).map(({ name }) => name);
   const past = useHistory(app, fed.flatMap((name) => [waitingFor(name), takenBy(name)]));
@@ -59,26 +72,40 @@ function Peers({ app, peers, stats }: { app: App; peers: readonly PeerDirections
   const rows = useMemo(() => peers.map((peer): Row => {
     const taken = valuesOf(data, [takenBy(peer.name)]).filter((value) => value !== null);
     return {
-      ...peer, now: stats.outbound.find(({ name }) => name === peer.name),
-      waiting: peer.outbound ? fewer(valuesOf(data, [waitingFor(peer.name)]), 60) : [],
+      ...peer, past: peer.outbound ? fewer(valuesOf(data, [waitingFor(peer.name)]), 60) : [],
       taken: taken.length > 0 ? taken.reduce((sum, value) => sum + value, 0) / taken.length : null,
     };
-  }), [peers, stats, data]);
+  }), [peers, data]);
   // One unit for all, so that they can be compared.
   const most = Math.max(0, ...rows.map(({ taken }) => taken ?? 0));
   return (
     <>
       <PastView past={past}>{fed.length > 0 && <Charts plans={plans} past={past} />}</PastView>
       <Table<Row> label="Peers" rows={rows} rowId={({ name }) => name} empty="There are no peers." filter={peers.length > 10 ? filter : undefined} columns={[
-        { title: "Peer", text: ({ name }) => name, show: ({ name }) => <a class="link" href={addressOf("/peers/:peer", { peer: name }, periodIn(app))}><bdi>{name}</bdi></a> },
-        { title: "Waiting now", number: true, text: ({ now }) => count(now?.waiting) },
         {
-          title: "Waiting in this time", text: ({ waiting }) => (waiting.length > 0 ? `up to ${count(highestOf(waiting))}` : "–"),
-          show: ({ waiting }) => (waiting.length > 0 ? <Queue values={waiting} /> : "–"),
+          title: "Peer", long: true, text: ({ name, legacy }) => `${name}${legacy ? " legacy" : ""}`,
+          show: ({ name, legacy }) => (
+            <>
+              <a class="link" href={addressOf("/peers/:peer", { peer: name }, periodIn(app))}><bdi>{name}</bdi></a>
+              {legacy && <span class="quiet"> legacy</span>}
+            </>
+          ),
+        },
+        // In this order, a phone has room for the state and the queue.
+        {
+          title: "Feeds", text: (peer) => feedsOf(peer).join(", ") || "none",
+          show: (peer) => {
+            const feeds = feedsOf(peer);
+            return feeds.length === 0 ? "none" : feeds.map((feed) => <span key={feed} class={classes("peer-feed", feed.includes("not connected") && "peer-away")}>{feed}</span>);
+          },
+        },
+        { title: "Waiting now", number: true, text: ({ outbound }) => count(outbound?.waiting) },
+        { title: "Connections", number: true, text: ({ outbound }) => count(outbound?.connections) },
+        {
+          title: "Waiting in this time", text: ({ past }) => (past.length > 0 ? `up to ${count(highestOf(past))}` : "–"),
+          show: ({ past }) => (past.length > 0 ? <Queue values={past} /> : "–"),
         },
         { title: "Took (mean)", number: true, text: ({ taken }) => (taken === null ? "–" : valueText(taken, "per-second", most)) },
-        { title: "Connections", number: true, text: ({ now }) => count(now?.open_connections) },
-        { title: "Feeds", text: feedsText, show: (peer) => feedsText(peer).replace(/(to|from) it( \(|)/g, (feed) => feed.replaceAll(" ", "\u00a0")) },
       ]} />
     </>
   );
@@ -95,29 +122,43 @@ function Queue({ values }: { values: Values }) {
 // One peer
 
 export function PeerPage({ app, params }: PageProps) {
-  const { peers, stats, error, reload } = usePeers(app);
   const name = params.peer!;
+  const charts = <PeerCharts app={app} name={name} />;
+  return app.state.session!.access === "full"
+    ? <ManagedPeer key={name} app={app} name={name} charts={charts} notFed={<NotFed app={app} />} />
+    : <StateOfPeer app={app} name={name} charts={charts} />;
+}
+
+/** What a read-only account sees. */
+function StateOfPeer({ app, name, charts }: { app: App; name: string; charts: ComponentChildren }) {
+  const overview = useLoaded<Numbers>(app, "/overview", { every: lookEvery });
+  const stats = useLoaded<Stats>(app, "/stats", { every: refresh });
+  const peers = overview.data?.peers;
   const peer = peers?.find((peer) => peer.name === name);
   return (
     <>
       <Periods app={app} />
-      <Problem error={error} onRetry={reload} />
-      {peers && !peer && <p class="notice notice-text">gonn has no peer with this name. If it had one, the charts show what is left of its past.</p>}
-      {peer && stats && <Present peer={peer} stats={stats} now={stats.outbound.find((one) => one.name === name)} />}
-      {peer && !peer.outbound && (
-        <div class="notice">
-          <div class="notice-text">
-            gonn sends nothing to this peer, so it has no numbers about it. What peers send is only counted for the whole
-            site: <a class="link" href={addressOf("/feed", {}, periodIn(app))}>Feed</a>.
-          </div>
-        </div>
-      )}
-      {peers && (!peer || peer.outbound) && <PeerCharts app={app} name={name} />}
+      <Problem error={overview.error ?? stats.error} onRetry={() => void Promise.all([overview.reload(), stats.reload()])} />
+      {peers && !peer && <NoPeer />}
+      {peer && stats.data && <Present peer={peer} stats={stats.data} now={stats.data.outbound.find((one) => one.name === name)} />}
+      {peer && !peer.outbound && <NotFed app={app} />}
+      {peers && (!peer || peer.outbound) && charts}
     </>
   );
 }
 
-function Present({ peer: { inbound, outbound }, stats, now }: { peer: PeerDirections; stats: Stats; now: OutboundStats | undefined }) {
+function NotFed({ app }: { app: App }) {
+  return (
+    <div class="notice">
+      <div class="notice-text">
+        gonn sends nothing to this peer, so it has no numbers about it. What peers send is only counted for the whole
+        site: <a class="link" href={addressOf("/feed", {}, periodIn(app))}>Feed</a>.
+      </div>
+    </div>
+  );
+}
+
+function Present({ peer: { inbound, outbound }, stats, now }: { peer: Peer; stats: Stats; now: OutboundStats | undefined }) {
   const state = (feed: { readonly paused: boolean } | null, without: string) => (feed ? feed.paused ? "paused" : "on" : without);
   return (
     <dl class="facts metrics-facts">
@@ -126,7 +167,7 @@ function Present({ peer: { inbound, outbound }, stats, now }: { peer: PeerDirect
       {outbound && now && (
         <>
           <Fact name="Waiting now" value={now.waiting === null ? "unknown, the queue cannot be read" : count(now.waiting)} />
-          <Fact name={`In the ${duration(stats.uptime_seconds)} since gonn started`} value={`took ${count(now.accepted)}, refused ${count(now.refused)}, deferred ${count(now.deferred)}`} />
+          <Answers stats={stats} now={now} />
         </>
       )}
     </dl>

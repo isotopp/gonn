@@ -6,6 +6,7 @@ import { full, offline, readOnly, refusal, settled, site } from "../logic/testin
 import { Confirm } from "./confirm";
 import { Field } from "./field";
 import { useLoaded } from "./load";
+import { ShownPassword } from "./password";
 import { useQuery } from "./query";
 import { shownRows, Table } from "./table";
 import { cleanUp, show, showApp } from "./testing";
@@ -63,6 +64,15 @@ describe("the frame", () => {
     expect(one(".content").textContent).toBe("the peers");
     expect(document.activeElement).toBe(one("h1"));
     expect(one(".pages-button").getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("keeps the focus if the menu leads to the page that is shown", async () => {
+    const { one, press } = await showApp({}, "", pages);
+    await press("Menu");
+    one(".pages-link").focus();
+    await press("Overview");
+    expect(one(".pages").classList.contains("is-open")).toBe(false);
+    expect(document.activeElement).toBe(one("h1"));
   });
 
   it("gives the focus back to its button when Escape closes the menu", async () => {
@@ -254,7 +264,9 @@ describe("the question before a loss", () => {
     const work = vi.fn(() => new Promise<void>((done) => (finish = done)));
     const { one, press, wait, closed } = await ask(work);
     await press("Remove the group");
-    expect(one<HTMLButtonElement>(".is-danger").disabled).toBe(true);
+    expect(one(".is-danger").textContent).toBe("Working…");
+    await press("Working…");
+    expect(work).toHaveBeenCalledTimes(1);
     await wait(finish);
     await new Promise((done) => setTimeout(done));
     expect(closed.mock.calls).toEqual([[true]]);
@@ -269,5 +281,21 @@ describe("the question before a loss", () => {
     expect(one<HTMLButtonElement>(".is-danger").disabled).toBe(false);
     expect(closed).not.toHaveBeenCalled();
     await settled();
+  });
+});
+
+describe("a password that was made up", () => {
+  afterEach(() => void vi.unstubAllGlobals());
+
+  it("is copied, or selected if the browser refuses that", async () => {
+    vi.stubGlobal("navigator", { clipboard: { writeText: () => Promise.reject(new Error("no")) } });
+    document.execCommand = vi.fn(() => false);
+    const shown = await show(<ShownPassword name="alice" password="abc-def" onHide={() => undefined} />);
+    await shown.press("Copy");
+    expect(getSelection()!.toString()).toBe("abc-def");
+    expect(shown.one("[role=status]").textContent).toContain("copy it with Ctrl+C or Cmd+C");
+    document.execCommand = vi.fn(() => true);
+    await shown.press("Copy");
+    expect(shown.one("[role=status]").textContent).toBe("Copied.");
   });
 });

@@ -191,10 +191,14 @@ func (m *Manager) RemoveRule(args []string) (string, error) {
 	return args[0] + "\tawaiting sync\n", nil
 }
 
-// editDraft requires mu.
+// editDraft requires mu. It refuses if storage.yaml has changes that are not
+// loaded: a new proposal starts without them, and its sync would undo them.
 func (m *Manager) editDraft() (Configuration, error) {
 	if m.syncing {
 		return Configuration{}, errors.New("storage sync is in progress")
+	}
+	if err := m.checkRulesLoaded(); err != nil {
+		return Configuration{}, err
 	}
 	return m.draft()
 }
@@ -287,6 +291,9 @@ func (m *Manager) publish(ctx context.Context, prepared *preparedStorage, planne
 	}
 	if !equalConfigurations(draft, planned) {
 		return errors.New("storage proposal changed during sync")
+	}
+	if err := m.checkRulesLoaded(); err != nil {
+		return err
 	}
 	activation, err := m.rotation.placeAdded(ctx, m.Active(), &prepared.next)
 	if err != nil {

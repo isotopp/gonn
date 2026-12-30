@@ -1,0 +1,119 @@
+[
+  {
+    "mark": "C2MLYHCfDnM-RwJP4gxlVg",
+    "state": {
+      "default": "create",
+      "hierarchy": "alt",
+      "maybe_moderated": true,
+      "moderated": false,
+      "name": "alt.approved",
+      "proposal": true,
+      "reason": "the site carries groups in alt",
+      "signed_hierarchy": false
+    },
+    "seen": {
+      "approved": 3,
+      "articles": 3,
+      "authors": 16,
+      "first": "2026-12-27T08:00:00Z",
+      "last": "2026-12-28T09:00:00Z",
+      "message_id": "<o3@example.net>",
+      "or_more_authors": true,
+      "peers": [
+        "upstream"
+      ],
+      "subject": "Odd"
+    },
+    "shown": "2fc969062a161ec9b613ef284642e9fe0658fe23f62eaffff560e95cce2c13db"
+  },
+  {
+    "mark": "qPA6siH5ARE0zCx_jbYGlA",
+    "state": {
+      "default": "create",
+      "hierarchy": "alt",
+      "maybe_moderated": false,
+      "moderated": true,
+      "name": "alt.example.new",
+      "newgroup": {
+        "message_id": "<ng@example.org>",
+        "received": "2026-12-21T10:00:00Z",
+        "moderated": true,
+        "description": "An example",
+        "signature": {
+          "state": "unsigned"
+        }
+      },
+      "proposal": true,
+      "reason": "a newgroup waits for review",
+      "signed_hierarchy": false
+    },
+    "seen": {
+      "approved": 0,
+      "articles": 4,
+      "authors": 3,
+      "first": "2026-12-20T09:00:00Z",
+      "last": "2026-12-28T17:00:00Z",
+      "message_id": "<a1@example.net>",
+      "peers": [
+        "upstream",
+        "<b>other</b>"
+      ],
+      "subject": "<img src=x onerror=boom()>"
+    },
+    "shown": "cf2216e9bda3d8698d87666c25dfdeadc0dd19d8f5f01842183e0ba0e244efdb"
+  },
+  {
+    "mark": "JWQDzRXCGQ3Unq450agapA",
+    "state": {
+      "default": "junk",
+      "hierarchy": "de.*",
+      "maybe_moderated": false,
+      "moderated": false,
+      "name": "de.comp.mis",
+      "proposal": true,
+      "reason": "the key for de.* is on, and its signed list says which groups exist",
+      "signed_hierarchy": true,
+      "similar": "de.comp.misc"
+    },
+    "seen": {
+      "approved": 0,
+      "articles": 3,
+      "authors": 2,
+      "first": "2026-12-20T09:00:00Z",
+      "last": "2026-12-28T17:00:00Z",
+      "message_id": "<d1@example.net>",
+      "peers": [
+        "upstream"
+      ]
+    },
+    "shown": "9a7bd72cfb3b47006ef64c63c5d91b6a652b3d89e15a149b935d6f9c34c4cb4d"
+  },
+  {
+    "mark": "vfzHkv4KsdGxq6xkfwofIQ",
+    "state": {
+      "default": "junk_hierarchy",
+      "hierarchy": "odd",
+      "maybe_moderated": false,
+      "moderated": false,
+      "name": "odd.group",
+      "proposal": true,
+      "reason": "the site carries no group in odd",
+      "signed_hierarchy": false
+    },
+    "seen": {
+      "approved": 0,
+      "articles": 3,
+      "authors": 2,
+      "first": "2026-12-20T09:00:00Z",
+      "last": "2026-12-28T17:00:00Z",
+      "message_id": "<g1@example.net>",
+      "peers": [
+        "upstream"
+      ]
+    },
+    "shown": "1c00bcf9cf06e760eefb1e5caec7c09fb2a05c9ef39860f0ab8db15555792de5"
+  },
+  {
+    "settled": "the site carries the group"
+  }
+]

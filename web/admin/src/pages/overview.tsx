@@ -3,11 +3,12 @@ import { useEffect, useId, useRef, useState } from "preact/hooks";
 import { classes } from "../../../shared/views/classes";
 import type { Access, Site } from "../logic/api";
 import {
-  attentionEvery, coverageText, inboundText, isAway, keyOf, linkOf, linkToPeer, newsOf, numbersEvery, numberText, outboundText, patience, severityNames, sizeText,
+  attentionEvery, coverageText, inboundText, isAway, keyOf, linkOf, linkToPeer, newsOf, numbersEvery, outboundText, patience, severityNames, sizeText,
   verdictOf, waitingText, type Articles, type Attention, type Item, type Numbers, type Peer,
 } from "../logic/overview";
 import type { Page, PageProps } from "../logic/pages";
 import { duration } from "../logic/time";
+import { numberText } from "../logic/words";
 import { Fact } from "../views/fact";
 import { useLoaded } from "../views/load";
 import { Problem } from "../views/problem";
@@ -122,7 +123,7 @@ function Peers({ peers, pages, access }: { peers: readonly Peer[]; pages: readon
       <h2 id="peers" class="overview-title">Peers</h2>
       <Table label="Peers" rows={peers} rowId={({ name }) => name} empty="This site has no peers yet." columns={[
         {
-          title: "Peer", text: ({ name }) => name, show: ({ name }) => {
+          title: "Peer", long: true, text: ({ name }) => name, show: ({ name }) => {
             const link = linkToPeer(pages, access, name);
             return link ? <a class="link" href={link.address}><bdi>{name}</bdi></a> : <bdi>{name}</bdi>;
           },

@@ -149,8 +149,6 @@ A rejected message does not come again after you have fixed the cause. Add the g
 
 **`articles junk` rises fast.** An upstream sends much that you do not carry. Decide on the groups, and [send it your exclusions](09-subscriptions.md#tell-the-upstream-what-you-do-not-want).
 
-**The junk list cannot be changed: `changed by hand; run gonn reload first`.** Somebody edited `junk-groups.txt`. `gonn reload` loads the file or says which line is wrong.
-
 ## The spam filter
 
 **An article is missing.** A reader does not find it, or a peer asks where it went, although it got `235` or `239`. Ask gonn:

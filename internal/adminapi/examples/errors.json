@@ -6,6 +6,11 @@
   { "status": 403, "error": { "code": "other_site", "text": "The request came from another site." } },
   { "status": 404, "error": { "code": "not_found", "text": "Not found." } },
   { "status": 409, "error": { "code": "reload", "text": "gonn has another version of this page. Load it again." } },
+  {
+    "status": 409,
+    "error": { "code": "changed", "text": "This is no longer as the page showed it. Nothing was changed." },
+    "present": { "mark": "KjhVqgQk6v560gRdR8Brig", "state": { "name": "alice", "groups": "comp.*", "limits": { "posts": 20 } } }
+  },
   { "status": 422, "error": { "code": "refused", "text": "the group local.test does not exist" } },
   { "status": 500, "error": { "code": "internal", "text": "Something went wrong on the server. Its log has the reason." } },
   { "status": 503, "error": { "code": "busy", "text": "The server is busy. Try again." } },

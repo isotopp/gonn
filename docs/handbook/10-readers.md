@@ -50,6 +50,8 @@ gonn prompts for the password without echoing it. In scripts, use `--password-fi
 
 Commands that change accounts print nothing on success.
 
+**In the browser,** the page **Reader accounts** of the [admin interface](20-admin-interface.md) does the same for one account at a time. It can make up a password. It shows it once, so copy it before you leave the page: gonn cannot show it again. While you type a pattern, it counts the groups that match.
+
 ### Group access
 
 `--groups` sets the groups the reader can see and post to, using the pattern syntax of [chapter 7](07-groups.md#group-patterns). A reader sees a group only if it is carried **and** matches the account's patterns.

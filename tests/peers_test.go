@@ -142,13 +142,16 @@ func TestRejectedPeerChangesLeaveActiveAgreement(t *testing.T) {
 	if err := os.WriteFile(path, malformed, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if output := controlTestCommand(t, binary, site, false, "reload"); strings.Contains(output, "fixture-secret") {
-		t.Fatal("reload error exposed a secret")
+	for _, args := range [][]string{{"reload"}, {"peer", "outbound", "remove", "both"}} {
+		if output := controlTestCommand(t, binary, site, false, args...); strings.Contains(output, "fixture-secret") {
+			t.Fatalf("the error of %q exposed a secret", args)
+		}
 	}
 	if status := controlTestCommand(t, binary, site, true, "peer", "status", "both"); status != want {
 		t.Fatalf("rejected changes altered the active peer: %q, want %q", status, want)
 	}
 
+	writeFile(t, path, string(document))
 	controlTestCommand(t, binary, site, true, "peer", "outbound", "remove", "both")
 	controlTestCommand(t, binary, site, true, "reload")
 	if list := controlTestCommand(t, binary, site, true, "peer", "list"); list != "both\tinbound\n" {

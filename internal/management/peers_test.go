@@ -216,7 +216,11 @@ func TestOutboundConnectionsInThePeerFile(t *testing.T) {
 	outbound := peers.Outbound{Address: "news.example.net:119", Username: "feed-out", Password: "fixture-secret"}
 	save := func(t *testing.T) string {
 		t.Helper()
-		if _, err := management.SavePeer(root, peers.Registry{}, peers.Peer{Name: "feed", Outbound: &outbound}); err != nil {
+		registry, err := management.LoadPeerRegistry(root, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := management.SavePeer(root, registry, peers.Peer{Name: "feed", Outbound: &outbound}); err != nil {
 			t.Fatal(err)
 		}
 		document, err := os.ReadFile(path)
@@ -294,6 +298,20 @@ func TestPeerStatusShowsTheConnections(t *testing.T) {
 	status := management.PeerStatus{PeerDirections: management.DirectionsOf(peers.Peer{Name: "idle"})}
 	if text := status.Text(); strings.Contains(text, "connections") {
 		t.Errorf("status of a peer without an outbound agreement shows connections: %q", text)
+	}
+}
+
+// Only true begins a pause. Whoever wants to end one learns how.
+func TestASetDoesNotEndAPause(t *testing.T) {
+	feed := registryOf(t, peers.Peer{Name: "feed", OutboundPaused: true,
+		Outbound: &peers.Outbound{Address: "news.example.net:119", Username: "feed-out", Password: "fixture-secret"}})
+	_, err := management.OutboundPeer(feed, []string{"feed", "", "", "", "paused", "false"})
+	old := registryOf(t, peers.Peer{Name: "old", OutboundPaused: true, Legacy: &peers.Legacy{Outbound: &peers.LegacyOutbound{Host: "old.example.net", Port: 119}}})
+	_, legacyErr := management.LegacyOutboundPeer(old, []string{"old", "paused", "false"})
+	for _, err := range []error{err, legacyErr} {
+		if err == nil || !strings.Contains(err.Error(), "gonn peer resume ends a pause") {
+			t.Errorf("paused=false gave the error %v", err)
+		}
 	}
 }
 

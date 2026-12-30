@@ -5,11 +5,13 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"gonn/internal/admission"
+	"gonn/internal/control"
 	"gonn/internal/controlkeys"
 )
 
@@ -300,8 +302,12 @@ func TestReplaysDoNotUndoTheOperator(t *testing.T) {
 	s.wantNames("de.a de.b")
 
 	id := s.take(signedAt(otherKey, s.begin.Add(40*time.Second)), "rmgroup de.b", "")
-	if _, err := s.service.ReviewControl(t.Context(), []string{id}, true); err != nil {
+	ctx, named := control.CollectThings(t.Context())
+	if _, err := s.service.ReviewControl(ctx, []string{id}, true); err != nil {
 		t.Fatal(err)
+	}
+	if !slices.Equal(*named, []string{"de.b"}) {
+		t.Errorf("the journal gets the groups %q", *named)
 	}
 	s.send(30, "newgroup de.b", "")
 	s.wantNames("de.a")

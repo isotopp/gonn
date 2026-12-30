@@ -12,7 +12,7 @@ This chapter describes who can reach what on a gonn site, with which credential,
 | NNTP listeners, reader mode (after `MODE READER`, while `reader.enabled` is on) | Readers | Reader username and password | Read allowed groups; post to allowed groups, and so send mail to the moderators of moderated ones; cancel own posts |
 | Management HTTPS `/peers/` | Peers' staff | Inbound login or dedicated management login | Read the peer's subscription and statistics, and the [sums of the whole site](../reference/management-api.md#get-peersapiv1peerstatistics); change its request |
 | Management HTTPS `/readers/`, if `web.readers` is on | Readers | Reader username and password, then a session cookie | As in reader mode, and keep their own groups, marks, rules and settings |
-| Management HTTPS `/admin/`, if [`web.admin`](20-admin-interface.md) is on | [Admins](20-admin-interface.md#who-gets-in) | Admin name and password, then a session cookie | Read all statistics; with full access, also the [journal of changes](#who-changed-what). Changes nothing |
+| Management HTTPS `/admin/`, if [`web.admin`](20-admin-interface.md) is on | [Admins](20-admin-interface.md#who-gets-in) | Admin name and password, then a session cookie | Read the statistics. With full access, also read the [journal of changes](#who-changed-what), and change groups, readers and peers, [but not all that a command can](#what-an-admin-session-cannot-do) |
 | Management HTTPS `/` and `/handbooks/` | Anyone who can reach it | None | Read the welcome page and this documentation |
 | Management HTTPS `/metrics` | Prometheus | Bearer token from `metrics.token-file` | Read counters |
 | Metrics HTTP | Anyone who can reach it | None | Read counters |
@@ -217,17 +217,27 @@ After a login on the web, the browser has a cookie in place of the password. Who
 
 The three apps have the same web address, so a script that ran in the newsreader could act as an admin who is logged in with the same browser. Articles are written by strangers, so gonn never sends one as a web page: text goes out as JSON, the raw article as plain text, and an attachment as a download, or as an image if it is one ([headers](../reference/reader-api.md#headers-of-these-replies)).
 
+### What an admin session cannot do
+
+Somebody who gets hold of a session with full access can damage your news: remove groups, make reader accounts, or feed your articles to a server of their own. But they get no further, and cannot keep you out. For these things the web refuses, or has no page:
+
+- **Admin accounts.** Nobody can make one to come back with, or lock yours.
+- **Settings that name a file or a program,** such as a peer's `--tls-ca`. They would make gonn read a file or run something.
+- **Passwords that gonn stores.** The browser learns only that there is one. gonn also [does not send them elsewhere](08-peers.md#options): a peer's new address needs the password again.
+
+The commands do all of this. So the [control socket](#the-control-socket) is worth more to an intruder than any admin account. [After a break-in](20-admin-interface.md#after-a-break-in) says how to find out what was done, and what to undo.
+
 ## Who changed what
 
 gonn enters each change of the site in a journal: who, what, on which thing, when, and whether it worked. `gonn admin log` lists it, and the [admin interface](20-admin-interface.md#journal-who-changed-what) has a page for it. [Chapter 20](20-admin-interface.md#the-journal) says how to use it. For the safety of your site, these things matter:
 
 - **It never has a password.** An error that quotes one is replaced by a sentence that says so.
 - **It has names:** of readers, peers, admins and groups. Only admins with full access see it in the browser. Treat the backup of `metadata.sqlite` accordingly.
-- **It does not tell your administrators apart.** Whoever runs a `gonn` command is `command`. The log of `sudo` has the person.
+- **It does not tell apart who runs commands.** Whoever runs a `gonn` command is `command`. The log of `sudo` has the person.
 - **It is no proof against somebody who has the rights of the daemon user:** they can change the file. The same entries are in the log as `site changed`. Send the log to another machine if you want a record that an intruder on this one cannot change.
 - **It has no logins.** Failed ones are in the [log](#the-log-lines), and gonn does not record successful ones.
 
-[After a break-in](20-admin-interface.md#after-a-break-in) has the steps, in order.
+**A change in the browser has the name of the admin,** and one by a peer's staff in their own app is not in the journal.
 
 ## Outbound TLS
 

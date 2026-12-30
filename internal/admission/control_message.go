@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -19,6 +20,7 @@ import (
 	"gonn/internal/article"
 	"gonn/internal/articletext"
 	"gonn/internal/checkgroups"
+	"gonn/internal/control"
 	"gonn/internal/controlkeys"
 	"gonn/internal/groups"
 	"gonn/internal/metadata"
@@ -257,16 +259,28 @@ func (l GroupList) Text() string {
 	return output.String()
 }
 
-// ListGroups lists the carried groups by name.
-func (a *Service) ListGroups() GroupList {
+// ListGroups lists the carried groups by name, or only the one that args name, if it
+// is carried.
+func (a *Service) ListGroups(args []string) (GroupList, error) {
 	list := GroupList{Groups: []ListedGroup{}}
-	for _, group := range a.Groups().Entries() {
-		list.Groups = append(list.Groups, ListedGroup{
-			Name: group.Name, Moderated: group.Moderated, Submission: group.SubmissionForm(),
-			Description: group.Description,
-		})
+	switch len(args) {
+	case 0:
+		for _, group := range a.Groups().Entries() {
+			list.Groups = append(list.Groups, listedGroup(group))
+		}
+	case 1:
+		if group, found := a.carried.Load().Lookup(args[0]); found {
+			list.Groups = append(list.Groups, listedGroup(group))
+		}
+	default:
+		return GroupList{}, errors.New("expected at most one group")
 	}
-	return list
+	return list, nil
+}
+
+// listedGroup is a group as the lists show it.
+func listedGroup(group groups.Group) ListedGroup {
+	return ListedGroup{Name: group.Name, Moderated: group.Moderated, Submission: group.SubmissionForm(), Description: group.Description}
 }
 
 // checkAddable refuses a command that would add a group with a reserved name. A
@@ -324,7 +338,7 @@ func (a *Service) SetGroup(args []string, create bool) (string, error) {
 		return "", fmt.Errorf("group %q is already carried", name)
 	}
 	if !create && !found {
-		return "", fmt.Errorf("group %q is not carried", name)
+		return "", notCarried(name)
 	}
 	moderated, err := strconv.ParseBool(args[1])
 	if err != nil {
@@ -368,7 +382,7 @@ func (a *Service) DescribeGroup(args []string) (string, error) {
 	defer a.groupsMu.Unlock()
 	group, found := a.groups.Lookup(args[0])
 	if !found {
-		return "", fmt.Errorf("group %q is not carried", args[0])
+		return "", notCarried(args[0])
 	}
 	group.Description = args[1]
 	next, err := a.groups.WithGroup(group)
@@ -394,7 +408,7 @@ func (a *Service) RemoveGroup(args []string) (string, error) {
 	a.groupsMu.Lock()
 	defer a.groupsMu.Unlock()
 	if _, found := a.groups.Lookup(name); !found {
-		return "", fmt.Errorf("group %q is not carried", name)
+		return "", notCarried(name)
 	}
 	if err := a.saveGroups(a.groups.WithoutGroup(name)); err != nil {
 		return "", err
@@ -665,8 +679,15 @@ func (a *Service) putPendingControl(ctx context.Context, control metadata.Pendin
 }
 
 // saveGroups publishes the catalogue in a single atomic replacement of the
-// group file. The caller holds groupsMu.
+// group file, unless the file has changes that are not loaded. The caller holds
+// groupsMu.
 func (a *Service) saveGroups(catalogue groups.Catalogue) error {
+	if err := sitefile.CheckLoaded(sitefile.Path(a.site, groupFile), func() (bool, error) {
+		file, pending, err := ReadGroups(a.site)
+		return len(pending) == 0 && file.Equal(a.groups), err
+	}); err != nil {
+		return err
+	}
 	if err := writeGroups(a.site, catalogue); err != nil {
 		return err
 	}
@@ -713,6 +734,15 @@ type ListedControl struct {
 	NewHierarchies []string `json:"new_hierarchies,omitempty"`
 	// Signature is what the check of the signature found.
 	Signature ListedSignature `json:"signature"`
+	// Sender is the article's Sender, else its From, decoded, as one safe line.
+	Sender string `json:"sender,omitempty"`
+	// Posted is the article's Date, Received when gonn listed it, and Signed when
+	// it was signed, if the signature is good.
+	Posted   *time.Time `json:"posted,omitempty"`
+	Received *time.Time `json:"received,omitempty"`
+	Signed   *time.Time `json:"signed,omitempty"`
+	// Effect is what approving it does now. A checkgroups has none.
+	Effect *ControlEffect `json:"effect,omitempty"`
 }
 
 // ListedSignature is what the check of a pending control's signature found.
@@ -838,21 +868,10 @@ func (a *Service) ListControls(ctx context.Context, args []string) (ControlList,
 		return ControlList{}, err
 	}
 	list := ControlList{Count: count, Limit: a.maxPending, Pending: []ListedControl{}, Applied: []ListedSerial{}}
-	var carried *checkgroups.CarriedSet
+	catalogue := a.Groups()
+	carried := sync.OnceValue(func() checkgroups.CarriedSet { return checkgroups.NewCarriedSet(catalogue) })
 	for _, control := range controls {
-		listed := ListedControl{MessageID: control.MessageID, Command: control.Kind, Scope: control.Scope,
-			Moderated: control.Moderated, Description: control.Description, Signature: listedSignature(control.Signature)}
-		if cg := control.Checkgroups; cg != nil {
-			if carried == nil {
-				set := checkgroups.NewCarriedSet(a.Groups())
-				carried = &set
-			}
-			listed.Serial = cg.Serial
-			if scope, err := checkgroups.ParseScope(control.Scope); err == nil {
-				listed.NewHierarchies = carried.NewHierarchies(scope)
-			}
-		}
-		list.Pending = append(list.Pending, listed)
+		list.Pending = append(list.Pending, listControl(catalogue, carried, control))
 	}
 	for _, entry := range applied {
 		list.Applied = append(list.Applied, listedSerial(entry))
@@ -908,6 +927,15 @@ func (a *Service) ForgetAppliedCheckgroups(ctx context.Context, args []string) (
 	return fmt.Sprintf("forgot checkgroups %s\n", listedSerial(forgotten)), nil
 }
 
+// checkApprovable refuses a control for a reserved name, which an older gonn listed
+// too.
+func checkApprovable(control metadata.PendingControl) error {
+	if control.Kind == "newgroup" {
+		return checkAddable(control.Scope)
+	}
+	return checkChangeable(control.Scope)
+}
+
 // ReviewControl approves or ignores the pending control message args
 // names. Approving applies it to the catalogue; either way it is no longer
 // pending. Approving a checkgroups is refused: its script applies it, and
@@ -922,7 +950,7 @@ func (a *Service) ReviewControl(ctx context.Context, args []string, approve bool
 	a.groupsMu.Lock()
 	defer a.groupsMu.Unlock()
 	id := args[0]
-	control, found, err := a.controls.PendingControl(ctx, id)
+	message, found, err := a.controls.PendingControl(ctx, id)
 	if err != nil {
 		return "", err
 	}
@@ -931,27 +959,23 @@ func (a *Service) ReviewControl(ctx context.Context, args []string, approve bool
 	}
 
 	if approve {
-		// An older gonn listed controls for reserved names too.
-		check := checkChangeable
-		if control.Kind == "newgroup" {
-			check = checkAddable
-		}
-		if err := check(control.Scope); err != nil {
+		if err := checkApprovable(message); err != nil {
 			return "", err
 		}
-		if control.Checkgroups != nil {
+		if message.Checkgroups != nil {
 			return "", fmt.Errorf("approving a checkgroups changes no group; print its script with "+
 				"gonn group control checkgroups %s, review it and run it", id)
 		}
-		change, err := controlChange(a.groups, control)
+		change, err := controlChange(a.groups, message)
 		if err != nil {
 			return "", err
 		}
 		if err := a.saveGroups(change.next); err != nil {
 			return "", err
 		}
-		a.recordGroupChanges(change.added, change.removed, controlCreator(control))
-		if err := a.recordAppliedControl(ctx, control, []string{id}); err != nil {
+		control.NameThings(ctx, change.names())
+		a.recordGroupChanges(change.added, change.removed, controlCreator(message))
+		if err := a.recordAppliedControl(ctx, message, []string{id}); err != nil {
 			return "", err
 		}
 		return id + "\n", nil

@@ -42,6 +42,8 @@ The `effective` block shows the patterns in use. It differs from the lines above
 
 Each command replaces the whole pattern. To add a hierarchy, repeat the existing pattern with the addition.
 
+**In the browser,** both patterns are on the settings page of the peer. While you type, it counts the groups of your catalogue that the pattern matches and names the first of them. Below that, it says which groups the peer gets with both.
+
 ### Changes apply to new arrivals
 
 gonn decides whether to queue an article for a peer when the article arrives. A subscription change applies to articles that arrive after it:
@@ -107,7 +109,7 @@ gonn peer user rotate --site /var/lib/gonn downstream.example.com downstream-adm
 gonn peer user remove --site /var/lib/gonn downstream.example.com downstream-admin
 ```
 
-`add` and `rotate` prompt for the password, or take `--password-file`. Usernames must be unique across all peers' feed and management logins. A login can reach only its own peer's subscription and statistics.
+`add` and `rotate` prompt for the password, or take `--password-file`. In the browser, the settings page of the peer has them under **Logins of its staff**. Usernames must be unique across all peers' feed and management logins. A login can reach only its own peer's subscription and statistics.
 
 **3. Send the peer the instructions.** Fill in and send [the feed subscription handout](../handouts/peers/feed-subscription.md), and the login through a separate channel. It has the values of your site, and leads to the [handbook for peers](../peer/README.md), which your site serves at `/handbooks/peer/`. The handbook explains the app, the patterns, the statistics and the messages, and has a [guide for programs](../peer/client/README.md).
 

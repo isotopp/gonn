@@ -60,13 +60,14 @@ These fields mean the same in every message:
 | `plain metrics listener is not on loopback; it serves peer names and traffic without authentication` | `WARN` | `address` | Everybody who reaches this address can read the [metrics](metrics.md#what-the-plain-listener-reveals). Set `metrics.address` to loopback, or make sure that only your Prometheus reaches it. |
 | `metrics token unavailable` | `WARN` | `file`, `error` | Somebody asked for `/metrics` over HTTPS, and the token file is missing, is empty, or can be read by group or others. Correct the [file](metrics.md#endpoints); it needs no reload. |
 | `management listener stopped` | `WARN` | `address`, `error` | The HTTPS listener or the plain metrics listener failed and takes no more requests. Restart gonn: `reload` does not open it again. |
-| `manage peer subscription` | `WARN` | `peer`, `error` | A peer's change of its subscription, or its question for it or for its statistics, failed at this site, and the peer got an error. Correct what the error names, often the owner or mode of a [peer file](peer-files.md), or a full disk. |
+| `manage peer subscription` | `WARN` | `peer`, `error` | A peer's change of its subscription, or its question for it or for its statistics, failed at this site, and the peer got an error. Correct what the error names, often the owner or mode of a [peer file](peer-files.md), an edit of one that is not loaded, or a full disk. |
 
 ## Changes of the site
 
 | Message | Level | Fields | Meaning, and what to do |
 |---|---|---|---|
 | `site changed` | `INFO` | `by`, `action`, `about`, `result` | Somebody changed the site, or tried to. `by` is `command` for a `gonn` command, `about` the thing, and `result` is `done` or the error. [`gonn admin log`](cli.md#gonn-admin) lists the same changes with more details. Nothing to do if you know of it. |
+| `groups removed` | `INFO` | `groups`, `count`, `of` | `gonn group apply`, or a `checkgroups` applied in the browser, removed these groups. `groups` has their names, `count` their number, and `of` the number of all that the change removed: many come in several lines. The line `site changed` after them says who did it. If that was wrong, add them again soon ([chapter 7](../handbook/07-groups.md#what-removing-a-group-does)). |
 | `write the journal of changes` | `WARN` | `action`, `error` | The change was made, or failed, as the line before says, but `gonn admin log` will not show it. Look at the disk. |
 
 ## Stores, syncs and free space
@@ -106,7 +107,7 @@ These are about [the file with the past of the metrics](site-directory.md#the-hi
 | `metabuf state is invalid; starting a new turn` | `WARN` | `metabuf`, `member`, `turn-end`, `new-member` | What gonn had noted on the metabuf's current buffer does not fit the buffers there are, for example after a restore, or a crash while a buffer was retired. It writes to `new-member` now. Nothing to do. |
 | `added metabuf member could not become current` | `WARN` | `metabuf`, `member`, `error` | A new buffer is in the metabuf, but not first in turn. It gets its turn later. Look at the error; it is about the article store. |
 | `removed buffer marked for automatic removal` | `INFO` | `buffer` | A retired buffer had no article left and was deleted, as you asked ([chapter 6](../handbook/06-storage.md#removing-retired-members)). Nothing to do. |
-| `remove buffer marked for automatic removal` | `WARN` | `buffer`, `error` | That failed. gonn tries again by itself. If the line keeps coming, correct what the error names. |
+| `remove buffer marked for automatic removal` | `WARN` | `buffer`, `error` | That failed. gonn tries again by itself. If the line keeps coming, correct what the error names. If `storage.yaml` has changes that are not loaded, the line comes once, and the buffer waits for your `gonn reload`. |
 | `remove published storage draft` | `WARN` | `error` | `gonn storage sync` has done its work, but could not delete `storage-proposed.yaml`. Delete the file by hand. |
 | `remove published buffer staging link` | `WARN` | `path`, `error` | A new buffer is in use, but its temporary second name could not be deleted. It takes no space of its own. Delete `path` by hand. |
 
@@ -187,7 +188,9 @@ These are about [the file with the past of the metrics](site-directory.md#the-hi
 | `pending checkgroups exceed their size cap, checkgroups are not listed` | `WARN` | `cap-bytes`, `message-id`, `scope` | The `checkgroups` that wait take too much room together. Apply or ignore some; the [limit](environment.md#control-messages) can be raised. At most one line in a minute. |
 | `save pending group control after article acceptance` | `WARN` | `message-id`, `error` | The article is filed, but the message is not on the review list. Look at the disk. If you want the change, make it by hand. |
 | `remember an applied group control message` | `WARN` | `message-id`, `error` | The message took effect, but gonn could not note its date, so an older one could take effect after it. Look at the disk, and later at the groups. |
+| `record a checkgroups as applied, after its changes were made` | `ERROR` | `message-id`, `changes`, `error` | Your groups are changed, but the message is still on the review list. Look at the disk, then apply it again in the admin interface: only what you left out is still open, and gonn records the message. |
 | `look for overtaken pending control messages` | `WARN` | `message-id`, `error` | The message took effect. Older ones that it replaces may still be on the review list: ignore them. Look at the disk. |
+| `the article of a pending control message cannot be read` | `WARN` | `message-id`, `error` | Somebody looked at the message, and saw all but its text. Look at the disk. |
 | `checkgroups older than the applied one, not listed` | `INFO` | `message-id`, `scope`, `serial`, `applied-serial` | An old `checkgroups` came again. Nothing to do, unless the [applied serial](checkgroups.md#applied-serials) is wrong. |
 | `a checkgroups may be older than the applied one` | `WARN` | `message-id`, `error` | gonn could not read the applied serial, so it lists the message in any case. Compare the serials before you apply it, and look at the disk. |
 | `checkgroups not read, not listed` | `INFO` | `message-id`, `reason` | The message is malformed. Nothing to do. |
@@ -258,6 +261,7 @@ gonn does not log successful logins. [Chapter 15](../handbook/15-security.md#the
 | Message | Level | Fields | Meaning, and what to do |
 |---|---|---|---|
 | `admin request failed` | `ERROR` | `call`, `error` | Something that an admin did in the [web interface](management-api.md#the-admin-interface) failed on the server, and the browser only said so. Look at the error; often it is the disk. What gonn refuses with a reason is not logged here, since the browser shows the reason. If the error had a password in it, the line says only that. |
+| `the state of a peer cannot be read` | `WARN` | `peer`, `error` | The page of the peer in the [web interface](management-api.md#the-admin-interface) shows its settings, but not its queue and connections. One line each time that a browser asks, about every 10 seconds while the page is open. Look at the error; often it is a file of the queue ([chapter 17](../handbook/17-troubleshooting.md#a-queue-does-not-take-articles)). |
 | `cannot tell all that needs attention` | `WARN` | `item`, `peer`, `error` | The [list of what needs attention](management-api.md#the-admin-interface) lacks something, because gonn could not read it: the history of the metrics, the free space, a peer's queue, the state of the searches, the review list or the unknown groups. `item` is the name that the list has for it. One line until it works again. Look at the error; often it is the disk. |
 
 ## Searches

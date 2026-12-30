@@ -1,6 +1,7 @@
 package management
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -100,8 +101,9 @@ type PeerList struct {
 	Peers []PeerDirections `json:"peers"`
 }
 
-// PeerDirections is a peer's configured feed directions; a direction
-// without an agreement is null. It holds no password or verifier.
+// PeerDirections is a peer's configured feed directions, with its other
+// settings; a direction without an agreement is null. It holds no password or
+// verifier.
 type PeerDirections struct {
 	Name string `json:"name"`
 	// Legacy says that the feeds run without TLS and a login, and that the
@@ -114,6 +116,10 @@ type PeerDirections struct {
 	PathIdentities []string `json:"path_identities"`
 	// SpamReportOnly says that the spam filter drops no article of the peer.
 	SpamReportOnly bool `json:"spam_report_only"`
+	// Subscription is what the operator allows and the peer requests.
+	Subscription SubscriptionView `json:"subscription"`
+	// ManagementUsers are the names of the dedicated subscription logins, sorted.
+	ManagementUsers []string `json:"management_users"`
 }
 
 // InboundDirection is the agreement under which the peer feeds this site.
@@ -124,6 +130,8 @@ type InboundDirection struct {
 	// networks.
 	From   []string `json:"from,omitempty"`
 	Paused bool     `json:"paused"`
+	// HasPassword says that a password is set. None is ever shown.
+	HasPassword bool `json:"has_password"`
 }
 
 // OutboundDirection is the agreement under which this site feeds the peer.
@@ -134,6 +142,15 @@ type OutboundDirection struct {
 	Paused   bool   `json:"paused"`
 	// Connections is the largest number of connections to open.
 	Connections int `json:"connections"`
+	// HasPassword says that a password is set. None is ever shown.
+	HasPassword bool `json:"has_password"`
+	// TLSMode is implicit or starttls. It and the two below are left out for a
+	// legacy peer, and those two also if they are not set.
+	TLSMode string `json:"tls_mode,omitempty"`
+	TLSName string `json:"tls_name,omitempty"`
+	TLSCA   string `json:"tls_ca,omitempty"`
+	// QueueWindowSeconds is how long an article waits for the peer at most.
+	QueueWindowSeconds int64 `json:"queue_window_seconds"`
 }
 
 // ListPeers lists the peers and their configured feed directions.
@@ -147,13 +164,16 @@ func ListPeers(registry peers.Registry) PeerList {
 
 // DirectionsOf is the peer's feed directions.
 func DirectionsOf(peer peers.Peer) PeerDirections {
-	directions := PeerDirections{Name: peer.Name, Legacy: peer.Legacy != nil, PathIdentities: peer.Identities(), SpamReportOnly: peer.SpamReportOnly}
+	directions := PeerDirections{Name: peer.Name, Legacy: peer.Legacy != nil, PathIdentities: peer.Identities(), SpamReportOnly: peer.SpamReportOnly,
+		Subscription: viewOfSubscription(peer.Subscription), ManagementUsers: managementUsernames(peer)}
+	window := int64(peer.QueueRetention() / time.Second)
 	if peer.Inbound != nil {
-		directions.Inbound = &InboundDirection{Username: peer.Inbound.Username, Paused: peer.InboundPaused}
+		directions.Inbound = &InboundDirection{Username: peer.Inbound.Username, Paused: peer.InboundPaused, HasPassword: peer.Inbound.Verifier != ""}
 	}
-	if peer.Outbound != nil {
-		directions.Outbound = &OutboundDirection{Address: peer.Outbound.Address, Username: peer.Outbound.Username,
-			Paused: peer.OutboundPaused, Connections: peer.Outbound.ConnectionLimit()}
+	if out := peer.Outbound; out != nil {
+		directions.Outbound = &OutboundDirection{Address: out.Address, Username: out.Username, Paused: peer.OutboundPaused,
+			Connections: out.ConnectionLimit(), HasPassword: out.Password != "", TLSMode: cmp.Or(out.TLSMode, peers.OutboundImplicit),
+			TLSName: out.TLSName, TLSCA: out.TLSCA, QueueWindowSeconds: window}
 	}
 	if peer.HasLegacyInbound() {
 		directions.Inbound = &InboundDirection{Paused: peer.InboundPaused}
@@ -163,9 +183,18 @@ func DirectionsOf(peer peers.Peer) PeerDirections {
 	}
 	if peer.HasLegacyOutbound() {
 		directions.Outbound = &OutboundDirection{Address: peer.Legacy.Outbound.Address(),
-			Paused: peer.OutboundPaused, Connections: peer.Legacy.Outbound.ConnectionLimit()}
+			Paused: peer.OutboundPaused, Connections: peer.Legacy.Outbound.ConnectionLimit(), QueueWindowSeconds: window}
 	}
 	return directions
+}
+
+func managementUsernames(peer peers.Peer) []string {
+	names := []string{}
+	for _, user := range peer.ManagementUsers {
+		names = append(names, user.Username)
+	}
+	slices.Sort(names)
+	return names
 }
 
 // Text lists the peers and their directions, one per line. A legacy peer has
@@ -244,8 +273,9 @@ const pathIdentitySetting = "path-identity"
 
 // InboundPeer returns the peer args name with the inbound agreement args
 // give: a username, a password, which is stored as a verifier, and
-// optional path-identity settings as name and value pairs. The caller
-// saves it with SavePeer.
+// optional path-identity settings as name and value pairs. When username and
+// password are both empty, the peer keeps those it has. The caller saves it
+// with SavePeer.
 func InboundPeer(registry peers.Registry, args []string) (peers.Peer, error) {
 	if len(args) < 3 || (len(args)-3)%2 != 0 {
 		return peers.Peer{}, errors.New("expected a peer, username, password, and optional path identities")
@@ -264,6 +294,12 @@ func InboundPeer(registry peers.Registry, args []string) (peers.Peer, error) {
 	}
 	if err := setPathIdentities(&peer, identities); err != nil {
 		return peers.Peer{}, err
+	}
+	if args[1] == "" && args[2] == "" {
+		if peer.Inbound == nil {
+			return peers.Peer{}, fmt.Errorf("peer %q has no inbound agreement; give the username", args[0])
+		}
+		return peer, nil
 	}
 	verifier, err := password.Hash(args[2])
 	if err != nil {
@@ -298,10 +334,10 @@ func setPathIdentities(peer *peers.Peer, values []string) error {
 }
 
 // OutboundPeer returns the peer args name with the outbound agreement args
-// give: an address, a username, a password, and optional TLS, connections
-// and path-identity settings as name and value pairs. When address,
-// username and password are all empty, the peer keeps those it has. The
-// caller saves it with SavePeer.
+// give: an address, a username, a password, and optional TLS, connections,
+// path-identity and paused settings as name and value pairs. Without a
+// password, the peer keeps the one it has, and then the address and the
+// username must be empty or those it has. The caller saves it with SavePeer.
 func OutboundPeer(registry peers.Registry, args []string) (peers.Peer, error) {
 	if len(args) < 4 || (len(args)-4)%2 != 0 {
 		return peers.Peer{}, errors.New("expected a peer, address, username, password, and optional settings")
@@ -312,6 +348,12 @@ func OutboundPeer(registry peers.Registry, args []string) (peers.Peer, error) {
 		return peers.Peer{}, err
 	}
 	keep := args[1] == "" && args[2] == "" && args[3] == ""
+	if out := peer.Outbound; out != nil && args[3] == "" {
+		if args[1] != "" && args[1] != out.Address || args[2] != "" && args[2] != out.Username {
+			return peers.Peer{}, errors.New("another address or username needs the password too")
+		}
+		keep = true
+	}
 	if peer.Outbound == nil {
 		if keep {
 			return peers.Peer{}, fmt.Errorf("peer %q has no outbound agreement; give the address and the username", args[0])
@@ -326,6 +368,10 @@ func OutboundPeer(registry peers.Registry, args []string) (peers.Peer, error) {
 		switch args[i] {
 		case pathIdentitySetting:
 			identities = append(identities, args[i+1])
+		case pausedSetting:
+			if err := beginPaused(&peer, args[i+1]); err != nil {
+				return peers.Peer{}, err
+			}
 		case "tls-mode":
 			peer.Outbound.TLSMode = args[i+1]
 		case "tls-ca":
@@ -344,6 +390,42 @@ func OutboundPeer(registry peers.Registry, args []string) (peers.Peer, error) {
 		return peers.Peer{}, err
 	}
 	return peer, nil
+}
+
+// pausedSetting is the name of the setting, in the args of the outbound and
+// legacy outbound set actions, that pauses the feed with the same change. So a
+// new one sends nothing before it is resumed.
+const pausedSetting = "paused"
+
+func beginPaused(peer *peers.Peer, value string) error {
+	if value != "true" {
+		return errors.New("paused can only be true; gonn peer resume ends a pause")
+	}
+	peer.OutboundPaused = true
+	return nil
+}
+
+// CheckOutboundFromWeb refuses what the web may not do with an outbound
+// agreement (ADR 0003 of the web admin interface). args are those from which
+// OutboundPeer made peer. gonn sends the stored password to whoever answers at
+// the address and has a certificate for the name, so without the password in
+// args, all that decides on that stays as it is. Texts are compared as they are:
+// a name in other letters is another one, which costs an honest user only the
+// password. Nobody in the browser says which file the daemon reads.
+func CheckOutboundFromWeb(registry peers.Registry, peer peers.Peer, args []string) error {
+	var before peers.Outbound
+	if known, _ := registry.Lookup(peer.Name); known.Outbound != nil {
+		before = *known.Outbound
+	}
+	after := *peer.Outbound
+	if after.TLSCA != before.TLSCA {
+		return fmt.Errorf("the CA file can only be set on the server, with gonn peer outbound set %s --tls-ca <file>", peer.Name)
+	}
+	mode := func(out peers.Outbound) string { return cmp.Or(out.TLSMode, peers.OutboundImplicit) }
+	if args[3] == "" && (after.Address != before.Address || mode(after) != mode(before) || after.TLSName != before.TLSName) {
+		return errors.New("another address, TLS mode or TLS name needs the password too, since gonn would send the stored one there")
+	}
+	return nil
 }
 
 // PeerWithoutDirection returns the peer args name without its inbound or
@@ -388,10 +470,14 @@ func PeerWithSpam(registry peers.Registry, args []string) (peers.Peer, error) {
 // SavePeer writes peer's identity file, creating its private peer
 // directory and subscription files when they are missing, and returns the
 // registry with peer in it. The file gets the peer as the registry has it,
-// without a pause that lost its agreement. The caller publishes the registry.
+// without a pause that lost its agreement. If it has changes that are not
+// loaded, SavePeer writes nothing. The caller publishes the registry.
 func SavePeer(root string, registry peers.Registry, peer peers.Peer) (peers.Registry, error) {
 	next, err := registry.WithPeer(peer)
 	if err != nil {
+		return peers.Registry{}, err
+	}
+	if err := CheckPeerLoaded(root, registry, peer.Name); err != nil {
 		return peers.Registry{}, err
 	}
 	if err := os.MkdirAll(root, 0700); err != nil {
@@ -416,6 +502,30 @@ func SavePeer(root string, registry peers.Registry, peer peers.Peer) (peers.Regi
 		return peers.Registry{}, err
 	}
 	return next, nil
+}
+
+// CheckPeerLoaded refuses to save over changes to the named peer's identity file
+// that are not loaded, also if the registry does not have the peer yet.
+func CheckPeerLoaded(root string, registry peers.Registry, name string) error {
+	path := filepath.Join(root, name, peerIdentityFile)
+	return sitefile.CheckLoaded(path, func() (bool, error) {
+		loaded, found := registry.Lookup(name)
+		if !found {
+			return false, nil
+		}
+		peer, err := ReadPeer(path)
+		if err != nil {
+			return false, err
+		}
+		peer.Name = name
+		// A registry can change what the file says, so it goes through one too.
+		alone, err := peers.NewRegistry([]peers.Peer{peer})
+		if err != nil {
+			return false, err
+		}
+		peer, _ = alone.Lookup(name)
+		return sitefile.SameYAML(peer, loaded)
+	})
 }
 
 // RemovedPeersDir is the directory, under the peer root, that removed
@@ -518,12 +628,11 @@ func ListPeerUsers(registry peers.Registry, args []string) (string, error) {
 	if !exists {
 		return "", fmt.Errorf("unknown peer %q", args[0])
 	}
-	var names []string
-	for _, user := range peer.ManagementUsers {
-		names = append(names, user.Username+"\n")
+	var out strings.Builder
+	for _, name := range managementUsernames(peer) {
+		out.WriteString(name + "\n")
 	}
-	slices.Sort(names)
-	return strings.Join(names, ""), nil
+	return out.String(), nil
 }
 
 func peerUserIndex(peer peers.Peer, username string) int {

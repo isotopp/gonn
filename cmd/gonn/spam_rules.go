@@ -18,6 +18,7 @@ import (
 	"gonn/internal/articletext"
 	"gonn/internal/control"
 	"gonn/internal/metadata"
+	"gonn/internal/sitefile"
 	"gonn/internal/spamfilter"
 	"gonn/internal/spamrules"
 )
@@ -187,12 +188,11 @@ func (s *daemon) removeSpamRules(names []string) (string, error) {
 // saveSpamRules requires the daemon's mutex. It writes changed rules and puts them
 // to use. A file that somebody changed since gonn read it is left alone.
 func (s *daemon) saveSpamRules(next spamrules.Rules) error {
-	file, err := spamrules.Load(s.site)
-	if err != nil {
+	if err := sitefile.CheckLoaded(sitefile.Path(s.site, spamrules.File), func() (bool, error) {
+		file, err := spamrules.Load(s.site)
+		return file.SameText(s.spamRules), err
+	}); err != nil {
 		return err
-	}
-	if !file.SameText(s.spamRules) {
-		return fmt.Errorf("%s was changed by hand; run gonn reload first", spamrules.File)
 	}
 	if err := next.Save(s.site); err != nil {
 		return err

@@ -126,6 +126,8 @@ func recordingControl(t *testing.T, site string) func() []string {
 					resp.Output = ""
 					resp.Data = json.RawMessage(`{"keys":[{"fingerprint":"5BB05288BF55194F667DC2AE16262825","key_id":"7536EAB5D3033C99",` +
 						`"type":"RSA 1024","created":"1996-05-18T00:00:00Z","user_ids":["de.admin"],"pattern":"de.*","enabled":true}]}`)
+				case "group.remove.plan":
+					resp.Output = "Readers no longer see it.\n"
 				case "spam.drop.plan":
 					resp.Output, resp.Data = "", json.RawMessage(`{"buffer_bytes":67108864}`)
 				case "group.junk.plan":
@@ -226,9 +228,9 @@ func TestConfirmation(t *testing.T) {
 		{"admin remove, no", []string{"admin", "remove", "kris"}, "", "n\n",
 			"Remove admin kris", false, 1, nil},
 		{"group remove, yes", []string{"group", "remove", "local.old"}, "", "y\n",
-			"Stop carrying group local.old", false, 0, []string{"group.remove local.old"}},
+			"Readers no longer see it.\nStop carrying group local.old", false, 0, []string{"group.remove.plan local.old", "group.remove local.old"}},
 		{"group remove, no", []string{"group", "remove", "local.old"}, "", "n\n",
-			"Stop carrying group local.old", false, 1, nil},
+			"Stop carrying group local.old", false, 1, []string{"group.remove.plan local.old"}},
 		{"group apply, yes", []string{"group", "apply"}, applyBatch, "y\n",
 			"remove 2 groups: local.old, local.older", true, 0, []string{"group.apply " + applyBatch}},
 		{"group apply, no", []string{"group", "apply"}, applyBatch, "n\n",

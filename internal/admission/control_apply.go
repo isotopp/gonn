@@ -33,11 +33,7 @@ func controlChange(catalogue groups.Catalogue, control metadata.PendingControl) 
 	name := []string{control.Scope}
 	switch control.Kind {
 	case "newgroup":
-		group := current.WithModeration(control.Moderated)
-		group.Name = control.Scope
-		if control.Description != "" {
-			group.Description = control.Description
-		}
+		group := proposedGroup(current, control)
 		next, err := catalogue.WithGroup(group)
 		if err != nil {
 			return catalogueChange{}, err
@@ -63,6 +59,17 @@ func controlChange(catalogue groups.Catalogue, control metadata.PendingControl) 
 	default:
 		return catalogueChange{}, fmt.Errorf("cannot approve a pending %s control message", control.Kind)
 	}
+}
+
+// proposedGroup is the group that a newgroup asks for. current is the one that is
+// carried, or none.
+func proposedGroup(current groups.Group, control metadata.PendingControl) groups.Group {
+	group := current.WithModeration(control.Moderated)
+	group.Name = control.Scope
+	if control.Description != "" {
+		group.Description = control.Description
+	}
+	return group
 }
 
 // controlCreator is the creator of the groups that a control message adds: its
@@ -106,9 +113,6 @@ func (a *Service) applyGenuine(ctx context.Context, control metadata.PendingCont
 	before := a.groups
 	changed := !change.next.Equal(before)
 	if changed {
-		if err := a.checkGroupFileLoaded(); err != nil {
-			return err
-		}
 		if err := a.saveGroups(change.next); err != nil {
 			return err
 		}
@@ -236,20 +240,6 @@ func (a *Service) appliedNotBefore(ctx context.Context, signed time.Time) (appli
 // has reports whether one of them is about the group.
 func (c appliedControls) has(group string) bool {
 	return c.groups[group] || slices.ContainsFunc(c.parsed, func(scope checkgroups.Scope) bool { return scope.Contains(group) })
-}
-
-// checkGroupFileLoaded returns an error if the group file is not what the
-// daemon has loaded. Someone edits it then, and saving the catalogue would
-// undo that without anybody there to notice.
-func (a *Service) checkGroupFileLoaded() error {
-	catalogue, pending, err := ReadGroups(a.site)
-	if err != nil {
-		return err
-	}
-	if len(pending) > 0 || !catalogue.Equal(a.groups) {
-		return errors.New("groups.yaml has changes that are not loaded yet; run gonn reload")
-	}
-	return nil
 }
 
 // overtakenControls returns the Message-IDs of the pending controls that an

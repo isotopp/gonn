@@ -23,6 +23,10 @@ A command sends a `control.Request` (an action and its arguments) through the co
 - A change goes on if the browser goes away, as with the commands.
 - Two people can change the same thing. A form sends what it showed, and gonn refuses if that is no longer true. Between that check and the change, a command can still get in. The time is short, and the journal shows both.
 
+- **Two calls of stage 2 know something about peers and accounts,** as exceptions to point 1. Neither decides whether a change is allowed: that stays with the actions.
+  - The names in `Path` of a peer. The commands set them only together with a feed, and there are four kinds of feed. The page has one form for them, so `setPathIdentities` picks the action of a feed that the peer has. An action of its own would be one that no command uses.
+  - The list of readers. `user.list` gives all of them, as the command prints them, and `findReaders` filters them and cuts them into pages. A site has few readers compared with groups, so the daemon needs no search for them, as it has for groups in `group.find`.
+
 ## Not chosen
 
 - **An interface for everybody, with a version:** each field would be a promise, for programs that nobody asked for.

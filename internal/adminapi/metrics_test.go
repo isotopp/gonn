@@ -120,26 +120,6 @@ func TestTheExampleOfTheHistory(t *testing.T) {
 	})
 }
 
-// A read-only account sees which feeds there are. It must not see addresses and names of
-// logins, which the action returns.
-func TestTheDirectionsOfPeers(t *testing.T) {
-	test(t, func(t *testing.T, a *api) {
-		a.act = func(req control.Request) (control.Response, error) {
-			return control.Response{Data: json.RawMessage(`{"peers":[
-				{"name":"both.example","legacy":false,"inbound":{"username":"secret-name","paused":false},"outbound":{"address":"192.0.2.1:563","username":"secret-name","paused":true,"connections":4},"path_identities":["secret.example"]},
-				{"name":"in.example","legacy":true,"inbound":{"from":["192.0.2.0/24"],"paused":true},"outbound":null,"path_identities":[]},
-				{"name":"none.example","legacy":false,"inbound":null,"outbound":null,"path_identities":[]}]}`)}, nil
-		}
-		got := a.expect(200, "", "GET", "metrics/peers", "", a.session(a.identity("zoe"))).body
-		for _, hidden := range []string{"secret", "192.0.2"} {
-			if strings.Contains(got, hidden) {
-				t.Errorf("the answer has %q: %s", hidden, got)
-			}
-		}
-		checkExample(t, "peers.json", []byte(got))
-	})
-}
-
 // BenchmarkOnGrid is the largest answer.
 func BenchmarkOnGrid(b *testing.B) {
 	to := time.Unix(1_800_000_000, 0)

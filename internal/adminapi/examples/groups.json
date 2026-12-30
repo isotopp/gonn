@@ -1,0 +1,9 @@
+{
+  "groups": [
+    { "name": "comp.lang.go", "moderated": false, "description": "Über Go" },
+    { "name": "local.Review", "moderated": true, "submission": "plain" }
+  ],
+  "carried": 4,
+  "found": 4,
+  "before": 1
+}

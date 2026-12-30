@@ -114,6 +114,9 @@ func (s *daemon) moderatorsAction(action string, args []string) (string, error) 
 		if err != nil {
 			return "", err
 		}
+		if err := s.checkModeratorsLoaded(); err != nil {
+			return "", err
+		}
 		if err := s.replaceNNRPFile(moderators.File, list.Text()); err != nil {
 			return "", err
 		}
@@ -123,6 +126,9 @@ func (s *daemon) moderatorsAction(action string, args []string) (string, error) 
 		if len(args) != 0 {
 			return "", errors.New("moderators clear takes no arguments")
 		}
+		if err := s.checkModeratorsLoaded(); err != nil {
+			return "", err
+		}
 		if err := sitefile.RemoveFile(filepath.Join(s.nnrpDir(), moderators.File)); err != nil {
 			return "", err
 		}
@@ -131,4 +137,13 @@ func (s *daemon) moderatorsAction(action string, args []string) (string, error) 
 	default:
 		return "", fmt.Errorf("unknown control action %q", action)
 	}
+}
+
+// checkModeratorsLoaded requires the daemon's mutex. It refuses to change a
+// moderators list with changes that are not loaded.
+func (s *daemon) checkModeratorsLoaded() error {
+	return sitefile.CheckLoaded(filepath.Join(s.nnrpDir(), moderators.File), func() (bool, error) {
+		file, err := moderators.Load(s.nnrpDir())
+		return file.IsSet() == s.moderators.IsSet() && file.Text() == s.moderators.Text(), err
+	})
 }

@@ -117,11 +117,16 @@ var actions = map[string]Action{
 	"config.set":     changes(thing("setting"), Arg{Name: "value", Kind: Setting}),
 
 	"group.list":     reads,
+	"group.find":     reads,
+	"group.show":     reads,
+	"group.try":      reads,
 	"group.add":      changes(thing("group"), Arg{Name: "moderated"}, optional(Arg{Name: "description", Kind: ShownIfSet}), optional(Arg{Name: "submission"})),
 	"group.moderate": changes(thing("group"), Arg{Name: "moderated"}, optional(Arg{Name: "submission"})),
 	"group.describe": changes(thing("group"), Arg{Name: "description"}),
 	"group.remove":   changes(thing("group")),
-	"group.apply":    changes(Arg{Name: "changes", Kind: Lines}),
+	// It says what group.remove does, for the question before it.
+	"group.remove.plan": reads,
+	"group.apply":       changes(Arg{Name: "changes", Kind: Lines}),
 
 	"group.junk.plan":    reads,
 	"group.junk.list":    reads,
@@ -139,12 +144,20 @@ var actions = map[string]Action{
 	"group.unknown.junk":        changes(Arg{Name: "what"}, thing("group")).repeats(),
 
 	"controlmsg.list": reads,
+	"controlmsg.show": reads,
+	"controlmsg.find": reads,
 	// It prints a script, whose commands then make the changes.
 	"controlmsg.checkgroups": reads,
-	"controlmsg.approve":     changes(thing("message-id")),
-	"controlmsg.applied":     changes(thing("message-id")),
-	"controlmsg.ignore":      changes(thing("message-id")),
-	"controlmsg.forget":      changes(thing("scope")).repeats(),
+	// The two commands of that script in one. The numbers are those of the changes that
+	// were chosen, and the last arguments what was shown and which ones. The action names
+	// the groups itself, since the choice may have only those that stay as they are.
+	"controlmsg.compare": reads,
+	"controlmsg.apply-checkgroups": changes(thing("message-id"), Arg{Name: "add"}, Arg{Name: "remove"}, Arg{Name: "moderate"}, Arg{Name: "describe"},
+		Arg{Name: "left-out"}, Arg{Name: "shown", Kind: Unshown}, Arg{Name: "choice", Kind: Unshown}),
+	"controlmsg.approve": changes(thing("message-id")),
+	"controlmsg.applied": changes(thing("message-id")),
+	"controlmsg.ignore":  changes(thing("message-id")),
+	"controlmsg.forget":  changes(thing("scope")).repeats(),
 
 	"controlkey.list":     reads,
 	"controlkey.import":   changes(Arg{Name: "key", Kind: KeyFile}, patterns),
@@ -154,21 +167,21 @@ var actions = map[string]Action{
 	"controlkey.remove":   changes(thing("key")),
 	"controlkey.defaults": changes(),
 
-	"peer.list":            reads,
-	"peer.status":          reads,
-	"peer.pause":           changes(thing("peer"), optional(Arg{Name: "direction"})),
-	"peer.resume":          changes(thing("peer"), optional(Arg{Name: "direction"})),
-	"peer.spam":            changes(thing("peer"), Arg{Name: "spam-filter"}),
-	"peer.purge":           changes(thing("peer")),
-	"peer.remove":          changes(thing("peer")),
-	"peer.inbound.set":     changes(thing("peer"), username, password).options(pathIdentity),
+	"peer.list":   reads,
+	"peer.status": reads,
+	"peer.pause":  changes(thing("peer"), optional(Arg{Name: "direction"})),
+	"peer.resume": changes(thing("peer"), optional(Arg{Name: "direction"})),
+	"peer.spam":   changes(thing("peer"), Arg{Name: "spam-filter"}),
+	"peer.purge":  changes(thing("peer")),
+	"peer.remove": changes(thing("peer")),
+	// Without a username and password, or an address, the peer keeps those it has.
+	"peer.inbound.set":     changes(thing("peer"), Arg{Name: "username", Kind: ShownIfSet}, password).options(pathIdentity),
 	"peer.inbound.remove":  changes(thing("peer")),
 	"peer.outbound.remove": changes(thing("peer")),
-	// Without an address, username and password, the peer keeps those it has.
 	"peer.outbound.set": changes(thing("peer"), Arg{Name: "address", Kind: ShownIfSet}, Arg{Name: "username", Kind: ShownIfSet}, password).
-		options(pathIdentity, "tls-mode", "tls-ca", "tls-name", "connections"),
+		options(pathIdentity, "tls-mode", "tls-ca", "tls-name", "connections", "paused"),
 	"peer.legacy.inbound.set":     changes(thing("peer")).options("from", pathIdentity),
-	"peer.legacy.outbound.set":    changes(thing("peer")).options("address", "connections", pathIdentity),
+	"peer.legacy.outbound.set":    changes(thing("peer")).options("address", "connections", pathIdentity, "paused"),
 	"peer.legacy.inbound.remove":  changes(thing("peer")),
 	"peer.legacy.outbound.remove": changes(thing("peer")),
 	"peer.user.list":              reads,

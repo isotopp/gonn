@@ -146,15 +146,21 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 	readerFixtureAuth(t, conn, buf, "reader-fixture", "fixture-reader", 481)
 	readerFixtureAuth(t, conn, buf, "reader-fixture", "fixture-rotated", 281)
 
-	if err := os.WriteFile(filepath.Join(siteDir, "nnrp", readercore.AccountsFile), []byte("users: invalid-fixture-secret\n"), 0600); err != nil {
+	accountsPath := filepath.Join(siteDir, "nnrp", readercore.AccountsFile)
+	valid, err := os.ReadFile(accountsPath)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if output := controlTestCommand(t, binary, siteDir, false, "reload"); strings.Contains(output, "invalid-fixture-secret") {
-		t.Fatalf("reload exposed an invalid account-file scalar: %q", output)
+	writeFile(t, accountsPath, "users: invalid-fixture-secret\n")
+	for _, args := range [][]string{{"reload"}, {"reader", "remove", "reader-fixture"}} {
+		if output := controlTestCommand(t, binary, siteDir, false, args...); strings.Contains(output, "invalid-fixture-secret") {
+			t.Fatalf("%q exposed an invalid account-file scalar: %q", args, output)
+		}
 	}
 	if active := controlTestCommand(t, binary, siteDir, true, "reader", "list"); active != users {
 		t.Fatalf("failed reload changed reader accounts: %q", active)
 	}
+	writeFile(t, accountsPath, string(valid))
 	controlTestCommand(t, binary, siteDir, true, "reader", "remove", "reader-fixture")
 	sendNNTPCommand(t, conn, buf, "GROUP comp.misc", 480)
 	controlTestCommand(t, binary, siteDir, true, "reader", "add", "reader-fixture", "--groups", "local.*", "--password-file", secret)

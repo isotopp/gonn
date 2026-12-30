@@ -17,12 +17,14 @@ type adminBrowser struct {
 	base   string
 	build  string
 	cookie string
+	// mark is that of the thing that the next requests change.
+	mark string
 }
 
 // call sends a request with try, and checks the status.
-func (b *adminBrowser) call(want int, method, path, body string) string {
+func (b *adminBrowser) call(want int, method, path, body string, headers ...string) string {
 	b.t.Helper()
-	status, text := b.try(method, path, body)
+	status, text := b.try(method, path, body, headers...)
 	if status != want {
 		b.t.Fatalf("%s %s = %d %s; want %d", method, path, status, text, want)
 	}
@@ -30,7 +32,8 @@ func (b *adminBrowser) call(want int, method, path, body string) string {
 }
 
 // try sends a request, keeps the cookie of the answer, and returns its status and body.
-func (b *adminBrowser) try(method, path, body string) (int, string) {
+// Each header is "Name: value".
+func (b *adminBrowser) try(method, path, body string, headers ...string) (int, string) {
 	b.t.Helper()
 	r, err := http.NewRequestWithContext(b.t.Context(), method, b.base+path, strings.NewReader(body))
 	if err != nil {
@@ -39,8 +42,15 @@ func (b *adminBrowser) try(method, path, body string) (int, string) {
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("Sec-Fetch-Site", "same-origin")
 	r.Header.Set("Gonn-Build", b.build)
+	if b.mark != "" {
+		r.Header.Set("Gonn-Mark", b.mark)
+	}
 	if b.cookie != "" {
 		r.Header.Set("Cookie", b.cookie)
+	}
+	for _, header := range headers {
+		name, value, _ := strings.Cut(header, ": ")
+		r.Header.Set(name, value)
 	}
 	resp, err := b.client.Do(r)
 	if err != nil {
@@ -136,7 +146,7 @@ func TestWebAdminInterface(t *testing.T) {
 		t.Fatal(err)
 	}
 	decodeOne(t, gonn("stats", "--output", "json"), &command)
-	if len(stats) == 0 || len(stats) != len(command) {
+	if command["legacy_peers"] == nil || len(stats) != len(command) {
 		t.Errorf("the statistics have %d fields; those of gonn stats have %d", len(stats), len(command))
 	}
 	if got := zoe.call(http.StatusOK, "GET", "/admin/api/stats", ""); !strings.Contains(got, `"admission":{"state":"running"`) || strings.Contains(got, "legacy_peers") {
@@ -157,14 +167,20 @@ func TestWebAdminInterface(t *testing.T) {
 		}
 		return true, nil
 	})
-	if got := zoe.call(http.StatusOK, "GET", "/admin/api/metrics/peers", ""); got != `{"peers":[]}`+"\n" {
-		t.Errorf("the peers of a new site: %s", got)
-	}
 	if got := zoe.call(http.StatusForbidden, "GET", "/admin/api/journal", ""); !strings.Contains(got, `"read_only"`) {
 		t.Errorf("the journal for a read-only account: %s", got)
 	}
 	if got := kris.call(http.StatusOK, "GET", "/admin/api/journal?about=zoe", ""); !strings.Contains(got, "admin.add") {
 		t.Errorf("the journal: %s", got)
+	}
+
+	gonn("group", "add", "local.pattern")
+	const trial = "/admin/api/patterns/try"
+	if got := kris.call(http.StatusOK, "POST", trial, `{"patterns":"local.pattern,!comp.*"}`); got != `{"valid":true,"count":1,"groups":["local.pattern"]}`+"\n" {
+		t.Errorf("patterns: %s", got)
+	}
+	if got := kris.call(http.StatusOK, "POST", trial, `{"patterns":"local.."}`); !strings.Contains(got, `"valid":false,"problem":"invalid group pattern`) {
+		t.Errorf("a wrong pattern: %s", got)
 	}
 
 	gonn("admin", "disable", "zoe")

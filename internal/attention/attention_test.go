@@ -348,8 +348,8 @@ func TestTheExampleForTheApp(t *testing.T) {
 	}
 }
 
-// All items at once: each is there, in the order of the table, with a page that a
-// read-only account sees and a chapter that exists. No text of an error is in any.
+// All items at once: each is there, in the order of the table, with a page of the app
+// and a chapter that exists. No text of an error is in any.
 func TestTheWholeList(t *testing.T) {
 	t.Parallel()
 	pages, err := handbooks.Render(handbooks.Published, "")
@@ -360,7 +360,7 @@ func TestTheWholeList(t *testing.T) {
 	var got, want []string
 	for _, item := range list.Items {
 		got = append(got, item.Name)
-		if !slices.Contains([]string{"", "feed", "peers", "storage", "readers", "searches"}, item.Page) {
+		if !slices.Contains([]string{"", "feed", "peers", "storage", "readers", "searches", "control-messages", "unknown"}, item.Page) {
 			t.Errorf("%s has the page %q", item.Name, item.Page)
 		}
 		path, heading, _ := strings.Cut(item.Chapter, "#")
@@ -383,5 +383,28 @@ func TestTheWholeList(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("the items\n%q; want\n%q", got, want)
+	}
+}
+
+// A read-only account sees the same items, without the way to a page that it cannot
+// open. Others who get the same list keep it.
+func TestTheListForReadOnlyAccounts(t *testing.T) {
+	t.Parallel()
+	list := broken()
+	forAll := list.ForReadOnly()
+	if len(forAll.Items) != len(list.Items) || forAll.Items == nil || (List{Items: []Item{}}).ForReadOnly().Items == nil {
+		t.Fatalf("%d items of %d", len(forAll.Items), len(list.Items))
+	}
+	for i, item := range list.Items {
+		want := item
+		if page, full := map[string]string{ControlsWait: "control-messages", UnknownGroupsWait: "unknown"}[item.Name]; full {
+			if item.Page != page {
+				t.Errorf("%s has the page %q", item.Name, item.Page)
+			}
+			want.Page = ""
+		}
+		if forAll.Items[i] != want {
+			t.Errorf("%+v; want %+v", forAll.Items[i], want)
+		}
 	}
 }

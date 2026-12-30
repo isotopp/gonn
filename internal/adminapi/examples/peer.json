@@ -1,0 +1,45 @@
+{
+  "mark": "zb-VKM8jrHynrTtOWv--AA",
+  "state": {
+    "name": "both.example",
+    "legacy": false,
+    "inbound": {
+      "username": "both-in",
+      "paused": false,
+      "has_password": true
+    },
+    "outbound": {
+      "address": "news.both.example:119",
+      "username": "our-login",
+      "paused": true,
+      "connections": 8,
+      "has_password": true,
+      "tls_mode": "starttls",
+      "tls_name": "feed.both.example",
+      "tls_ca": "peers/both-ca.pem",
+      "queue_window_seconds": 172800
+    },
+    "path_identities": [
+      "news.both.example",
+      "old.both.example"
+    ],
+    "spam_report_only": false,
+    "subscription": {
+      "allowed": "*,!alt.binaries.*",
+      "requested": "comp.*,sci.*",
+      "effective": {
+        "allowed": "*,!alt.binaries.*",
+        "requested": "comp.*,sci.*"
+      }
+    },
+    "management_users": [
+      "<b>anna</b>",
+      "zoe"
+    ]
+  },
+  "now": {
+    "waiting": 12,
+    "in_transfer": 2,
+    "connections": 1
+  }
+}

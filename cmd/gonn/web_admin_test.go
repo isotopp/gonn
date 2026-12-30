@@ -72,6 +72,24 @@ func TestRefusalsAndFaults(t *testing.T) {
 	}
 }
 
+// A change that was done in part says so, whatever went wrong. The command also shows
+// the cause.
+func TestAFaultAfterAChangeHasWords(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		cause error
+		words string
+	}{
+		{syscall.EIO, "removed peer"},
+		{errors.New("it exists; try again"), "removed peer: it exists; try again"},
+	} {
+		err := refuseFor("removed peer", c.cause)
+		if words, ok := refusalOf(err); !ok || words != c.words || err.Error() != "removed peer: "+c.cause.Error() {
+			t.Errorf("%v: %q, %v; want %q", err, words, ok, c.words)
+		}
+	}
+}
+
 // Real actions of the daemon: a refusal has the command's words, and a file that
 // cannot be written is a fault. Both are in the journal under the account.
 func TestRespondToWeb(t *testing.T) {
@@ -103,5 +121,37 @@ func TestRespondToWeb(t *testing.T) {
 	}
 	if resp, err := s.respondToWeb(t.Context(), "kris", control.Request{Action: "admin.list"}); err != nil || !strings.Contains(string(resp.Data), "zoe") {
 		t.Errorf("a list: %s, %v", resp.Data, err)
+	}
+}
+
+// The daemon itself refuses to send a stored password elsewhere, whatever call of the web
+// asks for it. The password is in no error and not in the journal.
+func TestTheWebCannotSendAStoredPasswordElsewhere(t *testing.T) {
+	captureLog(t)
+	var entered []metadata.JournalEntry
+	s := &daemon{journal: journalFunc(func(_ context.Context, entry metadata.JournalEntry) error {
+		entered = append(entered, entry)
+		return nil
+	})}
+	var err error
+	if s.peers, err = peers.NewRegistry([]peers.Peer{{Name: "down", Outbound: &peers.Outbound{Address: "news.example.net:563", Username: "out", Password: "fixture-stored"}}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"down", "evil.example.net:563", "out", ""},
+		{"down", "", "", "", "tls-mode", "starttls"},
+		{"down", "", "", "", "tls-name", "evil.example.net"},
+		{"down", "", "", "", "tls-ca", "/tmp/evil.pem"},
+	} {
+		_, err := s.respondToWeb(t.Context(), "kris", control.Request{Action: "peer.outbound.set", Args: args})
+		if refusal, ok := err.(*control.Refusal); !ok || strings.Contains(refusal.Error(), "fixture-stored") {
+			t.Errorf("%q: %v", args, err)
+		}
+		if peer, _ := s.peers.Lookup("down"); peer.Outbound.Address != "news.example.net:563" || peer.Outbound.TLSMode+peer.Outbound.TLSName+peer.Outbound.TLSCA != "" {
+			t.Errorf("%q changed the peer to %+v", args, peer.Outbound)
+		}
+	}
+	if len(entered) != 4 || strings.Contains(fmt.Sprintf("%+v", entered), "fixture-stored") {
+		t.Errorf("entered %+v", entered)
 	}
 }

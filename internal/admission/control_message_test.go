@@ -123,6 +123,16 @@ func (s *reviewSite) groupFile() string {
 	return string(data)
 }
 
+// listGroups returns the carried groups as group list does.
+func (s *reviewSite) listGroups() admission.GroupList {
+	s.t.Helper()
+	list, err := s.service.ListGroups(nil)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	return list
+}
+
 func (s *reviewSite) carry(name string) {
 	s.t.Helper()
 	if _, err := s.service.SetGroup([]string{name, "false"}, true); err != nil {
@@ -306,7 +316,7 @@ func TestPendingControlsMoveOutOfTheGroupFile(t *testing.T) {
 	if listed := s.list(); listed != "pending: 0 of at most 1\n" {
 		t.Fatalf("listed after review:\n%s", listed)
 	}
-	if listed := s.service.ListGroups().Text(); listed != "local.admin\tunmoderated\nlocal.review\tmoderated (wrapped)\n" {
+	if listed := s.listGroups().Text(); listed != "local.admin\tunmoderated\nlocal.review\tmoderated (wrapped)\n" {
 		t.Fatalf("catalogue after review:\n%s", listed)
 	}
 

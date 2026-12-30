@@ -17,7 +17,7 @@ import (
 // jsonCommands are the commands with --output json, written out here as
 // the source the command tree is checked against (US-09).
 var jsonCommands = []string{
-	"gonn admin list", "gonn admin log", "gonn group control key list", "gonn group control list", "gonn group junk list", "gonn group list", "gonn group unknown list", "gonn peer list", "gonn peer status",
+	"gonn admin list", "gonn admin log", "gonn group control key list", "gonn group control list", "gonn group control show", "gonn group junk list", "gonn group list", "gonn group show", "gonn group unknown list", "gonn peer list", "gonn peer status",
 	"gonn reader list", "gonn search status", "gonn spam list", "gonn spam rule list", "gonn spam rule try", "gonn spam show", "gonn spam status", "gonn spam test", "gonn stats", "gonn storage buffer list",
 }
 
@@ -65,8 +65,9 @@ func runGonn(t *testing.T, site string, args ...string) (code int, stdout, stder
 func TestOutputFormatsTheStructuredReply(t *testing.T) {
 	site := shortControlTestDir(t)
 	replyingSocket(t, site, control.Response{Data: json.RawMessage(
-		`{"peers":[{"name":"down","inbound":null,"outbound":{"address":"news.example.org:563","username":"feed","paused":true,"connections":4},` +
-			`"path_identities":["news.example.org"]},{"name":"idle","inbound":null,"outbound":null,"path_identities":["idle"]}]}`)})
+		`{"peers":[{"name":"down","inbound":null,"outbound":{"address":"news.example.org:563","username":"feed","paused":true,"connections":4,"has_password":true,"tls_mode":"implicit","queue_window_seconds":604800},` +
+			`"path_identities":["news.example.org"],"subscription":{"allowed":"*","requested":"comp.*","effective":{"allowed":"*","requested":"comp.*"}},"management_users":["anna"]},` +
+			`{"name":"idle","inbound":null,"outbound":null,"path_identities":["idle"],"management_users":[]}]}`)})
 
 	code, stdout, stderr := runGonn(t, site, "peer", "list")
 	if code != 0 || stdout != "down\toutbound\nidle\tinactive\n" || stderr != "" {
@@ -84,12 +85,26 @@ func TestOutputFormatsTheStructuredReply(t *testing.T) {
         "address": "news.example.org:563",
         "username": "feed",
         "paused": true,
-        "connections": 4
+        "connections": 4,
+        "has_password": true,
+        "tls_mode": "implicit",
+        "queue_window_seconds": 604800
       },
       "path_identities": [
         "news.example.org"
       ],
-      "spam_report_only": false
+      "spam_report_only": false,
+      "subscription": {
+        "allowed": "*",
+        "requested": "comp.*",
+        "effective": {
+          "allowed": "*",
+          "requested": "comp.*"
+        }
+      },
+      "management_users": [
+        "anna"
+      ]
     },
     {
       "name": "idle",
@@ -99,7 +114,16 @@ func TestOutputFormatsTheStructuredReply(t *testing.T) {
       "path_identities": [
         "idle"
       ],
-      "spam_report_only": false
+      "spam_report_only": false,
+      "subscription": {
+        "allowed": "",
+        "requested": "",
+        "effective": {
+          "allowed": "",
+          "requested": ""
+        }
+      },
+      "management_users": []
     }
   ]
 }

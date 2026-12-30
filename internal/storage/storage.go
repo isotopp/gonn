@@ -79,6 +79,9 @@ type Manager struct {
 	active  atomic.Pointer[Snapshot]
 	mu      sync.Mutex
 	syncing bool // Under mu.
+	// unloadedWarned says, under mu, that the log has a line about an automatic
+	// removal that waits until the changes to storage.yaml are loaded.
+	unloadedWarned bool
 	// expiry is held while daily expiry runs (BeginExpiry) and during a
 	// wrap sweep pass, which skips its turn when expiry holds it.
 	expiry sync.Mutex
@@ -189,6 +192,19 @@ func (m *Manager) readActive() (Configuration, error) {
 		cfg.Buffers = []BufferSettings{{Name: "default", Size: sitefile.FormatCapacity(info.Size())}}
 	}
 	return withImplicitMetabufs(cfg), nil
+}
+
+// checkRulesLoaded requires mu. It refuses to save over changes to storage.yaml
+// that are not loaded.
+func (m *Manager) checkRulesLoaded() error {
+	err := sitefile.CheckLoaded(sitefile.Path(m.site, rulesFilename), func() (bool, error) {
+		cfg, err := m.readActive()
+		return equalConfigurations(cfg, m.Active().Config), err
+	})
+	if err == nil {
+		m.unloadedWarned = false
+	}
+	return err
 }
 
 // draft requires mu.

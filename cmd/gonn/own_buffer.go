@@ -44,12 +44,12 @@ func (s *daemon) roomForBuffer(size int64) error {
 // request that needs it. It holds neither the mutex nor the readers' posts while
 // the disk allocates the buffer. If the request fails, the new buffer goes again.
 // made is the name of the new buffer, or empty.
-func (s *daemon) withOwnBuffer(ctx context.Context, group string, size, defaultSize int64, request control.Request) (made, out string, err error) {
+func (s *daemon) withOwnBuffer(ctx context.Context, by, group string, size, defaultSize int64, request control.Request) (made, out string, err error) {
 	made, err = s.storage.MakeOwnBuffer(ctx, group, size, defaultSize, s.roomForBuffer)
 	if err != nil {
 		return "", "", err
 	}
-	out, err = s.handle(ctx, request)
+	out, err = s.handle(ctx, by, request)
 	if err != nil && made != "" {
 		if undo := s.storage.UndoOwnBuffer(context.WithoutCancel(ctx), group, made); undo != nil {
 			err = errors.Join(err, fmt.Errorf("the new buffer %s could not be removed: %w", made, undo))
@@ -99,7 +99,7 @@ func (s *daemon) planSpamDrop(args []string) (bufferPlan, error) {
 
 // spamDrop carries out the action in args, which sets something to drop, and
 // first makes the buffer of the group spam if there is none.
-func (s *daemon) spamDrop(ctx context.Context, args []string) (string, error) {
+func (s *daemon) spamDrop(ctx context.Context, by string, args []string) (string, error) {
 	if len(args) == 0 {
 		return "", errors.New("expected an action and its arguments")
 	}
@@ -108,13 +108,13 @@ func (s *daemon) spamDrop(ctx context.Context, args []string) (string, error) {
 		return "", fmt.Errorf("%s does not set a check or a rule of the spam filter", request.Action)
 	}
 	if s.carriesSpam() {
-		out, err := s.handle(ctx, request)
+		out, err := s.handle(ctx, by, request)
 		if err != nil {
 			return "", err
 		}
 		return out + "the site carries a group called spam, so gonn keeps no copies of dropped articles\n", nil
 	}
-	made, out, err := s.withOwnBuffer(ctx, groups.Spam, 0, site.SpamBufferBytes, request)
+	made, out, err := s.withOwnBuffer(ctx, by, groups.Spam, 0, site.SpamBufferBytes, request)
 	if err != nil {
 		return "", err
 	}

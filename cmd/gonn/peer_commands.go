@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -58,7 +59,7 @@ modes of the checks hold. "gonn peer status" shows the setting.`,
 			},
 		}, func(cmd *cobra.Command, args []string) (string, error) {
 			waiting, _, err := peerWork(cmd, *site, args[0])
-			return fmt.Sprintf("Discard the %d articles waiting for peer %s (transfers in progress finish)", waiting, args[0]), err
+			return purgeQuestion(args[0], waiting), err
 		}),
 		asks(&cobra.Command{
 			Use:   "remove <peer>",
@@ -75,8 +76,7 @@ modes of the checks hold. "gonn peer status" shows the setting.`,
 			},
 		}, func(cmd *cobra.Command, args []string) (string, error) {
 			waiting, inTransfer, err := peerWork(cmd, *site, args[0])
-			return fmt.Sprintf("Remove peer %s, discard its %d waiting articles and %d in transfer, and move peers/%s/ to peers/.removed/",
-				args[0], waiting, inTransfer, args[0]), err
+			return removeQuestion(args[0], waiting, inTransfer), err
 		}),
 		peerDirectionCommand(site, "inbound", "set <peer> <username>", 2),
 		peerDirectionCommand(site, "outbound", "set <peer> <host:port> <username>", 3),
@@ -85,6 +85,18 @@ modes of the checks hold. "gonn peer status" shows the setting.`,
 		peerUserCommand(site),
 	)
 	return peer
+}
+
+// The web admin app asks in the same words. Its tests take them from an example that
+// TestTheExampleOfThePeerQuestions compares with these.
+
+func purgeQuestion(peer string, waiting int64) string {
+	return fmt.Sprintf("Discard the %d articles waiting for peer %s (transfers in progress finish)", waiting, peer)
+}
+
+func removeQuestion(peer string, waiting, inTransfer int64) string {
+	return fmt.Sprintf("Remove peer %s, discard its %d waiting articles and %d in transfer, and move peers/%s/ to peers/.removed/",
+		peer, waiting, inTransfer, peer)
 }
 
 func peerFlowCommand(site *string, name, description string) *cobra.Command {
@@ -101,11 +113,14 @@ func peerFlowCommand(site *string, name, description string) *cobra.Command {
 // The help of options that agreements with a login and legacy ones share.
 const pathIdentityUsage = "a name the peer puts in Path, repeatable; replaces the list, and an empty value clears it (default: the peer name)"
 
+const pausedUsage = "pause the feed with this change, so that a new one sends nothing before gonn peer resume"
+
 var connectionsUsage = fmt.Sprintf("the largest `number` of connections to open to the peer, 1 to %d (default %d)", peers.MaxConnections, peers.DefaultConnections)
 
 func peerDirectionCommand(site *string, direction, setUsage string, setArgCount int) *cobra.Command {
 	var passwordPath, mode, ca, serverName, connections string
 	var pathIdentities []string
+	var paused bool
 	cmd := &cobra.Command{Use: direction, Short: "Configure " + direction + " transit"}
 	set := &cobra.Command{
 		Use:   setUsage,
@@ -129,6 +144,9 @@ func peerDirectionCommand(site *string, direction, setUsage string, setArgCount 
 					args = append(args, option.name, option.value)
 				}
 			}
+			if cmd.Flags().Changed("paused") {
+				args = append(args, "paused", strconv.FormatBool(paused)) // The daemon says what ends a pause.
+			}
 			if cmd.Flags().Changed("path-identity") {
 				for _, identity := range pathIdentities {
 					args = append(args, "path-identity", identity)
@@ -147,6 +165,7 @@ func peerDirectionCommand(site *string, direction, setUsage string, setArgCount 
 			"change the options given and keep the address, username and password."
 		set.Args = outboundSetArgs
 		set.Flags().StringVar(&connections, "connections", "", connectionsUsage)
+		set.Flags().BoolVar(&paused, "paused", false, pausedUsage)
 		set.Flags().StringVar(&mode, "tls-mode", "", "peer transport: implicit (default) or starttls")
 		set.Flags().StringVar(&ca, "tls-ca", "", "site-relative or absolute PEM trust bundle")
 		set.Flags().StringVar(&serverName, "tls-name", "", "verified TLS name (defaults to the address host)")

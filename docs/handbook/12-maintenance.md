@@ -4,6 +4,8 @@ A gonn site needs little routine work: storage is circular, expiry runs by itsel
 
 ## Schedule
 
+**Most of the weekly jobs can be done in the browser,** in one go: chapter 20 has [the weekly round](20-admin-interface.md#the-weekly-round).
+
 | When | Job | How |
 |---|---|---|
 | Daily, automatic | Expiry | Runs at `articles.expire-at`, default 03:14 local time |
@@ -85,7 +87,7 @@ gonn proposes groups that your peers' articles or `newgroup` messages name and t
 gonn group unknown review --site /var/lib/gonn
 ```
 
-[Chapter 7](07-groups.md#from-the-list-to-the-decision) explains the answers. An article from before a group was created does not come into it, so do not wait too long with those that you want. If you have put groups on the junk list, [send your upstream the new exclusions](09-subscriptions.md#tell-the-upstream-what-you-do-not-want).
+The page **Unknown groups** in the browser asks the same. [Chapter 7](07-groups.md#from-the-list-to-the-decision) explains the answers. An article from before a group was created does not come into it, so do not wait too long with those that you want. If you have put groups on the junk list, [send your upstream the new exclusions](09-subscriptions.md#tell-the-upstream-what-you-do-not-want).
 
 ## The spam filter
 
@@ -111,7 +113,7 @@ Control messages with a good signature change your catalogue [by themselves](07-
 gonn group control list --site /var/lib/gonn
 ```
 
-Review the list weekly ([chapter 7](07-groups.md#the-review-list) says why a message waits). Approve or ignore each `newgroup` and `rmgroup`. For a `checkgroups`, print its script with `gonn group control checkgroups`, read and edit it, and run it, or ignore the entry. The first line of the list counts the entries against `GONN_MAX_PENDING_CONTROLS`; an empty list prints `pending: 0 of at most 10000`. Lines that start with `applied checkgroups` are what gonn remembers, not work for you. If the journal shows `pending control list full` or `pending checkgroups exceed their size cap`, new messages are not being listed: clear the list. Before you act on a message without a good signature, check that it comes from the hierarchy's usual administrator.
+Review the list weekly ([chapter 7](07-groups.md#the-review-list) says why a message waits). Approve or ignore each `newgroup` and `rmgroup`. For a `checkgroups`, [choose its changes in the browser](07-groups.md#a-checkgroups-in-the-browser), or print its script with `gonn group control checkgroups`, read and edit it, and run it. Or ignore the entry. The first line of the list counts the entries against `GONN_MAX_PENDING_CONTROLS`; an empty list prints `pending: 0 of at most 10000`. Lines that start with `applied checkgroups` are what gonn remembers, not work for you. If the journal shows `pending control list full` or `pending checkgroups exceed their size cap`, new messages are not being listed: clear the list. Before you act on a message without a good signature, check that it comes from the hierarchy's usual administrator.
 
 See what changed by itself since last week, and that the check works:
 
@@ -231,6 +233,8 @@ gonn reader list --site /var/lib/gonn
 gonn peer list --site /var/lib/gonn
 gonn peer user list --site /var/lib/gonn downstream.example.com
 ```
+
+In the browser, these are the pages **Reader accounts** and **Peers**; the staff logins are among the settings of each peer.
 
 Disable reader accounts nobody uses, and remove management logins and [admin accounts](20-admin-interface.md#who-gets-in) of people who have left (`gonn admin list`). Look at the peers marked `legacy`: do the addresses still belong to them, and can they still do no better ([chapter 8](08-peers.md#legacy-peers))? Quarterly, rotate:
 

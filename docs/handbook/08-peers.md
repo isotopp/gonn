@@ -22,6 +22,8 @@ This chapter has six recipes, step by step. In all of them your site is `ourside
 
 Each step says on which side it runs. Steps for theirside are what you send its administrator; for INN, the [INN peer handout](../handouts/peers/inn-peer.md) has those of C and D on one page, and the [handout for legacy feeds](../handouts/peers/inn-legacy-peer.md) those of E and F. In A to D, both sites have certificates from a public CA, ideally from Let's Encrypt (chapter 4). After the recipes come the details of an outbound agreement, the control of a running feed, and removing a peer. Chapter 9 covers which groups flow in each direction.
 
+**In the browser,** the [admin interface](20-admin-interface.md) does what the `gonn peer` commands of these recipes do. **Peers**, **Add a peer** sets up the first direction, and the page of its settings has the other one, the groups and the rest. gonn can make up the password for a feed to you. It shows it once, so copy it before you leave the page. Two things are not there: [`--tls-ca`](#options) needs the command, since it names a file on the server, and the [queue window](#the-queue-window) is an edit of `identity.yaml` and a reload.
+
 ## Before you start
 
 Agree on the following with the other site's administrator. [The peering request handout](../handouts/peers/peering-request.md) is a form you can send them.
@@ -572,6 +574,8 @@ gonn peer outbound set --site /var/lib/gonn theirside.example.com theirside.exam
 
 Leave out the direction you do not have. The subscription and the waiting articles stay. Articles that arrive between `legacy outbound remove` and `outbound set` are not queued for the peer, so run the commands one right after the other.
 
+In the browser, the settings page of the peer has a button for the change, both ways. It ends the feeds, and then has the forms for the new ones.
+
 The way back is the same with the commands exchanged: `peer inbound remove` and `peer outbound remove`, then the `legacy` ones. gonn refuses to mix the two kinds, and names what to remove first.
 
 To end the feed altogether, remove both directions, or the whole peer with [`gonn peer remove`](#removing-a-peer). theirside takes ourside out of its three files and loads them as in the recipes.
@@ -590,6 +594,7 @@ To end the feed altogether, remove both directions, or the whole peer with [`gon
 | `--tls-name <name>` | The name to verify in the peer's certificate. Defaults to the host in the address. Use it when you connect by IP address. |
 | `--connections <n>` | The largest number of connections to open to the peer, 1 to 16. A new agreement has 4. |
 | `--password-file <file>` | Read the password from a file, or `-` for standard input. |
+| `--paused` | Pause the feed with this change. A new one then sends nothing until you run [`gonn peer resume`](#pausing-and-resuming), so you can choose its groups first. |
 | `--path-identity <name>` | A name the peer puts in `Path`, such as INN's `pathhost`, when it differs from the peer's name. Repeat it for several. It replaces the list; `--path-identity ''` clears it. `peer inbound set` takes it too, but needs the username and the password again; give the same ones to keep the login. |
 
 `set` replaces the address, username, and password. Options you leave out keep their previous values; pass an empty value, such as `--tls-name ''`, to clear one. To change options alone, give only the peer and the options. The address, username, and password then stay as they are, and gonn does not ask for the password:
@@ -597,6 +602,8 @@ To end the feed altogether, remove both directions, or the whole peer with [`gon
 ```sh
 gonn peer outbound set --site /var/lib/gonn theirside.example.com --connections 8
 ```
+
+**In the browser,** the page of a peer leads to its settings. If you change the host, the port, the TLS mode, the name in the certificate or the login name there, you have to type the password again. **The web never sends a stored password to another place:** otherwise somebody with an open browser of yours could have it sent to a server of their own. The command does not ask, since whoever may run it can read the file.
 
 gonn uses TLS for every feed that has a login, and verifies the peer's certificate before it sends the password. There is no plain-text mode for these. A feed without TLS is that of a [legacy peer](#legacy-peers), and has no password. The outbound password is stored in plain text in the peer's `identity.yaml`, because gonn must send it. The file and its directory are readable only by the daemon user.
 
@@ -700,11 +707,11 @@ downstream.example.com	outbound
 theirside.example.com	inbound,outbound
 ```
 
-A peer with neither direction is listed as `inactive`. A [legacy peer](#see-which-peers-are-legacy) has `legacy` before its directions, and a third column with where it connects from.
+The page **Peers** in the browser has the same list, with what waits for each. A peer with neither direction is listed as `inactive`. A [legacy peer](#see-which-peers-are-legacy) has `legacy` before its directions, and a third column with where it connects from.
 
 ### Pausing and resuming
 
-Pause one direction, or both:
+Pause one direction, or both. In the browser, the page of the peer has a button for each direction, and one that [empties the queue](#discarding-queued-articles).
 
 ```sh
 gonn peer pause --site /var/lib/gonn theirside.example.com inbound
@@ -758,6 +765,8 @@ gonn peer outbound set --site /var/lib/gonn theirside.example.com theirside.exam
 An INN peer changes the password in `incoming.conf` or `innfeed.conf` and loads it again, as in recipe C or D.
 
 ## Removing a peer
+
+In the browser, **End the feed to it…** and **End the feed from it…** are on the page of the peer's settings, and **Remove the peer…** is on its own page. All three ask for the name of the peer.
 
 Remove one direction:
 

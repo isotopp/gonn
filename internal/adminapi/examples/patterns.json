@@ -1,0 +1,4 @@
+[
+  { "valid": true, "count": 1, "groups": ["comp.test"] },
+  { "valid": false, "problem": "invalid group pattern \"lo..cal\"", "count": 0, "groups": [] }
+]

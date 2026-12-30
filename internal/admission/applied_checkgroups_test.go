@@ -125,8 +125,10 @@ func TestControlListData(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := `{"pending_count":2,"pending_limit":100,"pending":[` +
-		`{"message_id":"\u003cnews@example.net\u003e","command":"checkgroups","scope":"news","moderated":false,"serial":"3","new_hierarchies":["news"],"signature":{"state":"not checked"}},` +
-		`{"message_id":"\u003cng@example.net\u003e","command":"newgroup","scope":"comp.new","moderated":true,"signature":{"state":"not checked"}}],` +
+		`{"message_id":"\u003cnews@example.net\u003e","command":"checkgroups","scope":"news","moderated":false,"serial":"3","new_hierarchies":["news"],"signature":{"state":"not checked"},` +
+		`"sender":"Hierarchy Admin \u003cadmin@example.net\u003e","posted":"2025-02-19T21:20:00Z","received":"2025-02-21T07:30:01Z"},` +
+		`{"message_id":"\u003cng@example.net\u003e","command":"newgroup","scope":"comp.new","moderated":true,"signature":{"state":"not checked"},"received":"2025-02-21T07:30:02Z",` +
+		`"effect":{"kind":"add","after":{"name":"comp.new","moderated":true,"submission":"wrapped"}}}],` +
 		`"applied_checkgroups":[{"scope":"comp","serial":"10"}]}`
 	if string(encoded) != want {
 		t.Errorf("JSON = %s\nwant %s", encoded, want)

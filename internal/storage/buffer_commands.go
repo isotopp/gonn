@@ -10,6 +10,7 @@ import (
 	"gonn/internal/articles"
 	"gonn/internal/control"
 	"gonn/internal/site"
+	"gonn/internal/sitefile"
 )
 
 // The buffer lifecycle commands below are the storage.buffer control actions.
@@ -231,7 +232,8 @@ func (m *Manager) CleanupBuffers(ctx context.Context, args []string) (string, er
 // The wrap sweep, daily expiry, and drain call it after they clear
 // references. It takes the Manager's lock; the caller holds no buffer's
 // gate. While a storage sync runs it does nothing; the next check catches
-// up.
+// up. While storage.yaml has changes that are not loaded, the buffers wait,
+// with one line in the log.
 func (m *Manager) RemoveMarkedBuffers(ctx context.Context) []string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -244,6 +246,12 @@ func (m *Manager) RemoveMarkedBuffers(ctx context.Context) []string {
 			continue
 		}
 		done, _, err := m.removeIfReady(ctx, settings.Name)
+		if errors.Is(err, sitefile.ErrNotLoaded) {
+			if m.unloadedWarned {
+				continue
+			}
+			m.unloadedWarned = true
+		}
 		if err != nil {
 			slog.Warn("remove buffer marked for automatic removal", "buffer", settings.Name, "error", err)
 			continue

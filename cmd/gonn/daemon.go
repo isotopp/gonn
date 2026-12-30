@@ -125,7 +125,8 @@ import (
 // under it through Options.Locked.
 //
 // The web admin interface (web_admin.go) runs the control actions as the socket
-// does. Its calls hold none of these locks when they do.
+// does. Its calls hold none of these locks when they do. Those that change something
+// wait for each other before that (adminapi), and commands do not wait for them.
 //
 // Submitting mail, for a reader's post or for mail check, holds none of
 // these locks.

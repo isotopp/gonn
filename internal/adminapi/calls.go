@@ -19,8 +19,15 @@ func register(s *Service) {
 	handle(s, "GET /overview", do(getOverview), forReadOnly)
 	handle(s, "GET /stats", do(getStats, "stats"), forReadOnly)
 	handle(s, "GET /metrics/history", do(getHistory), forReadOnly)
-	handle(s, "GET /metrics/peers", do(getPeerDirections, "peer.list"), forReadOnly)
 	handle(s, "GET /journal", act("admin.log", journalArguments))
+
+	handle(s, "POST /patterns/try", act("group.try", triedPatterns))
+
+	registerGroups(s)
+	registerControlMessages(s)
+	registerReaders(s)
+	registerPeers(s)
+	registerUnknownGroups(s)
 }
 
 // sessionInfo is the answer to a login and to GET /session.
@@ -46,9 +53,17 @@ func (loggedOut) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 
 func getSite(c *call, _ none) (any, error) { return c.service.options.Site(), nil }
 
-func getAttention(c *call, _ none) (any, error) { return c.service.options.Attention(c.Context()) }
+func getAttention(c *call, _ none) (any, error) {
+	list, err := c.service.options.Attention(c.Context())
+	if err == nil && c.Access != admins.Full {
+		list = list.ForReadOnly()
+	}
+	return list, err
+}
 
 func getOverview(c *call, _ none) (any, error) { return c.service.options.Overview(c.Context()), nil }
+
+func noArguments(*call, none) []string { return nil }
 
 // journalFilter is that of gonn admin log.
 type journalFilter struct {
@@ -73,4 +88,18 @@ func journalArguments(_ *call, in journalFilter) []string {
 		}
 	}
 	return args
+}
+
+// patternTrial is a group pattern that somebody types.
+type patternTrial struct {
+	Patterns string `json:"patterns"`
+	// Also, if it is there, are patterns that a group must match too.
+	Also *string `json:"also"`
+}
+
+func triedPatterns(_ *call, in patternTrial) []string {
+	if in.Also != nil {
+		return []string{in.Patterns, *in.Also}
+	}
+	return []string{in.Patterns}
 }

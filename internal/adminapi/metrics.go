@@ -101,36 +101,6 @@ func onGrid(history metrichistory.Answer, from, to time.Time) historyAnswer {
 	return answer
 }
 
-// peerDirections is what the statistics say of a peer beside its numbers: whether there
-// is a feed in each direction, and whether it is paused. It leaves out the addresses and
-// names of logins that the action returns, since a read-only account may ask.
-type peerDirections struct {
-	Name string `json:"name"`
-	// In is the feed from the peer, and Out the one to it.
-	In  *feedState `json:"inbound"`
-	Out *feedState `json:"outbound"`
-}
-
-type feedState struct {
-	Paused bool `json:"paused"`
-}
-
-type peersAnswer struct {
-	Peers []peerDirections `json:"peers"`
-}
-
-func getPeerDirections(c *call, _ none) (any, error) {
-	data, err := c.run("peer.list")
-	if err != nil {
-		return nil, err
-	}
-	answer := peersAnswer{Peers: []peerDirections{}}
-	if err := json.Unmarshal(data, &answer); err != nil {
-		return nil, err
-	}
-	return answer, nil
-}
-
 // getStats answers with what gonn stats prints. A read-only account gets readOnlyStats.
 func getStats(c *call, _ none) (any, error) {
 	data, err := c.run("stats")

@@ -99,7 +99,7 @@ digits  report  0     never             2020-01-31 (over)  -        body   \d{30
 	refused("spam-rules.yaml", "spam", "rule", "remove", "digits")
 	expect("still-dropped", "Our casino", "2", "2")
 	write(edited)
-	refused("changed by hand; run gonn reload first", "spam", "rule", "remove", "digits")
+	refused("has changes that are not loaded yet; run gonn reload", "spam", "rule", "remove", "digits")
 	gonn("reload")
 	expect("poker", "poker", "2", "3")
 	if out := gonn("spam", "rule", "remove", "digits", "ours"); out != "removed rule digits\nremoved rule ours\n" {

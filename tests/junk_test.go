@@ -256,7 +256,7 @@ func TestGroupJunkListCommands(t *testing.T) {
 
 	path := filepath.Join(site, "junk-groups.txt")
 	writeFile(t, path, "# mine\nalt.spam.*\nmisc.x\n")
-	refused("changed by hand; run gonn reload first", "group", "junk", "add", "alt.fine")
+	refused("has changes that are not loaded yet; run gonn reload", "group", "junk", "add", "alt.fine")
 	writeFile(t, path, "alt..x\n")
 	refused("line 1 of the junk list", "reload")
 	offer("sci.odd", 437) // The old list stays in use.

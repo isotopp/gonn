@@ -67,9 +67,13 @@ func TestTheExampleOfTheActions(t *testing.T) {
 
 func TestTheExamplesOfErrors(t *testing.T) {
 	t.Parallel()
+	present, err := readerKind.mark("alice", map[string]any{"name": "alice", "groups": "comp.*", "limits": map[string]int{"posts": 20}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	var answers []map[string]any
 	for _, err := range []error{
-		errNoSession, errNoAccounts, errLoginFailed, errReadOnly, errOtherSite, errNotFound, errReload,
+		errNoSession, errNoAccounts, errLoginFailed, errReadOnly, errOtherSite, errNotFound, errReload, errChanged(present),
 		&control.Refusal{Words: "the group local.test does not exist"}, errInternal, errBusy, errUnavailable, errStillRunning, errNoHistory,
 	} {
 		recorder := httptest.NewRecorder()

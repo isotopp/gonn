@@ -209,6 +209,17 @@ func compileRules(settings []RuleSettings, buffers map[string]bufferDefinition, 
 	return rules, nil
 }
 
+// RuleFor returns the rule by which an article is stored that is in the group and in
+// no other. One with several groups goes by the first rule that takes any of them.
+func (c Configuration) RuleFor(group string) (RuleSettings, bool) {
+	for _, rule := range c.Rules {
+		if policy, err := groups.Compile(rule.Groups); err == nil && policy.Match(group) {
+			return rule, true
+		}
+	}
+	return RuleSettings{}, false
+}
+
 type bufferDefinition struct {
 	size    int64
 	retired bool

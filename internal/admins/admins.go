@@ -108,7 +108,8 @@ func checkName(name string) error {
 
 // Change carries out admin.add, admin.rotate, admin.access, admin.enable,
 // admin.disable or admin.remove, saves the accounts in the site directory dir,
-// and returns them. The accounts it was called on stay as they are. The first
+// and returns them. If the file has changes that are not loaded, it saves nothing.
+// The accounts it was called on stay as they are. The first
 // argument is the name. The access follows for admin.add and admin.access, and
 // the password comes last for admin.add and admin.rotate.
 func (accounts Accounts) Change(dir, action string, args []string) (Accounts, error) {
@@ -166,10 +167,28 @@ func (accounts Accounts) Change(dir, action string, args []string) (Accounts, er
 	if action == "admin.remove" {
 		delete(next, name)
 	}
-	if err := sitefile.UpdateYAML(filepath.Join(dir, File), accountFile{Admins: next.sorted()}); err != nil {
+	if err := accounts.checkLoaded(dir); err != nil {
+		return nil, err
+	}
+	if err := sitefile.UpdateYAML(filepath.Join(dir, File), next.file()); err != nil {
 		return nil, err
 	}
 	return next, nil
+}
+
+// file is the content of the account file.
+func (accounts Accounts) file() accountFile { return accountFile{Admins: accounts.sorted()} }
+
+// checkLoaded refuses to save over changes to the account file in dir that are
+// not loaded.
+func (accounts Accounts) checkLoaded(dir string) error {
+	return sitefile.CheckLoaded(filepath.Join(dir, File), func() (bool, error) {
+		saved, err := Load(dir)
+		if err != nil {
+			return false, err
+		}
+		return sitefile.SameYAML(saved.file(), accounts.file())
+	})
 }
 
 // sorted returns the accounts sorted by name.

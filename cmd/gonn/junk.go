@@ -70,8 +70,15 @@ above disk.min-free.`,
 
 // junkSize reads the only argument of group.junk.enable and group.junk.plan. No
 // argument is 0, which selects the default. A site with an ordinary group junk
-// is refused here, before anything is made.
+// is refused here, before anything is made. So is one with changes to site.yaml
+// that are not loaded.
 func (s *daemon) junkSize(args []string) (int64, error) {
+	s.mu.Lock()
+	err := s.checkConfigLoaded()
+	s.mu.Unlock()
+	if err != nil {
+		return 0, err
+	}
 	if _, carried := s.admission.State().Groups.Lookup(groups.Junk); carried {
 		return 0, errors.New("the site carries a group called junk; remove it first")
 	}
@@ -97,12 +104,12 @@ func (s *daemon) planJunk(args []string) (bufferPlan, error) {
 
 // enableJunk makes the buffer of the group junk if there is none, and switches
 // junk on.
-func (s *daemon) enableJunk(ctx context.Context, args []string) (string, error) {
+func (s *daemon) enableJunk(ctx context.Context, by string, args []string) (string, error) {
 	size, err := s.junkSize(args)
 	if err != nil {
 		return "", err
 	}
-	made, set, err := s.withOwnBuffer(ctx, groups.Junk, size, site.JunkBufferBytes,
+	made, set, err := s.withOwnBuffer(ctx, by, groups.Junk, size, site.JunkBufferBytes,
 		control.Request{Action: "config.set", Args: []string{junkSetting, "true"}})
 	if err != nil {
 		return "", err
@@ -120,11 +127,11 @@ func (s *daemon) enableJunk(ctx context.Context, args []string) (string, error) 
 
 // disableJunk switches junk off, and says how to get the space of its buffers
 // back. It does not say so while a flag or variable keeps junk on.
-func (s *daemon) disableJunk(ctx context.Context, args []string) (string, error) {
+func (s *daemon) disableJunk(ctx context.Context, by string, args []string) (string, error) {
 	if len(args) != 0 {
 		return "", errors.New("disable takes no arguments")
 	}
-	out, err := s.handle(ctx, control.Request{Action: "config.set", Args: []string{junkSetting, "false"}})
+	out, err := s.handle(ctx, by, control.Request{Action: "config.set", Args: []string{junkSetting, "false"}})
 	if err != nil || s.config().Articles.Junk {
 		return out, err
 	}
@@ -168,7 +175,8 @@ that arrive from then on count again for the groups that they covered.`,
 }
 
 // junkPatterns and junkSubscription are the two forms of the junk list. The
-// daemon sends both together, as a junkList.
+// daemon sends both together, as a junkList, with a word for the web admin interface
+// on whether it keeps the articles that the list is about.
 type (
 	junkPatterns struct {
 		Patterns []string `json:"patterns"`
@@ -179,6 +187,8 @@ type (
 	junkList struct {
 		junkPatterns
 		junkSubscription
+		// NotKept says why articles for unknown groups are rejected, or is empty.
+		NotKept string `json:"not_kept,omitempty"`
 	}
 )
 
@@ -232,7 +242,11 @@ func (s *daemon) listJunk(args []string) (junkList, error) {
 	if patterns == nil {
 		patterns = []string{} // JSON has a list in any case.
 	}
-	return junkList{junkPatterns{patterns}, junkSubscription{list.Subscription(s.carriedGroups())}}, nil
+	reply := junkList{junkPatterns: junkPatterns{patterns}, junkSubscription: junkSubscription{list.Subscription(s.carriedGroups())}}
+	if err := s.admission.State().JunkOff(); err != nil {
+		reply.NotKept = err.Error()
+	}
+	return reply, nil
 }
 
 // carriedGroups returns the names of the groups that the site carries.
@@ -268,12 +282,11 @@ func (s *daemon) dismissJunked() (int, error) {
 // puts it to use, and returns how many counted groups it has. A file that
 // somebody changed since gonn read it is left alone.
 func (s *daemon) saveJunkList(next junklist.List) (removed int, err error) {
-	file, err := junklist.Load(s.site)
-	if err != nil {
+	if err := sitefile.CheckLoaded(sitefile.Path(s.site, junklist.File), func() (bool, error) {
+		file, err := junklist.Load(s.site)
+		return file.SameText(s.junkList), err
+	}); err != nil {
 		return 0, err
-	}
-	if !file.SameText(s.junkList) {
-		return 0, fmt.Errorf("%s was changed by hand; run gonn reload first", junklist.File)
 	}
 	if err := next.Save(s.site); err != nil {
 		return 0, err

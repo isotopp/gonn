@@ -1,10 +1,10 @@
 # 20. The admin interface
 
-gonn has web pages for the people who run the site. They show in the browser whether the site is well, how the feed, the peers and the disk did over the last hour, day, week and 90 days, and who changed what. This chapter says how to switch them on, who gets in, how to read them, and what to do if somebody got in who should not.
+gonn has web pages for the people who run the site. They show in the browser whether the site is well, how the feed, the peers and the disk did over the last hour, day, week and 90 days, and who changed what. They also do the daily work: decide on control messages and new groups, and set up groups, readers and peers. This chapter says how to switch them on, who gets in, how to use them, and what to do if somebody got in who should not.
 
-**The pages only show. To change something, use the `gonn` commands.** The one thing you can change in the browser is whether you are logged in.
+**Some things need the `gonn` commands,** such as storage and the settings of the site. [The table below](#what-the-pages-can-change) has the limits.
 
-You do not need the interface to run a site. All that it shows can also be had from [`gonn stats`](11-monitoring.md#gonn-stats), [Prometheus](11-monitoring.md#prometheus) and [`gonn admin log`](#the-journal). It helps if you have no Prometheus, or if somebody without a shell on the server should see how the site does. It raises no alarm by itself: nobody learns of a problem who does not look. For that, use the [alerts](11-monitoring.md#alerts).
+You do not need the interface to run a site. There is a command for all that it does, and what it shows can also be had from [`gonn stats`](11-monitoring.md#gonn-stats), [Prometheus](11-monitoring.md#prometheus) and [`gonn admin log`](#the-journal). It helps if you have no Prometheus, or if somebody without a shell on the server should see how the site does. It raises no alarm by itself: nobody learns of a problem who does not look. For that, use the [alerts](11-monitoring.md#alerts).
 
 ## Before you switch it on
 
@@ -46,9 +46,12 @@ Only admin accounts do. The login of a reader or a peer does not work here, not 
 |---|---|---|
 | Made with | `gonn admin add <name>` | `gonn admin add <name> --read-only` |
 | Overview, feed, peers, storage, readers, searches | yes | yes |
+| Settings of the peers, and changes to them | yes | no |
+| Groups, control messages, unknown groups, junk list | yes | no |
+| Reader accounts | yes | no |
 | Journal | yes | no |
 
-**Give read-only access to those who only want to know how the site does,** such as a colleague on call. It covers the statistics: the numbers of the site and its searches, and the names of your peers and buffers with theirs. It has no names of readers or groups, no addresses, and no errors with paths, so it shows less than `gonn stats` prints. gonn checks the access at every request, not only in the menu.
+**Give read-only access to those who only want to know how the site does,** such as a colleague on call. It covers the statistics, with the names of your peers and buffers and whether a feed is paused. It has no address, login or setting of a peer, no names of readers or groups, and no errors with paths, so it shows less than `gonn stats` prints. It can change nothing. gonn checks the access at every request, not only in the menu.
 
 ```console
 $ gonn admin add --site /var/lib/gonn guest --read-only --password-file guest.pw
@@ -65,7 +68,7 @@ kris	enabled	full
 | Unlock it | `gonn admin enable <name>` | |
 | Delete it | `gonn admin remove <name>` | End at once |
 
-**Accounts can only be managed with commands,** so nobody who gets into the interface can make an account to come back with, or lock you out. They are in [`admins.yaml`](../reference/site-directory.md#files), with verifiers and not the passwords themselves. Use the commands and not an editor: a command that saves the file overwrites what you typed there and did not [load with `gonn reload`](05-configuration.md#editing-files-by-hand).
+**Accounts can only be managed with commands,** so nobody who gets into the interface can make an account to come back with, or lock you out. They are in [`admins.yaml`](../reference/site-directory.md#files), with verifiers and not the passwords themselves. Use the commands and not an editor.
 
 ## Limit it to some addresses
 
@@ -120,6 +123,40 @@ After the login, the browser has a cookie in place of the password. It goes only
 - when gonn restarts, or `web.admin` is switched off.
 
 After the next login you are back on the same page. An account can have 20 sessions, for example in several browsers. One more ends the oldest. No command lists them: to end all sessions of an account, give it a new password, or disable it and enable it again.
+
+## What the pages can change
+
+| In the browser | Only with commands |
+|---|---|
+| Groups, their descriptions and moderation | The [list of moderators](10-readers.md#set-up-moderated-groups), many groups [from a list](07-groups.md#building-the-catalogue) |
+| Control messages and their [checkgroups](07-groups.md#a-checkgroups-in-the-browser) | The [keys](07-groups.md#the-keys) that decide what is genuine |
+| Unknown groups and the junk list | Switching [`junk`](07-groups.md#the-group-junk) on and off |
+| Reader accounts | Admin accounts |
+| Peers, their groups, staff logins, pauses and queues | A peer's [CA file](08-peers.md#options). Its [queue window](08-peers.md#the-queue-window) has no command: edit `identity.yaml` and reload |
+| | [Storage](06-storage.md), the [settings of the site](05-configuration.md), the message of the day |
+
+Some of these are left out for good, so that a stolen session cannot do them. [Chapter 15](15-security.md#what-an-admin-session-cannot-do) has the reasons.
+
+**A change takes effect at once, as with the command.** It is in the [journal](#the-journal) with your name. Before something that cannot be undone, the page says what will happen. For the worst, such as removing a peer, you also type the name.
+
+**You never overwrite what somebody else did.** Each page sends along what it showed you. If that has changed since, by another admin or a command, gonn changes nothing. The page then says "This was changed meanwhile", shows the difference, and keeps what you typed. Look, and send it again if it is still right.
+
+If a file has an edit that is not loaded, gonn refuses the change in the browser as it does [with a command](05-configuration.md#editing-files-by-hand), and names the file.
+
+## The weekly round
+
+Once a week, somebody has to decide what gonn leaves to you. In the browser this takes a few minutes:
+
+1. **Overview.** Read the list from the top. If all is well and nothing waits, only steps 5 and 6 remain.
+2. **Control messages.** A message waits because gonn does not know whether it is genuine, or leaves it to you. The mark beside it [says why](07-groups.md#the-review-list). Open the message, and compare it with the lists that its hierarchy publishes. **Approve what you found to be right, and ignore the rest.** Never approve an `rmgroup` only because it looks official: anybody can write one.
+3. **Checkgroups** are among these messages. **Choose the changes** shows what would change. Additions are ticked and removals are not: tick a removal only if you know that the group is gone. What you leave out does not come up again before the next `checkgroups`.
+4. **Unknown groups.** For each group gonn proposes an answer and says why. Look at the peers, the authors and the last article. Take what your readers may want, junk what is misspelt or advertising, and leave the rest for later. If the junk list has grown, [send the exclusions to your upstream](09-subscriptions.md#tell-the-upstream-what-you-do-not-want).
+5. **Peers.** Look for a queue that only grows, and for a feed that is paused and should not be.
+6. **Journal.** Set **When** to the last seven days. Is there a change that none of you made? Then go to [After a break-in](#after-a-break-in).
+
+By keyboard the unknown groups go fastest: `c` creates, `j` junks, `l` is for later, and Enter takes the proposal. If you speak to your browser, switch the single keys off on that page, since a word may be taken for one.
+
+The [schedule in chapter 12](12-maintenance.md#schedule) has the other jobs, and the commands for these.
 
 ## Read the pages
 
@@ -211,6 +248,8 @@ If a peer asks how its feed is doing, it need not ask you: the [peers' app](09-s
 | Work left for compactions | Up and down is normal. If it grows for hours, the disk is too slow for the feed, or too full. |
 | Syncs of the buffers | One buffer that is slower than the others. With more than five buffers, the chart has the slowest, and a table all of them. |
 
+**With full access, the page of a peer also has its state and settings,** with buttons to pause a feed, empty the queue and remove the peer. [Chapter 8](08-peers.md) explains them, and [chapter 9](09-subscriptions.md) the groups.
+
 ### Readers: do their posts get out?
 
 | Chart | Look for |
@@ -232,6 +271,10 @@ The page has no names. Who posts what is not in the statistics.
 | Size of the header file | It grows until your buffers are full. |
 
 If searches are [switched off](12-maintenance.md#the-header-file-for-searches), the page says that it has no values.
+
+### Groups, control messages, unknown groups and reader accounts
+
+These are pages to change something. The chapters on [groups](07-groups.md) and [readers](10-readers.md) explain them, beside the commands that do the same.
 
 ### Journal: who changed what?
 
@@ -257,9 +300,13 @@ $ gonn admin log --site /var/lib/gonn --limit 4
 
 | To see | Run |
 |---|---|
+| What one admin did in the browser | `gonn admin log --by kris` |
 | All that happened to one group, peer, reader or setting | `gonn admin log --about downstream.example.com` |
+| Which groups one large change removed | `journalctl -u gonn \| grep 'groups removed'` |
 | The last day | `gonn admin log --since 24h` |
 | Only one kind of change | `gonn admin log --action config.set` |
+
+**An entry has at most 20 names.** A list of groups, a `checkgroups` or an approval of a whole hierarchy can change more. Then the entry names the removed groups first and says how many more there are, and `--about` finds only those that it names. The log has every removed group.
 
 **What is not in it:** passwords, commands that only show something, what gonn does by itself, such as a signed control message that takes effect, and what a peer changes in its own subscription. An edit of a file by hand is not in it either, only the `gonn reload` after it. The [command reference](../reference/cli.md#the-journal-of-changes) has the details.
 
@@ -297,9 +344,22 @@ gonn admin log --site /var/lib/gonn --by kris
 gonn admin log --site /var/lib/gonn --since 72h
 ```
 
-The pages can change nothing, so `--by kris` should print `no entries`. Look at the second list as well: if you find entries by `command` that nobody of you made, somebody has a shell on the server, or the rights of the daemon user. That is worse, and the web interface is not your problem then. Compare with `site changed` in the log.
+The first list has every change that was made with this account in the browser. With read-only access there are none. Go through it with the owner of the account, and undo what the owner did not do:
 
-**4. Know what they saw.** With read-only access, the statistics with the names of your peers. With full access the journal too, and so the names of groups, readers and admins that were changed, but no password. The interface never shows one.
+| You find | What it gave them | Do |
+|---|---|---|
+| `user.add`, `user.enable`, `user.rotate`, `user.groups`, `user.moderates` | A reader's login, which still works | `gonn reader remove`, or `rotate` for an account that belongs to a reader. Correct its groups. |
+| `peer.outbound.set`, `peer.legacy.outbound.set`, `peer.subscription.…` | Your articles, sent to a server of their choice | `gonn peer remove`, or set the right address, password and groups again |
+| `peer.inbound.set`, `peer.legacy.inbound.set` | A way to send you articles | `gonn peer remove`, or set the right login again |
+| `peer.user.add`, `peer.user.rotate` | A login for the peers' app | `gonn peer user remove`, or `rotate` |
+| `group.…`, `controlmsg.…` | Nothing, but your groups are not as they were | Add the missing groups again. `group.remove`, `group.apply` and `controlmsg.apply-checkgroups` name them, the removed ones first; if the entry says "and 30 more", take the names from the lines `groups removed` in the log. Articles that are [still stored](07-groups.md#what-removing-a-group-does) come back. Check the junk list. |
+| `peer.purge`, `peer.remove`, `user.remove` | Nothing | A queue is lost. A removed peer [can be brought back](08-peers.md#removing-a-peer). A reader needs a new account. |
+
+**These logins outlive the admin's:** locking the account does not end them. `gonn admin log --about <name>` shows all that happened to one of them.
+
+Look at the second list as well: if you find entries by `command` that nobody of you made, somebody has a shell on the server, or the rights of the daemon user. That is worse, and the web interface is not your problem then. Compare with `site changed` in the log.
+
+**4. Know what they saw.** With read-only access, the statistics with the names of your peers. With full access also the groups, the readers with what each may read, the peers with their addresses and login names, and the journal. No stored password: the interface never shows one, except a new one that it has just made up. A new reader account could read every article.
 
 **5. Set a new password, and only then unlock the account:**
 
@@ -330,6 +390,8 @@ Use the `gonn` commands, some of which have [`--output json`](../reference/json-
 | "The request came from another site" | The proxy does not pass on `Host` (`ProxyPreserveHost On`). |
 | You are logged out all the time | A new password, a restart of gonn, or an hour without use. If it happens right after each login, the proxy or the browser drops the cookie. |
 | Charts are empty | The history began less than two minutes ago, or cannot be read. The log has the reason ([messages](../reference/log-messages.md)). |
+| "… has changes that are not loaded yet" | Somebody edited that file. Run `gonn reload`, or undo the edit, and try again. |
+| "This page is for accounts with full access" | Your account is read-only. `gonn admin access <name> full` changes that. |
 | A peer has no past, and others do | The agreement is new. With more than about a hundred peers, those with the least traffic have only their queue and what they accept and refuse, which the warnings need. |
 
 ## Checklist
@@ -340,6 +402,7 @@ Use the `gonn` commands, some of which have [`--output json`](../reference/json-
 - [ ] The web port not reachable past the proxy
 - [ ] The fail2ban filter has `admin`
 - [ ] `/admin/` in the access log of the proxy
+- [ ] Somebody does [the weekly round](#the-weekly-round)
 - [ ] Alerts set up besides, since the pages call nobody
 
 ## See also

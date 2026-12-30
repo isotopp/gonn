@@ -136,7 +136,18 @@ on that terminal; --yes skips that. Lines from a pipe or a file never ask.`,
 			RunE: func(cmd *cobra.Command, args []string) error {
 				return runControlCommand(cmd, *site, control.Request{Action: "group.remove", Args: args})
 			},
-		}, says("Stop carrying group %s")),
+		}, func(cmd *cobra.Command, args []string) (string, error) {
+			resp, err := exchangeControl(cmd.Context(), *site, control.Request{Action: "group.remove.plan", Args: args})
+			return resp.Output + "Stop carrying group " + args[0], err
+		}),
+		withJSONOutput(&cobra.Command{
+			Use:   "show <name>",
+			Short: "Show a carried group, where its articles are stored, its moderator address and the peers that get it",
+			Args:  cobra.ExactArgs(1),
+			RunE: func(cmd *cobra.Command, args []string) error {
+				return runStructuredCommand[groupDetails](cmd, *site, control.Request{Action: "group.show", Args: args})
+			},
+		}),
 		groupControlCommand(site),
 		groupJunkCommand(site),
 		groupUnknownCommand(site),
@@ -160,7 +171,15 @@ func groupControlCommand(site *string) *cobra.Command {
 		},
 	})
 	list.Flags().IntVar(&limit, "limit", 0, "list at most this many, the first")
-	command.AddCommand(list, controlKeyCommand(site))
+	show := withJSONOutput(&cobra.Command{
+		Use:   "show <message-id>",
+		Short: "Show a pending group control message, its text, and what approving it changes",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runStructuredCommand[admission.ControlDetails](cmd, *site, control.Request{Action: "controlmsg.show", Args: args})
+		},
+	})
+	command.AddCommand(list, show, controlKeyCommand(site))
 	var applied bool
 	approve := &cobra.Command{
 		Use:   "approve <message-id>",
