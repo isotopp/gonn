@@ -299,7 +299,7 @@ func TestRevokedAndExpiredKeys(t *testing.T) {
 		fields := strings.Split(strings.TrimSpace(line), "\t")
 		ends[strings.Join(fields[5:], ", ")]++
 	}
-	if ends["Subkey expires, expired"] != 1 || ends["Expires, revoked"] != 1 || len(ends) != 4 {
+	if ends["Subkey expires, expired"] != 1 || ends["Expires, revoked"] != 1 || len(ends) != 8 {
 		t.Fatalf("keys %v", ends)
 	}
 	headers := []string{"From: ", "Path: a.example!b\r\nNewsgroups: local.talk\r\nFrom: "}
