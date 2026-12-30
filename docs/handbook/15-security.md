@@ -211,7 +211,7 @@ fail2ban-regex systemd-journal /etc/fail2ban/filter.d/gonn.conf
 
 Behind a reverse proxy, `port` must have the proxy's port, and the proxy must run on this host: the banned clients connect to the proxy and not to gonn. If it runs elsewhere, the ban has to happen there.
 
-The same advice about shared addresses applies: a ban from fail2ban shuts out everyone behind the address. Add known NAT addresses to `ignoreip`.
+The same advice about shared addresses applies: a ban from fail2ban shuts out everyone behind the address. Add known NAT addresses to `ignoreip`. fail2ban also counts each failure, while gonn counts at most 5 for one name. So one device that tries an old password again and again does not lock out the others behind its address in gonn, but this jail bans the address.
 
 ## Passwords
 
