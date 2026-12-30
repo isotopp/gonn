@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"gonn/internal/admission"
+	"gonn/internal/control"
 	"gonn/internal/counters"
 	"gonn/internal/groups"
 )
@@ -171,8 +172,9 @@ func TestCreateGroupsLike(t *testing.T) {
 	if got != "odd odd.a odd.b" {
 		t.Errorf("like odd.a are %q", got)
 	}
+	ctx, named := control.CollectThings(t.Context())
 	like := func(shown, name string) (string, error) {
-		return s.service.CreateGroupsLike(t.Context(), []string{shown, name})
+		return s.service.CreateGroupsLike(ctx, []string{shown, name})
 	}
 	file := s.groupFile()
 	s.newgroup("odd.late")
@@ -190,6 +192,10 @@ func TestCreateGroupsLike(t *testing.T) {
 	_, shown = names("odd.a")
 	if got, err := like(shown, "odd.a"); err != nil || got != "created odd\ncreated odd.a\ncreated odd.b, moderated\ncreated odd.late\n" {
 		t.Errorf("printed %q, %v", got, err)
+	}
+	// The journal has the group of the argument already.
+	if got := strings.Join(*named, " "); got != "odd odd.b odd.late" {
+		t.Errorf("the journal gets the groups %q", got)
 	}
 	if got := s.proposed(); got != "odder.a rec.new" {
 		t.Errorf("proposed are %q", got)

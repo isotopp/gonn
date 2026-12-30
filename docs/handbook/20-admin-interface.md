@@ -306,7 +306,7 @@ $ gonn admin log --site /var/lib/gonn --limit 4
 | The last day | `gonn admin log --since 24h` |
 | Only one kind of change | `gonn admin log --action config.set` |
 
-**An entry has at most 20 names.** A list of groups or a `checkgroups` can change thousands. Then the entry names the removed groups first and says how many more there are, and `--about` finds only those that it names. The log has every removed group.
+**An entry has at most 20 names.** A list of groups, a `checkgroups` or an approval of a whole hierarchy can change more. Then the entry names the removed groups first and says how many more there are, and `--about` finds only those that it names. The log has every removed group.
 
 **What is not in it:** passwords, commands that only show something, what gonn does by itself, such as a signed control message that takes effect, and what a peer changes in its own subscription. An edit of a file by hand is not in it either, only the `gonn reload` after it. The [command reference](../reference/cli.md#the-journal-of-changes) has the details.
 

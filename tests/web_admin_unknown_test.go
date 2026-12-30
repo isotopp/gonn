@@ -177,7 +177,7 @@ func TestWebAdminUnknownGroups(t *testing.T) {
 	if got, want := strings.Join(entered, "\n"), strings.Join([]string{
 		"group.junk.remove odd.* failed", "group.junk.remove odd.*", "group.junk.add !alt.* failed", "group.junk.add alt.*, !alt.good.*",
 		"group.unknown.junk sci.odd what=group", "group.unknown.junk odd.a what=hierarchy",
-		"group.unknown.create-like alt.a", "group.unknown.create-like alt.a failed",
+		"group.unknown.create-like alt.a,alt.b,alt.late", "group.unknown.create-like alt.a failed",
 		"group.unknown.create alt.maybe alt.maybe=unmoderated", "group.unknown.create alt.maybe failed", "group.unknown.create alt.waits",
 	}, "\n"); got != want {
 		t.Errorf("the journal has\n%s\nwant\n%s", got, want)
