@@ -151,6 +151,22 @@ func TestManyContinuationLines(t *testing.T) {
 	}
 }
 
+// NNTP refuses a CR or LF alone. If one got here, the signed text would not show
+// whether it ends a line, and a checkgroups could lose groups.
+func TestLineEndsAreCRLF(t *testing.T) {
+	for _, test := range []struct{ old, new string }{
+		{".two\r\n", ".two\n"},
+		{".two\r\n", ".two\r\r\n"},
+		{"X-Other: 1", "X-Other: 1\nX-More: 2"},
+		{"<1@a>", "<1@a>\r"},
+	} {
+		raw := strings.Replace(small, test.old, test.new, 1)
+		if _, _, err := signedMessage([]byte(raw)); err == nil || raw == small || refused(err).Outcome != Bad {
+			t.Errorf("%q: %v", test.new, err)
+		}
+	}
+}
+
 // FuzzSignedMessage checks what must hold for any article: the text and the
 // armor keep their form, and both are bounded by the article.
 func FuzzSignedMessage(f *testing.F) {

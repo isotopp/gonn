@@ -82,6 +82,10 @@ func readSigned(raw []byte) (sig signature, fields map[string]field, body []byte
 	switch {
 	case header.count == 0:
 		return sig, nil, nil, errUnsigned
+	case bytes.Count(raw, []byte("\r")) != bytes.Count(raw, []byte("\r\n")) || bytes.Count(raw, []byte("\n")) != bytes.Count(raw, []byte("\r\n")):
+		// NNTP refuses it too. The signed text does not show the difference, but
+		// a checkgroups would have fewer lines, and so fewer groups.
+		return sig, nil, nil, errors.New("a line does not end with CRLF")
 	case header.count > 1:
 		return sig, nil, nil, errors.New("more than one X-PGP-Sig header")
 	}
