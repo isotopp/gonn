@@ -25,6 +25,7 @@ func register(s *Service) {
 	handle(s, "POST /patterns/try", act("group.try", triedPatterns))
 
 	registerGroups(s)
+	registerUnknownGroups(s)
 }
 
 // sessionInfo is the answer to a login and to GET /session.

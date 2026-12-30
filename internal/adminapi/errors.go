@@ -42,6 +42,7 @@ var (
 	errReload       = &apiError{status: http.StatusConflict, code: "reload", text: "gonn has another version of this page. Load it again."}
 	errTooLarge     = &apiError{status: http.StatusRequestEntityTooLarge, code: "too_large", text: "The request is too large."}
 	errNoMark       = badRequest("The request does not say what state it changes: " + MarkHeader + " or the mark in its body is missing.")
+	errNotShown     = badRequest("The request does not say what the page showed.")
 	errNotJSON      = &apiError{status: http.StatusUnsupportedMediaType, code: "not_json", text: "Content-Type must be application/json."}
 	errInternal     = &apiError{status: http.StatusInternalServerError, code: "internal", text: "Something went wrong on the server. Its log has the reason."}
 	errBusy         = &apiError{status: http.StatusServiceUnavailable, code: "busy", text: "The server is busy. Try again.", retryAfter: 1}

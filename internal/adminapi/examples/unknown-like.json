@@ -1,0 +1,15 @@
+{
+  "mark": "Pzl4Gt197yTuM-oEzzh3zA",
+  "shown": "5f81f97dbd275d9379d53d5cd3a282fb0230b1277b6e7ec8eabba4ec1187d5ea",
+  "groups": [
+    {
+      "name": "alt.approved",
+      "maybe_moderated": true
+    },
+    {
+      "name": "alt.example.new",
+      "moderated": true,
+      "description": "An example"
+    }
+  ]
+}
