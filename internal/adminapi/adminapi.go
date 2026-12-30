@@ -12,7 +12,7 @@
 //
 //	handle(s, "POST /peers/{peer}/pause", act("peer.pause", func(c *call, in pauseInput) []string {
 //		return []string{c.PathValue("peer"), in.Direction}
-//	}))
+//	}), changes(peers))
 //
 // **A call needs full access, unless it is registered with forReadOnly.** Only
 // statistics are.
@@ -32,6 +32,33 @@
 // names an action that does not exist, or if a GET or a call for read-only accounts
 // names one that changes something. The tests go through all calls.
 //
+// # Changing a thing
+//
+// Two people can have the same page open. So each thing that can be changed comes with
+// a mark of its state, and the call that changes it sends the mark back. If the thing
+// has another state by then, the call gets 409 "changed" with that state, and nothing
+// happens. marks.go has all of this. A kind says once how the state of its things is
+// read:
+//
+//	var peers = kind{name: "peer", actions: []string{"peer.show"}, state: func(c *call, key string) (any, error) { … }}
+//
+//	handle(s, "GET /peers/{peer}", show(peers))
+//	handle(s, "POST /peers/{peer}/pause", act("peer.pause", …), changes(peers))
+//
+// **New panics if a call that can change something does not say how its thing is
+// marked:** with changes, with changesEach for a call that has several things with
+// their marks in its input and calls call.check for each, or with unmarked and the
+// reason why it needs none.
+//
+// Changes through the web run one after the other, so none comes between the check and
+// the action of another. **Something else in gonn still can:** a command, a genuine
+// control message, or a peer that sets its subscription. The action then changes what
+// it finds, with its own checks, and what it sets replaces what was set a moment
+// before. The journal has both. No lock keeps the commands out, since a slow change in
+// a browser would then stop them all, also gonn admin disable. An action for which that
+// matters takes what was shown as an argument, and compares it under its own lock, as
+// group.unknown.create does.
+//
 // # Errors
 //
 // They are sent as {"error": {"code": …, "text": …}}; errors.go has all codes. A
@@ -47,6 +74,9 @@
 // it when gonn stops.
 //
 // # Locks
+//
+// The turn of the changes is taken before all locks of the daemon. Nobody who holds one
+// waits for it, and a change gives up after turnWait.
 //
 // The lock of the sessions is a leaf, held for a moment. The daemon takes it under
 // its mutex when it calls Offer. No call runs with it.
@@ -97,7 +127,9 @@ type Service struct {
 	calls    []registration // In the mux.
 	sessions sessions
 	// places has an entry for each request that is worked on, and each action.
-	places  chan struct{}
+	places chan struct{}
+	// turn has an entry while a change is at work, from its check to its end.
+	turn    chan struct{}
 	actions sync.WaitGroup
 }
 
@@ -105,7 +137,7 @@ type Service struct {
 // included, over HTTPS.
 func New(options Options) *Service {
 	s := &Service{
-		options: options, mux: http.NewServeMux(), places: make(chan struct{}, maxAtOnce),
+		options: options, mux: http.NewServeMux(), places: make(chan struct{}, maxAtOnce), turn: make(chan struct{}, 1),
 		sessions: sessions{accounts: options.Accounts},
 	}
 	register(s)

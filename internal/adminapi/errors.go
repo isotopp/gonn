@@ -18,6 +18,8 @@ type apiError struct {
 	code, text string
 	// retryAfter, in seconds, is sent unless it is zero.
 	retryAfter int
+	// present is what there is now, for the code changed.
+	present *marked
 }
 
 func (e *apiError) Error() string { return e.code + ": " + e.text }
@@ -26,7 +28,7 @@ func badRequest(text string) *apiError {
 	return &apiError{status: http.StatusBadRequest, code: "bad_request", text: text}
 }
 
-// These, bad_request and refused are all errors that there are.
+// These, bad_request, refused and changed are all errors that there are.
 var (
 	errNoSession = &apiError{status: http.StatusUnauthorized, code: "no_session", text: "Log in first."}
 	// errNoAccounts takes the place of errNoSession and errLoginFailed on the calls
@@ -39,9 +41,11 @@ var (
 	errWrongMethod  = &apiError{status: http.StatusMethodNotAllowed, code: "wrong_method", text: "This address does not take that method."}
 	errReload       = &apiError{status: http.StatusConflict, code: "reload", text: "gonn has another version of this page. Load it again."}
 	errTooLarge     = &apiError{status: http.StatusRequestEntityTooLarge, code: "too_large", text: "The request is too large."}
+	errNoMark       = badRequest("The request does not say what state it changes: " + MarkHeader + " or the mark in its body is missing.")
 	errNotJSON      = &apiError{status: http.StatusUnsupportedMediaType, code: "not_json", text: "Content-Type must be application/json."}
 	errInternal     = &apiError{status: http.StatusInternalServerError, code: "internal", text: "Something went wrong on the server. Its log has the reason."}
 	errBusy         = &apiError{status: http.StatusServiceUnavailable, code: "busy", text: "The server is busy. Try again.", retryAfter: 1}
+	errTurnTaken    = &apiError{status: http.StatusServiceUnavailable, code: "busy", text: "Another change is still at work. Nothing was changed. Try again.", retryAfter: 1}
 	errUnavailable  = &apiError{status: http.StatusServiceUnavailable, code: "unavailable", text: "Temporarily unavailable. Try again.", retryAfter: 1}
 	errStillRunning = &apiError{status: http.StatusServiceUnavailable, code: "still_running", text: "This takes longer, and goes on. The journal shows when it is done."}
 )
@@ -53,6 +57,8 @@ func refused(words string) *apiError {
 // errorAnswer is the body of an error.
 type errorAnswer struct {
 	Error errorDetails `json:"error"`
+	// Present is only there for the code changed.
+	Present *marked `json:"present,omitempty"`
 }
 
 type errorDetails struct {
@@ -82,7 +88,7 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	if reply.retryAfter > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(reply.retryAfter))
 	}
-	// Two strings are always JSON.
-	body, _ := json.Marshal(errorAnswer{errorDetails{reply.code, reply.text}})
+	// Two strings, and a state that has been JSON before, are always JSON.
+	body, _ := json.Marshal(errorAnswer{errorDetails{reply.code, reply.text}, reply.present})
 	sendJSON(w, reply.status, body)
 }

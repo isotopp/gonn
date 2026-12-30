@@ -115,6 +115,15 @@ func TestWebAdminInterface(t *testing.T) {
 		t.Errorf("the journal: %s", got)
 	}
 
+	gonn("group", "add", "local.pattern")
+	const trial = "/admin/api/patterns/try"
+	if got := kris.call(http.StatusOK, "POST", trial, `{"patterns":"local.pattern,!comp.*"}`); got != `{"valid":true,"count":1,"groups":["local.pattern"]}`+"\n" {
+		t.Errorf("patterns: %s", got)
+	}
+	if got := kris.call(http.StatusOK, "POST", trial, `{"patterns":"local.."}`); !strings.Contains(got, `"valid":false,"problem":"invalid group pattern`) {
+		t.Errorf("a wrong pattern: %s", got)
+	}
+
 	gonn("admin", "disable", "zoe")
 	zoe.call(http.StatusUnauthorized, "GET", "/admin/api/stats", "")
 	gonn("config", "set", "web.admin", "false")
