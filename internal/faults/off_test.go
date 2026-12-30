@@ -21,6 +21,7 @@ func TestHooksAreNoOpsWithoutTheTag(t *testing.T) {
 		"write articles EIO",
 		"space articles 1",
 		"hash hold",
+		"samples 1",
 	)
 	set := faults.Open(dir)
 	if set.FileSync("metadata") != nil {
@@ -40,6 +41,9 @@ func TestHooksAreNoOpsWithoutTheTag(t *testing.T) {
 	}
 	if set.PasswordHash() != nil {
 		t.Error("PasswordHash returned a hook")
+	}
+	if set.SampleTimer() != nil {
+		t.Error("SampleTimer returned a hook")
 	}
 	got, err := set.FreeSpace("metadata", filepath.Join(dir, faults.FileName))
 	if err != nil {

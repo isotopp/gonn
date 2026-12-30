@@ -27,7 +27,8 @@
 | "The server did not answer in time. Try again in a minute." | No answer within a minute. | Try again. If you were saving, the change may have been made all the same: see below. |
 | "Could not reach the subscription service. Check the connection and try again." | Your network, a firewall, or the server. | The same. If other sites work, write to the operator. |
 | "The server could not process the subscription." | An error on the server, or the app was switched off. | Try again later, then write to the operator, with the time. |
-| "The server returned an invalid subscription." | Something between you and the site changed the answer, such as a proxy. | Try from another network, then write to the operator. |
+| "The server could not read the statistics." | The same, only for the [statistics](05-your-statistics.md). The subscription still works. | The same. |
+| "The server returned an invalid subscription." or "… invalid statistics." | Something between you and the site changed the answer, such as a proxy. | Try from another network, then write to the operator. |
 | "Enable JavaScript to edit peer subscriptions." | The app needs JavaScript. | Allow it for this site, or use the [interface for programs](client/README.md). |
 
 **If an answer to saving got lost,** choose **Save subscription** again. If the first attempt was made, you now read that the subscription changed. Choose **Reload subscription**, and you see your own text.
@@ -66,7 +67,7 @@ Look at **Effective subscription** in the app first.
 |---|---|
 | The group is not in the list | It is outside the [limit](01-how-your-feed-is-chosen.md#what-the-app-shows-as-the-result), not in your request, or the site does not carry it. An exclusion may [win over your pattern](02-patterns.md#which-pattern-wins). |
 | It is in the list, and only older articles are missing | A change is [for new articles only](01-how-your-feed-is-chosen.md#a-change-is-for-new-articles). |
-| It is in the list, and nothing comes at all | There may be nothing new in it. Otherwise look at your own server: does it carry the group, and does it accept the site's connection? The operator can see whether articles for you are waiting or being refused. |
+| It is in the list, and nothing comes at all | There may be nothing new in it. Otherwise look at your own server: does it carry the group, and does it accept the site's connection? **Statistics** in the app shows whether the feed is paused, whether [articles wait for you](05-your-statistics.md#many-articles-wait), and whether [your server refuses them](05-your-statistics.md#many-articles-are-refused). |
 
 You also get no articles that have been at your site before. The site sees that from the `Path` header, and does not send back what came from you.
 
@@ -76,7 +77,7 @@ If you get articles in groups that you did not ask for, they are [crossposts](01
 
 - Widen or narrow the limit.
 - Carry a further group.
-- Pause your feed and keep the articles meanwhile. The app does not show that a feed is paused.
+- Pause your feed and keep the articles meanwhile. The app shows under **Statistics** that a feed is paused.
 - Discard articles that are waiting for you.
 - Give you a new password, or a further login.
 - End an address's lockout before its time, by a restart of the server.

@@ -41,6 +41,11 @@ func TestTheCodeKeepsTheRecord(t *testing.T) {
 			t.Errorf("the answer %s is not a SubscriptionAPIView: %s, %v", body, again, err)
 		}
 	}
+	statistics := json.NewDecoder(strings.NewReader(h.do(request{path: statisticsPath("upstream"), name: feedLogin, secret: feedSecret}).body))
+	statistics.DisallowUnknownFields()
+	if err := statistics.Decode(new(management.PeerStatisticsView)); err != nil {
+		t.Errorf("the statistics are not a PeerStatisticsView: %v", err)
+	}
 	_, tag = h.get()
 	// The one refusal with a text that varies begins as the record says.
 	if got := h.put(`{"requested":"["}`, tag); got.status != http.StatusBadRequest || !strings.HasPrefix(got.body, "requested groups: ") {
@@ -48,7 +53,7 @@ func TestTheCodeKeepsTheRecord(t *testing.T) {
 	}
 
 	code, err := management.Promises(calls, func(call, path string) bool {
-		if call != "PUT "+h.service.PeersPaths()[0] || path != ".requested" {
+		if call != "PUT /peers/api/v1/{peer}/subscription" || path != ".requested" {
 			t.Errorf("this test needs a request for %s without %s", call, path)
 		}
 		return h.put(`{}`, tag).status != http.StatusOK

@@ -2,9 +2,9 @@
 
 What the [app](../03-using-the-app.md) does, a program can do too, through the peers' interface. This guide is for those who write such a program, or want to use the finished [example](#the-example-program). It shows each task with `curl`, where that is enough, and with Python.
 
-With the interface you can read your limit, your request, and the groups that come of them, and you can change your request. You cannot change the limit, see other peers, or learn how the feed is doing. [How your feed is chosen](../01-how-your-feed-is-chosen.md) has the terms.
+With the interface you can read your limit, your request, and the groups that come of them, and you can change your request. You can also read [how the feed is doing](04-reading-the-statistics.md). You cannot change the limit, or see other peers. [How your feed is chosen](../01-how-your-feed-is-chosen.md) has the terms.
 
-There is one address for all of it, in which the last part but one is your peer name:
+There is one address for the subscription, in which the last part but one is your peer name:
 
 ```text
 https://news.example.net:8443/peers/api/v1/downstream.example.com/subscription
@@ -18,6 +18,7 @@ https://news.example.net:8443/peers/api/v1/downstream.example.com/subscription
 | Change your request without undoing what others did | [Changing the request](01-changing-the-request.md) |
 | Let a timer do it, for one site or several | [Running unattended](02-running-unattended.md) |
 | Know when to try again and when to stop | [Errors](03-errors.md) |
+| Read how many articles wait for you, and other numbers | [Reading the statistics](04-reading-the-statistics.md) |
 
 ## Prepare
 

@@ -340,5 +340,8 @@ func (h *harness) try(req request) (reply, error) {
 // subscriptionPath is the subscription route of a peer.
 func subscriptionPath(peer string) string { return "/peers/api/v1/" + peer + "/subscription" }
 
+// statisticsPath is the statistics route of a peer.
+func statisticsPath(peer string) string { return "/peers/api/v1/" + peer + "/statistics" }
+
 // strongTag is the ETag the API gives a body: the quoted SHA-256 of it.
 func strongTag(body string) string { return fmt.Sprintf("\"%x\"", sha256.Sum256([]byte(body))) }

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { errorMessage, openSubscription, withNotice } from "./subscription";
+import { connect, errorMessage, withNotice } from "./connection";
+import { openSubscription } from "./subscription";
 
 const endpoint = "/peers/api/v1/relay.example/subscription";
 
@@ -17,7 +18,7 @@ describe("subscription editor", () => {
       .mockResolvedValueOnce(document("local.old", '"initial"'))
       .mockResolvedValueOnce(document("local.new", '"saved"', "local.*,comp.*"));
 
-    const editor = await openSubscription("relay.example", "reader", "fixture", fetch);
+    const editor = await openSubscription(connect("relay.example", "reader", "fixture", fetch));
     expect(editor.view.requested).toBe("local.old");
     expect(editor.view.effectiveGroups).toEqual(["local.old"]);
     await expect(editor.save("local.new")).resolves.toBe("saved");
@@ -46,7 +47,7 @@ describe("subscription editor", () => {
       .mockResolvedValueOnce(document("local.other", '"reloaded"'))
       .mockResolvedValueOnce(document("local.mine", '"saved"'));
 
-    const editor = await openSubscription("relay.example", "reader", "fixture", fetch);
+    const editor = await openSubscription(connect("relay.example", "reader", "fixture", fetch));
     await expect(editor.save("local.mine")).resolves.toBe("conflict");
     expect(editor.conflict).toBe(true);
     expect(editor.view.requested).toBe("local.old");
@@ -90,14 +91,14 @@ describe("a server that makes a login wait", () => {
 
   it("waits longer than the longest delay and the wait for a slot together", async () => {
     fakeTime();
-    const opened = openSubscription("relay.example", "reader", "fixture", answerAfter(51_000));
+    const opened = openSubscription(connect("relay.example", "reader", "fixture", answerAfter(51_000)));
     await vi.advanceTimersByTimeAsync(51_000);
     expect((await opened).view.requested).toBe("local.*");
   });
 
   it("gives up in the end, and does not blame the connection", async () => {
     fakeTime();
-    const opened = openSubscription("relay.example", "reader", "fixture", answerAfter(600_000)).catch(errorMessage);
+    const opened = openSubscription(connect("relay.example", "reader", "fixture", answerAfter(600_000))).catch(errorMessage);
     await vi.advanceTimersByTimeAsync(600_000);
     expect(await opened).toBe("The server did not answer in time. Try again in a minute.");
     expect(errorMessage(new TypeError("fetch failed"))).toContain("Could not reach");
@@ -132,7 +133,7 @@ describe("a locked-out address", () => {
   ])("is told how long to wait: %s", async (after, text) => {
     const headers = after === null ? undefined : { "Retry-After": after };
     const fetch = async () => new Response("Too many failed logins", { status: 429, headers });
-    const error = await openSubscription("relay.example", "reader", "fixture", fetch).catch((reason) => reason);
+    const error = await openSubscription(connect("relay.example", "reader", "fixture", fetch)).catch((reason) => reason);
     expect(error).toMatchObject({ status: 429 });
     expect(errorMessage(error)).toContain(text);
   });

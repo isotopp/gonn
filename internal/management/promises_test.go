@@ -4,17 +4,20 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"slices"
 	"strconv"
 
 	"gonn/internal/apirecord"
+	"gonn/internal/metrichistory"
 )
 
-// PeersPaths are the paths of the peers' interface.
+// PeersPaths are the paths of the peers' interface, sorted.
 func (s *Service) PeersPaths() []string {
 	var paths []string
 	for path := range s.peersCalls() {
 		paths = append(paths, path)
 	}
+	slices.Sort(paths)
 	return paths
 }
 
@@ -24,7 +27,9 @@ func Promises(calls []string, needed func(call, path string) bool) (apirecord.Re
 	types := map[string]struct{ in, out reflect.Type }{
 		"GET " + subscriptionRoute: {nil, reflect.TypeFor[SubscriptionAPIView]()},
 		"PUT " + subscriptionRoute: {reflect.TypeFor[subscriptionUpdate](), reflect.TypeFor[SubscriptionAPIView]()},
+		"GET " + statisticsRoute:   {nil, reflect.TypeFor[PeerStatisticsView]()},
 	}
+	special := map[reflect.Type]string{reflect.TypeFor[metrichistory.Values](): "array of number or null"}
 	var record apirecord.Record
 	for _, call := range calls {
 		record = append(record, apirecord.Entry{Section: call})
@@ -33,13 +38,13 @@ func Promises(calls []string, needed func(call, path string) bool) (apirecord.Re
 			return nil, fmt.Errorf("%s is a new call. Its types belong in promises_test.go", call)
 		}
 		if known.in != nil {
-			fields, err := apirecord.Fields(known.in, nil)
+			fields, err := apirecord.Fields(known.in, special)
 			if err != nil {
 				return nil, err
 			}
 			record = append(record, apirecord.Request(call, fields, func(path string) bool { return needed(call, path) })...)
 		}
-		fields, err := apirecord.Fields(known.out, nil)
+		fields, err := apirecord.Fields(known.out, special)
 		if err != nil {
 			return nil, err
 		}

@@ -4,10 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"net/http"
-	"slices"
-	"strconv"
 	"time"
 
 	"gonn/internal/metrichistory"
@@ -51,29 +48,8 @@ type historyAnswer struct {
 type historySeries struct {
 	Name string `json:"name"`
 	// Kind is rate, gauge or p99, and empty if there are no values.
-	Kind   metrichistory.Kind `json:"kind"`
-	Values values             `json:"values"`
-}
-
-// values has NaN where gonn has no value, which is sent as null. It is empty if there
-// is none at all.
-type values []float64
-
-// MarshalJSON writes six digits of each value, which is more than a chart can show, and
-// a third of the size of all of them.
-func (v values) MarshalJSON() ([]byte, error) {
-	out := append(make([]byte, 0, 8*len(v)+2), '[')
-	for i, value := range v {
-		if i > 0 {
-			out = append(out, ',')
-		}
-		if math.IsNaN(value) {
-			out = append(out, "null"...)
-		} else {
-			out = strconv.AppendFloat(out, value, 'g', 6, 64)
-		}
-	}
-	return append(out, ']'), nil
+	Kind   metrichistory.Kind   `json:"kind"`
+	Values metrichistory.Values `json:"values"`
 }
 
 func getHistory(c *call, in historyInput) (any, error) {
@@ -114,23 +90,12 @@ func getHistory(c *call, in historyInput) (any, error) {
 	return onGrid(history, from, now), nil
 }
 
-// onGrid puts the values in their places, so that a missing one can be seen.
+// onGrid is the answer with the values in their places.
 func onGrid(history metrichistory.Answer, from, to time.Time) historyAnswer {
-	step := int64(history.Step / time.Second)
-	first := from.Unix() / step
-	answer := historyAnswer{From: first * step, To: to.Unix(), Step: step, Series: make([]historySeries, len(history.Lines))}
-	count := to.Unix()/step - first + 1
+	grid := history.OnGrid(from, to)
+	answer := historyAnswer{From: grid.From, To: grid.To, Step: grid.Step, Series: make([]historySeries, len(history.Lines))}
 	for i, line := range history.Lines {
-		var found values
-		if len(line.Points) > 0 {
-			found = slices.Repeat(values{math.NaN()}, int(count))
-		}
-		for _, point := range line.Points {
-			if at := point.Time.Unix()/step - first; at >= 0 && at < count {
-				found[at] = point.Value
-			}
-		}
-		answer.Series[i] = historySeries{Name: line.Name, Kind: line.Kind, Values: found}
+		answer.Series[i] = historySeries{Name: line.Name, Kind: line.Kind, Values: grid.Values[i]}
 	}
 	return answer
 }
