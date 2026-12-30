@@ -33,13 +33,12 @@ export const pages: readonly Page[] = [
   { path: "/control-messages/:id", title: () => "Control message", access: "full", chapter: "07-groups", view: ControlMessagePage },
   { path: "/control-keys", title: "Control keys", access: "full", chapter: "07-groups", view: ControlKeys },
 
-  { path: "/settings", title: "Settings", access: "full", chapter: "05-configuration", view: SettingsPage },
-  { path: "/jobs", title: "Jobs", access: "full", chapter: "12-maintenance", view: JobsPage },
-
   // The accounts of readers. Read-only accounts have only their metrics, on /readers.
   { path: "/reader-accounts", title: "Reader accounts", access: "full", chapter: "10-readers", view: ReaderAccountsPage },
   { path: "/reader-accounts/:reader", title: ({ reader }) => reader!, access: "full", chapter: "10-readers", view: ReaderAccountPage },
   { path: "/new-reader", title: () => "Add a reader", access: "full", chapter: "10-readers", view: NewReaderPage },
 
+  { path: "/settings", title: "Settings", access: "full", chapter: "05-configuration", view: SettingsPage },
+  { path: "/jobs", title: "Jobs", access: "full", chapter: "12-maintenance", view: JobsPage },
   { path: "/journal", title: "Journal", access: "full", chapter: "15-security", view: Journal },
 ];
