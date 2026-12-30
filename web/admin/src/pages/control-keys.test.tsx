@@ -188,6 +188,7 @@ it("says what the default keys do before it installs them", async () => {
   const { press, one, asked, bodies } = await open({ "POST /control-keys/defaults": { text: "kept 5BB0 (<b>x</b>) for de.*, on\n" } });
   await press("Install the default keys…");
   expect(one("dialog").textContent).toContain("A key that is not here comes back");
+  expect(one("dialog").textContent).toContain("at.*, fido7.*, fr.*, nl.* and us.*, which will be off");
   expect(asked).not.toContain("POST /control-keys/defaults");
   await press("Install the keys");
   expect(bodies[asked.indexOf("POST /control-keys/defaults")]).toEqual({});
