@@ -57,13 +57,13 @@ func differencesOf(comparison checkgroups.Comparison) Differences {
 	d := Differences{Add: []ListedGroup{}, Remove: []ListedGroup{}, Moderate: []ListedGroup{}, Describe: []DescriptionDifference{}, LeftOut: []string{}}
 	for _, change := range comparison.Changes {
 		switch change.Command {
-		case "add":
+		case checkgroups.Add:
 			d.Add = append(d.Add, listedGroup(groups.Group{Name: change.Name, Moderated: change.Moderated, Description: change.Description}))
-		case "remove":
+		case checkgroups.Remove:
 			d.Remove = append(d.Remove, listedGroup(change.Before))
-		case "moderate":
+		case checkgroups.Moderate:
 			d.Moderate = append(d.Moderate, listedGroup(change.Before))
-		case "describe":
+		case checkgroups.Describe:
 			d.Describe = append(d.Describe, DescriptionDifference{Name: change.Name, Before: change.Before.Description, After: change.Description})
 		}
 	}
