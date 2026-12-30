@@ -67,7 +67,11 @@ func TestSpamRuleTry(t *testing.T) {
 	send("<mod@x>", "local.mod", "Approved: m@x.example\r\n", "Our casino\r\n")
 	gonn("spam", "rule", "add", "casino", "--field", "body", "--pattern", "casino", "--action", "drop", "--yes")
 	send("<dropped@x>", "local.a", "", "Our casino\r\n")
-	before := gonn("spam", "rule", "list", "--output", "json") + gonn("spam", "list")
+	counts := func() string {
+		t.Helper()
+		return gonn("spam", "rule", "list", "--output", "json") + gonn("spam", "status", "--output", "json") + gonn("spam", "list")
+	}
+	before := counts()
 
 	for _, c := range []struct {
 		args     []string
@@ -97,7 +101,7 @@ func TestSpamRuleTry(t *testing.T) {
 		`hits: 1; looked at 2 articles that arrived since .*\n1 of them cannot be hit, .*\nstopped there; the try was to go back to .*\n$`).MatchString(out) {
 		t.Errorf("the text form:\n%s", out)
 	}
-	if after := gonn("spam", "rule", "list", "--output", "json") + gonn("spam", "list"); after != before {
+	if after := counts(); after != before {
 		t.Errorf("the tries changed\n%s\nto\n%s", before, after)
 	}
 
