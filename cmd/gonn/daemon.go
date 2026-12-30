@@ -486,6 +486,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		SyncRounds: server.rounds, Search: server.headers, LoginFailures: server.logins, Readers: server.readerCore, Users: server.users,
 		Admins: &server.admins, AdminSite: server.webSite,
 		AdminAttention: func(ctx context.Context) (attention.List, error) { return server.attention.List(ctx) },
+		// server.metrics is there before the listeners are, and so before a request.
 		AdminHistory: func(ctx context.Context, q metrichistory.Query) (metrichistory.Answer, error) {
 			return server.metrics.Read(ctx, q)
 		},

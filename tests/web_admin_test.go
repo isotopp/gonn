@@ -19,8 +19,18 @@ type adminBrowser struct {
 	cookie string
 }
 
-// call sends a request, keeps the cookie of the answer, and returns its body.
+// call sends a request with try, and checks the status.
 func (b *adminBrowser) call(want int, method, path, body string) string {
+	b.t.Helper()
+	status, text := b.try(method, path, body)
+	if status != want {
+		b.t.Fatalf("%s %s = %d %s; want %d", method, path, status, text, want)
+	}
+	return text
+}
+
+// try sends a request, keeps the cookie of the answer, and returns its status and body.
+func (b *adminBrowser) try(method, path, body string) (int, string) {
 	b.t.Helper()
 	r, err := http.NewRequestWithContext(b.t.Context(), method, b.base+path, strings.NewReader(body))
 	if err != nil {
@@ -38,13 +48,13 @@ func (b *adminBrowser) call(want int, method, path, body string) string {
 	}
 	defer resp.Body.Close()
 	text, err := io.ReadAll(resp.Body)
-	if err != nil || resp.StatusCode != want {
-		b.t.Fatalf("%s %s = %d %s, %v; want %d", method, path, resp.StatusCode, text, err, want)
+	if err != nil {
+		b.t.Fatal(err)
 	}
 	for _, set := range resp.Cookies() {
 		b.cookie = set.Name + "=" + set.Value
 	}
-	return string(text)
+	return resp.StatusCode, string(text)
 }
 
 // The way from no account to a login over HTTPS, what each kind of account sees, and
@@ -128,6 +138,24 @@ func TestWebAdminInterface(t *testing.T) {
 	decodeOne(t, gonn("stats", "--output", "json"), &command)
 	if len(stats) == 0 || len(stats) != len(command) {
 		t.Errorf("the statistics have %d fields; those of gonn stats have %d", len(stats), len(command))
+	}
+	// There is no value yet, but the free space is a series that the history will have.
+	var history struct {
+		Step   int
+		Series []struct{ Values []*float64 }
+	}
+	waitUntil(t, "the history is open", func() (bool, any) {
+		status, body := zoe.try("GET", "/admin/api/metrics/history?from=-3600&step=60&series=gonn_storage_free_bytes", "")
+		if status == http.StatusServiceUnavailable && strings.Contains(body, `"no_history"`) {
+			return false, body
+		}
+		if err := json.Unmarshal([]byte(body), &history); status != http.StatusOK || err != nil || history.Step != 60 || len(history.Series) != 1 {
+			t.Fatalf("the history: %d %s, %v", status, body, err)
+		}
+		return true, nil
+	})
+	if got := zoe.call(http.StatusOK, "GET", "/admin/api/metrics/peers", ""); got != `{"peers":[]}`+"\n" {
+		t.Errorf("the peers of a new site: %s", got)
 	}
 	if got := zoe.call(http.StatusForbidden, "GET", "/admin/api/journal", ""); !strings.Contains(got, `"read_only"`) {
 		t.Errorf("the journal for a read-only account: %s", got)

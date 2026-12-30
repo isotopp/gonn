@@ -21,6 +21,7 @@ import (
 	"gonn/internal/attention"
 	"gonn/internal/control"
 	"gonn/internal/loginguard"
+	"gonn/internal/metrichistory"
 	"gonn/internal/weblogin"
 	"gonn/internal/webserver"
 )
@@ -59,6 +60,8 @@ type api struct {
 	runs []ran
 	// act, if set, is what the daemon does.
 	act func(control.Request) (control.Response, error)
+	// history, if set, answers instead of an empty one.
+	history func(metrichistory.Query) (metrichistory.Answer, error)
 }
 
 func test(t *testing.T, run func(*testing.T, *api)) {
@@ -80,6 +83,12 @@ func testAlone(t *testing.T, run func(*testing.T, *api)) {
 			Site:      func() any { return map[string]string{"name": "news.example.net"} },
 			Attention: func(context.Context) (attention.List, error) { return attention.List{Items: []attention.Item{}}, nil },
 			Overview:  func(context.Context) any { return map[string][]string{"peers": {}} },
+			History: func(_ context.Context, q metrichistory.Query) (metrichistory.Answer, error) {
+				if a.history == nil {
+					return metrichistory.Answer{}, metrichistory.ErrUnavailable
+				}
+				return a.history(q)
+			},
 		})
 		a.service.Offer(true)
 		server := httptest.NewTestServer(t, nil)

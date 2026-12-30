@@ -324,6 +324,16 @@ func TestTablesListsAndCode(t *testing.T) {
 	noInlineCode(t, "the page", page)
 }
 
+// The charts of the web interfaces link to the rows of metrics.
+func TestRowsOfMetricsHaveAddresses(t *testing.T) {
+	t.Parallel()
+	page := onePage(t, "| Series | b |\n|---|---|\n| `gonn_a_total` | 1 |\n| `gonn_b`, `gonn_c` | 2 |\n| `gonn_a_total` | 3 |\n| `other` | `gonn_d` |\n| gonn_e | |\n| | |\n")
+	contains(t, page, `<tr id="gonn_a_total">`, `<tr id="gonn_b">`)
+	if n := strings.Count(page, "<tr id="); n != 2 {
+		t.Errorf("%d rows have an address, want 2\n%s", n, page)
+	}
+}
+
 // recipe is a page with a diagram. The digest is the output of
 // printf 'flowchart TB\naccDescr: Leeks go into a pot.\n L --> P\n' | shasum -a 256
 const (

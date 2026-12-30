@@ -1,0 +1,7 @@
+{
+  "peers": [
+    { "name": "both.example", "inbound": { "paused": false }, "outbound": { "paused": true } },
+    { "name": "in.example", "inbound": { "paused": true }, "outbound": null },
+    { "name": "none.example", "inbound": null, "outbound": null }
+  ]
+}

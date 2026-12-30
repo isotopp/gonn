@@ -4,8 +4,20 @@
 import type { Page } from "./logic/pages";
 import { Journal } from "./pages/journal";
 import { Overview } from "./pages/overview";
+import { FeedPage, ReadersPage, SearchesPage } from "./pages/metrics";
+import { PeerPage, PeersPage } from "./pages/peers";
+import { StoragePage } from "./pages/storage";
 
 export const pages: readonly Page[] = [
   { path: "/", title: "Overview", access: "read-only", chapter: "11-monitoring", view: Overview },
+
+  // The metrics. The page of a peer is not in the menu.
+  { path: "/feed", title: "Feed", access: "read-only", chapter: "11-monitoring", view: FeedPage },
+  { path: "/peers", title: "Peers", access: "read-only", chapter: "08-peers", view: PeersPage },
+  { path: "/peers/:peer", title: ({ peer }) => peer!, access: "read-only", chapter: "08-peers", view: PeerPage },
+  { path: "/storage", title: "Storage", access: "read-only", chapter: "06-storage", view: StoragePage },
+  { path: "/readers", title: "Readers", access: "read-only", chapter: "10-readers", view: ReadersPage },
+  { path: "/searches", title: "Searches", access: "read-only", chapter: "12-maintenance", view: SearchesPage },
+
   { path: "/journal", title: "Journal", access: "full", chapter: "15-security", view: Journal },
 ];

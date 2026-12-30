@@ -150,6 +150,17 @@
   .journal-bar { padding-block: var(--space-2); }
 }
 
+/* The pages of the metrics. The rules of a chart itself are in web/shared/charts. */
+.periods { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-4); }
+.periods-list { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.period { display: inline-flex; align-items: center; }
+.period[aria-current] { background: var(--color-selected); color: var(--color-accent); font-weight: var(--weight-strong); }
+.periods-zone { margin: 0; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--width-form)), 1fr)); gap: var(--space-4); margin-bottom: var(--space-4); }
+.charts-place { display: grid; min-width: 0; }
+.metrics-facts { margin-bottom: var(--space-4); }
+.queue { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
+
 /* As narrow as a phone. */
 @media (max-width: 40em) {
   .app-header { gap: var(--space-2); padding: var(--space-2); }
