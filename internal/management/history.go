@@ -91,7 +91,10 @@ func historyReadings(c counters.Snapshot, search *headerfollow.Stats, behindKnow
 	p99(c.SyncRoundDurations, "gonn_sync_round_duration_seconds")
 	for _, database := range c.Databases {
 		if database.Peer == "" {
-			p99(database.Durations, "gonn_database_sync_duration_seconds{database=%s}", promLabel(database.Database))
+			label := promLabel(database.Database)
+			p99(database.Durations, "gonn_database_sync_duration_seconds{database=%s}", label)
+			rate(database.Durations.Count, "gonn_database_sync_duration_seconds_count{database=%s}", label)
+			add(metrichistory.Rate, database.Durations.Sum.Seconds(), "gonn_database_sync_duration_seconds_sum{database=%s}", label)
 		}
 	}
 

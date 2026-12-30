@@ -62,6 +62,7 @@ func (s *Service) countersInMemory() counters.Snapshot {
 	if s.syncRounds != nil {
 		rounds := s.syncRounds.Stats()
 		snapshot.SyncRounds, snapshot.SyncRoundDurations, snapshot.SyncRoundWaiting = rounds.Rounds, rounds.Durations, rounds.Waiting
+		snapshot.SinceSyncRound = rounds.SinceRound
 	}
 	filed, controls := s.history.SyncStats(), s.controls.SyncStats()
 	snapshot.Databases = append(snapshot.Databases,

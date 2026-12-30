@@ -265,12 +265,14 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | Floods that can get past the counters | `sum by (check) (increase(gonn_spam_keys_dropped_total[1h]))` | Zero |
 | Proposed groups | `gonn_group_proposals` | A few; a sudden rise means that somebody invents groups |
 | Admission stopped | `gonn_admission_state{state="running"}` | 1 |
+| Failed stores | `gonn_store_failed` | No series |
 | Problems filing | `rate(gonn_articles_total{decision="deferred"}[5m])` | Zero |
 | Offers put off | `rate(gonn_offers_deferred_total{reason!="in_transfer"}[5m])` | Zero; `admission_stopped` goes with `gonn_admission_state`, `store_error` means the article store cannot be read |
 | Volume | `rate(gonn_accepted_bytes_total[1d]) * 86400` | Bytes per day, for buffer sizing (chapter 6) |
 | Writer load | `rate(gonn_filing_busy_seconds_total[5m])` | Well below 1 |
 | Batching | `rate(gonn_filing_items_total[5m]) / rate(gonn_filing_batches_total[5m])` | Rises with load; 1 when idle |
 | Flush cost | `rate(gonn_spool_sync_seconds_total[5m]) / rate(gonn_spool_syncs_total[5m])` | Milliseconds on SSD |
+| Sync rounds | `rate(gonn_sync_rounds_total[5m])` | About 1, also on an idle site; at 0 a disk hangs |
 | Slow flushes | `histogram_quantile(0.99, rate(gonn_spool_sync_duration_seconds_bucket[5m]))` | Tens of milliseconds at most on SSD |
 | Article store syncs | `histogram_quantile(0.99, sum by (le) (rate(gonn_database_sync_duration_seconds_bucket{database="articles"}[5m])))` | Tens of milliseconds at most on SSD; filing waits for them |
 | Size of the article store | `gonn_article_store_size_bytes` | Levels off once the history window is full |
@@ -306,10 +308,12 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | `GonnRestarted` | More than two restarts in an hour | Crash loop; check the journal |
 | `GonnFeedStopped` | No accepted article for an hour | Upstream down, its login or TLS failing, inbound paused, catalogue empty |
 | `GonnMostlyRejected` | Rejections over half of acceptances for two hours | Upstream sends uncarried groups (chapter 9) |
-| `GonnAdmissionStopped` | The admission state is not `running` for 5 minutes | Disk full or failing, article store or metadata database damaged (chapter 17) |
+| `GonnAdmissionStopped` | The admission state was `running` for less than three quarters of ten minutes, and that for 5 minutes: about 8 minutes after gonn stops taking articles, or if it stops again and again | Disk full or failing, article store or metadata database damaged (chapter 17) |
+| `GonnStoreFailed` | A buffer or the queue for a peer has failed. A buffer pages, a queue makes a ticket. Both take nothing until a restart | Disk failing or read-only ([chapter 17](17-troubleshooting.md#admission-paused-or-stopped)) |
+| `GonnSyncStalled` | No [sync round](06-storage.md#the-sync-round) has ended for 5 minutes, and gonn did not start just now | A disk that hangs ([chapter 17](17-troubleshooting.md#slow-filing-or-syncs)) |
 | `GonnDeferring` | More than one deferral per second for 15 minutes | Storage error, such as a failed buffer (chapter 17) |
 | `GonnWriterSaturated` | Writer busy over 80 % for 30 minutes | Disk too slow for the feed (chapter 14) |
-| `GonnSlowSync` | Over 0.5 s per flush | Slow or failing disk |
+| `GonnSlowSync` | Over 0.5 s for each sync of a buffer, the article store or `metadata.sqlite`, for 15 minutes | Slow or failing disk |
 | `GonnCompactionBehind` | The article store's compaction debt is over 1 GB, and higher than three hours ago, for an hour | Disk too slow for the feed, or too full (chapter 14) |
 | `GonnDiskFilling` | The filesystem is more than 80 % full for 30 minutes. Needs the node exporter; set `mountpoint` to your own | Long queues, a feed that has grown, too large a buffer (chapter 6) |
 | `GonnOutboundBacklog` | More than 10,000 waiting for a peer for 30 minutes | Peer down or slow |
@@ -385,6 +389,7 @@ After that, most lines are warnings or errors about something that went wrong. T
 | `admission state changed` | gonn stopped taking articles, or takes them again, with the state and the reason ([chapter 17](17-troubleshooting.md#admission-paused-or-stopped)). |
 | `start waits for space to open the article store` | The disk is full, and gonn cannot start before there is space (chapter 17). |
 | `sync failed`, `sync waits for space` | A store could not be synced, for good or until there is space, with the store and the error (chapter 17). |
+| `sync takes long` | The sync of a store has run for 10 seconds and has not ended. The disk hangs, or is far too slow ([chapter 17](17-troubleshooting.md#slow-filing-or-syncs)). |
 | `post not sent to the moderator` | A reader's post to a moderated group could not be mailed, with the account, the group, the Message-ID, the step and the error. The reader got a `441` ([chapter 17](17-troubleshooting.md#posts-to-moderated-groups-fail)). |
 | `post limit reached` | An account is over its post limit, with the limit and the time of its next post. At most one line per account per minute. |
 | `outbound connection failed`, `outbound connection restored` | gonn could not connect to a peer, verify its TLS certificate or log in, with the peer, the address and the error; and when a connection worked again. The same failure is logged once an hour (chapter 8). |

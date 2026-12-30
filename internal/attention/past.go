@@ -14,6 +14,7 @@ const pastMinutes = int((compactionFor + compactionGrowth + time.Minute) / time.
 // The series that the rules look at, as metrichistory has them. The names of peers
 // and buffers have no character that needs an escape.
 const (
+	admissionSeries  = `gonn_admission_state{state="running"}`
 	busySeries       = "gonn_filing_busy_seconds_total"
 	debtSeries       = "gonn_article_store_compaction_debt_bytes"
 	mailSeries       = "gonn_posts_forward_failed_total"
@@ -31,6 +32,12 @@ func spoolSyncs(buffer string) string {
 func spoolSeconds(buffer string) string {
 	return fmt.Sprintf("gonn_spool_sync_seconds_total{buffer=%q}", buffer)
 }
+func databaseSyncs(database string) string {
+	return fmt.Sprintf("gonn_database_sync_duration_seconds_count{database=%q}", database)
+}
+func databaseSeconds(database string) string {
+	return fmt.Sprintf("gonn_database_sync_duration_seconds_sum{database=%q}", database)
+}
 func queued(peer string) string { return fmt.Sprintf("gonn_outbound_waiting{peer=%q}", peer) }
 func replies(peer, result string) string {
 	return fmt.Sprintf("gonn_outbound_replies_total{peer=%q,result=%q}", peer, result)
@@ -43,10 +50,13 @@ func notQueued(peer string) string {
 func Query(state State) metrichistory.Query {
 	names := []string{
 		articles("accepted"), articles("rejected"), articles("deferred"),
-		busySeries, debtSeries, mailSeries, webReaderSeries, lagSeries, spamErrorsSeries,
+		admissionSeries, busySeries, debtSeries, mailSeries, webReaderSeries, lagSeries, spamErrorsSeries,
 	}
 	for _, spool := range state.Counters.Spools {
 		names = append(names, spoolSyncs(spool.Name), spoolSeconds(spool.Name))
+	}
+	for _, database := range databases {
+		names = append(names, databaseSyncs(database.name), databaseSeconds(database.name))
 	}
 	for _, peer := range state.Counters.Peers {
 		names = append(names, queued(peer.Name), replies(peer.Name, "accepted"), replies(peer.Name, "refused"), notQueued(peer.Name))

@@ -75,6 +75,8 @@ func TestTheHistoryHasTheSeriesOfAScrape(t *testing.T) {
 			metric, value = name+"_count", float64(reading.Times.Count)
 		} else if of, cut := strings.CutSuffix(name, "_count"); cut {
 			name, kind = of, "histogram"
+		} else if of, cut := strings.CutSuffix(name, "_sum"); cut {
+			name, kind = of, "histogram"
 		}
 		if types[name] != kind {
 			t.Errorf("%s is a %q in a scrape, not a %s", reading.Name, types[name], kind)
@@ -157,7 +159,7 @@ func TestTheHistoryHasWhatAttentionAsksFor(t *testing.T) {
 	}
 	for _, name := range attention.Query(attention.State{Now: time.Now(), Counters: c, Search: search}).Series {
 		want := metrichistory.Gauge
-		if metric, _ := seriesName(name); strings.HasSuffix(metric, "_total") {
+		if metric, _ := seriesName(name); strings.HasSuffix(metric, "_total") || strings.HasSuffix(metric, "_count") || strings.HasSuffix(metric, "_sum") {
 			want = metrichistory.Rate
 		}
 		if kept[name] != want {

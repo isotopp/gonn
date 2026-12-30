@@ -35,11 +35,17 @@ func TestTheLimitsAreThoseOfTheAlerts(t *testing.T) {
 		"GonnFeedStopped": {NoArticles, rate("accepted", noArticlesWindow) + " == 0", span(noArticlesFor)},
 		"GonnMostlyRejected": {MostlyRejected, fmt.Sprintf("%s > %s * %s and %s > %s", rate("rejected", rejectedWindow), number(rejectedShare),
 			rate("accepted", rejectedWindow), rate("rejected", rejectedWindow), number(rejectedRate)), span(rejectedFor)},
-		"GonnAdmissionStopped": {AdmissionStopped, `gonn_admission_state{state="running"} == 0`, atOnce},
-		"GonnDeferring":        {ArticlesDeferred, rate("deferred", deferredWindow) + " > " + number(deferredRate), span(deferredFor)},
-		"GonnWriterSaturated":  {WriterBusy, fmt.Sprintf("rate(gonn_filing_busy_seconds_total[%s]) > %s", span(busyWindow), number(busyShare)), span(busyFor)},
-		"GonnSlowSync": {SlowSyncs, fmt.Sprintf("rate(gonn_spool_sync_seconds_total[%[1]s]) / rate(gonn_spool_syncs_total[%[1]s]) > %[2]s",
-			span(slowSyncWindow), number(slowSync)), span(slowSyncFor)},
+		"GonnAdmissionStopped": {AdmissionStopped, fmt.Sprintf(`avg_over_time(gonn_admission_state{state="running"}[%s]) < %s`,
+			span(runningWindow), number(runningShare)), span(runningFor)},
+		"GonnStoreFailed page":   {BufferFailed, `gonn_store_failed{store=~"cycbuff:.*"} == 1`, ""},
+		"GonnStoreFailed ticket": {QueueFailed, `gonn_store_failed{store=~"queue:.*"} == 1`, ""},
+		"GonnSyncStalled": {SyncStalled, fmt.Sprintf("rate(gonn_sync_rounds_total[%s]) == 0 and on (job, instance) time() - gonn_start_time_seconds >= %.0f",
+			span(syncStalled), syncStalled.Seconds()), ""},
+		"GonnDeferring":       {ArticlesDeferred, rate("deferred", deferredWindow) + " > " + number(deferredRate), span(deferredFor)},
+		"GonnWriterSaturated": {WriterBusy, fmt.Sprintf("rate(gonn_filing_busy_seconds_total[%s]) > %s", span(busyWindow), number(busyShare)), span(busyFor)},
+		"GonnSlowSync": {SlowSyncs, fmt.Sprintf("rate(gonn_spool_sync_seconds_total[%[1]s]) / rate(gonn_spool_syncs_total[%[1]s]) > %[2]s"+
+			" or rate(gonn_database_sync_duration_seconds_sum{database=~%[3]q}[%[1]s]) / rate(gonn_database_sync_duration_seconds_count{database=~%[3]q}[%[1]s]) > %[2]s",
+			span(slowSyncWindow), number(slowSync), databases[0].name+"|"+databases[1].name), span(slowSyncFor)},
 		"GonnCompactionBehind": {CompactionBehind, fmt.Sprintf("max_over_time(gonn_article_store_compaction_debt_bytes[%s]) > %s and delta(gonn_article_store_compaction_debt_bytes[%s]) > 0",
 			span(compactionPeak), number(compactionDebt), span(compactionGrowth)), span(compactionFor)},
 		"GonnOutboundBacklog": {LongQueue, "gonn_outbound_waiting > " + number(longQueue), span(longQueueFor)},
@@ -85,12 +91,16 @@ func TestTheLimitsAreThoseOfTheAlerts(t *testing.T) {
 				delete(without, rule.Alert)
 				continue
 			}
-			alert, found := want[rule.Alert]
+			name := rule.Alert
+			if name == "GonnStoreFailed" {
+				name += " " + rule.Labels.Severity // There are two.
+			}
+			alert, found := want[name]
 			if !found {
 				t.Errorf("%s has no item, and no reason for that here", rule.Alert)
 				continue
 			}
-			delete(want, rule.Alert)
+			delete(want, name)
 			if got := strings.Join(strings.Fields(rule.Expr), " "); got != alert.expr {
 				t.Errorf("%s is\n%s; the list has\n%s", rule.Alert, got, alert.expr)
 			}

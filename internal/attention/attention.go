@@ -10,7 +10,7 @@
 // What needs more past than there is waits until there is enough.
 //
 // Everybody with an admin account may see the list, also a read-only one. So it has
-// numbers, and the names of peers and buffers, as the statistics do. It has no names
+// numbers, and the names of peers, buffers and databases, as the statistics do. It has no names
 // of groups, readers or rules of the spam filter, nothing that strangers wrote, no paths, and no text of an error. The log
 // has the errors.
 package attention
@@ -69,16 +69,19 @@ type Item struct {
 
 // About is the thing that an item is about.
 type About struct {
-	Kind string `json:"kind"` // peer or buffer
+	Kind string `json:"kind"` // peer, buffer or database
 	Name string `json:"name"`
 }
 
 // The names of the items.
 const (
 	AdmissionStopped    = "admission-stopped"
+	SyncStalled         = "sync-stalled"
+	BufferFailed        = "buffer-failed"
 	CertificateEnds     = "certificate-ends"
 	NoArticles          = "no-articles"
 	FreeSpaceLow        = "free-space-low"
+	QueueFailed         = "queue-failed"
 	ArticlesNotQueued   = "articles-not-queued"
 	ArticlesDeferred    = "articles-deferred"
 	MostlyRejected      = "mostly-rejected"
@@ -116,10 +119,13 @@ var kinds = []struct {
 	page, chapter string
 }{
 	{AdmissionStopped, Urgent, "storage", "handbook/17-troubleshooting#admission-paused-or-stopped"},
+	{SyncStalled, Urgent, "storage", "handbook/17-troubleshooting#slow-filing-or-syncs"},
+	{BufferFailed, Urgent, "storage", "handbook/17-troubleshooting#admission-paused-or-stopped"},
 	// Urgent once it has ended.
 	{CertificateEnds, Warning, "", "handbook/17-troubleshooting#the-certificate-is-not-renewed"},
 	{NoArticles, Urgent, "feed", "handbook/17-troubleshooting#the-incoming-feed-stops"},
 	{FreeSpaceLow, Warning, "storage", "handbook/06-storage#disk-space"},
+	{QueueFailed, Warning, "peers", "handbook/17-troubleshooting#a-queue-does-not-take-articles"},
 	{ArticlesNotQueued, Warning, "peers", "handbook/17-troubleshooting#a-queue-does-not-take-articles"},
 	{ArticlesDeferred, Warning, "feed", "handbook/17-troubleshooting#articles-arrive-but-are-not-accepted"},
 	{MostlyRejected, Warning, "feed", "handbook/17-troubleshooting#articles-arrive-but-are-not-accepted"},
@@ -167,6 +173,10 @@ func (l List) ForReadOnly() List {
 // lasted, and one with Window the time over which a rate is taken.
 const (
 	noArticlesWindow, noArticlesFor = 30 * time.Minute, 30 * time.Minute
+	// A stop of two minutes is too short for it, and one that comes and goes is not.
+	runningShare              = 0.75 // of the time
+	runningWindow, runningFor = 10 * time.Minute, 5 * time.Minute
+	syncStalled               = 5 * time.Minute
 
 	rejectedShare                       = 0.5 // of the accepted ones
 	rejectedRate                        = 0.1 // in a second
@@ -338,6 +348,21 @@ func (f *finder) site() {
 			why = "A database failed or is damaged. Look at the disk first. Only a restart ends this state."
 		}
 		f.add(AdmissionStopped, nil, "gonn takes no articles and no posts. %s", why)
+	} else if running := f.past.of(admissionSeries); held(runningWindow, runningFor, mostly, func(at span) bool { return at.mean(running) < runningShare }, running) {
+		f.add(AdmissionStopped, nil, "gonn takes articles now, but it did not for a good part of the last quarter of an hour. The disk may be nearly full. The log has each stop with its reason.")
+	}
+	// Not from the history: if its disk hangs too, it has nothing of that time.
+	if since := f.Counters.SinceSyncRound; since >= syncStalled {
+		f.add(SyncStalled, nil, "For %d minutes, gonn could not finish writing to disk what it has taken. A disk hangs, or is far too slow. A crash now would lose those articles. The log says which sync takes long.", int(since.Minutes()))
+	}
+	for _, failed := range f.Counters.Admission.Failed {
+		// The others stop admission.
+		switch kind, name := admissionstate.ParseStore(failed.Store); kind {
+		case admissionstate.StoreCycbuff:
+			f.add(BufferFailed, &About{"buffer", name}, "The buffer %s has failed, and takes no articles until gonn is started again. Peers send its articles again for a while, and then they are lost. Look at the disk first.", name)
+		case admissionstate.StoreQueue:
+			f.add(QueueFailed, &About{"peer", name}, "The queue for %s has failed, and takes no articles until gonn is started again. So %s does not get new ones from here. Look at the disk first.", name, name)
+		}
 	}
 	if left := f.CertificateEnds.Sub(f.Now); left < certificateDays*24*time.Hour {
 		date := f.CertificateEnds.UTC().Format("2006-01-02 15:04 UTC")
@@ -388,12 +413,28 @@ func (f *finder) storage() {
 		f.add(CompactionBehind, nil, "The article store has more than %.0f GB still to rewrite, and it grows. The disk is too slow for the feed, or nearly full.", compactionDebt/1e9)
 	}
 	for _, spool := range f.Counters.Spools {
-		syncs, seconds := f.past.of(spoolSyncs(spool.Name)), f.past.of(spoolSeconds(spool.Name))
-		if held(slowSyncWindow, slowSyncFor, mostly, func(at span) bool {
-			return at.mean(seconds) > slowSync*at.mean(syncs)
-		}, syncs, seconds) {
-			f.add(SlowSyncs, &About{"buffer", spool.Name}, "Writing the buffer %s to disk takes more than %g s each time. The disk is slow, or it fails.", spool.Name, slowSync)
-		}
+		f.syncs(&About{"buffer", spool.Name}, "the buffer "+spool.Name, spoolSyncs(spool.Name), spoolSeconds(spool.Name))
+	}
+	for _, database := range databases {
+		f.syncs(&About{"database", database.name}, database.text, databaseSyncs(database.name), databaseSeconds(database.name))
+	}
+}
+
+// databases are those whose syncs a rule looks at. The sync of a queue is left out: it
+// is that of several files, and there is one for each peer.
+var databases = []struct{ name, text string }{
+	{admissionstate.ArticlesStore, "the article store"},
+	{admissionstate.MetadataStore, "the metadata database"},
+}
+
+// syncs looks at how long each sync of a store takes, by the series for their number
+// and their time.
+func (f *finder) syncs(about *About, text, count, sum string) {
+	syncs, seconds := f.past.of(count), f.past.of(sum)
+	if held(slowSyncWindow, slowSyncFor, mostly, func(at span) bool {
+		return at.mean(seconds) > slowSync*at.mean(syncs)
+	}, syncs, seconds) {
+		f.add(SlowSyncs, about, "Writing %s to disk takes more than %g s each time. The disk is slow, or it fails.", text, slowSync)
 	}
 }
 

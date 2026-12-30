@@ -86,7 +86,7 @@ describe("what needs attention", () => {
   });
 
   it("shows names as text, apart from the words around them", async () => {
-    const item = { ...items[4]!, about: { kind: "peer", name: bad }, text: `Nothing goes to ${bad}.` };
+    const item = { ...items.find((one) => one.page === "peers")!, about: { kind: "peer", name: bad }, text: `Nothing goes to ${bad}.` };
     const { root, one, all } = await look([item], {
       "GET /site": { ...site, version: bad }, "GET /overview": { ...overview, peers: [{ ...overview.peers[0], name: bad }] },
     }, [overviewPage, page("/peers/:peer", ({ peer }) => peer!)]);

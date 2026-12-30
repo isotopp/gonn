@@ -86,7 +86,129 @@ tests:
               description: "A full or failing disk, or a damaged database. Run gonn stats and read the admission line."
               summary: "gonn on full cannot file articles normally"
 
-  # Storage: a saturated writer and slow syncs on one buffer.
+  # A state that comes and goes counts, whether one scrape in four or one in two
+  # says running. A stop of two minutes does not.
+  - interval: 1m
+    input_series:
+      - series: 'gonn_admission_state{job="gonn",instance="quarter",state="running"}'
+        values: '0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1'
+      - series: 'gonn_admission_state{job="gonn",instance="half",state="running"}'
+        values: '0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1'
+      - series: 'gonn_admission_state{job="gonn",instance="short",state="running"}'
+        values: '1x20 0 0 1x20'
+    alert_rule_test:
+      - eval_time: 24m
+        alertname: GonnAdmissionStopped
+        exp_alerts:
+          - exp_labels: {severity: page, job: gonn, instance: quarter, state: running}
+            exp_annotations:
+              description: "A full or failing disk, or a damaged database. Run gonn stats and read the admission line."
+              summary: "gonn on quarter cannot file articles normally"
+          - exp_labels: {severity: page, job: gonn, instance: half, state: running}
+            exp_annotations:
+              description: "A full or failing disk, or a damaged database. Run gonn stats and read the admission line."
+              summary: "gonn on half cannot file articles normally"
+      - eval_time: 28m
+        alertname: GonnAdmissionStopped
+        exp_alerts:
+          - exp_labels: {severity: page, job: gonn, instance: quarter, state: running}
+            exp_annotations:
+              description: "A full or failing disk, or a damaged database. Run gonn stats and read the admission line."
+              summary: "gonn on quarter cannot file articles normally"
+          - exp_labels: {severity: page, job: gonn, instance: half, state: running}
+            exp_annotations:
+              description: "A full or failing disk, or a damaged database. Run gonn stats and read the admission line."
+              summary: "gonn on half cannot file articles normally"
+      - eval_time: 38m
+        alertname: GonnAdmissionStopped
+        exp_alerts:
+          - exp_labels: {severity: page, job: gonn, instance: quarter, state: running}
+            exp_annotations:
+              description: "A full or failing disk, or a damaged database. Run gonn stats and read the admission line."
+              summary: "gonn on quarter cannot file articles normally"
+          - exp_labels: {severity: page, job: gonn, instance: half, state: running}
+            exp_annotations:
+              description: "A full or failing disk, or a damaged database. Run gonn stats and read the admission line."
+              summary: "gonn on half cannot file articles normally"
+
+  # A buffer fails, and a queue. Few articles are deferred, and the others are
+  # accepted, so nothing else fires. A failed article store has its own alert.
+  - interval: 1m
+    input_series:
+      - series: 'gonn_store_failed{job="gonn",instance="h",store="cycbuff:default"}'
+        values: '_x10 1x170'
+      - series: 'gonn_store_failed{job="gonn",instance="h",store="queue:down.example"}'
+        values: '_x10 1x170'
+      - series: 'gonn_store_failed{job="gonn",instance="h",store="articles"}'
+        values: '_x10 1x170'
+      - series: 'gonn_admission_state{job="gonn",instance="h",state="running"}'
+        values: '1x180'
+      - series: 'gonn_articles_total{job="gonn",instance="h",decision="deferred"}'
+        values: '0+30x180'
+      - series: 'gonn_articles_total{job="gonn",instance="h",decision="accepted"}'
+        values: '0+300x180'
+    alert_rule_test:
+      - {eval_time: 9m, alertname: GonnStoreFailed}
+      - eval_time: 12m
+        alertname: GonnStoreFailed
+        exp_alerts:
+          - exp_labels: {severity: page, job: gonn, instance: h, store: "cycbuff:default"}
+            exp_annotations:
+              summary: "cycbuff:default of gonn on h has failed and takes no articles until a restart"
+              description: "Its articles are deferred, and lost once the peers give up. Check the disk and the kernel log, then restart gonn."
+          - exp_labels: {severity: ticket, job: gonn, instance: h, store: "queue:down.example"}
+            exp_annotations:
+              summary: "queue:down.example of gonn on h has failed and takes no articles until a restart"
+              description: "The peer does not get new articles from here. Check the disk and the kernel log, then restart gonn."
+      - {eval_time: 170m, alertname: GonnDeferring}
+      - {eval_time: 170m, alertname: GonnAdmissionStopped}
+      - {eval_time: 170m, alertname: GonnFeedStopped}
+
+  # The sync of a buffer hangs, on one site after ten minutes and on one from its
+  # start at minute 10. gonn goes on accepting. Two sites are well: one was started at
+  # minute 10, one is idle.
+  - interval: 1m
+    input_series:
+      - series: 'gonn_sync_rounds_total{job="gonn",instance="hangs"}'
+        values: '0+60x10 600x30'
+      - series: 'gonn_start_time_seconds{job="gonn",instance="hangs"}'
+        values: '-7200x40'
+      - series: 'gonn_spool_sync_seconds_total{job="gonn",instance="hangs",buffer="default"}'
+        values: '0+1x10 10x30'
+      - series: 'gonn_spool_syncs_total{job="gonn",instance="hangs",buffer="default"}'
+        values: '0+60x10 600x30'
+      - series: 'gonn_articles_total{job="gonn",instance="hangs",decision="accepted"}'
+        values: '0+300x40'
+      - series: 'gonn_sync_rounds_total{job="gonn",instance="from-start"}'
+        values: '_x10 0x30'
+      - series: 'gonn_start_time_seconds{job="gonn",instance="from-start"}'
+        values: '_x10 600x30'
+      - series: 'gonn_sync_rounds_total{job="gonn",instance="started"}'
+        values: '_x10 0+60x30'
+      - series: 'gonn_start_time_seconds{job="gonn",instance="started"}'
+        values: '_x10 600x30'
+      - series: 'gonn_sync_rounds_total{job="gonn",instance="idle"}'
+        values: '0+60x40'
+      - series: 'gonn_start_time_seconds{job="gonn",instance="idle"}'
+        values: '-7200x40'
+    alert_rule_test:
+      - {eval_time: 13m, alertname: GonnSyncStalled}
+      - eval_time: 16m
+        alertname: GonnSyncStalled
+        exp_alerts:
+          - exp_labels: {severity: page, job: gonn, instance: hangs}
+            exp_annotations:
+              summary: "gonn on hangs has finished no sync round for 5 minutes"
+              description: "A disk hangs. gonn may go on taking articles, and a crash would lose them. Look for 'sync takes long' in the log: it names the store."
+          - exp_labels: {severity: page, job: gonn, instance: from-start}
+            exp_annotations:
+              description: "A disk hangs. gonn may go on taking articles, and a crash would lose them. Look for 'sync takes long' in the log: it names the store."
+              summary: "gonn on from-start has finished no sync round for 5 minutes"
+      - {eval_time: 38m, alertname: GonnSlowSync}
+      - {eval_time: 38m, alertname: GonnFeedStopped}
+
+  # Storage: a saturated writer, and slow syncs on one buffer and of the article
+  # store. That of a queue is of several files, and does not count.
   - interval: 1m
     input_series:
       - series: 'gonn_filing_busy_seconds_total{job="gonn",instance="h"}'
@@ -99,6 +221,18 @@ tests:
         values: '0+60x60'
       - series: 'gonn_spool_sync_seconds_total{job="gonn",instance="h",buffer="fast"}'
         values: '0+0.3x60'
+      - series: 'gonn_database_sync_duration_seconds_count{job="gonn",instance="h",database="articles"}'
+        values: '0+60x60'
+      - series: 'gonn_database_sync_duration_seconds_sum{job="gonn",instance="h",database="articles"}'
+        values: '0+48x60'
+      - series: 'gonn_database_sync_duration_seconds_count{job="gonn",instance="h",database="metadata"}'
+        values: '0+60x60'
+      - series: 'gonn_database_sync_duration_seconds_sum{job="gonn",instance="h",database="metadata"}'
+        values: '0+0.3x60'
+      - series: 'gonn_database_sync_duration_seconds_count{job="gonn",instance="h",database="queue",peer="down.example"}'
+        values: '0+60x60'
+      - series: 'gonn_database_sync_duration_seconds_sum{job="gonn",instance="h",database="queue",peer="down.example"}'
+        values: '0+48x60'
     alert_rule_test:
       - eval_time: 50m
         alertname: GonnWriterSaturated
@@ -112,6 +246,9 @@ tests:
           - exp_labels: {severity: ticket, job: gonn, instance: h, buffer: slow}
             exp_annotations:
               summary: "buffer slow on h takes over 0.5 s per sync"
+          - exp_labels: {severity: ticket, job: gonn, instance: h, database: articles}
+            exp_annotations:
+              summary: "database articles on h takes over 0.5 s per sync"
 
   # Article store: one site falls behind with compaction, one has a debt that
   # goes up and down. One disk fills up, one has room.
@@ -348,10 +485,21 @@ tests:
         values: '0+60x180'
       - series: 'gonn_spool_sync_seconds_total{job="gonn",instance="ok",buffer="main"}'
         values: '0+0.3x180'
+      - series: 'gonn_database_sync_duration_seconds_count{job="gonn",instance="ok",database="articles"}'
+        values: '0+60x180'
+      - series: 'gonn_database_sync_duration_seconds_sum{job="gonn",instance="ok",database="articles"}'
+        values: '0+0.3x180'
+      - series: 'gonn_sync_rounds_total{job="gonn",instance="ok"}'
+        values: '0+60x180'
+      - series: 'gonn_admission_state{job="gonn",instance="ok",state="running"}'
+        values: '1x180'
       - series: 'gonn_control_check_ready{job="gonn",instance="ok"}'
         values: '1x180'
     alert_rule_test:
       - {eval_time: 179m, alertname: GonnDown}
+      - {eval_time: 179m, alertname: GonnAdmissionStopped}
+      - {eval_time: 179m, alertname: GonnStoreFailed}
+      - {eval_time: 179m, alertname: GonnSyncStalled}
       - {eval_time: 179m, alertname: GonnRestarted}
       - {eval_time: 179m, alertname: GonnFeedStopped}
       - {eval_time: 179m, alertname: GonnMostlyRejected}
