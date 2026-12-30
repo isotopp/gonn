@@ -219,7 +219,7 @@ func TestGroupListSubmission(t *testing.T) {
 	if _, err := s.service.SetGroup([]string{"local.wrap", "true"}, true); err != nil {
 		t.Fatal(err)
 	}
-	listed := s.service.ListGroups()
+	listed := s.listGroups()
 	if want := "local.open\tunmoderated\nlocal.test\tmoderated (plain)\tKept\nlocal.wrap\tmoderated (wrapped)\n"; listed.Text() != want {
 		t.Errorf("group list = %q, want %q", listed.Text(), want)
 	}

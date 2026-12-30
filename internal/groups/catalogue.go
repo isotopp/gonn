@@ -2,8 +2,10 @@ package groups
 
 import (
 	"fmt"
+	"iter"
 	"maps"
 	"slices"
+	"strings"
 )
 
 // Group describes a carried newsgroup. Description is the text LIST
@@ -72,6 +74,39 @@ func (c Catalogue) Matching(policy Policy, limit int) (first []string, count int
 	}
 	slices.Sort(names)
 	return names[:min(limit, len(names))], len(names)
+}
+
+// Len is the number of carried groups.
+func (c Catalogue) Len() int { return len(c.groups) }
+
+// Having returns the carried groups, in no order, whose name or description has each
+// of the words, in any case.
+func (c Catalogue) Having(words []string) iter.Seq[Group] {
+	lower := make([]string, len(words))
+	for i, word := range words {
+		lower[i] = strings.ToLower(word)
+	}
+	return func(yield func(Group) bool) {
+		for _, group := range c.groups {
+			if group.has(lower) && !yield(group) {
+				return
+			}
+		}
+	}
+}
+
+// has reports whether the name or the description has each word, which is in lower case.
+func (g Group) has(words []string) bool {
+	if len(words) == 0 {
+		return true
+	}
+	name, description := strings.ToLower(g.Name), strings.ToLower(g.Description)
+	for _, word := range words {
+		if !strings.Contains(name, word) && !strings.Contains(description, word) {
+			return false
+		}
+	}
+	return true
 }
 
 func (c Catalogue) WithGroup(group Group) (Catalogue, error) {

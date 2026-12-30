@@ -29,6 +29,9 @@ export function Confirm({ title, action, children, name, onConfirm, onClose }: C
     gone.current = true;
   }, []);
   const confirm = async () => {
+    if (busy) {
+      return;
+    }
     setBusy(true);
     setError(undefined);
     let done: boolean;
@@ -59,13 +62,13 @@ export function Confirm({ title, action, children, name, onConfirm, onClose }: C
       <Problem error={error} />
       <p class="dialog-actions">
         <button class="button is-main" autofocus={name === undefined} onClick={() => onClose(false)}>Cancel</button>
-        <button class="button is-framed is-danger" disabled={busy || (name !== undefined && typed.trim() !== name)} onClick={() => void confirm()}>{busy ? "Working…" : action}</button>
+        <button class="button is-framed is-danger" aria-disabled={busy} disabled={name !== undefined && typed.trim() !== name} onClick={() => void confirm()}>{busy ? "Working…" : action}</button>
       </p>
     </Dialog>
   );
 }
 
 /** What the user pressed may be gone with the thing it was about, and the focus with it. */
-function focusHeading(): void {
+export function focusHeading(): void {
   setTimeout(() => document.getElementById("title")?.focus());
 }

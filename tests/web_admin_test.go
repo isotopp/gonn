@@ -17,6 +17,8 @@ type adminBrowser struct {
 	base   string
 	build  string
 	cookie string
+	// mark is that of the thing that the next requests change.
+	mark string
 }
 
 // call sends a request with try, and checks the status.
@@ -39,6 +41,9 @@ func (b *adminBrowser) try(method, path, body string) (int, string) {
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("Sec-Fetch-Site", "same-origin")
 	r.Header.Set("Gonn-Build", b.build)
+	if b.mark != "" {
+		r.Header.Set("Gonn-Mark", b.mark)
+	}
 	if b.cookie != "" {
 		r.Header.Set("Cookie", b.cookie)
 	}

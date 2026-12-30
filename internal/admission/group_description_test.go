@@ -155,7 +155,7 @@ func TestGroupListDescription(t *testing.T) {
 	if _, err := s.service.SetGroup([]string{"local.review", "true", "Reviewed posts"}, true); err != nil {
 		t.Fatal(err)
 	}
-	listed := s.service.ListGroups()
+	listed := s.listGroups()
 	got, err := json.Marshal(listed)
 	if err != nil {
 		t.Fatal(err)

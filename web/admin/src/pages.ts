@@ -2,6 +2,8 @@
 // else. The menu has it for the accounts that may open it.
 
 import type { Page } from "./logic/pages";
+import { Group } from "./pages/group";
+import { Groups } from "./pages/groups";
 import { Journal } from "./pages/journal";
 import { Overview } from "./pages/overview";
 import { FeedPage, ReadersPage, SearchesPage } from "./pages/metrics";
@@ -19,5 +21,7 @@ export const pages: readonly Page[] = [
   { path: "/readers", title: "Readers", access: "read-only", chapter: "10-readers", view: ReadersPage },
   { path: "/searches", title: "Searches", access: "read-only", chapter: "12-maintenance", view: SearchesPage },
 
+  { path: "/groups", title: "Groups", access: "full", chapter: "07-groups", view: Groups },
+  { path: "/groups/:group", title: ({ group }) => group!, access: "full", chapter: "07-groups", view: Group },
   { path: "/journal", title: "Journal", access: "full", chapter: "15-security", view: Journal },
 ];

@@ -173,6 +173,23 @@
 .metrics-facts { margin-bottom: var(--space-4); }
 .queue { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
 
+/* A button that works at the moment, and keeps the focus. */
+.button[aria-disabled=true] { opacity: 0.6; cursor: default; }
+
+/* The list of groups, and the page of one (pages/groups.tsx, pages/group.tsx). */
+.group-heading { margin: 0 0 var(--space-4); font-size: var(--text-title); }
+.group-form { margin-bottom: var(--space-5); }
+.group-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-4); }
+.group-range { margin: 0 0 var(--space-2); font-variant-numeric: tabular-nums; }
+.group-range:focus { outline: none; }
+.groups.is-old { opacity: 0.6; }
+.group-pager { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.group-pager .button { display: inline-flex; align-items: center; }
+.group-uses { margin-bottom: var(--space-5); }
+.group-note { display: block; }
+.group-below { display: none; overflow-wrap: anywhere; }
+.group-peers { margin: 0; padding: 0; list-style: none; }
+
 /* As narrow as a phone. */
 @media (max-width: 40em) {
   .app-header { gap: var(--space-2); padding: var(--space-2); }
@@ -186,4 +203,7 @@
   .fact { grid-template-columns: 1fr 1fr; padding-inline: var(--space-3); }
   .overview-pair, .item { grid-template-columns: 1fr; }
   .table-head, .table-cell { padding-inline: var(--space-3); }
+  .table-head.is-wide, .table-cell.is-wide { display: none; }
+  .groups .table-rows { overflow-wrap: anywhere; }
+  .group-below { display: block; }
 }

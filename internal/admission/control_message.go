@@ -268,16 +268,23 @@ func (l GroupList) Text() string {
 	return output.String()
 }
 
-// ListGroups lists the carried groups by name.
-func (a *Service) ListGroups() GroupList {
+// ListGroups lists the carried groups by name, or only the one that args name, if it
+// is carried.
+func (a *Service) ListGroups(args []string) (GroupList, error) {
 	list := GroupList{Groups: []ListedGroup{}}
-	for _, group := range a.Groups().Entries() {
-		list.Groups = append(list.Groups, ListedGroup{
-			Name: group.Name, Moderated: group.Moderated, Submission: group.SubmissionForm(),
-			Description: group.Description,
-		})
+	switch len(args) {
+	case 0:
+		for _, group := range a.Groups().Entries() {
+			list.Groups = append(list.Groups, listed(group))
+		}
+	case 1:
+		if group, found := a.carried.Load().Lookup(args[0]); found {
+			list.Groups = append(list.Groups, listed(group))
+		}
+	default:
+		return GroupList{}, errors.New("expected at most one group")
 	}
-	return list
+	return list, nil
 }
 
 // checkAddable refuses a command that would add a group with a reserved name. A
@@ -332,7 +339,7 @@ func (a *Service) SetGroup(args []string, create bool) (string, error) {
 		return "", fmt.Errorf("group %q is already carried", name)
 	}
 	if !create && !found {
-		return "", fmt.Errorf("group %q is not carried", name)
+		return "", notCarried(name)
 	}
 	moderated, err := strconv.ParseBool(args[1])
 	if err != nil {
@@ -376,7 +383,7 @@ func (a *Service) DescribeGroup(args []string) (string, error) {
 	defer a.groupsMu.Unlock()
 	group, found := a.groups.Lookup(args[0])
 	if !found {
-		return "", fmt.Errorf("group %q is not carried", args[0])
+		return "", notCarried(args[0])
 	}
 	group.Description = args[1]
 	next, err := a.groups.WithGroup(group)
@@ -402,7 +409,7 @@ func (a *Service) RemoveGroup(args []string) (string, error) {
 	a.groupsMu.Lock()
 	defer a.groupsMu.Unlock()
 	if _, found := a.groups.Lookup(name); !found {
-		return "", fmt.Errorf("group %q is not carried", name)
+		return "", notCarried(name)
 	}
 	if err := a.saveGroups(a.groups.WithoutGroup(name)); err != nil {
 		return "", err
