@@ -21,14 +21,14 @@ What changed in each release of gonn, newest first, for the people who run a sit
 - **The hooks for the certificate no longer write as root** in a directory that can belong to gonn.
 - **The journal leaves out the value of a setting that gonn does not know,** since it can be a password.
 - **gonn warns at the start if others can write to the site directory.**
-- **The container runs without rights of root,** with two more lines in its unit. The example for Apache sends `Strict-Transport-Security`.
+- **The example for the container forbids rights of root,** with two more lines in its unit. gonn ran as an ordinary user there before, and these lines see that nothing in the container gets more. You can [add them](docs/handbook/16-upgrading.md#the-hooks-for-the-certificate-and-the-containers-unit-2026-12-30) to your unit.
+- The example for Apache sends `Strict-Transport-Security`.
 
 ### ⚠️ Action required
 
 - **Back up `metadata.sqlite` before the upgrade.** It gets schema version 21 at the first start, and an older gonn refuses it ([Going back](docs/handbook/16-upgrading.md#going-back)).
 - **If a reverse proxy on another host serves the web port, name it in [`web.trusted-proxies`](docs/handbook/05-configuration.md#behind-a-reverse-proxy).** Otherwise all its users together have 100 connections. If many readers share one address, as behind the NAT of a school, raise `web.max-connections-per-address`.
 - **If a hook of certbot or Apache copies your certificate to gonn, replace it,** and give `/etc/gonn/tls` to `gonn` once ([chapter 4](docs/handbook/04-tls.md#who-owns-the-directory), for containers [chapter 18](docs/handbook/18-containers.md#the-certificate)).
-- **In a container, add `NoNewPrivileges=true` and `DropCapability=all`** to your unit ([chapter 16](docs/handbook/16-upgrading.md#the-hooks-for-the-certificate-and-the-containers-unit-2026-12-30)).
 - **If you use fail2ban, keep `maxretry` below `login.lockout-after`,** which is 20 by default. The logins that a lockout refuses no longer have a line that the filter reads.
 
 ### Features

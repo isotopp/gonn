@@ -88,7 +88,7 @@ Read the commit log for anything else.
 ### The hooks for the certificate and the container's unit (2026-12-30)
 
 - **If a hook of certbot or Apache copies the certificate to gonn, replace it** with the one of this version, and give its directory to `gonn` once. [Chapter 4](04-tls.md#who-owns-the-directory) has the commands, and [chapter 18](18-containers.md#the-certificate) what differs in a container. The old hook goes on working, but as root it must not write to a directory that belongs to `gonn`.
-- **In a container, add two lines** to the section `[Container]` of `gonn.container`: `NoNewPrivileges=true` and `DropCapability=all`. gonn needs none of these rights.
+- **In a container, you can add two lines** to the section `[Container]` of `gonn.container`: `NoNewPrivileges=true` and `DropCapability=all`. gonn runs there as an ordinary user already, and without Podman's root on the host. The lines are a second barrier: nothing in the container can get rights that gonn does not have.
 
 ### gonn checks signatures itself (2026-12-30)
 
