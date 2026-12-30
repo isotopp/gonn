@@ -447,6 +447,8 @@ The first list has every change that was made with this account in the browser. 
 
 Look at the second list as well: if you find entries by `command` that nobody of you made, somebody has a shell on the server, or the rights of the daemon user. That is worse, and the web interface is not your problem then. Compare with `site changed` in the log.
 
+**If the journal begins only shortly before the break-in, look in the log.** Somebody with a script can fill the 10,000 entries of the journal in seconds, so that the older ones go. The log has the same changes as `site changed`.
+
 **4. Know what they saw.** With read-only access, the statistics with the names of your peers. With full access also the groups, the readers with what each may read, the peers with their addresses and login names, the settings with the names of files, the storage, the addresses of the moderators, and the journal. No stored password: the interface never shows one, except a new one that it has just made up. A new reader account could read every article.
 
 **5. Set a new password, and only then unlock the account:**
