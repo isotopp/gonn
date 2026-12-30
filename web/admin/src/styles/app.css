@@ -89,8 +89,35 @@
 .trial-groups { max-height: var(--height-text); margin: var(--space-1) 0 var(--space-2); padding: 0; overflow-y: auto; list-style: none; }
 .confirm-name { font-family: var(--font-code); overflow-wrap: anywhere; }
 
+/* Control messages. Only a genuine one has a filled badge. */
+.proof { display: inline-block; padding: 0 var(--space-2); border: var(--border) solid var(--color-field-line); border-radius: var(--radius); white-space: nowrap; }
+.proof.is-genuine { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-on-accent); font-weight: var(--weight-strong); }
+.proof.is-rejected { border-color: var(--color-error); color: var(--color-error); }
+.proof.is-unproven { border-style: dashed; }
+.proof-box { margin-bottom: var(--space-4); padding: var(--space-3) var(--space-4); border: var(--border) solid var(--color-line); border-inline-start: var(--border-strong) dashed var(--color-field-line); border-radius: var(--radius); background: var(--color-panel); }
+.proof-box.is-genuine { border-inline-start: var(--border-strong) solid var(--color-accent); }
+.proof-box.is-rejected { border-inline-start: var(--border-strong) solid var(--color-error); }
+.proof-line { margin: 0 0 var(--space-2); }
+.pick { display: inline-flex; align-items: flex-start; gap: var(--space-2); min-width: var(--width-author); }
+.pick-box { flex: none; width: var(--space-4); height: var(--space-4); margin: var(--space-1) 0 0; accent-color: var(--color-accent); }
+.pick-name { max-width: var(--width-form); overflow-wrap: anywhere; }
+.decide { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: 0 0 var(--space-4); }
+.decide-text { margin: 0 0 var(--space-2); }
+.decide-list { max-height: var(--height-text); margin: 0; padding-inline-start: var(--space-5); overflow-y: auto; }
+.outcome { display: block; max-width: none; margin: 0 0 var(--space-4); border-color: var(--color-accent); }
+.outcome:focus { outline: none; }
+.outcome-list { margin: var(--space-2) 0 0; padding-inline-start: var(--space-5); }
+.ways { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-4); }
+.message-title { margin: 0 0 var(--space-3); font-size: var(--text-title); }
+.message-part { margin: var(--space-5) 0 var(--space-2); font-size: var(--text-normal); }
+.message-facts { margin-bottom: var(--space-4); }
+.message-text, .command { max-height: var(--width-form); margin: 0 0 var(--space-3); padding: var(--space-3) var(--space-4); overflow: auto; border: var(--border) solid var(--color-line); border-radius: var(--radius); background: var(--color-panel); font-family: var(--font-code); font-size: var(--text-small); white-space: pre-wrap; overflow-wrap: anywhere; }
+.message-text:focus-visible, .command:focus-visible { outline: var(--focus) solid var(--color-accent); }
+.message-headers { margin-bottom: var(--space-4); }
+
 /* As narrow as a phone. */
 @media (max-width: 40em) {
+  .pick-box { width: var(--symbol-size); height: var(--symbol-size); margin: 0; }
   .app-header { gap: var(--space-2); padding: var(--space-2); }
   .pages-button { display: block; flex: none; }
   .account { display: none; }
