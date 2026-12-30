@@ -7,6 +7,7 @@ import type { App, State } from "../logic/app";
 import { findPage, handbookOf, mayOpen, menuOf, type Page } from "../logic/pages";
 import { hashOf } from "../logic/place";
 import { clock } from "../logic/time";
+import { JobsBar } from "./jobs";
 import { Problem } from "./problem";
 
 /** `host` is where the browser found gonn. Before the login, nothing else tells the sites apart. */
@@ -88,6 +89,7 @@ function Inside({ app, pages, state, host }: { app: App; pages: readonly Page[];
         <button class="button logout" onClick={() => void app.logout()}>Log out</button>
       </header>
       <Problem error={state.logoutError} />
+      {session.access === "full" && <JobsBar key={session.name} app={app} />}
       <div class="body">
         <nav id="pages" class={classes("pages", open && "is-open")} aria-label="Pages" onKeyDown={(event) => {
           if (event.key === "Escape" && open) {

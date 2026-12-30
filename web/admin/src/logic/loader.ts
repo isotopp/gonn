@@ -9,10 +9,12 @@ export interface Loaded<T> {
   readonly loading: boolean;
 }
 
-export interface LoadOptions {
+export interface LoadOptions<T = unknown> {
   readonly query?: Query;
-  /** Asks again after so many milliseconds, while the browser shows the page and gonn answers. */
-  readonly every?: number;
+  /** Asks again after so many milliseconds, while the browser shows the page and gonn answers. A function takes the last answer, and ends the asking with undefined. */
+  readonly every?: number | ((data: T | undefined) => number | undefined);
+  /** Nobody asked for this, so not even the first request uses the session. */
+  readonly byItself?: boolean;
 }
 
 /** The time between the end of a request and the next one, at least. */
@@ -30,7 +32,7 @@ export class Loader<T> {
   /** Whether gonn did not answer the last request. */
   private missed = false;
 
-  constructor(private readonly app: App, private readonly path: string, private readonly options: LoadOptions = {}, before?: T) {
+  constructor(private readonly app: App, private readonly path: string, private readonly options: LoadOptions<T> = {}, before?: T) {
     this.state = { data: before, error: undefined, loading: true };
   }
 
@@ -76,14 +78,14 @@ export class Loader<T> {
     this.missed = false;
     this.request?.abort();
     const request = this.request = new AbortController();
-    const { query, every } = this.options;
+    const { query, byItself } = this.options;
     const began = Date.now();
     if (!this.state.loading) {
       this.set({ loading: true });
     }
     let missed = false;
     try {
-      const data = await this.app.get<T>(this.path, { ...(query ? { query } : {}), refresh, signal: request.signal });
+      const data = await this.app.get<T>(this.path, { ...(query ? { query } : {}), refresh: refresh || byItself === true, signal: request.signal });
       if (request.signal.aborted) {
         return;
       }
@@ -96,6 +98,7 @@ export class Loader<T> {
       this.set({ error: missed ? undefined : error, loading: missed && this.state.data === undefined });
     }
     this.missed = missed && this.app.state.lost !== undefined;
+    const every = typeof this.options.every === "function" ? this.options.every(this.state.data) : this.options.every;
     if (every !== undefined || missed) {
       this.timer = setTimeout(() => {
         this.due = true;

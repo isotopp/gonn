@@ -3,6 +3,7 @@
 // through here, so that a page need not think of any of this.
 
 import { ApiError, errorText, refreshHeader, unreachable, withQuery, type Caller, type Query, type Session, type Site } from "./api";
+import { Jobs } from "./jobs";
 import { hashOf, placeOf, type Params, type Place } from "./place";
 
 export interface State {
@@ -59,6 +60,8 @@ export class App {
     phase: "starting", problem: "", login: noLogin, session: undefined, site: undefined, place: { path: "/", query: {} },
     arrivals: 0, lost: undefined, visible: true, logoutError: undefined,
   };
+  /** The background jobs. The frame starts and stops the watch. */
+  readonly jobs = new Jobs(this);
   private readonly listeners = new Set<() => void>();
   /** Counts logins and their ends. The answer to a request of an earlier one says nothing about this one. */
   private turn = 0;

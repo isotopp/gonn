@@ -77,6 +77,24 @@
 .confirm-text { margin-bottom: var(--space-4); white-space: pre-wrap; overflow-wrap: anywhere; }
 .button.is-danger { border-color: var(--color-error); color: var(--color-error); }
 
+/* Background jobs: the line below the header, and a job with its state. */
+.jobs-bar { flex: none; border-bottom: var(--border) solid var(--color-line); background: var(--color-panel); }
+.jobs-bar.is-empty { border-bottom: 0; }
+.jobs-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); margin: 0; padding: var(--space-2) var(--space-4); overflow-wrap: anywhere; }
+.jobs-line.is-ended { background: var(--color-selected); }
+.jobs-ended { flex: 1; min-width: 0; }
+.jobs-end { margin: 0; }
+.job-list { margin: 0; padding: 0; list-style: none; }
+.job { margin-bottom: var(--space-4); padding: var(--space-3) var(--space-4); border: var(--border) solid var(--color-line); border-radius: var(--radius-large); background: var(--color-panel); }
+.job-title { margin: 0; font-size: var(--text-title); }
+.job-title:focus { outline: none; }
+.job-text { margin: var(--space-1) 0 0; white-space: pre-wrap; }
+.job-progress { display: block; width: 100%; margin-top: var(--space-2); accent-color: var(--color-accent); }
+.job-stop, .job-content { margin-top: var(--space-3); }
+@media (max-width: 40em) {
+  .jobs-ended { flex-basis: 100%; }
+}
+
 /* As narrow as a phone. */
 @media (max-width: 40em) {
   .app-header { gap: var(--space-2); padding: var(--space-2); }
