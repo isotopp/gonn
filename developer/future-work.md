@@ -53,6 +53,7 @@ Larger, each an epic or more:
 - **Spam filter, stage 3** (operator, 2026-12-30), if spam still gets through:
   - texts that are similar but not equal, for floods that change their text each time. It only reports;
   - NoCeM: signed lists of spam by others. Trust is set for each issuer and hierarchy, and nobody is trusted by default. Articles on a list that are stored already have to go, and those not here yet go into history. The [findings](2026-12-29-spam-filter/findings.md#nocem) have the issuers that were active in December 2026.
+- **Metrics for each peer that feeds us** (operator, 2026-12-30). gonn counts for each peer what it sends to it, but what comes in only for the whole site. Count the articles accepted, refused, rejected and deferred, the bytes and the reply times by peer, in `/metrics`, `gonn stats` and `gonn peer status`. The operator then sees which peer is worth having, and [the statistics for peers](2026-12-30-web-admin/user-stories.md#us-09-peers-see-how-their-feed-does) show a peer its own numbers in place of the site's. This is work on the path of every article, so it needs the load check. Questions: which peer counts for an article that several offer; and how many series that makes on a site with many peers.
 - **PGP support.** Probably two epics, on one vendored OpenPGP library:
   - sign the articles readers post here;
   - verify signed articles in general, optional; PGP Moose signatures on approved articles may belong here.
