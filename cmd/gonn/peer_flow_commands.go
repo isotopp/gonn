@@ -107,10 +107,10 @@ func (s *daemon) removePeer(ctx context.Context, args []string) (string, error) 
 		if discardErr != nil {
 			err = fmt.Errorf("%w; its outbound queue is partly discarded: %w", err, discardErr)
 		}
-		return restore(fmt.Errorf("the peer stays registered, but its sessions have ended: %w", err))
+		return restore(refuseFor("the peer stays registered, but its sessions have ended", err))
 	}
 	if discardErr != nil {
-		return "", fmt.Errorf("removed peer %q to %s, but deleting its outbound queue failed: %w", name, moved, discardErr)
+		return "", refuseFor(fmt.Sprintf("removed peer %q to %s, but deleting its outbound queue failed", name, moved), discardErr)
 	}
 	if err != nil {
 		// Moved, but the move may not survive a crash.

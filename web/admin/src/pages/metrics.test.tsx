@@ -1,10 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
-import peers from "../../../../internal/adminapi/examples/peers.json";
 import { stats } from "../../../../internal/adminapi/examples/metrics.json";
 import { always, type History } from "../logic/history";
 import { waitingFor } from "../logic/plans";
-import { full, readOnly, refusal, type Answer } from "../logic/testing";
+import { readOnly, refusal, type Answer } from "../logic/testing";
 import { cleanUp, showApp } from "../views/testing";
 
 afterEach(cleanUp);
@@ -23,8 +22,11 @@ function history(values: (name: string) => readonly (number | null)[] | undefine
   };
 }
 const running = { ...stats, admission: { state: "running", reason: "" } };
-const answers = (own: Record<string, Answer> = {}) => ({ "GET /metrics/history": history(), "GET /metrics/peers": peers, "GET /stats": running, ...own });
+const answers = (own: Record<string, Answer> = {}) => ({ "GET /metrics/history": history(), "GET /session": readOnly, "GET /overview": { articles: null, peers }, "GET /stats": running, ...own });
 const peer = (name: string, inbound: object | null, outbound: object | null) => ({ name, inbound, outbound });
+const feed = (waiting: number | null = 0, paused = false, connections = 2) => ({ paused, waiting, connections });
+/** As a read-only account sees them. The pages for full access are in peers.test.tsx. */
+const peers = [peer("both.example", { paused: false }, feed(20_431, true)), peer("in.example", { paused: true }, null), peer("none.example", null, null)];
 const sent = (name: string, waiting = 0) => ({ ...stats.outbound[0]!, name, waiting, open_connections: 2 });
 
 describe("the pages of the metrics", () => {
@@ -36,7 +38,7 @@ describe("the pages of the metrics", () => {
     ["/peers", ["Queues"]],
     ["/peers/both.example", ["Articles that wait for it", "Its answers", "Time until it answers", "Connections to it"]],
   ])("%s has its charts, also for a read-only account", async (path, titles) => {
-    const { all, root } = await showApp(answers({ "GET /session": readOnly }), `#${path}`);
+    const { all, root } = await showApp(answers(), `#${path}`);
     expect(all(".chart-title").map((title) => title.textContent)).toEqual(titles);
     expect(all(".chart-plot").filter((plot) => !plot.hidden)).toHaveLength(titles.length);
     expect(root.querySelectorAll("[style]")).toHaveLength(0);
@@ -101,14 +103,14 @@ describe("the pages of the metrics", () => {
 });
 
 describe("the page of the peers", () => {
-  const rows = (all: (selector: string) => HTMLElement[]) => all(".table-row").map((row) => [...row.children].map((cell) => cell.textContent!.replaceAll("\u00a0", " ")));
+  const rows = (all: (selector: string) => HTMLElement[]) => all(".table-row").map((row) => [...row.children].map((cell) => cell.textContent!));
 
   it("has all peers with their feeds, and a link to each that keeps the period", async () => {
-    const { all } = await showApp(answers({ "GET /stats": { ...running, outbound: [sent("both.example", 20_431)] } }), "#/peers?period=week");
+    const { all } = await showApp(answers(), "#/peers?period=week");
     expect(rows(all)).toEqual([
-      ["both.example", "20,431", "up to 3", "2/s", "2", "to it (paused), from it"],
-      ["in.example", "–", "–", "–", "–", "from it (paused)"],
-      ["none.example", "–", "–", "–", "–", "none"],
+      ["both.example", "to it (paused)from it", "20,431", "2", "up to 3", "2/s"],
+      ["in.example", "from it (paused)", "–", "–", "–", "–"],
+      ["none.example", "none", "–", "–", "–", "–"],
     ]);
     expect(all(".table-row .link").map((link) => link.getAttribute("href"))[0]).toBe("#/peers/both.example?period=week");
     expect(all(".table-filter")).toHaveLength(0);
@@ -118,8 +120,7 @@ describe("the page of the peers", () => {
     const many = Array.from({ length: 100 }, (_, at) => `news${at}.example`);
     const queue = (name: string) => (name.startsWith("gonn_outbound_waiting") ? [0, Number(/news(\d+)/.exec(name)![1])] : undefined);
     const { all, one, asked, type } = await showApp(answers({
-      "GET /metrics/history": history(queue), "GET /stats": { ...running, outbound: many.map((name) => sent(name)) },
-      "GET /metrics/peers": { peers: many.map((name) => peer(name, null, { paused: false })) },
+      "GET /metrics/history": history(queue), "GET /overview": { articles: null, peers: many.map((name) => peer(name, null, feed())) },
     }), "#/peers");
     expect(one(".chart-title").textContent).toBe("The five longest queues");
     expect(all(".chart-label").map((label) => label.textContent)).toEqual(["news99.example", "news98.example", "news97.example", "news96.example", "news95.example"]);
@@ -130,10 +131,10 @@ describe("the page of the peers", () => {
   });
 
   it("says so if there are none, and shows only the table if gonn sends to nobody", async () => {
-    const none = await showApp(answers({ "GET /metrics/peers": { peers: [] } }), "#/peers");
+    const none = await showApp(answers({ "GET /overview": { articles: null, peers: [] } }), "#/peers");
     expect(none.root.textContent).toContain("This site has no peers yet.");
     cleanUp();
-    const { all } = await showApp(answers({ "GET /metrics/peers": { peers: [peer("in.example", { paused: false }, null)] } }), "#/peers");
+    const { all } = await showApp(answers({ "GET /overview": { articles: null, peers: [peer("in.example", { paused: false }, null)] } }), "#/peers");
     expect([all(".chart").length, all(".table-row").length]).toEqual([0, 1]);
   });
 });
@@ -164,7 +165,7 @@ describe("the page of a peer", () => {
 
   it("shows a hostile name as text", async () => {
     const bad = '<img src=x onerror="boom()">\u202e';
-    const answer = answers({ "GET /session": full, "GET /metrics/peers": { peers: [peer(bad, null, { paused: false })] }, "GET /stats": { ...running, outbound: [sent(bad)] } });
+    const answer = answers({ "GET /overview": { articles: null, peers: [peer(bad, null, feed())] }, "GET /stats": { ...running, outbound: [sent(bad)] } });
     const one = await showApp(answer, `#/peers/${encodeURIComponent(bad)}`);
     expect(one.one("h1 bdi").textContent).toBe(bad);
     expect(one.asked.some((request) => names(request).includes(waitingFor(bad)))).toBe(true);

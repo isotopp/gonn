@@ -34,6 +34,14 @@ func TestTheExampleOfTheJournal(t *testing.T) {
 	}})
 }
 
+// The app asks before it empties a queue or removes a peer in the words of the commands.
+func TestTheExampleOfThePeerQuestions(t *testing.T) {
+	t.Parallel()
+	checkWebExample(t, "peer-questions.json", map[string]string{
+		"purge": purgeQuestion("both.example", 12), "remove": removeQuestion("both.example", 12, 2),
+	})
+}
+
 func checkWebExample(t *testing.T, name string, value any) {
 	t.Helper()
 	example, err := os.ReadFile(filepath.Join("..", "..", "internal", "adminapi", "examples", name))

@@ -121,7 +121,7 @@ function Peers({ peers, pages, access }: { peers: readonly Peer[]; pages: readon
       <h2 id="peers" class="overview-title">Peers</h2>
       <Table label="Peers" rows={peers} rowId={({ name }) => name} empty="This site has no peers yet." columns={[
         {
-          title: "Peer", text: ({ name }) => name, show: ({ name }) => {
+          title: "Peer", long: true, text: ({ name }) => name, show: ({ name }) => {
             const link = linkToPeer(pages, access, name);
             return link ? <a class="link" href={link.address}><bdi>{name}</bdi></a> : <bdi>{name}</bdi>;
           },

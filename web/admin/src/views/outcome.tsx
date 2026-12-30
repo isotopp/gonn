@@ -5,8 +5,8 @@ import { useLayoutEffect, useRef } from "preact/hooks";
 export function OutcomeNotice({ title, about, children }: { title: string; about: unknown; children?: ComponentChildren }) {
   const notice = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
-    // After what Confirm does with the focus.
-    const timer = setTimeout(() => setTimeout(() => notice.current?.focus()));
+    // After a dialog has given the focus back.
+    const timer = setTimeout(() => notice.current?.focus());
     return () => clearTimeout(timer);
   }, [about]);
   return (
