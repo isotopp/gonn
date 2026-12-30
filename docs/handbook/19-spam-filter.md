@@ -243,7 +243,7 @@ If you answer `n`, nothing changes. The browser asks the same, and makes the buf
   body 	Joe <joe8@example.net>	Win today	<c9@example.net>
   ```
 
-  In the browser, set **Says** to **drop** on the page **Spam hits**. What was dropped is marked in bold. The others in this list were let in all the same, because they came from a [peer that is only reported](#peers).
+  In the browser, set **Says** to **drop** on the page **Spam hits**. Hits of a [peer that is only reported](#peers) say **report**, so they are not in this list.
 
 - **Read the group [`spam`](#the-copies-in-spam)** with a newsreader.
 - **Take complaints seriously.** If a reader misses an article, or a peer asks where one went, `gonn spam show <message-id>` knows. So does the field **What became of an article?** on the page **Spam hits**. The Message-ID of a missing article is often in the `References` of an answer.
