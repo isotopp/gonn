@@ -4,6 +4,7 @@ import { highestOf, namesOf, valuesOf } from "../logic/history";
 import type { PageProps } from "../logic/pages";
 import { buffersPlan, storagePlans, syncsOf } from "../logic/plans";
 import type { Stats } from "../logic/stats";
+import { sizeText } from "../logic/storage";
 import { Charts, PastView, Periods, refresh, useHistory, type Past } from "../views/charts";
 import { Fact } from "../views/fact";
 import { useLoaded } from "../views/load";
@@ -35,7 +36,7 @@ function Storage({ app, stats }: { app: PageProps["app"]; stats: Stats }) {
     <PastView past={past}>
       <Charts plans={plans} past={past} />
       <dl class="facts metrics-facts">
-        <Fact name="Article store" value={size === null ? "unknown" : valueText(size, "bytes")} />
+        <Fact name="Article store" value={size === null ? "unknown" : sizeText(size)} />
         <Fact name="Buffers" value={String(names.length)} />
       </dl>
       {names.length > 5 && <Buffers names={names} past={past} />}

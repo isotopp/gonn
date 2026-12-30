@@ -33,19 +33,7 @@ export interface StorageJobs {
 
 /** The jobs that change the storage. One that is under way is there again after a reload of the page. */
 export function useStorageJobs(app: App, onEnd: () => void): StorageJobs {
-  const use = (kind: string) => {
-    const run = useJob<never, { text: string }>(app, kind);
-    const { job } = run.state;
-    const ended = job && !isRunning(job) ? job.id : undefined;
-    const seen = useRef(ended);
-    useEffect(() => {
-      if (ended !== undefined && ended !== seen.current) {
-        onEnd();
-      }
-      seen.current = ended;
-    }, [ended]);
-    return run;
-  };
+  const use = (kind: string) => useJob<never, { text: string }>(app, kind, onEnd);
   return { sync: use("storage.sync"), drain: use("storage.buffer.drain"), remove: use("storage.buffer.remove"), removeWhenEmpty: use("storage.buffer.autoremove") };
 }
 

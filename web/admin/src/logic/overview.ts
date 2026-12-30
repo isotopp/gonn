@@ -155,17 +155,6 @@ export function waitingText({ outbound }: Peer): string {
   return outbound === null ? "–" : outbound.waiting === null ? "not known" : numberText(outbound.waiting);
 }
 
-const units = ["bytes", "KiB", "MiB", "GiB", "TiB", "PiB"];
-
-export function sizeText(bytes: number): string {
-  let [value, unit] = [bytes, 0];
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit++;
-  }
-  return `${unit === 0 ? value : value.toFixed(1)} ${units[unit]}`;
-}
-
 /** What part of the day the numbers are for, or "" if it is nearly all. A restart costs a minute or two. */
 export function coverageText({ minutes }: Articles, duration: (seconds: number) => string): string {
   if (minutes === 0) {

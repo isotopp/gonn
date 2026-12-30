@@ -50,6 +50,7 @@
 .fact { display: grid; grid-template-columns: var(--width-pages) 1fr; gap: var(--space-4); padding: var(--space-2) var(--space-4); background: var(--color-panel); }
 .fact-name { color: var(--color-text-quiet); }
 .fact-value { min-width: 0; margin: 0; }
+.fact-note { margin: var(--space-1) 0; }
 
 /* The overview. How bad it is shows in the words, and in the colour of the edge. */
 .overview-part { min-width: 0; margin-bottom: var(--space-5); }
@@ -197,12 +198,12 @@
 .key-badge.is-on { border-color: transparent; background: var(--color-selected); color: var(--color-accent); font-weight: var(--weight-strong); }
 .key-badge.is-bad { border-color: var(--color-error); color: var(--color-error); }
 .key-facts { margin: var(--space-2) 0 0; }
-.key-fact { display: grid; grid-template-columns: var(--width-author) 1fr; gap: 0 var(--space-4); padding: var(--space-1) 0; }
+.key-facts .fact { grid-template-columns: var(--width-author) 1fr; gap: 0 var(--space-4); padding: var(--space-1) 0; background: none; }
 .key-note { margin: var(--space-1) 0; }
 .key-text { display: block; max-height: var(--height-text); font-family: var(--font-code); font-size: var(--text-small); resize: vertical; }
 @media (max-width: 40em) {
   .key { padding-inline: var(--space-3); }
-  .key-fact { grid-template-columns: 1fr; padding: var(--space-2) 0; }
+  .key-facts .fact { grid-template-columns: 1fr; padding: var(--space-2) 0; }
 }
 
 /* The pages of the metrics. The rules of a chart itself are in web/shared/charts. */

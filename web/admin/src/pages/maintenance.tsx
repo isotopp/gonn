@@ -1,6 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { useEffect, useId, useRef } from "preact/hooks";
-import { valueText } from "../../../shared/charts/chart";
+import { useId } from "preact/hooks";
 import { classes } from "../../../shared/views/classes";
 import type { App } from "../logic/app";
 import { isRunning } from "../logic/jobs";
@@ -8,6 +7,7 @@ import { endOf, type Entry } from "../logic/journal";
 import { refreshOf, stateText, type HeaderFile, type Maintenance } from "../logic/maintenance";
 import { handbookOf, type PageProps } from "../logic/pages";
 import { addressOf } from "../logic/place";
+import { sizeText } from "../logic/storage";
 import { clock } from "../logic/time";
 import { Fact } from "../views/fact";
 import { JobPanel, useJob } from "../views/jobs";
@@ -74,18 +74,9 @@ interface PartProps {
 
 function Part({ app, data, title, action, path, button, does, takes, wrong, lastName = "Last run", note, blocked, hidden, children, onEnd }: PartProps) {
   const id = useId();
-  const run = useJob<never, { text: string }>(app, action);
+  const run = useJob<never, { text: string }>(app, action, onEnd); // Its end is in the journal by then.
   const { job, starting } = run.state;
   const busy = starting || (job !== undefined && isRunning(job));
-  // Its end is in the journal by now.
-  const ended = job && !isRunning(job) ? job.id : undefined;
-  const seen = useRef(ended);
-  useEffect(() => {
-    if (ended !== undefined && ended !== seen.current) {
-      onEnd();
-    }
-    seen.current = ended;
-  }, [ended]);
   const off = busy || blocked !== undefined;
   return (
     <section class="maintenance-job" aria-labelledby={id}>
@@ -137,7 +128,7 @@ function File({ file }: { file: HeaderFile }) {
       <dl class="facts">
         <Fact name="State" value={stateText(file)} />
         <Fact name="Articles in it" value={count(rows)} />
-        <Fact name="Size" value={valueText(file.size_bytes, "bytes")} />
+        <Fact name="Size" value={sizeText(file.size_bytes)} />
         {oldest && newest && <Fact name="They arrived" value={`From ${when(oldest)} to ${when(newest)}`} />}
         <Fact name="Not in it yet" value={behind === null ? "unknown" : behind === 1 ? "1 article" : `${count(behind)} articles`} />
         <Fact name="Parts that cannot be read" value={count(file.damaged_blocks + file.missing_segments)} />

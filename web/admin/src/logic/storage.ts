@@ -182,6 +182,7 @@ export function fillText(used: number, size: number): string {
   return share > 0 && share < 1 ? "< 1 %" : `${share >= 99.95 ? 100 : Math.min(99, Math.round(share))} %`;
 }
 
+/** A size to read. What a setting has is exact instead: exactSizeText in settings.ts. */
 export const sizeText = (bytes: number) => valueText(bytes, "bytes");
 export const countText = (count: number | null) => (count === null ? "uncounted" : whole.format(count));
 
