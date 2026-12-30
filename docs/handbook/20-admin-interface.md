@@ -1,4 +1,4 @@
-# 19. The admin interface
+# 20. The admin interface
 
 gonn has web pages for the people who run the site. They show in the browser whether the site is well, how the feed, the peers and the disk did over the last hour, day, week and 90 days, and who changed what. This chapter says how to switch them on, who gets in, how to read them, and what to do if somebody got in who should not.
 

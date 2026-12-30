@@ -20,7 +20,7 @@ When a member wraps, gonn notices within about 10 seconds and removes the overwr
 
 The current member is recorded in the article store, so writing resumes in the same member after a restart.
 
-A new site has the metabuf `default` with one member, the buffer `default` of 1 GiB in `storage/default.cycbuff`. That is enough to try gonn out but will wrap within hours on a real feed. It also has the metabuf `junk` with a [buffer of 256 MiB](#the-buffer-for-junk).
+A new site has the metabuf `default` with one member, the buffer `default` of 1 GiB in `storage/default.cycbuff`. That is enough to try gonn out but will wrap within hours on a real feed. It also has the metabuf `junk` with a [buffer of 256 MiB](#the-buffer-for-junk), and the metabuf `spam` with a [buffer of 64 MiB](#the-buffer-for-spam).
 
 ## The article store
 
@@ -172,6 +172,19 @@ kept buffer junk of 256 MiB; to delete it and its articles:
   gonn storage buffer remove junk
 ```
 
+### The buffer for `spam`
+
+Copies of what the [spam filter](19-spam-filter.md) dropped go to the metabuf `spam`. As with `junk`, no storage rule applies to them, and no rule may use this metabuf: with such a rule, gonn keeps no copies.
+
+A new site has the buffer, with 64 MiB. An older one gets it from the first command that sets a check or a rule to `drop`. It only has to hold the copies until you have looked at them. If a flood overwrites them sooner, add a member. This makes room for 256 MiB more:
+
+```sh
+gonn storage buffer add --site /var/lib/gonn spam2 --metabuf spam --size 256MiB
+gonn storage sync --site /var/lib/gonn
+```
+
+To give the space back, set everything to `report` first, and then retire, drain and remove the buffer `spam` with the same three commands as for `junk`. gonn does not refuse if something is still set to `drop`. It then drops articles without copies.
+
 ### An example layout
 
 A site that keeps its own groups for a long time, relays binaries with short retention, and keeps everything else as long as space allows:
@@ -197,6 +210,7 @@ $ gonn storage buffer list --site /var/lib/gonn
 Metabuf	Member	Capacity	Write state	Retained articles
 default	default	1 GiB	active	48211
 junk	junk	256 MiB	active	310
+spam	spam	64 MiB	active	12
 
 $ gonn storage rule list --site /var/lib/gonn
 active

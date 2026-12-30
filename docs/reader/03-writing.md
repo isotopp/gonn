@@ -28,6 +28,9 @@ A program shows the site's answer, such as `441 Posting failed: post exceeds the
 | `post exceeds the crosspost limit` | Too many groups | Post to fewer. |
 | `article exceeds the size limit` | The post is too large. | Shorten it. Binaries, that is pictures, programs and other files encoded as text, do not belong in groups for discussion. |
 | `posts per hour are limited to 60; the next is possible at …`, or `posts to moderated groups per hour are limited to 10; …` | You reached the limit of the hour, for all posts or for those to moderated groups. The time is in UTC, the time of London in winter. | Wait until then. If you did not post much, somebody else may know your password: tell the operator at once. |
+| `the same text was posted too often` | The site has seen this text in several articles in the last hours, from you or from others. | To reach several groups, name them all in one post. Otherwise wait some hours, or change the text. |
+| `binaries are not accepted in one or more of the groups` | The post has a picture, a program or another file encoded as text. | Take it out, and give a link to it. |
+| `this site does not accept the post` | A rule of the operator is against it. | Ask the operator. |
 | `post date is too far in the future` | The clock of your computer is wrong by more than a day. | Correct it. |
 | `Message-ID is already known` | The same post went out twice, and the first one arrived. | Nothing. |
 | `target has no active ownership for this account` | A cancel or replacement of an article that you cannot take back: [below](#when-taking-back-does-not-work). | |
@@ -133,6 +136,7 @@ The operator runs the site, so he can see more of you than other readers can. Wh
 | Which account made which post | Yes, for 30 days on a new site, so that you can take it back | The same |
 | The Message-IDs of your newest 2,000 posts, also those from a program | Only once you have used the browser | Yes, until your account is removed |
 | In the site's log: the account and Message-ID of each post to a moderated group, and the account when a post was over the limit of the hour | Yes | Yes |
+| Posts that the spam filter found or refused: the account, the Message-ID, the time and the reason, for 30 days at most | Yes | Yes |
 | Failed logins, with the username and the internet address, in the log | Yes | Yes |
 | Successful logins | No | When you logged in on each device, and when it was last used, without its address or kind |
 | Which groups you read, and which articles you read | No: your program keeps that on your computer | **Yes.** The site keeps your groups, and which articles you read, selected or kept for later. |

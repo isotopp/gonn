@@ -46,21 +46,28 @@ func (s *Service) View(identity Identity) (*View, bool) {
 	if !ok {
 		return nil, false
 	}
-	if s.keepsJunk(settings) {
-		settings.Catalogue = settings.Catalogue.WithJunk()
-	}
+	settings.Catalogue = settings.Catalogue.WithOwn(s.ownGroups(settings)...)
 	return &View{service: s, settings: settings, policy: account.policy, accountID: account.AccountID}, true
 }
 
-// keepsJunk reports whether admission files articles in groups.Junk now.
-func (s *Service) keepsJunk(settings Settings) bool {
-	return settings.Junk && admission.NoRoomForJunk(settings.Catalogue, s.storage.Active()) == nil
+// ownGroups returns the own groups that the site has now. groups.Spam is there
+// whatever the modes of the filter are, since copies can be there from before.
+func (s *Service) ownGroups(settings Settings) []string {
+	var own []string
+	active := s.storage.Active()
+	if settings.Junk && admission.NoRoomFor(groups.Junk, settings.Catalogue, active) == nil {
+		own = append(own, groups.Junk)
+	}
+	if admission.NoRoomFor(groups.Spam, settings.Catalogue, active) == nil {
+		own = append(own, groups.Spam)
+	}
+	return own
 }
 
 var everyGroup, _ = groups.Compile("*")
 
 // FullView returns the view of every carried group and control group, for the feeds. It
-// is without groups.Junk, and belongs to no account.
+// is without the own groups, and belongs to no account.
 func (s *Service) FullView() *View {
 	return &View{service: s, settings: s.current(), policy: everyGroup}
 }
@@ -109,7 +116,7 @@ const (
 	PostingModerated
 	// PostingClosed groups are moderated, and the site cannot forward
 	// posts to their moderators, so that only the moderators can post
-	// there. The control groups and groups.Junk are closed too, to everybody.
+	// there. The control groups and the own groups are closed too, to everybody.
 	PostingClosed
 )
 

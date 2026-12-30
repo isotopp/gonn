@@ -540,17 +540,21 @@ export class App {
   addressChanged(): void {
     write.closeWriting(this);
     const hash = this.ports.address.read();
+    const returns = this.state.place.screen === "all" && this.trail.at(-1) === hash;
     this.trail = this.trail.at(-1) === hash ? this.trail.slice(0, -1) : [];
     const place = placeOf(hash);
     if (!samePlace(place, this.state.place)) {
       const told = this.leaveMenu();
       this.set({ place });
-      this.arrived();
+      this.arrived(returns ? "back" : undefined);
+      if (returns) {
+        this.showMissing();
+      }
       told?.();
     }
   }
 
-  /** Loads what a place needs, unless it is there after a login. */
+  /** Loads what a place needs, unless it is still there: after a login, or after a look at the list of all groups. */
   private arrived(login?: "fresh" | "back"): void {
     if (this.state.phase !== "in") {
       return;
@@ -590,7 +594,7 @@ export class App {
         }
         break;
       case "group":
-        if (login !== "back" || !this.state.visit) {
+        if (login !== "back" || this.state.visit?.menu.group !== this.state.place.group) {
           this.openGroup(this.state.place.group);
         }
         break;
@@ -716,6 +720,8 @@ export class App {
         return void this.logout();
       case "laterList":
         return this.go({ screen: "later" });
+      case "findGroups":
+        return this.findGroups();
       case "search":
         return searching.startSearch(this);
       case "rules":
@@ -760,8 +766,8 @@ export class App {
         const name = cursor ?? this.groupNames[0];
         return name === undefined ? undefined : this.openPopup({ kind: "group", name });
       }
-      case "findGroups":
-        return this.go({ screen: "all" });
+      case "back":
+        return this.leaveFindGroups();
       case "myGroups":
         return this.go({ screen: "groups" });
     }
@@ -2297,6 +2303,23 @@ export class App {
         this.say(message(error));
       }
     }
+  }
+
+  /** Shows the list of all groups. If the reader does not have the group before him, the filter names it. */
+  private findGroups(): void {
+    const { place } = this.state;
+    if (place.screen === "all") {
+      return this.set({ cursor: undefined });
+    }
+    const group = this.screen === "article" ? this.placeOfShown()?.group : place.screen === "group" ? place.group : undefined;
+    this.setFilter(group === undefined || this.groupNames.includes(group) ? "" : group);
+    this.go({ screen: "all" });
+  }
+
+  /** Back to where the reader came from, or to his groups if this page does not know. */
+  private leaveFindGroups(): void {
+    const before = this.trail.at(-1);
+    this.goBack(before === undefined ? { screen: "groups" } : placeOf(before));
   }
 
   setFilter(filter: string): void {

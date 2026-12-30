@@ -41,6 +41,11 @@ type Description struct {
 // error failure, or did not if that is empty.
 func Describe(req Request, failure string) Description {
 	action := actions[req.Action]
+	if action.Carries && len(req.Args) > 0 {
+		if carried, found := actions[req.Args[0]]; found && !carried.Carries {
+			action, req = carried, Request{Action: req.Args[0], Args: req.Args[1:]}
+		}
+	}
 	d := description{}
 	args, options, fits := action.match(req.Args)
 	if !fits {
@@ -129,6 +134,9 @@ func (d *description) add(arg Arg, value string, all []string) {
 		if flagged && d.count <= MaxThings {
 			d.detail(name, flag)
 		}
+	case NamedValue:
+		name, value, _ := strings.Cut(value, "=")
+		d.detail(name, value)
 	case Lines:
 		d.lines(arg.Name, value)
 	case KeyFile:

@@ -187,13 +187,13 @@ func (m *model) OwnedPostKey(_ context.Context, messageID, accountID string, now
 	return ownedPostKey(m.owners, messageID, accountID, now)
 }
 
-// ArrivalsSince returns everything in one page.
+// ArrivalsSince returns everything in one page, without the history IDs.
 func (m *model) ArrivalsSince(_ context.Context, since time.Time, _ int64, _ int) (arrivals []Arrival, next int64, err error) {
 	for _, e := range slices.Backward(m.entries) {
 		if e.body == nil || e.body.withdrawn || e.ArrivedAt.Before(since) {
 			continue
 		}
-		arrival := Arrival{MessageID: e.MessageID, Token: e.body.token}
+		arrival := Arrival{MessageID: e.MessageID, Token: e.body.token, ArrivedAt: e.ArrivedAt}
 		for _, group := range e.body.groups {
 			arrival.Groups = append(arrival.Groups, group.Group)
 		}

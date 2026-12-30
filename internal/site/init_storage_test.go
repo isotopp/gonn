@@ -71,7 +71,7 @@ func TestInitPutsTheStorageElsewhere(t *testing.T) {
 			if err := Init(dir, path, "", ""); err != nil {
 				t.Fatal(err)
 			}
-			assertEntries(t, storage, "default.cycbuff", "junk.cycbuff")
+			assertEntries(t, storage, "default.cycbuff", "junk.cycbuff", "spam.cycbuff")
 			if info, err := os.Stat(storage); err != nil || info.Mode() != os.ModeDir|tc.mode {
 				t.Errorf("%s: %v, %v; want a directory of mode %o", storage, info, err, tc.mode)
 			}

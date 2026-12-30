@@ -30,6 +30,10 @@ articles refused: 2290118
 articles rejected: 1203
 articles deferred: 0
 articles junk: 0
+articles spam: 0
+articles spam reported: 0
+spam filter failures: 0
+...
 offers deferred in transfer: 5210
 offers deferred admission stopped: 0
 offers deferred store error: 0
@@ -67,14 +71,14 @@ outbound downstream.example.com takethis round trip p99: 91ms
 ...
 ```
 
-The dots stand for lines left out here: the reader posts ([below](#posts-to-moderators)), the [web interface for readers](#the-web-interface-for-readers), the sync rounds and the databases ([chapter 6](06-storage.md#the-sync-round)), the article store ([below](#the-article-store)), and the storage section ([chapter 6](06-storage.md#storage-in-gonn-stats)).
+The dots stand for lines left out here: the [spam filter](#the-spam-filter), the reader posts ([below](#posts-to-moderators)), the [web interface for readers](#the-web-interface-for-readers), the sync rounds and the databases ([chapter 6](06-storage.md#the-sync-round)), the article store ([below](#the-article-store)), and the storage section ([chapter 6](06-storage.md#storage-in-gonn-stats)).
 
 Read it from the top:
 
 - **Listeners.** An empty address means that listener is off. Peers and readers share the two NNTP listeners.
 - **Admission.** `running` is normal. Anything else means that gonn defers articles and posts; the [metrics reference](../reference/metrics.md#admission-state) explains each state, and [chapter 17](17-troubleshooting.md#admission-paused-or-stopped) says what to do.
 - **Free space.** `storage free bytes` is what gonn can still write on the filesystem of the storage directory. Below [`disk.min-free`](../reference/environment.md#free-space) it takes no more articles.
-- **Articles.** `accepted` should rise steadily. `refused` (already known) is often larger than `accepted` with several upstreams; that is normal. `rejected` should be small. `junk` counts articles that name only [unknown groups](07-groups.md#unknown-groups); they are not in `accepted`. `deferred` should be zero. It counts articles that were sent and could not be filed.
+- **Articles.** `accepted` should rise steadily. `refused` (already known) is often larger than `accepted` with several upstreams; that is normal. `rejected` should be small. `junk` counts articles that name only [unknown groups](07-groups.md#unknown-groups); they are not in `accepted`, and neither is `spam`, what the [spam filter](#the-spam-filter) dropped. `deferred` should be zero. It counts articles that were sent and could not be filed.
 - **Deferred offers.** `in transfer` counts offers of an article that another peer was sending just then; that is normal with several upstreams. `admission stopped` rises while `admission:` is not `running`. `store error` should be zero: the article store could not be read.
 - **Filing.** `filing busy` against `uptime` shows how hard the writer works. Here 31 minutes in 26 hours is about 2 %. Near 100 % the writer is the bottleneck (chapter 14).
 - **Latency.** The `p50` and `p99` lines are the median and the slowest percent since start, estimated from histogram buckets. `transit ... reply` is how long upstream peers wait for an answer once they have sent an article (or a `CHECK`); it grows when the writer or the disk falls behind. A `takethis` p99 far above its p50 points at slow syncs or a busy writer: compare `filing batch` and `spool ... sync`.
@@ -86,6 +90,29 @@ Read it from the top:
 - **Web interface.** The lines that start with `web reader` count its requests ([below](#the-web-interface-for-readers)).
 
 Reader posts are not included in the `articles` lines, except that one with a known Message-ID counts as `refused`; they are counted in `filing batch items`. See the [metrics reference](../reference/metrics.md) for every line.
+
+### The spam filter
+
+```console
+$ gonn stats --site /var/lib/gonn | grep -E '^(articles spam|spam filter)'
+articles spam: 3
+articles spam reported: 8
+spam filter failures: 0
+spam filter p50: 11.3µs
+spam filter p99: 46.9µs
+spam filter keys body: 7
+spam filter keys dropped body: 0
+spam filter keys sender: 22
+spam filter keys dropped sender: 0
+spam filter keys host: 8
+spam filter keys dropped host: 0
+```
+
+- **`articles spam`** were dropped, and **`articles spam reported`** had a hit but were not dropped. Both count articles of peers since the start. `gonn spam status` has the hits of the last day and week for each check, posts of readers included ([chapter 19](19-spam-filter.md#read-the-reports)).
+- **`failures` should stay zero.** Each is an article that went past the filter because of an error in gonn. The log has it.
+- **`p50` and `p99`** are the time for one article. They come from buckets that begin at 10 µs, so on a busy site the p50 is only an estimate.
+- **`keys`** are the texts, senders and hosts that gonn counts just now, at most 100,000 for each check. Those of `sender` and `host` stay for a day, so these two may be full without a loss.
+- **`keys dropped`** counts keys that had to go while their count still held. If it grows, more is going on than gonn can follow, and a flood can get past the check.
 
 ### Posts to moderators
 
@@ -182,12 +209,12 @@ search p99: 4.94ms
 
 ## The admin interface
 
-The [admin interface](19-admin-interface.md) shows these numbers in the browser, once you have [switched it on](19-admin-interface.md#switch-it-on). It adds two things that `gonn stats` cannot do:
+The [admin interface](20-admin-interface.md) shows these numbers in the browser, once you have [switched it on](20-admin-interface.md#switch-it-on). It adds two things that `gonn stats` cannot do:
 
 - **It says what needs attention,** by the rules of the [alerts](#alerts) below and with the same limits, and what to do about it.
 - **It has a past.** gonn keeps [a value for each minute of 48 hours, and for each hour of 90 days](../reference/metrics.md#the-history-of-metrics), so you can compare today with last week.
 
-It does not replace Prometheus. It tells you nothing unless you look, it is away when gonn is, and it keeps only a choice of the metrics. A site without Prometheus should at least have a [check from outside](#external-checks), and somebody who opens the overview each day. For that person, a [read-only account](19-admin-interface.md#who-gets-in) is enough.
+It does not replace Prometheus. It tells you nothing unless you look, it is away when gonn is, and it keeps only a choice of the metrics. A site without Prometheus should at least have a [check from outside](#external-checks), and somebody who opens the overview each day. For that person, a [read-only account](20-admin-interface.md#who-gets-in) is enough.
 
 ## Prometheus
 
@@ -231,6 +258,11 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | Duplicates offered | `rate(gonn_articles_total{decision="refused"}[5m])` | Any level; grows with the number of upstreams |
 | Unwanted transfers | `rate(gonn_articles_total{decision="rejected"}[1h])` | Small next to accepted |
 | Articles for unknown groups | `rate(gonn_articles_total{decision="junk"}[1h])` | Small next to accepted; otherwise the upstream sends groups you do not carry ([chapter 9](09-subscriptions.md#tell-the-upstream-what-you-do-not-want)) |
+| Spam found | `sum by (check, action) (rate(gonn_spam_hits_total[1h]))` | Follows the feed; a sudden rise is a flood, or a check that is wrong about something new ([chapter 19](19-spam-filter.md#floods)) |
+| Spam dropped | `rate(gonn_articles_total{decision="spam"}[1h])` | Zero while all checks report; then small next to accepted |
+| Spam by peer | `sum by (peer) (rate(gonn_spam_peer_hits_total[1h]))` | No peer stands out for long; otherwise tell its operator |
+| Spam filter failures | `increase(gonn_spam_errors_total[1h])` | Zero |
+| Floods that can get past the counters | `sum by (check) (increase(gonn_spam_keys_dropped_total[1h]))` | Zero |
 | Proposed groups | `gonn_group_proposals` | A few; a sudden rise means that somebody invents groups |
 | Admission stopped | `gonn_admission_state{state="running"}` | 1 |
 | Problems filing | `rate(gonn_articles_total{decision="deferred"}[5m])` | Zero |
@@ -304,6 +336,8 @@ promtool test rules alerts_test.yml
 ```
 
 **There is no alert for proposed groups,** since nothing breaks while they wait. Look at `gonn_group_proposals` in your weekly review instead. An upstream that sends mostly groups you do not carry no longer fires `GonnMostlyRejected` if `junk` is on: watch `decision="junk"` for that.
+
+**There is no alert for spam** either. The log has a line for each [flood](19-spam-filter.md#floods). What was dropped by mistake no metric can show: go through the list once a week ([chapter 12](12-maintenance.md#the-spam-filter)).
 
 `GonnOutboundStuck` matters most: it fires for every reason a peer gets nothing. If gonn cannot connect or log in, the log says why (`outbound connection failed`). See chapter 8.
 
@@ -380,7 +414,7 @@ After that, most lines are warnings or errors about something that went wrong. T
 | `metrics token unavailable` | The token file is missing or empty, or group or others can read it. |
 | `login failed` | A failed login, with the service, the name and the client's address; also a login refused by a lockout. Feed these to fail2ban (chapter 15). |
 | `login lockout started`, `login lockout ended` | An address was locked out after repeated failed logins, and when that ended (chapter 15). |
-| `site changed` | Somebody changed the site, or tried to: who, what, on which thing, and whether it worked. `gonn admin log` [lists the same](19-admin-interface.md#the-journal). Look for changes that nobody of you made. |
+| `site changed` | Somebody changed the site, or tried to: who, what, on which thing, and whether it worked. `gonn admin log` [lists the same](20-admin-interface.md#the-journal). Look for changes that nobody of you made. |
 | `write the journal of changes` | A change is not in the journal, because it could not be written. The line `site changed` before it has it. Look at the disk. |
 | `admin request failed` | A page of the admin interface got an error of gonn, with the call and the error. |
 | `connection refused` | A connection got a `400` greeting because the service was full (`Too many connections`), too many sessions had not logged in, or a legacy peer had too many, with the service, the address and the reason. At most one line per address per minute and service. |
@@ -392,6 +426,10 @@ After that, most lines are warnings or errors about something that went wrong. T
 | `group control message signed with a key past its expiry date` | It took effect all the same. Look for a new key ([chapter 7](07-groups.md#the-keys)). |
 | `signatures of control messages cannot be checked at the moment` | Too many came at once, or GnuPG failed ([reference](../reference/metrics.md#control-messages)). |
 | `group control message with a bad signature, not listed` | A forged or damaged control message. Nothing to do. |
+| `a spam flood begins`, `a spam flood ended` | One line each for a flood, with the check, the peer or the account, and the number. If the check only reports, the flood gets through ([chapter 19](19-spam-filter.md#floods)). |
+| `more spam floods began or ended than the log shows` | More than 10 floods began or ended within a minute. `gonn spam list` has the hits. |
+| `the spam filter failed, the article goes past it` | An error in gonn, at most one line in a minute. The article was accepted. Report it. |
+| `no copy of a dropped article is kept in the group spam` | An article was dropped without a copy, for the reason given. Without a buffer, `gonn spam mode <check> drop` makes one. |
 | `pending control list full`, `pending checkgroups exceed their size cap` | New control messages are not being listed for review, at most once a minute (chapter 7). |
 | `management listener stopped` | The HTTPS listener failed. |
 | `http: TLS handshake error from ...` | A client spoke plain HTTP or bad TLS to the management listener. Usually harmless. |
@@ -408,7 +446,7 @@ The log level and format are fixed. gonn has no debug logging you can turn on, a
 
 gonn ships no Grafana dashboard. A useful layout, one row each:
 
-1. **Feed**: accepted, refused, rejected, and deferred rates stacked; accepted bytes per second; p50 and p99 reply time per transit command.
+1. **Feed**: accepted, refused, rejected, spam, and deferred rates stacked; accepted bytes per second; p50 and p99 reply time per transit command.
 2. **Peers**: per-peer accepted delivery rate; `gonn_outbound_waiting` and `gonn_outbound_connections` per peer; p50 round trip per peer.
 3. **Storage**: writer busy ratio; p50 and p99 sync time per buffer and of the article store; p99 filing batch time; filing items per batch; size and compaction debt of the article store.
 4. **Web interface**, if you offer it: requests by result, p99 menu time, active sessions.

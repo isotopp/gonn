@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commands, commandsOf, shortcutsOf, type ScreenName } from "./commands";
+import { commandOf, commands, commandsOf, shortcutsOf, type ScreenName } from "./commands";
 import { isSingle, keyName } from "./keys";
 import { fakeSite, key, settled, testApp } from "./testing";
 import { texts } from "./texts";
@@ -53,6 +53,16 @@ describe("the keyboard", () => {
       expect(new Set(keys).size).toBe(keys.length);
     }
   });
+});
+
+it("S finds groups on every screen, and F and / search, but for what they did there before", () => {
+  const other: Record<string, unknown> = { "article F": "followUp", "menu /": "find", "search /": "changeSearch" };
+  for (const screen of (Object.keys(commands) as ScreenName[]).filter((screen) => screen !== "write")) {
+    expect(commandOf(screen, "S", true)).toBe("findGroups");
+    for (const name of ["F", "/"]) {
+      expect(commandOf(screen, name, true)).toBe(other[`${screen} ${name}`] ?? "search");
+    }
+  }
 });
 
 describe("Caps Lock", () => {

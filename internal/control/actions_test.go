@@ -63,6 +63,11 @@ func TestDescribe(t *testing.T) {
 		{"user.limit", []string{"alice", "", "0"}, []string{"alice"}, "moderated-posts=0"},
 		{"admin.access", []string{"kris", "read-only"}, []string{"kris"}, "access=read-only"},
 		{"peer.legacy.inbound.set", []string{"up", "from", "192.0.2.1", "from", "192.0.2.2"}, []string{"up"}, "from=192.0.2.1 from=192.0.2.2"},
+		{"peer.spam", []string{"up", "report"}, []string{"up"}, "spam-filter=report"},
+		{"spam.rule.set", []string{"casino", "pattern=a=b c", "until="}, []string{"casino"}, `pattern="a=b c" until=""`},
+		{"spam.drop", []string{"config.set", "spam.body", "drop"}, []string{"spam.body"}, "value=drop"},
+		{"spam.drop", []string{"spam.rule.add", "casino", "action=drop"}, []string{"casino"}, "action=drop"},
+		{"spam.drop", []string{"spam.drop", "admin.add", "kris", "full", "hunter2"}, nil, "action=spam.drop"},
 		{"group.remove", []string{"a", "b"}, nil, `arguments="2 that do not fit"`},
 	} {
 		got := control.Describe(control.Request{Action: test.action, Args: test.args}, "")

@@ -11,8 +11,9 @@ A gonn site needs little routine work: storage is circular, expiry runs by itsel
 | Daily | Look at the alerts or the daily report | Chapter 11; the report timer below |
 | Weekly | Review control messages | `gonn group control list` |
 | Weekly | [Decide on new groups](#unknown-groups) | `gonn group unknown review` |
+| Weekly; daily after a change to `drop` | [Look through what the spam filter dropped](#the-spam-filter) | `gonn spam status`, `gonn spam list` |
 | Weekly | Look for failed logins and lockouts | `journalctl -u gonn \| grep 'login '` |
-| Weekly | Look for changes that nobody of you made | `gonn admin log --since 168h` ([the journal](19-admin-interface.md#the-journal)) |
+| Weekly | Look for changes that nobody of you made | `gonn admin log --since 168h` ([the journal](20-admin-interface.md#the-journal)) |
 | Weekly | Check peer queues and refusals | `gonn peer status`, `gonn stats` |
 | Monthly | Check retention per metabuf; plan growth; clean up retired buffers | `gonn stats`, `gonn storage buffer list`, `gonn storage buffer cleanup` |
 | Monthly | Review reader accounts and peer logins | `gonn reader list`, `gonn peer user list` |
@@ -85,6 +86,22 @@ gonn group unknown review --site /var/lib/gonn
 ```
 
 [Chapter 7](07-groups.md#from-the-list-to-the-decision) explains the answers. An article from before a group was created does not come into it, so do not wait too long with those that you want. If you have put groups on the junk list, [send your upstream the new exclusions](09-subscriptions.md#tell-the-upstream-what-you-do-not-want).
+
+## The spam filter
+
+Nobody but you learns of an article that the [spam filter](19-spam-filter.md) dropped by mistake. Once a week:
+
+```sh
+gonn spam status --site /var/lib/gonn
+gonn spam list --site /var/lib/gonn
+gonn spam rule list --site /var/lib/gonn
+```
+
+- Look for articles that are no spam. [Chapter 19](19-spam-filter.md#when-a-good-article-was-dropped) says what to do about one, and how to list only what was dropped.
+- Remove rules that are `(over)`, or that have not hit for months.
+- If all is in `report` and the hits have been right for a while, [switch a check to `drop`](19-spam-filter.md#switch-a-check-to-drop).
+
+The list goes back 30 days and has at most 10,000 hits. The copies in `spam` can be gone much sooner.
 
 ## Control messages
 
@@ -215,7 +232,7 @@ gonn peer list --site /var/lib/gonn
 gonn peer user list --site /var/lib/gonn downstream.example.com
 ```
 
-Disable reader accounts nobody uses, and remove management logins and [admin accounts](19-admin-interface.md#who-gets-in) of people who have left (`gonn admin list`). Look at the peers marked `legacy`: do the addresses still belong to them, and can they still do no better ([chapter 8](08-peers.md#legacy-peers))? Quarterly, rotate:
+Disable reader accounts nobody uses, and remove management logins and [admin accounts](20-admin-interface.md#who-gets-in) of people who have left (`gonn admin list`). Look at the peers marked `legacy`: do the addresses still belong to them, and can they still do no better ([chapter 8](08-peers.md#legacy-peers))? Quarterly, rotate:
 
 - inbound peer passwords, agreed with each peer (`gonn peer inbound set`);
 - management logins (`gonn peer user rotate`);

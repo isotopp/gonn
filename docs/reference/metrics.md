@@ -17,6 +17,7 @@ The token file is relative to the site directory unless absolute. It is read on 
 The plain listener has no authentication. Anyone who can reach it reads every series below, including:
 
 - the name of every outbound peer and every [legacy peer](cli.md#legacy-peers), as the `peer` label, and which feeds run without TLS and login (`gonn_legacy_peer`);
+- the name of every peer that sends articles, how many of them [the spam filter](nntp-responses.md#the-spam-filter) hit, and the names of [your rules](cli.md#spam-rules) (`gonn_spam_…`);
 - each peer's queue depth (`gonn_outbound_waiting`) and open connections (`gonn_outbound_connections`), and so when a peer is down or slow;
 - each peer's reply counts (`gonn_outbound_replies_total`) and round-trip times (`gonn_outbound_round_trip_seconds`);
 - each peer queue's sync times (`gonn_database_sync_duration_seconds{database="queue"}`), and the site's own sync rounds;
@@ -43,7 +44,14 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_admission_state` | gauge | `state` | One series for each admission state, `running`, `disk_full`, `low_space` and `failed`; the current one is 1, the others 0. See [Admission state](#admission-state) |
 | `gonn_store_failed` | gauge | `store` | 1 for each store that failed permanently since the start (`articles`, `metadata`, `cycbuff:<name>`, `queue:<peer>`); absent for the others |
 | `gonn_storage_free_bytes` | gauge | | Bytes that gonn can still write on the filesystem of the storage directory (`paths.storage`), without what the filesystem reserves for root. Absent from a scrape if they cannot be read. Buffers and stores that you put on other filesystems are not in it |
-| `gonn_articles_total` | counter | `decision` | Transit articles by decision: `accepted`, `refused`, `rejected`, `deferred`, `junk` |
+| `gonn_articles_total` | counter | `decision` | Transit articles by decision: `accepted`, `refused`, `rejected`, `deferred`, `junk`, `spam` |
+| `gonn_spam_errors_total` | counter | | Articles that went past the [spam filter](nntp-responses.md#the-spam-filter) because it failed. See [the log](log-messages.md) |
+| `gonn_spam_hits_total` | counter | `check`, `action` | [Hits of the spam filter](#hits-of-the-spam-filter) on articles of peers and posts of readers |
+| `gonn_spam_peer_hits_total` | counter | `peer`, `action` | Those on the articles of each peer that may send any |
+| `gonn_spam_rule_hits_total` | counter | `rule` | Articles and posts that each [rule](cli.md#spam-rules) hit, `accept` rules included. A rule that is removed has no series any more. |
+| `gonn_spam_check_seconds` | histogram | | Time the spam filter took for each article; see [Latency histograms](#latency-histograms) |
+| `gonn_spam_keys` | gauge | `check` | Keys in the table of `body`, `sender` and `host`, at most 100,000 each. A key is, for example, one text. The keys of `sender` and `host` stay for a day, so these tables may be full without a loss. |
+| `gonn_spam_keys_dropped_total` | counter | `check` | Keys that lost their place in a full table while their count still held. If it grows, floods can get past the check. |
 | `gonn_offers_deferred_total` | counter | `reason` | Offers of peers that gonn put off: `in_transfer`, `admission_stopped`, `store_error`. See [Deferred offers](#deferred-offers) |
 | `gonn_accepted_bytes_total` | counter | | Bytes of accepted transit articles |
 | `gonn_transit_reply_duration_seconds` | histogram | `command` | Time to answer `ihave`, `check` and `takethis` from transit peers; see [Latency histograms](#latency-histograms) |
@@ -105,12 +113,26 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `accepted` | `235`, `239` | Stored |
 | `refused` | `435`, `438`, some `437` and `439` | Already known, [rejected before](nntp-responses.md#rejected-articles), or offered with a [Message-ID no article may have](nntp-responses.md#message-ids), counted when the offer is declined; or transferred with a `Path` that already names this site ([Path](nntp-responses.md#path)) |
 | `junk` | `235`, `239` | Stored in [the group `junk`](nntp-responses.md#articles-for-unknown-groups) only, and not passed on, because it names no carried group. `accepted` and `gonn_accepted_bytes_total` do not include it. |
+| `spam` | `235`, `239` | Dropped by [the spam filter](nntp-responses.md#the-spam-filter): not filed in its groups and not passed on, with or without a copy in [the group `spam`](nntp-responses.md#the-group-spam). `accepted` and `gonn_accepted_bytes_total` do not include it. |
 | `rejected` | `437`, `439` | Transferred but not taken: no carried group (unless it is `junk`), too old, dated more than 24 hours ahead, not [approved](nntp-responses.md#approval) for a moderated group, a [malformed](nntp-responses.md#malformed-headers) header, a Message-ID mismatch, too large for the buffer, over `articles.max-bytes`, or badly framed. An article of the last two kinds counts here, and only here, also if its `TAKETHIS` names a Message-ID that gonn knows or would defer. Most rejected articles are offered [only once](nntp-responses.md#rejected-articles): later offers count as `refused`. |
 | `deferred` | `436` after the transfer, `400` to `TAKETHIS` | Transferred but not taken now; the sender should retry. A storage error, a failed commit, or a control message whose [signature cannot be checked now](nntp-responses.md#control-messages-for-groups-not-carried). Offers that gonn puts off are counted [on their own](#deferred-offers). |
 
 A transferred article counts at most once.
 
 **Reader posts are not counted in `gonn_articles_total`, `gonn_offers_deferred_total` or `gonn_accepted_bytes_total`.** They do appear in `gonn_filing_items_total`. A reader post refused as a duplicate Message-ID is counted as `refused`, but not one for a moderator.
+
+### Hits of the spam filter
+
+`gonn_spam_hits_total` counts an article once for each `check` that hits it: `crosspost`, `binary`, `body`, `sender`, `host`, or `rule` for all your rules together. So the sum over the checks can be higher than the number of articles. `gonn stats` has the articles: `articles spam` and `articles spam reported`.
+
+| `action` | Meaning |
+|---|---|
+| `report` | The check only reports, or an exception holds, such as [`peer spam`](cli.md#gonn-peer). The article may still be dropped because of another check. |
+| `drop` | The check drops the article, or refuses the post |
+
+**Posts of readers have no peer.** They are in `gonn_spam_hits_total` and `gonn_spam_rule_hits_total`, but not in `gonn_spam_peer_hits_total`, and not in the two lines of `gonn stats`. A post for a moderator counts when it comes back, or if the filter refuses it.
+
+An article that gonn defers does not count until it comes again.
 
 ### Deferred offers
 
@@ -178,6 +200,7 @@ Each histogram has the usual `_bucket`, `_sum` and `_count` series. The buckets 
 | `…{command="takethis"}` | The end of the article | Its reply, including the wait for a free ingest worker and behind earlier replies |
 | `gonn_reader_post_duration_seconds` | The end of the article | The `240` or `441` reply. A `240` waits for a sync round, so this includes the round, and the reverse lookup of the reader's address (at most 1 s). The `340` reply to `POST` itself is not timed, and neither are posts to moderated groups that go to the moderator, mailed or not, since the time is the mail server's. |
 | `gonn_web_reader_request_duration_seconds` | The end of the request, its body included | The beginning of the reply. The time to send it depends on the client's line and is not included. The time of a login includes the wait after failed logins, and for a password check slot. |
+| `gonn_spam_check_seconds` | | All checks and rules on one article of a peer or post of a reader. It is a few microseconds for most, so nearly all are in the first bucket, and the average (`_sum` by `_count`) tells more than the p50. |
 | `gonn_search_duration_seconds` | | One look through the header file. Looking up the hits in the article store is not included. |
 | `gonn_filing_batch_duration_seconds` | | One commit of the filing writer, with the articles it files together |
 | `gonn_spool_sync_duration_seconds` | | One data sync of a buffer |
@@ -330,6 +353,17 @@ articles refused: 1
 articles rejected: 2
 articles deferred: 0
 articles junk: 0
+articles spam: 0
+articles spam reported: 0
+spam filter failures: 0
+spam filter p50: 5µs
+spam filter p99: 9.9µs
+spam filter keys body: 3
+spam filter keys dropped body: 0
+spam filter keys sender: 4
+spam filter keys dropped sender: 0
+spam filter keys host: 0
+spam filter keys dropped host: 0
 offers deferred in transfer: 0
 offers deferred admission stopped: 0
 offers deferred store error: 0
@@ -429,7 +463,12 @@ storage default capacity bytes: 1073741824
 | `uptime` | now − `gonn_start_time_seconds` |
 | `admission` | `gonn_admission_state`, `gonn_store_failed`. The state, then `; reason: <reason>` unless running, then `; failed: <store> (<error>), …` for each failed store. For example `admission: failed; reason: article store failed; failed: articles (write …: input/output error)`. The reason is `metadata database failed` for `metadata.sqlite`. |
 | `storage free bytes` | `gonn_storage_free_bytes`; `unknown` and the reason if they cannot be read |
-| `articles accepted`, `refused`, `rejected`, `deferred`, `junk` | `gonn_articles_total` |
+| `articles accepted`, `refused`, `rejected`, `deferred`, `junk`, `spam` | `gonn_articles_total` |
+| `articles spam reported` | Articles of peers with a hit that were not dropped. `gonn_spam_hits_total`, `gonn_spam_peer_hits_total` and `gonn_spam_rule_hits_total` count the hits; [`gonn spam status`](cli.md#gonn-spam) shows those of the last day and week. |
+| `spam filter failures` | `gonn_spam_errors_total` |
+| `spam filter p50`, `p99` | `gonn_spam_check_seconds` |
+| `spam filter keys <check>` | `gonn_spam_keys` |
+| `spam filter keys dropped <check>` | `gonn_spam_keys_dropped_total` |
 | `offers deferred in transfer`, `admission stopped`, `store error` | `gonn_offers_deferred_total` |
 | `articles accepted bytes` | `gonn_accepted_bytes_total` |
 | `transit <command> reply p50`, `p99` | `gonn_transit_reply_duration_seconds` |

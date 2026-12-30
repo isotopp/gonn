@@ -17,12 +17,6 @@ import (
 	"gonn/internal/sitefile"
 )
 
-// junkPlan is what switching the group junk on would do.
-type junkPlan struct {
-	// BufferBytes is the size of the buffer to make, or 0 if there is one.
-	BufferBytes int64 `json:"buffer_bytes"`
-}
-
 func groupJunkCommand(site *string) *cobra.Command {
 	junk := &cobra.Command{Use: "junk", Short: "Keep articles for groups that the site does not carry"}
 	junk.AddCommand(junkAddCommand(site), junkRemoveCommand(site), junkListCommand(site), junkEnableCommand(site), &cobra.Command{
@@ -66,7 +60,7 @@ above disk.min-free.`,
 	}
 	enable.Flags().StringVar(&size, "size", "", "size of a new buffer in KiB, MiB, or GiB (default "+sitefile.FormatCapacity(site.JunkBufferBytes)+")")
 	return asks(enable, func(cmd *cobra.Command, _ []string) (string, error) {
-		plan, err := structuredReply[junkPlan](cmd, *siteDir, control.Request{Action: "group.junk.plan", Args: args()})
+		plan, err := structuredReply[bufferPlan](cmd, *siteDir, control.Request{Action: "group.junk.plan", Args: args()})
 		if err != nil || plan.BufferBytes == 0 {
 			return "", err
 		}
@@ -92,52 +86,29 @@ func (s *daemon) junkSize(args []string) (int64, error) {
 }
 
 // planJunk says what enableJunk would do, or why it would refuse.
-func (s *daemon) planJunk(args []string) (junkPlan, error) {
+func (s *daemon) planJunk(args []string) (bufferPlan, error) {
 	size, err := s.junkSize(args)
 	if err != nil {
-		return junkPlan{}, err
+		return bufferPlan{}, err
 	}
-	bytes, err := s.storage.CheckJunkBuffer(size, site.JunkBufferBytes, s.roomForBuffer)
-	return junkPlan{BufferBytes: bytes}, err
-}
-
-// roomForBuffer says whether a buffer of size bytes leaves gonn enough free
-// space to take articles.
-func (s *daemon) roomForBuffer(size int64) error {
-	room, err := s.storageRoom()
-	if err != nil {
-		return fmt.Errorf("free space of the storage directory: %w", err)
-	}
-	if size > room {
-		return fmt.Errorf("too little space for a buffer of %s: the disk has room for %s above disk.min-free (GONN_MIN_FREE)",
-			sitefile.FormatCapacity(size), formatBytes(uint64(max(room, 0))))
-	}
-	return nil
+	bytes, err := s.storage.CheckOwnBuffer(groups.Junk, size, site.JunkBufferBytes, s.roomForBuffer)
+	return bufferPlan{BufferBytes: bytes}, err
 }
 
 // enableJunk makes the buffer of the group junk if there is none, and switches
-// junk on. It holds neither the mutex nor the readers' posts while the disk
-// allocates the buffer. If junk cannot be switched on, the new buffer goes again.
+// junk on.
 func (s *daemon) enableJunk(ctx context.Context, args []string) (string, error) {
 	size, err := s.junkSize(args)
 	if err != nil {
 		return "", err
 	}
-	made, err := s.storage.MakeJunkBuffer(ctx, size, site.JunkBufferBytes, s.roomForBuffer)
+	made, set, err := s.withOwnBuffer(ctx, groups.Junk, size, site.JunkBufferBytes,
+		control.Request{Action: "config.set", Args: []string{junkSetting, "true"}})
 	if err != nil {
-		return "", err
-	}
-	set, err := s.handle(ctx, control.Request{Action: "config.set", Args: []string{junkSetting, "true"}})
-	if err != nil {
-		if made != "" {
-			if undo := s.storage.UndoJunkBuffer(context.WithoutCancel(ctx), made); undo != nil {
-				err = errors.Join(err, fmt.Errorf("the new buffer %s could not be removed: %w", made, undo))
-			}
-		}
 		return "", err
 	}
 	var out strings.Builder
-	for _, buffer := range s.storage.Active().JunkBuffers() {
+	for _, buffer := range s.storage.Active().OwnBuffers(groups.Junk) {
 		verb := "use"
 		if buffer.Name == made {
 			verb = "made"
@@ -157,7 +128,7 @@ func (s *daemon) disableJunk(ctx context.Context, args []string) (string, error)
 	if err != nil || s.config().Articles.Junk {
 		return out, err
 	}
-	for _, buffer := range s.storage.Active().JunkBuffers() {
+	for _, buffer := range s.storage.Active().OwnBuffers(groups.Junk) {
 		out += fmt.Sprintf("kept buffer %[1]s of %[2]s; to delete it and its articles:\n"+
 			"  gonn storage buffer retire %[1]s\n  gonn storage buffer drain %[1]s\n  gonn storage buffer remove %[1]s\n", buffer.Name, buffer.Size)
 	}

@@ -4,7 +4,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 )
@@ -120,36 +119,5 @@ INSERT INTO journal SELECT i, 0, 'old', 'reload', '[]', 0, '', '' FROM n`, MaxJo
 	}
 	if first, last := entries[0], entries[len(entries)-1]; first.By != "new" || last.By != "old" || last.ID != 3 {
 		t.Errorf("the latest is %+v, the oldest %+v", first, last)
-	}
-}
-
-// Version 17 is that of v0.7.0.
-func TestSchema17IsMigrated(t *testing.T) {
-	t.Parallel()
-	path := filepath.Join(t.TempDir(), Filename)
-	db, err := openDB("file:"+path, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.ExecContext(t.Context(), strings.TrimSuffix(schema, addJournal)+
-		"INSERT INTO group_creations VALUES ('local.admin', 1, 'operator'); PRAGMA user_version = 17"); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
-	store, err := Open(t.Context(), path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	if got, want := columns(t, store), columns(t, openJournal(t)); got != want {
-		t.Errorf("migrated columns\n%s\nand those of a new file\n%s", got, want)
-	}
-	if creations, err := store.GroupCreations(t.Context()); err != nil || len(creations) != 1 {
-		t.Errorf("creations %+v, %v", creations, err)
-	}
-	if err := store.AddJournalEntry(t.Context(), JournalEntry{By: "command", Action: "reload"}); err != nil {
-		t.Error(err)
 	}
 }

@@ -210,6 +210,27 @@ These are about [the file with the past of the metrics](site-directory.md#the-hi
 | `remove the pending newgroups of groups that are carried now` | `WARN` | `error` | The same for groups added in another way. |
 | `dismiss the pending newgroups for groups on the junk list` | `WARN` | `error` | The [junk list](cli.md#the-junk-list) works, but `newgroup` messages for its groups may still be on the review list. Ignore those messages. Look at the disk. |
 
+## Spam filter
+
+A flood is logged when it begins and when it ends, and not for each article. For `body`, `sender` and `host`, it is the articles that count together, such as those with the same text. It begins when their count passes the limit of the check, and ends when no more came for 2 hours (`body`), 30 minutes (`sender`) or 1 hour (`host`). `crosspost`, `binary` and your rules (`check=rule`) count no articles. There, more than 20 hits on the articles of one peer or user within an hour are a flood, which ends after an hour without any. One flood can have a line for each check that hits it.
+
+| Message | Level | Fields | Meaning, and what to do |
+|---|---|---|---|
+| `a spam flood begins` | `WARN` | `check`, `peer`, `user`, `count`, `limit`, `message-id` | `peer` or `user` sent the article that passed the limit; others may send the same. Look at it with [`gonn spam show`](cli.md#gonn-spam). If the check reports, the articles get through: once you trust it, set it to `drop`. A flood that goes on after a restart begins again. |
+| `a spam flood ended` | `INFO` | `check`, `peer`, `user`, `articles`, `took` | `articles` is how many the check hit, and `took` the time from the first to the last. The line comes up to a minute after the quiet time. Nothing to do. |
+| `more spam floods began or ended than the log shows` | `WARN` | `begun`, `ended` | gonn logs at most 10 floods that begin and 10 that end in a minute, and follows at most 1,000 at a time. So many lines were left out. [`gonn spam list`](cli.md#the-list-of-hits) and the [metrics](metrics.md#hits-of-the-spam-filter) have the hits. |
+| `read the spam hits of the last week, new ones are not saved until a restart` | `WARN` | `error` | At the start, `metadata.sqlite` did not give the numbers that [`gonn spam status`](cli.md#gonn-spam) shows. They count from zero, and are forgotten at the stop. The filter works. Look at the disk, then restart gonn. |
+| `the spam filter failed, the article goes past it` | `ERROR` | `message-id`, `error` | An error in gonn. The article is treated as if the filter had found nothing. At most one line in a minute; [`gonn_spam_errors_total`](metrics.md) counts all. Report it. |
+| `the spam filter drops articles without keeping copies in the group spam` | `WARN` | `reason`, `command` | At the start and at each `reload`: a check or a rule is set to `drop`, but [the group `spam`](cli.md#the-group-spam) has no place for the copies. This happens after an edit of `site.yaml` or `spam-rules.yaml` by hand. Run `command`, which makes the buffer. |
+| `no copy of a dropped article is kept in the group spam` | `WARN` | `message-id`, `error` | The article is dropped all the same. For example, it is larger than the buffer, or [the group `spam`](cli.md#the-group-spam) has no buffer. At most one line in a minute. Look at the error. If there is no buffer, `gonn spam mode <check> drop` makes one. |
+| `read the counts of the spam filter, new ones are not saved until a restart` | `WARN` | `error` | At the start, `metadata.sqlite` did not give what the [checks that count](nntp-responses.md#the-spam-filter) had counted. They count from zero, and forget it at the stop. Look at the disk, then restart gonn. |
+| `read the list of spam hits, new ones are not saved until a restart` | `WARN` | `error` | At the start, `metadata.sqlite` did not give [the list of hits](cli.md#the-list-of-hits). It begins empty, and is forgotten at the stop. The filter works. Look at the disk, then restart gonn. |
+| `write the counts of the spam filter` | `WARN` | `error` | The counts, [the list of hits](cli.md#the-list-of-hits) or the hits of the last week are not saved. gonn keeps them in memory and tries again every minute. Look at the disk. If `admission state changed` with `failed` comes too, gonn tries no more, and you have to restart it. Logged once until it works again. |
+| `the counts of the spam filter are written again` | `INFO` | | The end of that. Nothing to do. |
+| `read the hits of the spam rules, new ones are not saved until a restart` | `WARN` | `error` | At the start, `metadata.sqlite` did not give the hits that [`gonn spam rule list`](cli.md#spam-rules) shows. The rules work. gonn counts from zero and forgets it at the stop. Look at the disk, then restart gonn. |
+| `write the hits of the spam rules` | `WARN` | `error` | The hits are not saved. gonn keeps them in memory and tries again every minute. Look at the disk. Logged once until it works again. |
+| `the hits of the spam rules are written again` | `INFO` | | The end of that. Nothing to do. |
+
 ## Logins and connections
 
 gonn does not log successful logins. [Chapter 15](../handbook/15-security.md#the-log-lines) explains these lines, and how fail2ban uses them.

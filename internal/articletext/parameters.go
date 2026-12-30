@@ -166,3 +166,14 @@ func skipBlanks(s []byte) []byte {
 	}
 	return nil
 }
+
+// Parameters reads an unfolded field such as Injection-Info: a value, which it
+// returns in lower case, then parameters with names. parameter returns the first
+// one of a name, which is in lower case, and nothing if there is none.
+func Parameters(field []byte) (value string, parameter func(name string) string) {
+	p := parseParameters(field)
+	return p.value, func(name string) string {
+		value, _ := p.exactly(name)
+		return string(value)
+	}
+}

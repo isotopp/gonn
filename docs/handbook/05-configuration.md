@@ -11,9 +11,10 @@ This chapter explains where gonn keeps its configuration, how to change it on a 
 | `storage-proposed.yaml` | Staged storage changes, waiting for `gonn storage sync` | `gonn storage ...` |
 | `groups.yaml` | Carried groups. Control messages waiting for review are in `metadata.sqlite`. | `gonn group ...` (chapter 7) |
 | `junk-groups.txt` | The unknown groups that you decided against | `gonn group unknown ...`, `gonn group junk ...` ([chapter 7](07-groups.md#the-junk-list)) |
+| `spam-rules.yaml` | Your own rules of the spam filter | `gonn spam rule ...` ([chapter 19](19-spam-filter.md#rules-of-your-own)) |
 | `control-keys.yaml`, `control-keys.gpg` | The keys that sign control messages, and their groups | `gonn group control key ...` ([chapter 7](07-groups.md#the-keys)) |
 | `nnrp/readers.yaml` | Reader accounts, their group patterns and limits, password verifiers | `gonn reader ...` (chapter 10) |
-| `admins.yaml` | The accounts of the [admin interface](19-admin-interface.md#who-gets-in), with password verifiers | `gonn admin ...` (chapter 19) |
+| `admins.yaml` | The accounts of the [admin interface](20-admin-interface.md#who-gets-in), with password verifiers | `gonn admin ...` (chapter 20) |
 | `nnrp/moderators` | The mail addresses for posts to moderated groups | `gonn moderators ...` (chapter 10) |
 | `nnrp/motd.txt` | The message of the day | `gonn motd ...` (chapter 10) |
 | `peers/<peer>/identity.yaml` | A peer's credentials, or the addresses of a [legacy peer](08-peers.md#legacy-peers), outbound address and TLS settings, queue window, number of outbound connections | `gonn peer inbound set`, `gonn peer outbound set`, `gonn peer legacy ...` (chapter 8) |
@@ -39,7 +40,7 @@ gonn: articles.history-window must be a positive duration such as 2160h, not "30
 
 Changes take effect at once. A listener change opens the new address before closing the old one, so a failure leaves the old listener in place. Sessions in transit mode that arrived on a closed address carry on until they end. Sessions in reader mode on a closed address are disconnected.
 
-**gonn remembers each change.** `gonn admin log` lists what was changed, when, and whether it worked ([the journal](19-admin-interface.md#the-journal)).
+**gonn remembers each change.** `gonn admin log` lists what was changed, when, and whether it worked ([the journal](20-admin-interface.md#the-journal)).
 
 To see what is in effect:
 
@@ -92,7 +93,7 @@ gonn reload --site /var/lib/gonn
 
 With systemd, `systemctl reload gonn` does the same.
 
-`reload` reads `site.yaml`, `groups.yaml`, `junk-groups.txt`, `control-keys.yaml`, `control-keys.gpg`, `admins.yaml`, `nnrp/readers.yaml`, `nnrp/moderators`, `nnrp/motd.txt`, `storage.yaml`, every peer's files, the TLS certificate, and the mail password. It checks all of them before applying any. If anything is wrong, it reports the error and the daemon carries on with the settings it had:
+`reload` reads `site.yaml`, `groups.yaml`, `junk-groups.txt`, `spam-rules.yaml`, `control-keys.yaml`, `control-keys.gpg`, `admins.yaml`, `nnrp/readers.yaml`, `nnrp/moderators`, `nnrp/motd.txt`, `storage.yaml`, every peer's files, the TLS certificate, and the mail password. It checks all of them before applying any. If anything is wrong, it reports the error and the daemon carries on with the settings it had:
 
 ```console
 $ gonn reload --site /var/lib/gonn
@@ -107,7 +108,8 @@ Things to know about hand edits:
 - **Leave `version` at the top of `site.yaml` as it is.** It is the format of the file, `2` for this gonn, not a setting, and gonn writes it on every save. A file without it is an older format, version 1, which `gonn serve` migrates on start and keeps as `site.yaml.v1` ([chapter 16](16-upgrading.md#what-happens-on-start)).
 - **gonn saves the files again, but keeps your notes.** The next `config set`, `storage`, `group`, `reader`, `admin`, or `peer` command saves the file it changes from the daemon's settings. It changes only the values that differ and keeps your comments (above, beside and below a key) and the order of keys. Entries in a list keep their comments by `name` (groups, buffers, metabufs, rules, admins) or `username` (reader logins), so adding one does not move another's notes. A value the command changes, a rotated password's verifier for instance, replaces the old one. Every save writes two-space indentation, list dashes indented under their key; a file indented otherwise is re-indented on its first save, with its comments. Blank lines between keys are dropped. Comments you add to `storage-proposed.yaml` stay until `storage sync`, which keeps those of `storage.yaml` instead. `peers/<peer>/effective.yaml` is generated and rewritten whole.
 - **Buffers and metabufs cannot be changed by hand.** `reload` applies changes to storage *rules* in `storage.yaml`, but rejects changes to the buffers with `buffer changes require storage commands` and to metabuf membership with `metabuf changes require storage sync`. Use the commands in chapter 6.
-- **Edit while the daemon runs, or while it is stopped, but finish before the next command.** If a command saves a file between your edit and your `reload`, your edit is overwritten.
+- **Edit while the daemon runs, or while it is stopped, but finish before the next command.** If a command saves a file between your edit and your `reload`, your edit is overwritten. `junk-groups.txt` and `spam-rules.yaml` are safe: their commands refuse until you have run `gonn reload`.
+- **Do not write `drop` for the spam filter by hand.** It works, but makes no buffer for the copies of dropped articles. Use [`gonn spam mode`](19-spam-filter.md#switch-a-check-to-drop) or `gonn spam rule`.
 
 Write a hand-edited file through a temporary file and a rename, keeping it private to the daemon user, so the daemon never reads half a file:
 
@@ -167,7 +169,7 @@ The NNTP service can listen in both TLS modes at once. Set one address to the em
 
 **Peers and readers share the two NNTP listeners.** Every session starts in transit mode, for peers. `MODE READER` switches it to reader mode while `reader.enabled` is on; while it is off, `MODE READER` gets `502` and the connection closes. Turning `reader.enabled` off ends the sessions in reader mode and leaves the peers' sessions running. The session limits, `concurrency.max-sessions`, `login.max-sessions-per-address`, `login.deadline` and the lockout keys under `login`, count the sessions of both modes together. The settings of one mode keep its prefix: `transit.outbound-window` for peers, `reader.posts-per-hour` and `reader.moderated-posts-per-hour` for readers.
 
-The management listener has a switch for each of its web apps. `web.peers` offers the peers' subscription app at `/peers/` ([chapter 9](09-subscriptions.md#letting-the-peer-manage-its-own-request)), and `web.readers` the [web interface for readers](10-readers.md#the-web-interface-for-readers) at `/readers/`, a newsreader in the browser. `web.admin` offers the [admin interface](19-admin-interface.md) at `/admin/`. An app that is off answers `404`. Each app has its version in its path, such as `/peers/v1/`. `/peers/`, `/readers/` and `/admin/` lead to the current one, so give people those addresses.
+The management listener has a switch for each of its web apps. `web.peers` offers the peers' subscription app at `/peers/` ([chapter 9](09-subscriptions.md#letting-the-peer-manage-its-own-request)), and `web.readers` the [web interface for readers](10-readers.md#the-web-interface-for-readers) at `/readers/`, a newsreader in the browser. `web.admin` offers the [admin interface](20-admin-interface.md) at `/admin/`. An app that is off answers `404`. Each app has its version in its path, such as `/peers/v1/`. `/peers/`, `/readers/` and `/admin/` lead to the current one, so give people those addresses.
 
 `/` is a welcome page in two parts: the web interfaces that are on, each with whom it is for and which login it wants, and below them the documentation. If no interface is on, the page has only the documentation. At its end it shows the version of gonn; `gonn config set web.show-version false` takes that away. **The handbooks need no login and have no switch:** whoever reaches the listener can read this documentation at `/handbooks/operator/`, the [handbook for peers](../peer/README.md) at `/handbooks/peer/`, and the [handbook for readers](../reader/README.md) at `/handbooks/reader/`. They are the same on every site and show nothing of yours. [Chapter 15](15-security.md#network-exposure) says how to keep them from the public all the same.
 
@@ -211,7 +213,7 @@ gonn config set --site /var/lib/gonn web.trusted-proxies 127.0.0.1
 
 From then on `login failed` lines and posts have the address of the client. Check it: log in with a wrong password through the proxy from another computer, and look for the line in the log. The [`site.yaml` reference](../reference/site-yaml.md#behind-a-reverse-proxy) says how gonn reads the header, and whom not to trust.
 
-**To keep the [admin interface](19-admin-interface.md) to known addresses,** let the proxy refuse `/admin` to all others. The example has the lines, commented out, and [chapter 19](19-admin-interface.md#limit-it-to-some-addresses) explains them.
+**To keep the [admin interface](20-admin-interface.md) to known addresses,** let the proxy refuse `/admin` to all others. The example has the lines, commented out, and [chapter 20](20-admin-interface.md#limit-it-to-some-addresses) explains them.
 
 An access log of the proxy shows which address read which article ([what you can see of a reader](15-security.md#what-you-can-see-of-a-reader)). The example therefore leaves `/readers/` out of it.
 
@@ -332,7 +334,7 @@ Tracking the configuration in git makes changes reviewable and reversible. Not e
 
 | Safe to commit | Do not commit |
 |---|---|
-| `site.yaml`, `storage.yaml`, `groups.yaml`, `junk-groups.txt`, `nnrp/moderators`, `nnrp/motd.txt` | `nnrp/readers.yaml` (password verifiers) |
+| `site.yaml`, `storage.yaml`, `groups.yaml`, `junk-groups.txt`, `spam-rules.yaml`, `nnrp/moderators`, `nnrp/motd.txt` | `nnrp/readers.yaml` (password verifiers) |
 | `peers/*/allowed.yaml`, `requested.yaml` | `peers/*/identity.yaml` (outbound passwords in clear, inbound verifiers) |
 | | `admins.yaml` (password verifiers) |
 | | `tls/key.pem`, the metrics token file, the mail password file |

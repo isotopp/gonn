@@ -635,11 +635,18 @@ func (r *run) compareArrivals() {
 	if r.rng.IntN(4) == 0 {
 		since = r.now.Add(-2 * historyWindow)
 	}
-	limit := 1 + r.rng.IntN(200)
+	limit, half := 1+r.rng.IntN(200), r.rng.IntN(2) == 0
 	ask(r, fmt.Sprintf("ArrivalsSince %v, %d at a time", since, limit), func(s *side) ([]Arrival, error) {
 		var all []Arrival
 		for before := int64(0); ; {
 			page, next, err := s.ArrivalsSince(r.ctx, since, before, limit)
+			if half && next != 0 && len(page) > 1 { // Go on within the page.
+				page = page[:len(page)/2]
+				next = page[len(page)-1].HistoryID
+			}
+			for i := range page {
+				page[i].HistoryID = 0 // They can differ between the stores.
+			}
 			all = append(all, page...)
 			if err != nil || next == 0 {
 				return all, err

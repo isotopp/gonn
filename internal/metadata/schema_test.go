@@ -140,7 +140,7 @@ func TestANewDatabaseHoldsNoArticles(t *testing.T) {
 		"SELECT group_concat(name, ' ') FROM (SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name)").Scan(&tables); err != nil {
 		t.Fatal(err)
 	}
-	if want := "applied_checkgroups applied_group_controls group_creations journal pending_controls unknown_groups unknown_groups_key"; tables != want {
+	if want := "applied_checkgroups applied_group_controls group_creations journal pending_controls spam_counts spam_counts_key spam_hits spam_hours spam_rule_hits unknown_groups unknown_groups_key"; tables != want {
 		t.Errorf("tables %q; want %q", tables, want)
 	}
 }

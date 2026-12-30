@@ -8,6 +8,7 @@ import (
 
 	"gonn/internal/article"
 	"gonn/internal/articles"
+	"gonn/internal/groups"
 	"gonn/internal/spool"
 	"gonn/internal/storage"
 	"gonn/internal/withdrawal"
@@ -30,8 +31,12 @@ func withdrawalTarget(incoming article.Parsed) string {
 // applyWithdrawal evaluates local withdrawal within the incoming article's
 // filing transaction. A target with unavailable headers cannot be withdrawn. An
 // incoming article in junk withdraws only what is in junk too: for the rest of
-// the site it counts as rejected.
-func applyWithdrawal(filing articles.Filing, active storage.Snapshot, incoming article.Parsed, junk bool) error {
+// the site it counts as rejected. A dropped one withdraws nothing. own is the own
+// group that the incoming article is in, or empty.
+func applyWithdrawal(filing articles.Filing, active storage.Snapshot, incoming article.Parsed, own string) error {
+	if own == groups.Spam {
+		return nil
+	}
 	id := withdrawalTarget(incoming)
 	if !article.ValidMessageID(id) || id == incoming.MessageID {
 		return nil
@@ -47,7 +52,7 @@ func applyWithdrawal(filing articles.Filing, active storage.Snapshot, incoming a
 		if buffer.ID() != token.BufferID {
 			continue
 		}
-		if junk && !active.OnlyJunk(name) {
+		if own != "" && !active.HoldsOnly(name, own) {
 			return nil
 		}
 		raw, err := buffer.Read(token)

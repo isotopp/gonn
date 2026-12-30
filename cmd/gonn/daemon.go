@@ -40,6 +40,10 @@ import (
 	"gonn/internal/reader"
 	"gonn/internal/site"
 	"gonn/internal/sitefile"
+	"gonn/internal/spamfilter"
+	"gonn/internal/spamhits"
+	"gonn/internal/spamrules"
+	"gonn/internal/spamstats"
 	"gonn/internal/storage"
 	"gonn/internal/submission"
 	"gonn/internal/syncround"
@@ -57,11 +61,11 @@ import (
 // # The daemon's mutex
 //
 // mu guards what the daemon owns: cfg, file, peers, readers, motd,
-// moderators, controlKeys, junkList, checks and mail, and the order of the steps
-// that change them. It is held by reload, config set, the motd, moderators,
-// control key, peer, peer user, subscription and reader account commands, by
-// group junk add and remove and group unknown junk, which change the junk list
-// (group junk enable and disable take it for config set), the management
+// moderators, controlKeys, junkList, spamRules, checks and mail, and the order of
+// the steps that change them. It is held by reload, config set, the motd,
+// moderators, control key, peer, peer user, subscription, reader account and spam
+// rule commands, by group junk add and remove and group unknown junk, which change
+// the junk list (group junk enable and disable take it for config set), the management
 // callbacks (managementLocked) and the certificate refresh, by stats while it
 // reads the listener addresses, and by mail check while it reads mail. Every
 // listener call (Prepare, Commit, Discard and Address of the NNTP and
@@ -103,7 +107,10 @@ import (
 //     of running requests, the lock of their sessions' counter
 //     (counters.WebReader), the lock of the admin interface's sessions
 //     (adminapi), the lock of the table of unknown groups
-//     (unknowngroups.Table), the lock of the legacy peers' addresses
+//     (unknowngroups.Table), those of the spam filter's tables
+//     (spamfilter.Filter), that of the list of its hits (spamhits.List) and that of their
+//     counts (spamstats.Stats), which admission takes one after the other, the
+//     lock of the legacy peers' addresses
 //     (legacyaddr.Book), and the admission state's lock
 //     (admissionstate.Tracker), which is taken last of all.
 //
@@ -185,6 +192,8 @@ type daemon struct {
 	// junkList has the groups that the operator decided against. Admission has
 	// a copy.
 	junkList junklist.List
+	// spamRules are the operator's rules of the spam filter, which has a copy.
+	spamRules spamrules.Rules
 	// groupsChanged says that a genuine control message has changed the
 	// catalogue. Admission never takes the mutex, so the readers' settings are
 	// published in a goroutine, a moment after the peer has its answer.
@@ -209,6 +218,14 @@ type daemon struct {
 	// it finds the metadata database or the article store damaged.
 	state     *admissionstate.Tracker
 	admission *admission.Service
+	// spam is the filter that admission asks.
+	spam *spamfilter.Filter
+	// spamHits is what it found lately. Admission fills it.
+	spamHits *spamhits.List
+	// spamStats counts it, and logs floods. Admission fills it too.
+	spamStats *spamstats.Stats
+	// spamUnsaved says that the last saveSpamCounts failed.
+	spamUnsaved atomic.Bool
 	// nntp serves peers and readers on one listener pair: a session
 	// starts in transit mode, and MODE READER switches it to reader mode.
 	nntp       *nntp.Service
@@ -311,6 +328,10 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		return err
 	}
 	junkList, err := junklist.Load(siteDir)
+	if err != nil {
+		return err
+	}
+	spamRules, err := spamrules.Load(siteDir)
 	if err != nil {
 		return err
 	}
@@ -437,20 +458,53 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		// As with the creation times, that does not stop the start.
 		slog.Warn("read the counts of unknown groups, new ones are not saved until a restart", "error", err)
 	}
+	if server.spam, err = spamfilter.Open(ctx, cfg.Spam, controls, time.Now()); err != nil {
+		if ctx.Err() != nil {
+			return unlessStopped(err)
+		}
+		slog.Warn("read the counts of the spam filter, new ones are not saved until a restart", "error", err)
+	}
+	if server.spamHits, err = spamhits.Open(ctx, controls, time.Now()); err != nil {
+		if ctx.Err() != nil {
+			return unlessStopped(err)
+		}
+		slog.Warn("read the list of spam hits, new ones are not saved until a restart", "error", err)
+	}
+	if server.spamStats, err = spamstats.Open(ctx, controls, time.Now()); err != nil {
+		if ctx.Err() != nil {
+			return unlessStopped(err)
+		}
+		slog.Warn("read the spam hits of the last week, new ones are not saved until a restart", "error", err)
+	}
+	server.useSpamRules(spamRules)
+	ruleHits, err := restoreSpamRuleHits(ctx, server.spam, controls, state)
+	if err != nil {
+		if ctx.Err() != nil {
+			return unlessStopped(err)
+		}
+		// The rules work without them.
+		slog.Warn("read the hits of the spam rules, new ones are not saved until a restart", "error", err)
+	}
 	server.admission = admission.New(admission.Options{
 		Site: siteDir, History: history, Controls: controls, Storage: storageManager, Delivery: server.outbound,
 		Articles: cfg.Articles, Groups: catalogue, MaxPendingControls: settings.PendingControlLimit(), State: state,
 		Checkgroups: checkgroupsLimits, MaxPendingCheckgroupsBytes: settings.PendingCheckgroupsLimit(),
 		Stop: ctx.Done(), GroupsChanged: server.groupsChanged.signal,
-		Unknown: unknown,
+		Unknown: unknown, Spam: server.spam, SpamHits: server.spamHits, SpamStats: server.spamStats,
 	})
 	server.useJunkList(junkList)
 	// The last time is after the sessions have ended, and before the final
 	// sync round.
-	saveUnknown := func() { server.admission.SaveUnknownGroups(context.WithoutCancel(ctx)) }
-	defer saveUnknown()
-	defer every(ctx, unknownSaveInterval, saveUnknown)()
+	saveCounts := func() {
+		server.admission.SaveUnknownGroups(context.WithoutCancel(ctx))
+		server.spamStats.Tick(time.Now())
+		server.saveSpamCounts(context.WithoutCancel(ctx))
+		ruleHits.save(context.WithoutCancel(ctx))
+	}
+	defer saveCounts()
+	defer every(ctx, countSaveInterval, saveCounts)()
 	server.warnJunkOff()
+	server.warnNoSpamCopies()
 	server.renewControlChecks()
 	server.askGnuPG(ctx)
 	server.certificate.Store(&certificate)
@@ -483,7 +537,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		Site: siteDir, Certificate: server.currentCertificate, Locked: server.managementLocked, Started: server.started,
 		Admission: server.admission, History: history, Controls: controls, Storage: storageManager, Outbound: server.outbound,
 		FreeSpace:  func() (uint64, error) { return freeSpaceOf(hooks, storageDir) },
-		SyncRounds: server.rounds, Search: server.headers, LoginFailures: server.logins, Readers: server.readerCore, Users: server.users,
+		SyncRounds: server.rounds, Spam: server.spam, SpamStats: server.spamStats, Search: server.headers, LoginFailures: server.logins, Readers: server.readerCore, Users: server.users,
 		Admins: &server.admins, AdminSite: server.webSite,
 		AdminAttention: func(ctx context.Context) (attention.List, error) { return server.attention.List(ctx) },
 		// server.metrics is there before the listeners are, and so before a request.
@@ -585,8 +639,9 @@ func closeArticleStore(store *articles.Store) {
 }
 
 // openControlStore opens metadata.sqlite, which holds the pending control
-// messages, the group creations, the applied checkgroups, the unknown groups
-// and the journal of changes. The daemon owns it and passes it to the subsystems that use it.
+// messages, the group creations, the applied checkgroups, the unknown groups, the
+// counts and hits of the spam filter and its rules, and the journal of changes. The
+// daemon owns it and passes it to the subsystems that use it.
 func openControlStore(ctx context.Context, siteDir string, cfg site.Config, options metadata.Options) (*metadata.Store, error) {
 	return metadata.OpenWithOptions(ctx, filepath.Join(sitefile.Path(siteDir, cfg.Paths.Storage), metadata.Filename), options)
 }
@@ -618,9 +673,10 @@ func (s *daemon) newNNTPService(ctx context.Context) *nntp.Service {
 // back, and expired counts are freed.
 const loginSweepInterval = time.Minute
 
-// unknownSaveInterval is how often the counts of unknown groups are written. A
-// crash loses what was counted since.
-const unknownSaveInterval = time.Minute
+// countSaveInterval is how often the counts of unknown groups, of the spam filter
+// and of its rules are written, and the list of its hits, and how often gonn
+// looks for floods of spam that have ended. A crash loses what was counted since.
+const countSaveInterval = time.Minute
 
 // every calls do at each interval until ctx ends or the returned function is
 // called, which waits for a call that runs.

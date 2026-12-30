@@ -87,18 +87,32 @@ gonn has web pages for operators, a journal of who changed what, and a short pas
 
 **Before you upgrade:**
 
-- **Back up `metadata.sqlite`.** It gets schema version 18 at the first start, for the [journal](19-admin-interface.md#the-journal), and an older gonn refuses it ([Going back](#going-back)). Nothing in it is lost on the way up.
+- **Back up `metadata.sqlite`.** It gets schema version 19 at the first start, for the [journal](20-admin-interface.md#the-journal), and an older gonn refuses it ([Going back](#going-back)). Nothing in it is lost on the way up.
 - **If the web port is open, have up to 50 MB to spare** in the storage directory. gonn begins to keep the [history of its metrics](../reference/metrics.md#the-history-of-metrics) while `web.enabled` is on with `web.peers`, which is on by default. With 15 peers the file has about 10 MB after 90 days.
 
 **After the upgrade:**
 
-- **The admin interface is off** until you [switch it on](19-admin-interface.md#switch-it-on).
+- **The admin interface is off** until you [switch it on](20-admin-interface.md#switch-it-on).
 - **If you have the fail2ban filter for gonn, replace it** with the one in [chapter 15](15-security.md#fail2ban), and reload fail2ban. The old filter does not know `service=admin`, so it would not ban somebody who guesses the passwords of admins. Do it before you switch the interface on.
 - **If Apache stands before gonn,** take over the lines for `/admin` from the new [example](../examples/proxy/apache.conf), if you want to limit it to some addresses.
 - **Peers see how their feed is doing** in the app where they choose their groups. They also see sums of the whole site: how many articles come in, their size, and how fast you answer. Other peers are not named, but with one or two upstreams the sums [tell something about these](../reference/management-api.md#get-peersapiv1peerstatistics). If you do not want that, the only way is `web.peers` off, which also takes the choice of the groups away.
 - **Each change now has a line `site changed` in the log.** Look whether a program that reads your log trips over it.
 - **`gonn stats` has a new line,** `storage free bytes`, after `admission`. Scripts that count lines have to be changed.
 - **Back up `admins.yaml` too,** once you have accounts, if you name the files one by one ([chapter 13](13-backup-and-recovery.md#configuration-only-while-running)). `storage/metrics-history.sqlite` needs no backup.
+
+### The spam filter (2026-12-30)
+
+gonn has a [spam filter](19-spam-filter.md). **After the upgrade it runs, and only reports:** it drops nothing, and peers and readers see no difference.
+
+- **Going back needs your backup.** `metadata.sqlite` gets schema version 18 at the first start, and an older gonn refuses it ([Going back](#going-back)). An older gonn also refuses `spam` in `site.yaml`, which appears there when gonn saves the file, and `spam-report-only` in a peer's `identity.yaml`, which `gonn peer spam <peer> report` writes.
+- **No space is taken** until you set something to `drop`. The first such command asks, and makes a buffer of 64 MiB in `storage/spam.cycbuff`. Use the command and not an editor ([chapter 19](19-spam-filter.md#switch-a-check-to-drop)).
+- **About 30 MB more memory** are needed from the start, and about 80 MB more at the peak of a fast feed.
+- **The log has new warnings,** `a spam flood begins`, also while the filter only reports.
+- **Back up `spam-rules.yaml` too,** once you have rules, if you name the files one by one ([chapter 13](13-backup-and-recovery.md#configuration-only-while-running)).
+- **Scripts that read `gonn peer status`** find a new line, `spam filter: check`, below the Path identities. `gonn stats` has new lines after `articles junk`, and `gonn_articles_total` has the new decision `spam`.
+- **If you carry a group called `spam`,** it stays an ordinary group, and gonn keeps no copies of dropped articles.
+
+Look at `gonn spam status` after a week, and go on with [chapter 19](19-spam-filter.md#read-the-reports).
 
 ### Unknown groups (2026-12-29)
 
@@ -120,7 +134,7 @@ A site with a storage rule to a metabuf `junk`, or with a group of that name, is
 
 **With `junk` on, peers see a difference:** they get `235` or `239` for an article for unknown groups, where they got `437` or `439`. In `gonn stats` such articles move from `articles rejected` to `articles junk`.
 
-**Going back needs your backup,** since `metadata.sqlite` gets schema version 17 ([Going back](#going-back)). An older gonn also refuses `junk` below `articles` in `site.yaml`, which appears there when gonn saves the file.
+**Going back needs your backup,** since `metadata.sqlite` gets schema version 17, or a later one with a later gonn ([Going back](#going-back)). An older gonn also refuses `junk` below `articles` in `site.yaml`, which appears there when gonn saves the file.
 
 **Back up `junk-groups.txt` too,** if you name the files one by one ([chapter 13](13-backup-and-recovery.md#configuration-only-while-running)). It has your decisions against groups.
 
@@ -145,7 +159,7 @@ If you leave it off, the log has the warning `signatures of control messages are
 
 **These things change for every site:**
 
-- **Going back needs your backup.** `metadata.sqlite` gets schema version 17 at the first start, and an older gonn refuses it (see [Going back](#going-back)). Nothing in it is lost on the way up, from version 0.2.0 on.
+- **Going back needs your backup.** `metadata.sqlite` gets schema version 17 at the first start, or a later one with a later gonn, and an older gonn refuses it (see [Going back](#going-back)). Nothing in it is lost on the way up, from version 0.2.0 on.
 - **Cancels and group control messages are filed in [control groups](07-groups.md#the-control-groups)**, no longer in the groups they name. Those already filed stay where they are. Accounts that may see every group (`*`) see the four new groups; add `!control.*` to hide them.
 - **Programs that fetch articles with `NEWNEWS`** need `control.*` to get cancels ([chapter 10](10-readers.md#fetching-new-articles-with-a-program)). Peers need no change.
 - **Scripts that read `gonn group control list`:** the third field is now the state, and the description is the fourth. Lines of applied `checkgroups` can end in `signed <time>`. Messages that waited before the upgrade are `not checked`.
@@ -193,7 +207,7 @@ A commented-out `max-sessions` in a `site.yaml` that `gonn init` wrote shows the
 An older binary refuses a database that a newer one has made or upgraded:
 
 ```text
-gonn: open metadata database "/var/lib/gonn/storage/metadata.sqlite": unsupported metadata schema version 18
+gonn: open metadata database "/var/lib/gonn/storage/metadata.sqlite": unsupported metadata schema version 19
 ```
 
 To go back after a schema upgrade:
@@ -205,7 +219,7 @@ To go back after a schema upgrade:
 
 Articles accepted while the new version ran are still in the buffers, but the restored stores do not know them. Readers cannot see them, and peers may offer them again; they are accepted as new. Reader posts made since the backup lose their ownership.
 
-**`site.yaml` goes back too.** An older binary refuses a key it doesn't know, `version` included (and `admin` below `web`, before 2026-12-30; `gpg` below `controls`, `junk` below `articles`, `search`, and `show-version` below `web`, before 2026-12-29), so a site whose file was migrated needs the original: after step 1, `mv /var/lib/gonn/site.yaml.v1 /var/lib/gonn/site.yaml`. Changes made since the upgrade, such as with `gonn config set`, are lost with it; make them again in the restored file. Remove the old variables from the environment again, if you replaced them. Without the copy, remove `version` and write the old keys back by hand, with the table of the upgrade's note read from right to left.
+**`site.yaml` goes back too.** An older binary refuses a key it doesn't know, `version` included (and `admin` below `web`, and `spam`, before 2026-12-30; `gpg` below `controls`, `junk` below `articles`, `search`, and `show-version` below `web`, before 2026-12-29), so a site whose file was migrated needs the original: after step 1, `mv /var/lib/gonn/site.yaml.v1 /var/lib/gonn/site.yaml`. Changes made since the upgrade, such as with `gonn config set`, are lost with it; make them again in the restored file. Remove the old variables from the environment again, if you replaced them. Without the copy, remove `version` and write the old keys back by hand, with the table of the upgrade's note read from right to left.
 
 If the upgrade did not change the schema, the old binary starts on the same stores, and step 2 is not needed. Try starting the old binary first; it refuses cleanly if it cannot use one of them.
 
