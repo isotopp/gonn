@@ -6,6 +6,8 @@ articles refused: 3
 articles rejected: 2
 articles deferred: 1
 articles junk: 0
+articles spam: 0
+spam filter failures: 0
 offers deferred in transfer: 9
 offers deferred admission stopped: 8
 offers deferred store error: 6

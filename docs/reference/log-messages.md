@@ -192,6 +192,12 @@ These fields mean the same in every message:
 | `remove the pending newgroups of groups that are carried now` | `WARN` | `error` | The same for groups added in another way. |
 | `dismiss the pending newgroups for groups on the junk list` | `WARN` | `error` | The [junk list](cli.md#the-junk-list) works, but `newgroup` messages for its groups may still be on the review list. Ignore those messages. Look at the disk. |
 
+## Spam filter
+
+| Message | Level | Fields | Meaning, and what to do |
+|---|---|---|---|
+| `the spam filter failed, the article goes past it` | `ERROR` | `message-id`, `error` | An error in gonn. The article is treated as if the filter had found nothing. At most one line in a minute; [`gonn_spam_errors_total`](metrics.md) counts all. Report it. |
+
 ## Logins and connections
 
 gonn does not log successful logins. [Chapter 15](../handbook/15-security.md#the-log-lines) explains these lines, and how fail2ban uses them.

@@ -4,7 +4,7 @@ Each peer has a directory `peers/<peer>/` (under `paths.peers`), private to the 
 
 ## `identity.yaml`
 
-The peer's agreements and logins. Written by `gonn peer inbound|outbound set|remove`, `peer legacy inbound|outbound set|remove`, `peer pause|resume`, and `peer user`. It must be a regular file without group or other permissions, or gonn refuses to load it. Unknown keys are errors.
+The peer's agreements and logins. Written by `gonn peer inbound|outbound set|remove`, `peer legacy inbound|outbound set|remove`, `peer pause|resume`, `peer spam`, and `peer user`. It must be a regular file without group or other permissions, or gonn refuses to load it. Unknown keys are errors.
 
 ```yaml
 inbound:
@@ -27,6 +27,7 @@ management-users:
 path-identities:
   - news.downstream.example.com
   - old.downstream.example.com
+spam-report-only: true
 ```
 
 | Key | Meaning | Set by |
@@ -44,6 +45,7 @@ path-identities:
 | `inbound-paused`, `outbound-paused` | Direction paused. Ignored without the direction's agreement; gonn drops it when it next writes the file. | `peer pause`, `peer resume`; removing the agreement clears it |
 | `management-users` | Subscription-only logins | `peer user` |
 | `path-identities` | The names the peer puts in `Path`, lowercase. gonn does not queue an article for the peer when one of them is in its `Path`. Absent: the peer's name is its only identity. | `--path-identity` of `peer inbound set`, `peer outbound set` and the `peer legacy` set commands |
+| `spam-report-only` | `true`: [the spam filter](nntp-responses.md#the-spam-filter) drops no article of the peer. Absent: `false`. | `peer spam` |
 
 A peer with neither `inbound`, `outbound` nor `legacy` is listed as `inactive`. An empty file (`{}`) is valid.
 

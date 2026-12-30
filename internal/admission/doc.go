@@ -88,6 +88,22 @@
 // daemon hands the list over with PublishJunkList, and then has DismissJunked take
 // the newgroups off the review list that wait already.
 //
+// # The spam filter
+//
+// An article of a peer that no other check turns down goes to the spam filter
+// (SpamFilter) before it is stored, and before fileUnknown. If the filter drops it
+// (dropped), its Message-ID goes into history and nothing else happens: it is not
+// stored, relayed, applied or counted for unknown groups. No lock is held
+// meanwhile, and the reservation of the Message-ID keeps other copies away.
+//
+// A genuine group control message is never dropped. The signature of one that
+// names a carried group is usually checked after the filing. If the filter would
+// drop it, keepControl checks it before.
+//
+// The filter has counted the article when it answers. spamSettled takes it out of
+// the counts again if it was deferred. A panic in the filter counts and is logged,
+// and the article goes past it (guardSpam).
+//
 // # Genuine control messages
 //
 // A message that is genuine by the keys (controlkeys.Verdict.Genuine) takes

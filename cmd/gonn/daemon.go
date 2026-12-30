@@ -37,6 +37,7 @@ import (
 	"gonn/internal/reader"
 	"gonn/internal/site"
 	"gonn/internal/sitefile"
+	"gonn/internal/spamfilter"
 	"gonn/internal/storage"
 	"gonn/internal/submission"
 	"gonn/internal/syncround"
@@ -187,6 +188,8 @@ type daemon struct {
 	// it finds the metadata database or the article store damaged.
 	state     *admissionstate.Tracker
 	admission *admission.Service
+	// spam is the filter that admission asks.
+	spam *spamfilter.Filter
 	// nntp serves peers and readers on one listener pair: a session
 	// starts in transit mode, and MODE READER switches it to reader mode.
 	nntp       *nntp.Service
@@ -404,12 +407,13 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		// As with the creation times, that does not stop the start.
 		slog.Warn("read the counts of unknown groups, new ones are not saved until a restart", "error", err)
 	}
+	server.spam = spamfilter.New(cfg.Spam)
 	server.admission = admission.New(admission.Options{
 		Site: siteDir, History: history, Controls: controls, Storage: storageManager, Delivery: server.outbound,
 		Articles: cfg.Articles, Groups: catalogue, MaxPendingControls: settings.PendingControlLimit(), State: state,
 		Checkgroups: checkgroupsLimits, MaxPendingCheckgroupsBytes: settings.PendingCheckgroupsLimit(),
 		Stop: ctx.Done(), GroupsChanged: server.groupsChanged.signal,
-		Unknown: unknown,
+		Unknown: unknown, Spam: server.spam,
 	})
 	server.useJunkList(junkList)
 	// The last time is after the sessions have ended, and before the final

@@ -1,0 +1,94 @@
+package main
+
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"strings"
+	"text/tabwriter"
+
+	"github.com/spf13/cobra"
+
+	"gonn/internal/control"
+	"gonn/internal/spamfilter"
+)
+
+func spamCommand(site *string) *cobra.Command {
+	spam := &cobra.Command{Use: "spam", Short: "Manage the spam filter"}
+	spam.AddCommand(
+		&cobra.Command{
+			Use:   "mode <check> <off|report|drop>",
+			Short: "Switch a check of the spam filter off, or have it report or drop",
+			Long: `Set the mode of a check, as gonn config set does with spam.<check>. It takes
+effect at once. "gonn spam status" lists the checks.
+
+report changes nothing for readers and peers. With drop, an article of a peer
+that the check hits is not stored and not passed on, and its Message-ID goes
+into history, so that no other peer sends it. The peer gets the reply of an
+accepted article.`,
+			Example: "  gonn spam mode crosspost drop",
+			Args:    cobra.ExactArgs(2),
+			RunE: func(cmd *cobra.Command, args []string) error {
+				var names []string
+				for _, check := range spamfilter.DefaultSettings().Checks() {
+					if string(check.Check) == args[0] {
+						return runControlCommand(cmd, *site, control.Request{Action: "config.set", Args: []string{"spam." + args[0], args[1]}})
+					}
+					names = append(names, string(check.Check))
+				}
+				return fmt.Errorf("%q is not a check; the checks are %s", args[0], strings.Join(names, ", "))
+			},
+		},
+		withJSONOutput(&cobra.Command{
+			Use:   "status",
+			Short: "Show the mode and the limits of each check of the spam filter",
+			Args:  cobra.NoArgs,
+			RunE: func(cmd *cobra.Command, _ []string) error {
+				return runStructuredCommand[spamStatus](cmd, *site, control.Request{Action: "spam.status"})
+			},
+		}),
+	)
+	return spam
+}
+
+// spamStatus is the reply of gonn spam status: the settings in use.
+type spamStatus struct {
+	Checks          []spamfilter.CheckSettings `json:"checks"`
+	ExemptModerated bool                       `json:"exempt_moderated"`
+	BinaryGroups    string                     `json:"binary_groups"`
+}
+
+func (s *daemon) spamStatus(args []string) (spamStatus, error) {
+	if len(args) != 0 {
+		return spamStatus{}, errors.New("status takes no arguments")
+	}
+	settings := s.config().Spam
+	return spamStatus{Checks: settings.Checks(), ExemptModerated: settings.ExemptModerated, BinaryGroups: settings.BinaryGroups}, nil
+}
+
+// Text lists the checks in aligned columns, and then the groups that are left
+// out.
+func (s spamStatus) Text() string {
+	var out strings.Builder
+	w := tabwriter.NewWriter(&out, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(w, "CHECK\tMODE\tLIMITS")
+	for _, check := range s.Checks {
+		limits := make([]string, len(check.Limits))
+		for i, limit := range check.Limits {
+			limits[i] = fmt.Sprintf("%s %d", limit.Setting, limit.Value)
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\n", check.Check, check.Mode, cmp.Or(strings.Join(limits, ", "), "none"))
+	}
+	_ = w.Flush()
+	moderated := "checked"
+	if s.ExemptModerated {
+		moderated = "exempt"
+	}
+	fmt.Fprintf(&out, "moderated groups: %s\n", moderated)
+	binary := "those with binaries as a part of their name"
+	if s.BinaryGroups != "" {
+		binary += ", and " + s.BinaryGroups
+	}
+	fmt.Fprintf(&out, "groups that take binaries: %s\n", binary)
+	return out.String()
+}

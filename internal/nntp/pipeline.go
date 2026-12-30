@@ -254,7 +254,7 @@ var errOfferPutOff = errors.New("the offer was put off")
 func takeReply(id string, transfer func() (counters.TransferDisposition, bool, error)) nntpReply {
 	disposition, pending, err := transfer()
 	switch disposition {
-	case counters.TransferAccepted, counters.TransferJunked:
+	case counters.TransferAccepted, counters.TransferJunked, counters.TransferSpam:
 		return newReply(239, id)
 	case counters.TransferRefused, counters.TransferRejected:
 		return newReply(439, id)

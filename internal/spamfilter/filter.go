@@ -1,0 +1,168 @@
+// Package spamfilter looks for spam in parsed articles. It says what each check
+// found and whether the article is to be dropped. It knows nothing of sessions,
+// stores or commands: admission calls it, and does what it says.
+//
+// # Checks
+//
+// An article goes through all checks that are on, so that the operator sees
+// every reason. Each check is a function in the table checks, and gets the
+// article as a subject. What several checks need, such as the decoded body, is a
+// method of subject that works it out once, and only if it is asked.
+//
+// # Calls
+//
+// Check is called from many goroutines, for each article of a peer, with no
+// lock held. A check that has a state has a lock of its own, holds it for a
+// moment, and releases it with defer: a panic must not leave it locked. The
+// caller recovers from a panic, and accepts the article.
+//
+// A check that counts does so at once, in Check, so that the copies of a flood
+// that arrive together see each other. If the article is not decided on after all,
+// because it is deferred and will come again, the caller says so with Undo.
+package spamfilter
+
+import (
+	"slices"
+	"sync/atomic"
+	"time"
+
+	"gonn/internal/article"
+	"gonn/internal/groups"
+)
+
+// Article is an article to look at.
+type Article struct {
+	// Parsed has its date in PostedAt.
+	Parsed article.Parsed
+	// Raw is the whole article. It is only read, and not kept.
+	Raw     []byte
+	Arrived time.Time
+	// Moderated says that it names carried groups and that all of them are
+	// moderated.
+	Moderated bool
+	// ReportOnly turns every drop into a report.
+	ReportOnly bool
+}
+
+// Hit is what a check found.
+type Hit struct {
+	Check Check
+	// Count is above Limit. Both are 0 if the check has nothing to count.
+	Count, Limit int
+	// Action is what the hit does to the article: Report or Drop.
+	Action Mode
+}
+
+// Verdict is what the filter says about an article. The zero Verdict is that of
+// an article without a hit.
+type Verdict struct {
+	Hits []Hit
+	// Drop says that the article is to be dropped.
+	Drop bool
+	undo []func()
+}
+
+// Spared returns the verdict for an article that is not dropped, whatever the
+// checks say: every drop is a report.
+func (v Verdict) Spared() Verdict {
+	v.Hits = slices.Clone(v.Hits)
+	for i := range v.Hits {
+		v.Hits[i].Action = Report
+	}
+	v.Drop = false
+	return v
+}
+
+// Filter runs the checks of a site.
+type Filter struct {
+	checks  []check
+	current atomic.Pointer[compiled]
+}
+
+// compiled are settings made ready for the checks. They do not change.
+type compiled struct {
+	Settings
+	modes        map[Check]Mode
+	binaryGroups groups.Policy
+}
+
+// New makes a filter with valid settings (Settings.Validate).
+func New(settings Settings) *Filter {
+	f := &Filter{checks: checks}
+	f.Publish(settings)
+	return f
+}
+
+// Publish replaces the settings, which must be valid, for the articles that come
+// from now on.
+func (f *Filter) Publish(settings Settings) {
+	next := &compiled{Settings: settings, modes: make(map[Check]Mode)}
+	for _, check := range settings.Checks() {
+		next.modes[check.Check] = check.Mode
+	}
+	next.binaryGroups, _ = groups.Compile(settings.BinaryGroups)
+	f.current.Store(next)
+}
+
+// check is one check. find returns what it found, with the count and the limit.
+type check struct {
+	name Check
+	find func(*subject) (count, limit int, hit bool)
+}
+
+// checks has a function for each entry of Settings.Checks, in the same order.
+var checks = []check{
+	{Crosspost, findCrosspost},
+	{Binary, findBinary},
+}
+
+// subject is an article on its way through the checks.
+type subject struct {
+	Article
+	settings *compiled
+	undo     []func()
+}
+
+// onUndo has Undo call undo for this article.
+func (s *subject) onUndo(undo func()) {
+	s.undo = append(s.undo, undo)
+}
+
+// Check looks at an article and counts it.
+func (f *Filter) Check(candidate Article) Verdict {
+	settings := f.current.Load()
+	if settings.ExemptModerated && candidate.Moderated {
+		return Verdict{}
+	}
+	s := subject{Article: candidate, settings: settings}
+	var verdict Verdict
+	for _, check := range f.checks {
+		mode := settings.modes[check.name]
+		if mode == Off {
+			continue
+		}
+		if count, limit, hit := check.find(&s); hit {
+			verdict.Hits = append(verdict.Hits, Hit{Check: check.name, Count: count, Limit: limit, Action: mode})
+			verdict.Drop = verdict.Drop || mode == Drop
+		}
+	}
+	verdict.undo = s.undo
+	if candidate.ReportOnly {
+		return verdict.Spared()
+	}
+	return verdict
+}
+
+// Undo takes the article of a verdict out of the counts. The caller calls it once
+// if the article was not decided on and may come again.
+func (f *Filter) Undo(verdict Verdict) {
+	for _, undo := range verdict.undo {
+		undo()
+	}
+}
+
+// findCrosspost counts all groups in Newsgroups, also if Followup-To names one.
+func findCrosspost(s *subject) (count, limit int, hit bool) {
+	count, limit = len(s.Parsed.Newsgroups), s.settings.CrosspostLimit
+	return count, limit, count > limit
+}

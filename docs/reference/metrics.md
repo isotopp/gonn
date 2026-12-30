@@ -41,7 +41,8 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_start_time_seconds` | gauge | | Daemon start time, Unix seconds |
 | `gonn_admission_state` | gauge | `state` | One series for each admission state, `running`, `disk_full`, `low_space` and `failed`; the current one is 1, the others 0. See [Admission state](#admission-state) |
 | `gonn_store_failed` | gauge | `store` | 1 for each store that failed permanently since the start (`articles`, `metadata`, `cycbuff:<name>`, `queue:<peer>`); absent for the others |
-| `gonn_articles_total` | counter | `decision` | Transit articles by decision: `accepted`, `refused`, `rejected`, `deferred`, `junk` |
+| `gonn_articles_total` | counter | `decision` | Transit articles by decision: `accepted`, `refused`, `rejected`, `deferred`, `junk`, `spam` |
+| `gonn_spam_errors_total` | counter | | Articles that went past the [spam filter](nntp-responses.md#the-spam-filter) because it failed. See [the log](log-messages.md) |
 | `gonn_offers_deferred_total` | counter | `reason` | Offers of peers that gonn put off: `in_transfer`, `admission_stopped`, `store_error`. See [Deferred offers](#deferred-offers) |
 | `gonn_accepted_bytes_total` | counter | | Bytes of accepted transit articles |
 | `gonn_transit_reply_duration_seconds` | histogram | `command` | Time to answer `ihave`, `check` and `takethis` from transit peers; see [Latency histograms](#latency-histograms) |
@@ -103,6 +104,7 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `accepted` | `235`, `239` | Stored |
 | `refused` | `435`, `438`, some `437` and `439` | Already known, [rejected before](nntp-responses.md#rejected-articles), or offered with a [Message-ID no article may have](nntp-responses.md#message-ids), counted when the offer is declined; or transferred with a `Path` that already names this site ([Path](nntp-responses.md#path)) |
 | `junk` | `235`, `239` | Stored in [the group `junk`](nntp-responses.md#articles-for-unknown-groups) only, and not passed on, because it names no carried group. `accepted` and `gonn_accepted_bytes_total` do not include it. |
+| `spam` | `235`, `239` | Dropped by [the spam filter](nntp-responses.md#the-spam-filter): not stored and not passed on. `accepted` and `gonn_accepted_bytes_total` do not include it. |
 | `rejected` | `437`, `439` | Transferred but not taken: no carried group (unless it is `junk`), too old, dated more than 24 hours ahead, not [approved](nntp-responses.md#approval) for a moderated group, a [malformed](nntp-responses.md#malformed-headers) header, a Message-ID mismatch, too large for the buffer, over `articles.max-bytes`, or badly framed. An article of the last two kinds counts here, and only here, also if its `TAKETHIS` names a Message-ID that gonn knows or would defer. Most rejected articles are offered [only once](nntp-responses.md#rejected-articles): later offers count as `refused`. |
 | `deferred` | `436` after the transfer, `400` to `TAKETHIS` | Transferred but not taken now; the sender should retry. A storage error, a failed commit, or a control message whose [signature cannot be checked now](nntp-responses.md#control-messages-for-groups-not-carried). Offers that gonn puts off are counted [on their own](#deferred-offers). |
 
@@ -305,6 +307,8 @@ articles refused: 1
 articles rejected: 2
 articles deferred: 0
 articles junk: 0
+articles spam: 0
+spam filter failures: 0
 offers deferred in transfer: 0
 offers deferred admission stopped: 0
 offers deferred store error: 0
@@ -403,7 +407,8 @@ storage default capacity bytes: 1073741824
 | listener lines | Bound addresses; empty when off |
 | `uptime` | now − `gonn_start_time_seconds` |
 | `admission` | `gonn_admission_state`, `gonn_store_failed`. The state, then `; reason: <reason>` unless running, then `; failed: <store> (<error>), …` for each failed store. For example `admission: failed; reason: article store failed; failed: articles (write …: input/output error)`. The reason is `metadata database failed` for `metadata.sqlite`. |
-| `articles accepted`, `refused`, `rejected`, `deferred`, `junk` | `gonn_articles_total` |
+| `articles accepted`, `refused`, `rejected`, `deferred`, `junk`, `spam` | `gonn_articles_total` |
+| `spam filter failures` | `gonn_spam_errors_total` |
 | `offers deferred in transfer`, `admission stopped`, `store error` | `gonn_offers_deferred_total` |
 | `articles accepted bytes` | `gonn_accepted_bytes_total` |
 | `transit <command> reply p50`, `p99` | `gonn_transit_reply_duration_seconds` |

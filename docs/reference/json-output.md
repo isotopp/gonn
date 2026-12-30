@@ -14,21 +14,23 @@ With `--output json`, the commands on this page print one JSON document, indente
       "legacy": false,
       "inbound": { "username": "both-in", "paused": true },
       "outbound": { "address": "news.example.net:563", "username": "both-out", "paused": false, "connections": 4 },
-      "path_identities": ["news.example.net", "old.example.net"]
+      "path_identities": ["news.example.net", "old.example.net"],
+      "spam_report_only": false
     },
-    { "name": "idle", "legacy": false, "inbound": null, "outbound": null, "path_identities": ["idle"] },
+    { "name": "idle", "legacy": false, "inbound": null, "outbound": null, "path_identities": ["idle"], "spam_report_only": false },
     {
       "name": "inn",
       "legacy": true,
       "inbound": { "from": ["news.example.org", "192.0.2.0/28"], "paused": false },
       "outbound": { "address": "news.example.org:119", "paused": false, "connections": 4 },
-      "path_identities": ["inn"]
+      "path_identities": ["inn"],
+      "spam_report_only": true
     }
   ]
 }
 ```
 
-`peers` is sorted by name; a direction without an agreement is `null`. `legacy` is `true` for a peer whose feeds run without TLS and login; its directions have no `username`, and `inbound.from` lists the host names, addresses and networks it connects from. `path_identities` are the names gonn looks for in `Path` before it queues an article for the peer: those set with `--path-identity`, or else the peer's name. `connections` is the largest number of connections to open to the peer, the default included. No password or verifier appears.
+`peers` is sorted by name; a direction without an agreement is `null`. `legacy` is `true` for a peer whose feeds run without TLS and login; its directions have no `username`, and `inbound.from` lists the host names, addresses and networks it connects from. `path_identities` are the names gonn looks for in `Path` before it queues an article for the peer: those set with `--path-identity`, or else the peer's name. `spam_report_only` is `true` if [the spam filter](nntp-responses.md#the-spam-filter) drops no article of the peer. `connections` is the largest number of connections to open to the peer, the default included. No password or verifier appears.
 
 ## `gonn peer status`
 
@@ -36,7 +38,7 @@ With `--output json`, the commands on this page print one JSON document, indente
 
 | Field | Meaning |
 |---|---|
-| `name`, `legacy`, `inbound`, `outbound`, `path_identities` | As in `peer list`. |
+| `name`, `legacy`, `inbound`, `outbound`, `path_identities`, `spam_report_only` | As in `peer list`. |
 | `outbound_queue_waiting` | Articles waiting in the peer's queue. |
 | `outbound_in_flight` | Articles being transferred to the peer now. |
 | `outbound_open_connections` | Connections open to the peer now. `outbound.connections` is the most there may be. |
@@ -50,7 +52,7 @@ With `--output json`, the commands on this page print one JSON document, indente
 | `listeners` | `nntp_implicit_tls`, `nntp_starttls`, `management_https`, `metrics_http`: each listener's address, `""` when it is not configured. |
 | `started`, `uptime_seconds` | When the daemon started, and for how many whole seconds it has run. |
 | `admission` | `state` (`running`, `disk_full`, `low_space`, `failed`), `reason` (`""` while running), and `failed`: a list of `{"store", "error"}`. |
-| `articles` | `accepted`, `accepted_bytes`, `refused`, `rejected`, `deferred`, and `junk`: the articles for [unknown groups](nntp-responses.md#articles-for-unknown-groups) that were kept. |
+| `articles` | `accepted`, `accepted_bytes`, `refused`, `rejected`, `deferred`, `junk`: the articles for [unknown groups](nntp-responses.md#articles-for-unknown-groups) that were kept, `spam`: those that [the spam filter](nntp-responses.md#the-spam-filter) dropped, and `spam_filter_failures`: those that went past it because it failed. |
 | `offers_deferred` | `in_transfer`, `admission_stopped`, `store_error`: [offers of peers put off](metrics.md#deferred-offers), by reason. |
 | `transit_replies` | By command: the transit reply times. |
 | `reader_posts` | Latency of reader posts. |
@@ -118,6 +120,21 @@ With `--output json`, the commands on this page print one JSON document, indente
 | `unreadable_articles` | Articles the file lacks because the disk failed to read them. |
 | `rebuild` | The new file while the file is made again, else `null`: `started`, `rows`, `size_bytes`, and `behind_articles`, the articles it has yet to look at. All other fields are about the file in use. |
 | `searches`, `threads` | `ok`, `failed`, `aborted`, and `duration`, the latency of those with the result `ok`. |
+
+## `gonn spam status`
+
+```json
+{
+  "checks": [
+    { "check": "crosspost", "mode": "report", "limits": [{ "setting": "spam.crosspost-limit", "value": 14 }] },
+    { "check": "binary", "mode": "report", "limits": [] }
+  ],
+  "exempt_moderated": true,
+  "binary_groups": ""
+}
+```
+
+`checks` has every check of [the spam filter](nntp-responses.md#the-spam-filter), with its mode (`off`, `report` or `drop`) and the limits that you can set. `exempt_moderated` and `binary_groups` are [the settings](site-yaml.md#spam) of these names. These are the values in use, also if a flag or variable sets them.
 
 ## `gonn reader list`
 

@@ -112,9 +112,11 @@ func prometheusText(c counters.Snapshot) string {
 	for _, d := range []struct {
 		name  string
 		value int64
-	}{{"accepted", c.Accepted}, {"refused", c.Refused}, {"rejected", c.Rejected}, {"deferred", c.Deferred}, {"junk", c.Junked}} {
+	}{{"accepted", c.Accepted}, {"refused", c.Refused}, {"rejected", c.Rejected}, {"deferred", c.Deferred}, {"junk", c.Junked}, {"spam", c.Spam}} {
 		fmt.Fprintf(&out, "gonn_articles_total{decision=%q} %d\n", d.name, d.value)
 	}
+	metric("gonn_spam_errors_total", "counter", "Articles that went past the spam filter because it failed.")
+	fmt.Fprintf(&out, "gonn_spam_errors_total %d\n", c.SpamErrors)
 	metric("gonn_offers_deferred_total", "counter", "Offers of peers put off, by reason. They are not in gonn_articles_total.")
 	for _, reason := range counters.OfferDeferrals {
 		fmt.Fprintf(&out, "gonn_offers_deferred_total{reason=%q} %d\n", reason.String(), c.OffersDeferred[reason])

@@ -154,6 +154,7 @@ func TestValidateRefusesInvalidSettings(t *testing.T) {
 		{func(c *Config) { c.Articles.HistoryWindow = -time.Hour }, "articles.history-window"},
 		{func(c *Config) { c.Articles.OwnerWithdrawalWindow = 0 }, "articles.owner-withdrawal-window"},
 		{func(c *Config) { c.Articles.CrosspostLimit = 0 }, "articles.crosspost-limit"},
+		{func(c *Config) { c.Spam.Binary = "on" }, "spam.binary"},
 		{func(c *Config) { c.Articles.ExpireAt = "3pm" }, "articles.expire-at"},
 		{func(c *Config) { c.Reader.PostsPerHour = -1 }, "reader.posts-per-hour"},
 		{func(c *Config) { c.Reader.ModeratedPostsPerHour = -1 }, "reader.moderated-posts-per-hour"},
@@ -208,6 +209,9 @@ func TestSetChangesOneSetting(t *testing.T) {
 	for _, bad := range [][2]string{
 		{"nntp.enabled", "maybe"},
 		{"articles.max-bytes", "1KiB"},
+		{"spam.binary", "on"},
+		{"spam.crosspost-limit", "0"},
+		{"spam.binary-groups", "a..b"},
 		{"reader.posts-per-hour", "-1"},
 		{"articles.history-window", "90"},
 		{"paths.storage", "elsewhere"},

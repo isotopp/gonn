@@ -220,9 +220,9 @@ func TestPeerListShowsLegacyPeers(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := `{"peers":[` +
-		`{"name":"both","legacy":true,"inbound":{"from":["news.example.com","192.0.2.0/28"],"paused":false},"outbound":{"address":"news.example.com:119","paused":false,"connections":4},"path_identities":["both"]},` +
-		`{"name":"out","legacy":true,"inbound":null,"outbound":{"address":"192.0.2.77:119","paused":false,"connections":4},"path_identities":["out"]},` +
-		`{"name":"tls","legacy":false,"inbound":{"username":"login","paused":false},"outbound":null,"path_identities":["tls"]}]}`
+		`{"name":"both","legacy":true,"inbound":{"from":["news.example.com","192.0.2.0/28"],"paused":false},"outbound":{"address":"news.example.com:119","paused":false,"connections":4},"path_identities":["both"],"spam_report_only":false},` +
+		`{"name":"out","legacy":true,"inbound":null,"outbound":{"address":"192.0.2.77:119","paused":false,"connections":4},"path_identities":["out"],"spam_report_only":false},` +
+		`{"name":"tls","legacy":false,"inbound":{"username":"login","paused":false},"outbound":null,"path_identities":["tls"],"spam_report_only":false}]}`
 	if string(data) != want {
 		t.Errorf("peer list JSON = %s\nwant %s", data, want)
 	}
