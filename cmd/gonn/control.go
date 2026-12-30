@@ -137,7 +137,11 @@ func (s *daemon) carryOut(ctx context.Context, by string, req control.Request) (
 	if !found {
 		return control.Response{}, fmt.Errorf("unknown control action %q", req.Action)
 	}
-	resp, err := s.run(ctx, req)
+	var resp control.Response
+	err := refuseToWeb(by, req)
+	if err == nil {
+		resp, err = s.run(ctx, req)
+	}
 	if action.Effect != control.Reads {
 		s.enterResult(ctx, by, req, err)
 	}
@@ -163,6 +167,8 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 	switch req.Action {
 	case "stats":
 		return s.stats(ctx), true, nil
+	case "config.sources":
+		return s.settings(), true, nil
 	case "admin.log":
 		log, err := s.readJournal(ctx, req.Args)
 		return log, true, err
@@ -381,8 +387,6 @@ func (s *daemon) handleLocked(req control.Request) (string, error) {
 		return s.reload()
 	case "config.show":
 		return s.showConfig()
-	case "config.sources":
-		return s.showSources(), nil
 	case "config.set":
 		return s.setConfig(req.Args)
 	case "moderators.show", "moderators.address", "moderators.set", "moderators.clear":

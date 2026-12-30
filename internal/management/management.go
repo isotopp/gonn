@@ -94,11 +94,12 @@ type Options struct {
 	Users   *userdb.Set
 	// Admins are the accounts of the admin interface. Without them there is none.
 	Admins *admins.Registry
-	// AdminContext, AdminAct, AdminSite and AdminAttention are Context, Act, Site
-	// and Attention of adminapi.Options.
+	// AdminContext, AdminAct, AdminSite, AdminConnected and AdminAttention are
+	// Context, Act, Site, Connected and Attention of adminapi.Options.
 	AdminContext   context.Context
 	AdminAct       func(ctx context.Context, account string, req control.Request) (control.Response, error)
 	AdminSite      func() any
+	AdminConnected func() adminapi.Connected
 	AdminAttention func(context.Context) (attention.List, error)
 	// PeersApp, ReadersApp and AdminApp are the web apps with their versions.
 	PeersApp, ReadersApp, AdminApp web.App
@@ -174,6 +175,9 @@ func (s *Service) SetLoginWait(wait time.Duration) {
 	s.logins.SetWait(site.WebSettings{LoginWait: wait}.LoginWaitTime())
 }
 
+// WebReaders is how many sessions of the newsreader were used in the last ten minutes.
+func (s *Service) WebReaders() int { return s.webReader.Snapshot().Sessions }
+
 // New returns a Service with no listener open.
 func New(options Options) *Service {
 	failures := options.LoginFailures
@@ -217,7 +221,7 @@ func New(options Options) *Service {
 		s.adminAPI = adminapi.New(adminapi.Options{
 			Accounts: options.Admins, Logins: s.logins, Builds: builds,
 			Context: options.AdminContext, Act: options.AdminAct, Site: options.AdminSite,
-			Attention: options.AdminAttention,
+			Attention: options.AdminAttention, Connected: options.AdminConnected,
 		})
 	}
 	return s

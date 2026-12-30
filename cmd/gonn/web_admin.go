@@ -11,14 +11,17 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"go.yaml.in/yaml/v3"
 
+	"gonn/internal/adminapi"
 	"gonn/internal/articles"
 	"gonn/internal/control"
 	"gonn/internal/metadata"
 	"gonn/internal/peers"
+	"gonn/internal/site"
 )
 
 // webSite is what the web admin interface shows on each page.
@@ -38,6 +41,23 @@ func (s *daemon) webSite() any {
 	}
 }
 
+// webConnected counts who is connected, for the warnings before a change that cuts
+// people off.
+func (s *daemon) webConnected() adminapi.Connected {
+	s.mu.Lock()
+	registry := s.peers
+	s.mu.Unlock()
+	var now adminapi.Connected
+	now.InboundPeers, now.Readers = s.nntp.Connected()
+	for _, peer := range registry.Entries() {
+		if s.outbound.OpenConnections(peer.Name) > 0 {
+			now.OutboundPeers++
+		}
+	}
+	now.WebReaders = s.management.WebReaders()
+	return now
+}
+
 // respondToWeb runs req for an account of the web admin interface, as respond
 // does for a command. The caller has checked that the account may do it. A
 // *control.Refusal has the words for the browser. The text of any other error is
@@ -47,10 +67,60 @@ func (s *daemon) respondToWeb(ctx context.Context, account string, req control.R
 	if err == nil {
 		return resp, nil
 	}
-	if words, ok := refusalOf(err); ok {
+	words, ok := refusalOf(err)
+	if !ok && (req.Action == "config.set" || req.Action == "reload") {
+		words, ok = siteFault(err)
+	}
+	if ok {
 		return resp, &control.Refusal{Words: words, Cause: err}
 	}
 	return resp, err
+}
+
+// refuseToWeb returns why an account of the web admin interface may not do what a
+// command may, or nil. It goes by who asks and not by the call, so that it holds for
+// every way from the web to an action (ADR 0003 of the epic web-admin).
+func refuseToWeb(by string, req control.Request) error {
+	if by == control.ByCommand || req.Action != "config.set" || len(req.Args) == 0 {
+		return nil
+	}
+	if why := site.WebRefusal(req.Args[0]); why != "" {
+		return fmt.Errorf("the web may not change %s: %s", req.Args[0], why)
+	}
+	return nil
+}
+
+// siteFault returns the words for a fault with which a change of the settings or a
+// reload fails and that the operator can mend: an address that gonn cannot listen on,
+// or a file that is missing or closed to it. ok is false for any other.
+func siteFault(err error) (words string, ok bool) {
+	if listen, found := errors.AsType[*net.OpError](err); found && listen.Op == "listen" {
+		address := "that address"
+		if listen.Addr != nil {
+			address = listen.Addr.String()
+		}
+		unknown, noName := errors.AsType[*net.DNSError](err)
+		switch {
+		case noName:
+			return fmt.Sprintf("gonn cannot listen there: the name %s has no address", unknown.Name), true
+		case errors.Is(err, syscall.EADDRINUSE):
+			return fmt.Sprintf("gonn cannot listen on %s: something else does already", address), true
+		case errors.Is(err, syscall.EADDRNOTAVAIL):
+			return fmt.Sprintf("gonn cannot listen on %s: this computer does not have that address", address), true
+		case errors.Is(err, fs.ErrPermission):
+			return fmt.Sprintf("gonn cannot listen on %s: the system does not allow it, as for most ports below 1024", address), true
+		}
+		return "", false
+	}
+	if file, found := errors.AsType[*fs.PathError](err); found {
+		switch {
+		case errors.Is(file, fs.ErrNotExist):
+			return fmt.Sprintf("the file %s is not there", file.Path), true
+		case errors.Is(file, fs.ErrPermission):
+			return fmt.Sprintf("the system does not let gonn use the file %s", file.Path), true
+		}
+	}
+	return "", false
 }
 
 // refusalOf returns the words of an error with which gonn refuses a request, for

@@ -85,6 +85,7 @@ func testAlone(t *testing.T, run func(*testing.T, *api)) {
 			Accounts: a.accounts, Logins: logins, Builds: []string{build}, Context: ctx, Act: a.runAction,
 			Site:      func() any { return map[string]string{"name": "news.example.net"} },
 			Attention: func(context.Context) (attention.List, error) { return attention.List{Items: []attention.Item{}}, nil },
+			Connected: func() Connected { return Connected{InboundPeers: 2, OutboundPeers: 3, Readers: 1, WebReaders: 4} },
 		})
 		a.service.Offer(true)
 		server := httptest.NewTestServer(t, nil)
