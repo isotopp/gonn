@@ -156,6 +156,40 @@
   .journal-bar { padding-block: var(--space-2); }
 }
 
+/* The settings: a section for each part of site.yaml, and a line for each setting, below which its form opens. */
+.settings-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-4); }
+.settings-search { flex: 1; min-width: 0; max-width: var(--width-form); }
+.settings-reload { margin-inline-start: auto; }
+.settings-said { display: block; flex: 1 0 100%; max-width: none; margin: 0; }
+/* Both hold spoken words, which would make the whole page longer. */
+.settings-header, .setting { position: relative; }
+.settings-header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--space-4); margin: var(--space-5) 0 var(--space-2); }
+.settings-title { margin: 0; font-size: var(--text-title); }
+.settings-list { display: grid; gap: var(--border); margin: 0; padding: 0; overflow: hidden; border: var(--border) solid var(--color-line); border-radius: var(--radius-large); background: var(--color-line); list-style: none; }
+.setting { display: grid; grid-template-columns: 3fr 2fr calc(2 * var(--space-6) + var(--space-3)); align-items: start; gap: var(--space-1) var(--space-4); padding: var(--space-3) var(--space-4); background: var(--color-panel); }
+.setting-about, .setting-present { min-width: 0; }
+.setting-change { justify-self: end; }
+.setting-key { margin: 0; font-family: var(--font-code); font-size: var(--text-small); font-weight: var(--weight-strong); }
+.setting-text, .setting-value, .setting-note { margin: 0; }
+.setting-value { font-weight: var(--weight-strong); }
+.setting-note { grid-column: 1 / -1; }
+.setting-note.is-waiting { padding-inline-start: var(--space-3); border-inline-start: var(--border-strong) solid var(--color-accent); }
+.setting-form { grid-column: 1 / -1; padding-top: var(--space-3); }
+.setting-amount { display: flex; gap: var(--space-2); }
+.setting-number { flex: 1; min-width: 0; }
+.setting-switch { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); font-weight: var(--weight-strong); }
+.switch { flex: none; appearance: none; position: relative; width: calc(2 * var(--symbol-size)); height: var(--symbol-size); margin: 0; border: var(--border) solid var(--color-field-line); border-radius: var(--symbol-size); background: var(--color-panel); cursor: pointer; }
+.switch::before { content: ""; position: absolute; top: var(--border-strong); inset-inline-start: var(--border-strong); width: calc(var(--symbol-size) / 2 + var(--border-strong)); height: calc(var(--symbol-size) / 2 + var(--border-strong)); border-radius: var(--symbol-size); background: var(--color-field-line); }
+.switch:checked { border-color: var(--color-accent); background: var(--color-accent); }
+.switch:checked::before { inset-inline: auto var(--border-strong); background: var(--color-on-accent); }
+.switch:focus-visible { outline: var(--focus) solid var(--color-accent); outline-offset: var(--focus); }
+.setting-moved { display: block; }
+.setting-moved:focus { outline: none; }
+@media (max-width: 40em) {
+  .setting { grid-template-columns: 1fr auto; padding-inline: var(--space-3); }
+  .setting-about { grid-column: 1 / -1; }
+}
+
 /* As narrow as a phone. */
 @media (max-width: 40em) {
   .app-header { gap: var(--space-2); padding: var(--space-2); }

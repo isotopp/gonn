@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef } from "preact/hooks";
 import { useApp } from "../../../shared/views/use";
+import { ApiError } from "../logic/api";
 import type { App } from "../logic/app";
 import { differences, Edit, type Difference, type Editing } from "../logic/edit";
 import { Problem } from "./problem";
@@ -22,13 +23,22 @@ export function useEdit<S>(app: App, path: string, { isNew = false }: { isNew?: 
 /** Names for the fields of a state, such as `{ "limits.posts": "Posts per hour" }`. */
 export type FieldNames = Readonly<Record<string, string>>;
 
-/** All that a form has to say about its thing: what went wrong, and what somebody else changed. It stands above the fields. */
-export function EditNotes<S>({ edit, names }: { edit: Edit<S>; names: FieldNames }) {
+/** gonn's reason for not taking what was typed, for a form that shows it at its field. */
+export function refusalOf(error: unknown): string | undefined {
+  return error instanceof ApiError && error.code === "refused" ? error.message : undefined;
+}
+
+/**
+ * All that a form has to say about its thing: what went wrong, and what somebody else
+ * changed. It stands above the fields. `refusedAtField` is for a form that shows
+ * refusalOf(edit.state.error) itself.
+ */
+export function EditNotes<S>({ edit, names, refusedAtField = false }: { edit: Edit<S>; names: FieldNames; refusedAtField?: boolean }) {
   const { loadError, error, stale } = edit.state;
   return (
     <>
       <Problem error={loadError} onRetry={() => void edit.reload()} />
-      <Problem error={error} onRetry={edit.retry} />
+      <Problem error={refusedAtField && refusalOf(error) !== undefined ? undefined : error} onRetry={edit.retry} />
       {stale && <Stale stale={stale} names={names} onDiscard={edit.isTyped ? () => edit.discard() : undefined} />}
     </>
   );
