@@ -4,7 +4,7 @@
 
 ---
 
-`<site name>` sends your site Usenet articles. You choose yourself which groups you get, within a limit that we set. You can do that in a web page, or with a program.
+`<site name>` sends your site Usenet articles. You choose yourself which groups you get, within a limit that we set. You can do that in a web page, or with a program. The web page also shows how your feed is doing.
 
 | | |
 |---|---|

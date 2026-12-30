@@ -234,6 +234,8 @@ type Change struct {
 	Name        string
 	Moderated   bool
 	Description string
+	// Before is the group as the site carries it. An add has none.
+	Before groups.Group
 }
 
 // String is the change as a group apply line. An add with a description
@@ -285,15 +287,15 @@ func Changes(carried groups.Catalogue, scope Scope, listed []groups.Group) []Cha
 			continue
 		}
 		if current.Moderated != group.Moderated {
-			moderates = append(moderates, Change{Command: "moderate", Name: group.Name, Moderated: group.Moderated})
+			moderates = append(moderates, Change{Command: "moderate", Name: group.Name, Moderated: group.Moderated, Before: current})
 		}
 		if group.Description != "" && current.Description != group.Description {
-			describes = append(describes, Change{Command: "describe", Name: group.Name, Description: group.Description})
+			describes = append(describes, Change{Command: "describe", Name: group.Name, Description: group.Description, Before: current})
 		}
 	}
 	for _, group := range carried.Entries() {
 		if scope.Contains(group.Name) && !wanted[group.Name] && !groups.IsReserved(group.Name) {
-			removes = append(removes, Change{Command: "remove", Name: group.Name})
+			removes = append(removes, Change{Command: "remove", Name: group.Name, Before: group})
 		}
 	}
 	byName := func(a, b Change) int { return strings.Compare(a.Name, b.Name) }
@@ -353,8 +355,8 @@ type ScriptInput struct {
 	Signature string
 	Skipped   int
 	// New lists the scope hierarchies the site carries no group in.
-	New     []string
-	Changes []Change
+	New        []string
+	Comparison Comparison
 }
 
 // Applicable returns the changes as group apply takes them, and the groups whose
@@ -376,6 +378,102 @@ func Applicable(all []Change) (changes []Change, leftOut []string) {
 	return changes, leftOut
 }
 
+// Comparison is what a checkgroups would change in a catalogue. The script and the
+// page of the web admin interface are both made from it.
+type Comparison struct {
+	// Changes are as Applicable gives them, in the order of the function Changes.
+	Changes []Change
+	// LeftOut has the groups whose listed description cannot be used.
+	LeftOut []string
+}
+
+// Compare compares the listed groups with the carried catalogue inside the scope, as
+// Changes does, and keeps what group apply can do.
+func Compare(carried groups.Catalogue, scope Scope, listed []groups.Group) Comparison {
+	changes, leftOut := Applicable(Changes(carried, scope, listed))
+	return Comparison{Changes: changes, LeftOut: leftOut}
+}
+
+// Counts are the numbers of changes of each command.
+type Counts struct {
+	Add      int `json:"add"`
+	Remove   int `json:"remove"`
+	Moderate int `json:"moderate"`
+	Describe int `json:"describe"`
+}
+
+// CountsOf counts changes.
+func CountsOf(changes []Change) Counts {
+	var counts Counts
+	for _, change := range changes {
+		switch change.Command {
+		case "add":
+			counts.Add++
+		case "remove":
+			counts.Remove++
+		case "moderate":
+			counts.Moderate++
+		case "describe":
+			counts.Describe++
+		}
+	}
+	return counts
+}
+
+// Choice says which changes of a Comparison are to be made, by their command.
+type Choice struct {
+	Add      Part `json:"add"`
+	Remove   Part `json:"remove"`
+	Moderate Part `json:"moderate"`
+	Describe Part `json:"describe"`
+}
+
+// Part is the choice among the changes of one command, by the names of their groups:
+// Only those, or all Except those. One of the two is there, and it may be empty.
+// Whoever chooses sends the shorter one.
+type Part struct {
+	Only   []string `json:"only,omitzero"`
+	Except []string `json:"except,omitzero"`
+}
+
+// Choose returns the chosen changes, in their order. A name without a change of that
+// command, or one that comes twice, is an error.
+func (c Comparison) Choose(choice Choice) ([]Change, error) {
+	type part struct {
+		named  map[string]bool
+		except bool
+	}
+	parts := map[string]part{}
+	for command, given := range map[string]Part{"add": choice.Add, "remove": choice.Remove, "moderate": choice.Moderate, "describe": choice.Describe} {
+		if (given.Only == nil) == (given.Except == nil) {
+			return nil, fmt.Errorf("the choice of groups to %s must say either which ones, or which ones not", command)
+		}
+		names := slices.Concat(given.Only, given.Except)
+		named := make(map[string]bool, len(names))
+		for _, name := range names {
+			if named[name] {
+				return nil, fmt.Errorf("the choice names %q twice among the groups to %s", name, command)
+			}
+			named[name] = true
+		}
+		parts[command] = part{named, given.Except != nil}
+	}
+	var chosen []Change
+	for _, change := range c.Changes {
+		part := parts[change.Command]
+		if part.named[change.Name] != part.except {
+			chosen = append(chosen, change)
+		}
+		delete(part.named, change.Name)
+	}
+	for command, part := range parts {
+		for name := range part.named {
+			return nil, fmt.Errorf("the choice names %q, which is not among the groups to %s", name, command)
+		}
+	}
+	return chosen, nil
+}
+
 // Script writes the POSIX shell script that applies the changes with one
 // group apply command and then dismisses the pending entry. Every value on
 // a command line is single-quoted. The changes go in a heredoc with a
@@ -386,20 +484,7 @@ func Applicable(all []Change) (changes []Change, leftOut []string) {
 // (the sender) appears only in comments, with control characters
 // replaced.
 func Script(in ScriptInput) string {
-	changes, leftOut := Applicable(in.Changes)
-	var adds, removes, moderates, describes int
-	for _, change := range changes {
-		switch change.Command {
-		case "add":
-			adds++
-		case "remove":
-			removes++
-		case "moderate":
-			moderates++
-		case "describe":
-			describes++
-		}
-	}
+	changes, leftOut, counts := in.Comparison.Changes, in.Comparison.LeftOut, CountsOf(in.Comparison.Changes)
 	serial := "none"
 	if in.Serial != "" {
 		serial = in.Serial
@@ -434,7 +519,7 @@ func Script(in ScriptInput) string {
 		comment(&s, "Descriptions left out, not UTF-8 or starting with #", strings.Join(leftOut, ", "))
 	}
 	comment(&s, "Changes", fmt.Sprintf("%d to add, %d to remove, %d to re-moderate, %d to describe",
-		adds, removes, moderates, describes))
+		counts.Add, counts.Remove, counts.Moderate, counts.Describe))
 	s.WriteString("\n")
 	s.WriteString("\"$GONN\" group apply --site \"$SITE\" <<'EOF'\n")
 	for _, change := range changes {

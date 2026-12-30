@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import example from "../../../../internal/adminapi/examples/control-keys.json";
-import { base64, effectOf, hasOldFingerprint, madeAt, weaknessOf, type ControlKey, type ListedKey } from "./keys";
+import { base64, effectOf, hasOldFingerprint, madeAt, weaknessOf, type ControlKey, type ListedKey } from "./control-keys";
 
 const [expired, de, big8, revoked] = (example.keys as ListedKey[]).map(({ state }) => state) as [ControlKey, ControlKey, ControlKey, ControlKey];
 

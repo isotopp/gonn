@@ -38,8 +38,10 @@ func ChoiceOf(list []UnknownGroup) string {
 // UnknownAnswer is what gonn knows of one unknown group. Without a Group, Settled
 // says why there is nothing to decide.
 type UnknownAnswer struct {
-	Group   *UnknownGroup `json:"group,omitempty"`
-	Settled string        `json:"settled,omitempty"`
+	Group *UnknownGroup `json:"group,omitempty"`
+	// Shown is the ChoiceOf the group, for who passes it on without knowing what is in it.
+	Shown   string `json:"shown,omitempty"`
+	Settled string `json:"settled,omitempty"`
 }
 
 // LookUpUnknownGroup returns what gonn knows of a group now.
@@ -52,7 +54,7 @@ func (a *Service) LookUpUnknownGroup(ctx context.Context, name string) (UnknownA
 	if err != nil {
 		return UnknownAnswer{Settled: err.Error()}, nil
 	}
-	return UnknownAnswer{Group: &group}, nil
+	return UnknownAnswer{Group: &group, Shown: ChoiceOf([]UnknownGroup{group})}, nil
 }
 
 // GroupsLike returns the groups that CreateGroupsLike would create for name.
@@ -61,7 +63,12 @@ func (a *Service) GroupsLike(ctx context.Context, name string) (UnknownGroups, e
 	if err != nil {
 		return UnknownGroups{}, err
 	}
-	return view.like(name)
+	list, err := view.like(name)
+	if err != nil {
+		return UnknownGroups{}, err
+	}
+	list.Shown = ChoiceOf(list.Groups)
+	return list, nil
 }
 
 // like returns the group and all proposals in its hierarchy. In a hierarchy with

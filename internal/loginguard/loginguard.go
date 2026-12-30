@@ -12,6 +12,10 @@
 // real account from logging in by guessing at it. A count ends Options.Window
 // after its latest failure, and a success clears the counts of its address
 // and its name.
+//
+// Failed logins of admins are the exception (FailAdmin): only the same admin clears
+// them from the count of an address. Otherwise anybody with a login of their own could
+// guess the password of an admin for ever, and log in now and then to begin anew.
 package loginguard
 
 import (
@@ -93,6 +97,12 @@ type entry struct {
 	last     time.Time     // latest failure
 	until    time.Time     // end of the address lockout; zero when not locked out
 	element  *list.Element // in table.order
+
+	// admin is how many of the failures were logins of admins, for the name adminKey, or
+	// for several if severalAdmins. Only an address has them.
+	admin         int
+	adminKey      string
+	severalAdmins bool
 }
 
 // table holds the entries of one kind, ordered by latest failure, oldest
@@ -201,7 +211,12 @@ func (c *Counter) Check(addr netip.Addr, name string) (delay time.Duration, lock
 // address to LockoutAfter failures, the address is locked out, and the
 // start is reported. A failure while locked out does not extend the
 // lockout.
-func (c *Counter) Fail(addr netip.Addr, name string) {
+func (c *Counter) Fail(addr netip.Addr, name string) { c.fail(addr, name, false) }
+
+// FailAdmin is Fail for a login to the admin interface.
+func (c *Counter) FailAdmin(addr netip.Addr, name string) { c.fail(addr, name, true) }
+
+func (c *Counter) fail(addr netip.Addr, name string, admin bool) {
 	var events []Event
 	defer func() { c.emit(events) }()
 	c.mu.Lock()
@@ -214,6 +229,10 @@ func (c *Counter) Fail(addr netip.Addr, name string) {
 		a = c.insert(&c.addresses, key, now, &events)
 	}
 	c.count(&c.addresses, a, now)
+	if admin {
+		a.severalAdmins = a.severalAdmins || a.admin > 0 && a.adminKey != nameKey(name)
+		a.admin, a.adminKey = a.admin+1, nameKey(name)
+	}
 	if c.opts.LockoutAfter > 0 && a.until.IsZero() && a.failures >= c.opts.LockoutAfter {
 		a.until = now.Add(c.opts.Lockout)
 		events = append(events, Event{Address: key, Locked: true, At: now, Until: a.until})
@@ -229,18 +248,27 @@ func (c *Counter) Fail(addr netip.Addr, name string) {
 
 // Succeed clears the counts of addr and of name after a successful login.
 // It does not lift a lockout of addr; the caller refuses a locked-out
-// address before it checks a password.
-func (c *Counter) Succeed(addr netip.Addr, name string) {
+// address before it checks a password. Failed logins of admins stay in the count of addr.
+func (c *Counter) Succeed(addr netip.Addr, name string) { c.succeed(addr, name, false) }
+
+// SucceedAdmin is Succeed for a login to the admin interface. It also clears the failed
+// logins of admins, if all were for name.
+func (c *Counter) SucceedAdmin(addr netip.Addr, name string) { c.succeed(addr, name, true) }
+
+func (c *Counter) succeed(addr netip.Addr, name string, admin bool) {
 	var events []Event
 	defer func() { c.emit(events) }()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	now := c.now()
 	if a := c.addressEntry(AddressKey(addr), now, &events); a != nil {
-		if a.until.IsZero() {
+		switch {
+		case a.admin > 0 && (!admin || a.severalAdmins || a.adminKey != nameKey(name)):
+			a.failures = a.admin
+		case a.until.IsZero():
 			c.addresses.remove(a)
-		} else {
-			a.failures = 0
+		default:
+			a.failures, a.admin = 0, 0
 		}
 	}
 	if n := c.nameEntry(nameKey(name), now); n != nil {

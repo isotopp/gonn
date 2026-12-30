@@ -134,11 +134,11 @@ var kinds = []struct {
 	{ControlsUnreadable, Warning, "", "handbook/11-monitoring#logs"},
 	{UnknownUnreadable, Warning, "", "handbook/11-monitoring#logs"},
 	{ControlsWait, Notice, "control-messages", "handbook/07-groups#the-review-list"},
-	{UnknownGroupsWait, Notice, "", "handbook/07-groups#from-the-list-to-the-decision"},
+	{UnknownGroupsWait, Notice, "unknown", "handbook/07-groups#from-the-list-to-the-decision"},
 }
 
 // fullPages are the pages that only an account with full access can open.
-var fullPages = []string{"control-messages"}
+var fullPages = []string{"control-messages", "unknown"}
 
 // ForReadOnly returns the list for an account that cannot open fullPages. The list
 // itself stays as it is, since others get it too.

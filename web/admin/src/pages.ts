@@ -3,6 +3,7 @@
 
 import type { Page } from "./logic/pages";
 import { ControlKeys } from "./pages/control-keys";
+import { CheckgroupsPage } from "./pages/checkgroups";
 import { ControlMessagePage } from "./pages/control-message";
 import { ControlMessagesPage } from "./pages/control-messages";
 import { Group } from "./pages/group";
@@ -14,10 +15,13 @@ import { MotdPage } from "./pages/motd";
 import { Overview } from "./pages/overview";
 import { MaintenancePage } from "./pages/maintenance";
 import { FeedPage, ReadersPage, SearchesPage } from "./pages/metrics";
+import { NewPeerPage, PeerSettingsPage } from "./pages/peer-settings";
 import { PeerPage, PeersPage } from "./pages/peers";
 import { NewReaderPage, ReaderAccountPage, ReaderAccountsPage } from "./pages/readers";
 import { StoragePage } from "./pages/storage";
 import { SettingsPage } from "./pages/settings";
+import { JunkListPage } from "./pages/junk";
+import { UnknownGroups } from "./pages/unknown";
 
 export const pages: readonly Page[] = [
   { path: "/", title: "Overview", access: "read-only", chapter: "11-monitoring", view: Overview },
@@ -26,6 +30,8 @@ export const pages: readonly Page[] = [
   { path: "/feed", title: "Feed", access: "read-only", chapter: "11-monitoring", view: FeedPage },
   { path: "/peers", title: "Peers", access: "read-only", chapter: "08-peers", view: PeersPage },
   { path: "/peers/:peer", title: ({ peer }) => peer!, access: "read-only", chapter: "08-peers", view: PeerPage },
+  { path: "/peers/:peer/settings", title: ({ peer }) => `Settings of ${peer}`, access: "full", chapter: "08-peers", view: PeerSettingsPage },
+  { path: "/new-peer", title: () => "Add a peer", access: "full", chapter: "08-peers", view: NewPeerPage },
   { path: "/storage", title: "Storage", access: "read-only", chapter: "06-storage", view: StoragePage },
   { path: "/readers", title: "Readers", access: "read-only", chapter: "10-readers", view: ReadersPage },
   { path: "/searches", title: "Searches", access: "read-only", chapter: "12-maintenance", view: SearchesPage },
@@ -34,6 +40,9 @@ export const pages: readonly Page[] = [
   { path: "/groups/:group", title: ({ group }) => group!, access: "full", chapter: "07-groups", view: Group },
   { path: "/control-messages", title: "Control messages", access: "full", chapter: "07-groups", view: ControlMessagesPage },
   { path: "/control-messages/:id", title: () => "Control message", access: "full", chapter: "07-groups", view: ControlMessagePage },
+  { path: "/control-messages/:id/checkgroups", title: () => "Checkgroups", access: "full", chapter: "07-groups", view: CheckgroupsPage },
+  { path: "/unknown", title: "Unknown groups", access: "full", chapter: "07-groups", view: UnknownGroups },
+  { path: "/unknown/junk-list", title: () => "The junk list", access: "full", chapter: "07-groups", view: JunkListPage }, // Not in the menu.
   { path: "/control-keys", title: "Control keys", access: "full", chapter: "07-groups", view: ControlKeys },
   { path: "/moderators", title: "Moderators", access: "full", chapter: "07-groups", view: ModeratorsPage },
   { path: "/message", title: "Message of the day", access: "full", chapter: "10-readers", view: MotdPage },

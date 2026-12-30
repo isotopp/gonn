@@ -147,11 +147,14 @@ describe("one message", () => {
     expect(page.all(".decide")).toHaveLength(0);
   });
 
-  it("leads to the command for a checkgroups", async () => {
-    const page = await open(checkgroups as Waiting);
+  it("leads to the choice for a checkgroups, and names the command", async () => {
+    const page = await open(checkgroups as Waiting, { "POST /control-messages/ignore": done });
+    expect(page.one("a.way").getAttribute("href")).toBe("#/control-messages/%3Ccg%40example.org%3E/checkgroups");
     expect(page.one(".command").textContent).toBe("gonn group control checkgroups '<cg@example.org>' > checkgroups.sh");
     expect(page.all("button").map((button) => button.textContent).filter((text) => text?.startsWith("Approve"))).toEqual([]);
     expect(page.root.textContent).toContain("You carry no group in de yet");
+    await page.press("Ignore");
+    expect(page.all("a.way, .command")).toEqual([]);
   });
 
   it("shows what a stranger wrote as text, with nothing hidden", async () => {

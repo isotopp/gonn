@@ -147,7 +147,7 @@ export class Edit<S> {
   }
 
   /**
-   * Changes the thing, and loads it again, but after a DELETE. The result is false if the
+   * Changes the thing, and loads it again, unless it is deleted. The result is false if the
    * thing was no longer as the form showed it: then nothing was changed, and `stale` says
    * what is different. Every other error is thrown, for a Confirm. `fields` are those that
    * the change is about, all by default. They show afterwards what gonn has.
@@ -170,7 +170,7 @@ export class Edit<S> {
     // What was typed since then is not saved.
     this.typed = Object.fromEntries(Object.entries(this.typed).filter(([name, value]) => value !== sent[name] || (fields && !fields.includes(name))));
     this.set({ stale: undefined });
-    if (method !== "DELETE") {
+    if (method !== "DELETE" || path !== this.key) { // A DELETE below the path ends only a part of it.
       this.own = true;
       await this.reload();
     }

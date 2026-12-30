@@ -71,6 +71,7 @@ export const areas: readonly Area[] = [
   } },
   { title: "Control messages", actions: {
     "controlmsg.approve": "Approve a control message",
+    "controlmsg.apply-checkgroups": "Apply a checkgroups",
     "controlmsg.applied": "Mark a control message as applied",
     "controlmsg.ignore": "Dismiss a control message",
     "controlmsg.forget": "Forget the applied checkgroups",

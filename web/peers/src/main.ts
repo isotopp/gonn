@@ -1,12 +1,8 @@
-import { errorMessage, openSubscription, SubscriptionError, withNotice, type SubscriptionEditor } from "./subscription";
-
-function element<T extends HTMLElement>(id: string): T {
-  const found = document.getElementById(id);
-  if (!found) {
-    throw new Error(`Missing application element ${id}`);
-  }
-  return found as T;
-}
+import { connect, errorMessage, RequestError, type Send } from "./connection";
+import { element, status, working } from "./dom";
+import { readStatistics } from "./statistics";
+import { statisticsView } from "./statistics-view";
+import { openSubscription, type SubscriptionEditor } from "./subscription";
 
 const login = element("login");
 const loginForm = element<HTMLFormElement>("login-form");
@@ -18,7 +14,12 @@ const signInStatus = element("sign-in-status");
 const session = element("session");
 const currentPeer = element("current-peer");
 const signOut = element<HTMLButtonElement>("sign-out");
+const title = element("title");
+const views = element("views");
 const workspace = element("workspace");
+const statistics = element("statistics");
+const showWorkspace = element<HTMLButtonElement>("show-subscription");
+const showStatistics = element<HTMLButtonElement>("show-statistics");
 const editorForm = element<HTMLFormElement>("subscription-form");
 const requested = element<HTMLTextAreaElement>("requested");
 const allowed = element("allowed");
@@ -30,8 +31,11 @@ const reload = element<HTMLButtonElement>("reload-subscription");
 const conflict = element("conflict");
 const editorStatus = element("editor-status");
 
+let send: Send | undefined;
 let editor: SubscriptionEditor | undefined;
 let busy = false;
+
+const numbers = statisticsView((period, signal) => readStatistics(send!, period, signal), loginEnded);
 
 loginForm.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -41,15 +45,17 @@ loginForm.addEventListener("submit", async (event) => {
 
   signIn.disabled = true;
   const peer = peerInput.value.trim();
-  const pending = working(signInStatus, "Signing in…", openSubscription(peer, username.value, password.value));
+  const secret = password.value;
   password.value = "";
 
   try {
-    editor = await pending;
+    const connection = connect(peer, username.value, secret);
+    editor = await working(signInStatus, "Signing in…", openSubscription(connection));
+    send = connection;
     currentPeer.textContent = peer;
     login.hidden = true;
     session.hidden = false;
-    workspace.hidden = false;
+    show(workspace);
     status(signInStatus, "");
     showSubscription();
     setBusy(false);
@@ -105,6 +111,26 @@ reload.addEventListener("click", async () => {
 
 signOut.addEventListener("click", () => showLogin());
 
+showWorkspace.addEventListener("click", () => show(workspace));
+showStatistics.addEventListener("click", () => {
+  show(statistics);
+  void numbers.open();
+});
+
+/** Shows one of the two views. What was typed in the other one stays. */
+function show(view: HTMLElement): void {
+  views.hidden = false;
+  for (const [button, target, name] of [[showWorkspace, workspace, "Peer subscriptions"], [showStatistics, statistics, "Feed statistics"]] as const) {
+    const chosen = target === view;
+    target.hidden = !chosen;
+    button.setAttribute("aria-pressed", String(chosen));
+    if (chosen) {
+      title.textContent = name;
+      document.title = `${name} · gonn`;
+    }
+  }
+}
+
 function showSubscription(): void {
   if (!editor) {
     return;
@@ -131,6 +157,9 @@ function displayPatterns(patterns: string): string {
 }
 
 function showLogin(note = ""): void {
+  numbers.close();
+  show(workspace);
+  send = undefined;
   editor = undefined;
   currentPeer.textContent = "";
   requested.value = "";
@@ -141,6 +170,7 @@ function showLogin(note = ""): void {
   username.value = "";
   password.value = "";
   workspace.hidden = true;
+  views.hidden = true;
   session.hidden = true;
   conflict.hidden = true;
   login.hidden = false;
@@ -158,23 +188,16 @@ function setBusy(value: boolean): void {
 }
 
 function editorError(error: unknown): void {
-  if (error instanceof SubscriptionError && error.status === 401) {
-    showLogin("Your login is no longer active. Sign in again.");
-    return;
+  if (!loginEnded(error)) {
+    status(editorStatus, errorMessage(error), true);
   }
-  status(editorStatus, errorMessage(error), true);
 }
 
-// working shows what the app is doing, and more if the server lets it wait.
-function working<T>(target: HTMLElement, text: string, work: Promise<T>): Promise<T> {
-  status(target, text);
-  return withNotice(work, () => {
-    status(target, `${text} The server is busy, or slows down logins after failed ones. This can take a minute.`);
-  });
-}
-
-function status(target: HTMLElement, text: string, error = false): void {
-  target.textContent = text;
-  target.dataset.tone = error ? "error" : "normal";
-  target.hidden = text === "";
+/** Leads back to the login if the server no longer takes it. */
+function loginEnded(error: unknown): boolean {
+  const ended = error instanceof RequestError && error.status === 401;
+  if (ended) {
+    showLogin("Your login is no longer active. Sign in again.");
+  }
+  return ended;
 }

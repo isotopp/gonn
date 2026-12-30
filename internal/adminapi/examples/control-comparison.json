@@ -1,0 +1,71 @@
+{
+  "add": [
+    {
+      "description": "Neues.",
+      "moderated": false,
+      "name": "de.comp.neu"
+    },
+    {
+      "moderated": true,
+      "name": "de.comp.neu.moderiert",
+      "submission": "wrapped"
+    },
+    {
+      "moderated": false,
+      "name": "de.leer"
+    }
+  ],
+  "describe": [
+    {
+      "after": "Gespräche.",
+      "before": "Reden.",
+      "name": "de.talk"
+    },
+    {
+      "after": "Versuche.",
+      "name": "de.test"
+    }
+  ],
+  "descriptions_left_out": [
+    "de.leer"
+  ],
+  "listed": 6,
+  "mark": "bWFyayBvZiB0aGUgZXhhbXBsZQ",
+  "message": {
+    "command": "checkgroups",
+    "message_id": "\u003ccg@example.org\u003e",
+    "moderated": false,
+    "new_hierarchies": [
+      "de"
+    ],
+    "posted": "2026-12-22T09:58:12Z",
+    "received": "2026-12-22T10:00:00Z",
+    "scope": "de",
+    "sender": "Group Admin \u003cadmin@example.org\u003e",
+    "serial": "2026121401",
+    "signature": {
+      "reason": "key 5BB05288BF55194F667DC2AE16262825 is only for de.comp.*",
+      "state": "wrong hierarchy"
+    }
+  },
+  "moderate": [
+    {
+      "description": "Reden.",
+      "moderated": false,
+      "name": "de.talk"
+    }
+  ],
+  "remove": [
+    {
+      "description": "Geht.",
+      "moderated": true,
+      "name": "de.alt.weg",
+      "submission": "plain"
+    },
+    {
+      "moderated": false,
+      "name": "de.weg"
+    }
+  ],
+  "skipped": 2
+}

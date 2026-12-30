@@ -321,3 +321,37 @@ func TestInvalidLinesAreIgnored(t *testing.T) {
 		t.Errorf("the valid line after invalid ones: %v; want EIO", err)
 	}
 }
+
+// The timer of the samples goes by the number while there is one, and else by the clock.
+func TestTheSamplesGoByTheirNumber(t *testing.T) {
+	dir := t.TempDir()
+	timer := faults.Open(dir).SampleTimer()
+	due := func(wait time.Duration, want bool) {
+		t.Helper()
+		limit := 50 * time.Millisecond
+		if want {
+			limit = 10 * time.Second
+		}
+		ticks, stop := timer(wait)
+		defer stop()
+		select {
+		case <-ticks:
+			if !want {
+				t.Fatal("a sample is due")
+			}
+		case <-time.After(limit):
+			if want {
+				t.Fatal("no sample is due")
+			}
+		}
+	}
+	due(time.Hour, false)
+	due(time.Millisecond, true)
+	writeFaults(t, dir, "samples 1")
+	due(time.Hour, true)
+	due(time.Millisecond, false)
+	writeFaults(t, dir, "samples 2")
+	due(time.Hour, true)
+	writeFaults(t, dir)
+	due(time.Millisecond, true)
+}

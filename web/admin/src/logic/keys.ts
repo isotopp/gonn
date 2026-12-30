@@ -1,79 +1,54 @@
-// The keys that sign group control messages, and what the page says about one.
+// Keys without Ctrl, Alt or Cmd that a page takes as commands. They can be switched off,
+// since who speaks to the browser presses them by accident.
 
-import type { Marked } from "./app";
+const storageKey = "gonn-admin-single-keys";
 
-/** A key, as gonn group control key list has it. The names in it are what its maker wrote. */
-export interface ControlKey {
-  readonly fingerprint: string;
-  readonly key_id: string;
-  readonly type: string;
-  readonly algorithm: string;
-  readonly bits: number;
-  readonly weak: boolean;
-  readonly created: string;
-  readonly user_ids: readonly string[];
-  readonly pattern: string;
-  readonly enabled: boolean;
-}
-
-/** An entry of GET /control-keys. The validity is beside the state, since it changes by itself. */
-export interface ListedKey extends Marked<ControlKey> {
-  readonly state: ControlKey;
-  readonly validity?: "revoked" | "expired";
-}
-
-/** The answer of POST /control-keys/look: what an import would add. `shown` goes back with it. */
-export interface KeyOffer {
-  readonly key: ControlKey;
-  readonly shown: string;
-}
-
-/** The part of GET /stats that says whether gonn can check signatures at all. */
-export interface ControlChecks {
-  readonly control_checks: { readonly ready: boolean; readonly reason: string };
-}
-
-/** The largest key file that gonn reads, in bytes. */
-export const maxKeyBytes = 256 << 10;
-
-/** What gonn does with a message that has a good signature by this key. */
-export function effectOf({ enabled }: ControlKey, validity: ListedKey["validity"]): string {
-  if (validity === "revoked") {
-    return "It does not count, since the owner of the key has withdrawn it. gonn treats the message like a forged one.";
+/** Whether this browser wants such keys. One that keeps nothing has them on. */
+export function singleKeys(): boolean {
+  try {
+    return localStorage.getItem(storageKey) !== "off";
+  } catch {
+    return true;
   }
-  if (!enabled) {
-    return "It changes nothing by itself. The message waits for you, if it could change your groups.";
+}
+
+export function keepSingleKeys(on: boolean): void {
+  try {
+    if (on) {
+      localStorage.removeItem(storageKey);
+    } else {
+      localStorage.setItem(storageKey, "off");
+    }
+  } catch {
+    // It holds until the page is left.
   }
-  return "It takes effect at once, without asking you: it adds, changes and removes the groups above. If the message is about other groups too, it waits for you.";
 }
 
-/** Why a key is not to be relied on, in the words of the handbook, or "". */
-export function weaknessOf({ weak, algorithm, bits }: ControlKey): string {
-  return weak
-    ? `${algorithm} with ${bits} bits has been too weak for new signatures for many years. It stops the ordinary forger, who only writes a false sender, but not an attacker with much money or computing power.`
-    : "";
-}
+/** The kinds of inputs that take no text. A letter means nothing to them. */
+const noText = ["checkbox", "radio", "button", "submit", "reset"];
 
-/** Whether somebody can make another key with the same fingerprint, but of another size: the fingerprint is an MD5, as in PGP 2. */
-export function hasOldFingerprint({ fingerprint }: ControlKey): boolean {
-  return fingerprint.length === 32;
-}
-
-/** The day a key was made, and how long ago that is, such as "1996-05-18, 30 years ago". */
-export function madeAt({ created }: ControlKey, now: number): string {
-  const [day, today] = [created.slice(0, 10), new Date(now).toISOString().slice(0, 10)];
-  if (day > today) {
-    return `${day}, which is in the future`;
+/**
+ * The key of an event, such as "c" or "Enter", or undefined if it is not for the page: with
+ * a modifier, held down, in a field, or while a dialog is open. Enter on a link, a button or
+ * something else that takes the focus belongs to that, but for a heading that got it from
+ * the page.
+ */
+export function commandKey(event: KeyboardEvent): string | undefined {
+  const { key, target } = event;
+  if (event.defaultPrevented || event.repeat || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) {
+    return undefined;
   }
-  const years = Number(today.slice(0, 4)) - Number(day.slice(0, 4)) - (today.slice(5) < day.slice(5) ? 1 : 0);
-  return `${day}, ${years === 0 ? "less than a year" : years === 1 ? "a year" : `${years} years`} ago`;
-}
-
-/** Bytes as gonn takes a key file. */
-export function base64(bytes: Uint8Array): string {
-  let text = "";
-  for (const byte of bytes) {
-    text += String.fromCharCode(byte);
+  const element = target instanceof Element ? target : undefined;
+  if (document.querySelector("dialog[open]") || element?.closest("textarea, select, [contenteditable]")) {
+    return undefined;
   }
-  return btoa(text);
+  if (element instanceof HTMLInputElement && !noText.includes(element.type)) {
+    return undefined;
+  }
+  if (key === "Enter") {
+    return element?.closest("a, button, input, summary, [tabindex='0']") ? undefined : key;
+  }
+  // On a keyboard without Latin letters, the place of the key counts.
+  const letter = /^[ -~]/.test(key) ? key : /^Key([A-Z])$/.exec(event.code)?.[1] ?? key;
+  return letter.toLowerCase(); // Caps Lock changes nothing.
 }

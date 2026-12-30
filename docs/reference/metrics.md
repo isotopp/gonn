@@ -293,7 +293,7 @@ A failed sync is also logged once per store as `sync failed store=<store>`. A bu
 
 ## The history of metrics
 
-gonn keeps a short past of its metrics by itself, for the charts of its web interfaces. It does so while `web.enabled` is on with `web.peers` or `web.admin`, and needs nothing from Prometheus. It does not replace Prometheus: nothing raises an alert from it.
+gonn keeps a short past of its metrics by itself, for the charts of its web interfaces. It does so while `web.enabled` is on with `web.peers` or `web.admin`, and needs nothing from Prometheus. It does not replace Prometheus: nothing raises an alert from it. A peer sees [its own part and some sums](management-api.md#get-peersapiv1peerstatistics) in the peers' app.
 
 Once a minute gonn takes a sample. It keeps a value for each minute for 48 hours, and one for each hour for 90 days, in [`storage/metrics-history.sqlite`](site-directory.md#the-history-of-metrics).
 

@@ -192,6 +192,36 @@ func TestTheLimitOfRequestsAtOnce(t *testing.T) {
 	})
 }
 
+// Read-only accounts cannot take all places, so they do not keep out who runs the site.
+func TestReadOnlyAccountsLeavePlaces(t *testing.T) {
+	test(t, func(t *testing.T, a *api) {
+		full, readOnly := a.session(a.identity("kris")), a.session(a.identity("zoe"))
+		release := make(chan struct{})
+		a.act = func(control.Request) (control.Response, error) {
+			<-release
+			return control.Response{Data: []byte("{}")}, nil
+		}
+		done := make(chan int, maxAtOnce)
+		for range maxAtOnce {
+			go func() {
+				got, _ := a.try(t.Context(), "GET", "stats", nil, readOnly)
+				done <- got.status
+			}()
+			synctest.Wait() // One after the other, since the limit is not exact.
+		}
+		a.expect(503, "busy", "GET", "site", "", readOnly)
+		a.expect(200, "", "GET", "site", "", full)
+		close(release)
+		statuses := map[int]int{}
+		for range maxAtOnce {
+			statuses[<-done]++
+		}
+		if statuses[200] != maxReadOnly || statuses[503] != maxAtOnce-maxReadOnly {
+			t.Errorf("the answers: %v", statuses)
+		}
+	})
+}
+
 // A call runs only the actions it is registered with, and has the types of input that
 // the package comment names.
 func TestDoAndTheQuery(t *testing.T) {

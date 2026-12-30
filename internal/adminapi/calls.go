@@ -38,6 +38,7 @@ func register(s *Service) {
 	registerReaders(s)
 	registerPeers(s)
 	registerStorage(s)
+	registerUnknownGroups(s)
 }
 
 // sessionInfo is the answer to a login and to GET /session.
@@ -103,6 +104,13 @@ func journalArguments(_ *call, in journalFilter) []string {
 // patternTrial is a group pattern that somebody types.
 type patternTrial struct {
 	Patterns string `json:"patterns"`
+	// Also, if it is there, are patterns that a group must match too.
+	Also *string `json:"also"`
 }
 
-func triedPatterns(_ *call, in patternTrial) []string { return []string{in.Patterns} }
+func triedPatterns(_ *call, in patternTrial) []string {
+	if in.Also != nil {
+		return []string{in.Patterns, *in.Also}
+	}
+	return []string{in.Patterns}
+}

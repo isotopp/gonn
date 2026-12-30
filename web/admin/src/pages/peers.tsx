@@ -32,7 +32,12 @@ export function PeersPage({ app }: PageProps) {
 function AllOfPeers({ app }: { app: App }) {
   const { data, error, reload } = useLoaded<PeerList>(app, "/peers", { every: lookEvery });
   const peers = useMemo(() => data && listed(data), [data]);
-  return <List app={app} peers={peers} error={error} reload={reload} />;
+  return (
+    <>
+      <p class="account-actions account-state"><a class="button is-framed accounts-add" href={addressOf("/new-peer")}>Add a peer</a></p>
+      <List app={app} peers={peers} error={error} reload={reload} />
+    </>
+  );
 }
 
 function StateOfPeers({ app }: { app: App }) {

@@ -1,6 +1,6 @@
 # Using the app
 
-The app is one page. It shows the two lists that [decide about your feed](01-how-your-feed-is-chosen.md) and their result, and lets you change one of the lists, your request.
+The app has two views. **Statistics** shows [how your feed is doing](05-your-statistics.md). **Subscription**, which comes first and which this page is about, shows the two lists that [decide about your feed](01-how-your-feed-is-chosen.md) and their result, and lets you change one of the lists, your request.
 
 **Help** at the top leads to this handbook. It opens a new tab, so what you have typed is still there.
 

@@ -31,7 +31,8 @@ type Set struct {
 	info   os.FileInfo // of the file last read; nil if it was missing
 	faults *faults
 
-	hashes atomic.Int64 // password hashes started
+	hashes  atomic.Int64 // password hashes started
+	sampled atomic.Int64 // the number of "samples" that a sample was last taken for
 }
 
 // faults is one reading of the fault file.
@@ -40,6 +41,8 @@ type faults struct {
 	writes map[string]syscall.Errno
 	space  map[string]uint64
 	hash   hashFault
+	// samples is the number of the line "samples", or 0 without one.
+	samples int64
 }
 
 // hashFault holds or slows each password hash.
@@ -127,6 +130,14 @@ func parse(path, text string) *faults {
 func (f *faults) add(fields []string) error {
 	if fields[0] == "hash" {
 		return f.addHash(fields[1:])
+	}
+	if fields[0] == "samples" {
+		n, err := strconv.ParseInt(strings.Join(fields[1:], " "), 10, 64)
+		if err != nil || n < 1 {
+			return fmt.Errorf("samples: want a positive number")
+		}
+		f.samples = n
+		return nil
 	}
 	if len(fields) < 3 {
 		return fmt.Errorf("%q: want a kind, a store and a value", strings.Join(fields, " "))
@@ -347,5 +358,35 @@ func (s *Set) PasswordHash() func() {
 				return
 			}
 		}
+	}
+}
+
+// SampleTimer returns the timer for the samples of the history of metrics. By itself it
+// goes by the clock, and while a "samples" line is set, each time its number changes.
+// So a test need not wait for a minute, and no sample comes between that of the test and
+// the question for it.
+func (s *Set) SampleTimer() func(time.Duration) (<-chan time.Time, func()) {
+	return func(wait time.Duration) (<-chan time.Time, func()) {
+		due, done := make(chan time.Time, 1), make(chan struct{})
+		go func() {
+			look := time.NewTicker(holdPoll)
+			defer look.Stop()
+			end := time.Now().Add(wait)
+			for {
+				select {
+				case <-done:
+					return
+				case now := <-look.C:
+					n := s.current().samples
+					if n == 0 && now.Before(end) || n != 0 && s.sampled.Load() == n {
+						continue
+					}
+					s.sampled.Store(n)
+					due <- now
+					return
+				}
+			}
+		}()
+		return due, func() { close(done) }
 	}
 }

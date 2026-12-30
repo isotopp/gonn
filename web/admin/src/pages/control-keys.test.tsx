@@ -4,7 +4,7 @@ import offer from "../../../../internal/adminapi/examples/control-key-offer.json
 import example from "../../../../internal/adminapi/examples/control-keys.json";
 import patterns from "../../../../internal/adminapi/examples/patterns.json";
 import { ApiError } from "../logic/api";
-import { maxKeyBytes } from "../logic/keys";
+import { maxKeyBytes } from "../logic/control-keys";
 import { readOnly, refusal } from "../logic/testing";
 import { cleanUp, showApp } from "../views/testing";
 

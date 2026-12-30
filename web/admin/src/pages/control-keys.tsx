@@ -2,7 +2,7 @@ import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { noMark, type App } from "../logic/app";
 import { presentOf } from "../logic/edit";
-import { base64, effectOf, hasOldFingerprint, madeAt, maxKeyBytes, weaknessOf, type ControlChecks, type ControlKey, type KeyOffer, type ListedKey } from "../logic/keys";
+import { base64, effectOf, hasOldFingerprint, madeAt, maxKeyBytes, weaknessOf, type ControlChecks, type ControlKey, type KeyOffer, type ListedKey } from "../logic/control-keys";
 import type { PageProps } from "../logic/pages";
 import { Confirm } from "../views/confirm";
 import { EditNotes, useEdit } from "../views/edit";
