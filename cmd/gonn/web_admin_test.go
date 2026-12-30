@@ -72,6 +72,24 @@ func TestRefusalsAndFaults(t *testing.T) {
 	}
 }
 
+// A change that was done in part says so, whatever went wrong. The command also shows
+// the cause.
+func TestAFaultAfterAChangeHasWords(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		cause error
+		words string
+	}{
+		{syscall.EIO, "removed peer"},
+		{errors.New("it exists; try again"), "removed peer: it exists; try again"},
+	} {
+		err := refuseFor("removed peer", c.cause)
+		if words, ok := refusalOf(err); !ok || words != c.words || err.Error() != "removed peer: "+c.cause.Error() {
+			t.Errorf("%v: %q, %v; want %q", err, words, ok, c.words)
+		}
+	}
+}
+
 // Real actions of the daemon: a refusal has the command's words, and a file that
 // cannot be written is a fault. Both are in the journal under the account.
 func TestRespondToWeb(t *testing.T) {
