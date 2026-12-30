@@ -116,7 +116,7 @@ export function effectText({ scope, effect }: ControlMessage): string {
     case "refused":
       return "Cannot be approved";
     default:
-      return effect ? visible(effect.kind) : "Needs its script";
+      return effect ? visible(effect.kind) : "You choose its changes";
   }
 }
 
@@ -137,7 +137,7 @@ export function groupChanges(before: Group | undefined, after: Group | undefined
     .filter((each) => each.before !== each.after);
 }
 
-/** Whether approving works for it here. A checkgroups has its script. */
+/** Whether approving works for it here. A checkgroups has a page for its changes. */
 export function canApprove({ effect }: ControlMessage): boolean {
   return effect !== undefined && effect.kind !== "refused";
 }

@@ -20,6 +20,16 @@ export interface Trying {
   readonly problem: string;
 }
 
+/** What is wrong with patterns, or "" if nothing is. Without an answer it is "" too: gonn looks again when they are saved. */
+export async function patternProblem(app: App, patterns: string): Promise<string> {
+  try {
+    const { valid, problem } = await app.ask<PatternAnswer>("/patterns/try", { patterns }, new AbortController().signal);
+    return valid ? "" : problem ?? "";
+  } catch {
+    return "";
+  }
+}
+
 /** The pause in typing, in milliseconds, after which the app asks. */
 export const typingPause = 350;
 

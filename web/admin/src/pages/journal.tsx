@@ -142,19 +142,21 @@ function Filters({ app, filter, entries }: { app: App; filter: Filter; entries: 
       <Field label="Who">
         {(input) => <Exact input={input} value={filter.by} seen={seen.current.by} placeholder="Anyone" onChange={(by) => app.setQuery({ by })} />}
       </Field>
-      <Field label="What">
-        {(input) => (
-          <Choice input={input} value={action} onChange={(action) => app.setQuery({ action })}>
-            <option value="">Everything</option>
-            {action && !wordsFor(action) && <option value={action}>{action}</option>}
-            {areas.map(({ title, actions }) => (
-              <optgroup key={title} label={title}>
-                {Object.entries(actions).map(([name, words]) => <option key={name} value={name}>{words}</option>)}
-              </optgroup>
-            ))}
-          </Choice>
-        )}
-      </Field>
+      <div class="journal-kind">
+        <Field label="What">
+          {(input) => (
+            <Choice input={input} value={action} onChange={(action) => app.setQuery({ action })}>
+              <option value="">Everything</option>
+              {action && !wordsFor(action) && <option value={action}>{action}</option>}
+              {areas.map(({ title, actions }) => (
+                <optgroup key={title} label={title}>
+                  {Object.entries(actions).map(([name, words]) => <option key={name} value={name}>{words}</option>)}
+                </optgroup>
+              ))}
+            </Choice>
+          )}
+        </Field>
+      </div>
       <Field label="About">
         {(input) => <Exact input={input} value={filter.about} seen={seen.current.about} placeholder="Anything" onChange={(about) => app.setQuery({ about })} />}
       </Field>

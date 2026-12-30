@@ -18,7 +18,7 @@ import { Field } from "../views/field";
 import { useLoaded } from "../views/load";
 import { Part } from "../views/part";
 import { PasswordChoice, sendPassword, ShownPassword, type ChosenPassword } from "../views/password";
-import { PatternField } from "../views/patterns";
+import { PatternField, usePatternCheck } from "../views/patterns";
 import { Problem } from "../views/problem";
 import { useQuery } from "../views/query";
 import { Table } from "../views/table";
@@ -117,6 +117,7 @@ const names: FieldNames = {
 
 const saved = "Saved. It holds at once, also for open sessions.";
 const unchanged = "gonn has this already.";
+const seeAbove = "Nothing was saved: see above.";
 
 export function ReaderAccountPage({ app, params }: PageProps) {
   const name = params.reader!;
@@ -172,7 +173,7 @@ function StatePart({ name, edit, reader, busy, onBusy }: PartProps & { reader: R
         </p>
       ) : (
         <Part title="Enable" action="Enable" busy={busy} onBusy={onBusy} onSave={async () => {
-          if (await edit.change("POST", `${path}/enable`, {}, [])) {
+          if (await edit.change("POST", `${path}/enable`, undefined, [])) {
             focusHeading();
           }
           return false;
@@ -182,7 +183,7 @@ function StatePart({ name, edit, reader, busy, onBusy }: PartProps & { reader: R
       )}
       {asked && (
         <Confirm title={`Disable ${name}?`} action="Disable the reader" onClose={() => setAsked(false)}
-          onConfirm={() => edit.change("POST", `${path}/disable`, {}, [])}>
+          onConfirm={() => edit.change("POST", `${path}/disable`, undefined, [])}>
           The reader cannot log in any more. {sessionsEnd}, and those on the web for good, also if you enable the account again. All data is kept: the ownership of posts, and what the reader has stored in the web newsreader.
         </Confirm>
       )}
@@ -256,11 +257,12 @@ function PasswordPart({ name, edit, busy, onBusy }: PartProps) {
 
 function GroupsPart({ app, name, edit, reader, busy, onBusy }: PartProps & Pick<PageProps, "app"> & { reader: ReaderState }) {
   const groups = edit.value("groups", reader.groups);
+  const check = usePatternCheck(app);
   return (
     <Part title="Groups" action="Save the groups" busy={busy} onBusy={onBusy} onSave={async () => (
-      groups.trim() === reader.groups ? unchanged : (await edit.change("POST", `${pathOf(name)}/groups`, { groups }, ["groups"])) && saved
+      groups.trim() === reader.groups ? unchanged : !await check.passes(groups) ? seeAbove : (await edit.change("POST", `${pathOf(name)}/groups`, { groups }, ["groups"])) && saved
     )}>
-      <PatternField app={app} label="May read and post to" hint={groupsHint} value={groups} onInput={(value) => edit.type("groups", value)} />
+      <PatternField app={app} check={check} label="May read and post to" hint={groupsHint} value={groups} onInput={(value) => edit.type("groups", value)} />
     </Part>
   );
 }
@@ -270,11 +272,12 @@ const moderatesHint = "The moderated groups that the reader may approve posts fo
 
 function ModeratesPart({ app, name, edit, reader, busy, onBusy }: PartProps & Pick<PageProps, "app"> & { reader: ReaderState }) {
   const moderates = edit.value("moderates", reader.moderates);
+  const check = usePatternCheck(app);
   return (
     <Part title="Moderated groups" action="Save the moderated groups" busy={busy} onBusy={onBusy} onSave={async () => (
-      moderates.trim() === reader.moderates ? unchanged : (await edit.change("POST", `${pathOf(name)}/moderates`, { moderates }, ["moderates"])) && saved
+      moderates.trim() === reader.moderates ? unchanged : !await check.passes(moderates) ? seeAbove : (await edit.change("POST", `${pathOf(name)}/moderates`, { moderates }, ["moderates"])) && saved
     )}>
-      <PatternField app={app} label="Moderates" hint={moderatesHint} value={moderates} onInput={(value) => edit.type("moderates", value)} />
+      <PatternField app={app} check={check} label="Moderates" hint={moderatesHint} value={moderates} onInput={(value) => edit.type("moderates", value)} />
     </Part>
   );
 }
@@ -289,7 +292,7 @@ function LimitsPart({ name, edit, reader, busy, onBusy }: PartProps & { reader: 
   return (
     <Part title="Limits for posts" action="Save the limits" busy={busy} onBusy={onBusy} onSave={async () => {
       if (problems.some(Boolean)) {
-        return "Nothing was saved: see above.";
+        return seeAbove;
       }
       const limits = { posts: limitToSend(posts, reader.posts_per_hour), moderated_posts: limitToSend(moderated, reader.moderated_posts_per_hour) };
       return !limits.posts && !limits.moderated_posts ? unchanged
@@ -336,6 +339,7 @@ export function NewReaderPage({ app }: PageProps) {
   const [busy, setBusy] = useState(false);
   const [added, setAdded] = useState<{ readonly name: string; readonly made: string | undefined }>();
   const [username, groups, moderates] = [edit.value("username", ""), edit.value("groups", ""), edit.value("moderates", "")];
+  const [groupsCheck, moderatesCheck] = [usePatternCheck(app), usePatternCheck(app)];
   const name = username.trim();
   if (added) {
     return (
@@ -358,8 +362,9 @@ export function NewReaderPage({ app }: PageProps) {
   const add = async () => {
     const problems = { name: nameProblem(name), password: chosen === undefined ? "" : passwordProblem(chosen) };
     setWrong(problems);
-    if (problems.name || problems.password) {
-      return "Nothing was saved: see above.";
+    const passed = await Promise.all([groupsCheck.passes(groups), moderatesCheck.passes(moderates)]);
+    if (problems.name || problems.password || passed.includes(false)) {
+      return seeAbove;
     }
     const { done, made } = await sendPassword(chosen, (password) => edit.change("POST", pathOf(name), { groups, moderates, password }));
     if (done) {
@@ -383,8 +388,8 @@ export function NewReaderPage({ app }: PageProps) {
             }} />
           )}
         </Field>
-        <PatternField app={app} label="May read and post to" hint={groupsHint} value={groups} onInput={(value) => edit.type("groups", value)} />
-        <PatternField app={app} label="Moderates" hint={moderatesHint} value={moderates} onInput={(value) => edit.type("moderates", value)} />
+        <PatternField app={app} check={groupsCheck} label="May read and post to" hint={groupsHint} value={groups} onInput={(value) => edit.type("groups", value)} />
+        <PatternField app={app} check={moderatesCheck} label="Moderates" hint={moderatesHint} value={moderates} onInput={(value) => edit.type("moderates", value)} />
         <PasswordChoice value={chosen} error={wrong.password} onChange={(value) => {
           setChosen(value);
           setWrong({ ...wrong, password: "" });

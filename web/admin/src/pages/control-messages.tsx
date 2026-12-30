@@ -92,7 +92,7 @@ function Question({ decision, messages, left }: { decision: Decision; messages: 
     <>
       {decision === "ignore" ? <p class="decide-text">They go from the list, and your groups stay as they are.</p>
         : unproven > 0 && <p class="decide-text error">{messages.length === 1 ? "It is not proven to be genuine." : unproven === messages.length ? "None of them is proven to be genuine." : `${unproven} of them ${unproven === 1 ? "is" : "are"} not proven to be genuine.`}</p>}
-      {left > 0 && <p class="decide-text">{plural(left, "selected message is", "selected messages are")} left out: a checkgroups needs its script, and some messages cannot be approved.</p>}
+      {left > 0 && <p class="decide-text">{plural(left, "selected message is", "selected messages are")} left out: the changes of a checkgroups are chosen on its own page, and some messages cannot be approved.</p>}
       <ul class="decide-list">
         {messages.map(({ mark, state }) => <li key={mark}><bdi>{decision === "approve" ? effectText(state) : titleOf(state)}</bdi></li>)}
       </ul>
