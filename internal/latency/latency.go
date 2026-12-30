@@ -5,6 +5,7 @@
 package latency
 
 import (
+	"math"
 	"sync/atomic"
 	"time"
 )
@@ -89,7 +90,8 @@ func (s Snapshot) Quantile(q float64) (d time.Duration, ok bool) {
 		if float64(cumulative) >= rank && cumulative > below {
 			within := float64(cumulative - below)
 			fraction := (rank - float64(below)) / within
-			return lower + time.Duration(fraction*float64(Bounds[i]-lower)), true
+			// Rounded, since processors differ in the last bit, and a cut would make a nanosecond of it.
+			return lower + time.Duration(math.Round(fraction*float64(Bounds[i]-lower))), true
 		}
 		below, lower = cumulative, Bounds[i]
 	}
