@@ -620,6 +620,56 @@ func TestReadingAKeyFileIsQuick(t *testing.T) {
 	}
 }
 
+// A signature that the key has made of something else, or in another form, must
+// not become one of the article.
+func TestASignatureFitsOnlyAsItWasMade(t *testing.T) {
+	t.Parallel()
+	m := newMaker(t)
+	keys := m.ring(aName)
+	_, text, err := signedMessage([]byte(small))
+	if err != nil {
+		t.Fatal(err)
+	}
+	four, three := m.sign(classBinary, 8, nil, nil, text), m.sign3(classBinary, 8, text)
+	change := func(body []byte, at int, to byte) []byte {
+		body = bytes.Clone(body)
+		body[at] = to
+		return body
+	}
+	_, rest, err := parseVersion4(four)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// What version 4 hashes at the end, read as the class and time of version 3.
+	ending := append(append([]byte{3, 5, 0xff, 0, 0, 0, 12}, m.id...), algorithmRSA, 8, 0, 0)
+	for name, body := range map[string][]byte{
+		"version 4, another class":            change(four, 1, classText),
+		"version 4, another hash":             change(four, 3, 10),
+		"version 4, another time":             change(four, 9, four[9]^1),
+		"version 4, a signed part cut off":    slices.Concat([]byte{4, 0, algorithmRSA, 8, 0, 0}, four[12:]),
+		"version 3, another class":            change(three, 2, classText),
+		"version 3, another time":             change(three, 6, three[6]^1),
+		"version 3, another hash":             change(three, 16, 2),
+		"version 4 as version 3":              slices.Concat(three[:19], rest),
+		"version 4 as version 3, by its end":  slices.Concat(ending, rest),
+		"version 3 as version 4":              slices.Concat(four[:len(four)-len(rest)], three[19:]),
+		"of the key and its name":             m.sign(classCertification, 8, nil, nil, m.part.asSigned(), text),
+		"of the key, said to be of a text":    change(m.sign(classDirect, 8, nil, nil, m.part.asSigned()), 1, classBinary),
+		"of the text, said to be of a key":    m.sign(classDirect, 8, nil, nil, text),
+		"of the text without its first line":  m.sign(classBinary, 8, nil, nil, text[bytes.IndexByte(text, '\n')+1:]),
+		"of the text and one more empty line": m.sign(classBinary, 8, nil, nil, text, []byte("\n")),
+	} {
+		if got := Check(keys, signedWith(packed(tagSignature, body...)), today); got.Outcome != Bad {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+	for name, body := range map[string][]byte{"version 4": four, "version 3": three} {
+		if got := Check(keys, signedWith(packed(tagSignature, body...)), today); got.Outcome != Good {
+			t.Errorf("%s, as it was made: %+v", name, got)
+		}
+	}
+}
+
 // Two names signed in the same second must not give one end today and the other
 // tomorrow. GnuPG takes the earlier.
 func TestTheEarlierEndCounts(t *testing.T) {
