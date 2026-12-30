@@ -11,6 +11,7 @@ import (
 	"gonn/internal/metrichistory"
 	"gonn/internal/postlimit"
 	"gonn/internal/readerapi"
+	"gonn/internal/storage"
 )
 
 // HistoryReadings returns the readings that the history of metrics keeps, as they
@@ -135,6 +136,12 @@ func historyReadings(c counters.Snapshot, search *headerfollow.Stats, behindKnow
 			gauge(float64(search.Behind), "gonn_search_behind_articles")
 			gauge(search.Lag.Seconds(), "gonn_search_lag_seconds")
 		}
+	}
+
+	// The web admin interface makes of these how long each metabuf keeps articles.
+	for _, metabuf := range c.Metabufs {
+		gauge(float64(metabuf.Size), "%s", storage.SizeSeries(metabuf.Name))
+		rate(metabuf.Written, "%s", storage.WrittenSeries(metabuf.Name))
 	}
 
 	// The buffers, last of the site's own, since a site may have very many.

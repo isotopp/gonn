@@ -84,7 +84,8 @@ func outputSite(t *testing.T) (binary, site string) {
 
 // The text form of the commands with JSON output is the same as before
 // they had it (US-09), except that group list now shows the submission
-// form, peer status the agreed connections, and stats the web newsreader.
+// form, peer status the agreed connections, and stats the web newsreader and
+// the bytes of each metabuf.
 // Readers are listed without their verifiers.
 func TestTextOutputIsUnchanged(t *testing.T) {
 	t.Parallel()

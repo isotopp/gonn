@@ -69,6 +69,8 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_spool_syncs_total` | counter | `buffer` | Data syncs of each buffer, retired ones included |
 | `gonn_spool_sync_seconds_total` | counter | `buffer` | Time spent in those syncs |
 | `gonn_spool_sync_duration_seconds` | histogram | `buffer` | Time of each of those syncs |
+| `gonn_metabuf_size_bytes` | gauge | `metabuf` | What the articles in the active buffers of each metabuf can fill. It is a little less than the size of the files, and 0 without an active buffer |
+| `gonn_metabuf_written_bytes_total` | counter | `metabuf` | Bytes that articles took in each metabuf, with a header of a few bytes for each. The size by the increase in a day is [how many days](../handbook/06-storage.md#how-buffers-and-metabufs-work) the metabuf keeps articles |
 | `gonn_sync_rounds_total` | counter | | Sync rounds run; see [Sync rounds](#sync-rounds) |
 | `gonn_sync_round_waiting` | gauge | | Reader posts waiting for a sync round that has not started yet |
 | `gonn_sync_round_duration_seconds` | histogram | | Time of each whole round |
@@ -304,7 +306,7 @@ Once a minute gonn takes a sample. It keeps a value for each minute for 48 hours
 The names are those of the series above. Where a label is left out, the value is the sum over it. The history has these:
 
 - **The feed:** `gonn_admission_state` for `running`, `gonn_articles_total`, `gonn_offers_deferred_total`, `gonn_accepted_bytes_total`, `gonn_transit_reply_duration_seconds`.
-- **Storage:** `gonn_storage_free_bytes`, the three `gonn_article_store_…` series, all of `gonn_filing_…`, `gonn_sync_round…` and `gonn_spool_sync_duration_seconds`, `gonn_spool_syncs_total`, `gonn_spool_sync_seconds_total`, and `gonn_database_sync_duration_seconds` for `articles` and `metadata`.
+- **Storage:** `gonn_storage_free_bytes`, the three `gonn_article_store_…` series, all of `gonn_filing_…`, `gonn_sync_round…` and `gonn_spool_sync_duration_seconds`, `gonn_spool_syncs_total`, `gonn_spool_sync_seconds_total`, both `gonn_metabuf_…` series, and `gonn_database_sync_duration_seconds` for `articles` and `metadata`.
 - **Readers:** `gonn_reader_post_duration_seconds` and its count, the `gonn_posts_…` series, and `gonn_web_reader_…` without the open databases, with the time for menus only.
 - **Searches:** `gonn_searches_total`, `gonn_search_duration_seconds`, `gonn_search_size_bytes`, `gonn_search_behind_articles`, `gonn_search_lag_seconds`.
 - **Each outbound peer:** all `gonn_outbound_…` series.
@@ -384,6 +386,8 @@ spool default syncs: 8
 spool default sync time: 42ms
 spool default sync p50: 4.38ms
 spool default sync p99: 9.9ms
+metabuf default size bytes: 1073729536
+metabuf default written bytes: 634
 sync rounds: 431
 sync round waiting: 0
 sync round p50: 17.5µs
@@ -454,6 +458,7 @@ storage default capacity bytes: 1073741824
 | `filing batch p50`, `p99` | `gonn_filing_batch_duration_seconds` |
 | `spool <buffer> syncs`, `sync time` | `gonn_spool_syncs_total`, `gonn_spool_sync_seconds_total` |
 | `spool <buffer> sync p50`, `p99` | `gonn_spool_sync_duration_seconds` |
+| `metabuf <metabuf> size bytes`, `written bytes` | `gonn_metabuf_size_bytes`, `gonn_metabuf_written_bytes_total` |
 | `sync rounds` | `gonn_sync_rounds_total` |
 | `sync round waiting` | `gonn_sync_round_waiting` |
 | `sync round p50`, `p99` | `gonn_sync_round_duration_seconds` |

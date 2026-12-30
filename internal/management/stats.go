@@ -41,6 +41,7 @@ type Counters struct {
 	WebReader      WebReader          `json:"web_reader"`
 	Filing         Filing             `json:"filing"`
 	Spools         []SpoolSyncs       `json:"spools"`
+	Metabufs       []MetabufBytes     `json:"metabufs"`
 	SyncRounds     int64              `json:"sync_rounds"`
 	SyncWaiting    int                `json:"sync_round_waiting"`
 	SyncRound      Latency            `json:"sync_round"`
@@ -180,6 +181,14 @@ type Filing struct {
 	Batch       Latency `json:"batch"`
 }
 
+// MetabufBytes is what the articles in a metabuf can fill, and what those took that
+// were stored since the start.
+type MetabufBytes struct {
+	Name         string `json:"name"`
+	SizeBytes    int64  `json:"size_bytes"`
+	WrittenBytes int64  `json:"written_bytes"`
+}
+
 // SpoolSyncs is one buffer's data syncs.
 type SpoolSyncs struct {
 	Name        string  `json:"name"`
@@ -252,6 +261,7 @@ func countersOf(c counters.Snapshot, now time.Time) Counters {
 			BusySeconds: c.Filings.Busy.Seconds(), Batch: latencyOf(c.Filings.Durations),
 		},
 		Spools:       []SpoolSyncs{},
+		Metabufs:     []MetabufBytes{},
 		SyncRounds:   c.SyncRounds,
 		SyncWaiting:  c.SyncRoundWaiting,
 		SyncRound:    latencyOf(c.SyncRoundDurations),
@@ -278,6 +288,9 @@ func countersOf(c counters.Snapshot, now time.Time) Counters {
 	}
 	for _, failed := range c.Admission.Failed {
 		out.Admission.Failed = append(out.Admission.Failed, FailedStore{Store: failed.Store, Error: failed.Err.Error()})
+	}
+	for _, metabuf := range c.Metabufs {
+		out.Metabufs = append(out.Metabufs, MetabufBytes{Name: metabuf.Name, SizeBytes: metabuf.Size, WrittenBytes: metabuf.Written})
 	}
 	for _, spool := range c.Spools {
 		out.Spools = append(out.Spools, SpoolSyncs{
@@ -418,6 +431,9 @@ func (c Counters) Text() string {
 	for _, spool := range c.Spools {
 		fmt.Fprintf(&out, "spool %s syncs: %d\nspool %s sync time: %s\n", spool.Name, spool.Syncs, spool.Name, duration(spool.SyncSeconds).Round(time.Millisecond))
 		percentiles("spool "+spool.Name+" sync", spool.Sync)
+	}
+	for _, metabuf := range c.Metabufs {
+		fmt.Fprintf(&out, "metabuf %s size bytes: %d\nmetabuf %s written bytes: %d\n", metabuf.Name, metabuf.SizeBytes, metabuf.Name, metabuf.WrittenBytes)
 	}
 	fmt.Fprintf(&out, "sync rounds: %d\nsync round waiting: %d\n", c.SyncRounds, c.SyncWaiting)
 	percentiles("sync round", c.SyncRound)
