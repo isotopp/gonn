@@ -91,7 +91,13 @@ func TestTheFirstDropMakesTheBuffer(t *testing.T) {
 	refused("use gonn spam mode binary drop, which makes the buffer", "config", "set", "spam.binary", "drop")
 	gonn("storage", "metabuf", "add", "other")
 	refused("staged", drop...)
+	refused("staged", "spam", "rule", "add", "casino", "--field", "subject", "--pattern", "casino", "--action", "drop")
 	gonn("storage", "metabuf", "remove", "other")
+	// The daemon finds the error in the rule after the buffer is made.
+	refused("not a regular expression", "spam", "rule", "add", "casino", "--field", "subject", "--pattern", "a(b", "--action", "drop")
+	if out := gonn("spam", "rule", "list"); out != "there are no rules\n" {
+		t.Errorf("the refused commands left a rule: %s", out)
+	}
 	// The key that others can read stops the change of site.yaml, after the
 	// buffer is made.
 	key := filepath.Join(siteDir, "tls", "key.pem")

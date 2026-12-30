@@ -19,6 +19,7 @@ func spamCommand(site *string) *cobra.Command {
 	spam := &cobra.Command{Use: "spam", Short: "Manage the spam filter"}
 	spam.AddCommand(
 		spamModeCommand(site),
+		spamRuleCommand(site),
 		withJSONOutput(&cobra.Command{
 			Use:   "status",
 			Short: "Show the mode and the limits of each check of the spam filter",

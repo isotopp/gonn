@@ -198,6 +198,9 @@ These fields mean the same in every message:
 |---|---|---|---|
 | `the spam filter failed, the article goes past it` | `ERROR` | `message-id`, `error` | An error in gonn. The article is treated as if the filter had found nothing. At most one line in a minute; [`gonn_spam_errors_total`](metrics.md) counts all. Report it. |
 | `no copy of a dropped article is kept in the group spam` | `WARN` | `message-id`, `error` | The article is dropped all the same. For example, it is larger than the buffer, or [the group `spam`](cli.md#the-group-spam) has no buffer. At most one line in a minute. Look at the error. If there is no buffer, `gonn spam mode <check> drop` makes one. |
+| `read the hits of the spam rules, new ones are not saved until a restart` | `WARN` | `error` | At the start, `metadata.sqlite` did not give the hits that [`gonn spam rule list`](cli.md#spam-rules) shows. The rules work. gonn counts from zero and forgets it at the stop. Look at the disk, then restart gonn. |
+| `write the hits of the spam rules` | `WARN` | `error` | The hits are not saved. gonn keeps them in memory and tries again every minute. Look at the disk. Logged once until it works again. |
+| `the hits of the spam rules are written again` | `INFO` | | The end of that. Nothing to do. |
 
 ## Logins and connections
 

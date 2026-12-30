@@ -11,7 +11,7 @@ gonn [command] [--site <dir>] [--output text|json]
 | Flag | Default | Meaning |
 |---|---|---|
 | `--site <dir>` | `$GONN_SITE`, else `.` | The site directory. Every command takes it. |
-| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list`, `peer status`, `storage buffer list`, `search status`, `spam status`, `reader list`, `group list`, `group junk list`, `group unknown list`, `group control list` and `group control key list`; see [JSON output](json-output.md). Every other command refuses it with exit 2 before it does anything. |
+| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list`, `peer status`, `storage buffer list`, `search status`, `spam status`, `spam rule list`, `reader list`, `group list`, `group junk list`, `group unknown list`, `group control list` and `group control key list`; see [JSON output](json-output.md). Every other command refuses it with exit 2 before it does anything. |
 
 The site directory comes from `--site`, else the `GONN_SITE` environment variable, else the current directory. An empty `GONN_SITE` counts as unset.
 
@@ -32,7 +32,7 @@ The error goes to standard error after `gonn: `. A script can retry on 3, and tr
 
 ### Confirmations
 
-Commands that delete or discard something ask first when standard input is a terminal: `peer purge`, `peer remove`, `peer inbound remove`, `peer outbound remove`, `peer legacy inbound remove`, `peer legacy outbound remove`, `storage buffer drain`, `storage buffer remove`, `search disable`, `reader remove`, `group remove`, `group control key remove`, and `group apply` when its lines remove a group. `group control key import` asks too, after it has shown the key, and `group junk enable` and `spam mode` when they have to make a buffer. `group unknown create --like` shows the groups that it creates and asks. The question says what goes, and ends in `[y/N]`:
+Commands that delete or discard something ask first when standard input is a terminal: `peer purge`, `peer remove`, `peer inbound remove`, `peer outbound remove`, `peer legacy inbound remove`, `peer legacy outbound remove`, `storage buffer drain`, `storage buffer remove`, `search disable`, `reader remove`, `group remove`, `group control key remove`, and `group apply` when its lines remove a group. `group control key import` asks too, after it has shown the key, and `group junk enable`, `spam mode`, `spam rule add` and `spam rule set` when they have to make a buffer. `group unknown create --like` shows the groups that it creates and asks. The question says what goes, and ends in `[y/N]`:
 
 ```console
 $ gonn peer remove downstream.example.com
@@ -60,7 +60,7 @@ Group patterns use the syntax in [chapter 7](../handbook/07-groups.md#group-patt
 | `gonn serve [--<key> <value>]...` | Run the daemon in the foreground. Prints `gonn ready` when listening; logs to standard error. Stops cleanly on SIGTERM or SIGINT. Every [`site.yaml`](site-yaml.md) key outside `paths` has a flag named like the key, such as `--sync.interval 500ms` or `--articles.max-bytes 1048576`, which beats its variable and `site.yaml`, also after `reload` ([environment variables](environment.md)). A boolean flag alone means `true`. On start it [migrates](site-yaml.md#version) an older `site.yaml` and keeps the original as `site.yaml.v1`, and it refuses to start while a variable of a removed key, such as `GONN_READER_IMPLICIT_TLS`, is set. |
 | `gonn stats [--output json]` | Listener addresses and counters ([metrics reference](metrics.md)). |
 | `gonn version` | Print the [version](../handbook/16-upgrading.md#version-numbers) (from the git tags when built with `make build`, else `devel`), the commit, and the Go version. Needs no site or running daemon. |
-| `gonn reload` | Re-read `site.yaml`, `groups.yaml`, `nnrp/readers.yaml`, `nnrp/motd.txt`, `nnrp/moderators`, `control-keys.yaml`, `control-keys.gpg`, `junk-groups.txt`, `storage.yaml` rules, peer files, the certificate, and the `mail.password-file` and `mail.ca-file`; apply all or nothing. A `pending:` list in `groups.yaml` moves to `metadata.sqlite`, as at start. A [runtime setting](site-yaml.md#runtime-settings) that `site.yaml` changes keeps its running value; the output and one `WARN reload kept restart-only settings until the next start` log line name each such key. A changed `paths` key fails the reload. A key a serve flag or variable gives is not named, since that value stays in use. An older `site.yaml` is read as if it had been [migrated](site-yaml.md#version), and not written. |
+| `gonn reload` | Re-read `site.yaml`, `groups.yaml`, `nnrp/readers.yaml`, `nnrp/motd.txt`, `nnrp/moderators`, `control-keys.yaml`, `control-keys.gpg`, `junk-groups.txt`, `spam-rules.yaml`, `storage.yaml` rules, peer files, the certificate, and the `mail.password-file` and `mail.ca-file`; apply all or nothing. A `pending:` list in `groups.yaml` moves to `metadata.sqlite`, as at start. A [runtime setting](site-yaml.md#runtime-settings) that `site.yaml` changes keeps its running value; the output and one `WARN reload kept restart-only settings until the next start` log line name each such key. A changed `paths` key fails the reload. A key a serve flag or variable gives is not named, since that value stays in use. An older `site.yaml` is read as if it had been [migrated](site-yaml.md#version), and not written. |
 
 ## `gonn config`
 
@@ -443,6 +443,10 @@ The [spam filter](nntp-responses.md#the-spam-filter) looks at the articles of pe
 |---|---|
 | `spam mode <check> <off\|report\|drop> [--yes]` | Set `spam.<check>`, as `config set` does. The checks are `crosspost` and `binary`. With `drop`, first make a buffer if [`spam`](#the-group-spam) has none. Says how much space that takes and asks first on a terminal. |
 | `spam status [--output json]` | Show the mode and the limits of each check, and which groups are left out. |
+| `spam rule add <name> --field <field> --pattern <pattern> [--action <action>] [--groups <pattern>] [--comment <text>] [--until <day>] [--yes]` | Add [a rule of your own](#spam-rules). Without `--action` it only reports. With `--action drop`, first make a buffer if [`spam`](#the-group-spam) has none, as `spam mode` does. |
+| `spam rule set <name> [--field <field>] [--pattern <pattern>] [--action <action>] [--groups <pattern>] [--comment <text>] [--until <day>] [--yes]` | Change what the flags name, and keep the rest. An empty value takes `--groups`, `--comment` or `--until` away. `--action drop` makes the buffer, as with `add`. |
+| `spam rule remove <name>...` | Remove rules, all or none. |
+| `spam rule list [--output json]` | List the rules in the order of the file, with how often and when each last hit. |
 
 ```console
 $ gonn spam mode crosspost drop
@@ -459,18 +463,44 @@ groups that take binaries: those with binaries as a part of their name
 
 ### The group `spam`
 
-gonn keeps copies of dropped articles in [the group `spam`](nntp-responses.md#the-group-spam). A new site has the buffer for it. A site from before gets it with the first `spam mode` that sets a check to `drop`. The buffer has 64 MiB. It is made at once, without `storage sync`, in the metabuf `spam`. It is called `spam` too, or `spam-2` and so on while a retired buffer still has that name.
+gonn keeps copies of dropped articles in [the group `spam`](nntp-responses.md#the-group-spam). A new site has the buffer for it. A site from before gets it with the first command that sets a check or a rule to `drop`: `spam mode`, `spam rule add` or `spam rule set`. The buffer has 64 MiB. It is made at once, without `storage sync`, in the metabuf `spam`. It is called `spam` too, or `spam-2` and so on while a retired buffer still has that name.
 
-If the metabuf has an active buffer already, `spam mode` uses it and asks nothing. `config set` makes no buffer: without one, it refuses `drop` and names the command that does.
+If the metabuf has an active buffer already, the command uses it and asks nothing. `config set` makes no buffer: without one, it refuses `drop` and names the command that does.
 
-`spam mode` with `drop` changes nothing, and says why, if
+A command that sets `drop` changes nothing, and says why, if
 
 - a storage rule uses the metabuf `spam`,
 - it has to make a buffer, and other storage changes are staged,
 - it has to make a buffer, and the disk has too little room for it above [`disk.min-free`](site-yaml.md#runtime-settings),
-- the setting cannot be saved. The new buffer is removed again.
+- the setting or the rule cannot be saved. The new buffer is removed again.
 
-A site that carries an ordinary group `spam` keeps it and gets no buffer. gonn then drops articles without keeping copies, and `spam mode` says so.
+A site that carries an ordinary group `spam` keeps it and gets no buffer. gonn then drops articles without keeping copies, and the command says so.
+
+An edit of `site.yaml` or `spam-rules.yaml` by hand makes no buffer. gonn then drops articles without copies, and [logs it](log-messages.md#spam-filter).
+
+### Spam rules
+
+A rule names what you do not want, or what you want in any case:
+
+```console
+$ gonn spam rule add casino --field subject --pattern 'casino|roulette' --comment 'since October'
+added rule casino: report
+$ gonn spam rule add our-bot --field from --pattern 'bot@example\.net' --groups 'local.*' --action accept --until 2027-12-31
+added rule our-bot: accept
+$ gonn spam rule set casino --action drop
+changed rule casino: drop
+$ gonn spam rule list
+NAME     ACTION  HITS  LAST HIT          UNTIL       GROUPS   FIELD    PATTERN           COMMENT
+casino   drop    12    2026-12-30 09:14  -           -        subject  casino|roulette   since October
+our-bot  accept  3     2026-12-30 06:00  2027-12-31  local.*  from     bot@example\.net
+```
+
+The commands take effect at once. The rules are in [`spam-rules.yaml`](site-directory.md#the-spam-rules), which also says what each part of a rule means. If somebody changed the file since gonn read it, `add`, `set` and `remove` change nothing and ask for a `gonn reload`.
+
+- **`LAST HIT`** is in the time of the machine on which the command runs. `(over)` behind a day means that the rule does nothing any more.
+- **The hits** of a rule survive a restart; a crash loses those of the last minute. If you change its field, pattern or groups, they begin at zero. Of several `accept` rules that an article fits, only the first one counts it.
+- **A pattern without fixed text** of three letters or more, such as `\d{10}`, has to be tried on every article. `add` and `set` say so if it is for `body` or `url`. A few such rules do no harm. A hundred of them can slow the feed down.
+- **An article that takes too much work** is not tried against all rules: those at the end of the file are left out, and `accept` rules come first. A last line of `list` counts such articles since the start. Without one, there were none.
 
 ## `gonn peer`
 

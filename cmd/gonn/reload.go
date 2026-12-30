@@ -21,6 +21,7 @@ import (
 	"gonn/internal/reader"
 	"gonn/internal/site"
 	"gonn/internal/sitefile"
+	"gonn/internal/spamrules"
 	"gonn/internal/submission"
 )
 
@@ -255,7 +256,7 @@ func (s *daemon) setConfig(args []string) (string, error) {
 
 // reload requires the daemon's mutex. It reads the site's configuration,
 // group file, reader accounts, message of the day, moderators list,
-// control message keys, junk list, storage rules and peers again, and activates
+// control message keys, junk list, spam rules, storage rules and peers again, and activates
 // them all or, on any error, none. A restart-only setting that site.yaml changes keeps its running
 // value; the output and one log line name each.
 func (s *daemon) reload() (string, error) {
@@ -293,6 +294,10 @@ func (s *daemon) reload() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	spamRules, err := spamrules.Load(s.site)
+	if err != nil {
+		return "", err
+	}
 	// The prepared reload holds the storage lock until it is committed or
 	// discarded, as the daemon's mutex held storage before.
 	storageReload, err := s.storage.PrepareReload()
@@ -323,6 +328,7 @@ func (s *daemon) reload() (string, error) {
 	// (admission.State), so with the new groups it also gets the new rules.
 	storageReload.Commit()
 	groupsReload.Commit()
+	s.useSpamRules(spamRules)
 	s.useJunkList(junkList) // After the groups lock is free, which it takes.
 	s.renewControlChecks()  // It takes the groups lock too.
 	s.publishPeerRegistry(registry)
