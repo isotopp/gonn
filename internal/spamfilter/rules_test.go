@@ -164,6 +164,21 @@ func TestHitsOfRules(t *testing.T) {
 }
 
 // The body is cut, at whole characters.
+// The rules with the most hits come first, whether they hit since the start or before.
+func TestTheRulesWithTheMostHits(t *testing.T) {
+	word := func(name string) spamrules.Rule {
+		return spamrules.Rule{Name: name, Field: spamrules.Body, Pattern: name}
+	}
+	f := ruled(t, word("one"), word("two"), word("none"), word("also"))
+	f.Check(written(t, "", "two\n"))
+	f.Check(written(t, "", "two one\n"))
+	for n, want := range map[int]string{0: "[]", 2: "[two one]", 3: "[two one also]", 9: "[two one also none]"} {
+		if got := fmt.Sprint(f.TopRules(n)); got != want {
+			t.Errorf("%d: %s; want %s", n, got, want)
+		}
+	}
+}
+
 func TestLongBodies(t *testing.T) {
 	f := ruled(t, spamrules.Rule{Name: "end", Field: spamrules.Body, Pattern: "casino"}, spamrules.Rule{Name: "bad", Field: spamrules.Body, Pattern: "\uFFFD"})
 	long := strings.Repeat("ü", spamrules.MaxText/2)

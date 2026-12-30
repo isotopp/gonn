@@ -320,6 +320,7 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | `GonnModeratorMailFailing` | A post could not be mailed to a moderator in the last hour | Mail server down, password changed, no address for a group (chapter 17) |
 | `GonnControlChecksOff` | gonn cannot check signatures of control messages for an hour. Remove the rule if you set `controls.gpg` to `off`. | GnuPG 1.4 missing, or no key switched on ([chapter 5](05-configuration.md#gnupg-for-signed-control-messages)) |
 | `GonnWebReaderFailing` | The web interface answered a reader with an error of the server in the last hour | Damaged user database, disk full or failing (chapter 17) |
+| `GonnSpamFilterFailing` | The [spam filter](#the-spam-filter) failed on an article in the last hour, and let it through | An error in gonn: report it, with the line of the log |
 | `GonnSearchBehind` | The header file has been more than 10 minutes behind the feed for 15 minutes, and is not being made for the first time | Disk too full or failing; a feed at full speed for long ([chapter 17](17-troubleshooting.md#searches-fail-or-find-too-little)) |
 | `GonnCertificateExpiring` | Certificate expires within 14 days | Renewal hook not running (chapter 4) |
 | `GonnListenerDown` | NNTP probe fails for 5 minutes | Listener off, firewall, certificate invalid |
@@ -337,7 +338,7 @@ promtool test rules alerts_test.yml
 
 **There is no alert for proposed groups,** since nothing breaks while they wait. Look at `gonn_group_proposals` in your weekly review instead. An upstream that sends mostly groups you do not carry no longer fires `GonnMostlyRejected` if `junk` is on: watch `decision="junk"` for that.
 
-**There is no alert for spam** either. The log has a line for each [flood](19-spam-filter.md#floods). What was dropped by mistake no metric can show: go through the list once a week ([chapter 12](12-maintenance.md#the-spam-filter)).
+**There is no alert for a flood of spam** either, or for spam that was dropped. The log has a line for each [flood](19-spam-filter.md#floods), and the overview of the [admin interface](20-admin-interface.md) shows those that run now. What was dropped by mistake no metric can show: go through the list once a week ([chapter 12](12-maintenance.md#the-spam-filter)).
 
 `GonnOutboundStuck` matters most: it fires for every reason a peer gets nothing. If gonn cannot connect or log in, the log says why (`outbound connection failed`). See chapter 8.
 

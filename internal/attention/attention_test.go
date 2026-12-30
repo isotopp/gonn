@@ -17,6 +17,9 @@ import (
 	"gonn/internal/handbooks"
 	"gonn/internal/headerfollow"
 	"gonn/internal/metrichistory"
+	"gonn/internal/spamfilter"
+	"gonn/internal/spamhits"
+	"gonn/internal/spamstats"
 )
 
 var update = flag.Bool("update", false, "rewrite the example answer")
@@ -209,6 +212,11 @@ func TestEachItemOnBothSidesOfItsLimit(t *testing.T) {
 			func(s *site) { s.history[notQueued(peer)] = lately(14, 0, 1) }},
 		{"control messages", ControlsWait, func(s *site) {}, func(s *site) { s.Controls = 1 }},
 		{"unknown groups", UnknownGroupsWait, func(s *site) {}, func(s *site) { s.Counters.Proposals = 1 }},
+		{"spam filter", SpamFilterFails,
+			func(s *site) { s.history[spamErrorsSeries] = lately(60, 0, 1) },
+			func(s *site) { s.history[spamErrorsSeries] = lately(59, 0, 1) }},
+		{"flood", SpamFlood, func(s *site) {}, func(s *site) { s.Floods = []spamstats.Flood{{Check: spamfilter.Body, Articles: 7}} }},
+		{"rules", SpamRulesOver, func(s *site) {}, func(s *site) { s.SpamRulesOver = 1 }},
 		{"history", HistoryUnreadable, func(s *site) {}, func(s *site) { s.err = errDisk }},
 		{"free space, error", FreeSpaceUnreadable, func(s *site) {}, func(s *site) { s.Counters.StorageFreeErr, s.Counters.StorageFree = errDisk, 0 }},
 		{"queue, error", QueueUnreadable + " " + peer, func(s *site) {}, func(s *site) { s.Counters.Peers[0].WaitingErr = errDisk }},
@@ -286,6 +294,29 @@ func TestAPausedPeerIsSaidToBePaused(t *testing.T) {
 	}
 }
 
+// A flood says whether its articles get through, and never which reader sends them.
+func TestTheTextOfFloods(t *testing.T) {
+	t.Parallel()
+	open, dropped := spamstats.Flood{Check: spamfilter.Body, Articles: 31}, spamstats.Flood{
+		Check: spamfilter.Sender, Source: spamhits.Source{Account: "joe"}, Articles: 7, DropsNow: true}
+	for _, c := range []struct {
+		floods []spamstats.Flood
+		want   string
+	}{
+		{[]spamstats.Flood{open}, "A flood of spam runs. It has 31 articles so far, found by the check body. Its articles get into the groups."},
+		{[]spamstats.Flood{dropped}, "A flood of spam runs. It has 7 articles so far, found by the check sender. gonn drops its articles. Look whether they are spam, since nobody else learns of it."},
+		{[]spamstats.Flood{open, open}, "2 floods of spam run. The largest has 31 articles so far, found by the check body. Their articles get into the groups."},
+		{[]spamstats.Flood{open, dropped, dropped}, "3 floods of spam run. The largest has 31 articles so far, found by the check body. The articles of 1 of them get into the groups, and gonn drops the others."},
+		{[]spamstats.Flood{dropped, dropped}, "2 floods of spam run. The largest has 7 articles so far, found by the check sender. gonn drops their articles. Look whether they are spam, since nobody else learns of it."},
+	} {
+		s := healthy()
+		s.Floods = c.floods
+		if got := s.find().Items; len(got) != 1 || got[0].Text != c.want {
+			t.Errorf("%+v; want %s", got, c.want)
+		}
+	}
+}
+
 // broken has all items. They come from two sites, since what cannot be read has no
 // other item.
 func broken() List {
@@ -306,6 +337,11 @@ func broken() List {
 	bad.history[debtSeries] = func(ago int) float64 { return 2e9 - float64(ago) }
 	bad.history[spoolSeconds(buffer)] = always(0.7)
 	bad.history[mailSeries], bad.history[webReaderSeries] = always(1), always(1)
+	bad.history[spamErrorsSeries] = always(1)
+	bad.Floods, bad.SpamRulesOver = []spamstats.Flood{
+		{Check: spamfilter.Sender, Source: spamhits.Source{Account: "joe"}, Articles: 1240, DropsNow: true},
+		{Check: spamfilter.Body, Source: spamhits.Source{Peer: peer}, Articles: 31},
+	}, 2
 	const refuses = "full.example"
 	bad.Counters.Peers = []counters.Peer{{Name: refuses}, {Name: peer, Waiting: 20_000}}
 	bad.history[queued(peer)] = always(20_000)
@@ -360,7 +396,7 @@ func TestTheWholeList(t *testing.T) {
 	var got, want []string
 	for _, item := range list.Items {
 		got = append(got, item.Name)
-		if !slices.Contains([]string{"", "feed", "peers", "storage", "readers", "searches", "control-messages", "unknown"}, item.Page) {
+		if !slices.Contains([]string{"", "feed", "peers", "storage", "readers", "searches", "spam", "control-messages", "unknown"}, item.Page) {
 			t.Errorf("%s has the page %q", item.Name, item.Page)
 		}
 		path, heading, _ := strings.Cut(item.Chapter, "#")

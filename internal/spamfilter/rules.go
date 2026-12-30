@@ -74,6 +74,20 @@ func (f *Filter) RuleNames() []string {
 	return list
 }
 
+// TopRules returns the names of at most n rules in use: those with the most hits, and
+// after them others by name.
+func (f *Filter) TopRules(n int) []string {
+	rules := f.rules.Load()
+	hits := make(map[string]int64, rules.Len())
+	list := make([]string, rules.Len())
+	for i := range list {
+		list[i] = rules.At(i).Name
+		hits[list[i]] = rules.hits[i].count.Load()
+	}
+	slices.SortFunc(list, func(a, b string) int { return cmp.Or(cmp.Compare(hits[b], hits[a]), cmp.Compare(a, b)) })
+	return list[:min(n, len(list))]
+}
+
 // RestoreRuleHits sets the hits of the rules to those of an earlier run. Those of
 // a rule that is gone, or finds other articles now, are left out.
 func (f *Filter) RestoreRuleHits(list []metadata.SpamRuleHits) {

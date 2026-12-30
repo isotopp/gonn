@@ -14,11 +14,12 @@ const pastMinutes = int((compactionFor + compactionGrowth + time.Minute) / time.
 // The series that the rules look at, as metrichistory has them. The names of peers
 // and buffers have no character that needs an escape.
 const (
-	busySeries      = "gonn_filing_busy_seconds_total"
-	debtSeries      = "gonn_article_store_compaction_debt_bytes"
-	mailSeries      = "gonn_posts_forward_failed_total"
-	webReaderSeries = `gonn_web_reader_requests_total{result="failed"}`
-	lagSeries       = "gonn_search_lag_seconds"
+	busySeries       = "gonn_filing_busy_seconds_total"
+	debtSeries       = "gonn_article_store_compaction_debt_bytes"
+	mailSeries       = "gonn_posts_forward_failed_total"
+	webReaderSeries  = `gonn_web_reader_requests_total{result="failed"}`
+	lagSeries        = "gonn_search_lag_seconds"
+	spamErrorsSeries = "gonn_spam_errors_total"
 )
 
 func articles(decision string) string {
@@ -42,7 +43,7 @@ func notQueued(peer string) string {
 func Query(state State) metrichistory.Query {
 	names := []string{
 		articles("accepted"), articles("rejected"), articles("deferred"),
-		busySeries, debtSeries, mailSeries, webReaderSeries, lagSeries,
+		busySeries, debtSeries, mailSeries, webReaderSeries, lagSeries, spamErrorsSeries,
 	}
 	for _, spool := range state.Counters.Spools {
 		names = append(names, spoolSyncs(spool.Name), spoolSeconds(spool.Name))
