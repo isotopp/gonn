@@ -40,6 +40,7 @@ import (
 	"gonn/internal/spamfilter"
 	"gonn/internal/spamhits"
 	"gonn/internal/spamrules"
+	"gonn/internal/spamstats"
 	"gonn/internal/storage"
 	"gonn/internal/submission"
 	"gonn/internal/syncround"
@@ -198,6 +199,8 @@ type daemon struct {
 	spam *spamfilter.Filter
 	// spamHits is what it found lately. Admission fills it.
 	spamHits *spamhits.List
+	// spamStats counts it, and logs floods. Admission fills it too.
+	spamStats *spamstats.Stats
 	// spamUnsaved says that the last saveSpamCounts failed.
 	spamUnsaved atomic.Bool
 	// nntp serves peers and readers on one listener pair: a session
@@ -433,6 +436,12 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		}
 		slog.Warn("read the list of spam hits, new ones are not saved until a restart", "error", err)
 	}
+	if server.spamStats, err = spamstats.Open(ctx, controls, time.Now()); err != nil {
+		if ctx.Err() != nil {
+			return unlessStopped(err)
+		}
+		slog.Warn("read the spam hits of the last week, new ones are not saved until a restart", "error", err)
+	}
 	server.useSpamRules(spamRules)
 	ruleHits, err := restoreSpamRuleHits(ctx, server.spam, controls, state)
 	if err != nil {
@@ -447,13 +456,14 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		Articles: cfg.Articles, Groups: catalogue, MaxPendingControls: settings.PendingControlLimit(), State: state,
 		Checkgroups: checkgroupsLimits, MaxPendingCheckgroupsBytes: settings.PendingCheckgroupsLimit(),
 		Stop: ctx.Done(), GroupsChanged: server.groupsChanged.signal,
-		Unknown: unknown, Spam: server.spam, SpamHits: server.spamHits,
+		Unknown: unknown, Spam: server.spam, SpamHits: server.spamHits, SpamStats: server.spamStats,
 	})
 	server.useJunkList(junkList)
 	// The last time is after the sessions have ended, and before the final
 	// sync round.
 	saveCounts := func() {
 		server.admission.SaveUnknownGroups(context.WithoutCancel(ctx))
+		server.spamStats.Tick(time.Now())
 		server.saveSpamCounts(context.WithoutCancel(ctx))
 		ruleHits.save(context.WithoutCancel(ctx))
 	}
@@ -489,7 +499,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	server.management = management.New(management.Options{
 		Site: siteDir, Certificate: server.currentCertificate, Locked: server.managementLocked, Started: server.started,
 		Admission: server.admission, History: history, Controls: controls, Storage: storageManager, Outbound: server.outbound,
-		SyncRounds: server.rounds, Search: server.headers, LoginFailures: server.logins, Readers: server.readerCore, Users: server.users,
+		SyncRounds: server.rounds, Spam: server.spam, SpamStats: server.spamStats, Search: server.headers, LoginFailures: server.logins, Readers: server.readerCore, Users: server.users,
 		PeersApp: web.Peers, ReadersApp: web.Readers, Handbooks: handbooks.Published,
 		Version: releaseName(),
 	})
@@ -606,7 +616,8 @@ func (s *daemon) newNNTPService(ctx context.Context) *nntp.Service {
 const loginSweepInterval = time.Minute
 
 // countSaveInterval is how often the counts of unknown groups, of the spam filter
-// and of its rules are written, and the list of its hits. A crash loses what was counted since.
+// and of its rules are written, and the list of its hits, and how often gonn
+// looks for floods of spam that have ended. A crash loses what was counted since.
 const countSaveInterval = time.Minute
 
 // every calls do at each interval until ctx ends or the returned function is

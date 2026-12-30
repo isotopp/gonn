@@ -12,7 +12,16 @@ articles rejected: 0
 articles deferred: 0
 articles junk: 0
 articles spam: 0
+articles spam reported: 0
 spam filter failures: 0
+spam filter p50: *
+spam filter p99: *
+spam filter keys body: 0
+spam filter keys dropped body: 0
+spam filter keys sender: 0
+spam filter keys dropped sender: 0
+spam filter keys host: 0
+spam filter keys dropped host: 0
 offers deferred in transfer: 0
 offers deferred admission stopped: 0
 offers deferred store error: 0

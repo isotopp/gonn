@@ -16,6 +16,7 @@ import (
 	siteconfig "gonn/internal/site"
 	"gonn/internal/sitefile"
 	"gonn/internal/spamfilter"
+	"gonn/internal/spamstats"
 )
 
 func spamCommand(site *string) *cobra.Command {
@@ -28,7 +29,7 @@ func spamCommand(site *string) *cobra.Command {
 		spamTestCommand(site),
 		withJSONOutput(&cobra.Command{
 			Use:   "status",
-			Short: "Show the mode and the limits of each check of the spam filter",
+			Short: "Show the mode, the limits and the latest hits of each check of the spam filter",
 			Args:  cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {
 				return runStructuredCommand[spamStatus](cmd, *site, control.Request{Action: "spam.status"})
@@ -75,14 +76,15 @@ pattern names it.`,
 	return mode
 }
 
-// saveSpamCounts writes the counts of the spam filter and the list of its hits to
-// the metadata database. A failure is logged once, until it works again; they stay
+// saveSpamCounts writes the counts of the spam filter, the list of its hits and
+// their number in each hour to the metadata database. A failure is logged once, until it works again; they stay
 // in memory until then.
 func (s *daemon) saveSpamCounts(ctx context.Context) {
 	if !s.state.WritesStores() {
 		return
 	}
-	err := errors.Join(s.spam.Save(ctx, time.Now()), s.spamHits.Save(ctx, time.Now()))
+	now := time.Now()
+	err := errors.Join(s.spam.Save(ctx, now), s.spamHits.Save(ctx, now), s.spamStats.Save(ctx, now))
 	s.state.ControlWrite(err)
 	if failed := err != nil; s.spamUnsaved.Swap(failed) != failed {
 		if failed {
@@ -93,11 +95,18 @@ func (s *daemon) saveSpamCounts(ctx context.Context) {
 	}
 }
 
-// spamStatus is the reply of gonn spam status: the settings in use.
+// spamStatus is the reply of gonn spam status: the settings in use, and the latest
+// hits.
 type spamStatus struct {
-	Checks          []spamfilter.CheckSettings `json:"checks"`
-	ExemptModerated bool                       `json:"exempt_moderated"`
-	BinaryGroups    string                     `json:"binary_groups"`
+	Checks          []checkStatus    `json:"checks"`
+	RuleHits        spamstats.Recent `json:"rule_hits"`
+	ExemptModerated bool             `json:"exempt_moderated"`
+	BinaryGroups    string           `json:"binary_groups"`
+}
+
+type checkStatus struct {
+	spamfilter.CheckSettings
+	Hits spamstats.Recent `json:"hits"`
 }
 
 func (s *daemon) spamStatus(args []string) (spamStatus, error) {
@@ -105,7 +114,12 @@ func (s *daemon) spamStatus(args []string) (spamStatus, error) {
 		return spamStatus{}, errors.New("status takes no arguments")
 	}
 	settings := s.config().Spam
-	return spamStatus{Checks: settings.Checks(), ExemptModerated: settings.ExemptModerated, BinaryGroups: settings.BinaryGroups}, nil
+	recent := s.spamStats.Recent(time.Now())
+	var checks []checkStatus
+	for _, check := range settings.Checks() {
+		checks = append(checks, checkStatus{check, recent[check.Check]})
+	}
+	return spamStatus{Checks: checks, RuleHits: recent[spamfilter.ByRule], ExemptModerated: settings.ExemptModerated, BinaryGroups: settings.BinaryGroups}, nil
 }
 
 // Text lists the checks in aligned columns, and then the groups that are left
@@ -113,15 +127,16 @@ func (s *daemon) spamStatus(args []string) (spamStatus, error) {
 func (s spamStatus) Text() string {
 	var out strings.Builder
 	w := tabwriter.NewWriter(&out, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "CHECK\tMODE\tLIMITS")
+	fmt.Fprintln(w, "CHECK\tMODE\tLAST DAY\tLAST WEEK\tLIMITS")
 	for _, check := range s.Checks {
 		limits := make([]string, len(check.Limits))
 		for i, limit := range check.Limits {
 			limits[i] = fmt.Sprintf("%s %d", limit.Setting, limit.Value)
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\n", check.Check, check.Mode, cmp.Or(strings.Join(limits, ", "), "none"))
+		fmt.Fprintf(w, "%s\t%s\t%d\t%d\t%s\n", check.Check, check.Mode, check.Hits.Day, check.Hits.Week, cmp.Or(strings.Join(limits, ", "), "none"))
 	}
 	_ = w.Flush()
+	fmt.Fprintf(&out, "hits of your rules: %d in the last day, %d in the last week\n", s.RuleHits.Day, s.RuleHits.Week)
 	moderated := "checked"
 	if s.ExemptModerated {
 		moderated = "exempt"

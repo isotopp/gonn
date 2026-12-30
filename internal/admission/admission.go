@@ -22,6 +22,7 @@ import (
 	"gonn/internal/site"
 	"gonn/internal/spamfilter"
 	"gonn/internal/spamhits"
+	"gonn/internal/spamstats"
 	"gonn/internal/spool"
 	"gonn/internal/storage"
 	"gonn/internal/submission"
@@ -106,6 +107,8 @@ type Options struct {
 	Spam SpamFilter
 	// SpamHits gets what Spam found. Nil keeps nothing.
 	SpamHits *spamhits.List
+	// SpamStats counts what Spam found. Nil counts nothing.
+	SpamStats *spamstats.Stats
 }
 
 // Service files articles: it checks offers against history, stores
@@ -136,10 +139,11 @@ type Service struct {
 	// spamWarned does the same for a spam filter that fails, and copyWarned for a
 	// dropped article of which no copy is kept.
 	spamWarned, copyWarned everyMinute
-	// spam is Options.Spam, and spamHits Options.SpamHits, which has a lock of its
-	// own.
-	spam     SpamFilter
-	spamHits *spamhits.List
+	// spam is Options.Spam, spamHits Options.SpamHits and spamStats
+	// Options.SpamStats. The last two have a lock of their own.
+	spam      SpamFilter
+	spamHits  *spamhits.List
+	spamStats *spamstats.Stats
 
 	// unknown is Options.Unknown, which has a lock of its own. unknownFailed
 	// says that the last SaveUnknownGroups failed.
@@ -219,7 +223,7 @@ func New(options Options) *Service {
 		pending: make(map[string]struct{}), checkFailed: make(map[string]time.Time), checks: newCheckQueue(options.Stop), groupsChanged: options.GroupsChanged,
 		unknown:  options.Unknown,
 		spam:     options.Spam,
-		spamHits: options.SpamHits,
+		spamHits: options.SpamHits, spamStats: options.SpamStats,
 		articles: options.Articles, maxPending: maxPending,
 		checkgroupsLimits: options.Checkgroups, maxCheckgroupsBytes: maxCheckgroupsBytes,
 		controlChecks: ControlChecks{Err: errNoControlChecker},
