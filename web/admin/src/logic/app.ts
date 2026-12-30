@@ -109,8 +109,11 @@ export class App {
     return this.send("POST", path, { body, signal });
   }
 
-  /** Changes something. `mark` is that of the state that the page shows; a form has it from useEdit. */
-  async change<T = void>(method: "POST" | "PUT" | "DELETE", path: string, body?: unknown, { mark }: { mark?: string } = {}): Promise<T> {
+  /**
+   * Changes something. `mark` is that of the state that the page shows; a form has it from
+   * useEdit. gonn takes a POST only with JSON in it, so one without a body gets an empty one.
+   */
+  async change<T = void>(method: "POST" | "PUT" | "DELETE", path: string, body: unknown = method === "DELETE" ? undefined : {}, { mark }: { mark?: string } = {}): Promise<T> {
     try {
       return await this.send<T>(method, path, { body, timeout: changeTimeout, ...(mark === undefined ? {} : { headers: { "Gonn-Mark": mark } }) });
     } catch (error) {

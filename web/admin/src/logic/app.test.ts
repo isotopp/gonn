@@ -175,6 +175,13 @@ describe("while gonn does not answer", () => {
     expect(app.state.lost).toBeUndefined();
   });
 
+  it("a change without a body has an empty one, since gonn takes a POST only with JSON", async () => {
+    const { app, bodies } = await started({ "POST /peers/a/pause": undefined, "DELETE /peers/a": undefined });
+    await app.change("POST", "/peers/a/pause");
+    await app.change("DELETE", "/peers/a");
+    expect(bodies.slice(-2)).toEqual([{}, undefined]);
+  });
+
   it("a change says that nobody knows whether it was done", async () => {
     const { app } = await started({ "POST /peers/a/pause": offline() });
     const error: unknown = await app.change("POST", "/peers/a/pause").catch((reason: unknown) => reason);
