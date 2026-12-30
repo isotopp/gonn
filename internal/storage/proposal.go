@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"unicode"
 
 	"gonn/internal/groups"
 	"gonn/internal/sitefile"
@@ -123,6 +124,9 @@ func (m *Manager) SetRule(args []string) (string, error) {
 		return "", errors.New("expected a valid rule name, group patterns, and destination")
 	}
 	name, pattern, destination, before := args[0], args[1], args[2], args[3]
+	if strings.ContainsFunc(pattern, unicode.IsControl) {
+		return "", errors.New("group patterns are one line") // rule list has a line for each rule.
+	}
 	if _, err := groups.Compile(pattern); err != nil {
 		return "", err
 	}
@@ -195,7 +199,7 @@ func (m *Manager) RemoveRule(args []string) (string, error) {
 // loaded: a new proposal starts without them, and its sync would undo them.
 func (m *Manager) editDraft() (Configuration, error) {
 	if m.syncing {
-		return Configuration{}, errors.New("storage sync is in progress")
+		return Configuration{}, errSyncing
 	}
 	if err := m.checkRulesLoaded(); err != nil {
 		return Configuration{}, err
@@ -210,12 +214,24 @@ func ruleIndex(rules []RuleSettings, name string) int {
 // Sync preallocates the buffers the proposal adds and activates the
 // proposal. Filing continues in the running configuration while the
 // buffers are allocated. Storage changes are refused meanwhile.
-func (m *Manager) Sync(ctx context.Context) error {
+//
+// shown is SyncPlan.Shown of the plan that somebody has seen, or empty. room
+// refuses new buffers that do not fit on the disk. If Sync fails, storage is
+// as before, and the changes stay staged.
+func (m *Manager) Sync(ctx context.Context, shown string, room func(int64) error) error {
 	return m.change(ctx, func() (next, draft Configuration, err error) {
 		draft, err = m.editDraft()
+		if err == nil {
+			err = m.checkShown(shown)
+		}
+		if err == nil {
+			err = m.checkSync(draft, m.Active(), room)
+		}
 		return draft, draft, err
 	})
 }
+
+var errSyncing = errors.New("storage sync is in progress")
 
 // change allocates the buffers that next adds and activates next. plan gives
 // next and the proposal as it is, which must still be the same after the
@@ -237,7 +253,7 @@ func (m *Manager) change(ctx context.Context, plan func() (next, draft Configura
 	}()
 
 	// Keep the running snapshot available to transit while preallocating.
-	prepared, err := m.prepare(cfg, current)
+	prepared, err := m.prepare(ctx, cfg, current)
 	if err != nil {
 		return err
 	}

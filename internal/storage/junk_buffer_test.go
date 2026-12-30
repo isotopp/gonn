@@ -121,7 +121,7 @@ func TestJunkBufferIsRefusedAndChangesNothing(t *testing.T) {
 			for _, err := range []error{
 				second(m.AddBuffer([]string{"junk", "64KiB"})),
 				second(m.SetRule([]string{"spam", "alt.*", "junk", ""})),
-				m.Sync(t.Context()),
+				m.Sync(t.Context(), "", enoughRoom),
 			} {
 				if err != nil {
 					t.Fatal(err)

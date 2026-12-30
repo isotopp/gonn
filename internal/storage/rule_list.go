@@ -49,13 +49,16 @@ func (m *Manager) ListRules() (RuleList, error) {
 	if err != nil {
 		return RuleList{}, err
 	}
-	active := m.Active().Config
+	return listRules(m.Active().Config, proposed), nil
+}
+
+func listRules(active, proposed Configuration) RuleList {
 	list := RuleList{Active: listedConfiguration(active)}
 	if !equalConfigurations(active, proposed) {
 		staged := listedConfiguration(proposed)
 		list.Proposed = &staged
 	}
-	return list, nil
+	return list
 }
 
 func listedConfiguration(cfg Configuration) ListedConfiguration {

@@ -50,7 +50,7 @@ func openBroken(t *testing.T) (*Manager, *brokenStore) {
 	if _, err := manager.AddBuffer([]string{"extra", "64KiB", "default"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := manager.Sync(t.Context()); err != nil {
+	if err := manager.Sync(t.Context(), "", enoughRoom); err != nil {
 		t.Fatal(err)
 	}
 	return manager, history

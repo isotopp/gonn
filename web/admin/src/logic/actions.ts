@@ -84,6 +84,7 @@ export const areas: readonly Area[] = [
   } },
   { title: "Storage", actions: {
     "storage.sync": "Activate the planned storage",
+    "storage.discard": "Drop the planned storage",
     "storage.buffer.add": "Plan a new buffer",
     "storage.buffer.retire": "Retire a buffer",
     "storage.buffer.drain": "Drain a buffer",

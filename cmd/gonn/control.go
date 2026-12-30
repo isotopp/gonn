@@ -187,6 +187,9 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 	case "storage.rule.list":
 		list, err := s.storage.ListRules()
 		return list, true, err
+	case "storage.sync.plan":
+		plan, err := s.planSync(req.Args)
+		return plan, true, err
 	case "admin.list":
 		return s.admins.Accounts().List(), true, nil
 	case "user.list":
@@ -333,7 +336,13 @@ func (s *daemon) handle(ctx context.Context, by string, req control.Request) (st
 		}
 		return result.String() + "\n", nil
 	case "storage.sync":
-		return s.syncStorage(ctx)
+		return s.syncStorage(ctx, req.Args)
+	case "storage.discard":
+		shown, err := shownPlan(req.Args)
+		if err != nil {
+			return "", err
+		}
+		return s.storage.Discard(shown)
 	case "storage.check":
 		if len(req.Args) != 0 {
 			return "", errors.New("check takes no arguments")

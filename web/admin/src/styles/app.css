@@ -377,7 +377,18 @@
 .storage-intro { margin: 0 0 var(--space-3); }
 .staged { display: block; max-width: none; margin: 0 0 var(--space-5); border: var(--border-strong) dashed var(--color-warning); }
 .staged-list { margin: var(--space-2) 0; padding-inline-start: var(--space-5); }
-.staged-actions { margin: 0; }
+.staged-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin: var(--space-3) 0 0; }
+.plan-line { margin: var(--space-2) 0; }
+.plan-facts { margin: var(--space-3) 0; }
+.storage-form { max-width: var(--width-dialog); margin: 0 0 var(--space-5); padding: var(--space-4); border: var(--border) solid var(--color-line); border-radius: var(--radius-large); background: var(--color-panel); }
+.storage-form-title { margin: 0 0 var(--space-3); font-size: var(--text-normal); }
+.storage-form-title:focus { outline: none; }
+.storage-form .group-actions { margin-bottom: 0; }
+.size-field { display: flex; gap: var(--space-2); }
+.deeds { display: grid; gap: var(--space-3); margin: var(--space-4) 0 0; padding: 0; list-style: none; }
+.deed { display: grid; justify-items: start; gap: var(--space-1); }
+.space-buttons { display: inline-flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); }
+.button.is-small { min-height: calc(0.7 * var(--button-height)); padding-block: 0; font-size: var(--text-small); font-weight: normal; }
 .space-metabuf { background: var(--color-page); }
 .space-head { display: grid; grid-template-columns: var(--width-pages) 1fr; align-items: baseline; gap: 0 var(--space-4); }
 .space .is-number { white-space: nowrap; }
@@ -392,11 +403,7 @@
 .space-badge.is-staged { border-style: dashed; border-color: var(--color-warning); color: var(--color-warning); }
 .rule-place { font-variant-numeric: tabular-nums; }
 .rules .table-rows { overflow-wrap: anywhere; }
-.storage-commands { margin-bottom: var(--space-6); }
-.storage-command-list { display: grid; gap: var(--space-2); margin: var(--space-3) 0 0; }
-.storage-command { display: grid; grid-template-columns: var(--width-form) 1fr; gap: var(--space-3); }
 .rule-to { display: none; color: var(--color-text-quiet); }
-.storage-command-text { margin: 0; }
 @media (max-width: 40em) {
   .space-head { grid-template-columns: 1fr; }
   .space .table-head, .space .table-cell { padding-inline: var(--space-2); }
@@ -408,7 +415,6 @@
   .rules .table-row { padding-block: var(--space-2); }
   .rules .table-cell { padding-block: 0; }
   .rule-to { display: inline; }
-  .storage-command { grid-template-columns: 1fr; gap: 0; }
 }
 
 /* The changes of a checkgroups (pages/checkgroups.tsx). A row holds its spoken word, as .journal-by does. The bar at the end stays in view, so what has the focus keeps clear of it. */

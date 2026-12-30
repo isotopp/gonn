@@ -1,0 +1,92 @@
+{
+  "shown": "Zm9vYmFyYmF6cXV4MTIzNA",
+  "rules": {
+    "active": {
+      "rules": [
+        {
+          "name": "default",
+          "groups": "*",
+          "to": "main"
+        }
+      ],
+      "metabufs": [
+        {
+          "name": "main",
+          "members": [
+            "main1"
+          ]
+        },
+        {
+          "name": "old",
+          "members": []
+        }
+      ],
+      "buffers": [
+        {
+          "name": "main1",
+          "capacity_bytes": 107374182400,
+          "state": "active",
+          "auto_remove": false
+        }
+      ]
+    },
+    "proposed": {
+      "rules": [
+        {
+          "name": "local",
+          "groups": "local.*",
+          "to": "local"
+        },
+        {
+          "name": "default",
+          "groups": "*",
+          "to": "main"
+        }
+      ],
+      "metabufs": [
+        {
+          "name": "main",
+          "members": [
+            "main1"
+          ]
+        },
+        {
+          "name": "local",
+          "members": [
+            "local"
+          ]
+        }
+      ],
+      "buffers": [
+        {
+          "name": "main1",
+          "capacity_bytes": 107374182400,
+          "state": "active",
+          "auto_remove": false
+        },
+        {
+          "name": "local",
+          "capacity_bytes": 10737418240,
+          "state": "active",
+          "auto_remove": false
+        }
+      ]
+    }
+  },
+  "makes": [
+    {
+      "name": "local",
+      "metabuf": "local",
+      "bytes": 10737418240
+    }
+  ],
+  "bytes": 10737418240,
+  "makes_metabufs": [
+    "local"
+  ],
+  "deletes_metabufs": [
+    "old"
+  ],
+  "free_bytes": 32212254720,
+  "keep_free_bytes": 1073741824
+}

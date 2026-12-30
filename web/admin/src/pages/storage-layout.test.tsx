@@ -15,7 +15,12 @@ const metrics = { "GET /stats": statsExample.stats, "GET /metrics/history": (_: 
 }) };
 const open = async (answer: unknown = site, hash = "#/storage") => {
   const page = await showApp({ ...metrics, "GET /storage": answer }, hash);
-  const texts = (selector: string) => page.all(selector).map((element) => element.textContent);
+  // Without the buttons, which storage-changes.test.tsx has.
+  const texts = (selector: string) => page.all(selector).map((element) => {
+    const copy = element.cloneNode(true) as HTMLElement;
+    copy.querySelectorAll(".space-name button").forEach((button) => button.remove());
+    return copy.textContent;
+  });
   return { ...page, texts };
 };
 const active = site.rules!.active;
@@ -48,7 +53,7 @@ describe("the storage with full access", () => {
       "Rule cancels goes: control.cancel to trash", "New rule local, at place 2: local.* to local",
       "Rule binaries changes, takes alt.binaries.* instead of alt.binaries.*,!alt.binaries.test, moves from place 2 to 3", "Metabuf old goes",
     ]);
-    expect(one(".staged-actions").textContent).toBe("gonn storage sync applies them.");
+    expect(one(".staged-actions").textContent).toBe("Apply…Drop…");
     expect(texts(".rules tbody .table-row")).toEqual([
       "–cancelsstaged: goescontrol.cancelto trashNot stored", "1.historycomp.*,de.comp.*to archiveFor ever", "2.localstaged: newlocal.*to local",
       "3.binariesstaged: changednow 2.alt.binaries.*now alt.binaries.*,!alt.binaries.testto binAbout 2.5 days", "4.defaultEverything else *to mainAbout 13 days",
@@ -108,6 +113,6 @@ describe("the storage with full access", () => {
 it("asks for nothing of this for a read-only account", async () => {
   const page = await showApp({ ...metrics, "GET /session": readOnly, "GET /storage": site }, "#/storage");
   expect(page.asked.some((each) => each.endsWith(" /storage"))).toBe(false);
-  expect(page.all(".storage-part, .storage-title, .storage-commands")).toEqual([]);
+  expect(page.all(".storage-part, .storage-title, .storage-form, .staged-actions")).toEqual([]);
   expect(page.all(".metrics-facts dt")).toHaveLength(2);
 });
