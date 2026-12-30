@@ -46,6 +46,11 @@ type Config struct {
 	// OnFailure, when set, is called from the round with the name and
 	// error of each store whose Sync fails. It must not call the Runner.
 	OnFailure func(name string, err error)
+	// OnSlow, when set, is called with the name of a store whose Sync has run
+	// for SlowAfter and has not returned, once for each such Sync. It is called
+	// from a goroutine of its own, since the round's hangs in the Sync.
+	OnSlow    func(name string)
+	SlowAfter time.Duration
 	// AfterRound, when set, is called from the round's goroutine after
 	// every round, also one that synced nothing, and before the next
 	// round starts. It runs once the round has been counted and its
@@ -70,6 +75,9 @@ func (e *StoreError) Unwrap() error { return e.Err }
 type Stats struct {
 	// Rounds is the number of rounds that have finished.
 	Rounds int64
+	// SinceRound is how long ago the last round finished, or the Runner
+	// started if none has. It grows while a round hangs.
+	SinceRound time.Duration
 	// Durations times each whole round.
 	Durations latency.Snapshot
 	// Failures holds, by store name, the error of every store whose Sync
@@ -96,6 +104,7 @@ type Runner struct {
 	pending  *round // the round SyncNow callers wait for, nil if none
 	closed   bool
 	rounds   int64
+	ended    time.Time // of the last round, or the start
 	failures map[string]error
 }
 
@@ -114,6 +123,8 @@ func Start(cfg Config) *Runner {
 		kick: make(chan struct{}, 1),
 		stop: make(chan struct{}),
 		done: make(chan struct{}),
+
+		ended: time.Now(),
 	}
 	go r.loop()
 	return r
@@ -182,9 +193,10 @@ func (r *Runner) Stats() Stats {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	st := Stats{
-		Rounds:    r.rounds,
-		Durations: r.durations.Snapshot(),
-		Failures:  make(map[string]error, len(r.failures)),
+		Rounds:     r.rounds,
+		SinceRound: time.Since(r.ended),
+		Durations:  r.durations.Snapshot(),
+		Failures:   make(map[string]error, len(r.failures)),
 	}
 	for name, err := range r.failures {
 		st.Failures[name] = err
@@ -233,7 +245,7 @@ func (r *Runner) run(last bool) error {
 			if !s.Changed() {
 				continue
 			}
-			err := s.Sync(context.Background())
+			err := r.sync(s)
 			if err == nil {
 				continue
 			}
@@ -250,6 +262,7 @@ func (r *Runner) run(last bool) error {
 
 	r.mu.Lock()
 	r.rounds++
+	r.ended = time.Now()
 	r.failures = failures
 	r.mu.Unlock()
 	if waiters != nil {
@@ -260,4 +273,13 @@ func (r *Runner) run(last bool) error {
 		r.cfg.AfterRound()
 	}
 	return err
+}
+
+// sync syncs one store, and reports it if that takes long.
+func (r *Runner) sync(s Store) error {
+	if r.cfg.OnSlow != nil {
+		slow := time.AfterFunc(r.cfg.SlowAfter, func() { r.cfg.OnSlow(s.Name()) })
+		defer slow.Stop()
+	}
+	return s.Sync(context.Background())
 }
