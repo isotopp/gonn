@@ -366,3 +366,14 @@
 .spam-text { margin: 0 0 var(--space-3); }
 .spam-quiet { max-width: none; margin: 0 0 var(--space-3); }
 .spam-hits { display: block; white-space: nowrap; }
+
+/* The rules of the spam filter (pages/spam-rules.tsx). */
+.rules .spam-text { margin-top: var(--space-3); }
+.rule-code { overflow-wrap: anywhere; }
+.rule-said { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.rule-place { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: var(--space-2) 0; }
+.rule-mark { border-bottom: var(--border-strong) solid var(--color-accent); background: var(--color-selected); color: inherit; }
+.rule-place .rule-mark { border-color: var(--color-error); }
+/* A place without a text, as that of \b. */
+.rule-mark.is-empty { border-bottom: 0; border-inline-start: var(--border-strong) solid var(--color-accent); }
+.rule-found { margin-top: var(--space-2); }

@@ -15,6 +15,7 @@ import { NewPeerPage, PeerSettingsPage } from "./pages/peer-settings";
 import { PeerPage, PeersPage } from "./pages/peers";
 import { NewReaderPage, ReaderAccountPage, ReaderAccountsPage } from "./pages/readers";
 import { SpamPage } from "./pages/spam";
+import { NewSpamRulePage, SpamRulePage, SpamRulesPage } from "./pages/spam-rules";
 import { StoragePage } from "./pages/storage";
 import { JunkListPage } from "./pages/junk";
 import { UnknownGroups } from "./pages/unknown";
@@ -41,6 +42,9 @@ export const pages: readonly Page[] = [
 
   // Read-only accounts see its numbers. What changes something is on pages of its own.
   { path: "/spam", title: "Spam filter", access: "read-only", chapter: "19-spam-filter", view: SpamPage },
+  { path: "/spam/rules", title: "Spam rules", access: "full", chapter: "19-spam-filter", view: SpamRulesPage },
+  { path: "/spam/rules/:rule", title: ({ rule }) => `Rule ${rule}`, access: "full", chapter: "19-spam-filter", view: SpamRulePage },
+  { path: "/spam/new-rule", title: () => "Add a spam rule", access: "full", chapter: "19-spam-filter", view: NewSpamRulePage },
 
   // The accounts of readers. Read-only accounts have only their metrics, on /readers.
   { path: "/reader-accounts", title: "Reader accounts", access: "full", chapter: "10-readers", view: ReaderAccountsPage },

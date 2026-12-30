@@ -7,6 +7,7 @@ import { apart, fateText, findsText, limitText, quietText, senderText, type Floo
 import { clock } from "../logic/time";
 import { numberText, plural } from "../logic/words";
 import { Charts, PastView, Periods, useHistory } from "../views/charts";
+import { PageLink } from "../views/link";
 import { useLoaded } from "../views/load";
 import { Problem } from "../views/problem";
 import { Table } from "../views/table";
@@ -22,7 +23,7 @@ export function SpamPage({ app }: PageProps) {
       <Problem error={error} onRetry={() => void reload()} />
       {filter && <>
         <Floods floods={filter.floods} />
-        <Checks filter={filter} />
+        <Checks app={app} filter={filter} />
         <Periods app={app} />
         <Past app={app} filter={filter} />
       </>}
@@ -59,7 +60,7 @@ interface Row {
   readonly hits: Recent;
 }
 
-function Checks({ filter }: { filter: SpamFilter }) {
+function Checks({ app, filter }: { app: App; filter: SpamFilter }) {
   const { checks, rules, rule_hits, exempt_moderated } = filter;
   const quiet = quietText(filter);
   const rows: Row[] = [
@@ -74,7 +75,7 @@ function Checks({ filter }: { filter: SpamFilter }) {
       <h2 id="checks" class="overview-title">Checks</h2>
       {quiet && <p class="notice notice-text spam-quiet">{quiet}</p>}
       <Table label="Checks of the spam filter" rows={rows} rowId={({ check }) => check} empty="" columns={[
-        { title: "Check", text: ({ check, about }) => `${check} ${about}`, show: ({ check, about, mode }) => <>{check}<span class="fact-hint quiet">{about}</span>{mode !== "–" && <span class="spam-below">Mode: {mode}</span>}</> },
+        { title: "Check", text: ({ check, about }) => `${check} ${about}`, show: ({ check, about, mode }) => <>{check === "rules" && app.state.session?.access === "full" ? <PageLink to="/spam/rules">{check}</PageLink> : check}<span class="fact-hint quiet">{about}</span>{mode !== "–" && <span class="spam-below">Mode: {mode}</span>}</> },
         { title: "Mode", wide: true, text: ({ mode }) => mode },
         { title: "Last day", number: true, text: ({ hits }) => apart(hits.last_day, hits.dropped_last_day).join(", "), show: ({ hits }) => <Hits texts={apart(hits.last_day, hits.dropped_last_day)} /> },
         { title: "Last week", number: true, text: ({ hits }) => apart(hits.last_week, hits.dropped_last_week).join(", "), show: ({ hits }) => <Hits texts={apart(hits.last_week, hits.dropped_last_week)} /> },
