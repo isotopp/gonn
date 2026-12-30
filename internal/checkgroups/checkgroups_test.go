@@ -230,10 +230,10 @@ func TestChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []checkgroups.Change{
-		{Command: "add", Name: "de.new", Moderated: true, Description: "x"},
-		{Command: "remove", Name: "de", Before: group("de", false)},
-		{Command: "remove", Name: "de.gone", Before: group("de.gone", false)},
-		{Command: "moderate", Name: "de.comp.lang.go", Moderated: false, Before: described("de.comp.lang.go", true, "x")},
+		{Command: checkgroups.Add, Name: "de.new", Moderated: true, Description: "x"},
+		{Command: checkgroups.Remove, Name: "de", Before: group("de", false)},
+		{Command: checkgroups.Remove, Name: "de.gone", Before: group("de.gone", false)},
+		{Command: checkgroups.Moderate, Name: "de.comp.lang.go", Moderated: false, Before: described("de.comp.lang.go", true, "x")},
 	}
 	if got := checkgroups.Changes(carried, message.Scope, message.Groups); !reflect.DeepEqual(got, want) {
 		t.Fatalf("changes = %+v, want %+v", got, want)
@@ -255,7 +255,7 @@ func TestChangesLeaveControlGroupsAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	listed := []groups.Group{described("control.newgroup", true, "x"), group("control.rmgroup", false)}
-	want := []checkgroups.Change{{Command: "remove", Name: "control.old", Before: group("control.old", false)}}
+	want := []checkgroups.Change{{Command: checkgroups.Remove, Name: "control.old", Before: group("control.old", false)}}
 	if got := checkgroups.Changes(carried, scope, listed); !reflect.DeepEqual(got, want) {
 		t.Errorf("changes %+v; want %+v", got, want)
 	}
@@ -292,8 +292,8 @@ func TestScript(t *testing.T) {
 		Date: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC), Sender: "Evil\n touch owned\r; $(touch owned)",
 		Skipped: 3, New: []string{"comp"},
 		Comparison: checkgroups.Comparison{Changes: []checkgroups.Change{
-			{Command: "add", Name: "comp.new", Moderated: true}, {Command: "add", Name: "comp.plain"},
-			{Command: "remove", Name: "comp.old"}, {Command: "moderate", Name: "comp.mod", Moderated: false},
+			{Command: checkgroups.Add, Name: "comp.new", Moderated: true}, {Command: checkgroups.Add, Name: "comp.plain"},
+			{Command: checkgroups.Remove, Name: "comp.old"}, {Command: checkgroups.Moderate, Name: "comp.mod", Moderated: false},
 		}},
 	})
 	lines := strings.Split(script, "\n")
@@ -407,13 +407,13 @@ func TestChangesDescriptions(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []checkgroups.Change{
-		{Command: "add", Name: "local.bare"},
-		{Command: "add", Name: "local.new", Description: "A new group"},
-		{Command: "add", Name: "local.newmod", Moderated: true, Description: "Moderated from the start"},
-		{Command: "moderate", Name: "local.mod", Moderated: true, Before: described("local.mod", false, "Old")},
-		{Command: "describe", Name: "local.changed", Description: "The new text", Before: described("local.changed", false, "The old text")},
-		{Command: "describe", Name: "local.first", Description: "Described at last", Before: group("local.first", false)},
-		{Command: "describe", Name: "local.mod", Description: "Now moderated and described", Before: described("local.mod", false, "Old")},
+		{Command: checkgroups.Add, Name: "local.bare"},
+		{Command: checkgroups.Add, Name: "local.new", Description: "A new group"},
+		{Command: checkgroups.Add, Name: "local.newmod", Moderated: true, Description: "Moderated from the start"},
+		{Command: checkgroups.Moderate, Name: "local.mod", Moderated: true, Before: described("local.mod", false, "Old")},
+		{Command: checkgroups.Describe, Name: "local.changed", Description: "The new text", Before: described("local.changed", false, "The old text")},
+		{Command: checkgroups.Describe, Name: "local.first", Description: "Described at last", Before: group("local.first", false)},
+		{Command: checkgroups.Describe, Name: "local.mod", Description: "Now moderated and described", Before: described("local.mod", false, "Old")},
 	}
 	got := checkgroups.Changes(carried, message.Scope, message.Groups)
 	if !reflect.DeepEqual(got, want) {
@@ -449,14 +449,14 @@ func TestScriptDescriptions(t *testing.T) {
 		t.Fatal(err)
 	}
 	changes, leftOut := checkgroups.Applicable([]checkgroups.Change{
-		{Command: "add", Name: "local.a", Description: "moderated by nobody, $(touch owned) 'quoted'"},
-		{Command: "add", Name: "local.latin", Moderated: true, Description: "Caf\xe9"},
-		{Command: "describe", Name: "local.b", Description: "EOF"},
-		{Command: "describe", Name: "local.c", Description: "Stra\xdfe"},
-		{Command: "describe", Name: "local.utf", Description: "Stra\u00dfe"},
-		{Command: "add", Name: "local.hash", Description: "#1 group"},
-		{Command: "describe", Name: "local.hash2", Description: "# start"},
-		{Command: "describe", Name: "local.csharp", Description: "C# inside"},
+		{Command: checkgroups.Add, Name: "local.a", Description: "moderated by nobody, $(touch owned) 'quoted'"},
+		{Command: checkgroups.Add, Name: "local.latin", Moderated: true, Description: "Caf\xe9"},
+		{Command: checkgroups.Describe, Name: "local.b", Description: "EOF"},
+		{Command: checkgroups.Describe, Name: "local.c", Description: "Stra\xdfe"},
+		{Command: checkgroups.Describe, Name: "local.utf", Description: "Stra\u00dfe"},
+		{Command: checkgroups.Add, Name: "local.hash", Description: "#1 group"},
+		{Command: checkgroups.Describe, Name: "local.hash2", Description: "# start"},
+		{Command: checkgroups.Describe, Name: "local.csharp", Description: "C# inside"},
 	})
 	script := checkgroups.Script(checkgroups.ScriptInput{
 		Site: "/site", Binary: "/bin/gonn", MessageID: "<a@b>", Scope: scope, Serial: "123456789012345678901234567890",
@@ -554,9 +554,9 @@ func TestScopeSelectedBy(t *testing.T) {
 func TestChoose(t *testing.T) {
 	t.Parallel()
 	comparison := checkgroups.Comparison{Changes: []checkgroups.Change{
-		{Command: "add", Name: "a.1"}, {Command: "add", Name: "a.2"}, {Command: "add", Name: "a.3"},
-		{Command: "remove", Name: "r.1"}, {Command: "remove", Name: "r.2"},
-		{Command: "moderate", Name: "m.1", Moderated: true}, {Command: "describe", Name: "m.1", Description: "x"},
+		{Command: checkgroups.Add, Name: "a.1"}, {Command: checkgroups.Add, Name: "a.2"}, {Command: checkgroups.Add, Name: "a.3"},
+		{Command: checkgroups.Remove, Name: "r.1"}, {Command: checkgroups.Remove, Name: "r.2"},
+		{Command: checkgroups.Moderate, Name: "m.1", Moderated: true}, {Command: checkgroups.Describe, Name: "m.1", Description: "x"},
 	}}
 	for _, test := range []struct{ choice, want string }{
 		{`{"add":{"except":[]},"remove":{"only":[]},"moderate":{"except":[]},"describe":{"except":[]}}`,

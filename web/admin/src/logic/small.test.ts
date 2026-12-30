@@ -1,10 +1,16 @@
 import { describe, expect, it } from "vitest";
+import daemon from "../../../../internal/admission/group_find.go?raw";
 import { pages } from "../pages";
 import { matches } from "./filter";
+import { removalText } from "./groups";
 import { findPage, handbookOf, menuOf, type Page } from "./pages";
 import { clock, duration } from "./time";
 
 const chapters = Object.keys(import.meta.glob("../../../../docs/handbook/*.md"));
+
+it("says what removing a group does as gonn does", () => {
+  expect(daemon).toContain(`const removalText = \`${removalText}\``);
+});
 
 describe("the pages", () => {
   it("have an address of their own, and a chapter of the handbook that is there", () => {

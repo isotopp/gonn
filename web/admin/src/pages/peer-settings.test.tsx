@@ -192,8 +192,8 @@ describe("the groups, the names in Path and the logins", () => {
     expect(sent().map(([, body]) => body)).toEqual([{ path_identities: ["a.example", "b.example", "c.example"] }, { path_identities: [] }]);
   });
 
-  it("adds a login, gives one another password and removes one", async () => {
-    const { form, fill, submit, sent, wait, one, press } = await open("both.example");
+  it("adds a login, gives one another password and removes one, once the peer is named", async () => {
+    const { form, fill, submit, sent, wait, one, press, confirm } = await open("both.example");
     await fill("Logins of its staff", "New login", "ben");
     await submit("Logins of its staff");
     expect(one(".secret").textContent).toContain("ben");
@@ -201,6 +201,10 @@ describe("the groups, the names in Path and the logins", () => {
     await submit("Logins of its staff");
     expect(one(".secret").textContent).toContain("zoe");
     await wait(() => one('[aria-label="Remove zoe…"]').click());
+    expect(one("#confirm").textContent).toContain("Remove the login zoe of both.example?");
+    await press("Remove the login"); // It needs the name of the peer first.
+    expect(sent()).toHaveLength(2);
+    await confirm("both.example");
     await press("Remove the login");
     expect(form("Logins of its staff").textContent).not.toContain("The new password of zoe is set.");
     expect(sent()).toEqual([

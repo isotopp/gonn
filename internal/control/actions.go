@@ -147,7 +147,8 @@ var actions = map[string]Action{
 	// It prints a script, whose commands then make the changes.
 	"controlmsg.checkgroups": reads,
 	// The two commands of that script in one. The numbers are those of the changes that
-	// were chosen, and the last arguments what was shown and which ones.
+	// were chosen, and the last arguments what was shown and which ones. The action names
+	// the groups itself, since the choice may have only those that stay as they are.
 	"controlmsg.compare": reads,
 	"controlmsg.apply-checkgroups": changes(thing("message-id"), Arg{Name: "add"}, Arg{Name: "remove"}, Arg{Name: "moderate"}, Arg{Name: "describe"},
 		Arg{Name: "left-out"}, Arg{Name: "shown", Kind: Unshown}, Arg{Name: "choice", Kind: Unshown}),

@@ -123,6 +123,19 @@ describe("a form", () => {
     expect(edit.state).toMatchObject({ data: undefined, stale: { before: null, now: other.state } });
   });
 
+  it("for a new thing forgets that there was one already as soon as another name is tried", async () => {
+    const { app, answers } = await editing({ "POST /readers/bob": changed(other), "POST /readers/carl": refusal("refused") });
+    const edit = new Edit<Reader>(app, "/readers", true);
+    edit.start();
+    expect(await edit.change("POST", "/readers/bob")).toBe(false);
+    expect(edit.state.stale).toEqual({ before: null, now: other.state });
+    await expect(edit.change("POST", "/readers/carl")).rejects.toEqual(refusal("refused"));
+    expect(edit.state.stale).toBeUndefined();
+    answers["POST /readers/carl"] = changed(other);
+    expect(await edit.change("POST", "/readers/carl")).toBe(false);
+    expect(edit.state.stale).toEqual({ before: null, now: other.state });
+  });
+
   it("throws for a dialog what is no change by somebody else", async () => {
     const { edit, answers, asked } = await editing({ [`DELETE ${path}`]: refusal("refused") });
     await expect(edit.change("DELETE", path)).rejects.toEqual(refusal("refused"));

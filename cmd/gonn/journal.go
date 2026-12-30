@@ -27,7 +27,7 @@ const journalWait = 2 * time.Second
 
 // enterResult enters a change or a check that ended with err. If the end of ctx cut it short, the
 // entry says why ctx ended: gonn was told to stop, or an admin stopped the job.
-func (s *daemon) enterResult(ctx context.Context, by string, req control.Request, err error) {
+func (s *daemon) enterResult(ctx context.Context, by string, req control.Request, err error, named ...string) {
 	failure := ""
 	if err != nil {
 		failure = err.Error()
@@ -35,15 +35,15 @@ func (s *daemon) enterResult(ctx context.Context, by string, req control.Request
 			failure = strings.ReplaceAll(failure, context.Canceled.Error(), cause.Error())
 		}
 	}
-	s.enter(ctx, by, req, failure)
+	s.enter(ctx, by, req, failure, named...)
 }
 
 // enter writes a change or a check that by asked for to the log and the journal, whether it
-// worked or failed with the error failure. If the journal cannot be written, it
-// logs that, and the change stands. It takes no lock of the daemon, and the
-// caller holds none.
-func (s *daemon) enter(ctx context.Context, by string, req control.Request, failure string) {
-	what := control.Describe(req, failure)
+// worked or failed with the error failure. named are the things that the action
+// named itself. If the journal cannot be written, it logs that, and the change
+// stands. It takes no lock of the daemon, and the caller holds none.
+func (s *daemon) enter(ctx context.Context, by string, req control.Request, failure string, named ...string) {
+	what := control.Describe(req, failure, named...)
 	entry := metadata.JournalEntry{At: time.Now(), By: by, Action: req.Action,
 		About: what.About, AboutCount: what.Count, Details: what.Details, Error: what.Error}
 	result := "done"
@@ -220,8 +220,9 @@ by tabs. "command" stands for whoever ran a gonn command.
 
 Actions that failed are listed too, and so are "gonn storage check" and "gonn
 mail check", which change nothing. The journal never has a password, and of
-long input only the size, or the number of changes and the first groups. It
-keeps the last ` + strconv.Itoa(metadata.MaxJournalEntries) + ` entries.
+long input only the size, or the number of changes and the first groups, removed
+ones before the others. The log of gonn has all removed groups. The journal keeps
+the last ` + strconv.Itoa(metadata.MaxJournalEntries) + ` entries.
 
 --since and --until take a time such as 2026-12-30T14:00:00Z, a date, which is
 its midnight here, or a duration such as 24h, which is so long before now.`,

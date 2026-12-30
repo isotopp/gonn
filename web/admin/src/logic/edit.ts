@@ -156,6 +156,9 @@ export class Edit<S> {
     if (!this.base) {
       return false; // Nobody has seen yet what this would change.
     }
+    if (this.isNew) {
+      this.set({ stale: undefined }); // "There is one already" may be about another name.
+    }
     const sent = this.typed;
     try {
       await this.app.change(method, path, body, { mark: this.base.mark });
@@ -183,8 +186,7 @@ export class Edit<S> {
       return false;
     }
     this.retry = undefined;
-    // For a new thing, "there is one already" may be about another name.
-    this.set({ saving: true, error: undefined, ...(this.isNew ? { stale: undefined } : {}) });
+    this.set({ saving: true, error: undefined });
     try {
       return await this.change(method, path, body, fields);
     } catch (error) {

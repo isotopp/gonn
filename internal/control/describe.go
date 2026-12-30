@@ -1,6 +1,7 @@
 package control
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -21,6 +22,24 @@ const (
 	MaxText = 1 << 10
 )
 
+type thingsKey struct{}
+
+// CollectThings returns a context for running an action, and the place where the
+// things are that the action names with NameThings.
+func CollectThings(ctx context.Context) (context.Context, *[]string) {
+	things := new([]string)
+	return context.WithValue(ctx, thingsKey{}, things), things
+}
+
+// NameThings says what the action that runs with ctx is about, for its entry in the
+// journal, if the arguments do not say it. The first ones matter most, since only
+// MaxThings are kept. Only the goroutine of the action calls it.
+func NameThings(ctx context.Context, names []string) {
+	if things, ok := ctx.Value(thingsKey{}).(*[]string); ok {
+		*things = append(*things, names...)
+	}
+}
+
 // HiddenError stands for an error that quotes a secret.
 const HiddenError = "it failed; the error is left out, since it quotes a password"
 
@@ -38,8 +57,9 @@ type Description struct {
 }
 
 // Describe describes a request that changes something, and that failed with the
-// error failure, or did not if that is empty.
-func Describe(req Request, failure string) Description {
+// error failure, or did not if that is empty. named are the things that the action
+// named itself (NameThings). They come after those in the arguments.
+func Describe(req Request, failure string, named ...string) Description {
 	action := actions[req.Action]
 	d := description{}
 	args, options, fits := action.match(req.Args)
@@ -57,6 +77,9 @@ func Describe(req Request, failure string) Description {
 		for i := 0; i < len(options); i += 2 {
 			d.detail(options[i], options[i+1])
 		}
+	}
+	for _, name := range named {
+		d.thing(name)
 	}
 	if d.quotesSecret(failure) {
 		failure = HiddenError
@@ -161,10 +184,11 @@ func (d *description) detail(name, value string) {
 }
 
 // lines adds the input of group apply: how many changes it has, and which groups
-// they are about. Whether the lines are right does not matter here.
+// they are about, removed ones first: they are what somebody looks for later, and
+// not all may fit. Whether the lines are right does not matter here.
 func (d *description) lines(name, text string) {
 	changes := 0
-	seen := map[string]bool{}
+	var removed, others []string
 	for line := range strings.Lines(text) {
 		line, _, _ = strings.Cut(line, "#")
 		fields := strings.Fields(line)
@@ -172,9 +196,19 @@ func (d *description) lines(name, text string) {
 			continue
 		}
 		changes++
-		if len(fields) > 1 && !seen[fields[1]] {
-			seen[fields[1]] = true
-			d.thing(fields[1])
+		switch {
+		case len(fields) < 2:
+		case fields[0] == "remove":
+			removed = append(removed, fields[1])
+		default:
+			others = append(others, fields[1])
+		}
+	}
+	seen := map[string]bool{}
+	for _, group := range slices.Concat(removed, others) {
+		if !seen[group] {
+			seen[group] = true
+			d.thing(group)
 		}
 	}
 	d.detail(name, strconv.Itoa(changes))

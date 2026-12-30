@@ -58,7 +58,7 @@ func TestDescribe(t *testing.T) {
 		{"group.add", []string{"local.a", "true", "", "plain"}, []string{"local.a"}, "moderated=true submission=plain"},
 		{"group.describe", []string{"local.a", ""}, []string{"local.a"}, `description=""`},
 		{"group.describe", []string{"local.a", "a=\"b\"\nc"}, []string{"local.a"}, `description="a=\"b\"\nc"`},
-		{"group.apply", []string{"# all\nadd local.a moderated About # it\n\nremove local.b\ndescribe local.a A\nadd\n"}, []string{"local.a", "local.b"}, "changes=4"},
+		{"group.apply", []string{"# all\nadd local.a moderated About # it\n\nremove local.b\ndescribe local.a A\nadd\n"}, []string{"local.b", "local.a"}, "changes=4"},
 		{"group.junk.add", []string{"alt.*", "!alt.good"}, []string{"alt.*", "!alt.good"}, ""},
 		{"group.unknown.create", []string{"", "local.a moderated", "local.b"}, []string{"local.a", "local.b"}, "local.a=moderated"},
 		{"group.unknown.junk", []string{"hierarchy", "local.a"}, []string{"local.a"}, "what=hierarchy"},
@@ -140,14 +140,27 @@ func TestASecretIsNeverDescribed(t *testing.T) {
 	}
 }
 
+// An action can name things that its arguments do not have, since only it knows them.
+func TestDescribeHasWhatTheActionNames(t *testing.T) {
+	t.Parallel()
+	ctx, named := control.CollectThings(t.Context())
+	control.NameThings(ctx, []string{"local.gone", "local.new"})
+	control.NameThings(t.Context(), []string{"nobody asked"})
+	got := control.Describe(control.Request{Action: "controlmsg.approve", Args: []string{"<a@b>"}}, "", *named...)
+	if want := []string{"<a@b>", "local.gone", "local.new"}; !reflect.DeepEqual(got.About, want) || got.Count != 3 {
+		t.Errorf("%+v; want %q", got, want)
+	}
+}
+
 func TestDescribeCutsLongInput(t *testing.T) {
 	t.Parallel()
 	var lines strings.Builder
 	for i := range 250 {
 		fmt.Fprintf(&lines, "add local.g%03d\n", i)
 	}
+	lines.WriteString("remove local.gone\n")
 	got := control.Describe(control.Request{Action: "group.apply", Args: []string{lines.String()}}, "")
-	if len(got.About) != control.MaxThings || got.About[19] != "local.g019" || got.Count != 250 || got.Details != "changes=250" {
+	if len(got.About) != control.MaxThings || got.About[0] != "local.gone" || got.About[19] != "local.g018" || got.Count != 251 || got.Details != "changes=251" {
 		t.Errorf("%+v", got)
 	}
 	long := strings.Repeat("ü", control.MaxText)

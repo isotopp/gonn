@@ -2,7 +2,7 @@ import { classes } from "../../../shared/views/classes";
 import { signatureWords, visible, type ControlMessage } from "../logic/control";
 import { clock } from "../logic/time";
 
-/** What is known of the signature, in a word, with a mark and a shape that only a genuine message has. */
+/** What is known of the signature, in a word, with a mark and a shape for each kind of proof. */
 export function SignatureBadge({ state }: { state: string }) {
   const { proof, mark, label } = signatureWords(state);
   return <span class={classes("proof", `is-${proof}`)}><span aria-hidden="true">{mark}</span> <bdi>{label}</bdi></span>;

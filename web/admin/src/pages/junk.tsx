@@ -1,6 +1,7 @@
 import { useRef, useState } from "preact/hooks";
 import { Dialog } from "../../../shared/views/dialog";
-import { copyText, junked, splitPatterns, type JunkList } from "../logic/junk";
+import { copyText } from "../logic/copy";
+import { junked, splitPatterns, type JunkList } from "../logic/junk";
 import type { PageProps } from "../logic/pages";
 import { briefly, type ListAnswer } from "../logic/unknown";
 import { Field } from "../views/field";
@@ -119,7 +120,7 @@ function Subscription({ text }: { text: string }) {
       <p class="group-actions">
         <button class="button is-framed" onClick={() => {
           setSaid("");
-          void copyText(text, field.current!).then((copied) => setSaid(copied ? "Copied." : "The browser did not allow it. The text is selected: copy it with Ctrl+C or Cmd+C."));
+          void copyText(text, field.current!).then(setSaid);
         }}>Copy</button>
         <span class="quiet" role="status">{said}</span>
       </p>

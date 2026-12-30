@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import example from "../../../../internal/adminapi/examples/control-comparison.json";
 import { ApiError } from "../logic/api";
 import type { Comparison } from "../logic/checkgroups";
+import { removalText } from "../logic/groups";
 import { full, readOnly, refusal } from "../logic/testing";
 import { cleanUp, showApp, type Shown } from "../views/testing";
 import { pageSize } from "./checkgroups";
@@ -46,6 +47,7 @@ describe("the changes of a checkgroups", () => {
     expect(question).toContain("Make 6 changes?");
     expect(question).toContain("This message is not proven to be genuine (key is for other groups).");
     expect(question).toContain("1 group removed: de.weg");
+    expect(question).toContain(`For each group that is removed:${removalText.replaceAll("\n", "")}`);
     expect(question).toContain("You carry no group in de yet.");
     expect(question).toContain("Left out: 1 of 3 groups to add, 1 of 2 groups to remove. They stay as they are.");
     expect(question).toContain("gonn then records the serial 2026121401 as applied for de. This checkgroups does not come again, and no older one does. What you left out comes up again only with a newer one.");

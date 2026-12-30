@@ -15,7 +15,8 @@ it("has words for every state of a signature, and only one state is genuine", ()
   expect(new Set(words.map(({ label }) => label)).size).toBe(7);
   expect(messages.filter(({ state }) => signatureWords(state.signature.state).proof === "genuine").map(({ state }) => state.signature.state)).toEqual(["good signature"]);
   // The mark tells the kinds apart without a colour.
-  expect(new Set(words.map(({ proof, mark }) => proof + mark))).toEqual(new Set(["genuine✓", "rejected✕", "unproven?"]));
+  expect(new Set(words.map(({ proof, mark }) => proof + mark))).toEqual(new Set(["genuine✓", "rejected✕", "unproven?", "unsigned–"]));
+  expect(messages.filter(({ state }) => signatureWords(state.signature.state).mark === "–").map(({ state }) => state.signature.state)).toEqual(["unsigned"]);
   for (const state of ["bad signature", "Good signature", "constructor", ""]) {
     expect(signatureWords(state).proof).toBe("unproven");
   }

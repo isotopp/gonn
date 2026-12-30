@@ -22,7 +22,7 @@ This chapter has six recipes, step by step. In all of them your site is `ourside
 
 Each step says on which side it runs. Steps for theirside are what you send its administrator; for INN, the [INN peer handout](../handouts/peers/inn-peer.md) has those of C and D on one page, and the [handout for legacy feeds](../handouts/peers/inn-legacy-peer.md) those of E and F. In A to D, both sites have certificates from a public CA, ideally from Let's Encrypt (chapter 4). After the recipes come the details of an outbound agreement, the control of a running feed, and removing a peer. Chapter 9 covers which groups flow in each direction.
 
-**In the browser,** the [admin interface](19-admin-interface.md) does what the `gonn peer` commands of these recipes do. **Peers**, **Add a peer** sets up the first direction, and the page of its settings has the other one, the groups and the rest. gonn can make up the password for a feed to you. It shows it once, so copy it before you leave the page. Two things need a command: [`--tls-ca`](#options), since it names a file on the server, and the [queue window](#the-queue-window).
+**In the browser,** the [admin interface](19-admin-interface.md) does what the `gonn peer` commands of these recipes do. **Peers**, **Add a peer** sets up the first direction, and the page of its settings has the other one, the groups and the rest. gonn can make up the password for a feed to you. It shows it once, so copy it before you leave the page. Two things are not there: [`--tls-ca`](#options) needs the command, since it names a file on the server, and the [queue window](#the-queue-window) is an edit of `identity.yaml` and a reload.
 
 ## Before you start
 

@@ -227,10 +227,20 @@ func Parse(control string, body []byte, limits Limits) (Message, error) {
 	return message, nil
 }
 
-// Change is one line of a group apply batch: add, remove, moderate or
-// describe. Description is the description of an add or describe.
+// Command is what a line of a group apply batch does, and its first word.
+type Command string
+
+const (
+	Add      Command = "add"
+	Remove   Command = "remove"
+	Moderate Command = "moderate"
+	Describe Command = "describe"
+)
+
+// Change is one line of a group apply batch. Description is that of an add or
+// describe.
 type Change struct {
-	Command     string
+	Command     Command
 	Name        string
 	Moderated   bool
 	Description string
@@ -245,7 +255,7 @@ type Change struct {
 // the form the group has, and an added group gets the default.
 func (c Change) String() string {
 	switch c.Command {
-	case "add":
+	case Add:
 		switch {
 		case c.Description != "" && c.Moderated:
 			return "add " + c.Name + " moderated " + c.Description
@@ -255,12 +265,12 @@ func (c Change) String() string {
 			return "add " + c.Name + " moderated"
 		}
 		return "add " + c.Name
-	case "moderate":
+	case Moderate:
 		return "moderate " + c.Name + " " + strconv.FormatBool(c.Moderated)
-	case "describe":
+	case Describe:
 		return "describe " + c.Name + " " + c.Description
 	default:
-		return c.Command + " " + c.Name
+		return string(c.Command) + " " + c.Name
 	}
 }
 
@@ -282,20 +292,20 @@ func Changes(carried groups.Catalogue, scope Scope, listed []groups.Group) []Cha
 		wanted[group.Name] = true
 		current, found := carried.Lookup(group.Name)
 		if !found {
-			adds = append(adds, Change{Command: "add", Name: group.Name, Moderated: group.Moderated,
+			adds = append(adds, Change{Command: Add, Name: group.Name, Moderated: group.Moderated,
 				Description: group.Description})
 			continue
 		}
 		if current.Moderated != group.Moderated {
-			moderates = append(moderates, Change{Command: "moderate", Name: group.Name, Moderated: group.Moderated, Before: current})
+			moderates = append(moderates, Change{Command: Moderate, Name: group.Name, Moderated: group.Moderated, Before: current})
 		}
 		if group.Description != "" && current.Description != group.Description {
-			describes = append(describes, Change{Command: "describe", Name: group.Name, Description: group.Description, Before: current})
+			describes = append(describes, Change{Command: Describe, Name: group.Name, Description: group.Description, Before: current})
 		}
 	}
 	for _, group := range carried.Entries() {
 		if scope.Contains(group.Name) && !wanted[group.Name] && !groups.IsReserved(group.Name) {
-			removes = append(removes, Change{Command: "remove", Name: group.Name, Before: group})
+			removes = append(removes, Change{Command: Remove, Name: group.Name, Before: group})
 		}
 	}
 	byName := func(a, b Change) int { return strings.Compare(a.Name, b.Name) }
@@ -368,7 +378,7 @@ func Applicable(all []Change) (changes []Change, leftOut []string) {
 	for _, change := range all {
 		if change.Description != "" && (!utf8.ValidString(change.Description) || change.Description[0] == '#') {
 			leftOut = append(leftOut, change.Name)
-			if change.Command == "describe" {
+			if change.Command == Describe {
 				continue
 			}
 			change.Description = ""
@@ -407,13 +417,13 @@ func CountsOf(changes []Change) Counts {
 	var counts Counts
 	for _, change := range changes {
 		switch change.Command {
-		case "add":
+		case Add:
 			counts.Add++
-		case "remove":
+		case Remove:
 			counts.Remove++
-		case "moderate":
+		case Moderate:
 			counts.Moderate++
-		case "describe":
+		case Describe:
 			counts.Describe++
 		}
 	}
@@ -443,8 +453,8 @@ func (c Comparison) Choose(choice Choice) ([]Change, error) {
 		named  map[string]bool
 		except bool
 	}
-	parts := map[string]part{}
-	for command, given := range map[string]Part{"add": choice.Add, "remove": choice.Remove, "moderate": choice.Moderate, "describe": choice.Describe} {
+	parts := map[Command]part{}
+	for command, given := range map[Command]Part{Add: choice.Add, Remove: choice.Remove, Moderate: choice.Moderate, Describe: choice.Describe} {
 		if (given.Only == nil) == (given.Except == nil) {
 			return nil, fmt.Errorf("the choice of groups to %s must say either which ones, or which ones not", command)
 		}

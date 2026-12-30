@@ -300,3 +300,17 @@ func TestPeerStatusShowsTheConnections(t *testing.T) {
 		t.Errorf("status of a peer without an outbound agreement shows connections: %q", text)
 	}
 }
+
+// Only true begins a pause. Whoever wants to end one learns how.
+func TestASetDoesNotEndAPause(t *testing.T) {
+	feed := registryOf(t, peers.Peer{Name: "feed", OutboundPaused: true,
+		Outbound: &peers.Outbound{Address: "news.example.net:119", Username: "feed-out", Password: "fixture-secret"}})
+	_, err := management.OutboundPeer(feed, []string{"feed", "", "", "", "paused", "false"})
+	old := registryOf(t, peers.Peer{Name: "old", OutboundPaused: true, Legacy: &peers.Legacy{Outbound: &peers.LegacyOutbound{Host: "old.example.net", Port: 119}}})
+	_, legacyErr := management.LegacyOutboundPeer(old, []string{"old", "paused", "false"})
+	for _, err := range []error{err, legacyErr} {
+		if err == nil || !strings.Contains(err.Error(), "gonn peer resume ends a pause") {
+			t.Errorf("paused=false gave the error %v", err)
+		}
+	}
+}

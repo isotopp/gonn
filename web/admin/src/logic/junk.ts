@@ -23,23 +23,3 @@ export function junked(patterns: readonly string[], names: readonly string[]): s
     return found.get(name) ?? junk;
   });
 }
-
-/**
- * Puts a text on the clipboard. Browsers have the interface for that only over HTTPS, and may
- * refuse it. Then the field with the text is selected, and the old command tried. The result
- * is false if the text is only selected.
- */
-export async function copyText(text: string, field: HTMLTextAreaElement): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    field.focus();
-    field.select();
-    try {
-      return document.execCommand("copy");
-    } catch {
-      return false;
-    }
-  }
-}

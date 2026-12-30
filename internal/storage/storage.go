@@ -207,6 +207,9 @@ func (m *Manager) checkRulesLoaded() error {
 	if errors.Is(err, sitefile.ErrNotLoaded) {
 		return &Fault{fmt.Sprintf("%s %v", rulesFilename, sitefile.ErrNotLoaded), err}
 	}
+	if err == nil {
+		m.unloadedWarned = false
+	}
 	return err
 }
 
