@@ -2,10 +2,12 @@ package management_test
 
 import (
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -356,6 +358,36 @@ func TestNoAnswerIsTakenForAPage(t *testing.T) {
 		got := h.do(c.req)
 		if got.status != c.status || got.header.Get("Content-Type") != c.contentType || got.header.Get("X-Content-Type-Options") != "nosniff" {
 			t.Errorf("GET %s: %s", c.req.path, got.text())
+		}
+	}
+}
+
+// The web service can move to another address that has its port too, as from loopback
+// to all addresses, which Linux refuses while the old listener is there. Until the
+// change is committed, and if it never is, the old one serves.
+func TestTheWebServiceMovesOnItsPort(t *testing.T) {
+	h := newHarness(t)
+	first := h.service.Address()
+	_, port, _ := net.SplitHostPort(first)
+	next := net.JoinHostPort("localhost", port) // Not all addresses, for which macOS may ask the user.
+	if runtime.GOOS == "linux" {
+		next = net.JoinHostPort("0.0.0.0", port)
+	}
+	for _, step := range []struct {
+		address string
+		commit  bool
+	}{{next, false}, {next, true}, {first, true}} {
+		change, err := h.service.PrepareHTTPS(site.WebSettings{Enabled: true, Address: step.address})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if step.commit {
+			h.daemon.set(func(*fakeDaemon) { change.Commit() })
+		} else {
+			change.Discard()
+		}
+		if got := h.do(request{path: "/"}); got.status != http.StatusOK {
+			t.Errorf("%+v: %d", step, got.status)
 		}
 	}
 }

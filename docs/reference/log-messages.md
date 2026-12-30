@@ -66,7 +66,8 @@ These fields mean the same in every message:
 
 | Message | Level | Fields | Meaning, and what to do |
 |---|---|---|---|
-| `site changed` | `INFO` | `by`, `action`, `about`, `result` | Somebody changed the site, or tried to. `by` is `command` for a `gonn` command, `about` the thing, and `result` is `done` or the error. [`gonn admin log`](cli.md#gonn-admin) lists the same changes with more details. Nothing to do if you know of it. |
+| `site changed` | `INFO` | `by`, `action`, `about`, `result` | Somebody changed the site, or tried to. `by` is `command` for a `gonn` command, `about` the thing, and `result` is `done`, the error, or `stopped by` with the name of who stopped it. [`gonn admin log`](cli.md#gonn-admin) lists the same changes with more details. Nothing to do if you know of it. |
+| `site checked` | `INFO` | `by`, `action`, `result` | Somebody ran `gonn storage check` or `gonn mail check`, or the same in the web admin interface. `result` is `done`, the error if it found something or could not be finished, or `stopped by` with the name of who stopped it. |
 | `groups removed` | `INFO` | `groups`, `count`, `of` | `gonn group apply`, or a `checkgroups` applied in the browser, removed these groups. `groups` has their names, `count` their number, and `of` the number of all that the change removed: many come in several lines. The line `site changed` after them says who did it. If that was wrong, add them again soon ([chapter 7](../handbook/07-groups.md#what-removing-a-group-does)). |
 | `write the journal of changes` | `WARN` | `action`, `error` | The change was made, or failed, as the line before says, but `gonn admin log` will not show it. Look at the disk. |
 
@@ -108,6 +109,7 @@ These are about [the file with the past of the metrics](site-directory.md#the-hi
 | `added metabuf member could not become current` | `WARN` | `metabuf`, `member`, `error` | A new buffer is in the metabuf, but not first in turn. It gets its turn later. Look at the error; it is about the article store. |
 | `removed buffer marked for automatic removal` | `INFO` | `buffer` | A retired buffer had no article left and was deleted, as you asked ([chapter 6](../handbook/06-storage.md#removing-retired-members)). Nothing to do. |
 | `remove buffer marked for automatic removal` | `WARN` | `buffer`, `error` | That failed. gonn tries again by itself. If the line keeps coming, correct what the error names. If `storage.yaml` has changes that are not loaded, the line comes once, and the buffer waits for your `gonn reload`. |
+| `a file from an earlier removal lies beside the buffer in use` | `WARN` | `buffer`, `path` | Somebody put a file there under the name that gonn gives a buffer while it deletes it. gonn uses the buffer and leaves `path` alone. If you do not need the file, delete it; until then the buffer cannot be removed. |
 | `remove published storage draft` | `WARN` | `error` | `gonn storage sync` has done its work, but could not delete `storage-proposed.yaml`. Delete the file by hand. |
 | `remove published buffer staging link` | `WARN` | `path`, `error` | A new buffer is in use, but its temporary second name could not be deleted. It takes no space of its own. Delete `path` by hand. |
 

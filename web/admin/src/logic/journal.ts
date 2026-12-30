@@ -18,7 +18,12 @@ export interface Entry {
   readonly details: string;
   /** Why it failed. It is missing if it did not. */
   readonly error?: string;
+  /** Somebody stopped it, or gonn was stopped, as `error` says. */
+  readonly stopped?: boolean;
 }
+
+/** How it ended. */
+export const endOf = ({ error, stopped }: Entry) => (error === undefined ? "Done" : stopped ? "Stopped" : "Failed");
 
 interface Answer {
   readonly entries: readonly Entry[];

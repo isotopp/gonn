@@ -6,10 +6,12 @@ import type { Edit } from "../logic/edit";
 import { groupPath, moderationBody, moderationOf, type GroupState, type GroupUses, type Moderation } from "../logic/groups";
 import type { PageProps } from "../logic/pages";
 import { addressOf } from "../logic/place";
+import { trash, type StorageAnswer } from "../logic/storage";
 import { Confirm } from "../views/confirm";
 import { EditNotes, SaveButton, useEdit } from "../views/edit";
 import { Fact } from "../views/fact";
 import { Field } from "../views/field";
+import { KeepsText } from "../views/keeps";
 import { PageLink } from "../views/link";
 import { useLoaded } from "../views/load";
 import { Problem } from "../views/problem";
@@ -51,7 +53,7 @@ export function Group({ app, params }: PageProps) {
       {data && (
         <>
           {!gone && <Problem error={uses.error} onRetry={() => void uses.reload()} />}
-          {!gone && uses.data && <Uses uses={uses.data} />}
+          {!gone && uses.data && <Uses app={app} uses={uses.data} />}
           <form class="group-form" aria-label="Description" onSubmit={(event) => {
             event.preventDefault();
             void save("description", { description: edit.value("description", data.description ?? "").trim() });
@@ -99,11 +101,24 @@ function Save({ edit, done, children }: { edit: Edit<GroupState>; done: boolean;
   );
 }
 
-function Uses({ uses: { storage, moderator, peers } }: { uses: GroupUses }) {
+/** How long the metabuf keeps articles. The page does without it if gonn cannot say. */
+function Kept({ app, metabuf }: { app: App; metabuf: string }) {
+  const { data } = useLoaded<StorageAnswer>(app, "/storage");
+  const found = data?.metabufs.find(({ name }) => name === metabuf);
+  return found ? (
+    <span class="group-kept">
+      Keeps articles: <KeepsText keeps={found.keeps} />
+      {found.keeps.days !== null && <span class="group-note quiet">An estimate: the size of the metabuf by what came in the last day.</span>}
+    </span>
+  ) : null;
+}
+
+function Uses({ app, uses: { storage, moderator, peers } }: { app: App; uses: GroupUses }) {
   return (
     <dl class="facts group-uses">
       <Fact name="Articles" value={<>
         {storage.to === "trash" ? <>Not stored: rule <bdi>{storage.rule}</bdi> sends them to trash</> : <>In metabuf <bdi>{storage.to}</bdi>, by rule <bdi>{storage.rule}</bdi></>}
+        {storage.to !== trash && <Kept app={app} metabuf={storage.to} />}
         <span class="group-note quiet">A crosspost goes by the first rule that takes one of its groups.</span>
       </>} />
       {moderator && (

@@ -11,6 +11,7 @@ import (
 	"gonn/internal/metrichistory"
 	"gonn/internal/postlimit"
 	"gonn/internal/readerapi"
+	"gonn/internal/storage"
 )
 
 // SpamRulesKept is how many rules of the spam filter the history has. A site may have
@@ -140,6 +141,12 @@ func historyReadings(c counters.Snapshot, search *headerfollow.Stats, behindKnow
 			gauge(float64(search.Behind), "gonn_search_behind_articles")
 			gauge(search.Lag.Seconds(), "gonn_search_lag_seconds")
 		}
+	}
+
+	// The web admin interface makes of these how long each metabuf keeps articles.
+	for _, metabuf := range c.Metabufs {
+		gauge(float64(metabuf.Size), "%s", storage.SizeSeries(metabuf.Name))
+		rate(metabuf.Written, "%s", storage.WrittenSeries(metabuf.Name))
 	}
 
 	// The spam filter. That of each peer is below.

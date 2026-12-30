@@ -52,6 +52,10 @@ func (s *daemon) withOwnBuffer(ctx context.Context, by, group string, size, defa
 		return "", "", err
 	}
 	out, err = s.handle(ctx, by, request)
+	if errors.Is(err, sitefile.ErrNotSynced) {
+		// The file of the request is saved and may need the buffer, so that has to stay.
+		return "", "", refuseFor("the change is saved and has its buffer, but the disk did not confirm that; run gonn reload to use it", err)
+	}
 	if err != nil && made != "" {
 		if undo := s.storage.UndoOwnBuffer(context.WithoutCancel(ctx), group, made); undo != nil {
 			err = errors.Join(err, fmt.Errorf("the new buffer %s could not be removed: %w", made, undo))

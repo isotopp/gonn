@@ -99,8 +99,8 @@ import (
 //     waits for a gate with none of these held;
 //  6. outbound's Service lock, then the peer flow's lock;
 //  7. locks under which none of the above is taken: admission's settings
-//     and reservation locks, nntp's Access lock, reader's settings
-//     lock, outbound's queue locks (the map of open queues, then one slot),
+//     and reservation locks, nntp's Access lock and that of who is
+//     connected, reader's settings lock, outbound's queue locks (the map of open queues, then one slot),
 //     management's request tracker, the login failure counter's lock
 //     (loginguard.Counter), the post counter's lock (postlimit.Counter), the
 //     lock of the web readers' databases (userdb.Set), readerapi's counts
@@ -541,7 +541,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		Admission: server.admission, History: history, Controls: controls, Storage: storageManager, Outbound: server.outbound,
 		FreeSpace:  func() (uint64, error) { return freeSpaceOf(hooks, storageDir) },
 		SyncRounds: server.rounds, Spam: server.spam, SpamStats: server.spamStats, Search: server.headers, LoginFailures: server.logins, Readers: server.readerCore, Users: server.users,
-		Admins: &server.admins, AdminContext: webActions, AdminAct: server.respondToWeb, AdminSite: server.webSite,
+		Admins: &server.admins, AdminContext: webActions, AdminAct: server.respondToWeb, AdminSite: server.webSite, AdminConnected: server.webConnected,
 		AdminAttention: func(ctx context.Context) (attention.List, error) { return server.attention.List(ctx) },
 		// server.metrics is there before the listeners are, and so before a request.
 		Metrics: func(ctx context.Context, q metrichistory.Query) (metrichistory.Answer, error) {

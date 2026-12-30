@@ -1,0 +1,8 @@
+{
+  "mark": "mqkHAdgNgGWOeJ576vnjXw",
+  "state": {
+    "set": true,
+    "text": "# ours\nlocal.*:news@example.net\n*:%s@moderators.isc.org\n",
+    "unloaded": false
+  }
+}

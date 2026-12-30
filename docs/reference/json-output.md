@@ -91,6 +91,7 @@ With `--output json`, the commands on this page print one JSON document, indente
 | `web_reader` | The [web newsreader](metrics.md#web-reader-results): `requests` (`ok`, `refused`, `failed`, `aborted`), `running`, `over_limit` (`user`, `site`), `menu` (a latency), `sessions_active`, `databases_open`, and `calls`, a list of `{"call", "requests", "duration"}` with the same for each call; `duration` is a latency. |
 | `filing` | `batches`, `items`, `busy_seconds`, and `batch`, the latency of a batch. |
 | `spools` | A list of `{"name", "syncs", "sync_seconds", "sync"}` per buffer; `sync` is a latency. |
+| `metabufs` | A list of `{"name", "size_bytes", "written_bytes"}` per metabuf, in configuration order: what the articles in its active buffers can fill, and what articles took in it since the start. |
 | `sync_rounds`, `sync_round_waiting`, `sync_round` | Finished sync rounds, the reader posts waiting for a round that has not started, and the latency of a round. |
 | `databases` | A list of `{"database", "peer", "syncs", "sync"}`: `database` is `articles`, `metadata` or `queue`, and `peer` names a queue's peer and is left out for the others. |
 | `article_store` | `size_bytes`, `log_written_bytes`, `flush_written_bytes`, `compaction_written_bytes` and `compaction_debt_bytes`, as in the [article store's series](metrics.md#article-store). `size_bytes` and `compaction_debt_bytes` can be `null`, with `size_bytes_error` or `compaction_debt_bytes_error`. |
@@ -98,6 +99,61 @@ With `--output json`, the commands on this page print one JSON document, indente
 | `outbound` | A list per peer with an outbound agreement: `name`, `accepted`, `refused`, `deferred`, `not_queued`, `waiting` (`null` with `waiting_error` when the queue cannot be read), `open_connections`, and `round_trips`, by command. |
 | `storage.metabufs` | In configuration order: `name`, `members` (names), `articles` (`null` until the first count), `oldest` and `newest` (`{"arrived", "posted"}`, `null` when there is none), `current_member` (`null` when no member is active), `horizon` (history ID, 0 while nothing is overwritten), `horizon_arrived` (`null` when there is none). |
 | `storage.buffers` | Each buffer once, in the order the text shows them: `name`, `metabuf` (`""` for none), `state` (`active` or `retired`), `capacity_bytes` (file size), `used_bytes` of `data_bytes` (the data area; the text's fill is their ratio), `articles`, `oldest`, `newest`, `current`, `auto_remove`, `ready_for_removal`. |
+
+## `gonn config show`
+
+`gonn config show --sources --output json` describes every setting. Without `--sources` there is no JSON.
+
+```json
+{
+  "settings": [
+    {
+      "key": "articles.max-bytes",
+      "kind": "integer",
+      "default": "131072",
+      "description": "Largest article accepted from peers or readers, in bytes.",
+      "value": "200000",
+      "source": "env",
+      "set_by": "GONN_ARTICLES_MAX_BYTES",
+      "change": "live",
+      "waiting": "300000",
+      "secret": false,
+      "web": true
+    }
+  ],
+  "paths": [
+    {
+      "key": "paths.storage",
+      "kind": "path",
+      "default": "storage",
+      "description": "Directory for all data: buffers, article store, metadata, the peers' queues, the header file and the web readers' databases.",
+      "value": "/srv/gonn",
+      "source": "site.yaml",
+      "change": "restart",
+      "secret": false,
+      "web": false,
+      "web_refusal": "it names a file that gonn reads or a program that it runs"
+    }
+  ]
+}
+```
+
+`paths` has the keys below [`paths`](site-yaml.md#paths), which only `site.yaml` sets, with the same fields. The text form does not list them.
+
+| Field | Meaning |
+|---|---|
+| `key`, `description` | The name in [`site.yaml`](site-yaml.md), and what the setting does. |
+| `kind` | `string`, `address`, `boolean`, `integer`, `integer or 0`, `duration`, `size` or `size or 0`, and for a path `path`. |
+| `default` | The default, or what `gonn init` writes. `""` if there is none, or if it follows from something else. |
+| `value` | The value in use, always a string, as in the text form: durations as `1m30s`, and sizes in bytes. |
+| `source` | `flag`, `env`, `site.yaml` or `default`. |
+| `set_by` | The flag or variable that gives the value. Left out if neither does. |
+| `change` | How a change takes effect: `live` with `config set` or a reload, `reload` after an edit of `site.yaml`, `restart` at the next start. |
+| `waiting` | The value in `site.yaml`, if that is not in use, because a flag or variable comes before it, or it needs a reload or a restart. `default` is a default that follows from something else. Left out if nothing waits. |
+| `secret` | Whether the setting names the file of a secret. |
+| `web`, `web_refusal` | Whether the web admin interface may change the setting, and if not, why. `web_refusal` is left out if it may. |
+
+`site_yaml_error`, beside `settings`, says why `site.yaml` cannot be read as it is now, and no setting has `waiting` then. It is left out if there is no error.
 
 ## `gonn storage buffer list`
 
@@ -130,6 +186,36 @@ With `--output json`, the commands on this page print one JSON document, indente
 ```
 
 `posting_cutoff` is the posting time plus `articles.history-window`.
+
+## `gonn storage rule list`
+
+`gonn storage rule list --output json` has the storage configuration in effect, and the one that `gonn storage sync` would make of it. The text form shows only the rules of both.
+
+```json
+{
+  "active": {
+    "rules": [{ "name": "default", "groups": "*", "to": "default" }],
+    "metabufs": [{ "name": "default", "members": ["default"] }],
+    "buffers": [{ "name": "default", "capacity_bytes": 1073741824, "state": "active", "auto_remove": false }]
+  },
+  "proposed": {
+    "rules": [
+      { "name": "local", "groups": "local.*", "to": "local" },
+      { "name": "default", "groups": "*", "to": "default" }
+    ],
+    "metabufs": [
+      { "name": "default", "members": ["default"] },
+      { "name": "local", "members": ["local"] }
+    ],
+    "buffers": [
+      { "name": "default", "capacity_bytes": 1073741824, "state": "active", "auto_remove": false },
+      { "name": "local", "capacity_bytes": 10737418240, "state": "active", "auto_remove": false }
+    ]
+  }
+}
+```
+
+`proposed` is `null` if nothing is staged that would change something. Otherwise it is the whole configuration after the sync, not only what is new. `rules` are in the order in which gonn asks them; the first that takes one of an article's groups decides, and `to` is its metabuf, or `trash`. `metabufs` have their members in order, as in [`buffer list`](#gonn-storage-buffer-list). A sync puts a new member of a metabuf in use directly after the current one, so it may end at another place than here. `state` is `active` or `retired`. `capacity_bytes` is `null`, with `capacity_bytes_error`, for a staged size that somebody wrote by hand and that is none.
 
 ## `gonn search status`
 
@@ -421,12 +507,28 @@ The first four fields are those of [`gonn group list`](#gonn-group-list). `stora
 ```json
 {
   "keys": [
-    { "fingerprint": "5BB05288BF55194F667DC2AE16262825", "key_id": "7536EAB5D3033C99", "type": "RSA 1024", "created": "1996-05-18T00:00:00Z", "user_ids": ["de.admin.news.announce"], "pattern": "de.*", "enabled": true }
+    { "fingerprint": "5BB05288BF55194F667DC2AE16262825", "key_id": "7536EAB5D3033C99", "type": "RSA 1024", "algorithm": "RSA", "bits": 1024, "weak": true, "created": "1996-05-18T00:00:00Z", "user_ids": ["de.admin.news.announce"], "pattern": "de.*", "enabled": true }
   ]
 }
 ```
 
-`keys` is sorted by fingerprint. `pattern` is the list of group patterns the key is good for. In `user_ids`, characters that cannot be printed are replaced by `?`, and a long one is cut. `validity` is `"revoked"` or `"expired"`, and is left out for any other key. An expired key counts, a revoked one [does not](site-directory.md#the-keys-of-control-messages). It is what GnuPG last said, so it is also left out while GnuPG does not work.
+`keys` is sorted by fingerprint. `pattern` is the list of group patterns the key is good for. `algorithm`, `RSA` or `DSA`, and `bits` are the two parts of `type`. `weak` is true for a key of fewer than 2048 bits, which is [too weak for new signatures](../handbook/15-security.md#control-messages) and counts all the same. In `user_ids`, characters that cannot be printed are replaced by `?`, and a long one is cut. `validity` is `"revoked"` or `"expired"`, and is left out for any other key. An expired key counts, a revoked one [does not](site-directory.md#the-keys-of-control-messages). It is what GnuPG last said, so it is also left out while GnuPG does not work.
+
+## `gonn moderators show`
+
+```json
+{
+  "set": true,
+  "text": "local.*:news@example.net\n*:%s@moderators.isc.org\n",
+  "unloaded": false
+}
+```
+
+`text` is the list in use, with its comments. `set` is false if there is none, and true also for an empty one. `unloaded` is true if somebody has changed the file and gonn has not read that yet: until `gonn reload`, gonn does not save the list.
+
+## `gonn motd show`
+
+The message of the day, with the same fields as [`gonn moderators show`](#gonn-moderators-show).
 
 ## `gonn admin list`
 
@@ -452,7 +554,7 @@ The first four fields are those of [`gonn group list`](#gonn-group-list). `stora
 }
 ```
 
-`entries` has the latest first. `id` rises with each entry, and `--before <id>` lists what follows after it. `about` has the first 20 things that the change is about, and `about_count` the number of all. `details` is text for people. `error` says why the change failed, and is left out if it worked. The [command reference](cli.md#gonn-admin) says what is entered and what is left out.
+`entries` has the latest first. `id` rises with each entry, and `--before <id>` lists what follows after it. `about` has the first 20 things that the change is about, and `about_count` the number of all. `details` is text for people. For `operator.expire` and `storage.check`, it is what they said when they were done. `error` says why the change failed, and is left out if it worked. `stopped` is `true` if it did not fail, but somebody stopped it, or gonn itself was stopped: `error` then says who, and how far it came. The [command reference](cli.md#gonn-admin) says what is entered and what is left out.
 
 ## See also
 

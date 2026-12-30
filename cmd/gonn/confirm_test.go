@@ -349,7 +349,6 @@ func TestConfirmation(t *testing.T) {
 
 // What is wrong with a key is said before anything is asked.
 func TestKeyImportIsRefusedBeforeTheQuestion(t *testing.T) {
-	const deKeyFile = "../../internal/controlkeys/keys/de.asc"
 	for _, tc := range []struct {
 		args []string
 		code int

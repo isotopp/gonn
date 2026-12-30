@@ -23,14 +23,21 @@ func register(s *Service) {
 
 	handle(s, "POST /patterns/try", act("group.try", triedPatterns))
 
+	registerControlKeys(s)
+	registerSettings(s)
+	registerMaintenance(s)
+
 	handle(s, "GET /jobs", do(listJobs))
 	handle(s, "GET /jobs/{id}", do(getJob))
 	handle(s, "DELETE /jobs/{id}", do(stopJob))
 
 	registerGroups(s)
 	registerControlMessages(s)
+	registerModerators(s)
+	registerMotd(s)
 	registerReaders(s)
 	registerPeers(s)
+	registerStorage(s)
 	registerUnknownGroups(s)
 	registerSpam(s)
 	registerSpamChecks(s)

@@ -2,9 +2,9 @@
 
 What changed in each release of gonn, newest first, for the people who run a site and the people who use one.
 
-## Next release
+## v0.9.0 (2026-12-30)
 
-Epics: [web admin interface](developer/2026-12-30-web-admin/) ([demo](developer/2026-12-30-web-admin/demo.md)), [its daily work](developer/2026-12-30-web-admin-daily/) ([demo](developer/2026-12-30-web-admin-daily/demo.md)), [the spam filter in the browser](developer/2026-12-30-web-admin-spam/) ([demo](developer/2026-12-30-web-admin-spam/demo.md)).
+Epics: [web admin interface](developer/done/2026-12-30-web-admin/) ([demo](developer/done/2026-12-30-web-admin/demo.md)), [its daily work](developer/done/2026-12-30-web-admin-daily/) ([demo](developer/done/2026-12-30-web-admin-daily/demo.md)), [the spam filter in the browser](developer/done/2026-12-30-web-admin-spam/) ([demo](developer/done/2026-12-30-web-admin-spam/demo.md)), [its upkeep of the site](developer/done/2026-12-30-web-admin-upkeep/) ([demo](developer/done/2026-12-30-web-admin-upkeep/demo.md)).
 
 gonn can be run in the browser.
 
@@ -14,6 +14,8 @@ gonn can be run in the browser.
 - **Admins with full access can read every stored article in the browser,** and see which readers had a post that the spam filter hit. Articles are shown as text only: nothing in them runs, loads or leads anywhere, and hidden characters are marked.
 - **A burst of guesses on the web ends at the lockout.** Those that were already waiting for their turn were still checked before. This holds for readers and peers too.
 - **A stranger who guesses at the name of a reader no longer keeps that reader out of the web newsreader.** After many failed logins gonn makes one wait for up to 30 seconds, and the browser gave up just then.
+- **The browser cannot change everything.** Settings that name files or programs, the mail server and its login, `web.trusted-proxies` and the admin accounts themselves need a command. [Chapter 15](docs/handbook/15-security.md#what-an-admin-session-cannot-do) has the list.
+- **Names cannot act on your terminal.** The address and TLS name of a peer take only visible ASCII characters, and the patterns of storage rules no control characters.
 
 ### ⚠️ Action required
 
@@ -31,7 +33,8 @@ If it concerns you:
 
 5. **Commands refuse to save over a file that you edited and did not load,** such as `groups.yaml` or `nnrp/readers.yaml`. Before, they overwrote your edit. Run `gonn reload` first, or undo the edit.
 6. `gonn peer outbound set --paused=false` now fails and names `gonn peer resume`. Before, it did nothing and reported success.
-7. **`gonn spam status` can print more lines:** hits that dropped an article, floods that run now, rules past their last day, and a warning if gonn drops articles and keeps no copies. Scripts that read it may have to change, or use `--output json`.
+7. **`gonn storage sync` refuses new buffers that would leave less than `disk.min-free`.** Before, gonn made them and then took no more articles.
+8. **`gonn spam status` can print more lines:** hits that dropped an article, floods that run now, rules past their last day, and a warning if gonn drops articles and keeps no copies. Scripts that read it may have to change, or use `--output json`.
 
 ### Features
 
@@ -42,6 +45,7 @@ If it concerns you:
 - **Jobs:** what takes long goes on in the background if you close the page, and can be stopped.
 - **gonn tells you if the filter drops articles and keeps no copies,** as after an edit by hand: in `gonn spam status` and on the overview of the admin interface, which can make the missing buffer.
 - A new [example alert](docs/handbook/11-monitoring.md#alerts), `GonnSpamFilterFailing`, for a spam filter that fails.
+- **The upkeep in the browser:** [settings](docs/handbook/05-configuration.md), with whom a change cuts off; [storage](docs/handbook/06-storage.md), from the plan to the empty buffer, with an estimate of how long each metabuf keeps its articles; the [keys for control messages](docs/handbook/07-groups.md#the-keys), moderators, mail and the message of the day; and expiry and checks that you can watch and stop.
 - **`gonn admin`** makes and manages the accounts. An account can do everything, or with `--read-only` only see the statistics.
 - **[A journal](docs/reference/cli.md#gonn-admin) has every change of the site,** with who made it, when, and whether it worked. That holds for the commands too. `gonn admin log` prints it, and the log has each as `site changed`.
 - **Peers see how their feed does** when they log in at `/peers/`, beside some sums of the whole site. That needs no setting. To keep it from them, switch `web.peers` off.
@@ -50,7 +54,12 @@ If it concerns you:
 - `--paused` for `gonn peer outbound set` and `gonn peer legacy outbound set` sets up a feed that does not start yet.
 - More [JSON output](docs/reference/cli.md): the limits of the site in the list of readers, and the settings of peers.
 - The log has every group that a script or a `checkgroups` in the browser removed, as [`groups removed`](docs/reference/log-messages.md).
-- `gonn stats` and the metrics have the free space of the storage directory, as `gonn_storage_free_bytes`.
+- `gonn stats` and the metrics have the free space of the storage directory, as `gonn_storage_free_bytes`. The metrics also have the [size of each metabuf and what was written to it](docs/reference/metrics.md).
+- **`gonn storage discard`** drops staged storage changes.
+- **A listener can move to another address and keep its port** with a reload, such as from `127.0.0.1:8443` to `0.0.0.0:8443`. On Linux this failed before.
+- JSON output for `config show`, `moderators show`, `motd show` and `storage rule list`.
+- The web newsreader works with the Tab key again in Firefox after the message of the day.
+- A disk that fails at the last step of saving `storage.yaml` no longer keeps gonn from starting.
 
 ## v0.8.0 (2026-12-30)
 

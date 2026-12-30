@@ -69,6 +69,9 @@ type nntpSession struct {
 	// leavePeer stops the session from counting as one of its legacy peer,
 	// if it does. It may be called more than once.
 	leavePeer func()
+	// disconnected stops the session from counting as one of who is connected
+	// (Service.Connected). It may be called more than once.
+	disconnected func()
 }
 
 // serveSession serves a session on conn, accepted by the listener whose
@@ -95,6 +98,11 @@ func (s *Service) serveSession(listener context.Context, conn net.Conn, implicit
 		inbound:   legacy.link,
 		loggedIn:  loggedIn,
 		leavePeer: legacy.leave,
+
+		disconnected: func() {},
+	}
+	if session.feedsByAddress() {
+		session.disconnected = s.connected.enter(s.connected.peers, legacy.peer)
 	}
 	defer func() {
 		if session.inbound != nil {
@@ -102,6 +110,7 @@ func (s *Service) serveSession(listener context.Context, conn net.Conn, implicit
 		}
 		session.loggedIn()
 		session.leavePeer()
+		session.disconnected()
 	}()
 	if err := conn.SetDeadline(session.loginBy); err != nil {
 		return
@@ -273,6 +282,7 @@ func (s *nntpSession) authenticate(login, secret string) (bool, error) {
 		}
 		failures.Succeed(addr, login)
 		s.readerIdentity = identity
+		s.disconnected = s.service.connected.enter(s.service.connected.readers, identity.AccountID())
 	} else {
 		identity, ok := s.service.access.authenticateInbound(login, secret)
 		if !ok {
@@ -284,6 +294,7 @@ func (s *nntpSession) authenticate(login, secret string) (bool, error) {
 			return true, s.loginReply(400, feedUnavailable)
 		}
 		s.identity = identity
+		s.disconnected = s.service.connected.enter(s.service.connected.peers, identity.Peer)
 	}
 	s.loggedIn()
 	return false, s.loginReply(281, "Authentication accepted")

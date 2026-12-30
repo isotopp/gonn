@@ -3,6 +3,7 @@ package sitefile
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -64,6 +65,12 @@ func RemoveFile(path string) error {
 	}
 	return SyncDirectory(filepath.Dir(path))
 }
+
+// ErrNotSynced is in the error of a save that has put the new file in place and
+// then could not sync the directory. Whoever reads the file from now on gets the
+// new one, also after gonn was killed. After a power failure it may be the old one.
+// Who acts on a failed save, by undoing what the file names, looks for it first.
+var ErrNotSynced = errors.New("saved, but a power failure may undo it")
 
 // StagedFile is a complete file written and synced under a temporary name
 // next to its destination. Publish renames it into place; Discard removes it.
@@ -129,13 +136,15 @@ func (f StagedFile) Discard() {
 
 // Publish renames the temporary file over the destination and syncs the
 // directory, so the new file, and not the old one, is there after a power
-// loss. If the directory sync fails, the new file is in place but may not
-// survive a crash, and Publish returns the error.
+// loss. If only the directory sync fails, the error matches ErrNotSynced.
 func (f StagedFile) Publish() error {
 	if err := os.Rename(f.temp, f.path); err != nil {
 		return &fs.PathError{Op: "publish", Path: f.path, Err: err}
 	}
-	return SyncDirectory(filepath.Dir(f.path))
+	if err := SyncDirectory(filepath.Dir(f.path)); err != nil {
+		return fmt.Errorf("%w: %w", ErrNotSynced, err)
+	}
+	return nil
 }
 
 // SyncDirectory syncs the directory dir, so that the files made in it are

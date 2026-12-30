@@ -113,7 +113,7 @@ func (m *Manager) ListBuffers(ctx context.Context) (BufferList, error) {
 		list.Metabufs = append(list.Metabufs, ListedMetabuf{Name: metabuf.Name, Members: append([]string{}, metabuf.Members...)})
 		for _, name := range metabuf.Members {
 			buffer := active.Buffers[name]
-			count, err := m.visitRetained(ctx, buffer, nil)
+			count, err := m.visitRetained(ctx, buffer, nil, nil)
 			if err != nil {
 				return BufferList{}, err
 			}
@@ -157,7 +157,7 @@ func (m *Manager) ListRetained(ctx context.Context, name string, historyWindow t
 		retained.Articles = append(retained.Articles, RetainedArticle{
 			MessageID: ref.MessageID, Posted: ref.PostedAt, PostingCutoff: ref.PostedAt.Add(historyWindow),
 		})
-	})
+	}, nil)
 	if err != nil {
 		return RetainedArticles{}, err
 	}

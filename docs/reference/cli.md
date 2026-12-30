@@ -11,7 +11,7 @@ gonn [command] [--site <dir>] [--output text|json]
 | Flag | Default | Meaning |
 |---|---|---|
 | `--site <dir>` | `$GONN_SITE`, else `.` | The site directory. Every command takes it. |
-| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list`, `peer status`, `storage buffer list`, `search status`, `spam status`, `spam list`, `spam show`, `spam test`, `spam rule list`, `spam rule try`, `reader list`, `group list`, `group show`, `group junk list`, `group unknown list`, `group control list`, `group control show`, `group control key list`, `admin list` and `admin log`; see [JSON output](json-output.md). Every other command refuses it with exit 2 before it does anything. |
+| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list`, `peer status`, `storage buffer list`, `storage rule list`, `search status`, `spam status`, `spam list`, `spam show`, `spam test`, `spam rule list`, `spam rule try`, `reader list`, `group list`, `group show`, `group junk list`, `group unknown list`, `group control list`, `group control show`, `group control key list`, `moderators show`, `motd show`, `admin list` and `admin log`; see [JSON output](json-output.md). Every other command refuses it with exit 2 before it does anything. |
 
 The site directory comes from `--site`, else the `GONN_SITE` environment variable, else the current directory. An empty `GONN_SITE` counts as unset.
 
@@ -67,7 +67,7 @@ Group patterns use the syntax in [chapter 7](../handbook/07-groups.md#group-patt
 | Command | Does |
 |---|---|
 | `config show` | Print the effective `site.yaml` settings, with the values serve flags and variables give. Optional keys that are not set are left out. |
-| `config show --sources` | List every setting outside `paths`, one per line, with its value in use and its source: `flag`, `env`, `site.yaml` (the key is in the file, even at its default value) or `default` (no source sets it). After a `reload` the sources follow the reloaded `site.yaml`; the runtime settings keep those of the start. |
+| `config show --sources [--output json]` | List every setting outside `paths`, one per line, with its value in use and its source: `flag`, `env`, `site.yaml` (the key is in the file, even at its default value) or `default` (no source sets it). After a `reload` the sources follow the reloaded `site.yaml`; the runtime settings keep those of the start. [As JSON](json-output.md#gonn-config-show) each setting also has its kind, default and description, how a change takes effect, and a value in `site.yaml` that is not in use, and the keys below `paths` are there too. `--output json` needs `--sources`. |
 | `config set <setting> <value>` | Validate, apply, and save one setting ([`site.yaml` reference](site-yaml.md)), keeping the file's comments. `config set --help` lists the keys it takes; it refuses other keys and the restart-only ones, and a removed key such as `transit.starttls` with the key that replaced it, `nntp.starttls`. It [migrates](site-yaml.md#version) an older `site.yaml` before it saves, as `serve` does. An empty value turns off a listener address or clears `mail-complaints-to`, and `config set mail.server ''` turns mail off. When a serve flag or variable sets the key, the value is saved to `site.yaml` but the flag's or variable's stays in use, and the output names it. |
 
 ## `gonn group`
@@ -344,7 +344,7 @@ Groups outside the pattern of the key, the control groups and a group called `ju
 
 ## `gonn storage`
 
-Changes to buffers, metabufs, and rules are staged in `storage-proposed.yaml` and take effect with `storage sync`. Retiring, draining, and removing buffers act at once. See [chapter 6](../handbook/06-storage.md).
+Changes to buffers, metabufs, and rules are staged in `storage-proposed.yaml` and take effect with `storage sync`; `storage discard` drops them. Retiring, draining, and removing buffers act at once. See [chapter 6](../handbook/06-storage.md).
 
 | Command | Does |
 |---|---|
@@ -360,10 +360,11 @@ Changes to buffers, metabufs, and rules are staged in `storage-proposed.yaml` an
 | `storage buffer cleanup` | Delete every ready retired buffer, and report those kept. |
 | `storage rule set <name> --groups <patterns> --to <metabuf\|trash> [--before <rule>]` | Stage a new or changed rule. New rules go before the final catch-all unless `--before` is given. |
 | `storage rule remove <name>` | Stage the removal of a rule. |
-| `storage rule list` | Show active rules and staged changes. |
+| `storage rule list [--output json]` | Show the active rules, and the staged ones if anything is staged. The JSON form has the metabufs and buffers of both too. |
 | `storage expire` | Run expiry now and print what it cleared: body references, whole weeks of history, queued deliveries and ownership records ([chapter 12](../handbook/12-maintenance.md)). |
 | `storage check` | Check every page of `metadata.sqlite` (`PRAGMA quick_check`), then the checksum of every block in the tables of the article store (`articles.pebble`), and print the time each took. Damage is reported, and fails the store: admission stops until a restart. The log and the manifest of the article store are checked at every start, not here ([details](environment.md#checking-the-stores-at-start)). |
-| `storage sync` | Create staged buffers, then activate the staged configuration. New members of a metabuf in use go after its current member and become current. |
+| `storage sync` | Create staged buffers, then activate the staged configuration. New members of a metabuf in use go after its current member and become current. The new buffers have to leave [`disk.min-free`](site-yaml.md) on the disk (at least 10 MiB). Otherwise it refuses, nothing changes, and the changes stay staged. |
+| `storage discard` | Drop everything that is staged, also if `storage-proposed.yaml` cannot be read, and delete what a `storage sync` that was cut short has made of new buffers. The active configuration stays. |
 
 ## `gonn search`
 
@@ -636,7 +637,7 @@ The moderators list says to which address a post to a moderated group goes. It i
 
 | Command | Does |
 |---|---|
-| `moderators show` | Print the list with its comments, or `no moderators list is set`. |
+| `moderators show [--output json]` | Print the list with its comments, or `no moderators list is set`. |
 | `moderators set` | Replace the list with standard input, save it and apply it at once. An empty input sets an empty list. Refuses a list with an invalid line, with the line's number and the reason, and keeps the running one. Prints nothing on success. |
 | `moderators clear` | Remove the list and its file; `LIST MODERATORS` then answers `503`. Prints nothing; clearing no list is no error. |
 | `moderators address <group>` | Print the address the running list gives for a group. The group need not be carried or moderated, so you can check the list first. Fails if there is no list, if no line matches, or if the group's name makes the address too long. |
@@ -647,7 +648,7 @@ The message of the day, which readers get from `LIST MOTD` (RFC 6048 §2.5). It 
 
 | Command | Does |
 |---|---|
-| `motd show` | Print the message, or `no message of the day is set`. |
+| `motd show [--output json]` | Print the message, or `no message of the day is set`. |
 | `motd set [--file <file>]` | Replace the message with the contents of the file, or of standard input without `--file`. Saves `nnrp/motd.txt` and applies it at once; new reader sessions see it. An empty input sets an empty message. Refuses, with the reason and line, a message that is not UTF-8, has a control character other than TAB and line ends, or is over 64 KiB, and keeps the running one. Prints nothing on success. |
 | `motd clear` | Remove the message and `nnrp/motd.txt`; `LIST MOTD` then answers `503`. Prints nothing; clearing no message is no error. |
 
@@ -712,14 +713,14 @@ $ gonn admin log --limit 3
 2026-12-30T14:01:40Z	command	config.set	web.colour	value=blue	failed: "web.colour" is not a setting; gonn config set --help lists them
 ```
 
-The columns are separated by tabs: the time in UTC, who, the action, what it is about, details, and whether it worked. `-` stands for nothing. `command` means that somebody ran a `gonn` command. Text with a line break or another control character is in quotes.
+The columns are separated by tabs: the time in UTC, who, the action, what it is about, details, and whether it worked: `done`, `failed:` with the reason, or `stopped by` with who stopped it in the browser. `-` stands for nothing. `command` means that somebody ran a `gonn` command. Text with a line break or another control character is in quotes.
 
 - **Times:** `--since` and `--until` take a time as in the output, such as `2026-12-30T14:00:00Z`; a date, such as `2026-12-30`, which is its midnight in the time zone of the command; or a duration, such as `24h`, which is so long before now.
 - **More than one page:** the [JSON output](json-output.md#gonn-admin-log) has the `id` of each entry. Give that of the last one to `--before`, with the same filters, for the next page. Entries that arrive meanwhile do not move it.
-- **What is entered:** each action that can change the site, after it ran, also if it failed. Commands that only show something are not entered, nor are changes that gonn makes by itself, that a peer makes to its own subscription, or that you make in the files. Of the last, you see the `reload`. The names of the actions are close to the commands, but `user` is a reader, `controlmsg` is `group control`, and `operator.expire` is `storage expire`.
+- **What is entered:** each action that can change the site, after it ran, also if it failed. `storage check` and `mail check` are entered too, which change nothing, so that you can see when they last went well. For `storage check` and `storage expire`, the details are what they said at their end. Commands that only show something are not entered, nor are changes that gonn makes by itself, that a peer makes to its own subscription, or that you make in the files. Of the last, you see the `reload`. The names of the actions are close to the commands, but `user` is a reader, `controlmsg` is `group control`, and `operator.expire` is `storage expire`.
 - **What is left out:** passwords, always. An error that quotes one is replaced by a sentence that says so, and `config set` shows no value if the name of the setting has `password`, `secret` or `token` in it. Of a message of the day and a moderators list, only the size is kept. `group apply` gives the number of changes. At most 20 names are kept, with the number of the others, and each text is cut to 1 KiB. Of the groups of `group apply`, and of a `checkgroups` applied in the browser, the removed ones come first. If there are more, `--about` does not find the rest: the log has all removed groups, as [`groups removed`](log-messages.md#changes-of-the-site).
 - **How much:** the last 10,000 entries, in `metadata.sqlite`. They survive a restart.
-- **The log has each entry too**, as [`site changed`](log-messages.md#changes-of-the-site). If the journal cannot be written, the change still happens, and gonn logs that.
+- **The log has each entry too**, as [`site changed` or `site checked`](log-messages.md#changes-of-the-site). If the journal cannot be written, the change still happens, and gonn logs that.
 
 ## Not provided
 

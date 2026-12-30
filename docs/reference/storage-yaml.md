@@ -2,7 +2,7 @@
 
 `storage.yaml` in the site directory lists the buffers, the metabufs that group them, and the storage rules. `gonn init` writes it, with a buffer `default` of 1 GiB, a buffer `junk` of 256 MiB for [articles for unknown groups](nntp-responses.md#articles-for-unknown-groups), a buffer `spam` of 64 MiB for [dropped articles](nntp-responses.md#the-group-spam), a metabuf for each, and one rule that sends every carried group to `default`. gonn writes it again on `gonn storage sync`, `storage buffer retire`, and `group junk enable`, `spam mode` or `spam rule` when they make a buffer, and whenever a buffer is removed or marked for removal (`storage buffer remove`, `cleanup`, or on its own with `auto-remove`). A site from an older gonn may lack the file. gonn then uses one buffer `default`, in a metabuf `default`, and one rule sending everything to it.
 
-Staged changes are kept in `storage-proposed.yaml`, in the same format, until `gonn storage sync` applies them. `gonn storage rule list` shows both rule sets.
+Staged changes are kept in `storage-proposed.yaml`, in the same format, until `gonn storage sync` applies them or `gonn storage discard` drops them. `gonn storage rule list` shows both rule sets.
 
 The handbook chapter on [storage](../handbook/06-storage.md) explains how to use them.
 
@@ -95,4 +95,5 @@ Rules can be changed by editing this file and running `gonn reload`. Prefer `gon
 | `gonn storage rule set <name> --groups <pattern> --to <dest> [--before <rule>]` | Add or change a rule. New rules go before the final `*` rule unless `--before` says otherwise. | yes |
 | `gonn storage rule remove <name>` | Remove a rule | yes |
 | `gonn storage rule list` | Show active rules, and staged rules if different | — |
-| `gonn storage sync` | Allocate new buffers and apply staged changes | — |
+| `gonn storage sync` | Allocate new buffers and apply staged changes. Refused if the new buffers do not leave `disk.min-free` on the disk. | — |
+| `gonn storage discard` | Drop the staged changes | — |

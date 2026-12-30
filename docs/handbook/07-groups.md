@@ -276,6 +276,8 @@ The key is on from then on. The pattern `*`, for all groups, is refused: the own
 | Remove a key | `gonn group control key remove <key>` |
 | Install the keys of the Big 8 and of `de.*` where they are missing | `gonn group control key defaults` |
 
+**In the browser,** the page **Control keys** does all this. It takes the key as a file or as text, shows what is in it, and imports that key only after you have compared it. It also says which keys are weak, revoked or expired.
+
 Each takes effect with the next message. `defaults` brings back a key you removed, so switch one off to do without it for good. It does not change a key that is there.
 
 - **An unknown key** signed a message that waits as `unknown key`, with the ID of the key. It may be a forger's, or a hierarchy may have a new key. Ask its administration, not the message.

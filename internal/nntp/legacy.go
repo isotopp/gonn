@@ -57,6 +57,7 @@ func (s *nntpSession) leaveLegacy() (refusal *nntpReply) {
 	s.drainPipeline()
 	s.legacy = ""
 	s.leavePeer()
+	s.disconnected()
 	if s.inbound == nil {
 		return nil
 	}

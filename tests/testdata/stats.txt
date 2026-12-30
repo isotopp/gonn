@@ -77,6 +77,8 @@ spool default syncs: *
 spool default sync time: *
 spool default sync p50: *
 spool default sync p99: *
+metabuf default size bytes: 1073729536
+metabuf default written bytes: 0
 sync rounds: *
 sync round waiting: 0
 sync round p50: *

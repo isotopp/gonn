@@ -1,0 +1,65 @@
+{
+  "search": {
+    "enabled": true,
+    "state": "following",
+    "reason": "",
+    "complete": true,
+    "rows": 5000,
+    "size_bytes": 524288,
+    "segments": 2,
+    "oldest_arrived": "2026-12-01T06:00:00Z",
+    "newest_arrived": "2026-12-29T12:00:00Z",
+    "behind_articles": 12,
+    "lag_seconds": 90.4,
+    "damaged_blocks": 3,
+    "missing_segments": 1,
+    "unreadable_articles": 7,
+    "rebuild": {
+      "started": "2026-12-29T12:30:00Z",
+      "rows": 2000,
+      "size_bytes": 262144,
+      "behind_articles": 3012
+    },
+    "searches": {
+      "ok": 2,
+      "failed": 1,
+      "aborted": 4,
+      "duration": {
+        "count": 2,
+        "p50_seconds": 0.035,
+        "p99_seconds": 0.0497
+      }
+    },
+    "threads": {
+      "ok": 0,
+      "failed": 0,
+      "aborted": 0,
+      "duration": {
+        "count": 0,
+        "p50_seconds": null,
+        "p99_seconds": null
+      }
+    }
+  },
+  "last": {
+    "operator.expire": {
+      "id": 7,
+      "time": "2026-12-30T09:00:00Z",
+      "by": "command",
+      "action": "operator.expire",
+      "about": [],
+      "about_count": 0,
+      "details": "cleared 3 body references, 1 weeks of history, 0 queued deliveries, and 2 ownership records"
+    },
+    "storage.check": {
+      "id": 9,
+      "time": "2026-12-29T08:00:00Z",
+      "by": "zoe",
+      "action": "storage.check",
+      "about": [],
+      "about_count": 0,
+      "details": "",
+      "error": "check article store \"/srv/<b>gonn</b>\": damaged: 000018.sst; admission stopped until a restart"
+    }
+  }
+}

@@ -44,7 +44,7 @@ func newRingSite(t *testing.T) (*testSite, *Manager) {
 	for _, err := range []error{
 		second(manager.AddBuffer([]string{"second", "64KiB", "default"})),
 		second(manager.AddBuffer([]string{"third", "64KiB", "default"})),
-		manager.Sync(t.Context()),
+		manager.Sync(t.Context(), "", enoughRoom),
 	} {
 		if err != nil {
 			t.Fatal(err)
@@ -64,7 +64,7 @@ func TestStorageCommandsKeepEditsThatAreNotLoaded(t *testing.T) {
 		{"buffer add", func() error { return second(manager.AddBuffer([]string{"added", "64KiB"})) }},
 		{"metabuf add", func() error { return second(manager.AddMetabuf([]string{"empty"})) }},
 		{"rule set", func() error { return second(manager.SetRule([]string{"set", "alt.*", "trash", ""})) }},
-		{"sync", func() error { return manager.Sync(t.Context()) }},
+		{"sync", func() error { return manager.Sync(t.Context(), "", enoughRoom) }},
 		{"junk enable", func() error { return second(manager.MakeOwnBuffer(t.Context(), groups.Junk, 0, 64<<10, enoughRoom)) }},
 		{"retire", func() error { return second(manager.RetireBuffer(t.Context(), []string{"second"})) }},
 		{"remove", func() error { return second(manager.RemoveBuffer(t.Context(), []string{"second"})) }},

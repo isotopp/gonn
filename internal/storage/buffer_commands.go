@@ -46,9 +46,14 @@ func (m *Manager) shutGate(ctx context.Context, args []string) (buffer *Buffer, 
 	return buffer, open, nil
 }
 
-func (m *Manager) visitRetained(ctx context.Context, buffer *Buffer, visit func(articles.BufferReference)) (int, error) {
+// visitRetained counts the articles in a buffer that can still be read, and calls visit
+// for each. It calls looked, if that is not nil, for every reference to the buffer.
+func (m *Manager) visitRetained(ctx context.Context, buffer *Buffer, visit func(articles.BufferReference), looked func()) (int, error) {
 	count := 0
 	err := m.history.VisitBufferReferences(ctx, buffer.ID(), func(ref articles.BufferReference) error {
+		if looked != nil {
+			looked()
+		}
 		if ref.Unavailable {
 			return nil
 		}
@@ -76,7 +81,7 @@ func (m *Manager) RetireBuffer(ctx context.Context, args []string) (string, erro
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.syncing {
-		return "", errors.New("storage sync is in progress")
+		return "", errSyncing
 	}
 	name := args[0]
 	if err := m.retire(ctx, name, buffer); err != nil {
@@ -109,15 +114,33 @@ func (m *Manager) clearBuffer(ctx context.Context, args []string) (int, error) {
 	}
 	defer open()
 
-	count, err := m.visitRetained(ctx, buffer, nil)
+	// Each reference is visited twice: here, and when it is cleared. So each visit counts half.
+	references, err := m.history.CountBufferReferences(ctx, buffer.ID())
 	if err != nil {
 		return 0, err
 	}
-	if err := m.history.MarkBufferUnavailable(ctx, buffer.ID()); err != nil {
+	var done int64
+	progress := func(more int) {
+		// One that is counted, and overwritten and cleared by the sweep before its turn, is
+		// not missed.
+		before := done / site.ExpiryBatch
+		if done += int64(more); done/site.ExpiryBatch != before {
+			control.ReporterOf(ctx).Progress(min(done/2, references), references)
+		}
+	}
+	if references > 0 {
+		control.ReporterOf(ctx).Progress(0, references)
+	}
+	count, err := m.visitRetained(ctx, buffer, nil, func() { progress(1) })
+	if err != nil {
 		return 0, err
 	}
-	if err := clearBufferReferences(ctx, m.history, buffer.ID()); err != nil {
-		return 0, fmt.Errorf("clear drained references in buffer %s: %w", args[0], err)
+	partly := fmt.Sprintf("gonn could not finish draining buffer %s; some or all of its articles are gone for readers, so drain it again", args[0])
+	if err := m.history.MarkBufferUnavailable(ctx, buffer.ID()); err != nil {
+		return 0, &Fault{partly, err}
+	}
+	if err := clearBufferReferences(ctx, m.history, buffer.ID(), progress); err != nil {
+		return 0, &Fault{partly, fmt.Errorf("clear drained references in buffer %s: %w", args[0], err)}
 	}
 	return count, nil
 }
@@ -125,8 +148,8 @@ func (m *Manager) clearBuffer(ctx context.Context, args []string) (int, error) {
 // clearBufferReferences deletes every reference to a drained buffer the way
 // expiry clears unavailable ones: in bounded transactions, keeping history
 // for the posting cutoff to prune. The caller has shut the buffer's gate, so no
-// new reference appears behind the cursor.
-func clearBufferReferences(ctx context.Context, history ArticleStore, bufferID [16]byte) error {
+// new reference appears behind the cursor. It calls cleared after each batch.
+func clearBufferReferences(ctx context.Context, history ArticleStore, bufferID [16]byte, cleared func(int)) error {
 	last, err := history.LastBufferReference(ctx, bufferID)
 	if err != nil {
 		return err
@@ -141,29 +164,34 @@ func clearBufferReferences(ctx context.Context, history ArticleStore, bufferID [
 		if _, err := history.ClearBodyReferences(ctx, refs); err != nil {
 			return err
 		}
+		cleared(len(refs))
 	}
 	return nil
 }
 
 // RemoveBuffer removes a retired cycbuff that is ready for removal.
 func (m *Manager) RemoveBuffer(ctx context.Context, args []string) (string, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if _, err := m.findBuffer(args); err != nil {
-		return "", err
+	for {
+		buffer, removed, readiness, err := m.removeNamed(ctx, args, false)
+		if err != nil {
+			return "", err
+		}
+		name := args[0]
+		if removed {
+			return fmt.Sprintf("removed buffer %s\n", name), nil
+		}
+		if !readiness.retired {
+			return "", fmt.Errorf("retire buffer %q before removing it", name)
+		}
+		why, err := m.whyKept(ctx, buffer, readiness)
+		if err != nil {
+			return "", err
+		}
+		if why != readyForRemoval {
+			return "", fmt.Errorf("buffer %q is not ready for removal: %s", name, why)
+		}
+		// Its last reference went before they were counted.
 	}
-	if m.syncing {
-		return "", errors.New("storage sync is in progress")
-	}
-	name := args[0]
-	removed, readiness, err := m.removeIfReady(ctx, name)
-	if err != nil {
-		return "", err
-	}
-	if !removed {
-		return "", readiness.refusal(name)
-	}
-	return fmt.Sprintf("removed buffer %s\n", name), nil
 }
 
 // AutoRemoveBuffer removes a retired cycbuff that is ready for removal, or
@@ -171,28 +199,49 @@ func (m *Manager) RemoveBuffer(ctx context.Context, args []string) (string, erro
 // mark takes effect at once, in the active configuration and in a pending
 // proposal alike.
 func (m *Manager) AutoRemoveBuffer(ctx context.Context, args []string) (string, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if _, err := m.findBuffer(args); err != nil {
+	buffer, removed, readiness, err := m.removeNamed(ctx, args, true)
+	if err != nil {
 		return "", err
 	}
-	if m.syncing {
-		return "", errors.New("storage sync is in progress")
+	name := args[0]
+	if removed {
+		return fmt.Sprintf("removed buffer %s\n", name), nil
+	}
+	why, err := m.whyKept(ctx, buffer, readiness)
+	if err != nil { // The mark is there all the same.
+		why = articlesRemain
+	}
+	return fmt.Sprintf("buffer %s will be removed when empty (%s)\n", name, why), nil
+}
+
+// removeNamed removes the cycbuff named by the only argument if it is ready for
+// removal, or returns why it is not. With mark, it marks a retired one that is not
+// ready, and refuses one that is not retired.
+func (m *Manager) removeNamed(ctx context.Context, args []string, mark bool) (*Buffer, bool, removalReadiness, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	buffer, err := m.findBuffer(args)
+	if err == nil && m.syncing {
+		err = errSyncing
+	}
+	if err != nil {
+		return nil, false, removalReadiness{}, err
 	}
 	name := args[0]
 	removed, readiness, err := m.removeIfReady(ctx, name)
-	switch {
-	case err != nil:
-		return "", err
-	case removed:
-		return fmt.Sprintf("removed buffer %s\n", name), nil
-	case !readiness.retired:
-		return "", readiness.refusal(name)
+	if err != nil || removed || !mark {
+		return buffer, removed, readiness, err
+	}
+	if !readiness.retired {
+		return nil, false, readiness, fmt.Errorf("retire buffer %q before removing it", name)
 	}
 	if err := m.markAutoRemove(name); err != nil {
-		return "", err
+		if _, hasWords := errors.AsType[*Fault](err); !hasWords {
+			err = &Fault{fmt.Sprintf("gonn could not save that buffer %s is to be deleted once it is empty; nothing was changed", name), err}
+		}
+		return nil, false, readiness, err
 	}
-	return fmt.Sprintf("buffer %s will be removed when empty (%s)\n", name, readiness), nil
+	return buffer, false, readiness, nil
 }
 
 // CleanupBuffers removes every retired cycbuff that is ready for removal and
@@ -201,30 +250,54 @@ func (m *Manager) CleanupBuffers(ctx context.Context, args []string) (string, er
 	if len(args) != 0 {
 		return "", errors.New("cleanup takes no arguments")
 	}
+	retired, err := m.removeReady(ctx)
+	var out strings.Builder
+	for _, buffer := range retired {
+		if buffer.removed {
+			fmt.Fprintf(&out, "removed buffer %s\n", buffer.name)
+			continue
+		}
+		why, countErr := m.whyKept(ctx, buffer.buffer, buffer.readiness)
+		if countErr != nil {
+			return out.String(), errors.Join(err, countErr)
+		}
+		fmt.Fprintf(&out, "kept buffer %s: %s\n", buffer.name, why)
+	}
+	if err == nil && out.Len() == 0 {
+		return "no retired buffers\n", nil
+	}
+	return out.String(), err
+}
+
+// retiredBuffer is what removeReady did with a retired cycbuff.
+type retiredBuffer struct {
+	name      string
+	buffer    *Buffer
+	removed   bool
+	readiness removalReadiness
+}
+
+// removeReady removes every cycbuff that is ready for removal. It returns all retired
+// ones up to one that fails, in the order of the configuration.
+func (m *Manager) removeReady(ctx context.Context) ([]retiredBuffer, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.syncing {
-		return "", errors.New("storage sync is in progress")
+		return nil, errSyncing
 	}
-	var out strings.Builder
-	for _, settings := range m.Active().Config.Buffers {
+	var all []retiredBuffer
+	active := m.Active()
+	for _, settings := range active.Config.Buffers {
 		if !settings.Retired {
 			continue
 		}
 		removed, readiness, err := m.removeIfReady(ctx, settings.Name)
 		if err != nil {
-			return out.String(), err
+			return all, err
 		}
-		if removed {
-			fmt.Fprintf(&out, "removed buffer %s\n", settings.Name)
-		} else {
-			fmt.Fprintf(&out, "kept buffer %s: %s\n", settings.Name, readiness)
-		}
+		all = append(all, retiredBuffer{settings.Name, active.Buffers[settings.Name], removed, readiness})
 	}
-	if out.Len() == 0 {
-		return "no retired buffers\n", nil
-	}
-	return out.String(), nil
+	return all, nil
 }
 
 // RemoveMarkedBuffers removes each cycbuff marked for automatic removal
@@ -293,48 +366,45 @@ func (m *Manager) removeIfReady(ctx context.Context, name string) (bool, removal
 type removalReadiness struct {
 	retired    bool
 	busy       bool // Another command, such as drain, has shut its gate.
-	references int64
+	referenced bool
 }
 
 func (r removalReadiness) ready() bool {
-	return r.retired && !r.busy && r.references == 0
+	return r.retired && !r.busy && !r.referenced
 }
 
-// String says why the cycbuff is not ready for removal, or that it is.
-func (r removalReadiness) String() string {
-	switch {
-	case !r.retired:
-		return "not retired"
-	case r.busy:
-		return "another command is working on it"
-	case r.references == 0:
-		return "ready for removal"
-	case r.references == 1:
-		return "1 article reference remains"
+const (
+	readyForRemoval = "ready for removal"
+	articlesRemain  = "article references remain"
+)
+
+// whyKept says why a retired cycbuff was not ready for removal, or readyForRemoval if
+// its last reference is gone by now. It counts the references, which takes long with
+// many. So the caller does not hold the Manager's lock.
+func (m *Manager) whyKept(ctx context.Context, buffer *Buffer, readiness removalReadiness) (string, error) {
+	if readiness.busy {
+		return "another command is working on it", nil
 	}
-	return fmt.Sprintf("%d article references remain", r.references)
-}
-
-// refusal is the error that refuses to remove the cycbuff name, or nil when
-// it is ready for removal.
-func (r removalReadiness) refusal(name string) error {
+	count, err := m.history.CountBufferReferences(ctx, buffer.ID())
 	switch {
-	case !r.retired:
-		return fmt.Errorf("retire buffer %q before removing it", name)
-	case r.ready():
-		return nil
+	case err != nil:
+		return "", err
+	case count == 0:
+		return readyForRemoval, nil
+	case count == 1:
+		return "1 article reference remains", nil
 	}
-	return fmt.Errorf("buffer %q is not ready for removal: %s", name, r)
+	return fmt.Sprintf("%d %s", count, articlesRemain), nil
 }
 
-// removalReadiness counts the references to a retired cycbuff in one
-// query; an active cycbuff is never ready, so it needs none. To act on the
+// removalReadiness looks for one reference to a retired cycbuff, and does not
+// count them; an active cycbuff is never ready, so it needs none. To act on the
 // result, the caller has shut the buffer's gate, so no filing adds a
 // reference meanwhile.
 func (m *Manager) removalReadiness(ctx context.Context, retired bool, buffer *Buffer) (removalReadiness, error) {
 	if !retired {
 		return removalReadiness{}, nil
 	}
-	count, err := m.history.CountBufferReferences(ctx, buffer.ID())
-	return removalReadiness{retired: true, references: count}, err
+	last, err := m.history.LastBufferReference(ctx, buffer.ID())
+	return removalReadiness{retired: true, referenced: last != 0}, err
 }

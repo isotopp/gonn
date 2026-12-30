@@ -2,6 +2,7 @@
 // else. The menu has it for the accounts that may open it.
 
 import type { Page } from "./logic/pages";
+import { ControlKeys } from "./pages/control-keys";
 import { CheckgroupsPage } from "./pages/checkgroups";
 import { ControlMessagePage } from "./pages/control-message";
 import { ControlMessagesPage } from "./pages/control-messages";
@@ -9,7 +10,10 @@ import { Group } from "./pages/group";
 import { Groups } from "./pages/groups";
 import { JobsPage } from "./pages/jobs";
 import { Journal } from "./pages/journal";
+import { ModeratorsPage } from "./pages/moderators";
+import { MotdPage } from "./pages/motd";
 import { Overview } from "./pages/overview";
+import { MaintenancePage } from "./pages/maintenance";
 import { FeedPage, ReadersPage, SearchesPage } from "./pages/metrics";
 import { NewPeerPage, PeerSettingsPage } from "./pages/peer-settings";
 import { PeerPage, PeersPage } from "./pages/peers";
@@ -20,6 +24,7 @@ import { SpamArticlePage } from "./pages/spam-article";
 import { SpamHitsPage } from "./pages/spam-hits";
 import { NewSpamRulePage, SpamRulePage, SpamRulesPage } from "./pages/spam-rules";
 import { StoragePage } from "./pages/storage";
+import { SettingsPage } from "./pages/settings";
 import { JunkListPage } from "./pages/junk";
 import { UnknownGroups } from "./pages/unknown";
 
@@ -40,8 +45,12 @@ export const pages: readonly Page[] = [
   { path: "/groups/:group", title: ({ group }) => group!, access: "full", chapter: "07-groups", view: Group },
   { path: "/control-messages", title: "Control messages", access: "full", chapter: "07-groups", view: ControlMessagesPage },
   { path: "/control-messages/:id", title: () => "Control message", access: "full", chapter: "07-groups", view: ControlMessagePage },
+  { path: "/control-messages/:id/checkgroups", title: () => "Checkgroups", access: "full", chapter: "07-groups", view: CheckgroupsPage },
   { path: "/unknown", title: "Unknown groups", access: "full", chapter: "07-groups", view: UnknownGroups },
   { path: "/unknown/junk-list", title: () => "The junk list", access: "full", chapter: "07-groups", view: JunkListPage }, // Not in the menu.
+  { path: "/control-keys", title: "Control keys", access: "full", chapter: "07-groups", view: ControlKeys },
+  { path: "/moderators", title: "Moderators", access: "full", chapter: "10-readers", view: ModeratorsPage },
+  { path: "/message", title: "Message of the day", access: "full", chapter: "10-readers", view: MotdPage },
 
   // Read-only accounts see its numbers. What changes something is on pages of its own.
   { path: "/spam", title: "Spam filter", access: "read-only", chapter: "19-spam-filter", view: SpamPage },
@@ -57,7 +66,8 @@ export const pages: readonly Page[] = [
   { path: "/reader-accounts/:reader", title: ({ reader }) => reader!, access: "full", chapter: "10-readers", view: ReaderAccountPage },
   { path: "/new-reader", title: () => "Add a reader", access: "full", chapter: "10-readers", view: NewReaderPage },
 
-  { path: "/control-messages/:id/checkgroups", title: () => "Checkgroups", access: "full", chapter: "07-groups", view: CheckgroupsPage },
+  { path: "/settings", title: "Settings", access: "full", chapter: "05-configuration", view: SettingsPage },
+  { path: "/maintenance", title: "Maintenance", access: "full", chapter: "12-maintenance", view: MaintenancePage },
   { path: "/jobs", title: "Jobs", access: "full", chapter: "12-maintenance", view: JobsPage },
-  { path: "/journal", title: "Journal", access: "full", chapter: "15-security", view: Journal },
+  { path: "/journal", title: "Journal", access: "full", chapter: "20-admin-interface", view: Journal },
 ];

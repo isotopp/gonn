@@ -1,0 +1,346 @@
+{
+  "settings": [
+    {
+      "mark": "VBTiyW-UnDpDRwdW8jVbhA",
+      "state": {
+        "key": "path-identity",
+        "kind": "string",
+        "default": "gonn",
+        "description": "This site's name in Path, and the domain of generated Message-IDs.",
+        "value": "news.example.net",
+        "source": "site.yaml",
+        "change": "live",
+        "secret": false,
+        "web": true
+      }
+    },
+    {
+      "mark": "-2OpLtw0XEn2gkgE5Ae4Pw",
+      "state": {
+        "key": "nntp.enabled",
+        "kind": "boolean",
+        "default": "true",
+        "description": "Accept NNTP connections from peers and readers.",
+        "value": "true",
+        "source": "site.yaml",
+        "change": "live",
+        "secret": false,
+        "web": true
+      }
+    },
+    {
+      "mark": "MncNvn270Gm9j_haTQq-_g",
+      "state": {
+        "key": "nntp.starttls",
+        "kind": "address",
+        "default": "127.0.0.1:1119",
+        "description": "NNTP listener with mandatory STARTTLS, for peers and readers; empty for none.",
+        "value": "0.0.0.0:119",
+        "source": "site.yaml",
+        "change": "live",
+        "secret": false,
+        "web": true
+      }
+    },
+    {
+      "mark": "FNUaMHdZXFCEAktO-XFvCA",
+      "state": {
+        "key": "reader.enabled",
+        "kind": "boolean",
+        "default": "false",
+        "description": "Let MODE READER switch an NNTP session to reader mode, for newsreaders.",
+        "value": "true",
+        "source": "site.yaml",
+        "change": "live",
+        "secret": false,
+        "web": true
+      }
+    },
+    {
+      "mark": "9e5BC08vU6ekFUuJPXAbJw",
+      "state": {
+        "key": "reader.posts-per-hour",
+        "kind": "integer or 0",
+        "default": "60",
+        "description": "Most posts of one reader account in an hour; 0 for no limit.",
+        "value": "0",
+        "source": "default",
+        "change": "live",
+        "secret": false,
+        "web": true
+      }
+    },
+    {
+      "mark": "1TmSIwvFMKjLzx4hJsRoLA",
+      "state": {
+        "key": "web.enabled",
+        "kind": "boolean",
+        "default": "false",
+        "description": "Serve the web apps and authenticated /metrics over HTTPS.",
+        "value": "true",
+        "source": "site.yaml",
+        "change": "live",
+        "secret": false,
+        "web": true
+      }
+    },
+    {
+      "mark": "96-OQZFqvi1MhctxU5L6pA",
+      "state": {
+        "key": "web.address",
+        "kind": "address",
+        "default": "127.0.0.1:8443",
+        "description": "Management HTTPS listener; required when web is enabled.",
+        "value": "0.0.0.0:8443",
+        "source": "site.yaml",
+        "change": "live",
+        "secret": false,
+        "web": true
+      }
+    },
+    {
+      "mark": "4MgUnRK-2x9CAtw2TJIU_Q",
+      "state": {
+        "key": "web.admin",
+        "kind": "boolean",
+        "default": "false",
+        "description": "Offer the admin interface and its API at /admin/.",
+        "value": "true",
+        "source": "site.yaml",
+        "change": "live",
+        "secret": false,
+        "web": true
+      }
+    },
+    {
+      "mark": "ib6xTWjBbq1zaXnYNy0MRQ",
+      "state": {
+        "key": "web.login-wait",
+        "kind": "duration",
+        "default": "20s",
+        "description": "How long a web login waits for a password check slot before it gets 503.",
+        "value": "20s",
+        "source": "default",
+        "change": "live",
+        "secret": false,
+        "web": true
+      }
+    },
+    {
+      "mark": "F9zUz6ehM5qcU_n9bbkwkA",
+      "state": {
+        "key": "web.trusted-proxies",
+        "kind": "string",
+        "default": "",
+        "description": "Reverse proxies whose X-Forwarded-For gives the client's address, as addresses and networks separated by commas; empty for none.",
+        "value": "",
+        "source": "default",
+        "change": "live",
+        "secret": false,
+        "web": false,
+        "web_refusal": "whoever is trusted there can lock others out of the login, or avoid the lockout"
+      }
+    },
+    {
+      "mark": "iHSoCR56Fx6xiJfgNzJ9ww",
+      "state": {
+        "key": "search.enabled",
+        "kind": "boolean",
+        "default": "true",
+        "description": "Keep a file of all subjects and authors, for searches; false deletes it.",
+        "value": "true",
+        "source": "site.yaml",
+        "change": "live",
+        "secret": false,
+        "web": true
+      }
+    },
+    {
+      "mark": "rOiKxWOfSE3wvQHdQrLguw",
+      "state": {
+        "key": "metrics.token-file",
+        "kind": "string",
+        "default": "",
+        "description": "File holding the bearer token for /metrics on the management listener; empty for none.",
+        "value": "set",
+        "source": "site.yaml",
+        "change": "live",
+        "waiting": "set",
+        "secret": true,
+        "web": false,
+        "web_refusal": "it names a file that gonn reads or a program that it runs"
+      }
+    },
+    {
+      "mark": "0Or9WvUfXPWiMoGDkBpQWw",
+      "state": {
+        "key": "metrics.enabled",
+        "kind": "boolean",
+        "default": "false",
+        "description": "Serve metrics over plain HTTP, without authentication.",
+        "value": "false",
+        "source": "default",
+        "change": "live",
+        "secret": false,
+        "web": true
+      }
+    },
+    {
+      "mark": "HXHwUhFiST7HSQY8iUdjbA",
+      "state": {
+        "key": "articles.max-bytes",
+        "kind": "integer",
+        "default": "131072",
+        "description": "Largest article accepted from peers or readers, in bytes.",
+        "value": "200000",
+        "source": "env",
+        "set_by": "GONN_ARTICLES_MAX_BYTES",
+        "change": "live",
+        "waiting": "300000",
+        "secret": false,
+        "web": true
+      }
+    },
+    {
+      "mark": "qM1fIDNY_EfCqRLwl0tagw",
+      "state": {
+        "key": "articles.history-window",
+        "kind": "duration",
+        "default": "2160h",
+        "description": "How long history remembers a Message-ID, and the oldest Date accepted.",
+        "value": "240h0m0s",
+        "source": "default",
+        "change": "live",
+        "secret": false,
+        "web": true
+      }
+    },
+    {
+      "mark": "QYmvBkP2rIXstj0Ii8_bzg",
+      "state": {
+        "key": "tls.certificate",
+        "kind": "string",
+        "default": "tls/cert.pem",
+        "description": "PEM certificate chain, leaf first.",
+        "value": "tls/cert.pem",
+        "source": "default",
+        "change": "reload",
+        "secret": false,
+        "web": false,
+        "web_refusal": "it names a file that gonn reads or a program that it runs"
+      }
+    },
+    {
+      "mark": "NjaiZaJ5UouFYygVSkLJ-g",
+      "state": {
+        "key": "login.deadline",
+        "kind": "duration",
+        "default": "20s",
+        "description": "How long an NNTP session may take from connecting to logging in; a reload applies to sessions accepted after it.",
+        "value": "45s",
+        "source": "flag",
+        "set_by": "--login.deadline",
+        "change": "live",
+        "secret": false,
+        "web": true
+      }
+    },
+    {
+      "mark": "-C6-QY17IKZxlxKoowk0bQ",
+      "state": {
+        "key": "mail.server",
+        "kind": "string",
+        "default": "",
+        "description": "Mail server to submit to, as host or host:port, port 587 by default; empty turns mail off.",
+        "value": "mail.example.net:587",
+        "source": "site.yaml",
+        "change": "live",
+        "secret": false,
+        "web": false,
+        "web_refusal": "it decides where, or as whom, gonn logs in with its mail password"
+      }
+    },
+    {
+      "mark": "HDQ3vXpxpSwUoLykzvuItg",
+      "state": {
+        "key": "sync.interval",
+        "kind": "duration",
+        "default": "1s",
+        "description": "Time between sync rounds.",
+        "value": "5s",
+        "source": "default",
+        "change": "restart",
+        "waiting": "3s",
+        "secret": false,
+        "web": false,
+        "web_refusal": "it takes effect at a restart"
+      }
+    },
+    {
+      "mark": "C0fx6R1-6dIl3jMgohs80w",
+      "state": {
+        "key": "sync.bytes",
+        "kind": "size",
+        "default": "64MiB",
+        "description": "Bytes written to one buffer since its last sync that start a round early.",
+        "value": "67108864",
+        "source": "default",
+        "change": "restart",
+        "secret": false,
+        "web": false,
+        "web_refusal": "it takes effect at a restart"
+      }
+    }
+  ],
+  "paths": [
+    {
+      "key": "paths.storage",
+      "kind": "path",
+      "default": "storage",
+      "description": "Directory for all data: buffers, article store, metadata, the peers' queues, the header file and the web readers' databases.",
+      "value": "/srv/gonn",
+      "source": "site.yaml",
+      "change": "restart",
+      "waiting": "/srv/news",
+      "secret": false,
+      "web": false,
+      "web_refusal": "it names a file that gonn reads or a program that it runs"
+    },
+    {
+      "key": "paths.peers",
+      "kind": "path",
+      "default": "peers",
+      "description": "Directory with one subdirectory for each peer, for its settings.",
+      "value": "peers",
+      "source": "site.yaml",
+      "change": "restart",
+      "secret": false,
+      "web": false,
+      "web_refusal": "it names a file that gonn reads or a program that it runs"
+    },
+    {
+      "key": "paths.nnrp",
+      "kind": "path",
+      "default": "nnrp",
+      "description": "Directory for readers: accounts, message of the day, moderators list.",
+      "value": "nnrp",
+      "source": "site.yaml",
+      "change": "restart",
+      "secret": false,
+      "web": false,
+      "web_refusal": "it names a file that gonn reads or a program that it runs"
+    },
+    {
+      "key": "paths.control-socket",
+      "kind": "path",
+      "default": "run/control.sock",
+      "description": "Socket on which the gonn commands reach the daemon.",
+      "value": "run/control.sock",
+      "source": "site.yaml",
+      "change": "restart",
+      "secret": false,
+      "web": false,
+      "web_refusal": "it names a file that gonn reads or a program that it runs"
+    }
+  ]
+}

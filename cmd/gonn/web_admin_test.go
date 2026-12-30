@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -20,6 +21,7 @@ import (
 	"gonn/internal/groups"
 	"gonn/internal/metadata"
 	"gonn/internal/peers"
+	"gonn/internal/storage"
 )
 
 // The words of a refusal reach the browser, and nothing of a fault does, however
@@ -153,5 +155,42 @@ func TestTheWebCannotSendAStoredPasswordElsewhere(t *testing.T) {
 	}
 	if len(entered) != 4 || strings.Contains(fmt.Sprintf("%+v", entered), "fixture-stored") {
 		t.Errorf("entered %+v", entered)
+	}
+}
+
+// A fault of the disk or the system during an action for the storage has words that say
+// what became of the storage, and no path. One without a name says where the reason is, or
+// is for the log if no journal has it.
+func TestFaultsOfTheStorage(t *testing.T) {
+	t.Parallel()
+	const path = "/srv/news/storage/local.cycbuff"
+	full := fmt.Errorf("preallocate buffer file %q: %w", path, &fs.PathError{Op: "write", Path: path, Err: syscall.ENOSPC})
+	for _, c := range []struct {
+		action string
+		err    error
+		want   string // Empty for a fault without words.
+	}{
+		{"storage.sync", errors.Join(full, nil), "gonn could not apply the staged changes: the disk is full; the storage is as before, and they are still staged"},
+		{"storage.sync", errors.New("storage rules require a final catch-all"), "storage rules require a final catch-all"},
+		{"storage.sync", syscall.ENXIO, "gonn could not apply the staged changes (the journal has the reason); the storage is as before, and they are still staged"},
+		{"storage.sync", &storage.Fault{Words: "a file is in the way", Err: full}, "a file is in the way (the disk is full)"},
+		{"storage.sync", &storage.Fault{Words: "a file is in the way", Err: errors.New(path)}, "a file is in the way"},
+		{"storage.sync", fmt.Errorf("allocate: %w", context.Canceled), ""},
+		{"storage.buffer.drain", &storage.Fault{Words: "drain it again", Err: context.Canceled}, ""},
+		{"storage.rule.set", &fs.PathError{Op: "open", Path: path, Err: syscall.EACCES}, "gonn could not stage the change: the system does not let it use a file in the site or storage directory; nothing was changed"},
+		{"storage.rule.list", &fs.PathError{Op: "read", Path: path, Err: syscall.EIO}, "gonn cannot read what is staged: the disk failed to read or write"},
+		{"storage.rule.list", syscall.ENXIO, ""},
+		{"storage.buffer.remove", syscall.EIO, "gonn could not delete the buffer: the disk failed to read or write; it is still there"},
+		{"storage.buffer.autoremove", syscall.EIO, "gonn could not delete the buffer or mark it for that: the disk failed to read or write; it is still there"},
+		{"stats", syscall.EIO, ""},
+	} {
+		if got := wordsForWeb(c.action, c.err); got != c.want {
+			t.Errorf("%s: %v:\ngot  %q\nwant %q", c.action, c.err, got, c.want)
+		}
+	}
+	for _, action := range control.ActionNames() {
+		if strings.HasPrefix(action, "storage.") && storageEnds[action] == "" && !slices.Contains([]string{"storage.check", "storage.buffer.list", "storage.buffer.cleanup"}, action) {
+			t.Errorf("%s has no words for a full disk", action)
+		}
 	}
 }

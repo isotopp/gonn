@@ -16,7 +16,7 @@ Proposed order: security first, since `v0.7.0` is in use; then refactoring, once
 
 ### Passwords and a second factor in the web
 
-High priority (operator, 2026-12-30). Peers, readers and admins change their own password in their web app, and can switch on a second factor with one-time codes (TOTP). It needs the admin accounts of the web admin interface (stage 1), and replaces "no second factor" in its plan.
+High priority (operator, 2026-12-30). Peers, readers and admins change their own password in their web app, and can switch on a second factor with one-time codes (TOTP). It builds on the accounts of the [web admin interface](done/2026-12-30-web-admin/user-stories.md), and replaces "no second factor" in its plan.
 
 What holds in any case:
 
@@ -36,7 +36,7 @@ Open questions:
 
 High priority (operator, 2026-12-30). A lasting record of logins, logouts, changes of passwords and second factors, and of each change an admin makes in the web, with the old and the new setting.
 
-The web admin interface (stage 1, US-03) already plans a journal with who changed what, by command or in the browser, and T-01 is in progress. This extends it and builds no second one. Missing there:
+The web admin interface has a [journal](../docs/handbook/20-admin-interface.md#the-journal) with who changed what, by command or in the browser. This extends it and builds no second one. Missing there:
 
 - the old and the new value. For a secret, only that it changed;
 - logins and logouts of admins, readers and peers in the web, with the address, and failed ones;
@@ -51,14 +51,15 @@ Open questions:
 
 A newsreader in the browser with the flow of nn, served by gonn. The [research](done/2026-12-16-web-newsreader/research.md) is done (2026-12-16). The app talks to its own gonn over a JSON interface, and gonn keeps each user's data in a SQLite file of their own; the [proposal](done/2026-12-16-web-newsreader/interface-proposal.md) has the details. What gonn needs for it is in [`gonn-demands.md`](done/2026-12-16-web-newsreader/gonn-demands.md), G-01 to G-14, for later sessions. The work is two epics, the [reader interface](done/2026-12-16-reader-interface/user-stories.md) in gonn and the [web newsreader](done/2026-12-16-web-newsreader/user-stories.md); the [plan](done/2026-12-16-web-newsreader/plan.md) has the order. The newsreader is built (2026-12-17, [US-01 to US-15](done/2026-12-16-web-newsreader/tickets.md)). Open are the operator's fine tuning after some use, a check in Firefox, Safari, on phones and with a screen reader, and the gaps in the interface that the [reports](done/2026-12-16-web-newsreader/reports/) name.
 
-### Web admin interface
+### Web admin interface: what was left
 
-A web interface at `/admin/` that complements the commands (operator, 2026-12-30), in four epics. The [plan](2026-12-30-web-admin/plan.md) has their order:
+The four epics are [done](done/2026-12-30-web-admin/plan.md). Small things that were found and left, with the reasons in their reviews:
 
-1. [Foundation and metrics](2026-12-30-web-admin/user-stories.md)
-2. [Daily work](2026-12-30-web-admin-daily/user-stories.md): control messages, unknown groups, groups, readers, peers
-3. [Spam](2026-12-30-web-admin-spam/user-stories.md): needs the spam filter in `main`
-4. [Settings and upkeep](2026-12-30-web-admin-upkeep/user-stories.md)
+- Successful logins of admins are not in the log. The [audit log](#audit-log) would have them.
+- Text that is not saved is lost when you leave a page.
+- A port cannot pass from one service to another in one reload.
+- A flood on the page of the spam filter leads to all hits of its check, not to its own.
+- Nobody has tried it with VoiceOver, in Safari itself, or on a real phone. The demo guides say what to look at.
 
 ### Accessible pages that work on phones
 
@@ -95,7 +96,7 @@ Larger, each an epic or more:
 - **Spam filter, stage 3** (operator, 2026-12-30), if spam still gets through:
   - texts that are similar but not equal, for floods that change their text each time. It only reports;
   - NoCeM: signed lists of spam by others. Trust is set for each issuer and hierarchy, and nobody is trusted by default. Articles on a list that are stored already have to go, and those not here yet go into history. The [findings](done/2026-12-29-spam-filter/findings.md#nocem) have the issuers that were active in December 2026.
-- **Metrics for each peer that feeds us** (operator, 2026-12-30). gonn counts for each peer what it sends to it, but what comes in only for the whole site. Count the articles accepted, refused, rejected and deferred, the bytes and the reply times by peer, in `/metrics`, `gonn stats` and `gonn peer status`. The operator then sees which peer is worth having, and [the statistics for peers](2026-12-30-web-admin/user-stories.md#us-09-peers-see-how-their-feed-does) show a peer its own numbers in place of the site's. This is work on the path of every article, so it needs the load check. Questions: which peer counts for an article that several offer; and how many series that makes on a site with many peers.
+- **Metrics for each peer that feeds us** (operator, 2026-12-30). gonn counts for each peer what it sends to it, but what comes in only for the whole site. Count the articles accepted, refused, rejected and deferred, the bytes and the reply times by peer, in `/metrics`, `gonn stats` and `gonn peer status`. The operator then sees which peer is worth having, and [the statistics for peers](done/2026-12-30-web-admin/user-stories.md#us-09-peers-see-how-their-feed-does) show a peer its own numbers in place of the site's. This is work on the path of every article, so it needs the load check. Questions: which peer counts for an article that several offer; and how many series that makes on a site with many peers.
 - **PGP support.** Probably two epics, on one vendored OpenPGP library:
   - sign the articles readers post here;
   - verify signed articles in general, optional; PGP Moose signatures on approved articles may belong here.

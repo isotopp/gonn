@@ -3,10 +3,11 @@ import { useEffect, useId, useRef, useState } from "preact/hooks";
 import { classes } from "../../../shared/views/classes";
 import type { Access, Site } from "../logic/api";
 import {
-  attentionEvery, coverageText, inboundText, isAway, keyOf, linkOf, linkToPeer, newsOf, numbersEvery, outboundText, patience, severityNames, sizeText,
+  attentionEvery, coverageText, inboundText, isAway, keyOf, linkOf, linkToPeer, newsOf, numbersEvery, outboundText, patience, severityNames,
   verdictOf, waitingText, type Articles, type Attention, type Item, type Numbers, type Peer,
 } from "../logic/overview";
 import type { Page, PageProps } from "../logic/pages";
+import { sizeText } from "../logic/storage";
 import { duration } from "../logic/time";
 import { numberText } from "../logic/words";
 import { Fact } from "../views/fact";

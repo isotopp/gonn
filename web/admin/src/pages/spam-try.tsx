@@ -22,7 +22,7 @@ type Run = JobRun<TriedHit, TryAnswer>;
  */
 export function useTry(app: App, rule: Rule): { readonly run: Run; readonly tried: boolean } {
   const form = triedForm(rule);
-  const run = useJob<TriedHit, TryAnswer>(app, tryKind, form, formOf);
+  const run = useJob<TriedHit, TryAnswer>(app, tryKind, { about: form, aboutOf: formOf });
   const { jobs = [] } = useApp(app.jobs);
   const [known, setKnown] = useState<ReadonlySet<string>>(new Set());
   const { job } = run.state;

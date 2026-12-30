@@ -15,6 +15,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"gonn/internal/admission"
 	"gonn/internal/control"
 	"gonn/internal/management"
 	"gonn/internal/peers"
@@ -120,7 +121,7 @@ func (s *daemon) serveConn(ctx context.Context, conn *net.UnixConn) {
 }
 
 // respond runs req for by, and enters it in the journal if it can change
-// something. by is control.ByCommand or the name of an account, and comes from
+// something, or is a check. by is control.ByCommand or the name of an account, and comes from
 // whoever calls respond, never from the request. The caller holds none of the
 // daemon's locks.
 func (s *daemon) respond(ctx context.Context, by string, req control.Request) control.Response {
@@ -139,9 +140,13 @@ func (s *daemon) carryOut(ctx context.Context, by string, req control.Request) (
 		return control.Response{}, fmt.Errorf("unknown control action %q", req.Action)
 	}
 	ctx, named := control.CollectThings(ctx)
-	resp, err := s.run(ctx, by, req)
+	var resp control.Response
+	err := refuseToWeb(by, req)
+	if err == nil {
+		resp, err = s.run(ctx, by, req)
+	}
 	if action.Effect != control.Reads {
-		s.enterResult(ctx, by, req, err, *named...)
+		s.enterResult(ctx, by, req, resp.Output, err, *named...)
 	}
 	return resp, err
 }
@@ -165,6 +170,8 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 	switch req.Action {
 	case "stats":
 		return s.stats(ctx), true, nil
+	case "config.sources":
+		return s.settings(), true, nil
 	case "admin.log":
 		log, err := s.readJournal(ctx, req.Args)
 		return log, true, err
@@ -178,6 +185,12 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 	case "storage.buffer.list":
 		list, err := s.listBuffers(ctx, req.Args)
 		return list, true, err
+	case "storage.rule.list":
+		list, err := s.storage.ListRules()
+		return list, true, err
+	case "storage.sync.plan":
+		plan, err := s.planSync(req.Args)
+		return plan, true, err
 	case "admin.list":
 		return s.admins.Accounts().List(), true, nil
 	case "user.list":
@@ -190,6 +203,9 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		return s.controlKeys.List().At(time.Now(), s.checks.keys), true, nil
+	case "controlkey.look":
+		offer, err := s.lookAtControlKey(req.Args)
+		return offer, true, err
 	case "group.list":
 		list, err := s.admission.ListGroups(req.Args)
 		return list, true, err
@@ -230,6 +246,12 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 	case "controlmsg.find":
 		found, err := s.admission.FindControl(ctx, req.Args)
 		return found, true, err
+	case "moderators.show":
+		list, err := s.showModerators(req.Args)
+		return list, true, err
+	case "motd.show":
+		motd, err := s.showMotd(req.Args)
+		return motd, true, err
 	case "controlmsg.compare":
 		comparison, err := s.admission.CompareCheckgroups(ctx, req.Args)
 		return comparison, true, err
@@ -347,11 +369,17 @@ func (s *daemon) handle(ctx context.Context, by string, req control.Request) (st
 		}
 		result, err := s.admission.Expire(ctx, time.Now())
 		if err != nil {
-			return "", fmt.Errorf("expiry incomplete (%s): %w", result, err)
+			return "", expiryIncomplete(result, err)
 		}
 		return result.String() + "\n", nil
 	case "storage.sync":
-		return s.syncStorage(ctx)
+		return s.syncStorage(ctx, req.Args)
+	case "storage.discard":
+		shown, err := shownPlan(req.Args)
+		if err != nil {
+			return "", err
+		}
+		return s.storage.Discard(shown)
 	case "storage.check":
 		if len(req.Args) != 0 {
 			return "", errors.New("check takes no arguments")
@@ -373,8 +401,6 @@ func (s *daemon) handle(ctx context.Context, by string, req control.Request) (st
 		return s.storage.AddMetabuf(req.Args)
 	case "storage.metabuf.remove":
 		return s.storage.RemoveMetabuf(req.Args)
-	case "storage.rule.list":
-		return s.storage.ListRules()
 	case "storage.rule.set":
 		return s.storage.SetRule(req.Args)
 	case "storage.rule.remove":
@@ -432,6 +458,12 @@ func (s *daemon) handle(ctx context.Context, by string, req control.Request) (st
 	}
 }
 
+// expiryIncomplete is the error of an expiry that did only a part. What it did is no
+// secret from the web, whatever the cause.
+func expiryIncomplete(result admission.ExpiryResult, cause error) error {
+	return refuseFor(fmt.Sprintf("expiry incomplete (%s)", result), cause)
+}
+
 // handleLocked runs the control actions that read or change the active
 // configuration, the peer registry, or the reader or admin accounts, under
 // the daemon's mutex.
@@ -443,11 +475,9 @@ func (s *daemon) handleLocked(by string, req control.Request) (string, error) {
 		return s.reload()
 	case "config.show":
 		return s.showConfig()
-	case "config.sources":
-		return s.showSources(), nil
 	case "config.set":
 		return s.setConfig(req.Args)
-	case "moderators.show", "moderators.address", "moderators.set", "moderators.clear":
+	case "moderators.address", "moderators.set", "moderators.clear":
 		return s.moderatorsAction(req.Action, req.Args)
 	case "controlkey.import", "controlkey.pattern", "controlkey.enable", "controlkey.disable", "controlkey.remove", "controlkey.defaults":
 		return s.controlKeyAction(req.Action, req.Args)
@@ -463,7 +493,7 @@ func (s *daemon) handleLocked(by string, req control.Request) (string, error) {
 		return s.changeSpamRule(req.Args, false)
 	case "spam.rule.remove":
 		return s.removeSpamRules(req.Args)
-	case "motd.show", "motd.set", "motd.clear":
+	case "motd.set", "motd.clear":
 		return s.motdAction(req.Action, req.Args)
 	case "user.add", "user.rotate", "user.groups", "user.moderates", "user.limit", "user.enable", "user.disable", "user.remove":
 		return s.changeReaders(req.Action, req.Args)

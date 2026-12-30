@@ -65,6 +65,7 @@ var layers = []layer{
 		"internal/junklist",
 		"internal/latency",
 		"internal/legacyaddr",
+		"internal/listen",
 		"internal/loginguard",
 		"internal/metadata",
 		"internal/metrichistory",

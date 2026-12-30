@@ -148,11 +148,39 @@ func findControlKey(cmd *cobra.Command, site, name string) (controlkeys.Info, er
 	return list.Find(name)
 }
 
+// lookAtControlKey says what an import would add, for the web admin interface,
+// which cannot read the file itself. It takes the first two arguments of
+// controlkey.import, and changes nothing.
+func (s *daemon) lookAtControlKey(args []string) (controlkeys.Offer, error) {
+	if len(args) != 2 {
+		return controlkeys.Offer{}, errors.New("expected a key and its patterns")
+	}
+	if err := controlkeys.CheckPattern(args[1]); err != nil {
+		return controlkeys.Offer{}, err
+	}
+	public, err := decodeControlKey(args[0])
+	if err != nil {
+		return controlkeys.Offer{}, fmt.Errorf("the file is refused: %w", err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.controlKeys.Offer(public, args[1])
+}
+
+// decodeControlKey reads a key file that came in base64. The file is only read by
+// gonn itself. GnuPG gets no more of it than the packets in the keyring.
+func decodeControlKey(text string) (pgpcontrol.Key, error) {
+	data, err := base64.StdEncoding.DecodeString(text)
+	if err != nil {
+		return pgpcontrol.Key{}, errors.New("the key is not base64")
+	}
+	return pgpcontrol.ParseKeyFile(data)
+}
+
 // controlKeyAction requires the daemon's mutex. It runs the actions that
 // change the keys, and says what each did.
 func (s *daemon) controlKeyAction(action string, args []string) (string, error) {
-	want := map[string]int{"controlkey.import": 2, "controlkey.pattern": 2, "controlkey.defaults": 0}
-	if count, ok := want[action]; ok && len(args) != count || !ok && len(args) != 1 {
+	if known, _ := control.ActionOf(action); !known.Fits(args) {
 		return "", fmt.Errorf("%s got %d arguments", action, len(args))
 	}
 	var next controlkeys.Set
@@ -163,16 +191,18 @@ func (s *daemon) controlKeyAction(action string, args []string) (string, error) 
 	case "controlkey.defaults":
 		return s.installDefaultControlKeys()
 	case "controlkey.import":
-		data, decodeErr := base64.StdEncoding.DecodeString(args[0])
+		public, decodeErr := decodeControlKey(args[0])
 		if decodeErr != nil {
-			return "", errors.New("the key is not base64")
+			return "", decodeErr
 		}
-		public, parseErr := pgpcontrol.ParseKeyFile(data)
-		if parseErr != nil {
-			return "", parseErr
+		shown := ""
+		if len(args) == 3 {
+			if shown = args[2]; shown == "" {
+				return "", errors.New("it is not said which key was shown")
+			}
 		}
 		done = "imported"
-		next, key, err = s.controlKeys.Import(s.site, public, args[1])
+		next, key, err = s.controlKeys.Import(s.site, public, args[1], shown)
 	case "controlkey.pattern":
 		done = "changed"
 		next, key, err = s.controlKeys.SetPattern(s.site, args[0], args[1])

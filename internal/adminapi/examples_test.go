@@ -55,7 +55,7 @@ func TestTheExampleOfTheActions(t *testing.T) {
 	t.Parallel()
 	var names []string
 	for _, name := range control.ActionNames() {
-		if action, _ := control.ActionOf(name); action.Effect == control.Changes {
+		if action, _ := control.ActionOf(name); action.Effect != control.Reads {
 			names = append(names, name)
 		}
 	}

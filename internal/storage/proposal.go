@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"unicode"
 
 	"gonn/internal/groups"
 	"gonn/internal/sitefile"
@@ -123,6 +124,9 @@ func (m *Manager) SetRule(args []string) (string, error) {
 		return "", errors.New("expected a valid rule name, group patterns, and destination")
 	}
 	name, pattern, destination, before := args[0], args[1], args[2], args[3]
+	if strings.ContainsFunc(pattern, unicode.IsControl) {
+		return "", errors.New("group patterns are one line") // rule list has a line for each rule.
+	}
 	if _, err := groups.Compile(pattern); err != nil {
 		return "", err
 	}
@@ -195,7 +199,7 @@ func (m *Manager) RemoveRule(args []string) (string, error) {
 // loaded: a new proposal starts without them, and its sync would undo them.
 func (m *Manager) editDraft() (Configuration, error) {
 	if m.syncing {
-		return Configuration{}, errors.New("storage sync is in progress")
+		return Configuration{}, errSyncing
 	}
 	if err := m.checkRulesLoaded(); err != nil {
 		return Configuration{}, err
@@ -207,39 +211,28 @@ func ruleIndex(rules []RuleSettings, name string) int {
 	return slices.IndexFunc(rules, func(rule RuleSettings) bool { return rule.Name == name })
 }
 
-// ListRules lists the active storage rules, and the proposed ones when a
-// proposal differs from the active configuration.
-func (m *Manager) ListRules() (string, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	proposed, err := m.draft()
-	if err != nil {
-		return "", err
-	}
-	var out strings.Builder
-	write := func(heading string, rules []RuleSettings) {
-		fmt.Fprintln(&out, heading)
-		for _, rule := range rules {
-			fmt.Fprintf(&out, "%s\t%s\t%s\n", rule.Name, rule.Groups, rule.Destination)
-		}
-	}
-	active := m.Active().Config
-	write("active", active.Rules)
-	if !equalConfigurations(active, proposed) {
-		write("proposed (awaiting sync)", proposed.Rules)
-	}
-	return out.String(), nil
-}
-
 // Sync preallocates the buffers the proposal adds and activates the
 // proposal. Filing continues in the running configuration while the
 // buffers are allocated. Storage changes are refused meanwhile.
-func (m *Manager) Sync(ctx context.Context) error {
+//
+// shown is SyncPlan.Shown of the plan that somebody has seen, or empty. room
+// refuses new buffers that do not fit on the disk. If Sync fails, storage is
+// as before, and the changes stay staged, unless the error matches
+// sitefile.ErrNotSynced: then they are in effect.
+func (m *Manager) Sync(ctx context.Context, shown string, room func(int64) error) error {
 	return m.change(ctx, func() (next, draft Configuration, err error) {
 		draft, err = m.editDraft()
+		if err == nil {
+			err = m.checkShown(shown)
+		}
+		if err == nil {
+			err = m.checkSync(draft, m.Active(), room)
+		}
 		return draft, draft, err
 	})
 }
+
+var errSyncing = errors.New("storage sync is in progress")
 
 // change allocates the buffers that next adds and activates next. plan gives
 // next and the proposal as it is, which must still be the same after the
@@ -261,12 +254,18 @@ func (m *Manager) change(ctx context.Context, plan func() (next, draft Configura
 	}()
 
 	// Keep the running snapshot available to transit while preallocating.
-	prepared, err := m.prepare(cfg, current)
+	prepared, err := m.prepare(ctx, cfg, current)
 	if err != nil {
 		return err
 	}
-	if err := m.publish(ctx, prepared, draft); err != nil {
+	unsynced, err := m.publish(ctx, prepared, draft)
+	if err != nil {
 		return errors.Join(err, prepared.discard())
+	}
+	if unsynced != nil {
+		// The new buffers keep their second names until the next start. If a power failure
+		// brings the old storage.yaml back, a sync knows them by those and takes them.
+		return notConfirmed("the new storage is in use", unsynced)
 	}
 	for _, allocation := range prepared.additions {
 		removePublishedBufferLink(allocation.final)
@@ -281,38 +280,40 @@ func (m *Manager) change(ctx context.Context, plan func() (next, draft Configura
 // turn lock is held from choosing that place until the switch is recorded.
 // The recorded state of each metabuf the sync removes is dropped before the
 // configuration is published: such a metabuf has no members, so losing its
-// state to a failed publish costs nothing.
-func (m *Manager) publish(ctx context.Context, prepared *preparedStorage, planned Configuration) error {
+// state to a failed publish costs nothing. The errors are those of saveRules:
+// after an err nothing uses the new buffers, and with unsynced they are in use.
+func (m *Manager) publish(ctx context.Context, prepared *preparedStorage, planned Configuration) (unsynced, err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	draft, err := m.draft()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if !equalConfigurations(draft, planned) {
-		return errors.New("storage proposal changed during sync")
+		return nil, errors.New("storage proposal changed during sync")
 	}
 	if err := m.checkRulesLoaded(); err != nil {
-		return err
+		return nil, err
 	}
 	activation, err := m.rotation.placeAdded(ctx, m.Active(), &prepared.next)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := m.forgetRemovedMetabufs(ctx, m.Active(), prepared.next); err != nil {
 		activation.cancel()
-		return err
+		return nil, err
 	}
-	if err := sitefile.UpdateYAML(sitefile.Path(m.site, rulesFilename), prepared.next.Config); err != nil {
+	unsynced, err = m.saveRules(prepared.next.Config)
+	if err != nil {
 		activation.cancel()
-		return err
+		return nil, err
 	}
 	m.activate(prepared.next)
 	activation.activate(ctx, prepared.next)
 	if err := os.Remove(sitefile.Path(m.site, draftFilename)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		slog.Warn("remove published storage draft", "error", err)
 	}
-	return nil
+	return unsynced, nil
 }
 
 // forgetRemovedMetabufs drops the recorded state of every metabuf that

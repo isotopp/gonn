@@ -57,14 +57,14 @@ func motdCommand(site *string) *cobra.Command {
 	}
 	set.Flags().StringVar(&file, "file", "", "read the message from this file instead of standard input")
 	motd.AddCommand(
-		&cobra.Command{
+		withJSONOutput(&cobra.Command{
 			Use:   "show",
 			Short: "Print the message of the day",
 			Args:  cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {
-				return runControlCommand(cmd, *site, control.Request{Action: "motd.show"})
+				return runStructuredCommand[motdReply](cmd, *site, control.Request{Action: "motd.show"})
 			},
-		},
+		}),
 		set,
 		&cobra.Command{
 			Use:   "clear",
@@ -78,26 +78,36 @@ func motdCommand(site *string) *cobra.Command {
 	return motd
 }
 
-// motdAction requires the daemon's mutex. It runs motd.show, motd.set and
-// motd.clear; set and clear save motd.txt and hand the NNTP sessions the
-// new message.
+// motdReply is the reply of motd.show.
+type motdReply struct{ siteText }
+
+func (r motdReply) Text() string {
+	if !r.Set {
+		return noMotd
+	}
+	return r.Content
+}
+
+func (s *daemon) showMotd(args []string) (motdReply, error) {
+	if len(args) != 0 {
+		return motdReply{}, errors.New("motd show takes no arguments")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return motdReply{siteText{s.motd.IsSet(), s.motd.Text(), s.checkMotdLoaded() != nil}}, nil
+}
+
+// motdAction requires the daemon's mutex. It runs motd.set and motd.clear,
+// which save motd.txt and hand the NNTP sessions the new message.
 func (s *daemon) motdAction(action string, args []string) (string, error) {
 	switch action {
-	case "motd.show":
-		if len(args) != 0 {
-			return "", errors.New("motd show takes no arguments")
-		}
-		if !s.motd.IsSet() {
-			return noMotd, nil
-		}
-		return s.motd.Text(), nil
 	case "motd.set":
 		if len(args) != 1 {
 			return "", errors.New("motd.set requires the message")
 		}
 		motd, err := reader.ParseMotd([]byte(args[0]))
 		if err != nil {
-			return "", err
+			return "", refuseText(err)
 		}
 		if err := s.checkMotdLoaded(); err != nil {
 			return "", err

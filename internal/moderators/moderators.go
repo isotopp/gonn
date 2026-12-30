@@ -68,7 +68,7 @@ type line struct {
 
 // Parse reads a list: one <patterns>:<address> per line, with gonn's group
 // patterns, blank lines, and comment lines that start with "#". An error
-// names the line.
+// in a line is a sitefile.LineError.
 func Parse(data []byte) (List, error) {
 	text, err := sitefile.ParseText(what, MaxBytes, data)
 	if err != nil {
@@ -82,7 +82,7 @@ func Parse(data []byte) (List, error) {
 		}
 		parsed, err := parseLine(entry)
 		if err != nil {
-			return List{}, fmt.Errorf("line %d of the %s: %w", i+1, what, err)
+			return List{}, &sitefile.LineError{Line: i + 1, Err: fmt.Errorf("line %d of the %s: %w", i+1, what, err)}
 		}
 		list.lines = append(list.lines, parsed)
 	}

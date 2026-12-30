@@ -30,8 +30,8 @@ const (
 //
 // Each setting has one row in each doc, and each row names a setting.
 // Change is "restart" for a setting that only a start applies (Reload
-// false), else "live" (config set and reload apply it), except for the
-// keys in reloadOnly. Default is the setting's Default in one code span,
+// false), else "live" (config set and reload apply it), and "reload" for one
+// that changes together with another (InPair). Default is the setting's Default in one code span,
 // such as `64MiB`. A setting with no Default has words there, such as
 // "none" or "CPU count", or the setting it follows, such as
 // `GONN_THREADS`, but not a value of its own.
@@ -41,21 +41,6 @@ const (
 // web.address, metrics.address and the tls files, a key left out of
 // site.yaml means false, none or an error instead; site-yaml.md says so in
 // prose, which this test does not read.
-
-// reloadOnly lists the settings that config set takes but the docs mark
-// "reload": the certificate and its key must change together, so they are
-// edited in the file and applied with gonn reload.
-var reloadOnly = map[string]bool{"tls.certificate": true, "tls.key": true}
-
-func docChange(setting Setting) string {
-	switch {
-	case !setting.Reload:
-		return "restart"
-	case reloadOnly[setting.Key]:
-		return "reload"
-	}
-	return "live"
-}
 
 func checkDocDefault(t *testing.T, where string, setting Setting, cell string) {
 	t.Helper()
@@ -143,7 +128,7 @@ func TestTheReferenceDocsListEverySetting(t *testing.T) {
 			if doc.variable != "" && row.variable != setting.Env {
 				t.Errorf("%s: %s has the variable %q; want %s", row.where, setting.Key, row.variable, setting.Env)
 			}
-			if want := docChange(setting); row.change != want {
+			if want := setting.Change(); row.change != want {
 				t.Errorf("%s: %s has the change %q; want %s", row.where, setting.Key, row.change, want)
 			}
 			if row.hasDefault {
@@ -160,6 +145,6 @@ func TestTheReferenceDocsListEverySetting(t *testing.T) {
 		}
 	}
 	if t.Failed() {
-		t.Log("the comment above reloadOnly in docs_test.go says what this test reads of the docs")
+		t.Log("the comment above checkDocDefault in docs_test.go says what this test reads of the docs")
 	}
 }

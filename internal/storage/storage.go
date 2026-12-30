@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -9,9 +10,11 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 
+	"gonn/internal/control"
 	"gonn/internal/disksync"
 	"gonn/internal/gate"
 	"gonn/internal/groups"
@@ -201,6 +204,9 @@ func (m *Manager) checkRulesLoaded() error {
 		cfg, err := m.readActive()
 		return equalConfigurations(cfg, m.Active().Config), err
 	})
+	if errors.Is(err, sitefile.ErrNotLoaded) {
+		return &Fault{fmt.Sprintf("%s %v", rulesFilename, sitefile.ErrNotLoaded), err}
+	}
 	if err == nil {
 		m.unloadedWarned = false
 	}
@@ -213,14 +219,20 @@ func (m *Manager) draft() (Configuration, error) {
 	if errors.Is(err, fs.ErrNotExist) {
 		return cloneConfiguration(m.Active().Config), nil
 	}
-	if err != nil {
+	if _, system := errors.AsType[*fs.PathError](err); system {
 		return cfg, err
+	} else if err != nil {
+		return cfg, &Fault{strings.Replace(err.Error(), sitefile.Path(m.site, draftFilename), draftFilename, 1), err}
 	}
 	return withImplicitMetabufs(cfg), nil
 }
 
 func (m *Manager) saveDraft(cfg Configuration) error {
-	return sitefile.UpdateYAML(sitefile.Path(m.site, draftFilename), withImplicitMetabufs(cfg))
+	err := sitefile.UpdateYAML(sitefile.Path(m.site, draftFilename), withImplicitMetabufs(cfg))
+	if errors.Is(err, sitefile.ErrNotSynced) {
+		return notConfirmed("the change is staged", err)
+	}
+	return err
 }
 
 func (m *Manager) bufferPath(name string) string {
@@ -240,13 +252,18 @@ func (m *Manager) Close() error {
 func openBuffer(path string, size int64, options spool.Options) (*spool.Buffer, error) {
 	buffer, err := spool.OpenWithOptions(path, options)
 	if err != nil {
-		return nil, fmt.Errorf("open buffer file %q: %w", path, err)
+		return nil, unusable(path, fmt.Errorf("open buffer file %q: %w", path, err))
 	}
 	if buffer.Size() != size {
 		_ = buffer.Close()
-		return nil, fmt.Errorf("buffer file %q has size %s, expected %s", path, sitefile.FormatCapacity(buffer.Size()), sitefile.FormatCapacity(size))
+		return nil, unusable(path, fmt.Errorf("buffer file %q has size %s, expected %s", path, sitefile.FormatCapacity(buffer.Size()), sitefile.FormatCapacity(size)))
 	}
 	return buffer, nil
+}
+
+// unusable is the error for a file in the storage directory that cannot be a buffer.
+func unusable(path string, err error) error {
+	return &Fault{fmt.Sprintf("gonn cannot use the file %s in the storage directory as a buffer; nothing was changed", filepath.Base(path)), err}
 }
 
 type pendingBuffer struct {
@@ -259,28 +276,40 @@ type preparedStorage struct {
 	additions []pendingBuffer
 }
 
-func (m *Manager) prepare(cfg Configuration, current Snapshot) (*preparedStorage, error) {
+// checkProposal returns the layout of cfg if it can take the place of current. Only
+// retiring and removing change a buffer that is there.
+func checkProposal(cfg Configuration, current Snapshot) (storageLayout, error) {
 	layout, err := compile(cfg)
+	if err != nil {
+		return storageLayout{}, err
+	}
+	for name, buffer := range current.Buffers {
+		if layout.buffers[name] != (bufferDefinition{size: buffer.Size(), retired: buffer.retired}) {
+			return storageLayout{}, fmt.Errorf("storage sync cannot remove, resize, or change the retirement of buffer %q", name)
+		}
+	}
+	for _, entry := range cfg.Buffers {
+		if _, exists := current.Buffers[entry.Name]; !exists && entry.Retired {
+			return storageLayout{}, fmt.Errorf("new buffer %q cannot be retired before activation", entry.Name)
+		}
+	}
+	return layout, nil
+}
+
+// prepare makes the buffers that cfg adds, and reports how many of them are done.
+func (m *Manager) prepare(ctx context.Context, cfg Configuration, current Snapshot) (*preparedStorage, error) {
+	layout, err := checkProposal(cfg, current)
 	if err != nil {
 		return nil, err
 	}
-	definitions := layout.buffers
-
 	p := &preparedStorage{next: Snapshot{Config: cfg, Rules: layout.rules, Buffers: maps.Clone(current.Buffers), generation: current.generation + 1}}
-	for name, buffer := range current.Buffers {
-		if definitions[name] != (bufferDefinition{size: buffer.Size(), retired: buffer.retired}) {
-			return nil, fmt.Errorf("storage sync cannot remove, resize, or change the retirement of buffer %q", name)
-		}
-	}
+	total := int64(len(cfg.Buffers) - len(current.Buffers)) // It has all that are there.
 	for _, entry := range cfg.Buffers {
 		if _, exists := p.next.Buffers[entry.Name]; exists {
 			continue
 		}
-		if entry.Retired {
-			err := fmt.Errorf("new buffer %q cannot be retired before activation", entry.Name)
-			return nil, errors.Join(err, p.discard())
-		}
-		addition, err := m.prepareBuffer(m.bufferPath(entry.Name), definitions[entry.Name].size)
+		control.ReporterOf(ctx).Progress(int64(len(p.additions)), total)
+		addition, err := m.prepareBuffer(entry.Name, layout.buffers[entry.Name].size)
 		if err != nil {
 			return nil, errors.Join(err, p.discard())
 		}
@@ -288,6 +317,7 @@ func (m *Manager) prepare(cfg Configuration, current Snapshot) (*preparedStorage
 		p.additions = append(p.additions, addition)
 	}
 	if len(p.additions) != 0 {
+		control.ReporterOf(ctx).Progress(total, total)
 		// Persist all buffer links before publishing a manifest that uses them.
 		if err := syncDirectory(m.dir); err != nil {
 			return nil, errors.Join(err, p.discard())
@@ -323,7 +353,11 @@ func removePublishedBufferLink(path string) {
 	}
 }
 
-func (m *Manager) prepareBuffer(path string, size int64) (pendingBuffer, error) {
+func (m *Manager) prepareBuffer(name string, size int64) (pendingBuffer, error) {
+	if err := m.finishRemoval(name); err != nil {
+		return pendingBuffer{}, err
+	}
+	path := m.bufferPath(name)
 	staged := stagedBufferPath(path)
 	finalInfo, err := existingRegularFile(path)
 	if err != nil {
@@ -334,7 +368,8 @@ func (m *Manager) prepareBuffer(path string, size int64) (pendingBuffer, error) 
 		return pendingBuffer{}, err
 	}
 	if finalInfo != nil && (stagedInfo == nil || !os.SameFile(finalInfo, stagedInfo)) {
-		return pendingBuffer{}, fmt.Errorf("buffer path %s already exists", path)
+		return pendingBuffer{}, &Fault{fmt.Sprintf("the storage directory already has a file for a buffer %s, which gonn does not use; nothing was changed", name),
+			fmt.Errorf("buffer path %s already exists", path)}
 	}
 	if stagedInfo == nil {
 		if err := spool.Create(staged, size); err != nil {
@@ -370,7 +405,7 @@ func existingRegularFile(path string) (fs.FileInfo, error) {
 		return nil, nil
 	}
 	if err == nil && !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("buffer path %s must be a regular file", path)
+		return nil, unusable(path, fmt.Errorf("buffer path %s must be a regular file", path))
 	}
 	return info, err
 }

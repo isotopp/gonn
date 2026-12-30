@@ -1,0 +1,15 @@
+{
+  "mark": "52AyejKRNOiQRKa1tRNtaA",
+  "state": {
+    "name": "main1",
+    "capacity_bytes": 107374182400,
+    "state": "retired",
+    "auto_remove": true,
+    "metabuf": "main"
+  },
+  "now": {
+    "articles": 48211,
+    "ready_for_removal": false,
+    "current": false
+  }
+}

@@ -333,10 +333,10 @@ func TestWhatIsKeptOfAJob(t *testing.T) {
 // A GET must not start anything, and a read-only account sees no jobs.
 func TestAJobNeedsAChangingCallAndFullAccess(t *testing.T) {
 	test(t, func(t *testing.T, a *api) {
-		handle(a.service, "GET /check", job("storage.check", noArguments))
-		handle(a.service, "POST /check", job("storage.check", noArguments), forReadOnly)
-		a.expect(500, "internal", "GET", "check", "", a.session(a.identity("kris")))
-		a.expect(403, "read_only", "POST", "check", "", jsonType, a.session(a.identity("zoe")))
+		handle(a.service, "GET /list", job("storage.buffer.list", noArguments))
+		handle(a.service, "POST /list", job("storage.buffer.list", noArguments), forReadOnly)
+		a.expect(500, "internal", "GET", "list", "", a.session(a.identity("kris")))
+		a.expect(403, "read_only", "POST", "list", "", jsonType, a.session(a.identity("zoe")))
 		if got := a.ran(); len(got) != 0 {
 			t.Errorf("these ran: %v", got)
 		}

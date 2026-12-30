@@ -50,7 +50,8 @@ type Description struct {
 	// of all.
 	About []string
 	Count int
-	// Details has the other arguments, as name=value.
+	// Details has the other arguments, as name=value, or the text of an action with
+	// Result.
 	Details string
 	// Error is why the request failed, and empty if it did not.
 	Error string
@@ -91,6 +92,17 @@ func Describe(req Request, failure string, named ...string) Description {
 		failure = HiddenError
 	}
 	return Description{About: d.about, Count: d.count, Details: cut(strings.Join(d.details, " "), MaxText), Error: cut(failure, MaxText)}
+}
+
+// WithResult returns d with the output of the action, if the journal gets that.
+func (d Description) WithResult(action, output string) Description {
+	if !actions[action].Result {
+		return d
+	}
+	if text := strings.Join(slices.Collect(strings.FieldsFuncSeq(output, func(r rune) bool { return r == '\n' })), "; "); text != "" {
+		d.Details = cut(strings.TrimSpace(d.Details+" "+text), MaxText)
+	}
+	return d
 }
 
 // Carried returns the request in the arguments of an action that Carries, and what was

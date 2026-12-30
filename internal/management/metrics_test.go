@@ -36,6 +36,7 @@ func latencyFixture() counters.Snapshot {
 	c.Replies[counters.CommandTAKETHIS] = observed(150*time.Microsecond, 150*time.Microsecond, 30*time.Millisecond)
 	c.Filings = articles.FilingStats{Batches: 2, Items: 3, Busy: 3 * time.Millisecond, Durations: observed(time.Millisecond+500*time.Microsecond, time.Millisecond+500*time.Microsecond)}
 	c.Spools = []counters.Spool{{Name: "default", Syncs: spool.SyncStats{Syncs: 1, Time: 4 * time.Millisecond, Durations: observed(4 * time.Millisecond)}}}
+	c.Metabufs = []counters.Metabuf{{Name: "default", Size: 1 << 30, Written: 98765}, {Name: "junk", Size: 256 << 20}}
 	peer := counters.Peer{Name: "down.example", Connections: 3}
 	peer.RoundTrips[counters.CommandCHECK] = observed(800 * time.Microsecond)
 	c.Peers = []counters.Peer{peer, {Name: "idle.example"}}
@@ -224,6 +225,8 @@ func TestPrometheusTextHasHistograms(t *testing.T) {
 		`gonn_article_store_written_bytes_total{source="compaction"} 1000` + "\n",
 		"# TYPE gonn_article_store_compaction_debt_bytes gauge\n",
 		"gonn_article_store_compaction_debt_bytes 70\n",
+		"# TYPE gonn_metabuf_size_bytes gauge\n" + `gonn_metabuf_size_bytes{metabuf="default"} 1073741824` + "\n" + `gonn_metabuf_size_bytes{metabuf="junk"} 268435456` + "\n",
+		"# TYPE gonn_metabuf_written_bytes_total counter\n" + `gonn_metabuf_written_bytes_total{metabuf="default"} 98765` + "\n",
 		// The existing series stay.
 		"gonn_spool_sync_seconds_total{buffer=\"default\"} 0.004\n",
 	} {

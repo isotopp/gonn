@@ -219,8 +219,15 @@ func (c *Inbound) Record(disposition TransferDisposition, size int) {
 	}
 }
 
+// Metabuf is what articles in the active buffers of a metabuf can fill, and the bytes
+// that were written to it since the start.
+type Metabuf struct {
+	Name          string
+	Size, Written int64
+}
+
 // Snapshot reads the inbound counters. The caller fills in the start time,
-// the filing statistics, the spools and the peers.
+// the filing statistics, the spools, the metabufs and the peers.
 func (c *Inbound) Snapshot() Snapshot {
 	s := Snapshot{
 		Accepted: c.accepted.Load(), Refused: c.refused.Load(), Rejected: c.rejected.Load(),
@@ -367,7 +374,9 @@ type Snapshot struct {
 	ProposalsErr error
 	Filings      articles.FilingStats
 	Spools       []Spool
-	Peers        []Peer
+	// Metabufs are in the order of the configuration.
+	Metabufs []Metabuf
+	Peers    []Peer
 	// LegacyPeers are the peers whose feeds run without TLS and login.
 	LegacyPeers []LegacyPeer
 	// SyncRounds counts the finished sync rounds, and SyncRoundDurations

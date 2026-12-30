@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -105,14 +106,7 @@ func storageCommand(site *string) *cobra.Command {
 	_ = set.MarkFlagRequired("to")
 	rule.AddCommand(
 		set,
-		&cobra.Command{
-			Use:   "list",
-			Short: "List active storage rules and staged changes",
-			Args:  cobra.NoArgs,
-			RunE: func(cmd *cobra.Command, _ []string) error {
-				return runControlCommand(cmd, *site, control.Request{Action: "storage.rule.list"})
-			},
-		},
+		ruleListCommand(site),
 		&cobra.Command{
 			Use:   "remove <name>",
 			Short: "Stage the removal of a rule",
@@ -152,10 +146,24 @@ func storageCommand(site *string) *cobra.Command {
 		Long: "Preallocate new buffers and activate the proposed configuration.\n\n" +
 			"A new member of a metabuf goes directly after the metabuf's current\n" +
 			"member and becomes current at once, so filing continues in the new\n" +
-			"capacity without deferring articles.",
+			"capacity without deferring articles.\n\n" +
+			"The new buffers have to leave disk.min-free (GONN_MIN_FREE) on the disk,\n" +
+			"below which gonn takes no articles. Otherwise nothing changes, and the\n" +
+			"changes stay staged.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runControlCommand(cmd, *site, control.Request{Action: "storage.sync"})
+		},
+	}, &cobra.Command{
+		Use:   "discard",
+		Short: "Drop all staged changes",
+		Long: "Drop all staged changes to buffers, metabufs and rules. The storage in\n" +
+			"effect stays as it is. What a sync that was cut short has made on the disk\n" +
+			"for new buffers is deleted. Use it too if storage-proposed.yaml was edited\n" +
+			"by hand and cannot be read any more.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runControlCommand(cmd, *site, control.Request{Action: "storage.discard"})
 		},
 	})
 	return storage
@@ -174,6 +182,17 @@ func bufferListCommand(site *string) *cobra.Command {
 				return runStructuredCommand[storage.RetainedArticles](cmd, *site, req)
 			}
 			return runStructuredCommand[storage.BufferList](cmd, *site, req)
+		},
+	})
+}
+
+func ruleListCommand(site *string) *cobra.Command {
+	return withJSONOutput(&cobra.Command{
+		Use:   "list",
+		Short: "List active storage rules and staged changes",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runStructuredCommand[storage.RuleList](cmd, *site, control.Request{Action: "storage.rule.list"})
 		},
 	})
 }
@@ -224,8 +243,63 @@ func bufferRemoveCommand(site *string) *cobra.Command {
 	})
 }
 
-func (s *daemon) syncStorage(ctx context.Context) (string, error) {
-	if err := s.storage.Sync(ctx); err != nil {
+// syncPlan is what gonn storage sync would do, with the space on the disk.
+type syncPlan struct {
+	storage.SyncPlan
+	// FreeBytes are free on the disk now. KeepFreeBytes of them have to stay free, or gonn
+	// takes no more articles. FreeBytes is null if gonn cannot read it.
+	FreeBytes     *int64 `json:"free_bytes"`
+	KeepFreeBytes int64  `json:"keep_free_bytes"`
+}
+
+func (s *daemon) planSync(args []string) (syncPlan, error) {
+	if len(args) != 0 {
+		return syncPlan{}, errors.New("the plan takes no arguments")
+	}
+	room, roomErr := s.storageRoom()
+	staged, err := s.storage.PlanSync(func(need int64) error { return checkRoom(need, room, roomErr) })
+	plan := syncPlan{SyncPlan: staged, KeepFreeBytes: keptFree(s.runtime.MinFree)}
+	if roomErr == nil {
+		plan.FreeBytes = new(room + plan.KeepFreeBytes)
+	}
+	return plan, err
+}
+
+// checkRoom refuses new buffers that take need bytes if the disk has room for less, or
+// if err says that nobody knows for how much.
+func checkRoom(need, room int64, err error) error {
+	if err != nil {
+		return &storage.Fault{Words: "gonn cannot read how much space is free on the disk, so it makes no new buffers; the changes stay staged",
+			Err: fmt.Errorf("free space of the storage directory: %w", err)}
+	}
+	if need <= room {
+		return nil
+	}
+	return fmt.Errorf("too little space: the new buffers take %s, and the disk has room for %s above disk.min-free (GONN_MIN_FREE)",
+		formatBytes(uint64(need)), formatBytes(uint64(max(room, 0))))
+}
+
+// shownPlan reads the only argument of storage.sync and storage.discard, which may be
+// missing.
+func shownPlan(args []string) (string, error) {
+	switch len(args) {
+	case 0:
+		return "", nil
+	case 1:
+		return args[0], nil
+	}
+	return "", errors.New("expected no more than the plan that was shown")
+}
+
+func (s *daemon) syncStorage(ctx context.Context, args []string) (string, error) {
+	shown, err := shownPlan(args)
+	if err != nil {
+		return "", err
+	}
+	if err := s.storage.Sync(ctx, shown, func(need int64) error {
+		room, err := s.storageRoom()
+		return checkRoom(need, room, err)
+	}); err != nil {
 		return "", err
 	}
 	return "synced storage configuration\n", nil

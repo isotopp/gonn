@@ -354,7 +354,7 @@ func validate(p Peer) error {
 		default:
 			return errors.New("outbound tls-mode must be implicit or starttls")
 		}
-		if strings.ContainsAny(out.TLSName, " \t\r\n\x00") {
+		if !hostCharacters(out.TLSName) {
 			return errors.New("invalid outbound TLS server name")
 		}
 		if err := validateQueue(out.QueueWindow, out.Connections); err != nil {
@@ -364,7 +364,7 @@ func validate(p Peer) error {
 			return errors.New("invalid outbound username")
 		}
 		host, port, err := net.SplitHostPort(out.Address)
-		if err != nil || host == "" || strings.ContainsAny(host, " \t\x00\r\n") {
+		if err != nil || host == "" || !hostCharacters(host) {
 			return errors.New("outbound address must have a host and a numeric port")
 		}
 		if value, err := strconv.ParseUint(port, 10, 16); err != nil || value == 0 {
@@ -375,6 +375,13 @@ func validate(p Peer) error {
 		}
 	}
 	return validateLegacy(p)
+}
+
+// hostCharacters reports whether text has only visible ASCII characters, as host names
+// and addresses do, so that none of them acts on a terminal or a page that shows it.
+// Whether there is such a host only shows when gonn connects.
+func hostCharacters(text string) bool {
+	return !strings.ContainsFunc(text, func(r rune) bool { return r <= ' ' || r > '~' })
 }
 
 func validateQueue(window time.Duration, connections Connections) error {

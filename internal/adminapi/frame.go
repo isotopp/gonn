@@ -375,7 +375,7 @@ func (s *Service) route(entry registration, run func(http.ResponseWriter, *http.
 			panic(entry.pattern + ": there is no action " + name)
 		}
 		if action.Effect != control.Reads && (method == http.MethodGet || entry.readOnly) {
-			panic(entry.pattern + " runs " + name + ", which changes the site")
+			panic(entry.pattern + " runs " + name + ", which is entered in the journal")
 		}
 	}
 	s.calls = append(s.calls, entry)

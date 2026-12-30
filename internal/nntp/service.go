@@ -14,6 +14,7 @@ import (
 
 	"gonn/internal/admission"
 	"gonn/internal/articles"
+	"gonn/internal/listen"
 	"gonn/internal/loginguard"
 	"gonn/internal/metadata"
 	"gonn/internal/peerflow"
@@ -97,6 +98,7 @@ type Service struct {
 	logins     *waitingLogins // Sessions that have not logged in.
 	// legacySessions are those that a legacy peer's address let in.
 	legacySessions *legacySessions
+	connected      *connected
 	refusals       chan struct{} // Refused connections being greeted.
 	refusalLog     *refusalLog
 	auth           chan struct{}
@@ -183,6 +185,7 @@ func New(ctx context.Context, options Options) *Service {
 		sessions:       make(chan struct{}, options.SessionLimit),
 		logins:         newWaitingLogins(options.SessionLimit, options.LoginSessionsPerAddress),
 		legacySessions: newLegacySessions(options.SessionLimit),
+		connected:      newConnected(),
 		failures:       failures,
 		refusals:       make(chan struct{}, maxRefusals),
 		refusalLog:     newRefusalLog(time.Now),
@@ -259,7 +262,7 @@ func (s *Service) Prepare(settings site.NNTPSettings) (*Change, error) {
 		}
 		endpoint := s.bindings[key].endpoint
 		if endpoint == nil {
-			listener, err := (&net.ListenConfig{}).Listen(s.ctx, "tcp", requested.address)
+			listener, err := listen.Listen(s.ctx, requested.address, s.leaving(settings)...)
 			if err != nil {
 				change.Discard()
 				return nil, fmt.Errorf("bind %s listener: %w", serviceName, err)
@@ -271,6 +274,17 @@ func (s *Service) Prepare(settings site.NNTPSettings) (*Change, error) {
 		change.next[key] = activeNNTPListener{transport: requested.transport, endpoint: endpoint}
 	}
 	return change, nil
+}
+
+// leaving are the listeners that Commit closes after a Prepare with these settings.
+func (s *Service) leaving(settings site.NNTPSettings) []net.Listener {
+	var leaving []net.Listener
+	for key, active := range s.bindings {
+		if key.address != settings.Implicit && key.address != settings.StartTLS {
+			leaving = append(leaving, active.endpoint.listener)
+		}
+	}
+	return leaving
 }
 
 func (endpoint *nntpListener) close() {

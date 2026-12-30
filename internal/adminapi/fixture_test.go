@@ -95,6 +95,7 @@ func testAlone(t *testing.T, run func(*testing.T, *api)) {
 				}
 				return a.history(q)
 			},
+			Connected: func() Connected { return Connected{InboundPeers: 2, OutboundPeers: 3, Readers: 1, WebReaders: 4} },
 		})
 		a.service.Offer(true)
 		server := httptest.NewTestServer(t, nil)

@@ -15,7 +15,11 @@ type Action struct {
 	// spam hits and a try of a rule, which read articles, expiry, and a mail check,
 	// which mail.timeout limits.
 	Long bool
-	// Args are the arguments by position, for an action that changes something.
+	// Result is set if the journal gets what the action says when it is done, for one
+	// that people run to see what comes of it.
+	Result bool
+	// Args are the arguments by position, for an action that is entered in the
+	// journal.
 	Args []Arg
 	// Repeats is set if the last argument may come more than once.
 	Repeats bool
@@ -26,8 +30,8 @@ type Action struct {
 	Carries bool
 }
 
-// Effect says whether an action changes something. The zero value says neither,
-// and no action may have it.
+// Effect says what an action does to the site. The zero value says nothing, and no
+// action may have it.
 type Effect int
 
 const (
@@ -35,6 +39,9 @@ const (
 	Reads Effect = iota + 1
 	// Changes is for an action that is entered in the journal.
 	Changes
+	// Checks is for an action that leaves the site as it is, but whose end is
+	// entered in the journal too: somebody wants to know when it last went well.
+	Checks
 )
 
 // Arg is an argument of an action.
@@ -91,6 +98,7 @@ func changes(args ...Arg) Action { return Action{Effect: Changes, Args: args} }
 
 func (a Action) long() Action    { a.Long = true; return a }
 func (a Action) repeats() Action { a.Repeats = true; return a }
+func (a Action) result() Action  { a.Result = true; return a }
 
 func (a Action) options(names ...string) Action { a.Options = names; return a }
 
@@ -159,8 +167,10 @@ var actions = map[string]Action{
 	"controlmsg.ignore":  changes(thing("message-id")),
 	"controlmsg.forget":  changes(thing("scope")).repeats(),
 
-	"controlkey.list":     reads,
-	"controlkey.import":   changes(Arg{Name: "key", Kind: KeyFile}, patterns),
+	"controlkey.list": reads,
+	"controlkey.look": reads,
+	// The last argument stands for the key and patterns that the operator was shown.
+	"controlkey.import":   changes(Arg{Name: "key", Kind: KeyFile}, patterns, optional(Arg{Name: "shown", Kind: Unshown})),
 	"controlkey.pattern":  changes(thing("key"), patterns),
 	"controlkey.enable":   changes(thing("key")),
 	"controlkey.disable":  changes(thing("key")),
@@ -232,14 +242,18 @@ var actions = map[string]Action{
 	"motd.show":          reads,
 	"motd.set":           changes(Arg{Name: "message", Kind: Size}),
 	"motd.clear":         changes(),
-	"mail.check":         {Effect: Reads, Long: true},
+	"mail.check":         {Effect: Checks, Long: true, Args: []Arg{optional(Arg{Name: "to"})}},
 
 	"search.status":  reads,
 	"search.rebuild": changes(),
 
-	"operator.expire":           changes().long(),
-	"storage.check":             {Effect: Reads, Long: true},
-	"storage.sync":              changes().long(),
+	"operator.expire": changes().long().result(),
+	"storage.check":   {Effect: Checks, Long: true, Result: true},
+	// The plan says what a sync does, for the question before it. The argument stands for the
+	// plan that the operator was shown.
+	"storage.sync.plan":         reads,
+	"storage.sync":              changes(optional(Arg{Name: "shown", Kind: Unshown})).long(),
+	"storage.discard":           changes(optional(Arg{Name: "shown", Kind: Unshown})),
 	"storage.buffer.list":       {Effect: Reads, Long: true},
 	"storage.buffer.add":        changes(thing("buffer"), Arg{Name: "size"}, Arg{Name: "metabuf", Kind: ShownIfSet}),
 	"storage.buffer.retire":     changes(thing("buffer")),

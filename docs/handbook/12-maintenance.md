@@ -4,7 +4,7 @@ A gonn site needs little routine work: storage is circular, expiry runs by itsel
 
 ## Schedule
 
-**Most of the weekly jobs can be done in the browser,** in one go: chapter 20 has [the weekly round](20-admin-interface.md#the-weekly-round).
+**Most of the weekly jobs can be done in the browser,** in one go: chapter 20 has [the weekly round](20-admin-interface.md#the-weekly-round). The page **Maintenance** has the expiry, the check of the stores and the header file for searches, and **Jobs** shows what runs.
 
 | When | Job | How |
 |---|---|---|
@@ -65,6 +65,10 @@ Run it:
 
 - after a scheduled run failed;
 - after shortening `history-window` or a queue window, to apply it now.
+
+In the browser, this is **Run expiry** on the page **Maintenance**. You can stop it there, and the next run goes on where it ended.
+
+**The daily run is not in the [journal](20-admin-interface.md#the-journal),** since nobody asked for it. Only the log has it. A run by hand is in both.
 
 Only one expiry runs at a time; a second waits for the first. Expiry reads every body reference, so it takes longer as the site grows. Time a manual run to know how long the nightly one takes.
 
@@ -181,6 +185,8 @@ metadata database ok, checked in 0s
 article store ok, checked in 105ms
 ```
 
+In the browser, this is **Check the stores** on the page **Maintenance**, where you can also stop it.
+
 If it finds damage, gonn stops taking articles; see [A damaged article store](13-backup-and-recovery.md#a-damaged-article-store) and [A damaged metadata database](13-backup-and-recovery.md#a-damaged-metadata-database).
 
 ## The header file for searches
@@ -215,6 +221,8 @@ rebuild: none
 $ gonn search rebuild --site /var/lib/gonn
 gonn makes the header file again; gonn search status shows how far it is
 ```
+
+In the browser, this is **Make it again** on the page **Maintenance**. The job ends at once, since it only begins the work. The page shows how far that is, as `gonn search status` does.
 
 Searches use the old file until the new one is complete. So for a while both are on the disk, and [there must be room for both](../reference/cli.md#a-second-header-file). A restart of gonn ends the rebuild; the old file stays, and you have to ask again.
 
@@ -254,7 +262,7 @@ echo "gonn restarts on Sunday at 06:00 UTC for an upgrade." | gonn motd set --si
 gonn motd clear --site /var/lib/gonn
 ```
 
-See [chapter 10](10-readers.md#message-of-the-day).
+In the browser, this is the page **Message of the day**. See [chapter 10](10-readers.md#message-of-the-day).
 
 ## The daily report
 

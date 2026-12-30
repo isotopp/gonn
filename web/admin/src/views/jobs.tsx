@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { classes } from "../../../shared/views/classes";
 import { useApp } from "../../../shared/views/use";
 import { counted, jobTitle } from "../logic/actions";
@@ -113,7 +113,7 @@ export function JobView({ app, job, children }: { app: App; job: Job; children?:
         <progress class="job-progress" aria-label="Progress" max={progress.total} value={Math.min(progress.done, progress.total)} />
       )}
       {failure && <p class="job-text error"><bdi>{failure.text}</bdi></p>}
-      {job.state === "gone" && <p class="job-text">gonn was started again, or the job ended more than an hour ago. If it changed something, the journal has its end.</p>}
+      {job.state === "gone" && <p class="job-text">gonn was started again, or the job ended more than an hour ago. The journal has its end.</p>}
       <p class="job-text quiet">
         Started by <bdi>{job.by}</bdi>, {clock(Date.parse(job.started), now)}
         {job.ended && `. Ended ${clock(Date.parse(job.ended), now)}, after ${duration((Date.parse(job.ended) - Date.parse(job.started)) / 1_000)}`}
@@ -133,18 +133,30 @@ export function JobView({ app, job, children }: { app: App; job: Job; children?:
 /**
  * A job of one kind on a page. `begin` starts one from a button, and `start` from a
  * Confirm. If one of the kind runs already, whoever started it, it is there from the
- * beginning. JobPanel shows it.
+ * beginning. JobPanel shows it. `onEnd` is called when one ends that the page has seen
+ * run, for what the page has to load again.
  *
  * With `about`, it is only about jobs for which `aboutOf` gives the same, and one of those
  * that has ended is there too. `aboutOf` must always be the same function.
  */
-export function useJob<Result = unknown, Answer = unknown>(app: App, kind: string, about?: string, aboutOf?: (job: Job) => string | undefined): JobRun<Result, Answer> {
+export function useJob<Result = unknown, Answer = unknown>(app: App, kind: string, { onEnd, about, aboutOf }: {
+  onEnd?: () => void; about?: string; aboutOf?: (job: Job) => string | undefined;
+} = {}): JobRun<Result, Answer> {
   const run = useMemo(() => new JobRun<Result, Answer>(app, kind, aboutOf && ((job) => aboutOf(job) === about)), [app, kind, about, aboutOf]);
   useApp(run);
   useLayoutEffect(() => {
     run.attach();
     return () => run.detach();
   }, [run]);
+  const { job } = run.state;
+  const ended = job && !isRunning(job) ? job.id : undefined;
+  const seen = useRef(ended);
+  useEffect(() => {
+    if (ended !== undefined && ended !== seen.current) {
+      onEnd?.();
+    }
+    seen.current = ended;
+  }, [ended]);
   return run;
 }
 
