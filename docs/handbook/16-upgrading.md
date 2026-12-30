@@ -263,7 +263,7 @@ For whoever maintains gonn. On an up-to-date `main` with no uncommitted changes:
    git diff --stat internal/controlkeys/keys
    ```
 
-   For each key, the command says whether it is unchanged. Commit what has changed. **If a key has another fingerprint, type or size, or is gone, the command stops and changes no file.** Then ask the administration of the hierarchy, by a way other than the file with the key. If the new key is right, enter its fingerprint, type and size in `internal/keysource/keysource.go`, and start again. A line `Look at this` names a second key beside the known one: the hierarchy may be about to change its key.
+   The command adds to each key what its published copy has beside it, such as a revocation or a user ID. It takes nothing away, so an old copy does no harm. For each key, it says what is new, and whether the published copy lacks something that gonn's has. Commit what has changed. **If a key has another fingerprint, type or size, or is gone, the command stops and changes no file.** Then ask the administration of the hierarchy, by a way other than the file with the key. If the new key is right, enter its fingerprint, type and size in `internal/keysource/keysource.go`, and start again. A line `Look at this` names a key that is revoked, or a second key beside the known one: the hierarchy may be about to change its key.
 
 2. Run the checks. GitHub runs the first only on Linux, so do this on a Mac if you can. The second needs network access:
 

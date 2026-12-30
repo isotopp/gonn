@@ -3,7 +3,9 @@
 // and not part of the gonn binary.
 //
 // It writes all of the files or none. It takes only keys that have the
-// fingerprint, algorithm and size in internal/keysource.
+// fingerprint, algorithm and size in internal/keysource. It joins the published
+// copy of a key with the one in its file, so an old copy takes nothing away, such
+// as a revocation.
 package main
 
 import (
@@ -32,7 +34,7 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	if err := refresh(ctx, keysource.Fetcher{}, *directory, os.Stdout); err != nil {
+	if err := refresh(ctx, keysource.Fetcher{}, keysource.Keys(), *directory, os.Stdout); err != nil {
 		fmt.Fprintf(os.Stderr, "controlkeys: %v\n", err)
 		if !errors.Is(err, errHalfDone) {
 			fmt.Fprintln(os.Stderr, "No file was changed.")
@@ -41,42 +43,81 @@ func main() {
 	}
 }
 
-// refresh writes the published copies of the keys to the directory, and says on
-// out what is new.
-func refresh(ctx context.Context, fetcher keysource.Fetcher, directory string, out io.Writer) error {
-	published, err := collect(ctx, fetcher, out)
+// refresh joins the published copies of the keys with those in the directory, and
+// says on out what came of it.
+func refresh(ctx context.Context, fetcher keysource.Fetcher, keys []keysource.Key, directory string, out io.Writer) error {
+	published, err := collect(ctx, fetcher, keys, out)
 	if err != nil {
 		return err
 	}
 	var changes []change
-	var report strings.Builder
-	for i, key := range keysource.Keys() {
-		c := change{path: filepath.Join(directory, key.File), next: published[i].Armor()}
-		state := "unchanged"
+	var revoked, report strings.Builder
+	for i, key := range keys {
+		c := change{path: filepath.Join(directory, key.File)}
+		public, state := published[i], "new"
 		c.old, err = os.ReadFile(c.path)
-		switch {
-		case errors.Is(err, fs.ErrNotExist):
-			state = "new"
-		case err != nil:
-			return err
-		case !bytes.Equal(c.old, c.next):
-			state = "changed"
+		if err == nil {
+			public, state, err = join(key, c.old, public)
+		} else if errors.Is(err, fs.ErrNotExist) {
+			err = nil
 		}
-		if state != "unchanged" {
+		if err != nil {
+			return fmt.Errorf("%s: %w", c.path, err)
+		}
+		if !strings.HasPrefix(state, unchanged) {
+			c.next = public.Armor()
 			changes = append(changes, c)
 		}
-		fmt.Fprintf(&report, "%s: %s, %s\n", key.File, state, describe(published[i]))
+		if public.Revoked {
+			fmt.Fprintf(&revoked, "Look at this: the key for %s is revoked: %s\n", key.Hierarchy, describe(public))
+		}
+		fmt.Fprintf(&report, "%s: %s; %s\n", key.File, state, describe(public))
 	}
 	if err := write(changes); err != nil {
 		return err
 	}
-	_, err = io.WriteString(out, report.String())
+	_, err = io.WriteString(out, revoked.String()+report.String())
 	return err
 }
 
-// collect fetches the keys, in the order of keysource.Keys. Its error has all
-// that is wrong, so that one run is enough to see it.
-func collect(ctx context.Context, fetcher keysource.Fetcher, out io.Writer) ([]pgpcontrol.Key, error) {
+// unchanged begins the state of a file that stays as it is.
+const unchanged = "unchanged"
+
+// join adds to the key in a file what its published copy has beside it, as
+// `gonn group control key refresh` does for a site. The state says what is new.
+func join(key keysource.Key, file []byte, published pgpcontrol.Key) (joined pgpcontrol.Key, state string, err error) {
+	// The file may have what the published copy lacks, so it is not replaced unread.
+	old, err := pgpcontrol.ParseKeyFile(file)
+	if err != nil {
+		return joined, "", fmt.Errorf("it cannot be read; put it back with git: %w", err)
+	}
+	if !key.Is(old) { // The entry in keysource is new.
+		return published, "changed, the file had another key, " + old.Fingerprint, nil
+	}
+	if joined, err = old.Join(published); err != nil {
+		return joined, "", fmt.Errorf("the published copy cannot be joined with it: %w", err)
+	}
+	all, err := published.Join(old)
+	if err != nil {
+		return joined, "", fmt.Errorf("it cannot be joined with the published copy: %w", err)
+	}
+	more, less := !bytes.Equal(joined.Data, old.Data), !bytes.Equal(all.Data, published.Data)
+	switch {
+	case more && less:
+		state = "changed, the published copy has more, but lacks a part of it"
+	case more:
+		state = "changed, the published copy has more"
+	case less:
+		state = unchanged + ", the published copy lacks a part of it"
+	default:
+		state = unchanged
+	}
+	return joined, state, nil
+}
+
+// collect fetches the keys, in their order. Its error has all that is wrong, so
+// that one run is enough to see it.
+func collect(ctx context.Context, fetcher keysource.Fetcher, keys []keysource.Key, out io.Writer) ([]pgpcontrol.Key, error) {
 	answers := map[string]keysource.Answer{}
 	var problems []error
 	for _, answer := range fetcher.Fetch(ctx) {
@@ -86,7 +127,7 @@ func collect(ctx context.Context, fetcher keysource.Fetcher, out io.Writer) ([]p
 		}
 	}
 	var published []pgpcontrol.Key
-	for _, key := range keysource.Keys() {
+	for _, key := range keys {
 		answer := answers[key.Address]
 		if answer.Err != nil {
 			continue
@@ -100,9 +141,6 @@ func collect(ctx context.Context, fetcher keysource.Fetcher, out io.Writer) ([]p
 		if err := public.Unusable(); err != nil {
 			problems = append(problems, fmt.Errorf("%s has key %s for %s, but gonn cannot use it: %w", key.Address, key.Fingerprint, key.Hierarchy, err))
 			continue
-		}
-		if public.Revoked {
-			fmt.Fprintf(out, "Look at this: the key for %s is revoked: %s\n", key.Hierarchy, describe(public))
 		}
 		// A hierarchy that prepares a change may publish both.
 		for _, other := range others {
