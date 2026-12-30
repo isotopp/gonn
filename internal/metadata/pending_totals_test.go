@@ -81,7 +81,7 @@ func TestAListFromVersion20KeepsItsLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 	const insert = "INSERT INTO pending_controls (kind, scope, message_id, received, groups, groups_size, yields) VALUES "
-	if _, err := db.ExecContext(t.Context(), strings.TrimSuffix(schema, addPendingTotals)+
+	if _, err := db.ExecContext(t.Context(), strings.TrimSuffix(schema, addPendingTotals+addJournalKinds)+
 		insert+"('checkgroups', 'a', '<a@example.net>', 1, 'a.b', 300, 3);"+
 		insert+"('checkgroups', 'b', '<b@example.net>', 2, 'b.b', 150, 1);"+
 		insert+"('newgroup', 'c.a', '<c@example.net>', 3, NULL, 0, 3);"+

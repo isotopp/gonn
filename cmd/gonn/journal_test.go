@@ -369,11 +369,15 @@ func TestTheChangeLogAsText(t *testing.T) {
 		{Time: at, By: "command", Action: "group.remove", About: []string{"a\x1b[2J"}, AboutCount: 1, Error: "line 1\nline 2"},
 		{Time: at, By: "command", Action: "reload", About: []string{}},
 		{Time: at, By: "kris", Action: "storage.check", About: []string{}, Error: "stopped by zoe", Stopped: true},
+		{Time: at, By: "kris", Action: "config.set", About: []string{"disk.min-free"}, AboutCount: 1, Details: "value=1", New: "2 GiB"},
+		{Time: at, Action: "login", About: []string{"zoe"}, AboutCount: 1, Service: "admin", Address: "192.0.2.1", Count: 3, Until: at.Add(time.Minute), Error: "refused"},
 	}}
 	want := "2026-12-30T14:03:05Z\tkris\tgroup.apply\tlocal.a, local.b and 3 more\tchanges=5\tdone\n" +
 		"2026-12-30T14:03:05Z\tcommand\tgroup.remove\t" + `"a\x1b[2J"` + "\t-\tfailed: " + `"line 1\nline 2"` + "\n" +
 		"2026-12-30T14:03:05Z\tcommand\treload\t-\t-\tdone\n" +
-		"2026-12-30T14:03:05Z\tkris\tstorage.check\t-\t-\tstopped by zoe\n"
+		"2026-12-30T14:03:05Z\tkris\tstorage.check\t-\t-\tstopped by zoe\n" +
+		"2026-12-30T14:03:05Z\tkris\tconfig.set\tdisk.min-free\tvalue=1 old=\"\" new=\"2 GiB\"\tdone\n" +
+		"2026-12-30T14:03:05Z\t-\tlogin\tzoe\tservice=admin address=192.0.2.1 count=3 until=2026-12-30T14:04:05Z\tfailed: refused\n"
 	if got := log.Text(); got != want {
 		t.Errorf("text:\n%s\nwant:\n%s", got, want)
 	}
@@ -386,7 +390,7 @@ func TestReadJournalRefusesWrongArguments(t *testing.T) {
 	t.Parallel()
 	for _, args := range [][]string{nil, {"", "", "0"}, {"", "", "-1"}, {"", "", "x"},
 		{"", "", "1", "since"}, {"", "", "1", "no-such", "x"}, {"", "", "1", "since", "yesterday"}, {"", "", "1", "until", "2026-12-30"},
-		{"", "", "1", "before", "0"}, {"", "", "1", "before", "x"}} {
+		{"", "", "1", "kind", "logins"}, {"", "", "1", "before", "0"}, {"", "", "1", "before", "x"}} {
 		if _, err := (&daemon{}).readJournal(t.Context(), args); err == nil {
 			t.Errorf("%q was taken", args)
 		}
@@ -406,15 +410,25 @@ func TestReadJournalFilters(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	for _, kind := range []metadata.JournalKind{metadata.OwnEntry, metadata.LoginEntry, metadata.FailedLoginEntry} {
+		if err := store.AddJournalEntry(t.Context(), metadata.JournalEntry{Kind: kind, At: at.Add(time.Hour), Action: "login"}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, test := range []struct {
 		options []string
 		want    []int64
 	}{
-		{nil, []int64{4, 3, 2, 1}},
+		{nil, []int64{5, 4, 3, 2, 1}}, // A stranger can cause the others.
+		{[]string{"kind", "change"}, []int64{4, 3, 2, 1}},
+		{[]string{"kind", "own"}, []int64{5}},
+		{[]string{"kind", "login"}, []int64{6}},
+		{[]string{"kind", "failed-login"}, []int64{7}},
+		{[]string{"kind", "all"}, []int64{7, 6, 5, 4, 3, 2, 1}},
 		{[]string{"action", "reload"}, []int64{4, 3, 1}},
 		{[]string{"action", "reload", "before", "4"}, []int64{3, 1}},
 		{[]string{"since", "2026-12-30T15:01:00+01:00", "until", "2026-12-30T14:03:00Z"}, []int64{3, 2}},
-		{[]string{"since", "", "until", "", "before", "", "action", ""}, []int64{4, 3, 2, 1}},
+		{[]string{"since", "", "until", "", "before", "", "action", "", "kind", ""}, []int64{5, 4, 3, 2, 1}},
 	} {
 		log, err := (&daemon{controls: store}).readJournal(t.Context(), append([]string{"", "", "50"}, test.options...))
 		if err != nil {
@@ -450,11 +464,13 @@ func TestTheTimesOfAdminLog(t *testing.T) {
 			t.Errorf("%q: %v", text, err)
 		}
 	}
-	root := command()
-	root.SetOut(new(bytes.Buffer))
-	root.SetErr(new(bytes.Buffer))
-	root.SetArgs([]string{"--site", t.TempDir(), "admin", "log", "--until", "yesterday"})
-	if err := root.ExecuteContext(t.Context()); exitCode(err) != 2 {
-		t.Errorf("a wrong time: %v", err)
+	for _, wrong := range []string{"--until=yesterday", "--kind=logins"} {
+		root := command()
+		root.SetOut(new(bytes.Buffer))
+		root.SetErr(new(bytes.Buffer))
+		root.SetArgs([]string{"--site", t.TempDir(), "admin", "log", wrong})
+		if err := root.ExecuteContext(t.Context()); exitCode(err) != 2 {
+			t.Errorf("%s: %v", wrong, err)
+		}
 	}
 }

@@ -82,6 +82,7 @@ func noArguments(*call, none) []string { return nil }
 
 // journalFilter is that of gonn admin log.
 type journalFilter struct {
+	Kind   string `json:"kind"`
 	By     string `json:"by"`
 	About  string `json:"about"`
 	Action string `json:"action"`
@@ -97,7 +98,7 @@ func journalArguments(_ *call, in journalFilter) []string {
 		limit = *in.Limit
 	}
 	args := []string{in.By, in.About, strconv.Itoa(limit)}
-	for _, option := range [][]string{{"action", in.Action}, {"since", in.Since}, {"until", in.Until}, {"before", in.Before}} {
+	for _, option := range [][]string{{"kind", in.Kind}, {"action", in.Action}, {"since", in.Since}, {"until", in.Until}, {"before", in.Before}} {
 		if option[1] != "" {
 			args = append(args, option...)
 		}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"gonn/internal/admissionstate"
 	"gonn/internal/control"
 	"gonn/internal/metadata"
 	"gonn/internal/site"
@@ -20,6 +21,20 @@ import (
 // in tests.
 type journal interface {
 	AddJournalEntry(ctx context.Context, entry metadata.JournalEntry) error
+}
+
+// reportingJournal is the metadata store as the journal. An entry that the store cannot
+// write counts as every other write to it: if it failed for good, gonn takes no more
+// articles until a restart. An entry that had to wait too long does not count.
+type reportingJournal struct {
+	*metadata.Store
+	state *admissionstate.Tracker
+}
+
+func (j reportingJournal) AddJournalEntry(ctx context.Context, entry metadata.JournalEntry) error {
+	err := j.Store.AddJournalEntry(ctx, entry)
+	j.state.ControlWrite(err)
+	return err
 }
 
 // journalWait is how long a reply waits for its journal entry. The command waits
@@ -110,10 +125,12 @@ type changeLog struct {
 }
 
 type loggedChange struct {
-	ID     int64     `json:"id"`
-	Time   time.Time `json:"time"`
-	By     string    `json:"by"`
-	Action string    `json:"action"`
+	ID int64 `json:"id"`
+	// Kind is one of journalKinds, but for allKinds.
+	Kind   metadata.JournalKind `json:"kind"`
+	Time   time.Time            `json:"time"`
+	By     string               `json:"by"`
+	Action string               `json:"action"`
 	// About has the first things that the change is about, and AboutCount the
 	// number of all.
 	About      []string `json:"about"`
@@ -123,6 +140,42 @@ type loggedChange struct {
 	Error string `json:"error,omitempty"`
 	// Stopped is set if somebody stopped it, which Error then says.
 	Stopped bool `json:"stopped,omitempty"`
+	// Old and New are what the change replaced, and with what, if gonn knows that.
+	Old string `json:"old,omitempty"`
+	New string `json:"new,omitempty"`
+	// Service and Address say where somebody logged in, and from where.
+	Service string `json:"service,omitempty"`
+	Address string `json:"address,omitempty"`
+	// Count is how many logins the entry stands for, if it can be more than one, and Until
+	// the time of the last. Time is then that of the first.
+	Count int       `json:"count,omitempty"`
+	Until time.Time `json:"until,omitzero"`
+}
+
+// detailsText is all that an entry says besides the other columns.
+func (c loggedChange) detailsText() string {
+	var parts []string
+	add := func(name, value string) { parts = append(parts, name+"="+control.Quoted(value)) }
+	if c.Details != "" {
+		parts = append(parts, c.Details)
+	}
+	if c.Service != "" {
+		add("service", c.Service)
+	}
+	if c.Address != "" {
+		add("address", c.Address)
+	}
+	if c.Count != 0 {
+		add("count", strconv.Itoa(c.Count))
+	}
+	if !c.Until.IsZero() {
+		add("until", c.Until.Format(time.RFC3339))
+	}
+	if c.Old != "" || c.New != "" {
+		add("old", c.Old)
+		add("new", c.New)
+	}
+	return strings.Join(parts, " ")
 }
 
 // Text has a line for each entry. What is empty is a dash, so that each line has
@@ -146,7 +199,7 @@ func (l changeLog) Text() string {
 			result = "failed: " + printable(entry.Error)
 		}
 		fmt.Fprintf(&out, "%s\t%s\t%s\t%s\t%s\t%s\n", entry.Time.Format(time.RFC3339), column(entry.By), column(entry.Action),
-			column(aboutText(entry.About, entry.AboutCount)), column(entry.Details), result)
+			column(aboutText(entry.About, entry.AboutCount)), column(entry.detailsText()), result)
 	}
 	return out.String()
 }
@@ -162,8 +215,10 @@ func printable(text string) string {
 
 // readJournal lists entries of the journal, the latest first. args are the
 // account, the thing and the limit, and after them pairs of an option and its value:
-// action, since, until (times as in RFC 3339) and before (the ID of an entry). What
-// is empty takes all.
+// kind, action, since, until (times as in RFC 3339) and before (the ID of an entry). What
+// is empty takes all, but for the kind, which is then every change of the site, by
+// somebody or by gonn itself. So failed logins, which a stranger can cause, are only in a
+// list that was asked for them.
 func (s *daemon) readJournal(ctx context.Context, args []string) (changeLog, error) {
 	if len(args) < 3 || len(args)%2 == 0 {
 		return changeLog{}, errors.New("expected an account, a thing, a limit, and options with their values")
@@ -172,11 +227,13 @@ func (s *daemon) readJournal(ctx context.Context, args []string) (changeLog, err
 	if err != nil || limit < 1 {
 		return changeLog{}, fmt.Errorf("the limit must be a positive number, not %q", args[2])
 	}
-	filter := metadata.JournalFilter{By: args[0], About: args[1], Limit: limit}
+	filter := metadata.JournalFilter{Kinds: journalKinds[""], By: args[0], About: args[1], Limit: limit}
 	for i := 3; i < len(args); i += 2 {
 		name, value := args[i], args[i+1]
 		var err error
 		switch name {
+		case "kind":
+			filter.Kinds, err = kindsOf(value)
 		case "action":
 			filter.Action = value
 		case "since":
@@ -201,12 +258,32 @@ func (s *daemon) readJournal(ctx context.Context, args []string) (changeLog, err
 	if err != nil {
 		return changeLog{}, err
 	}
+	shown := func(t time.Time) time.Time { return t.UTC().Truncate(time.Second) }
 	log := changeLog{Entries: make([]loggedChange, 0, len(entries))}
 	for _, entry := range entries {
-		log.Entries = append(log.Entries, loggedChange{ID: entry.ID, Time: entry.At.UTC().Truncate(time.Second), By: entry.By,
-			Action: entry.Action, About: entry.About, AboutCount: entry.AboutCount, Details: entry.Details, Error: entry.Error, Stopped: wasStopped(entry.Error)})
+		log.Entries = append(log.Entries, loggedChange{ID: entry.ID, Kind: entry.Kind, Time: shown(entry.At), By: entry.By,
+			Action: entry.Action, About: entry.About, AboutCount: entry.AboutCount, Details: entry.Details, Error: entry.Error, Stopped: wasStopped(entry.Error),
+			Old: entry.Old, New: entry.New, Service: entry.Service, Address: entry.Address, Count: entry.Count, Until: shown(entry.Until)})
 	}
 	return log, nil
+}
+
+// journalKinds has what the option kind can be, and which entries that takes.
+var journalKinds = map[string][]metadata.JournalKind{
+	"":                                {metadata.ChangeEntry, metadata.OwnEntry},
+	string(metadata.ChangeEntry):      {metadata.ChangeEntry},
+	string(metadata.OwnEntry):         {metadata.OwnEntry},
+	string(metadata.LoginEntry):       {metadata.LoginEntry},
+	string(metadata.FailedLoginEntry): {metadata.FailedLoginEntry},
+	"all":                             nil,
+}
+
+func kindsOf(name string) ([]metadata.JournalKind, error) {
+	kinds, found := journalKinds[name]
+	if !found {
+		return nil, fmt.Errorf("the kind must be change, own, login, failed-login or all, not %q", name)
+	}
+	return kinds, nil
 }
 
 // journalTime reads a time of the action admin.log. An empty one is the zero time.
@@ -243,7 +320,7 @@ func parseLogTime(name, text string, now time.Time) (string, error) {
 }
 
 func adminLogCommand(site *string) *cobra.Command {
-	var by, about, action, since, until string
+	var kind, by, about, action, since, until string
 	var before int64
 	var limit int
 	log := withJSONOutput(&cobra.Command{
@@ -256,13 +333,26 @@ by tabs. "command" stands for whoever ran a gonn command.
 Actions that failed are listed too, and so are "gonn storage check" and "gonn
 mail check", which change nothing. The journal never has a password, and of
 long input only the size, or the number of changes and the first groups, removed
-ones before the others. The log of gonn has all removed groups. The journal keeps
-the last ` + strconv.Itoa(metadata.MaxJournalEntries) + ` entries.
+ones before the others. The log of gonn has all removed groups.
+
+--kind chooses what is listed:
+
+  change         what somebody changed or checked
+  own            what gonn changed by itself
+  login          logins
+  failed-login   failed logins
+  all            all of these
+
+Without it, the list has the changes by somebody and by gonn itself. The journal
+keeps the last ` + strconv.Itoa(metadata.MaxJournalEntries) + ` entries of each of these two kinds, and logins for ` + strconv.Itoa(int(metadata.JournalAge/(24*time.Hour))) + ` days.
 
 --since and --until take a time such as 2026-12-30T14:00:00Z, a date, which is
 its midnight here, or a duration such as 24h, which is so long before now.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if _, err := kindsOf(kind); err != nil {
+				return usageErrorf("%v", err)
+			}
 			now := time.Now()
 			from, err := parseLogTime("since", since, now)
 			if err != nil {
@@ -273,12 +363,16 @@ its midnight here, or a duration such as 24h, which is so long before now.`,
 				return err
 			}
 			args := []string{by, about, strconv.Itoa(limit), "action", action, "since", from, "until", to}
+			if kind != "" {
+				args = append(args, "kind", kind)
+			}
 			if cmd.Flags().Changed("before") {
 				args = append(args, "before", strconv.FormatInt(before, 10))
 			}
 			return runStructuredCommand[changeLog](cmd, *site, control.Request{Action: "admin.log", Args: args})
 		},
 	})
+	log.Flags().StringVar(&kind, "kind", "", "only entries of this `kind`: change, own, login, failed-login or all")
 	log.Flags().StringVar(&by, "by", "", "only changes by this `name`")
 	log.Flags().StringVar(&about, "about", "", "only changes of this `thing`, such as a group, peer, reader or setting")
 	log.Flags().StringVar(&action, "action", "", "only this `action`, such as group.add")

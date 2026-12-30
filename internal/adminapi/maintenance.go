@@ -19,7 +19,7 @@ type maintenance struct {
 	// Search is the reply of search.status.
 	Search json.RawMessage `json:"search"`
 	// Last has the latest entry of the journal for each job that has one, whoever
-	// ran it, as GET /journal gives it.
+	// ran it, as GET /journal gives it. What gonn did itself is not there.
 	Last map[string]json.RawMessage `json:"last"`
 	// LastError is why the journal could not be read. It is in one of the stores that
 	// may be damaged, and the page must work then too.
@@ -33,7 +33,7 @@ func getMaintenance(c *call, _ none) (any, error) {
 	}
 	out := maintenance{Search: search, Last: map[string]json.RawMessage{}}
 	for _, action := range []string{"operator.expire", "storage.check", "search.rebuild"} {
-		data, err := c.run("admin.log", "", "", "1", "action", action)
+		data, err := c.run("admin.log", "", "", "1", "kind", "change", "action", action)
 		if err != nil {
 			reply := describeError(c.Pattern, err)
 			out.LastError = &errorDetails{reply.code, reply.text}

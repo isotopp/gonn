@@ -100,7 +100,7 @@ The formats of the article store's entries and of the queues are still those of 
 
 ### The totals of the review list (2026-12-30)
 
-**Going back needs your backup.** `metadata.sqlite` gets schema version 21 at the first start, and an older gonn refuses it ([Going back](#going-back)). gonn now keeps the number and the size of the messages on the [review list](07-groups.md#the-review-list) there, so that a long list takes no longer than a short one. There is nothing to do, and nothing is lost on the way up.
+**Going back needs your backup.** `metadata.sqlite` gets schema version 22 at the first start, and an older gonn refuses it ([Going back](#going-back)). gonn now keeps the number and the size of the messages on the [review list](07-groups.md#the-review-list) there, so that a long list takes no longer than a short one, and the [journal](20-admin-interface.md#the-journal) has several kinds of entries, each with its own limit. There is nothing to do, and nothing is lost on the way up.
 
 ### An old list in groups.yaml (2026-12-30)
 
@@ -255,7 +255,7 @@ A commented-out `max-sessions` in a `site.yaml` that `gonn init` wrote shows the
 An older binary refuses a database that a newer one has made or upgraded:
 
 ```text
-gonn: open metadata database "/var/lib/gonn/storage/metadata.sqlite": unsupported metadata schema version 21
+gonn: open metadata database "/var/lib/gonn/storage/metadata.sqlite": unsupported metadata schema version 22
 ```
 
 To go back after a schema upgrade:

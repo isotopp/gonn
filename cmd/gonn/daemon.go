@@ -218,7 +218,7 @@ type daemon struct {
 
 	articles *articles.Store
 	controls *metadata.Store
-	// journal is where changes are entered, which is controls.
+	// journal is where changes are entered, which is in controls.
 	journal journal
 	storage *storage.Manager
 	// storageRoom is how many bytes fit on the disk of the storage directory
@@ -436,7 +436,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		_, err := history.State()
 		return err
 	})
-	server := &daemon{groupsChanged: newWakeup(), socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, motd: motd, moderators: moderatorsList, controlKeys: controlKeys, keySource: keySourceWithFaults(hooks), junkList: junkList, mail: mail, submitter: submission.New(), articles: history, controls: controls, journal: controls, storage: storageManager, state: state, runtime: settings, started: time.Now()}
+	server := &daemon{groupsChanged: newWakeup(), socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, motd: motd, moderators: moderatorsList, controlKeys: controlKeys, keySource: keySourceWithFaults(hooks), junkList: junkList, mail: mail, submitter: submission.New(), articles: history, controls: controls, journal: reportingJournal{controls, state}, storage: storageManager, state: state, runtime: settings, started: time.Now()}
 	server.admins.Publish(adminAccounts)
 	server.storageRoom = func() (int64, error) { return roomFor(hooks, storageDir, settings.MinFree) }
 	server.outbound = outbound.New(outbound.Options{

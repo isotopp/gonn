@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 const entry = (id: number, more: Partial<Entry> = {}): Entry =>
-  ({ id, time: "2026-12-30T14:00:00Z", by: "kris", action: "group.add", about: [`local.${id}`], about_count: 1, details: "", ...more });
+  ({ id, kind: "change", time: "2026-12-30T14:00:00Z", by: "kris", action: "group.add", about: [`local.${id}`], about_count: 1, details: "", ...more });
 const down = (count: number) => Array.from({ length: count }, (_, at) => entry(count - at));
 /** The answer to a request, as gonn pages and limits. */
 const paged = (entries: () => Entry[]) => (_: unknown, path: string) => {
@@ -68,15 +68,15 @@ it("says so if a time is not as far from UTC as now, such as in summer", async (
 });
 
 it("filters by the address, and keeps the filters there", async () => {
-  const { all, one, address, asked, type, wait, press } = await open(example, "#/journal?by=kris&action=group.add&time=24h&about=local.a");
-  expect(lastAsked(asked)).toBe("GET /journal?by=kris&action=group.add&about=local.a&since=2026-12-29T15%3A00%3A00.000Z&limit=51");
+  const { all, one, address, asked, type, wait, press } = await open(example, "#/journal?kind=change&by=kris&action=group.add&time=24h&about=local.a");
+  expect(lastAsked(asked)).toBe("GET /journal?kind=change&by=kris&action=group.add&about=local.a&since=2026-12-29T15%3A00%3A00.000Z&limit=51");
   const [who, about] = all("input") as HTMLInputElement[];
-  const [what, when] = all("select") as HTMLSelectElement[];
-  expect([who!.value, what!.value, about!.value, when!.value]).toEqual(["kris", "group.add", "local.a", "24h"]);
+  const [kind, what, when] = all("select") as HTMLSelectElement[];
+  expect([kind!.value, who!.value, what!.value, about!.value, when!.value]).toEqual(["change", "kris", "group.add", "local.a", "24h"]);
 
   // A name that was seen counts at once, and another one when it is finished.
   await type("input", "command");
-  expect(address.hash).toBe("#/journal?by=command&action=group.add&time=24h&about=local.a");
+  expect(address.hash).toBe("#/journal?kind=change&by=command&action=group.add&time=24h&about=local.a");
   await type("input", "zo");
   expect(address.hash).toContain("by=command");
   expect(who!.value).toBe("zo");
@@ -88,16 +88,21 @@ it("filters by the address, and keeps the filters there", async () => {
     what!.dispatchEvent(new Event("change", { bubbles: true }));
   });
   expect(lastAsked(asked)).toContain("action=peer.pause");
+  await wait(() => {
+    kind!.value = "login";
+    kind!.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(lastAsked(asked)).toContain("kind=login&");
   await press("Clear filters");
   expect([address.hash, lastAsked(asked), who!.value]).toEqual(["#/journal", "GET /journal?limit=51", ""]);
-  expect(document.activeElement).toBe(one("input"));
+  expect(document.activeElement).toBe(one("select"));
   expect(all(".journal-clear")).toHaveLength(0);
 });
 
 it("takes two times in the browser's zone, and has them in UTC in the address", async () => {
   const { all, address, asked, wait, type, root } = await open(example, "#/journal?time=24h");
   await wait(() => {
-    const when = all("select")[1] as HTMLSelectElement;
+    const when = all("select")[2] as HTMLSelectElement;
     when.value = "between";
     when.dispatchEvent(new Event("change", { bubbles: true }));
   });

@@ -572,13 +572,13 @@ The message of the day, with the same fields as [`gonn moderators show`](#gonn-m
 ```json
 {
   "entries": [
-    { "id": 812, "time": "2026-12-30T14:03:05Z", "by": "command", "action": "group.apply", "about": ["local.a", "local.b"], "about_count": 2, "details": "changes=2" },
-    { "id": 811, "time": "2026-12-30T14:01:12Z", "by": "command", "action": "group.remove", "about": ["local.x"], "about_count": 1, "details": "", "error": "group \"local.x\" is not carried" }
+    { "id": 812, "kind": "change", "time": "2026-12-30T14:03:05Z", "by": "command", "action": "group.apply", "about": ["local.a", "local.b"], "about_count": 2, "details": "changes=2" },
+    { "id": 811, "kind": "change", "time": "2026-12-30T14:01:12Z", "by": "command", "action": "group.remove", "about": ["local.x"], "about_count": 1, "details": "", "error": "group \"local.x\" is not carried" }
   ]
 }
 ```
 
-`entries` has the latest first. `id` rises with each entry, and `--before <id>` lists what follows after it. `about` has the first 20 things that the change is about, and `about_count` the number of all. `details` is text for people. For `operator.expire` and `storage.check`, it is what they said when they were done. `error` says why the change failed, and is left out if it worked. `stopped` is `true` if it did not fail, but somebody stopped it, or gonn itself was stopped: `error` then says who, and how far it came. The [command reference](cli.md#gonn-admin) says what is entered and what is left out.
+`entries` has the latest first. `id` rises with each entry, and `--before <id>` lists what follows after it. `kind` is one of [`change`, `own`, `login` and `failed-login`](cli.md#the-kinds-of-entries). `about` has the first 20 things that the change is about, and `about_count` the number of all. `details` is text for people. For `operator.expire` and `storage.check`, it is what they said when they were done. `error` says why the change failed, and is left out if it worked. `stopped` is `true` if it did not fail, but somebody stopped it, or gonn itself was stopped: `error` then says who, and how far it came. The fields `old` and `new` are what a change replaced, and with what. `service` and `address` say where somebody logged in, and from where. `count` is how many logins the entry stands for, and `until` the time of the last. Each of these six is left out if the entry does not have it. The [command reference](cli.md#gonn-admin) says what is entered and what is left out.
 
 ## See also
 

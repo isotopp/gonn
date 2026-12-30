@@ -219,7 +219,7 @@ func (d *description) thing(name string) {
 
 // detail adds an argument. Text that is cut off anyway is not kept.
 func (d *description) detail(name, value string) {
-	d.details = append(d.details, name+"="+quoted(cut(value, MaxText)))
+	d.details = append(d.details, name+"="+Quoted(cut(value, MaxText)))
 }
 
 // lines adds the input of group apply: how many changes it has, and which groups
@@ -282,9 +282,9 @@ func (d *description) quotesSecret(text string) bool {
 	return false
 }
 
-// quoted puts a value in quotes if its end would not be clear without them, as
+// Quoted puts a value in quotes if its end would not be clear without them, as
 // in the log.
-func quoted(value string) string {
+func Quoted(value string) string {
 	plain := func(r rune) bool { return r != ' ' && r != '"' && r != '=' && strconv.IsPrint(r) }
 	if value != "" && !strings.ContainsFunc(value, func(r rune) bool { return !plain(r) }) {
 		return value

@@ -428,7 +428,7 @@ A job that changes something is in the [journal](#the-journal) when it has ended
 
 This page is for accounts with full access. It has [the journal](#the-journal), the latest entry first. Each has the time, what was to be done, on which thing, by whom, and **Done** or **Failed** with the reason.
 
-Filter by who, what, about what, and when. **Who** and **About** want a whole name, as in `gonn admin log`: `comp.lang.c` does not find `comp.lang.c.moderated`. New entries do not push away what you are reading: a button says how many there are.
+**Show** chooses the [kind of entries](../reference/cli.md#the-kinds-of-entries). Filter by who, what, about what, and when too. **Who** and **About** want a whole name, as in `gonn admin log`: `comp.lang.c` does not find `comp.lang.c.moderated`. New entries do not push away what you are reading: a button says how many there are.
 
 Times are those of your browser, not of the server. The page names the time zone.
 
@@ -458,7 +458,7 @@ $ gonn admin log --site /var/lib/gonn --limit 4
 
 **What is not in it:** passwords, commands that only show something, what gonn does by itself, such as the daily expiry or a signed control message that takes effect, and what a peer changes in its own subscription. An edit of a file by hand is not in it either, only the `gonn reload` after it. The [command reference](../reference/cli.md#the-journal-of-changes) has the details.
 
-**How long it lasts:** the last 10,000 entries, in `storage/metadata.sqlite`. So it is in the [backup of that file](13-backup-and-recovery.md#the-metadata-database-while-running), and goes back with it when you restore one. Each entry is also a line `site changed` in the log:
+**How long it lasts:** the last 10,000 changes, and [logins for 90 days](../reference/cli.md#the-kinds-of-entries), in `storage/metadata.sqlite`. So it is in the [backup of that file](13-backup-and-recovery.md#the-metadata-database-while-running), and goes back with it when you restore one. Each entry is also a line `site changed` in the log:
 
 ```text
 2026/12/30 11:56:40 INFO site changed by=command action=peer.pause about=stopped.example.org result=done

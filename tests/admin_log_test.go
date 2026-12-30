@@ -40,6 +40,7 @@ func TestAdminLog(t *testing.T) {
 	var got struct {
 		Entries []struct {
 			ID         int64     `json:"id"`
+			Kind       string    `json:"kind"`
 			Time       time.Time `json:"time"`
 			By         string    `json:"by"`
 			Action     string    `json:"action"`
@@ -54,7 +55,7 @@ func TestAdminLog(t *testing.T) {
 	if len(got.Entries) != 4 {
 		t.Fatalf("%d entries, want 4:\n%s", len(got.Entries), output)
 	}
-	if entry := got.Entries[0]; entry.ID != 4 || entry.By != "command" || entry.Action != "user.rotate" || entry.Error != `unknown reader "nobody"` ||
+	if entry := got.Entries[0]; entry.ID != 4 || entry.Kind != "change" || entry.By != "command" || entry.Action != "user.rotate" || entry.Error != `unknown reader "nobody"` ||
 		time.Since(entry.Time) > time.Hour {
 		t.Errorf("the latest entry is %+v", entry)
 	}
@@ -69,6 +70,7 @@ func TestAdminLog(t *testing.T) {
 		"--before 4 --limit 1":                      "\tpeer.outbound.set\t",
 		"--action group.add --since 1h":             "\tgroup.add\t",
 		"--until 2020-01-01":                        "no entries\n",
+		"--kind login":                              "no entries\n",
 		"--since 2020-01-01 --before 2 --limit 100": "\tconfig.set\tmail.pasword\t-\tfailed: ",
 	} {
 		text := controlTestCommand(t, binary, site, true, append([]string{"admin", "log"}, strings.Fields(args)...)...)

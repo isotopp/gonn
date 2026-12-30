@@ -705,7 +705,7 @@ Admin accounts are for the [web admin interface](management-api.md#the-admin-int
 
 | Command | Does |
 |---|---|
-| `admin log [--by <name>] [--about <thing>] [--action <action>] [--since <time>] [--until <time>] [--before <id>] [--limit <n>] [--output json]` | List the changes, the latest first, one per line. `--by` lists only those of one name. `--about` lists only those of one thing, such as a group, peer, reader, admin, buffer or setting, by its exact name. `--action` lists only those of one action, such as `group.add`. `--since` lists those at or after a time, and `--until` those before one. `--before` lists those that come after the entry with this `id` in the list. `--limit` is `50` if not given. Prints `no entries` if there are none. |
+| `admin log [--kind <kind>] [--by <name>] [--about <thing>] [--action <action>] [--since <time>] [--until <time>] [--before <id>] [--limit <n>] [--output json]` | List the changes, the latest first, one per line. `--kind` lists only entries of one [kind](#the-kinds-of-entries), or all with `all`. `--by` lists only those of one name. `--about` lists only those of one thing, such as a group, peer, reader, admin, buffer or setting, by its exact name. `--action` lists only those of one action, such as `group.add`. `--since` lists those at or after a time, and `--until` those before one. `--before` lists those that come after the entry with this `id` in the list. `--limit` is `50` if not given. Prints `no entries` if there are none. |
 
 ```console
 $ gonn admin log --limit 3
@@ -720,8 +720,20 @@ The columns are separated by tabs: the time in UTC, who, the action, what it is 
 - **More than one page:** the [JSON output](json-output.md#gonn-admin-log) has the `id` of each entry. Give that of the last one to `--before`, with the same filters, for the next page. Entries that arrive meanwhile do not move it.
 - **What is entered:** each action that can change the site, after it ran, also if it failed. `storage check` and `mail check` are entered too, which change nothing, so that you can see when they last went well. For `storage check` and `storage expire`, the details are what they said at their end. Commands that only show something are not entered, nor are changes that gonn makes by itself, that a peer makes to its own subscription, or that you make in the files. Of the last, you see the `reload`. The names of the actions are close to the commands, but `user` is a reader, `controlmsg` is `group control`, and `operator.expire` is `storage expire`.
 - **What is left out:** passwords, always. An error that quotes one is replaced by a sentence that says so, and `config set` shows no value if the name of the setting has `password`, `secret` or `token` in it. Of a message of the day and a moderators list, only the size is kept. `group apply` gives the number of changes. At most 20 names are kept, with the number of the others, and each text is cut to 1 KiB. Of the groups of `group apply`, and of a `checkgroups` applied in the browser, the removed ones come first. If there are more, `--about` does not find the rest: the log has all removed groups, as [`groups removed`](log-messages.md#changes-of-the-site).
-- **How much:** the last 10,000 entries, in `metadata.sqlite`. They survive a restart.
-- **The log has each entry too**, as [`site changed` or `site checked`](log-messages.md#changes-of-the-site). If the journal cannot be written, the change still happens, and gonn logs that.
+- **How much:** [as many as each kind may have](#the-kinds-of-entries), in `metadata.sqlite`. They survive a restart.
+- **The log has each entry too**, as [`site changed` or `site checked`](log-messages.md#changes-of-the-site). If the journal cannot be written, the change still happens, and gonn logs that. If the disk failed, gonn takes no more articles then until a restart, as after [every failed write to `metadata.sqlite`](../handbook/17-troubleshooting.md#admission-paused-or-stopped).
+
+#### The kinds of entries
+
+| `--kind` | Lists | Kept |
+|---|---|---|
+| `change` | What somebody changed or checked | The last 10,000 |
+| `own` | What gonn changed by itself | The last 10,000 |
+| `login` | Logins | 90 days, at most 20,000 |
+| `failed-login` | Failed logins | 90 days, at most 10,000 |
+| `all` | All of these | |
+
+Without `--kind`, the list has `change` and `own`: a stranger who tries passwords cannot fill it. Each kind drops only its own oldest entries. The daily expiry deletes those that are older than 90 days.
 
 ## Not provided
 

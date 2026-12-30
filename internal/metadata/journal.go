@@ -8,13 +8,47 @@ import (
 	"time"
 )
 
-// MaxJournalEntries is how many entries the journal holds. The oldest go first.
+// JournalKind is what sort of thing an entry of the journal is about.
+type JournalKind string
+
+const (
+	// ChangeEntry is a change or a check that somebody asked for, or an attempt at one.
+	ChangeEntry JournalKind = "change"
+	// OwnEntry is what gonn did without being asked.
+	OwnEntry JournalKind = "own"
+	// LoginEntry is a login, or the end of one.
+	LoginEntry JournalKind = "login"
+	// FailedLoginEntry has the failed logins from one address in an hour.
+	FailedLoginEntry JournalKind = "failed-login"
+)
+
+// MaxJournalEntries is how many changes the journal holds, and as many of what gonn did
+// itself.
 const MaxJournalEntries = 10_000
 
-// JournalEntry is a change of the site, or an attempt at one.
+// JournalAge is how long the journal keeps logins and failed logins.
+const JournalAge = 90 * 24 * time.Hour
+
+// journalLimits has every kind, with how many entries of it there are at most and how old
+// they get, or 0 for any age. The oldest go first, and only those of the same kind: what a
+// stranger can cause pushes no change out.
+var journalLimits = map[JournalKind]struct {
+	entries int
+	age     time.Duration
+}{
+	ChangeEntry:      {entries: MaxJournalEntries},
+	OwnEntry:         {entries: MaxJournalEntries},
+	LoginEntry:       {entries: 20_000, age: JournalAge},
+	FailedLoginEntry: {entries: 10_000, age: JournalAge},
+}
+
+// JournalEntry is something that happened to the site, such as a change or an attempt at
+// one.
 type JournalEntry struct {
 	// ID rises from entry to entry. AddJournalEntry gives it.
-	ID     int64
+	ID int64
+	// Kind is ChangeEntry if it is empty.
+	Kind   JournalKind
 	At     time.Time
 	By     string
 	Action string
@@ -25,11 +59,21 @@ type JournalEntry struct {
 	Details    string
 	// Error is why the change failed, and empty if it did not.
 	Error string
+	// Old and New are what a change replaced, and with what, if that is known.
+	Old, New string
+	// Service is where somebody logged in, and Address where from.
+	Service, Address string
+	// Count is how many logins the entry stands for, and Until the time of the last. At is
+	// that of the first.
+	Count int
+	Until time.Time
 }
 
 // JournalFilter chooses entries of the journal. A field with its zero value takes
 // all, but for Limit.
 type JournalFilter struct {
+	// Kinds are those of the entries.
+	Kinds  []JournalKind
 	By     string
 	Action string
 	// About is one of the things that an entry names.
@@ -55,32 +99,56 @@ func nanoseconds(t time.Time) int64 {
 	return t.UnixNano()
 }
 
-// AddJournalEntry adds an entry to the journal, and drops the oldest if there are
-// more than MaxJournalEntries.
+// AddJournalEntry adds an entry to the journal, and drops the oldest of its kind if there
+// are too many.
 func (s *Store) AddJournalEntry(ctx context.Context, entry JournalEntry) error {
+	if entry.Kind == "" {
+		entry.Kind = ChangeEntry
+	}
+	limits, known := journalLimits[entry.Kind]
+	if !known {
+		return fmt.Errorf("the journal has no entries of the kind %q", entry.Kind)
+	}
 	about, err := jsonNames(entry.About)
 	if err != nil {
 		return err
+	}
+	until := int64(0)
+	if !entry.Until.IsZero() {
+		until = entry.Until.UnixNano()
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	result, err := tx.ExecContext(ctx,
-		"INSERT INTO journal (at, by, action, about, about_count, details, error) VALUES (?, ?, ?, ?, ?, ?, ?)",
-		entry.At.UnixNano(), entry.By, entry.Action, about, entry.AboutCount, entry.Details, entry.Error)
-	if err != nil {
+	if _, err := tx.ExecContext(ctx, `
+INSERT INTO journal (kind, at, by, action, about, about_count, details, error, old, new, service, address, count, until)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		entry.Kind, entry.At.UnixNano(), entry.By, entry.Action, about, entry.AboutCount, entry.Details, entry.Error,
+		entry.Old, entry.New, entry.Service, entry.Address, entry.Count, until); err != nil {
 		return err
 	}
-	id, err := result.LastInsertId()
-	if err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM journal WHERE id <= ?", id-MaxJournalEntries); err != nil {
+	// The index has all that this reads.
+	if _, err := tx.ExecContext(ctx, `
+DELETE FROM journal WHERE kind = ?1 AND id <= (SELECT id FROM journal WHERE kind = ?1 ORDER BY id DESC LIMIT 1 OFFSET ?2)`,
+		entry.Kind, limits.entries); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+// ExpireJournal deletes the entries that are too old for their kind.
+func (s *Store) ExpireJournal(ctx context.Context, now time.Time) error {
+	for kind, limits := range journalLimits {
+		if limits.age == 0 {
+			continue
+		}
+		if _, err := s.db.ExecContext(ctx, "DELETE FROM journal WHERE kind = ? AND max(at, until) < ?", kind, now.Add(-limits.age).UnixNano()); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Journal lists the entries that filter chooses, the latest first.
@@ -92,11 +160,17 @@ func (s *Store) Journal(ctx context.Context, filter JournalFilter) ([]JournalEnt
 	if filter.Before != 0 {
 		before = filter.Before
 	}
+	kinds, err := json.Marshal(append([]JournalKind{}, filter.Kinds...))
+	if err != nil {
+		return nil, err
+	}
+	// An entry with several logins is of all the time from its first to its last.
 	rows, err := s.db.QueryContext(ctx, `
-SELECT id, at, by, action, about, about_count, details, error FROM journal
+SELECT id, kind, at, by, action, about, about_count, details, error, old, new, service, address, count, until FROM journal
 WHERE (?1 = '' OR by = ?1) AND (?2 = '' OR EXISTS (SELECT 1 FROM json_each(about) WHERE value = ?2))
-	AND (?3 = '' OR action = ?3) AND at >= ?4 AND at < ?5 AND id < ?6
-ORDER BY id DESC LIMIT ?7`, filter.By, filter.About, filter.Action, nanoseconds(filter.Since), until, before, filter.Limit)
+	AND (?3 = '' OR action = ?3) AND max(at, until) >= ?4 AND at < ?5 AND id < ?6
+	AND (?8 = '[]' OR kind IN (SELECT value FROM json_each(?8)))
+ORDER BY id DESC LIMIT ?7`, filter.By, filter.About, filter.Action, nanoseconds(filter.Since), until, before, filter.Limit, string(kinds))
 	if err != nil {
 		return nil, err
 	}
@@ -104,15 +178,19 @@ ORDER BY id DESC LIMIT ?7`, filter.By, filter.About, filter.Action, nanoseconds(
 	var entries []JournalEntry
 	for rows.Next() {
 		var entry JournalEntry
-		var at int64
+		var at, until int64
 		var about string
-		if err := rows.Scan(&entry.ID, &at, &entry.By, &entry.Action, &about, &entry.AboutCount, &entry.Details, &entry.Error); err != nil {
+		if err := rows.Scan(&entry.ID, &entry.Kind, &at, &entry.By, &entry.Action, &about, &entry.AboutCount, &entry.Details, &entry.Error,
+			&entry.Old, &entry.New, &entry.Service, &entry.Address, &entry.Count, &until); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(about), &entry.About); err != nil {
 			return nil, fmt.Errorf("journal entry %d: %w", entry.ID, err)
 		}
 		entry.At = time.Unix(0, at)
+		if until != 0 {
+			entry.Until = time.Unix(0, until)
+		}
 		entries = append(entries, entry)
 	}
 	return entries, rows.Err()

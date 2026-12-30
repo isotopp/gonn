@@ -4,7 +4,7 @@ import { classes } from "../../../shared/views/classes";
 import { useApp } from "../../../shared/views/use";
 import { areas, wordsFor } from "../logic/actions";
 import type { App } from "../logic/app";
-import { endOf, filterNames, filterOf, Journal as Entries, pageSize, spans, type Entry, type Filter } from "../logic/journal";
+import { endOf, filterNames, filterOf, Journal as Entries, kinds, pageSize, spans, type Entry, type Filter } from "../logic/journal";
 import { dayOf, fromField, offsetAt, timeOf, toField, zone } from "../logic/local";
 import type { PageProps } from "../logic/pages";
 import { Field, type FieldInput } from "../views/field";
@@ -55,7 +55,7 @@ export function Journal({ app, query }: PageProps) {
       <Problem error={olderError} />
       <div ref={end} class="journal-end" tabIndex={-1}>
         {!stale && more && <button class="button is-framed" aria-busy={loadingOlder} onClick={() => void showOlder()}>{loadingOlder ? "Loading…" : "Show older entries"}</button>}
-        {!stale && !more && entries.length > pageSize && <p class="quiet">These are all. gonn keeps the last 10,000 entries.</p>}
+        {!stale && !more && entries.length > pageSize && <p class="quiet">These are all. gonn keeps the last 10,000 changes, and logins for 90 days.</p>}
       </div>
     </>
   );
@@ -136,10 +136,18 @@ function Filters({ app, filter, entries }: { app: App; filter: Filter; entries: 
     seen.current.by.add(by);
     about.forEach((name) => seen.current.about.add(name));
   }
-  const { action = "", time = "", from = "", to = "" } = filter;
+  const { kind = "", action = "", time = "", from = "", to = "" } = filter;
   const wrongOrder = time === "between" && from !== "" && to !== "" && from >= to;
   return (
     <section class="journal-filters" aria-label="Filters">
+      <Field label="Show">
+        {(input) => (
+          <Choice input={input} value={kind} onChange={(kind) => app.setQuery({ kind })}>
+            <option value="">All changes</option>
+            {Object.entries(kinds).map(([name, text]) => <option key={name} value={name}>{text}</option>)}
+          </Choice>
+        )}
+      </Field>
       <Field label="Who">
         {(input) => <Exact input={input} value={filter.by} seen={seen.current.by} placeholder="Anyone" onChange={(by) => app.setQuery({ by })} />}
       </Field>
@@ -185,7 +193,7 @@ function Filters({ app, filter, entries }: { app: App; filter: Filter; entries: 
       {Object.keys(filter).length > 0 && (
         <button class="button is-framed journal-clear" onClick={(event) => {
           // It goes away with the filters.
-          event.currentTarget.closest("section")?.querySelector("input")?.focus();
+          event.currentTarget.closest("section")?.querySelector("select")?.focus();
           app.setQuery(Object.fromEntries(filterNames.map((name) => [name, ""])));
         }}>Clear filters</button>
       )}
