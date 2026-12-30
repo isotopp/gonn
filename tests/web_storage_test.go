@@ -13,7 +13,7 @@ import (
 
 // The storage on the way that a browser takes: an empty metabuf, a buffer and a rule for
 // it, applied, up to an article in the buffer; a disk that is too small, with nothing
-// changed; and a drain that a page finds under way when it is loaded again.
+// changed; and a drain, first with a full disk, that the list of jobs has.
 func TestWebStorage(t *testing.T) {
 	t.Parallel()
 	binary, site := buildFaultsTestBinary(t), shortControlTestDir(t)
@@ -135,18 +135,17 @@ func TestWebStorage(t *testing.T) {
 
 	var buffer struct{ Mark string }
 	read(api+"/buffers/first", &buffer)
-	setFaults(t, site, "write articles ENOSPC") // The article store repeats the write until there is space.
+	setFaults(t, site, "write articles ENOSPC")
 	drain := start("/buffers/first/drain", "{}", "Gonn-Mark: "+buffer.Mark)
 	var list struct{ Jobs []job } // What a page that is loaded again asks for.
 	read("/admin/api/jobs", &list)
-	if len(list.Jobs) == 0 || list.Jobs[0].ID != drain.ID || list.Jobs[0].State != "running" || list.Jobs[0].About[0] != "first" {
-		t.Errorf("the jobs during a drain: %+v", list)
+	if len(list.Jobs) == 0 || list.Jobs[0].ID != drain.ID || list.Jobs[0].Kind != "storage.buffer.drain" || list.Jobs[0].About[0] != "first" {
+		t.Errorf("the jobs after the start of a drain: %+v", list)
+	}
+	if ended := wait(drain); ended.State != "failed" || !strings.Contains(ended.Failure.Text, "so drain it again (the disk is full)") {
+		t.Errorf("a drain with a full disk: %+v", ended)
 	}
 	setFaults(t, site, "space articles "+plentySpace)
-	// While the store waited for space, it refused the next step of the drain.
-	if ended := wait(drain); ended.State != "failed" || !strings.Contains(ended.Failure.Text, "so drain it again (the disk is full)") {
-		t.Errorf("the drain with a full disk: %+v", ended)
-	}
 	waitUntil(t, "the end of a drain", func() (bool, any) {
 		ended := wait(start("/buffers/first/drain", "{}", "Gonn-Mark: "+buffer.Mark))
 		return ended.State == "done", ended

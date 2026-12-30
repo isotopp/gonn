@@ -293,7 +293,7 @@ func TestTheProgressAndTheFailureOfADrain(t *testing.T) {
 	if out, err := manager.DrainBuffer(control.WithReporter(t.Context(), &got), []string{name}); err != nil || !strings.HasPrefix(out, "expired ") {
 		t.Fatalf("the next drain = %q, %v", out, err)
 	}
-	if want := [][2]int64{{0, 2 * count}, {128, 2 * count}, {258, 2 * count}}; !reflect.DeepEqual(got.seen, want) {
+	if want := [][2]int64{{0, count}, {64, count}, {129, count}}; !reflect.DeepEqual(got.seen, want) {
 		t.Errorf("progress %v; want %v", got.seen, want)
 	}
 }

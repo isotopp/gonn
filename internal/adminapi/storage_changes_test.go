@@ -1,10 +1,12 @@
 package adminapi
 
 import (
+	"context"
 	"encoding/json"
 	"reflect"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"gonn/internal/control"
@@ -112,5 +114,30 @@ func TestApplyAndDiscardCarryThePlan(t *testing.T) {
 				t.Errorf("%s ran %v", path, got[len(got)-1])
 			}
 		}
+	})
+}
+
+// A drain goes on without the page that began it, and a page that is loaded again finds it
+// with how far it is.
+func TestADrainIsThereForANewPage(t *testing.T) {
+	test(t, func(t *testing.T, a *api) {
+		a.storageDaemon()
+		act, release := a.act, make(chan struct{})
+		a.long = func(ctx context.Context, req control.Request) (control.Response, error) {
+			if req.Action == "storage.buffer.drain" {
+				control.ReporterOf(ctx).Progress(128, 1000)
+				<-release
+			}
+			return act(req)
+		}
+		kris := a.session(a.identity("kris"))
+		mark := parse[marked](a, a.expect(200, "", "GET", "storage/buffers/main1", "", kris)).Mark
+		started := parse[jobInfo](a, a.expect(200, "", "POST", "storage/buffers/main1/drain", "{}", jsonType, kris, markHeader(mark)))
+		synctest.Wait()
+		list := parse[struct{ Jobs []jobInfo }](a, a.expect(200, "", "GET", "jobs", "", a.session(a.identity("kris"))))
+		if len(list.Jobs) != 1 || list.Jobs[0].ID != started.ID || list.Jobs[0].State != "running" || list.Jobs[0].Progress == nil || list.Jobs[0].Progress.Done != 128 {
+			t.Errorf("the jobs of a new page: %+v", list)
+		}
+		close(release)
 	})
 }

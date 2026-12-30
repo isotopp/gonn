@@ -114,7 +114,7 @@ func (m *Manager) clearBuffer(ctx context.Context, args []string) (int, error) {
 	}
 	defer open()
 
-	// Each reference is looked at twice: here, and when it is cleared.
+	// Each reference is visited twice: here, and when it is cleared. So each visit counts half.
 	references, err := m.history.CountBufferReferences(ctx, buffer.ID())
 	if err != nil {
 		return 0, err
@@ -125,11 +125,11 @@ func (m *Manager) clearBuffer(ctx context.Context, args []string) (int, error) {
 		// not missed.
 		before := done / site.ExpiryBatch
 		if done += int64(more); done/site.ExpiryBatch != before {
-			control.ReporterOf(ctx).Progress(min(done, 2*references), 2*references)
+			control.ReporterOf(ctx).Progress(min(done/2, references), references)
 		}
 	}
 	if references > 0 {
-		control.ReporterOf(ctx).Progress(0, 2*references)
+		control.ReporterOf(ctx).Progress(0, references)
 	}
 	count, err := m.visitRetained(ctx, buffer, nil, func() { progress(1) })
 	if err != nil {
