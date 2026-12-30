@@ -100,6 +100,20 @@ func (t *table) add(k key, date, arrived time.Time) (count int, before int64) {
 	return int(min(counted, math.MaxInt32)), before
 }
 
+// next returns the count that add would return, and changes nothing.
+func (t *table) next(k key, date time.Time) int {
+	s := t.setOf(k)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := s.find(k)
+	if p == nil {
+		return 1
+	}
+	added := *p
+	count, _ := added.add(date.UnixMilli(), t.quiet)
+	return int(min(count, math.MaxInt32))
+}
+
 // undo takes back an add with the same key and date, which returned count and
 // before. If no other article came since, the run ends where it did, so that an
 // article that is taken back each time does not keep a count from running out. If

@@ -15,6 +15,7 @@ import (
 	"gonn/internal/groups"
 	"gonn/internal/pgpcontrol"
 	"gonn/internal/spamfilter"
+	"gonn/internal/spamhits"
 	"gonn/internal/unknowngroups"
 )
 
@@ -182,6 +183,8 @@ type filterFunc func(spamfilter.Article) spamfilter.Verdict
 
 func (f filterFunc) Undo(spamfilter.Verdict) { f(spamfilter.Article{}) }
 
+func (f filterFunc) Look(candidate spamfilter.Article) spamfilter.Verdict { return f(candidate) }
+
 func (f filterFunc) Check(candidate spamfilter.Article) spamfilter.Verdict { return f(candidate) }
 
 // If the filter fails, the article is accepted. Each failure counts, and the log
@@ -206,6 +209,7 @@ func TestSpamFilterThatFails(t *testing.T) {
 // refused before, and if it fails, the post goes out.
 func TestPostsAndTheSpamFilter(t *testing.T) {
 	checked, undone, failing := 0, 0, false
+	hits := spamhits.New()
 	s := spamSite(t, filterFunc(func(candidate spamfilter.Article) spamfilter.Verdict {
 		if candidate.Raw == nil {
 			undone++
@@ -218,8 +222,8 @@ func TestPostsAndTheSpamFilter(t *testing.T) {
 		if !candidate.Own || !bytes.Contains(candidate.Raw, []byte("\r\nInjection-Info: news.example")) {
 			t.Errorf("the filter saw %q", candidate.Raw)
 		}
-		return spamfilter.Verdict{}
-	}))
+		return spamfilter.Verdict{Hits: []spamfilter.Hit{{Check: spamfilter.Binary, Action: spamfilter.Report}}}
+	}), func(o *admission.Options) { o.SpamHits = hits })
 	policy, err := groups.Compile("*")
 	if err != nil {
 		t.Fatal(err)
@@ -228,7 +232,7 @@ func TestPostsAndTheSpamFilter(t *testing.T) {
 		t.Helper()
 		raw := "From: a@example.net\r\nNewsgroups: " + newsgroups + "\r\nSubject: Post\r\nMessage-ID: " + id + "\r\n\r\nText\r\n"
 		post, got, err := s.service.CheckPost(t.Context(), admission.Post{
-			Raw: []byte(raw), AccountID: "account", Policy: policy, PathIdentity: "news.example", State: s.service.State(),
+			Raw: []byte(raw), AccountID: "secret", Account: "alice", Policy: policy, PathIdentity: "news.example", State: s.service.State(),
 		})
 		if err == nil && !post.NeedsApproval() {
 			var committed admission.Committed
@@ -250,6 +254,10 @@ func TestPostsAndTheSpamFilter(t *testing.T) {
 		t.Fatal(err)
 	}
 	post(transferGroup, "<5@x.example>", counters.TransferDeferred, 4, 2)
+	want := []string{"<1@x.example> binary report accepted alice", "<3@x.example> binary report forwarded alice"}
+	if got := found(s, hits); !slices.Equal(got, want) {
+		t.Errorf("the list has %q; want %q", got, want)
+	}
 }
 
 // What the filter gets.

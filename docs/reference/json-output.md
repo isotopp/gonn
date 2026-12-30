@@ -139,6 +139,68 @@ With `--output json`, the commands on this page print one JSON document, indente
 
 `checks` has every check of [the spam filter](nntp-responses.md#the-spam-filter), with its mode (`off`, `report` or `drop`) and the limits that you can set. `exempt_moderated` and `binary_groups` are [the settings](site-yaml.md#spam) of these names. These are the values in use, also if a flag or variable sets them.
 
+## `gonn spam list`
+
+```json
+{
+  "hits": [
+    {
+      "time": "2026-12-30T08:14:07.51Z",
+      "message_id": "<c7@example.net>",
+      "check": "body", "rule": "", "count": 31, "limit": 5, "action": "report",
+      "result": "dropped", "peer": "upstream", "account": "", "earlier": 0,
+      "sender": "Joe <joe@example.net>", "subject": "Our casino"
+    }
+  ],
+  "found": 212
+}
+```
+
+`hits` has the [hits](cli.md#the-list-of-hits), the latest first, and `found` how many there are without `--limit`. An article with several hits is there several times.
+
+| Field | Meaning |
+|---|---|
+| `check`, `rule` | The check that hit, or `rule` and the name of your rule. |
+| `count`, `limit` | The count and the limit that it is above. Both are 0 if there is nothing to count. |
+| `action` | What the check or rule says: `report` or `drop`. |
+| `result` | What became of the article: `accepted`, `junk`, `dropped`, `rejected`, or for a post of a reader `refused` or `forwarded`. |
+| `peer`, `account` | Who sent the article. The other one is empty. |
+| `earlier` | For the oldest hit of a flood in the list, how many hits like it came before and are no longer there. Else 0. |
+| `sender`, `subject` | From the article, `null` if it is gone. |
+
+## `gonn spam show`
+
+```json
+{
+  "message_id": "<c7@example.net>",
+  "result": "dropped",
+  "known": true,
+  "groups": ["spam"],
+  "hits": [],
+  "article": {
+    "headers": [{ "name": "Subject", "value": "Our casino" }],
+    "text": "Come to our casino.\n",
+    "attachments": [{ "name": "a.png", "type": "image/png", "size": 4096 }]
+  }
+}
+```
+
+`result` is as in `spam list`, or empty if gonn cannot tell. `known` says whether the Message-ID is in history. `groups` has the groups that the article is in. `hits` has the hits as in `spam list`, without `sender` and `subject`. `article` is `null` if the article is not here. Its text is decoded, without characters that a terminal would obey, and cut after 1 MiB. `--full` makes no difference.
+
+## `gonn spam test`
+
+```json
+{
+  "message_id": "<c7@example.net>",
+  "result": "accepted",
+  "accepted_by": "",
+  "exempt": false,
+  "hits": [{ "check": "body", "rule": "", "count": 32, "limit": 5, "action": "report" }]
+}
+```
+
+`result` is what the filter would do: `accepted` or `dropped`. `accepted_by` is the `accept` rule that lets the article through, or empty. `exempt` is `true` if the filter leaves the article out, since all carried groups that it names are moderated. In both cases there are no hits.
+
 ## `gonn spam rule list`
 
 ```json

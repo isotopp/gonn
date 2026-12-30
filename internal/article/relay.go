@@ -92,3 +92,19 @@ func pathValueStart(block []byte) (at int, blank bool) {
 	}
 	return -1, false
 }
+
+// BeforeRelay returns the result of Parse for an article that this site stored as
+// it was before RelayPath: Path does not begin with identity, the site's own, and
+// the diagnostic. Any other article stays as it is. parsed itself is not changed.
+func BeforeRelay(parsed Parsed, identity string) Parsed {
+	first, rest, _ := strings.Cut(parsed.Headers.Get("Path"), "!")
+	diagnostic, rest, found := strings.Cut(rest, "!")
+	if !found || len(parsed.Path) == 0 || !strings.EqualFold(strings.TrimSpace(first), identity) ||
+		diagnostic != "" && !strings.HasPrefix(diagnostic, ".MISMATCH.") {
+		return parsed
+	}
+	parsed.Headers = maps.Clone(parsed.Headers)
+	parsed.Headers.Set("Path", rest)
+	parsed.Path = parsed.Path[1:]
+	return parsed
+}

@@ -58,3 +58,11 @@ func BenchmarkText(b *testing.B) {
 		articletext.Text(raw, 1<<18)
 	}
 }
+
+// What a terminal would obey goes, the lines and their beginnings stay.
+func TestSafeText(t *testing.T) {
+	const text = "one\x1b[31m\r\n  two\u202e\tthree\u0085\n\n\xff\u009bfour\x00"
+	if got, want := articletext.SafeText(text), "one[31m \n  two three \n\n\uFFFDfour"; got != want {
+		t.Errorf("%q; want %q", got, want)
+	}
+}

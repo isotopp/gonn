@@ -28,8 +28,13 @@ func TestChecksOfPosts(t *testing.T) {
 		candidate.Parsed.Newsgroups = []string{"local.a", "local.b"}
 		f.Check(candidate)
 	}
-	text := fmt.Sprint(f.Check(ownPost(t, noon, words)).Hits, f.Check(ownPost(t, noon, yEnc)).Hits)
-	if want := "[{body  3 1 report} {rule all 0 0 report}] [{binary  0 0 report} {rule all 0 0 report}]"; text != want {
+	text := ""
+	for _, body := range []string{words, yEnc} {
+		for _, hit := range f.Check(ownPost(t, noon, body)).Hits {
+			text += fmt.Sprintln(hit.Check, hit.Rule, hit.Count, hit.Limit, hit.Action)
+		}
+	}
+	if want := "body  3 1 report\nrule all 0 0 report\nbinary  0 0 report\nrule all 0 0 report\n"; text != want {
 		t.Errorf("%s; want %s", text, want)
 	}
 }

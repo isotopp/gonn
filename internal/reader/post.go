@@ -194,7 +194,7 @@ func (s *Service) commitPost(ctx context.Context, identity Identity, raw []byte,
 		return refuse(counters.TransferRejected, errors.New("reader credentials are no longer valid"))
 	}
 	checked, disposition, err := s.admission.CheckPost(ctx, admission.Post{
-		Raw: raw, AccountID: identity.accountID, Policy: account.policy, Moderates: account.moderates,
+		Raw: raw, AccountID: identity.accountID, Account: identity.username, Policy: account.policy, Moderates: account.moderates,
 		PathIdentity: settings.PathIdentity, Trace: trace, State: s.admission.State(),
 	})
 	if err != nil {

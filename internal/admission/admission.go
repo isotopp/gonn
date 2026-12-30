@@ -21,6 +21,7 @@ import (
 	"gonn/internal/postlimit"
 	"gonn/internal/site"
 	"gonn/internal/spamfilter"
+	"gonn/internal/spamhits"
 	"gonn/internal/spool"
 	"gonn/internal/storage"
 	"gonn/internal/submission"
@@ -103,6 +104,8 @@ type Options struct {
 	Unknown *unknowngroups.Table
 	// Spam checks the articles of peers. Nil checks nothing.
 	Spam SpamFilter
+	// SpamHits gets what Spam found. Nil keeps nothing.
+	SpamHits *spamhits.List
 }
 
 // Service files articles: it checks offers against history, stores
@@ -133,8 +136,10 @@ type Service struct {
 	// spamWarned does the same for a spam filter that fails, and copyWarned for a
 	// dropped article of which no copy is kept.
 	spamWarned, copyWarned everyMinute
-	// spam is Options.Spam.
-	spam SpamFilter
+	// spam is Options.Spam, and spamHits Options.SpamHits, which has a lock of its
+	// own.
+	spam     SpamFilter
+	spamHits *spamhits.List
 
 	// unknown is Options.Unknown, which has a lock of its own. unknownFailed
 	// says that the last SaveUnknownGroups failed.
@@ -214,6 +219,7 @@ func New(options Options) *Service {
 		pending: make(map[string]struct{}), checkFailed: make(map[string]time.Time), checks: newCheckQueue(options.Stop), groupsChanged: options.GroupsChanged,
 		unknown:  options.Unknown,
 		spam:     options.Spam,
+		spamHits: options.SpamHits,
 		articles: options.Articles, maxPending: maxPending,
 		checkgroupsLimits: options.Checkgroups, maxCheckgroupsBytes: maxCheckgroupsBytes,
 		controlChecks: ControlChecks{Err: errNoControlChecker},
@@ -536,18 +542,7 @@ func (a *Service) fileArticle(ctx context.Context, transfer Transfer, id string,
 		return rejected(errDateInFuture)
 	}
 
-	var carried []string
-	moderated, unmoderated := "", false
-	for _, name := range parsed.Newsgroups {
-		if group, found := active.Groups.Lookup(name); found {
-			carried = append(carried, name)
-			if !group.Moderated {
-				unmoderated = true
-			} else if moderated == "" {
-				moderated = name
-			}
-		}
-	}
+	carried, moderated, unmoderated := active.carried(parsed)
 	// Control messages need approval too (RFC 5537 section 5).
 	if moderated != "" && !parsed.Approved() {
 		slog.Log(ctx, a.unapprovedLevel(transfer.Peer, arrived), "article rejected: no Approved header for moderated group",
@@ -578,6 +573,7 @@ func (a *Service) fileArticle(ctx context.Context, transfer Transfer, id string,
 			checked = a.keepControl(ctx, transfer, parsed, raw)
 		}
 		if checked == nil {
+			a.recordHits(id, arrived, spamhits.Source{Peer: transfer.Peer}, spam, spamhits.Dropped)
 			return a.drop(ctx, transfer, parsed, raw, active)
 		}
 		spam = spam.Spared()
@@ -594,7 +590,33 @@ func (a *Service) fileArticle(ctx context.Context, transfer Transfer, id string,
 		decided = a.fileCarried(ctx, transfer, parsed, raw, active, arrived, carried, checked)
 	}
 	a.spamSettled(id, spam, decided)
+	if decided.settled() {
+		result := spamhits.Rejected
+		switch decided.disposition {
+		case counters.TransferAccepted:
+			result = spamhits.Accepted
+		case counters.TransferJunked:
+			result = spamhits.Junk
+		}
+		a.recordHits(id, arrived, spamhits.Source{Peer: transfer.Peer}, spam, result)
+	}
 	return decided
+}
+
+// carried returns the carried groups that an article names, the first moderated one
+// of them, and whether one is not moderated.
+func (s State) carried(parsed article.Parsed) (carried []string, moderated string, unmoderated bool) {
+	for _, name := range parsed.Newsgroups {
+		if group, found := s.Groups.Lookup(name); found {
+			carried = append(carried, name)
+			if !group.Moderated {
+				unmoderated = true
+			} else if moderated == "" {
+				moderated = name
+			}
+		}
+	}
+	return carried, moderated, unmoderated
 }
 
 // fileCarried files an article that passed all checks in the carried groups that

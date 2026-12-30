@@ -81,21 +81,23 @@ func (f *Filter) RestoreRuleHits(list []metadata.SpamRuleHits) {
 func (f *Filter) RulesCut() int64 { return f.rulesCut.Load() }
 
 // findRules returns the hits of the rules, or the name of the rule that accepts
-// the article, and counts them.
+// the article, and counts them unless the filter only looks.
 func (f *Filter) findRules(s *subject) (hits []Hit, accepted string) {
 	rules := f.rules.Load()
 	if rules.Len() == 0 {
 		return nil, ""
 	}
 	found := rules.Search(spamrules.Article{Groups: s.Parsed.Newsgroups, Arrived: s.Arrived, Text: s.ruleText})
-	if found.Cut {
+	if found.Cut && !s.looking {
 		f.rulesCut.Add(1)
 	}
 	for _, place := range found.Rules {
-		counted := rules.hits[place]
-		counted.count.Add(1)
-		counted.last.Store(s.Arrived.UnixNano())
-		s.onUndo(func() { counted.count.Add(-1) })
+		if !s.looking {
+			counted := rules.hits[place]
+			counted.count.Add(1)
+			counted.last.Store(s.Arrived.UnixNano())
+			s.onUndo(func() { counted.count.Add(-1) })
+		}
 		rule := rules.At(place)
 		if found.Accepted {
 			return nil, rule.Name

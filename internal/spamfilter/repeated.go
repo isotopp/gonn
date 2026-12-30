@@ -87,6 +87,10 @@ func findHost(s *subject) (count, limit int, hit bool) {
 
 // count counts the article in a table, until an undo.
 func (s *subject) count(t *table, k key, date time.Time) int {
+	s.repeated = k
+	if s.looking {
+		return t.next(k, date)
+	}
 	count, before := t.add(k, date, s.Arrived)
 	s.onUndo(func() { t.undo(k, date, count, before) })
 	return count

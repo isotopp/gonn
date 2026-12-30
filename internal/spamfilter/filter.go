@@ -26,6 +26,8 @@
 // that arrive together see each other. If the article is not decided on after all,
 // because it is deferred and will come again, the caller says so with Undo.
 //
+// Look says what Check would say, and counts nothing.
+//
 // # Counts
 //
 // The checks body, sender and host count the articles that have something in
@@ -89,6 +91,10 @@ type Hit struct {
 	Rule string
 	// Count is above Limit. Both are 0 if the check has nothing to count.
 	Count, Limit int
+	// Key stands for what the check has counted, such as the text for body. It is a
+	// keyed hash, and the same for all articles that count together. It is empty if
+	// Count is no count of articles.
+	Key string
 	// Action is what the hit does to the article: Report or Drop.
 	Action Mode
 }
@@ -102,7 +108,9 @@ type Verdict struct {
 	// AcceptedBy is the name of the rule that let the article through, or empty.
 	// Such an article has no hits, and no check has seen it.
 	AcceptedBy string
-	undo       []func()
+	// Exempt says that the settings leave the article out, so nothing has seen it.
+	Exempt bool
+	undo   []func()
 }
 
 // Spared returns the verdict for an article that is not dropped, whatever the
@@ -182,6 +190,10 @@ type subject struct {
 	filter   *Filter
 	settings *compiled
 	undo     []func()
+	// looking has the checks and rules count nothing.
+	looking bool
+	// repeated is the key that the current check has counted, or zero.
+	repeated key
 	// decodedBody is what text returns, once decoded is true.
 	decodedBody string
 	decoded     bool
@@ -203,11 +215,21 @@ func (s *subject) onUndo(undo func()) {
 
 // Check looks at an article and counts it.
 func (f *Filter) Check(candidate Article) Verdict {
+	return f.check(candidate, false)
+}
+
+// Look returns what Check would say about an article now, and changes nothing. If
+// the article was counted before, it is one of those that it is compared with.
+func (f *Filter) Look(candidate Article) Verdict {
+	return f.check(candidate, true)
+}
+
+func (f *Filter) check(candidate Article, looking bool) Verdict {
 	settings := f.current.Load()
 	if settings.ExemptModerated && candidate.Moderated {
-		return Verdict{}
+		return Verdict{Exempt: true}
 	}
-	s := subject{Article: candidate, filter: f, settings: settings}
+	s := subject{Article: candidate, filter: f, settings: settings, looking: looking}
 	ruled, accepted := f.findRules(&s)
 	if accepted != "" {
 		return Verdict{AcceptedBy: accepted, undo: s.undo}
@@ -219,8 +241,13 @@ func (f *Filter) Check(candidate Article) Verdict {
 		if mode == Off || candidate.Own && !forPosts(check.name) {
 			continue
 		}
-		if count, limit, hit := check.find(&s); hit {
-			verdict.Hits = append(verdict.Hits, Hit{Check: check.name, Count: count, Limit: limit, Action: mode})
+		s.repeated = key{}
+		if count, limit, found := check.find(&s); found {
+			hit := Hit{Check: check.name, Count: count, Limit: limit, Action: mode}
+			if s.repeated != (key{}) {
+				hit.Key = string(s.repeated[:])
+			}
+			verdict.Hits = append(verdict.Hits, hit)
 			verdict.Drop = verdict.Drop || mode == Drop
 		}
 	}

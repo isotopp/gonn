@@ -32,7 +32,9 @@ type readerWithdrawal struct {
 type Post struct {
 	Raw       []byte
 	AccountID string
-	Policy    groups.Policy
+	// Account is the name of the account, for the operator.
+	Account string
+	Policy  groups.Policy
 	// Moderates selects the moderated groups the account may approve posts
 	// for.
 	Moderates    groups.Policy
@@ -131,7 +133,7 @@ func (a *Service) CheckPost(ctx context.Context, request Post) (CheckedPost, cou
 	if err != nil {
 		return CheckedPost{}, counters.TransferRejected, err
 	}
-	a.postSpamSettled(request.AccountID, parsed.MessageID, spam, counters.TransferWanted)
+	a.postSpamSettled(request.Account, parsed.MessageID, spam, counters.TransferWanted)
 	return checked, counters.TransferWanted, nil
 }
 
@@ -194,7 +196,7 @@ func (a *Service) FilePost(ctx context.Context, post CheckedPost) (Article, Comm
 		},
 	}
 	committed, err := a.Commit(ctx, active, incoming)
-	a.postSpamSettled(request.AccountID, parsed.MessageID, spam, committed.Result)
+	a.postSpamSettled(request.Account, parsed.MessageID, spam, committed.Result)
 	return incoming, committed, err
 }
 

@@ -23,6 +23,9 @@ func spamCommand(site *string) *cobra.Command {
 	spam.AddCommand(
 		spamModeCommand(site),
 		spamRuleCommand(site),
+		spamListCommand(site),
+		spamShowCommand(site),
+		spamTestCommand(site),
 		withJSONOutput(&cobra.Command{
 			Use:   "status",
 			Short: "Show the mode and the limits of each check of the spam filter",
@@ -72,14 +75,14 @@ pattern names it.`,
 	return mode
 }
 
-// saveSpamCounts writes the counts of the spam filter to the metadata database. A
-// failure is logged once, until it works again; the counts stay in memory until
-// then.
+// saveSpamCounts writes the counts of the spam filter and the list of its hits to
+// the metadata database. A failure is logged once, until it works again; they stay
+// in memory until then.
 func (s *daemon) saveSpamCounts(ctx context.Context) {
 	if !s.state.WritesStores() {
 		return
 	}
-	err := s.spam.Save(ctx, time.Now())
+	err := errors.Join(s.spam.Save(ctx, time.Now()), s.spamHits.Save(ctx, time.Now()))
 	s.state.ControlWrite(err)
 	if failed := err != nil; s.spamUnsaved.Swap(failed) != failed {
 		if failed {
