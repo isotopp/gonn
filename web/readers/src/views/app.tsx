@@ -14,7 +14,7 @@ import { LoginView } from "./login";
 import { MenuView } from "./menu";
 import { RulesView } from "./rules";
 import { SearchView, ThreadView } from "./search";
-import { useApp } from "./use";
+import { useApp } from "../../../shared/views/use";
 import { DraftView, WriteView } from "./write";
 
 export function AppView({ app }: { app: App }) {

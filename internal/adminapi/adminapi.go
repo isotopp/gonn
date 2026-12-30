@@ -83,10 +83,12 @@
 package adminapi
 
 import (
+	"context"
 	"net/http"
 	"sync"
 
 	"gonn/internal/admins"
+	"gonn/internal/attention"
 	"gonn/internal/control"
 	"gonn/internal/weblogin"
 )
@@ -117,6 +119,9 @@ type Options struct {
 	Act func(account string, req control.Request) (control.Response, error)
 	// Site returns what the app shows of the site on each page. It is sent as JSON.
 	Site func() any
+	// Attention returns what needs attention, for all accounts. It gives up when the
+	// context of the request ends.
+	Attention func(context.Context) (attention.List, error)
 }
 
 // Service is the interface. It answers every request with 404 until Offer

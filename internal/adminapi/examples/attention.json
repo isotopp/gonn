@@ -1,0 +1,194 @@
+{
+  "items": [
+    {
+      "name": "admission-stopped",
+      "severity": "urgent",
+      "text": "gonn takes no articles and no posts. A database failed or is damaged. Look at the disk first. Only a restart ends this state.",
+      "page": "storage",
+      "chapter": "/handbooks/operator/handbook/17-troubleshooting#admission-paused-or-stopped"
+    },
+    {
+      "name": "certificate-ends",
+      "severity": "urgent",
+      "text": "The TLS certificate, or one in its chain, ended on 2026-12-30 11:00 UTC. Peers and readers refuse to connect.",
+      "chapter": "/handbooks/operator/handbook/17-troubleshooting#the-certificate-is-not-renewed"
+    },
+    {
+      "name": "no-articles",
+      "severity": "urgent",
+      "text": "gonn has accepted no article for an hour. Look at the peers that send to this site.",
+      "page": "feed",
+      "chapter": "/handbooks/operator/handbook/17-troubleshooting#the-incoming-feed-stops"
+    },
+    {
+      "name": "free-space-low",
+      "severity": "warning",
+      "text": "The storage directory has 1.5 GiB left. Below 1 GiB, gonn takes no more articles.",
+      "page": "storage",
+      "chapter": "/handbooks/operator/handbook/06-storage#disk-space"
+    },
+    {
+      "name": "articles-not-queued",
+      "severity": "warning",
+      "about": {
+        "kind": "peer",
+        "name": "down.example"
+      },
+      "text": "Some articles of the last quarter of an hour were not put in the queue for down.example, so it will not get them from here.",
+      "page": "peers",
+      "chapter": "/handbooks/operator/handbook/17-troubleshooting#a-queue-does-not-take-articles"
+    },
+    {
+      "name": "articles-deferred",
+      "severity": "warning",
+      "text": "Articles arrive but cannot be filed. The peers send them again later. A buffer may have failed.",
+      "page": "feed",
+      "chapter": "/handbooks/operator/handbook/17-troubleshooting#articles-arrive-but-are-not-accepted"
+    },
+    {
+      "name": "mostly-rejected",
+      "severity": "warning",
+      "text": "gonn has rejected many of the articles that peers sent in the last hours. They may be for groups that the site does not carry, too old or too large.",
+      "page": "feed",
+      "chapter": "/handbooks/operator/handbook/17-troubleshooting#articles-arrive-but-are-not-accepted"
+    },
+    {
+      "name": "peer-takes-nothing",
+      "severity": "warning",
+      "about": {
+        "kind": "peer",
+        "name": "down.example"
+      },
+      "text": "Nothing could be delivered to down.example for an hour, and 20000 articles wait. The peer is down, refuses the connection, or is too slow.",
+      "page": "peers",
+      "chapter": "/handbooks/operator/handbook/17-troubleshooting#a-downstream-does-not-receive-articles"
+    },
+    {
+      "name": "long-queue",
+      "severity": "warning",
+      "about": {
+        "kind": "peer",
+        "name": "down.example"
+      },
+      "text": "20000 articles wait for down.example. The peer is down, refuses the connection, or is too slow.",
+      "page": "peers",
+      "chapter": "/handbooks/operator/handbook/17-troubleshooting#a-downstream-does-not-receive-articles"
+    },
+    {
+      "name": "peer-refuses-all",
+      "severity": "warning",
+      "about": {
+        "kind": "peer",
+        "name": "full.example"
+      },
+      "text": "full.example has refused every article for hours. It gets them all from others, or its subscription and yours do not match.",
+      "page": "peers",
+      "chapter": "/handbooks/operator/handbook/17-troubleshooting#a-downstream-does-not-receive-articles"
+    },
+    {
+      "name": "slow-syncs",
+      "severity": "warning",
+      "about": {
+        "kind": "buffer",
+        "name": "main"
+      },
+      "text": "Writing the buffer main to disk takes more than 0.5 s each time. The disk is slow, or it fails.",
+      "page": "storage",
+      "chapter": "/handbooks/operator/handbook/17-troubleshooting#slow-filing-or-syncs"
+    },
+    {
+      "name": "writer-busy",
+      "severity": "warning",
+      "text": "For half an hour, gonn has been filing articles more than 80 % of the time. The disk is too slow for the feed.",
+      "page": "storage",
+      "chapter": "/handbooks/operator/handbook/17-troubleshooting#slow-filing-or-syncs"
+    },
+    {
+      "name": "compaction-behind",
+      "severity": "warning",
+      "text": "The article store has more than 1 GB still to rewrite, and it grows. The disk is too slow for the feed, or nearly full.",
+      "page": "storage",
+      "chapter": "/handbooks/operator/handbook/11-monitoring#the-article-store"
+    },
+    {
+      "name": "moderator-mail-fails",
+      "severity": "warning",
+      "text": "In the last hour, posts to moderated groups could not be mailed to the moderator. Their authors got an error.",
+      "page": "readers",
+      "chapter": "/handbooks/operator/handbook/17-troubleshooting#posts-to-moderated-groups-fail"
+    },
+    {
+      "name": "control-checks-off",
+      "severity": "warning",
+      "text": "gonn cannot check the signatures of control messages. So signed messages that create or remove groups have no effect.",
+      "chapter": "/handbooks/operator/handbook/17-troubleshooting#control-messages-do-not-do-what-you-expect"
+    },
+    {
+      "name": "web-reader-fails",
+      "severity": "warning",
+      "text": "In the last hour, the newsreader in the browser got errors from gonn. The log has the reason.",
+      "page": "readers",
+      "chapter": "/handbooks/operator/handbook/17-troubleshooting#the-web-interface-for-readers"
+    },
+    {
+      "name": "search-behind",
+      "severity": "warning",
+      "text": "Searches miss the articles of the last 42 minutes.",
+      "page": "searches",
+      "chapter": "/handbooks/operator/handbook/17-troubleshooting#searches-fail-or-find-too-little"
+    },
+    {
+      "name": "history-unreadable",
+      "severity": "warning",
+      "text": "The history of the metrics cannot be read. So this list may lack what shows only over time, such as a feed that has stopped or a long queue. The log has the reason.",
+      "chapter": "/handbooks/operator/handbook/11-monitoring#logs"
+    },
+    {
+      "name": "free-space-unreadable",
+      "severity": "warning",
+      "text": "The free space of the storage directory cannot be read, so nothing here warns you of a full disk. The log has the reason.",
+      "chapter": "/handbooks/operator/handbook/11-monitoring#logs"
+    },
+    {
+      "name": "queue-unreadable",
+      "severity": "warning",
+      "about": {
+        "kind": "peer",
+        "name": "down.example"
+      },
+      "text": "The queue for down.example cannot be read, so it is not known how many articles wait. The log has the reason.",
+      "page": "peers",
+      "chapter": "/handbooks/operator/handbook/17-troubleshooting#a-queue-does-not-take-articles"
+    },
+    {
+      "name": "search-unreadable",
+      "severity": "warning",
+      "text": "It is not known whether searches find the latest articles. The log has the reason.",
+      "chapter": "/handbooks/operator/handbook/11-monitoring#logs"
+    },
+    {
+      "name": "control-messages-unreadable",
+      "severity": "warning",
+      "text": "The review list cannot be read, so it is not known whether control messages wait. The log has the reason.",
+      "chapter": "/handbooks/operator/handbook/11-monitoring#logs"
+    },
+    {
+      "name": "unknown-groups-unreadable",
+      "severity": "warning",
+      "text": "The unknown groups cannot be counted, so it is not known whether some wait for a decision. The log has the reason.",
+      "chapter": "/handbooks/operator/handbook/11-monitoring#logs"
+    },
+    {
+      "name": "control-messages-wait",
+      "severity": "notice",
+      "text": "1 control message waits for your review.",
+      "chapter": "/handbooks/operator/handbook/07-groups#the-review-list"
+    },
+    {
+      "name": "unknown-groups-wait",
+      "severity": "notice",
+      "text": "12 groups that the site does not carry wait for your decision.",
+      "chapter": "/handbooks/operator/handbook/07-groups#from-the-list-to-the-decision"
+    }
+  ]
+}

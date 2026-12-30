@@ -19,6 +19,7 @@ import (
 	"gonn/internal/admission"
 	"gonn/internal/admissionstate"
 	"gonn/internal/articles"
+	"gonn/internal/attention"
 	"gonn/internal/control"
 	"gonn/internal/controlkeys"
 	"gonn/internal/disksync"
@@ -132,6 +133,10 @@ import (
 // scrape does. It writes the sample to its own file after that, without any of these
 // locks, and nobody who holds one of them waits for it.
 //
+// What needs attention (attention.go) is looked up when a browser asks, at most every
+// five seconds. Like a scrape, that takes the daemon's mutex and other locks for a
+// moment. The databases and the history are read without any of them.
+//
 // The sync round (sync_round.go) runs in its own goroutine and takes no
 // lock of its own that others wait for. It reads its groups through
 // storage.Manager.Active, which takes no lock, and outbound.Service.OpenQueues,
@@ -221,6 +226,9 @@ type daemon struct {
 
 	// metrics keeps the history of the metrics while a web interface shows it.
 	metrics *metrichistory.History
+
+	// attention makes the list of what needs attention for the web admin interface.
+	attention *attention.Watch
 
 	// logins counts failed logins for transit, reader and management.
 	logins *loginguard.Counter
@@ -477,6 +485,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		FreeSpace:  func() (uint64, error) { return freeSpaceOf(hooks, storageDir) },
 		SyncRounds: server.rounds, Search: server.headers, LoginFailures: server.logins, Readers: server.readerCore, Users: server.users,
 		Admins: &server.admins, AdminSite: server.webSite,
+		AdminAttention: func(ctx context.Context) (attention.List, error) { return server.attention.List(ctx) },
 		// An action does not end with its request, so it gets this context.
 		AdminAct: func(account string, req control.Request) (control.Response, error) {
 			return server.respondToWeb(webActions, account, req)
@@ -488,6 +497,10 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	// It ends before all that it takes its samples of.
 	server.metrics = metrichistory.Start(ctx, server.metricsHistoryOptions(storageDir, cfg.Web))
 	defer server.metrics.Stop()
+	// Only requests ask it, and management.Close waits for them.
+	server.attention = attention.NewWatch(attention.Sources{
+		Context: webActions, Look: server.lookForAttention, Read: server.metrics.Read,
+	})
 	listeners, err := server.prepareListeners(cfg)
 	if err != nil {
 		return err

@@ -39,7 +39,7 @@ The listener serves HTTPS only, with the site's TLS certificate (TLS 1.2 or late
 | `GET /readers/v1/assets/{name}` | none | Its scripts and styles |
 | `/readers/api/v1/…` | reader session | The newsreader's calls; see the [reader API reference](reader-api.md) |
 | `GET /admin/` | none | Redirects to the current version of the admin app, `/admin/v1/` |
-| `GET /admin/v1/` | none | The admin app, version 1 (HTML). So far, only a page that says that it is still to come |
+| `GET /admin/v1/` | none | The admin app, version 1 (HTML) |
 | `GET /admin/v1/assets/{name}` | none | Its scripts and styles |
 | `/admin/api/…` | admin session | The calls of the admin app, [private to it](#the-admin-interface) |
 | `GET /metrics` | metrics token | Prometheus metrics. Exists only when `metrics.token-file` is set; otherwise `404`. See [metrics](metrics.md). |
@@ -79,6 +79,8 @@ Any other change, such as another name, type or meaning of a field, or another s
 The calls below `/admin/api/` belong to the admin app, which is part of the program. **They have no version, and any release may change or remove them without notice.** Do not write a program for them: for scripts there are the [`gonn` commands](cli.md), some with [JSON output](json-output.md).
 
 An [admin account](cli.md#admin-accounts) logs in with its name and password. Its session ends after an hour without use, after 12 hours in any case, when gonn stops, when `web.admin` is turned off, and at once when the account is disabled, removed or gets another password. An account has at most 20 sessions; one more ends its oldest. A read-only account sees only the statistics. Failed logins count together with those of [all other logins](#authentication-for-subscription-endpoints), and are in the log with `service=admin`.
+
+The app lists what needs attention, by the rules of the [example alerts](../handbook/11-monitoring.md#alerts) and with the same limits. It adds free space below twice `disk.min-free`, control messages that wait for review, and unknown groups that wait for a decision. A rule about a time, such as an hour without articles, needs the [history of metrics](metrics.md#the-history-of-metrics) for that time first. A read-only account sees this list too. It has names of peers and buffers, but none of groups, and no text of an error.
 
 Each change that an account makes is in the [journal](cli.md#gonn-admin) under its name. A change that has begun goes on if the browser goes away.
 

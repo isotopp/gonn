@@ -1,7 +1,7 @@
 # gonn build and test targets. Run `make help` for the list.
 #
-# The Go build uses the vendor tree and no cgo. The web apps in web/peers and
-# web/readers are built with npm; their output in web/dist is committed and
+# The Go build uses the vendor tree and no cgo. The web apps in web/peers,
+# web/readers and web/admin are built with npm; their output in web/dist is committed and
 # embedded, so `make build` works without npm. Run `make web` after changing
 # one.
 

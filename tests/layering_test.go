@@ -49,6 +49,7 @@ var layers = []layer{
 		"internal/article",
 		"internal/articles",
 		"internal/articletext",
+		"internal/attention",
 		"internal/checkgroups",
 		"internal/control",
 		"internal/controlkeys",

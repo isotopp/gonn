@@ -1,67 +1,5 @@
-/* Rules select by one or two classes, so that a theme can override them. Every value with
-   a unit is a custom property of theme.css. */
-
-*, *::before, *::after { box-sizing: border-box; }
-
-html, body { height: 100%; margin: 0; }
-
-body {
-  background: var(--color-page);
-  color: var(--color-text);
-  font: var(--text-normal) / var(--line-normal) var(--font-text);
-}
-
-[hidden] { display: none !important; }
-
-.app {
-  height: 100%;
-  height: 100dvh;
-  display: flex;
-  flex-direction: column;
-  padding: var(--edge-top) var(--edge-right) var(--edge-bottom) var(--edge-left);
-  background: var(--color-panel);
-}
-
-/* Text that only a screen reader gets. */
-.spoken {
-  position: absolute;
-  width: var(--border);
-  height: var(--border);
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.quiet { color: var(--color-text-quiet); font-size: var(--text-small); }
-.error { color: var(--color-error); }
-
-.button {
-  min-height: var(--button-height);
-  padding: var(--space-1) var(--space-3);
-  border: var(--border) solid transparent;
-  border-radius: var(--radius);
-  background: none;
-  color: var(--color-text-quiet);
-  font: inherit;
-  cursor: pointer;
-  text-decoration: none;
-}
-.button:hover { background: var(--color-hover); color: var(--color-text); }
-.button:disabled { opacity: 0.6; cursor: default; }
-.button.is-main { background: var(--color-accent); color: var(--color-on-accent); font-weight: var(--weight-strong); }
-.button.is-framed { border-color: var(--color-field-line); color: var(--color-text); }
-
-.button:focus-visible, .field:focus-visible { outline: var(--focus) solid var(--color-accent); outline-offset: var(--focus); }
-
-.field {
-  min-height: var(--button-height);
-  padding: var(--space-1) var(--space-3);
-  border: var(--border) solid var(--color-field-line);
-  border-radius: var(--radius);
-  background: var(--color-panel);
-  color: var(--color-text);
-  font: inherit;
-}
+/* What only the newsreader has. It comes after theme.css and controls.css in web/shared,
+   and keeps to the same rules. */
 
 .key {
   font: var(--text-tiny) var(--font-code);
@@ -71,69 +9,7 @@ body {
   margin-inline-start: var(--space-2);
 }
 
-.app-header, .app-footer {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-4);
-  background: var(--color-panel);
-}
-.app-header { border-bottom: var(--border) solid var(--color-line); }
-.app-title {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  font-size: var(--text-title);
-  line-height: var(--line-normal);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.app-main { flex: 1; min-height: 0; overflow-y: auto; background: var(--color-page); }
-.app-main:focus { outline: none; }
-
-.start { padding: var(--space-6) var(--space-4); text-align: center; }
-
-.login {
-  width: 100%;
-  max-width: var(--width-form);
-  margin: var(--space-6) auto;
-  padding: var(--space-5);
-}
-.login-title { margin: 0 0 var(--space-3); font-size: var(--text-heading); line-height: var(--line-tight); }
-.login-form { display: flex; flex-direction: column; gap: var(--space-1); }
-.login-label { margin-top: var(--space-3); font-weight: var(--weight-strong); }
-.login-button { margin-top: var(--space-5); }
-
-.notice {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-3);
-  max-width: var(--width-list);
-  margin: var(--space-4) auto;
-  padding: var(--space-3) var(--space-4);
-  border: var(--border) solid var(--color-line);
-  border-radius: var(--radius-large);
-  background: var(--color-panel);
-}
-.notice-text { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.notice-title { margin: 0; font-size: var(--text-normal); }
-
 .grow { flex: 1; }
-.connection-text {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2) var(--space-3);
-  margin: 0;
-  padding: var(--space-2) var(--space-4);
-  border-bottom: var(--border) solid var(--color-line);
-  background: var(--color-selected);
-}
-.caps { margin: 0; color: var(--color-error); font-weight: var(--weight-strong); }
 .app-place { white-space: nowrap; }
 .app-place:empty { display: none; }
 .go { display: flex; align-items: center; justify-content: center; min-width: 0; }
@@ -438,21 +314,6 @@ body {
   .popup-button { opacity: 1; }
 }
 
-.dialog {
-  width: 100%;
-  max-width: var(--width-dialog);
-  max-height: 85%;
-  padding: 0;
-  border: var(--border) solid var(--color-line);
-  border-radius: var(--radius-large);
-  background: var(--color-panel);
-  color: var(--color-text);
-}
-.dialog::backdrop { background: var(--color-backdrop); }
-.dialog-content { padding: var(--space-4) var(--space-5) var(--space-5); }
-.dialog-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); }
-.dialog-title { margin: 0; font-size: var(--text-title); }
-
 .help-handbook { margin: 0 0 var(--space-3); }
 .help-link { color: var(--color-accent); }
 .help-link:focus-visible { outline: var(--focus) solid var(--color-accent); outline-offset: var(--focus); }
@@ -498,8 +359,6 @@ body {
 .option.is-current { background: var(--color-selected); }
 .option-name { overflow-wrap: anywhere; }
 .option-count { flex: none; }
-.dialog-text { margin: 0; }
-.dialog-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin: var(--space-4) 0 0; }
 .options-note { margin: var(--space-2) 0 0; }
 
 .popup { position: fixed; inset: var(--popup-y) auto auto var(--popup-x); width: max-content; max-width: calc(100% - var(--space-4)); margin: 0; }
@@ -563,7 +422,5 @@ body {
   .article { padding: var(--space-4) var(--space-3) var(--space-5); }
   .article-charset { margin-inline-start: var(--space-3); flex-wrap: wrap; }
 
-  .dialog { max-width: 100%; }
-  .dialog-content { padding: var(--space-3) var(--space-4) calc(var(--space-4) + var(--edge-bottom)); }
   .popup { inset: auto 0 0; width: 100%; max-width: none; border-radius: var(--radius-large) var(--radius-large) 0 0; }
 }
