@@ -24,6 +24,7 @@ import (
 	"gonn/internal/counters"
 	"gonn/internal/handbooks"
 	"gonn/internal/headerfollow"
+	"gonn/internal/listen"
 	"gonn/internal/loginguard"
 	"gonn/internal/metadata"
 	"gonn/internal/metrichistory"
@@ -297,7 +298,7 @@ func (s *Service) PrepareHTTPS(cfg site.WebSettings) (*Change, error) {
 		return change, nil
 	}
 
-	socket, err := net.Listen("tcp", cfg.Address)
+	socket, err := s.management.replace(cfg.Address)
 	if err != nil {
 		return nil, fmt.Errorf("bind HTTPS management listener: %w", err)
 	}
@@ -349,6 +350,16 @@ func (c *Change) Commit() {
 		}()
 		c.opened = false
 	}
+}
+
+// replace opens a listener that takes the place of m, which may be nil and serves until
+// it is closed.
+func (m *managementEndpoint) replace(address string) (net.Listener, error) {
+	var leaving []net.Listener
+	if m != nil {
+		leaving = append(leaving, m.listener)
+	}
+	return listen.Listen(context.Background(), address, leaving...)
 }
 
 func (m *managementEndpoint) close() {

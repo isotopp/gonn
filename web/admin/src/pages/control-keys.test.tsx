@@ -40,13 +40,13 @@ it("shows each key with what it is good for, how strong it is, and what a signat
     "<img src=x onerror=boom()>", "de.admin.news.announce, <moderator@dana.de>", "news.announce.newgroups", "<script>boom()</script>"]);
   expect(all(".key-header").map((header) => [...header.querySelectorAll(".key-badge")].map((badge) => badge.textContent))).toEqual([
     ["On", "Expired"], ["On", "Weak"], ["On"], ["Off", "Revoked", "Weak"]]);
-  const facts = Object.fromEntries([...card.querySelectorAll(".key-fact")].map((fact) => [fact.children[0]!.textContent, fact.children[1]!.textContent]));
+  const facts = Object.fromEntries([...card.querySelectorAll(".key .fact")].map((fact) => [fact.children[0]!.textContent, fact.children[1]!.textContent]));
   expect(facts).toMatchObject({ Groups: "de.*", Made: "1996-05-18, 30 years ago" });
   expect(facts["Signed message"]).toContain("takes effect at once");
   expect(facts.Type).toContain("RSA 1024");
   expect(facts.Type).toContain("too weak for new signatures");
   expect(facts.Fingerprint).toContain("5BB05288BF55194F667DC2AE16262825");
-  expect(all(".key-fact").filter((fact) => fact.textContent!.includes("past its expiry date"))).toHaveLength(1);
+  expect(all(".key .fact").filter((fact) => fact.textContent!.includes("past its expiry date"))).toHaveLength(1);
   // Names are text, and each is apart from what is around it.
   expect(root.querySelectorAll("img, script")).toHaveLength(0);
   expect(all(".key-title bdi")).toHaveLength(5);

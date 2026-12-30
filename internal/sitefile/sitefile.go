@@ -4,6 +4,7 @@
 package sitefile
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -18,6 +19,9 @@ func Path(site, name string) string {
 	return filepath.Join(site, name)
 }
 
+// ErrNotPrivate says what a file with a secret must be, as the end of a sentence.
+var ErrNotPrivate = errors.New("must be a private regular file")
+
 // CheckPrivate refuses a file holding a secret unless it is a regular file
 // that neither its group nor others may access, the rule peer files follow.
 // A symbolic link is judged by the file it names.
@@ -27,7 +31,7 @@ func CheckPrivate(path string) error {
 		return err
 	}
 	if !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 {
-		return fmt.Errorf("%s must be a private regular file", path)
+		return fmt.Errorf("%s %w", path, ErrNotPrivate)
 	}
 	return nil
 }

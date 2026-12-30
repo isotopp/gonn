@@ -39,6 +39,7 @@ var settings = kind{name: "setting", actions: []string{"config.sources"}, state:
 // settingsData is the reply of config.sources.
 type settingsData struct {
 	Settings      []site.State `json:"settings"`
+	Paths         []site.State `json:"paths"`
 	SiteYAMLError string       `json:"site_yaml_error"`
 }
 
@@ -78,9 +79,11 @@ func listSettings(c *call, _ none) (any, error) {
 		return nil, err
 	}
 	answer := struct {
-		Settings      []marked `json:"settings"`
-		SiteYAMLError string   `json:"site_yaml_error,omitempty"`
-	}{Settings: []marked{}, SiteYAMLError: all.SiteYAMLError}
+		Settings []marked `json:"settings"`
+		// Paths have no mark, since no call changes them.
+		Paths         []site.State `json:"paths"`
+		SiteYAMLError string       `json:"site_yaml_error,omitempty"`
+	}{Settings: []marked{}, Paths: all.Paths, SiteYAMLError: all.SiteYAMLError}
 	for _, setting := range all.Settings {
 		one, err := settings.mark(setting.Key, setting)
 		if err != nil {

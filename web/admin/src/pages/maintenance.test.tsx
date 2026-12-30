@@ -34,13 +34,21 @@ it("says of each job what it does, how long it takes, and what happens if someth
 
 it("shows the last end of each job from the journal, as text", async () => {
   const { part, root } = await open();
-  expect(part("Expiry").querySelector(".maintenance-last")!.textContent).toMatch(/^Last run by hand: Done, .*, by command/);
+  expect(part("Expiry").querySelector(".maintenance-last")!.textContent).toMatch(/^Last run by hand: Done, .*, by command.*cleared 3 body references, 1 weeks of history/);
   const check = part("Check of the stores").querySelector(".maintenance-last")!;
   expect(check.textContent).toMatch(/Failed, .*, by zoe/);
   expect(check.textContent).toContain('"/srv/<b>gonn</b>": damaged: 000018.sst; admission stopped');
   expect(root.querySelector(".maintenance-last b")).toBeNull();
   expect(part("Header file for searches").querySelector(".maintenance-last")!.textContent).toBe("Nobody has started this yet, as far as the journal goes back.");
   expect(check.querySelector("a")!.getAttribute("href")).toBe("#/journal?action=storage.check");
+});
+
+it("shows a run that somebody stopped as stopped, and not as a failure", async () => {
+  const entry = { ...example.last["storage.check"], error: "stopped by zoe: check article store", stopped: true };
+  const { part } = await open({ "GET /maintenance": { ...quiet, last: { "storage.check": entry } } });
+  const last = part("Check of the stores").querySelector(".maintenance-last")!;
+  expect(last.textContent).toMatch(/^Last run: Stopped, .*stopped by zoe: check article store$/);
+  expect(last.querySelector(".error")).toBeNull();
 });
 
 it("runs a job to its end, and then shows the end from the journal", async () => {

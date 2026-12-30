@@ -112,3 +112,28 @@ func TestWaiting(t *testing.T) {
 		t.Errorf("the same file waits: %v, %v", slices.Sorted(maps.Keys(got)), err)
 	}
 }
+
+// Every key below paths is there, with what site.yaml has and gonn does not use.
+func TestPathStates(t *testing.T) {
+	t.Parallel()
+	running := defaultConfig()
+	file := running
+	running.Paths.Storage, file.Paths.Storage = "/srv/gonn", "/srv/news"
+	states := PathStates(running, &file)
+	var keys []string
+	fields := reflect.TypeFor[DataPaths]()
+	for i := range fields.NumField() {
+		keys = append(keys, "paths."+fields.Field(i).Tag.Get("yaml"))
+	}
+	for i, state := range states {
+		if i >= len(keys) || state.Key != keys[i] || state.Default == "" || state.Value == "" || state.Web || state.WebRefusal == "" || state.Change != ChangeRestart {
+			t.Errorf("%+v", state)
+		}
+		if waits := state.Waiting != nil; waits != (i == 0) || waits && *state.Waiting != "/srv/news" {
+			t.Errorf("%s waits: %v", state.Key, waits)
+		}
+	}
+	if len(states) != len(keys) || states[0].Value != "/srv/gonn" || PathStates(running, nil)[0].Waiting != nil {
+		t.Errorf("%+v", states)
+	}
+}

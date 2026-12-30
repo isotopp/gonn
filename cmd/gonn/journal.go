@@ -25,25 +25,55 @@ type journal interface {
 // for control.Timeout, and must not miss what its action did.
 const journalWait = 2 * time.Second
 
-// enterResult enters a change or a check that ended with err. If the end of ctx cut it short, the
-// entry says why ctx ended: gonn was told to stop, or an admin stopped the job.
-func (s *daemon) enterResult(ctx context.Context, by string, req control.Request, err error, named ...string) {
+// An action that was stopped has an error that begins with one of these.
+const (
+	stoppedByAdmin  = "stopped by " // With the name, as adminapi says it.
+	stoppedWithGonn = "stopped with gonn"
+)
+
+// wasStopped says whether the error of an entry is that somebody stopped the action,
+// and not that it failed.
+func wasStopped(failure string) bool {
+	return strings.HasPrefix(failure, stoppedByAdmin) || strings.HasPrefix(failure, stoppedWithGonn)
+}
+
+// enterResult enters a change or a check that ended with output, or with err. If the end
+// of ctx cut it short, the entry says why ctx ended: gonn was told to stop, or an admin
+// stopped the job.
+func (s *daemon) enterResult(ctx context.Context, by string, req control.Request, output string, err error, named ...string) {
 	failure := ""
 	if err != nil {
+		output = ""
 		failure = err.Error()
-		if cause := context.Cause(ctx); cause != nil {
-			failure = strings.ReplaceAll(failure, context.Canceled.Error(), cause.Error())
+		if cause := context.Cause(ctx); cause != nil && !errors.Is(cause, context.Canceled) {
+			failure = stopText(failure, cause.Error(), errors.Is(err, context.Canceled))
 		}
 	}
-	s.enter(ctx, by, req, failure, named...)
+	s.enter(ctx, by, req, output, failure, named...)
+}
+
+// stopText puts the cause into the error of an action whose context has ended. If that
+// is why it ended, the cause comes first.
+func stopText(failure, cause string, stopped bool) string {
+	canceled := context.Canceled.Error()
+	if !stopped { // Such as damage that was found before.
+		return strings.ReplaceAll(failure, canceled, cause)
+	}
+	if !strings.HasPrefix(cause, stoppedByAdmin) {
+		cause = stoppedWithGonn + " (" + cause + ")"
+	}
+	if rest := strings.TrimPrefix(strings.ReplaceAll(failure, ": "+canceled, ""), canceled); rest != "" {
+		return cause + ": " + rest
+	}
+	return cause
 }
 
 // enter writes a change or a check that by asked for to the log and the journal, whether it
-// worked or failed with the error failure. named are the things that the action
+// worked with output or failed with the error failure. named are the things that the action
 // named itself. If the journal cannot be written, it logs that, and the change
 // stands. It takes no lock of the daemon, and the caller holds none.
-func (s *daemon) enter(ctx context.Context, by string, req control.Request, failure string, named ...string) {
-	what := control.Describe(req, failure, named...)
+func (s *daemon) enter(ctx context.Context, by string, req control.Request, output, failure string, named ...string) {
+	what := control.Describe(req, failure, named...).WithResult(req.Action, output)
 	entry := metadata.JournalEntry{At: time.Now(), By: by, Action: req.Action,
 		About: what.About, AboutCount: what.Count, Details: what.Details, Error: what.Error}
 	result := "done"
@@ -90,6 +120,8 @@ type loggedChange struct {
 	Details    string   `json:"details"`
 	// Error is why the change failed, and left out if it did not.
 	Error string `json:"error,omitempty"`
+	// Stopped is set if somebody stopped it, which Error then says.
+	Stopped bool `json:"stopped,omitempty"`
 }
 
 // Text has a line for each entry. What is empty is a dash, so that each line has
@@ -107,7 +139,9 @@ func (l changeLog) Text() string {
 	var out strings.Builder
 	for _, entry := range l.Entries {
 		result := "done"
-		if entry.Error != "" {
+		if entry.Stopped {
+			result = printable(entry.Error)
+		} else if entry.Error != "" {
 			result = "failed: " + printable(entry.Error)
 		}
 		fmt.Fprintf(&out, "%s\t%s\t%s\t%s\t%s\t%s\n", entry.Time.Format(time.RFC3339), column(entry.By), column(entry.Action),
@@ -169,7 +203,7 @@ func (s *daemon) readJournal(ctx context.Context, args []string) (changeLog, err
 	log := changeLog{Entries: make([]loggedChange, 0, len(entries))}
 	for _, entry := range entries {
 		log.Entries = append(log.Entries, loggedChange{ID: entry.ID, Time: entry.At.UTC().Truncate(time.Second), By: entry.By,
-			Action: entry.Action, About: entry.About, AboutCount: entry.AboutCount, Details: entry.Details, Error: entry.Error})
+			Action: entry.Action, About: entry.About, AboutCount: entry.AboutCount, Details: entry.Details, Error: entry.Error, Stopped: wasStopped(entry.Error)})
 	}
 	return log, nil
 }

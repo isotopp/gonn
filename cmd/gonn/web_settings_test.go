@@ -74,6 +74,7 @@ func TestFaultsThatTheOperatorCanMend(t *testing.T) {
 		{&net.OpError{Op: "listen", Err: os.NewSyscallError("bind", syscall.EACCES)}, "gonn cannot listen on that address: the system does not allow it"},
 		{noFile, "the file gone.yaml is not there"},
 		{&fs.PathError{Op: "open", Path: "/x/site.yaml", Err: syscall.EACCES}, "the system does not let gonn use the file site.yaml"},
+		{fmt.Errorf("mail: %w", &site.SecretFileError{Setting: "mail.password-file", Err: syscall.ENOENT}), "the file of mail.password-file is not there"},
 		{&fs.PathError{Op: "write", Path: "/x/site.yaml", Err: syscall.EIO}, ""},
 		{&net.OpError{Op: "dial", Err: syscall.EADDRINUSE}, ""},
 		{errors.New("other"), ""},

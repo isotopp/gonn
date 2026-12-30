@@ -106,9 +106,16 @@ describe("the page of a group", () => {
   const page = { "GET /groups/local.review": group, "GET /groups/local.review/uses": uses, "GET /groups/local.review/removal": { text: "Readers no longer see it.\n" }, "GET /groups": found };
   const open = (own: Record<string, unknown> = {}) => showApp({ ...page, ...own }, "#/groups/local.review");
 
+  it("calls only a number of days an estimate", async () => {
+    const keeps = { days: null, why: "idle", filling: false, resized: false, retired: false };
+    const { one } = await open({ "GET /storage": { ...storage, metabufs: [{ ...storage.metabufs[0]!, name: uses.storage.to, keeps }] } });
+    expect(one(".group-kept").textContent).toBe("Keeps articles: For everNothing came in the last day, so nothing is overwritten.");
+  });
+
   it("says how long the metabuf keeps articles, and does without that", async () => {
     const { one } = await open({ "GET /storage": { ...storage, metabufs: [{ ...storage.metabufs[0]!, name: uses.storage.to }] } });
     expect(one(".group-kept").textContent).toContain("Keeps articles: About 13 days");
+    expect(one(".group-kept").textContent).toContain("An estimate: the size of the metabuf by what came in the last day.");
     cleanUp();
     const without = await open();
     expect(without.all(".group-kept, .problem")).toEqual([]);

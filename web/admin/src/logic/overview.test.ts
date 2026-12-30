@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import attention from "../../../../internal/adminapi/examples/attention.json";
 import overview from "../../../../internal/adminapi/examples/overview.json";
 import {
-  attentionEvery, coverageText, inboundText, isAway, keyOf, linkOf, newsOf, numbersEvery, outboundText, patience, sizeText, verdictOf, waitingText,
+  attentionEvery, coverageText, inboundText, isAway, keyOf, linkOf, newsOf, numbersEvery, outboundText, patience, verdictOf, waitingText,
   type Attention, type Item, type Numbers, type Peer,
 } from "./overview";
 import type { Page } from "./pages";
@@ -87,5 +87,4 @@ it("the numbers of a day say which part of it they are for", () => {
   expect(coverageText(articles!, duration)).toBe("");
   expect(coverageText({ ...articles!, minutes: 185 }, duration)).toBe("gonn has numbers for 3 hours 5 minutes of this time.");
   expect(coverageText({ ...articles!, minutes: 0 }, duration)).toContain("no numbers yet");
-  expect([0, 1023, 1536, articles!.accepted_bytes, 2 ** 60].map(sizeText)).toEqual(["0 bytes", "1023 bytes", "1.5 KiB", "4.5 GiB", "1024.0 PiB"]);
 });

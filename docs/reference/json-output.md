@@ -98,7 +98,7 @@ With `--output json`, the commands on this page print one JSON document, indente
 
 ## `gonn config show`
 
-`gonn config show --sources --output json` describes every setting outside `paths`. Without `--sources` there is no JSON.
+`gonn config show --sources --output json` describes every setting. Without `--sources` there is no JSON.
 
 ```json
 {
@@ -116,14 +116,30 @@ With `--output json`, the commands on this page print one JSON document, indente
       "secret": false,
       "web": true
     }
+  ],
+  "paths": [
+    {
+      "key": "paths.storage",
+      "kind": "path",
+      "default": "storage",
+      "description": "Directory for all data: buffers, article store, metadata, the peers' queues, the header file and the web readers' databases.",
+      "value": "/srv/gonn",
+      "source": "site.yaml",
+      "change": "restart",
+      "secret": false,
+      "web": false,
+      "web_refusal": "it names a file that gonn reads or a program that it runs"
+    }
   ]
 }
 ```
 
+`paths` has the keys below [`paths`](site-yaml.md#paths), which only `site.yaml` sets, with the same fields. The text form does not list them.
+
 | Field | Meaning |
 |---|---|
 | `key`, `description` | The name in [`site.yaml`](site-yaml.md), and what the setting does. |
-| `kind` | `string`, `address`, `boolean`, `integer`, `integer or 0`, `duration`, `size` or `size or 0`. |
+| `kind` | `string`, `address`, `boolean`, `integer`, `integer or 0`, `duration`, `size` or `size or 0`, and for a path `path`. |
 | `default` | The default, or what `gonn init` writes. `""` if there is none, or if it follows from something else. |
 | `value` | The value in use, always a string, as in the text form: durations as `1m30s`, and sizes in bytes. |
 | `source` | `flag`, `env`, `site.yaml` or `default`. |
@@ -374,7 +390,7 @@ The message of the day, with the same fields as [`gonn moderators show`](#gonn-m
 }
 ```
 
-`entries` has the latest first. `id` rises with each entry, and `--before <id>` lists what follows after it. `about` has the first 20 things that the change is about, and `about_count` the number of all. `details` is text for people. `error` says why the change failed, and is left out if it worked. The [command reference](cli.md#gonn-admin) says what is entered and what is left out.
+`entries` has the latest first. `id` rises with each entry, and `--before <id>` lists what follows after it. `about` has the first 20 things that the change is about, and `about_count` the number of all. `details` is text for people. For `operator.expire` and `storage.check`, it is what they said when they were done. `error` says why the change failed, and is left out if it worked. `stopped` is `true` if it did not fail, but somebody stopped it, or gonn itself was stopped: `error` then says who, and how far it came. The [command reference](cli.md#gonn-admin) says what is entered and what is left out.
 
 ## See also
 

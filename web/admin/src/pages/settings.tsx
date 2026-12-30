@@ -5,8 +5,8 @@ import type { App } from "../logic/app";
 import { matches } from "../logic/filter";
 import type { PageProps } from "../logic/pages";
 import {
-  bySection, costsOf, partsOf, referenceOf, sectionOf, textOf, unitsOf, valueOf, waitingForReload,
-  type Connected, type Cut, type Present, type Setting, type Settings,
+  allOf, bySection, costsOf, movedPaths, partsOf, referenceOf, sectionOf, textOf, unitsOf, valueOf, waitingForReload,
+  type Changes, type Connected, type Costs, type Cut, type Setting, type Settings,
 } from "../logic/settings";
 import { Confirm } from "../views/confirm";
 import { EditNotes, refusalOf, useEdit, type FieldNames } from "../views/edit";
@@ -27,7 +27,7 @@ export function SettingsPage({ app, query }: PageProps) {
   if (cut) {
     return <Moved cut={cut} />;
   }
-  const all = data?.settings.flatMap(({ state }) => state ?? []) ?? [];
+  const all = data ? allOf(data) : [];
   const found = all.filter((setting) => setting.key === query.open || matches(search, [
     setting.key, setting.description, sectionOf(setting.key).title, setting.value, textOf(setting, setting.value),
   ]));
@@ -45,7 +45,7 @@ export function SettingsPage({ app, query }: PageProps) {
             <input id={id} class="field settings-search" type="search" autocomplete="off" autocapitalize="none" spellcheck={false}
               value={search} onInput={(event) => setSearch(event.currentTarget.value)} />
             <span class="table-count quiet" role="status">{search ? `${found.length} of ${all.length}` : `${all.length} settings`}</span>
-            <Reload app={app} settings={all} fileError={data.site_yaml_error} onDone={reload} onCut={setCut} />
+            <Reload app={app} fileError={data.site_yaml_error} onDone={reload} onCut={setCut} />
           </div>
           {bySection(found).map(({ section, settings }) => (
             <section key={section.title} aria-label={section.title}>
@@ -53,9 +53,12 @@ export function SettingsPage({ app, query }: PageProps) {
                 <h2 class="settings-title">{section.title}</h2>
                 <a class="link quiet" href={referenceOf(section)} target="_blank" rel="noopener">Reference<span class="spoken"> of {section.title} (opens a new tab)</span></a>
               </header>
+              {settings.some(({ kind }) => kind === "path") && (
+                <p class="quiet">gonn does not move the files: stop it, move them, change the path in <span class="code">site.yaml</span> and start it again. Until then, a reload fails. A path without a / at its beginning is in the site directory.</p>
+              )}
               <ul class="settings-list">
                 {settings.map((setting) => (
-                  <Line key={setting.key} app={app} setting={setting} all={all} isOpen={query.open === setting.key} isSaved={saved === setting.key}
+                  <Line key={setting.key} app={app} setting={setting} isOpen={query.open === setting.key} isSaved={saved === setting.key}
                     onOpen={() => open(setting.key)} onCut={setCut} onClose={(done) => {
                       open("");
                       if (done) {
@@ -92,7 +95,6 @@ function waitingText(setting: Setting): string {
 interface LineProps {
   readonly app: App;
   readonly setting: Setting;
-  readonly all: readonly Setting[];
   readonly isOpen: boolean;
   readonly isSaved: boolean;
   onOpen(): void;
@@ -100,7 +102,7 @@ interface LineProps {
   onCut(cut: Cut): void;
 }
 
-function Line({ app, setting, all, isOpen, isSaved, onOpen, onClose, onCut }: LineProps) {
+function Line({ app, setting, isOpen, isSaved, onOpen, onClose, onCut }: LineProps) {
   const button = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(isOpen);
   useLayoutEffect(() => {
@@ -135,7 +137,7 @@ function Line({ app, setting, all, isOpen, isSaved, onOpen, onClose, onCut }: Li
       )}
       {!setting.web && <Elsewhere setting={setting} />}
       <p class="setting-note" role="status" hidden={!isSaved}>{isSaved && "Saved."}</p>
-      {setting.web && isOpen && <Form app={app} setting={setting} all={all} onClose={onClose} onCut={onCut} />}
+      {setting.web && isOpen && <Form app={app} setting={setting} onClose={onClose} onCut={onCut} />}
     </li>
   );
 }
@@ -156,18 +158,29 @@ const names: FieldNames = {
   value: "Value in use", source: "Comes from", set_by: "Set by", waiting: "In site.yaml", default: "Default", description: "Description", change: "Takes effect", web: "Can be changed here",
 };
 
-function presentOf(all: readonly Setting[], connected: Connected | undefined): Present {
-  return { value: (key) => all.find((setting) => setting.key === key)?.value ?? "", connected, protocol: location.protocol, host: location.host };
+/**
+ * What gonn has now, and who is connected, for the question before a change. The list on
+ * the page may be old by then, so that it would miss whom the change cuts off.
+ */
+async function lookAgain(app: App) {
+  const [settings, connected] = await Promise.all([app.get<Settings>("/settings"), app.get<Connected>("/connected").catch(() => undefined)]);
+  const all = allOf(settings);
+  const find = (key: string) => all.find((setting) => setting.key === key);
+  return {
+    all, find, fileError: settings.site_yaml_error,
+    costs: (changes: Changes) => costsOf(changes, { value: (key) => find(key)?.value ?? "", connected, protocol: location.protocol, host: location.host }),
+  };
 }
 
-function Form({ app, setting, all, onClose, onCut }: Pick<LineProps, "app" | "setting" | "all" | "onClose" | "onCut">) {
+function Form({ app, setting, onClose, onCut }: Pick<LineProps, "app" | "setting" | "onClose" | "onCut">) {
   const path = `/settings/${setting.key}`;
   const edit = useEdit<Setting>(app, path);
   const { data, saving, error } = edit.state;
   const form = useRef<HTMLFormElement>(null);
-  // Before a change that costs somebody something: it is asked when it is needed.
-  const [asking, setAsking] = useState<{ readonly value: string; readonly connected: Connected | undefined }>();
+  // Before a change that costs somebody something.
+  const [costs, setCosts] = useState<Costs>();
   const [looking, setLooking] = useState(false);
+  const [lookError, setLookError] = useState<unknown>();
   const ready = data !== undefined;
   useEffect(() => {
     if (ready) {
@@ -198,15 +211,32 @@ function Form({ app, setting, all, onClose, onCut }: Pick<LineProps, "app" | "se
     if (saving || looking) {
       return;
     }
-    if (costsOf(data.key, value, presentOf(all, undefined)).warnings.length === 0 || data.set_by) {
-      await save();
+    setLookError(undefined);
+    if (data.set_by) {
+      await save(); // Nothing happens now.
       return;
     }
     setLooking(true);
-    setAsking({ value, connected: await app.get<Connected>("/connected").catch(() => undefined) });
-    setLooking(false);
+    try {
+      const now = await lookAgain(app);
+      const found = now.find(data.key);
+      if (found && (found.value !== data.value || found.waiting !== data.waiting)) {
+        await edit.reload(); // gonn would refuse the change. This says what is different.
+        return;
+      }
+      const costs = now.costs({ [data.key]: value });
+      if (costs.warnings.length > 0) {
+        setCosts(costs);
+        return;
+      }
+    } catch (error) {
+      setLookError(error);
+      return;
+    } finally {
+      setLooking(false);
+    }
+    await save();
   };
-  const costs = asking && costsOf(data.key, asking.value, presentOf(all, asking.connected));
   const refused = refusalOf(error);
   return (
     <>
@@ -215,6 +245,7 @@ function Form({ app, setting, all, onClose, onCut }: Pick<LineProps, "app" | "se
         void submit();
       }}>
         <EditNotes edit={edit} names={names} refusedAtField />
+        <Problem error={lookError} />
         {data.kind === "boolean" ? (
           <>
             <label class="setting-switch">
@@ -234,8 +265,8 @@ function Form({ app, setting, all, onClose, onCut }: Pick<LineProps, "app" | "se
         </p>
       </form>
       {/* Not in the form, which its buttons would send. */}
-      {asking && costs && (
-        <Confirm title={`Change ${data.key}?`} action={costs.cut ? "Change it and lose this page" : "Change it"} onConfirm={() => save(costs.cut)} onClose={() => setAsking(undefined)}>
+      {costs && (
+        <Confirm title={`Change ${data.key}?`} action={costs.cut ? "Change it and lose this page" : "Change it"} onConfirm={() => save(costs.cut)} onClose={() => setCosts(undefined)}>
           <Warnings warnings={costs.warnings} cut={costs.cut} />
         </Confirm>
       )}
@@ -298,12 +329,29 @@ function Moved({ cut }: { cut: Cut }) {
 }
 
 /** Reads the files again, with what that brings as far as the settings say it. */
-function Reload({ app, settings, fileError, onDone, onCut }: { app: App; settings: readonly Setting[]; fileError: string | undefined; onDone: () => Promise<void>; onCut: (cut: Cut) => void }) {
-  const [asking, setAsking] = useState<{ readonly connected: Connected | undefined }>();
+function Reload({ app, fileError, onDone, onCut }: { app: App; fileError: string | undefined; onDone: () => Promise<void>; onCut: (cut: Cut) => void }) {
+  const [asking, setAsking] = useState<Awaited<ReturnType<typeof lookAgain>>>();
+  const [looking, setLooking] = useState(false);
+  const [lookError, setLookError] = useState<unknown>();
   const [said, setSaid] = useState("");
-  const waiting = waitingForReload(settings);
-  const costs = asking ? waiting.map((setting) => costsOf(setting.key, setting.waiting!, presentOf(settings, asking.connected))) : [];
-  const cut = costs.find(({ cut }) => cut)?.cut;
+  const waiting = asking ? waitingForReload(asking.all) : [];
+  const paths = asking ? movedPaths(asking.all) : [];
+  const { warnings = [], cut } = asking?.costs(Object.fromEntries(waiting.map((setting) => [setting.key, setting.waiting!]))) ?? {};
+  const look = async () => {
+    if (looking) {
+      return;
+    }
+    setSaid("");
+    setLookError(undefined);
+    setLooking(true);
+    try {
+      setAsking(await lookAgain(app));
+    } catch (error) {
+      setLookError(error);
+    } finally {
+      setLooking(false);
+    }
+  };
   const reload = async () => {
     try {
       const { text } = await app.change<{ text: string }>("POST", "/reload", {});
@@ -321,22 +369,26 @@ function Reload({ app, settings, fileError, onDone, onCut }: { app: App; setting
   };
   return (
     <>
-      <button class="button is-framed settings-reload" onClick={() => {
-        setSaid("");
-        void app.get<Connected>("/connected").catch(() => undefined).then((connected) => setAsking({ connected }));
-      }}>Reload the files…</button>
+      <button class="button is-framed settings-reload" aria-disabled={looking} onClick={() => void look()}>Reload the files…</button>
+      <Problem error={lookError} />
       {fileError && <p class="notice notice-text settings-said error" role="alert">gonn cannot read site.yaml as it is now, so a reload fails and the settings here stay in use: <bdi>{fileError}</bdi></p>}
       {said && <p class="notice notice-text settings-said" role="status"><bdi>{said.trim()}</bdi></p>}
       {asking && (
-        <Confirm title="Reload the files?" action={cut ? "Reload and lose this page" : "Reload"} onConfirm={reload} onClose={() => setAsking(undefined)}>
+        <Confirm title="Reload the files?" action={cut ? "Reload and lose this page" : "Reload"} onConfirm={reload} onClose={(done) => {
+          setAsking(undefined);
+          if (!done) {
+            void onDone(); // The question may have had newer values than the page.
+          }
+        }}>
           <p>gonn reads site.yaml and its other files again, such as those of groups, peers and readers, and takes all that was changed there, or nothing if a file has a mistake.</p>
           {waiting.length > 0 ? (
             <>
               <p>These settings change:</p>
               <ul>{waiting.map((setting) => <li key={setting.key}><bdi class="code">{setting.key}</bdi> from <bdi>{textOf(setting, setting.value)}</bdi> to <bdi>{waitingText(setting)}</bdi></li>)}</ul>
             </>
-          ) : !fileError && <p>No setting changes.</p>}
-          <Warnings warnings={[...new Set(costs.flatMap(({ warnings }) => warnings))]} cut={cut} />
+          ) : asking.fileError ? <p>gonn cannot read site.yaml as it is now, so the reload will fail: <bdi>{asking.fileError}</bdi></p> : <p>No setting changes.</p>}
+          {paths.length > 0 && <p>The reload will fail, since site.yaml has another path for <bdi class="code">{paths.map(({ key }) => key).join(", ")}</bdi> than gonn uses. That needs a restart.</p>}
+          <Warnings warnings={warnings} cut={cut} />
         </Confirm>
       )}
     </>

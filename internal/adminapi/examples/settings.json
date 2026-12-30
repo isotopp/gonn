@@ -291,5 +291,56 @@
         "web_refusal": "it takes effect at a restart"
       }
     }
+  ],
+  "paths": [
+    {
+      "key": "paths.storage",
+      "kind": "path",
+      "default": "storage",
+      "description": "Directory for all data: buffers, article store, metadata, the peers' queues, the header file and the web readers' databases.",
+      "value": "/srv/gonn",
+      "source": "site.yaml",
+      "change": "restart",
+      "waiting": "/srv/news",
+      "secret": false,
+      "web": false,
+      "web_refusal": "it names a file that gonn reads or a program that it runs"
+    },
+    {
+      "key": "paths.peers",
+      "kind": "path",
+      "default": "peers",
+      "description": "Directory with one subdirectory for each peer, for its settings.",
+      "value": "peers",
+      "source": "site.yaml",
+      "change": "restart",
+      "secret": false,
+      "web": false,
+      "web_refusal": "it names a file that gonn reads or a program that it runs"
+    },
+    {
+      "key": "paths.nnrp",
+      "kind": "path",
+      "default": "nnrp",
+      "description": "Directory for readers: accounts, message of the day, moderators list.",
+      "value": "nnrp",
+      "source": "site.yaml",
+      "change": "restart",
+      "secret": false,
+      "web": false,
+      "web_refusal": "it names a file that gonn reads or a program that it runs"
+    },
+    {
+      "key": "paths.control-socket",
+      "kind": "path",
+      "default": "run/control.sock",
+      "description": "Socket on which the gonn commands reach the daemon.",
+      "value": "run/control.sock",
+      "source": "site.yaml",
+      "change": "restart",
+      "secret": false,
+      "web": false,
+      "web_refusal": "it names a file that gonn reads or a program that it runs"
+    }
   ]
 }

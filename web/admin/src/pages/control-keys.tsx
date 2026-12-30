@@ -6,6 +6,7 @@ import { base64, effectOf, hasOldFingerprint, madeAt, maxKeyBytes, weaknessOf, t
 import type { PageProps } from "../logic/pages";
 import { Confirm, focusHeading } from "../views/confirm";
 import { EditNotes, useEdit } from "../views/edit";
+import { Fact } from "../views/fact";
 import { Field } from "../views/field";
 import { useLoaded } from "../views/load";
 import { PatternField } from "../views/patterns";
@@ -118,17 +119,14 @@ function Key({ app, listed, onChanged, onStale }: {
         {key.weak && <span class="key-badge is-bad">Weak</span>}
       </header>
       <dl class="key-facts">
-        <Fact name="Groups">
-          {open === "groups"
+        <Fact name="Groups" value={open === "groups"
             ? <Groups app={app} path={path} onSaved={(pattern) => {
               close();
               void onChanged(<>Changed the groups of <Names of={key} /> to <bdi>{pattern}</bdi></>);
             }} onClose={close} />
-            : <bdi>{key.pattern}</bdi>}
-        </Fact>
-        <Fact name="Signed message" note={validity === "expired" && "The key is past its expiry date, and counts all the same. Look whether the hierarchy has published a new one."}>
-          {effectOf(key, validity)}
-        </Fact>
+            : key.pattern} />
+        <Fact name="Signed message" note={validity === "expired" && "The key is past its expiry date, and counts all the same. Look whether the hierarchy has published a new one."}
+          value={effectOf(key, validity)} />
         <Type of={key} />
         <Made of={key} />
         <Fingerprint of={key} />
@@ -150,30 +148,17 @@ function Key({ app, listed, onChanged, onStale }: {
 }
 
 function Type({ of: key }: { of: ControlKey }) {
-  return <Fact name="Type" note={weaknessOf(key)}><bdi>{key.type}</bdi></Fact>;
+  return <Fact name="Type" value={key.type} note={weaknessOf(key)} />;
 }
 
 function Made({ of: key }: { of: ControlKey }) {
-  return <Fact name="Made">{madeAt(key, Date.now())}</Fact>;
+  return <Fact name="Made" value={madeAt(key, Date.now())} />;
 }
 
 function Fingerprint({ of: key }: { of: ControlKey }) {
   return (
-    <Fact name="Fingerprint" note={hasOldFingerprint(key) && "Compare the type too: for a key as old as this, somebody can make another one with the same fingerprint, but of another size."}>
-      <bdi class="code">{key.fingerprint}</bdi>
-    </Fact>
-  );
-}
-
-function Fact({ name, note, children }: { name: string; note?: string | false; children: ComponentChildren }) {
-  return (
-    <div class="key-fact">
-      <dt class="fact-name">{name}</dt>
-      <dd class="fact-value">
-        {children}
-        {note && <p class="key-note quiet">{note}</p>}
-      </dd>
-    </div>
+    <Fact name="Fingerprint" value={<bdi class="code">{key.fingerprint}</bdi>}
+      note={hasOldFingerprint(key) && "Compare the type too: for a key as old as this, somebody can make another one with the same fingerprint, but of another size."} />
   );
 }
 
@@ -277,8 +262,8 @@ function Import({ app, onClose }: { app: App; onClose: (done?: ComponentChildren
             <Fingerprint of={sent.offer.key} />
             <Type of={sent.offer.key} />
             <Made of={sent.offer.key} />
-            <Fact name="Names in it"><Names of={sent.offer.key} /></Fact>
-            <Fact name="Groups"><bdi>{sent.offer.key.pattern}</bdi></Fact>
+            <Fact name="Names in it" value={<Names of={sent.offer.key} />} />
+            <Fact name="Groups" value={sent.offer.key.pattern} />
           </dl>
           <p class="key-note">The key is on from then on: a message signed with it adds, changes and removes these groups without asking you. Whether it is expired or revoked shows in the list.</p>
           <Problem error={error} />

@@ -146,7 +146,7 @@ func (s *daemon) carryOut(ctx context.Context, by string, req control.Request) (
 		resp, err = s.run(ctx, by, req)
 	}
 	if action.Effect != control.Reads {
-		s.enterResult(ctx, by, req, err, *named...)
+		s.enterResult(ctx, by, req, resp.Output, err, *named...)
 	}
 	return resp, err
 }

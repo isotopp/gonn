@@ -55,18 +55,18 @@ func TestLoadMailRefusesBadFiles(t *testing.T) {
 		change func(dir string, cfg *Config) error
 		want   string
 	}{
-		{"readable by others", func(dir string, _ *Config) error { return os.Chmod(filepath.Join(dir, "mail.password"), 0640) }, "mail.password must be a private regular file"},
+		{"readable by others", func(dir string, _ *Config) error { return os.Chmod(filepath.Join(dir, "mail.password"), 0640) }, "the file of mail.password-file must be a private regular file"},
 		{"readable by others with mail off", func(dir string, cfg *Config) error {
 			cfg.Mail.Server = ""
 			return os.Chmod(filepath.Join(dir, "mail.password"), 0604)
-		}, "mail.password must be a private regular file"},
-		{"missing", func(dir string, _ *Config) error { return os.Remove(filepath.Join(dir, "mail.password")) }, "mail.password"},
+		}, "the file of mail.password-file must be a private regular file"},
+		{"missing", func(dir string, _ *Config) error { return os.Remove(filepath.Join(dir, "mail.password")) }, "the file of mail.password-file is not there"},
 		{"empty", func(dir string, _ *Config) error {
 			return os.WriteFile(filepath.Join(dir, "mail.password"), []byte("\n"), 0600)
-		}, "mail.password: password must be"},
+		}, "the file of mail.password-file cannot be used: password must be"},
 		{"two lines", func(dir string, _ *Config) error {
 			return os.WriteFile(filepath.Join(dir, "mail.password"), []byte("fixture secret\nmore\n"), 0600)
-		}, "mail.password: password must be"},
+		}, "the file of mail.password-file cannot be used: password must be"},
 		{"no certificate", func(dir string, cfg *Config) error { cfg.Mail.CAFile = "mail.password"; return nil }, "mail.password has no PEM certificate"},
 		{"no CA file", func(dir string, cfg *Config) error { cfg.Mail.CAFile = "missing.pem"; return nil }, "missing.pem"},
 	} {
