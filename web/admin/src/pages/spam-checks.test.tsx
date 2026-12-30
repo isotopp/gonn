@@ -144,6 +144,7 @@ describe("a check that goes to drop", () => {
     await choose("body", 2);
     await submit("Mode of body");
     expect(one("#confirm").textContent).toContain(`${plan.question}?`);
+    expect(one<HTMLElement>("#confirm .checks-hits").tabIndex).toBe(0); // It scrolls, so the keyboard has to reach it.
     asked.length = 0;
     await press("Cancel");
     expect(asked).toEqual([]);

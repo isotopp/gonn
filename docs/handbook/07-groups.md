@@ -7,7 +7,7 @@ A gonn site carries only the newsgroups in its **catalogue**. This chapter expla
 The catalogue is the list of carried groups, each marked moderated or unmoderated and with an optional description. It is kept in `groups.yaml` in the site directory.
 
 - **Transit.** An article offered by a peer is filed in your groups only if at least one of them is carried. One that names only unknown groups goes to [`junk`](#unknown-groups), or is rejected if that is off. A crosspost to one carried group and several uncarried ones is accepted; it gets article numbers, and appears to readers, only in the carried group. An article that was rejected or went to `junk` does not come into its group later, when you have added that ([chapter 9](09-subscriptions.md#your-catalogue-is-the-filter)).
-- **The spam filter** comes last. It can drop an article that would otherwise be filed ([chapter 19](19-spam-filter.md)). At first it only reports.
+- **The spam filter** comes last. It can drop an article that would otherwise be filed ([chapter 19](19-spam-filter.md)). At first it only reports. The page **Spam hits** of the [admin interface](20-admin-interface.md#spam-hits-is-the-filter-right) says what became of an article.
 - **Readers.** Readers see only carried groups, and only those their account allows.
 - **Posting.** Readers can post only to carried groups their account allows. Posts to moderated groups [go to the moderator](#moderated-groups) first.
 

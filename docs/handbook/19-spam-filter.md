@@ -2,6 +2,8 @@
 
 gonn has a filter that finds repeated and unwanted articles. It is built in, and there is nothing to install. On a new site and after an upgrade it only reports: it tells you what it would drop, and drops nothing. This chapter takes you from the first report to the first drop: read the reports, find the errors, write rules of your own, and switch the checks to `drop` one by one.
 
+You can do all this with commands or in the browser. The [admin interface](20-admin-interface.md) has four pages for it: **Spam filter**, **Spam hits**, **Spam rules** and **Checks and limits**. Each step below names the page beside the command.
+
 **Take your time with the last step. Nobody but you learns of an article that was dropped by mistake, and it does not come back** ([below](#when-a-good-article-was-dropped)).
 
 The exact definitions are in the [NNTP reference](../reference/nntp-responses.md#the-spam-filter), the commands in the [CLI reference](../reference/cli.md#gonn-spam), and the settings in the [`site.yaml` reference](../reference/site-yaml.md#spam).
@@ -43,6 +45,8 @@ The limits come from Cleanfeed, a filter for INN, except the 10 for follow-ups, 
 gonn config set --site /var/lib/gonn spam.crosspost-limit 20
 ```
 
+**In the browser,** all limits are on the page **Checks and limits**. Type a number, and the page says how many of the hits that gonn remembers are above it, and so would still be hits. Then press **Set the limit**. For a lower limit the page cannot say it, since gonn does not remember what stayed below the old one. **Fill in the default** gives you the number from the table above.
+
 ## Read the reports
 
 Leave everything in `report` for a week or two. Then see how much each check found:
@@ -58,7 +62,11 @@ host       report  0         0          spam.host-limit 20
 hits of your rules: 0 in the last day, 0 in the last week
 moderated groups: exempt
 groups that take binaries: those with binaries as a part of their name
+flood since 2026-12-30 12:25:01: check body, from peer upstream.example.org, 3 articles, 0 dropped
+flood since 2026-12-30 12:25:01: check body, from peer upstream.example.org, 3 articles, 0 dropped
 ```
+
+**In the browser,** the page **Spam filter** has the same, with charts of the last hour, day, week and 90 days. [Floods](#floods) that run now are at the top.
 
 The list has each hit, the latest first:
 
@@ -75,7 +83,9 @@ TIME                 CHECK      COUNT    ACTION  ARTICLE   FROM                 
 2026-12-30 12:25:01  body       6 > 5    report  accepted  peer upstream.example.org  <faq-6@example.org>  FAQ Robot <faq@example.org>  Welcome to local.test
 ```
 
-`COUNT` is what was counted and the limit. `ACTION` is what the check says, and `ARTICLE` what became of the article. `--check`, `--rule`, `--peer` and `--account` show only a part, and `--limit 0` shows all. Without it, you get the latest 50. gonn keeps 10,000 hits, for 30 days at most, and the latest 100 of one flood.
+`COUNT` is what was counted and the limit. `ACTION` is what the check says, and `ARTICLE` what became of the article. `--check`, `--rule`, `--peer` and `--account` show only a part, and `--limit 0` shows all. Without it, you get the latest 50. gonn keeps 10,000 hits, for 30 days at most. If many are alike, it keeps the latest 100: of one text, sender or author, of one rule, and of `crosspost` or `binary` from one peer or account.
+
+**In the browser,** the page **Spam hits** has the list. The hits of one flood are one row, which opens. You can filter by check, rule, peer, reader, and by what the check says. Nothing moves while you read: **Look for new ones** gets what came since.
 
 **Look at the article itself** before you judge a hit:
 
@@ -97,6 +107,8 @@ It comes once a month to every group of the hierarchy.
 Please read it before you ask your first question.
 ```
 
+**In the browser,** the subject of a hit leads to its article: what became of it, all its hits, its text and its header. **It is safe to open the worst of them there.** The page shows text only. It loads no picture, its addresses are no links, and it names attachments but does not open them. Characters that would hide something stand there as numbers, such as `[U+202E]`. A few stay unmarked, since some languages and emoji need them. A pattern that gonn [makes from the article](#let-something-through) shows these too.
+
 In this list, the check `body` was right about the casino, and wrong about the FAQ, which somebody posts to each group by itself. With `drop`, the groups at the end of the round would not have got it.
 
 **For each check, ask how often it was wrong.** If it was, there are three ways out:
@@ -108,6 +120,8 @@ In this list, the check `body` was right about the casino, and wrong about the F
 ## Rules of your own
 
 A rule names what you do not want, or what you want in any case. It looks at one field of the article: `from`, `subject`, `body`, `url` (the addresses in the text), `host` (what the injecting site says of the author) or `path`. The pattern is a regular expression, and case makes no difference. [Site directory](../reference/site-directory.md#the-spam-rules) has the details.
+
+In the browser, the page **Spam rules** has the list, with how often and when each rule last hit. **Add a rule** opens the form for a new one, and the name of a rule its own form. The form says while you type what is wrong with a pattern, and where.
 
 ### Let something through
 
@@ -123,6 +137,8 @@ would pass: the rule faq accepts it
 `spam test` says what the filter would do with an article now, and counts nothing. It takes a Message-ID, or a file with a complete article, which must have a `Path`.
 
 **An `accept` rule beats everything else in the filter,** and anybody can write any `From`. So make it as narrow as you can, for example with `--groups 'local.*'`, and tell nobody.
+
+**In the browser,** begin with the article. Below it, **Make a rule** lists what a rule can go by: the sender, the subject, the addresses in the text, and the host that it was posted from, as far as the article has them. Choose one and press **A rule that lets them through…**. That fills in the form, with a pattern that means exactly this text, and with the groups of the article. Look at it, give it a name, and press **Add the rule**.
 
 ### Keep something out
 
@@ -149,7 +165,16 @@ hits: 3; looked at 6 articles that arrived since 2026-12-30 12:25:01
 stopped there; the try was to go back to 2026-12-23 12:25:01
 ```
 
-A try gives way to the feed, so on a busy site it takes a while. Ctrl-C ends it. Then add the rule. Without `--action` it only reports:
+A try gives way to the feed, so on a busy site it takes a while. Ctrl-C ends it.
+
+**In the browser,** the form of the rule has two parts for this:
+
+- **Try it on the stored articles** does what `rule try` does. The hits come in while it runs, and each leads to its article. The try goes on if you leave the page, and you can [stop it](20-admin-interface.md#jobs-what-runs-in-the-background). gonn tries one rule at a time, whoever started it.
+- **Try it on one article** says at once whether the rule fits, and marks the part that does. Give it a Message-ID, or paste a text.
+
+**If you save a rule as `drop` or `accept` that was not tried in this form, the page asks first.** A try that you stopped does not count, since it saw only the latest articles. If a week is too much, try one day.
+
+Then add the rule. Without `--action` it only reports:
 
 ```console
 $ gonn spam rule add --site /var/lib/gonn casino --field url --pattern 'casino\.example' --comment 'since December' --until 2027-03-31
@@ -174,7 +199,7 @@ faq     accept  0     never             -           -       from   faq@example\.
 casino  drop    2     2026-12-30 12:25  2027-03-31  -       url    casino\.example   since December
 ```
 
-The rules are in `spam-rules.yaml`. You can also edit that file and run `gonn reload`. If there is an error in it, gonn names the rule, and the old rules stay in force. While the file has edits that are not loaded, the commands change nothing.
+The rules are in `spam-rules.yaml`. You can also edit that file and run `gonn reload`. If there is an error in it, gonn names the rule, and the old rules stay in force. While the file has edits that are not loaded, neither the commands nor the browser change anything.
 
 ## Switch a check to `drop`
 
@@ -187,6 +212,8 @@ updated spam.body
 
 It takes effect at once. The way back is the same command with `report`.
 
+**In the browser,** choose **drop** for the check on the page **Checks and limits**, and press **Set the mode…**. Before anything changes, the page shows the latest hits of the check. **Read them once more: these are the articles that would not have got in.**
+
 **On a site from before the filter,** the first `drop` of a check or a rule makes the buffer for the [copies](#the-copies-in-spam), and asks first:
 
 ```console
@@ -196,9 +223,9 @@ made buffer spam of 64 MiB
 updated spam.body
 ```
 
-If you answer `n`, nothing changes. In a script, where nobody can answer, gonn does not ask and makes the buffer.
+If you answer `n`, nothing changes. The browser asks the same, and makes the buffer if you agree. In a script, where nobody can answer, gonn does not ask and makes the buffer.
 
-**Use the commands for `drop`, not an editor.** `drop` written into `site.yaml` or `spam-rules.yaml` by hand works, but makes no buffer. Without it, dropped articles leave no copy, and you cannot see what you have lost. gonn warns of it at the start and at `gonn reload`, and names the command that makes the buffer. `gonn config set` refuses `drop` while there is no buffer. To repair it, run the command from above.
+**Use the commands or the browser for `drop`, not an editor.** `drop` written into `site.yaml` or `spam-rules.yaml` by hand works, but makes no buffer. Without it, dropped articles leave no copy, and you cannot see what you have lost. gonn warns of it at the start and at `gonn reload`, and names the command that makes the buffer. `gonn spam status` and the overview in the browser say it too. `gonn config set` refuses `drop` while there is no buffer. To repair it, run the command from above, or press **Make the buffer…** on the page **Checks and limits**.
 
 ## When a good article was dropped
 
@@ -216,8 +243,10 @@ If you answer `n`, nothing changes. In a script, where nobody can answer, gonn d
   body 	Joe <joe8@example.net>	Win today	<c9@example.net>
   ```
 
+  In the browser, set **Says** to **drop** on the page **Spam hits**. What was dropped is marked in bold. The others in this list were let in all the same, because they came from a [peer that is only reported](#peers).
+
 - **Read the group [`spam`](#the-copies-in-spam)** with a newsreader.
-- **Take complaints seriously.** If a reader misses an article, or a peer asks where one went, `gonn spam show <message-id>` knows. The Message-ID of a missing article is often in the `References` of an answer.
+- **Take complaints seriously.** If a reader misses an article, or a peer asks where one went, `gonn spam show <message-id>` knows. So does the field **What became of an article?** on the page **Spam hits**. The Message-ID of a missing article is often in the `References` of an answer.
 
 Here the rule has dropped a warning about the casino, which names its address too:
 
@@ -252,6 +281,8 @@ body         10 > 5  drop
 rule casino  -       drop
 ```
 
+**In the browser,** the page of the article names the rule and leads to it. Change the pattern there, and enter the Message-ID under **Try it on one article**. That tests this one rule. What the whole filter says of an article, only `gonn spam test` knows.
+
 **The article itself does not come back.** gonn has no command that moves a copy into its groups, and refuses the Message-ID from every peer until history forgets it, 90 days by default. The sites that you feed did not get the article from you either. If it matters, ask the author to post it again, which gives it a new Message-ID. Or post the text yourself, and say whose it is.
 
 ## The copies in `spam`
@@ -280,6 +311,8 @@ If forged approvals bring spam into your moderated groups, switch the exemption 
 gonn config set --site /var/lib/gonn spam.exempt-moderated false
 ```
 
+In the browser, that is **Moderated groups** on the page **Checks and limits**.
+
 ## Peers
 
 **The peer is not told.** It gets `235` or `239`, as for an accepted article, and counts it as accepted. So nobody can try out what gets past your filter. But it also means that a peer can wonder where its articles are. `gonn spam show` has the answer.
@@ -299,9 +332,11 @@ outbound queue: 0 waiting
 outbound in flight: 0
 ```
 
-`gonn peer spam <peer> check` ends that. An article counts once, whichever peer brings it, and the first peer decides: if an article comes first from a peer that is only reported, it is accepted.
+`gonn peer spam <peer> check` ends that. In the browser, press **Only report** or **Check** beside the peer, at the end of the page **Checks and limits** or on the page of the peer.
 
-**If most of the spam comes from one peer,** tell its operator. `gonn spam list --peer <peer>` has examples. Its site or one behind it lets the spam in.
+An article counts once, whichever peer brings it, and the first peer decides: if an article comes first from a peer that is only reported, it is accepted.
+
+**If most of the spam comes from one peer,** tell its operator. `gonn spam list --peer <peer>` has examples, and so has the page **Spam hits** with the filter **Peer**. Its site or one behind it lets the spam in.
 
 A `newgroup`, `rmgroup` or `checkgroups` with a [good signature](07-groups.md#signed-messages-take-effect-at-once) is never dropped.
 
@@ -344,7 +379,7 @@ The peer is the one whose article passed the limit; others may send the same. Fo
 
 **What to do when one begins:**
 
-1. Look at the article: `gonn spam show` with the Message-ID from the line.
+1. Look at the article: `gonn spam show` with the Message-ID from the line. In the browser, the page **Spam filter** has the flood at the top, and its check leads to the hits.
 2. If the check drops, there is nothing to do.
 3. If it only reports, the flood gets through. Set the check to `drop` if you trust it. Or add a rule for this flood, which does not touch other articles.
 4. If the flood gets past the counters because its text changes each time, only a rule helps. Look for what stays the same: an address, a phrase, a host.
@@ -372,7 +407,7 @@ The peer is the one whose article passed the limit; others may send the same. Fo
 - [ ] Reports read for a week or two before the first `drop`
 - [ ] Senders who post the same text regularly have a narrow `accept` rule
 - [ ] Each rule tried before it was added, and each rule against a flood with a last day
-- [ ] Checks set to `drop` one at a time, with the command
+- [ ] Checks set to `drop` one at a time, with the command or in the browser
 - [ ] What was dropped looked through once a week
 - [ ] `spam-rules.yaml` in the backup
 
@@ -380,5 +415,6 @@ The peer is the one whose article passed the limit; others may send the same. Fo
 
 - [NNTP reference: the spam filter](../reference/nntp-responses.md#the-spam-filter)
 - [Commands: `gonn spam`](../reference/cli.md#gonn-spam)
+- [The pages of the filter in the browser](20-admin-interface.md#spam-filter-what-does-it-find)
 - [Maintenance jobs](12-maintenance.md#the-spam-filter)
 - [Troubleshooting](17-troubleshooting.md#the-spam-filter)

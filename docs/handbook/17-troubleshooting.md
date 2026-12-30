@@ -157,6 +157,8 @@ A rejected message does not come again after you have fixed the cause. Add the g
 gonn spam show --site /var/lib/gonn '<message-id>'
 ```
 
+In the browser, enter the Message-ID on the page **Spam hits**, under **What became of an article?**. The answer is the same.
+
 | It says | Meaning |
 |---|---|
 | `dropped, with a copy in the group spam` | The filter dropped it. The lines below say which check or rule. [Chapter 19](19-spam-filter.md#when-a-good-article-was-dropped) says what to do. |
@@ -171,15 +173,15 @@ gonn spam show --site /var/lib/gonn '<message-id>'
 
 **A flood gets through although `body`, `sender` and `host` are set to `drop`.** The first articles always do. If it goes on, the text, the subject or the author changes each time. Write [a rule](19-spam-filter.md#keep-something-out) for what stays the same. If all its groups are moderated, the filter [does not look at it](19-spam-filter.md#moderated-groups).
 
-**`gonn config set spam.<check> drop` is refused: `article storage has no metabuf spam with an active buffer`.** Use `gonn spam mode <check> drop`, which makes the buffer.
+**`gonn config set spam.<check> drop` is refused: `article storage has no metabuf spam with an active buffer`.** Use `gonn spam mode <check> drop`, which makes the buffer, or the page **Checks and limits** in the browser.
 
-**`WARN no copy of a dropped article is kept in the group spam`,** or `WARN the spam filter drops articles without keeping copies in the group spam` at the start or at `gonn reload`. Somebody wrote `drop` into a file by hand, or removed the buffer. Run `gonn spam mode <check> drop`, or `gonn spam rule set <name> --action drop`. If the error names a storage rule that uses the metabuf `spam`, send that rule to another metabuf.
+**`WARN no copy of a dropped article is kept in the group spam`,** or `WARN the spam filter drops articles without keeping copies in the group spam` at the start or at `gonn reload`. Somebody wrote `drop` into a file by hand, or removed the buffer. Run `gonn spam mode <check> drop`, or `gonn spam rule set <name> --action drop`, or press **Make the buffer…** on the page **Checks and limits**. If the error names a storage rule that uses the metabuf `spam`, send that rule to another metabuf.
 
 **`gonn spam list` shows `(gone)`.** The article is no longer in its buffer, or it was a post that gonn refused. Of these it keeps no copy. `(unreadable)` is something else: the article is here, but the disk does not give it. `gonn spam test '<message-id>'` shows the error.
 
 **`gonn spam test <file>` says `expected one Path header`.** The file has to hold a complete article, with `Path`. A post that has not been sent has none: add a line such as `Path: not-for-mail`.
 
-**The rules cannot be changed, or `gonn reload` names `spam-rules.yaml`.** Somebody edited the file. The message names the rule and the error. Correct the file and run `gonn reload`. Until then the old rules are in force, but gonn does not start with such a file.
+**The rules cannot be changed, or `gonn reload` names `spam-rules.yaml`.** Somebody edited the file. The message names the rule and the error. Correct the file and run `gonn reload`. Until then the old rules are in force, but gonn does not start with such a file. The browser refuses changes too, and says so.
 
 ## A downstream does not receive articles
 

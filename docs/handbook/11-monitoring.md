@@ -108,7 +108,7 @@ spam filter keys host: 8
 spam filter keys dropped host: 0
 ```
 
-- **`articles spam`** were dropped, and **`articles spam reported`** had a hit but were not dropped. Both count articles of peers since the start. `gonn spam status` has the hits of the last day and week for each check, posts of readers included ([chapter 19](19-spam-filter.md#read-the-reports)).
+- **`articles spam`** were dropped, and **`articles spam reported`** had a hit but were not dropped. Both count articles of peers since the start. `gonn spam status` has the hits of the last day and week for each check, posts of readers included ([chapter 19](19-spam-filter.md#read-the-reports)). The page [**Spam filter**](20-admin-interface.md#spam-filter-what-does-it-find) in the browser has them with their past.
 - **`failures` should stay zero.** Each is an article that went past the filter because of an error in gonn. The log has it.
 - **`p50` and `p99`** are the time for one article. They come from buckets that begin at 10 µs, so on a busy site the p50 is only an estimate.
 - **`keys`** are the texts, senders and hosts that gonn counts just now, at most 100,000 for each check. Those of `sender` and `host` stay for a day, so these two may be full without a loss.

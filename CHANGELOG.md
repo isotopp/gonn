@@ -4,13 +4,14 @@ What changed in each release of gonn, newest first, for the people who run a sit
 
 ## Next release
 
-Epics: [web admin interface](developer/2026-12-30-web-admin/) ([demo](developer/2026-12-30-web-admin/demo.md)), [its daily work](developer/2026-12-30-web-admin-daily/) ([demo](developer/2026-12-30-web-admin-daily/demo.md)), [its upkeep of the site](developer/2026-12-30-web-admin-upkeep/) ([demo](developer/2026-12-30-web-admin-upkeep/demo.md)).
+Epics: [web admin interface](developer/2026-12-30-web-admin/) ([demo](developer/2026-12-30-web-admin/demo.md)), [its daily work](developer/2026-12-30-web-admin-daily/) ([demo](developer/2026-12-30-web-admin-daily/demo.md)), [the spam filter in the browser](developer/2026-12-30-web-admin-spam/) ([demo](developer/2026-12-30-web-admin-spam/demo.md)), [its upkeep of the site](developer/2026-12-30-web-admin-upkeep/) ([demo](developer/2026-12-30-web-admin-upkeep/demo.md)).
 
 gonn can be run in the browser.
 
 ### Security
 
 - **The admin interface is a new way to your site, and is off until you switch `web.admin` on.** Its accounts are apart from those of readers and peers. Whoever has the password of one with full access can change the site, so limit `/admin/` to your own addresses if you can. The [example for Apache](docs/examples/proxy/apache.conf) has the lines for that, and [chapter 20](docs/handbook/20-admin-interface.md) says what else to do.
+- **Admins with full access can read every stored article in the browser,** and see which readers had a post that the spam filter hit. Articles are shown as text only: nothing in them runs, loads or leads anywhere, and hidden characters are marked.
 - **A burst of guesses on the web ends at the lockout.** Those that were already waiting for their turn were still checked before. This holds for readers and peers too.
 - **A stranger who guesses at the name of a reader no longer keeps that reader out of the web newsreader.** After many failed logins gonn makes one wait for up to 30 seconds, and the browser gave up just then.
 - **The browser cannot change everything.** Settings that name files or programs, the mail server and its login, `web.trusted-proxies` and the admin accounts themselves need a command. [Chapter 15](docs/handbook/15-security.md#what-an-admin-session-cannot-do) has the list.
@@ -33,11 +34,17 @@ If it concerns you:
 5. **Commands refuse to save over a file that you edited and did not load,** such as `groups.yaml` or `nnrp/readers.yaml`. Before, they overwrote your edit. Run `gonn reload` first, or undo the edit.
 6. `gonn peer outbound set --paused=false` now fails and names `gonn peer resume`. Before, it did nothing and reported success.
 7. **`gonn storage sync` refuses new buffers that would leave less than `disk.min-free`.** Before, gonn made them and then took no more articles.
+8. **`gonn spam status` can print more lines:** hits that dropped an article, floods that run now, rules past their last day, and a warning if gonn drops articles and keeps no copies. Scripts that read it may have to change, or use `--output json`.
 
 ### Features
 
 - **[A web interface for the people who run the site](docs/handbook/20-admin-interface.md),** at `/admin/` on the port of the other web interfaces. The overview says what needs your attention, by the rules of the example alerts, so also without Prometheus. Charts show the feed, peers, storage, readers and searches over an hour, a day, a week or 90 days.
 - **The daily work in the browser:** [control messages, `checkgroups`](docs/handbook/07-groups.md), groups, unknown groups and the junk list; [peers](docs/handbook/08-peers.md) with their subscriptions, limits, logins and feeds; and [reader accounts](docs/handbook/10-readers.md). A page shows what a change does before you make it, and refuses to overwrite what somebody else has changed meanwhile. [Chapter 20](docs/handbook/20-admin-interface.md) has a weekly round.
+- **[The spam filter in the browser](docs/handbook/20-admin-interface.md#spam-filter-what-does-it-find).** The admin interface shows floods that run now and charts of the hits by check, peer and rule. You can go through the hits, read the articles behind them, and look up what became of an article when a peer asks for its Message-ID. Before you change a limit, the page says how many of the known hits would be left. Before a check goes to `drop`, it shows the latest hits. [Chapter 19](docs/handbook/19-spam-filter.md) has the way in the browser beside each command.
+- **[Spam rules](docs/handbook/19-spam-filter.md#rules-of-your-own) can be written and tried in the browser.** The form shows an error in a pattern while you type, tries the rule on the stored articles or on a single one, and can be filled in from an article. It asks before a rule that was not tried drops articles or lets them through.
+- **Jobs:** what takes long goes on in the background if you close the page, and can be stopped.
+- **gonn tells you if the filter drops articles and keeps no copies,** as after an edit by hand: in `gonn spam status` and on the overview of the admin interface, which can make the missing buffer.
+- A new [example alert](docs/handbook/11-monitoring.md#alerts), `GonnSpamFilterFailing`, for a spam filter that fails.
 - **The upkeep in the browser:** [settings](docs/handbook/05-configuration.md), with whom a change cuts off; [storage](docs/handbook/06-storage.md), from the plan to the empty buffer, with an estimate of how long each metabuf keeps its articles; the [keys for control messages](docs/handbook/07-groups.md#the-keys), moderators, mail and the message of the day; and expiry and checks that you can watch and stop.
 - **`gonn admin`** makes and manages the accounts. An account can do everything, or with `--read-only` only see the statistics.
 - **[A journal](docs/reference/cli.md#gonn-admin) has every change of the site,** with who made it, when, and whether it worked. That holds for the commands too. `gonn admin log` prints it, and the log has each as `site changed`.

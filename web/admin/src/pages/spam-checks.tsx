@@ -149,7 +149,7 @@ function Check({ form, onDrop, ...part }: PartProps & { form: CheckForm; onDrop(
   return (
     <section class="account-part" aria-labelledby={title}>
       <h2 id={title} class="account-title">{check}<span class="fact-hint quiet checks-finds">finds {finds}</span></h2>
-      <p class="account-text"><PageLink to="/spam/hits" query={{ check }}>The hits of this check</PageLink></p>
+      <p class="account-text"><PageLink to="/spam/hits" query={{ check }}>The hits of {check}</PageLink></p>
       <ModePart {...part} form={form} onDrop={onDrop} />
       {limits.map((limit) => <LimitPart key={limit.setting} {...part} form={form} {...limit} />)}
       {check === "binary" && <BinaryGroups {...part} />}
@@ -306,7 +306,8 @@ function Dropping({ edit, asked: { form: { check, posts }, plan, latest: { found
       <DropNotes plan={plan} posts={posts}>
         {shown.length === 0 ? <p class="checks-line">gonn remembers no hits of this check, so there is nothing yet to judge it by.</p> : <>
           <p class="checks-line">{total > shown.length ? `The latest of its ${numberText(found)} hits in the list, with a flood as one. ` : `Its ${plural(found, "hit")} so far. `}With “drop”, such articles would not have got in:</p>
-          <ul class="checks-hits">
+          {/* It scrolls by itself, and not every browser lets the keyboard into such a box. */}
+          <ul class="checks-hits" tabIndex={0} aria-label="Hits of this check, the latest first">
             {shown.map((hit) => (
               <li class="checks-hit" key={hit.id}>
                 <bdi>{subjectText(hit)}</bdi>
