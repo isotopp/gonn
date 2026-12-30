@@ -65,7 +65,14 @@ export function requestOf(draft: Draft, address: string, now: number): RuleReque
 
 /** The address in a decoded `From` field. Its name can have commas and quotes, which nothing protects after decoding. */
 export function addressOf(from: string): string {
-  return /<([^<>\s]+@[^<>\s]+)>[^<>]*$/.exec(from)?.[1] ?? /[^\s<>()",]+@[^\s<>()",]+/.exec(from)?.[0] ?? "";
+  const inBrackets = /<([^<>\s]+)>[^<>]*$/.exec(from)?.[1] ?? "";
+  return [inBrackets, ...from.split(/[\s<>()",]+/)].find(hasAt) ?? "";
+}
+
+/** Whether there is an @ with something on both sides. A pattern for that would try each place in a long text as the beginning. */
+function hasAt(word: string): boolean {
+  const at = word.indexOf("@", 1);
+  return at > 0 && at < word.length - 1;
 }
 
 /** The Message-ID that the thread of an article began with, as far as it tells. */

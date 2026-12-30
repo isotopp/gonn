@@ -50,7 +50,7 @@ export function blocksOf(parts: readonly Part[]): readonly Block[] {
       case "text":
       case "signature":
         if (text.trim() !== "") {
-          blocks.push({ kind: part.kind, pieces: piecesOf(text.replace(/^\n+|\s+$/g, "")) });
+          blocks.push({ kind: part.kind, pieces: piecesOf(trimmed(text)) });
         }
         break;
       case "attachment": {
@@ -71,6 +71,9 @@ export function blocksOf(parts: readonly Part[]): readonly Block[] {
   endQuote();
   return blocks;
 }
+
+/** Without the empty lines before it, and the blanks and empty lines after it. A pattern for the end would look at each blank in the text again and again. */
+export const trimmed = (text: string) => text.replace(/^\n+/, "").trimEnd();
 
 export function headerOf(headers: readonly Header[], name: string): string {
   return headers.find((header) => header.name.toLowerCase() === name.toLowerCase())?.value ?? "";
@@ -113,17 +116,29 @@ export function piecesOf(text: string): readonly Piece[] {
   return pieces.filter((piece) => piece !== "");
 }
 
-/** Without the signs of the sentence around it, but with a bracket that the address opened. */
+const openings: Readonly<Record<string, string>> = { ")": "(", "]": "[", "}": "{" };
+
+/** Without the signs of the sentence around it, but with a bracket that the address opened. It counts the brackets once, since there can be very many. */
 function withoutTail(found: string): string {
-  for (;;) {
-    const last = found.at(-1)!;
-    const open = { ")": "(", "]": "[", "}": "{" }[last];
-    const balanced = open !== undefined && found.split(open).length >= found.split(last).length;
-    if (!/[.,;:!?'*_)\]}]/.test(last) || balanced) {
-      return found;
+  const counts: Record<string, number> = { "(": 0, ")": 0, "[": 0, "]": 0, "{": 0, "}": 0 };
+  for (const sign of found) {
+    if (sign in counts) {
+      counts[sign]!++;
     }
-    found = found.slice(0, -1);
   }
+  let end = found.length;
+  for (; end > 0; end--) {
+    const last = found[end - 1]!;
+    const open = openings[last];
+    const balanced = open !== undefined && counts[open]! >= counts[last]!;
+    if (!/[.,;:!?'*_)\]}]/.test(last) || balanced) {
+      break;
+    }
+    if (open !== undefined) {
+      counts[last]!--;
+    }
+  }
+  return found.slice(0, end);
 }
 
 function linkOf(text: string): Link | undefined {
