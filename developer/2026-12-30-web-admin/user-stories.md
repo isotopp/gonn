@@ -1,10 +1,10 @@
 # Web admin, stage 1: foundation and metrics
 
-Status: approved in advance by the operator on 2026-12-30, and changed the same day to the operator's wishes: the normal web port, read-only accounts, and a welcome page in two parts.
+Status: approved in advance by the operator on 2026-12-30, and changed the same day to the operator's wishes: the normal web port, read-only accounts, a welcome page in two parts, and statistics for peers.
 
 ## Problem statement
 
-Only somebody with a shell on the server can look after a gonn site. `gonn stats` prints a hundred lines of totals since the start, and whether they are good, or worse than yesterday, takes experience or a Prometheus server. Nothing records who changed what.
+Only somebody with a shell on the server can look after a gonn site. `gonn stats` prints a hundred lines of totals since the start, and whether they are good, or worse than yesterday, takes experience or a Prometheus server. Nothing records who changed what. A peer who wants to know how its feed does has to ask.
 
 This epic builds the ground for a web interface beside the commands: a safe way in, a journal of all changes, and pages that show how the site does. It changes nothing on the site yet. The [plan](plan.md) has all four stages and what holds for each. The decisions are in [`adr/`](adr/).
 
@@ -108,6 +108,19 @@ As a visitor, I want to see at once what I can use here and what I can read abou
 
 Evidence: tests for all combinations of the three switches; screenshots in light, dark and at the width of a phone.
 
+## US-09: Peers see how their feed does
+
+As the administrator of a peer, I want to see the statistics of our feed in the app where I choose my groups, so that I need not ask.
+
+- **What gonn has for each peer, I see for mine:** articles I took, refused and deferred, those waiting for me, open connections, the round trip, and whether the feed is paused. Now, and as charts over the periods of US-05.
+- **Where gonn has no numbers for each peer, I see those of the site, and the page says that they are the whole site's.** That is so today for what comes in: articles accepted, refused, rejected and deferred, bytes, and reply times. The operator decided on 2026-12-30 that peers may see them, since they are partners.
+- Other peers do not appear, neither by name nor with their numbers.
+- A peer with only one direction sees the part for that one, and what the other would be.
+- My login for the feed or for the subscription is enough, and shows only my peer.
+- The handbook for peers explains each number, and what to do about a long queue or many refusals.
+
+Evidence: two peers with different traffic, each of which sees its own numbers and nothing of the other's; a login of one peer that asks for the other.
+
 ## Definition of done
 
 - The criteria hold with the evidence named. `make check` and `make web-test` pass on the merged result, and `make test-race` once at the end. The epic adds at most 5 seconds to `make check`.
@@ -121,4 +134,5 @@ Evidence: tests for all combinations of the three switches; screenshots in light
 - **A second factor is worth thinking about,** since the web port is usually open to the internet, and a password is then all that protects the site. One-time codes (TOTP) need no new library, but a way to set them up and to lose them. Until then the handbook recommends a long password of its own, and limiting `/admin/` in the proxy or firewall where that is possible.
 - **Lockout by others.** The failure counts are shared, so somebody behind your address can lock it out for 15 minutes. The commands still work.
 - **The documentation can move off the welcome page later,** to the page that `/handbooks/` has already, with one link to it. US-08 keeps it on the page, as a part of its own, which makes that a small step.
+- **Counts of what each peer sends us** would let US-09 show them in place of the site's, and would help the operator too. They mean work on the path of every article, so they are not in this epic. The page is made so that they can take the place of the totals.
 - "Free space" becomes a metric with this epic. gonn watches it already, but does not report it.

@@ -4,7 +4,7 @@ The operator asked for it on 2026-12-30: a web interface that complements the co
 
 | Stage | Epic | At its end |
 |---|---|---|
-| 1 | [Foundation and metrics](user-stories.md) | You log in and see how the site does, now and over the last weeks. Nothing can be changed yet. |
+| 1 | [Foundation and metrics](user-stories.md) | You log in and see how the site does, now and over the last weeks. Peers see how their feed does. Nothing can be changed yet. |
 | 2 | [Daily work](../2026-12-30-web-admin-daily/user-stories.md) | You approve control messages and unknown groups, and manage groups, readers and peers. |
 | 3 | [Spam](../2026-12-30-web-admin-spam/user-stories.md) | You see what the filter found, set its checks and limits, and write and try rules. |
 | 4 | [Settings and upkeep](../2026-12-30-web-admin-upkeep/user-stories.md) | Settings, keys, storage, moderators, message of the day, and the maintenance jobs. |
@@ -34,13 +34,14 @@ flowchart LR
 
 ## Decided while planning
 
-The first three rows are the operator's decisions of 2026-12-30. The operator was not asked about the others, and each can still be changed before its stage starts.
+The first four rows are the operator's decisions of 2026-12-30. The operator was not asked about the others, and each can still be changed before its stage starts.
 
 | Decision | Reason |
 |---|---|
 | At `/admin/` on the normal web port, behind a login | [ADR 0001](adr/0001-admin-on-the-web-port-with-accounts-of-its-own.md) |
 | Admin users are managed like readers, with `gonn admin`, and have full access (the default) or are read-only, for statistics | The same |
 | The welcome page has the three web interfaces at the top, set apart from the documentation below | US-08 of the [stories](user-stories.md) |
+| Peers see their own statistics in their app, and the site's where gonn has none for each peer. They are partners, so that is no leak | US-09 of the stories |
 | Off by default (`web.admin`) | As `web.readers` |
 | Only the commands manage admin users, not the web | [ADR 0003](adr/0003-what-only-the-commands-can-do.md) |
 | No second factor | See the notes in the [stories](user-stories.md#notes) |
