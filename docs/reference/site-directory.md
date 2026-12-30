@@ -256,6 +256,8 @@ Everything belongs to the daemon user. gonn creates directories `0700` and files
 
 | Path | Requirement |
 |---|---|
+| The site directory | `serve` warns if group or others can write to it |
+| `.control-address` | Owned by whoever runs a command, by root, or, for a command of root, by the owner of `site.yaml`; or the command refuses to use it |
 | Directory of the control socket | Owned by the daemon user, mode without group or other bits, or `serve` refuses to start |
 | `peers/<peer>/` | Private, or peer commands refuse to write |
 | `peers/<peer>/identity.yaml` | Private regular file, or it is not loaded |

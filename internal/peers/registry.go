@@ -168,10 +168,20 @@ func (c *Connections) UnmarshalText(text []byte) error {
 }
 
 // FeedIdentity grants rights for one configured peer after inbound
-// authentication. It carries no credentials.
+// authentication. It is comparable, so a caller can check that the login it
+// came from is still the peer's one.
 type FeedIdentity struct {
-	Peer     string
-	Username string
+	Peer, Username string
+	verifier       string
+}
+
+// FeedIdentity returns what a login of the peer gives now, or the zero
+// identity if the peer has no login for an inbound feed.
+func (p Peer) FeedIdentity() FeedIdentity {
+	if p.Inbound == nil {
+		return FeedIdentity{}
+	}
+	return FeedIdentity{Peer: p.Name, Username: p.Inbound.Username, verifier: p.Inbound.Verifier}
 }
 
 // Registry is an immutable snapshot of the site's active peer configuration.
@@ -305,7 +315,7 @@ func (r Registry) AuthenticateInbound(username, secret string) (FeedIdentity, bo
 	if !password.CheckLogin(verifier, exists, secret) {
 		return FeedIdentity{}, false
 	}
-	return FeedIdentity{Peer: name, Username: username}, true
+	return r.peers[name].FeedIdentity(), true
 }
 
 func (p Peer) clone() Peer {

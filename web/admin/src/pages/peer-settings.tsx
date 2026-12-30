@@ -266,7 +266,7 @@ function InboundPart({ name, state, edit, busy, onBusy, first }: FeedProps) {
         } } : {})}>
         {first?.fields}
         <p class="account-text">
-          {inbound ? "Another name or password takes the place of the one before at once. Open sessions go on. Agree on a time with the peer."
+          {inbound ? "Another name or password takes the place of the one before at once. Open sessions finish their transfers and end. Agree on a time with the peer."
             : "The peer logs in with this name and password when it sends you articles. Pass both on, the password by another way than the rest."}
         </p>
         <Field label="Login name" hint="No other peer may have the same one." error={wrong.username}>

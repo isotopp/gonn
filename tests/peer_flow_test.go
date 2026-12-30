@@ -192,6 +192,14 @@ func TestPeerPauseInboundLetsActiveArticleFinish(t *testing.T) {
 	sendNNTPCommand(t, resumed, resumedReader, "IHAVE "+id, 435)
 	const next = "<after-inbound-resume@example.net>"
 	offerArticle(t, resumed, resumedReader, next, ihaveArticle(next, "local.carried", time.Now(), "", "resumed\r\n"), 235)
+
+	// A reload without a change leaves the session alone, and a new login ends it.
+	controlTestCommand(t, binary, site, true, "reload")
+	sendNNTPCommand(t, resumed, resumedReader, "IHAVE "+next, 435)
+	configureBidirectionalInbound(t, binary, site)
+	if line, err := resumedReader.ReadString('\n'); !errors.Is(err, io.EOF) {
+		t.Fatalf("a session of the old login did not close: %q, %v", line, err)
+	}
 }
 
 // A pause ends with its agreement: a direction that was paused, removed and

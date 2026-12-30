@@ -303,7 +303,7 @@ func TestAPauseEndsWithItsAgreement(t *testing.T) {
 
 func TestAuthenticateInboundNamesThePeer(t *testing.T) {
 	registry := mustRegistry(t, validPeer("first"), validPeer("second"))
-	if id, ok := registry.AuthenticateInbound("second-in", "inbound-secret"); !ok || id != (peers.FeedIdentity{Peer: "second", Username: "second-in"}) {
+	if id, ok := registry.AuthenticateInbound("second-in", "inbound-secret"); !ok || id.Peer != "second" || id.Username != "second-in" {
 		t.Fatalf("AuthenticateInbound = %+v, %v", id, ok)
 	}
 	for _, c := range []struct{ username, secret string }{

@@ -81,6 +81,11 @@ Read the commit log for anything else.
 
 ## Notes for particular upgrades
 
+### The hooks for the certificate and the container's unit (2026-12-30)
+
+- **If a hook of certbot or Apache copies the certificate to gonn, replace it** with the one of this version, and give its directory to `gonn` once. [Chapter 4](04-tls.md#who-owns-the-directory) has the commands, and [chapter 18](18-containers.md#the-certificate) what differs in a container. The old hook goes on working, but as root it must not write to a directory that belongs to `gonn`.
+- **In a container, add two lines** to the section `[Container]` of `gonn.container`: `NoNewPrivileges=true` and `DropCapability=all`. gonn needs none of these rights.
+
 ### gonn checks signatures itself (2026-12-30)
 
 gonn needs no GnuPG any more to check [control messages](07-groups.md#control-messages). The rules are the same as before: a revoked key does not count, and an expired one does, with a warning.
@@ -280,6 +285,14 @@ For whoever maintains gonn. On an up-to-date `main` with no uncommitted changes:
 
 4. Give the release its section in [`CHANGELOG.md`](../../CHANGELOG.md), headed `## v0.2.0 (<date>)`, and commit it on `main`. An epic writes its own entry when it closes; rename that heading to the version. Write one for changes without an epic. The release page shows the section, with its links pinned to the tag, and the release is refused without it.
 
+   The examples for the container name the image by its number. Set the new one in the same commit, or `make check` fails:
+
+   ```sh
+   perl -pi -e 's|(ghcr\.io/isotopp/gonn):[0-9.]+|$1:0.2.0|g' \
+       docs/handbook/18-containers.md docs/examples/quadlet/gonn.container
+   go test ./docs
+   ```
+
 5. Tag the commit and push the tag:
 
    ```sh
@@ -293,7 +306,7 @@ For whoever maintains gonn. On an up-to-date `main` with no uncommitted changes:
 
    ```sh
    gh run watch "$(gh run list --workflow release --limit 1 --json databaseId --jq '.[0].databaseId')"
-   podman run --rm ghcr.io/isotopp/gonn:0.2.0 version
+   podman run --rm --pull always ghcr.io/isotopp/gonn:latest version
    ```
 
 To try all this without publishing, start the workflow by hand on a branch: `gh workflow run release --ref <branch>`.

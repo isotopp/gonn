@@ -294,6 +294,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	if !disksync.Enabled {
 		slog.Warn("disk syncs are off in this test build, a power loss can corrupt the stores", "tag", disksync.Tag)
 	}
+	warnSiteDirectory(siteDir)
 	runtimeSources := site.RuntimeSources(settings, keys, flags, env)
 	logSources(site.SiteSources(cfg, keys, flags, env), runtimeSources)
 	certificate, err := cfg.LoadCertificate(siteDir)

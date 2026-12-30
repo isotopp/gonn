@@ -289,7 +289,7 @@ func (s *nntpSession) authenticate(login, secret string) (bool, error) {
 			return fail()
 		}
 		failures.Succeed(addr, login)
-		s.inbound = s.service.flow.AttachInbound(identity.Peer, s.interrupt)
+		s.inbound = s.service.flow.AttachInbound(identity, s.interrupt)
 		if s.inbound == nil {
 			return true, s.loginReply(400, feedUnavailable)
 		}

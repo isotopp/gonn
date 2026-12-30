@@ -7,7 +7,7 @@ This chapter describes who can reach what on a gonn site, with which credential,
 | Entry point | Who | Credential | Can do |
 |---|---|---|---|
 | Control socket `run/control.sock` | Local users who can open it | File permissions | Everything: configuration, accounts, peers, storage, expiry |
-| NNTP listeners, transit mode | Peers | Inbound username and password (per peer) | Offer articles. Nothing else. |
+| NNTP listeners, transit mode | Peers | Inbound username and password (per peer) | Offer articles. With `HEAD` and `STAT`, ask by Message-ID for an article in any group you carry, also one the peer does not get, and read its [header](../reference/nntp-responses.md#transit) |
 | STARTTLS listener, without TLS | [Legacy peers](#legacy-peers) | Their address | Offer articles. Nothing else. |
 | NNTP listeners, reader mode (after `MODE READER`, while `reader.enabled` is on) | Readers | Reader username and password | Read allowed groups; post to allowed groups, and so send mail to the moderators of moderated ones; cancel own posts |
 | Management HTTPS `/peers/` | Peers' staff | Inbound login or dedicated management login | Read the peer's subscription and statistics, and the [sums of the whole site](../reference/management-api.md#get-peersapiv1peerstatistics); change its request |
@@ -29,6 +29,8 @@ Anyone who can connect to the control socket controls the site. gonn has no othe
 - The socket itself is `0600`.
 - Root can always connect.
 
+**The commands check whom they talk to,** since a request can have a password. They send nothing if `.control-address` or the gonn at the socket belongs to another user than your own or root. Root also accepts the owner of `site.yaml`. So a command that you run by mistake in a directory of somebody else gives nothing away. This does not hold for root itself in a directory with a `site.yaml` of theirs: run commands as the daemon user, and name the site with `--site` or `GONN_SITE`. By default `sudo` does not pass on `GONN_SITE`, and without it a command looks in the current directory.
+
 Run administrative commands as the daemon user (`runuser -u gonn -- gonn ...`, chapter 3). Do not add people to the `gonn` group to give them access; the directory is closed to the group anyway. Give administrators `sudo` rights to run `gonn` as the daemon user instead, and log those.
 
 If you move the socket with `paths.control-socket`, the same rules apply to its directory.
@@ -40,6 +42,7 @@ gonn creates everything in the site directory private to the daemon user (direct
 | File | Holds | gonn checks |
 |---|---|---|
 | `peers/<peer>/identity.yaml` | Inbound verifier; **outbound password in plain text** | Refuses to load it unless it is a regular file closed to group and others |
+| `peers/.removed/<peer>-<UTC time>/` | The files of a [removed peer](08-peers.md#removing-a-peer), with the same verifier and **password in plain text**, until you delete them | Nothing; it never loads them |
 | `peers/<peer>/` | Peer files | Refuses to write to it unless it is private |
 | `nnrp/readers.yaml` | Reader verifiers | Refuses to load it unless private |
 | `admins.yaml` | Admin verifiers | Refuses to load it unless private |
@@ -51,7 +54,7 @@ gonn creates everything in the site directory private to the daemon user (direct
 
 **The header file** in `storage/headers/` has the author, subject, date and groups of every stored article. It shows who wrote what and when, as the buffers do, and nothing that is not in the articles. Only the daemon user and root can read it. Readers get at it only through searches, and see only what is in their own groups ([below](#searches)).
 
-Keep the site directory `0700` and owned by the daemon user. If the TLS key lives outside the site directory, as with the hooks in chapter 4, it must still be owned by the daemon user with mode `0600`.
+Keep the site directory `0700` and owned by the daemon user. gonn warns at the start if its group or others can write to it, since they could replace the files there. If the TLS key lives outside the site directory, as with the hooks in chapter 4, it must still be owned by the daemon user with mode `0600`.
 
 Passwords for peers' inbound logins, management logins, readers, and admins are stored as Argon2id verifiers. Outbound peer passwords and the mail password must be usable, so they are stored as given. Treat backups as secret (chapter 13).
 
@@ -213,7 +216,7 @@ Give every peer and every person their own login. Rotate them (chapter 12):
 
 | Credential | Rotate with | Takes effect |
 |---|---|---|
-| Inbound peer password | `gonn peer inbound set` | At once; open sessions continue |
+| Inbound peer password | `gonn peer inbound set` | At once; open sessions finish their transfers and [end](08-peers.md#rotating-credentials) |
 | Outbound peer password | `gonn peer outbound set` | Next connection |
 | Management login | `gonn peer user rotate` | At once, including requests in progress |
 | Admin password | `gonn admin rotate` | At once; all sessions of the account end |
@@ -261,7 +264,7 @@ The commands do all of this. So the [control socket](#the-control-socket) is wor
 
 gonn enters each change of the site in a journal: who, what, on which thing, when, and whether it worked. `gonn admin log` lists it, and the [admin interface](20-admin-interface.md#journal-who-changed-what) has a page for it. [Chapter 20](20-admin-interface.md#the-journal) says how to use it. For the safety of your site, these things matter:
 
-- **It never has a password.** An error that quotes one is replaced by a sentence that says so.
+- **It never has a password.** An error that quotes one is replaced by a sentence that says so. The value for a setting that gonn does not know is left out, since it could be one.
 - **It has names:** of readers, peers, admins and groups. Only admins with full access see it in the browser. Treat the backup of `metadata.sqlite` accordingly.
 - **It does not tell apart who runs commands.** Whoever runs a `gonn` command is `command`. The log of `sudo` has the person.
 - **It is no proof against somebody who has the rights of the daemon user:** they can change the file. The same entries are in the log as `site changed`. Send the log to another machine if you want a record that an intruder on this one cannot change.

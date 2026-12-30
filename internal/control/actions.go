@@ -63,7 +63,7 @@ const (
 	// ShownIfSet is left out if it is empty.
 	ShownIfSet
 	// Setting is the value of the setting that the first argument names. It is
-	// shown, but not if that name sounds like a secret.
+	// shown, but not if that name sounds like a secret, or is no setting.
 	Setting
 	// Thing is what the action is about.
 	Thing

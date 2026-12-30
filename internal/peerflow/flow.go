@@ -1,9 +1,10 @@
 // Package peerflow tracks the transit links of each peer: the inbound
 // sessions a peer has open and the outbound delivery worker for it, with the
 // article transfers in progress on each. Pausing, resuming or removing a peer
-// in the published registry fences its links, a purge keeps a peer's
-// outbound worker away while waiting deliveries are removed, and Remove
-// ends a removed peer's links without waiting for their transfers.
+// in the published registry fences its links, a new login fences the inbound
+// sessions of the old one, a purge keeps a peer's outbound worker away while
+// waiting deliveries are removed, and Remove ends a removed peer's links
+// without waiting for their transfers.
 //
 // # Locks
 //
@@ -47,13 +48,6 @@ const (
 	Legacy             // By its address, without TLS.
 )
 
-func hasInbound(peer peers.Peer, kind Kind) bool {
-	if kind == Legacy {
-		return peer.HasLegacyInbound()
-	}
-	return peer.Inbound != nil
-}
-
 func hasOutbound(peer peers.Peer, kind Kind) bool {
 	if kind == Legacy {
 		return peer.HasLegacyOutbound()
@@ -66,10 +60,20 @@ func hasOutbound(peer peers.Peer, kind Kind) bool {
 type InboundLink struct {
 	peer     string
 	kind     Kind
+	login    peers.FeedIdentity // Of a Login link.
 	close    func()
 	covered  func() bool // Of a Legacy link; see AttachLegacyInbound.
 	inFlight int         // Article transfers in progress, which can be pipelined.
 	retiring bool
+}
+
+// agreed reports whether peer may still feed this site as the session does: from
+// its address, or with the login that the session used.
+func (l *InboundLink) agreed(peer peers.Peer) bool {
+	if l.kind == Legacy {
+		return peer.HasLegacyInbound()
+	}
+	return peer.FeedIdentity() == l.login
 }
 
 // OutboundLink is the delivery worker of one peer.
@@ -87,11 +91,11 @@ func New(registry peers.Registry) *Flow {
 	return &Flow{peers: registry}
 }
 
-// AttachInbound registers an inbound session of the named peer, which has
-// logged in and which close interrupts. It returns nil when the peer has no
-// login for an inbound feed, or its inbound traffic is paused.
-func (f *Flow) AttachInbound(name string, close func()) *InboundLink {
-	return f.attachInbound(&InboundLink{peer: name, kind: Login, close: close})
+// AttachInbound registers an inbound session that has logged in as identity
+// and which close interrupts. It returns nil when that is not the peer's login
+// any more, or its inbound traffic is paused.
+func (f *Flow) AttachInbound(identity peers.FeedIdentity, close func()) *InboundLink {
+	return f.attachInbound(&InboundLink{peer: identity.Peer, kind: Login, login: identity, close: close})
 }
 
 // AttachLegacyInbound registers an inbound session of the named peer that is
@@ -110,7 +114,7 @@ func (f *Flow) attachInbound(link *InboundLink) *InboundLink {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	peer, found := f.peers.Lookup(link.peer)
-	if !found || !hasInbound(peer, link.kind) || peer.InboundPaused || link.kind == Legacy && !link.covered() {
+	if !found || !link.agreed(peer) || peer.InboundPaused || link.kind == Legacy && !link.covered() {
 		return nil
 	}
 	if f.inbound == nil {
@@ -233,8 +237,9 @@ func (f *Flow) inFlight(name string) []int64 {
 }
 
 // Publish replaces the registry and retires the links of peers that are
-// gone, lost the direction, are paused in it, or changed their kind, and the
-// sessions of legacy peers whose new sources do not cover their address.
+// gone, lost the direction, are paused in it, or changed their kind, the
+// inbound sessions of a login that is not the peer's any more, and those of
+// legacy peers whose new sources do not cover their address.
 // Retiring sessions stay fenced, even if an operator resumes the peer before
 // their transfer ends.
 func (f *Flow) Publish(next peers.Registry) {
@@ -244,7 +249,7 @@ func (f *Flow) Publish(next peers.Registry) {
 	f.peers = next
 	for link := range f.inbound {
 		peer, found := next.Lookup(link.peer)
-		if !found || !hasInbound(peer, link.kind) || peer.InboundPaused ||
+		if !found || !link.agreed(peer) || peer.InboundPaused ||
 			link.kind == Legacy && movedSources(previous, peer) && !link.covered() {
 			link.retiring = true
 			if link.inFlight == 0 {

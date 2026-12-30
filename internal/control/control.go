@@ -8,11 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
-	"os"
-	"strings"
 	"time"
-
-	"gonn/internal/sitefile"
 )
 
 const (
@@ -49,7 +45,7 @@ type Response struct {
 
 // UnreachableError reports that no running daemon answered for the site:
 // its control address could not be read (Step "find") or its socket not
-// connected to (Step "connect to").
+// connected to (Step "connect to"), or one of them belongs to the wrong user.
 type UnreachableError struct {
 	Step string
 	Err  error
@@ -70,18 +66,22 @@ func Call(ctx context.Context, site string, req Request) (string, error) {
 
 // Exchange sends req to the daemon running the site in the site directory
 // and returns its whole reply, or the error it reported. A daemon that
-// cannot be reached gives an *UnreachableError.
+// cannot be reached gives an *UnreachableError, and so does one of a user that
+// a command does not trust with a request, which can have a password.
 func Exchange(ctx context.Context, site string, req Request) (Response, error) {
-	address, err := os.ReadFile(sitefile.Path(site, AddressFile))
+	address, err := readAddress(site)
 	if err != nil {
 		return Response{}, &UnreachableError{Step: "find", Err: err}
 	}
 	dialer := net.Dialer{Timeout: Timeout}
-	conn, err := dialer.DialContext(ctx, "unix", strings.TrimSuffix(string(address), "\n"))
+	conn, err := dialer.DialContext(ctx, "unix", address)
 	if err != nil {
 		return Response{}, &UnreachableError{Step: "connect to", Err: err}
 	}
 	defer conn.Close()
+	if err := checkPeer(site, address, conn.(*net.UnixConn)); err != nil {
+		return Response{}, &UnreachableError{Step: "connect to", Err: err}
+	}
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
 	if !LongAction(req.Action) {

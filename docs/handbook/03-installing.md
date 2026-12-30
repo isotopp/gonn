@@ -72,7 +72,7 @@ runuser -u gonn -- gonn init --site /var/lib/gonn \
     --tls-cert /etc/gonn/tls/cert.pem --tls-key /etc/gonn/tls/key.pem
 ```
 
-The daemon user must be able to read both files. Chapter 4 shows how to keep them up to date.
+The daemon user must be able to read both files. Chapter 4 shows how to keep them up to date: the hooks there write to `/etc/gonn/tls` as `gonn`, so that directory [must belong to `gonn`](04-tls.md#who-owns-the-directory).
 
 To put the data on another filesystem, name the storage directory. This example has the settings in `/etc/gonn/site`, and a large filesystem mounted at `/var/spool/news`. Both `/etc/gonn` and `/var/spool/news` must exist and belong to `gonn`:
 
@@ -80,7 +80,7 @@ To put the data on another filesystem, name the storage directory. This example 
 runuser -u gonn -- gonn init --site /etc/gonn/site --storage /var/spool/news/gonn
 ```
 
-`init` creates the directory, or uses one that is empty. It refuses if the directory above is missing, because the filesystem is then probably not mounted. The site directory must stay writable for gonn, which saves its settings there.
+`init` creates the directory, or uses one that is empty. It refuses if the directory above is missing, because the filesystem is then probably not mounted. The site directory must stay writable for gonn, which saves its settings there. A script of yours that runs as root must not write below `/etc/gonn` then, since the directory is gonn's: let it write as `gonn`, as the [hooks for the certificate](04-tls.md#who-owns-the-directory) do.
 
 `init` creates:
 

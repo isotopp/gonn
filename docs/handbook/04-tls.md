@@ -52,7 +52,7 @@ Relative paths are relative to the site directory.
 
 - The certificate file holds the server certificate first, followed by any intermediate certificates, all in PEM. Do not include the root.
 - The key file holds the matching private key in PEM. RSA and ECDSA keys both work.
-- The daemon user must be able to read both. The key must be readable by nobody else: owner `gonn`, mode `0600`. gonn refuses to start or reload with a key that group or others can read ([site.yaml reference](../reference/site-yaml.md#secret-files)). The certificate may be owned by `root`, group `gonn`, mode `0640`, in a directory owned by `root`, group `gonn`, mode `0750`.
+- The daemon user must be able to read both. The key must be readable by nobody else: owner `gonn`, mode `0600`. gonn refuses to start or reload with a key that group or others can read ([site.yaml reference](../reference/site-yaml.md#secret-files)). If you copy the files by hand, the certificate may be owned by `root`, group `gonn`, mode `0640`, in a directory owned by `root`, group `gonn`, mode `0750`. The [hooks](#who-owns-the-directory) need a directory that belongs to `gonn`.
 
 ## Rotate the certificate
 
@@ -68,6 +68,27 @@ gonn reload --site /var/lib/gonn
 
 Replace the files in a way that never leaves a half-written file at the configured path: write to a temporary file in the same directory, then rename it. The hook scripts below do this. If gonn runs in a container, they need a few changes: see [chapter 18](18-containers.md#the-certificate).
 
+### Who owns the directory
+
+The example hooks run as root, since only root can read the files of the ACME client. But root only opens these files. The copies are written by the user `gonn`, and **the directory for them must belong to `gonn`.** So root writes nothing in a place that gonn can change.
+
+- **If `/etc/gonn` belongs to root,** or is not there, make the directory once, as root:
+
+  ```sh
+  install -d -o gonn -g gonn -m 0700 /etc/gonn/tls
+  ```
+
+- **If `/etc/gonn` belongs to `gonn`,** as in a container or with a site in `/etc/gonn/site`, do nothing. The hook makes the directory. Do not make it as root.
+
+If the directory belongs to somebody else, the hook changes nothing and says `the certificate was not copied`.
+
+**If you have a hook from gonn v0.10.0 or older, replace it** and set your domain and paths in the new one. The old one wrote as root. That is safe only while `/etc/gonn` belongs to root. The old hook made `/etc/gonn/tls` for root, so the new one cannot write there. Look with `ls -ld /etc/gonn/tls` that it is a directory and not a link, give it to `gonn`, and run the new hook once by hand:
+
+```sh
+chown -h gonn:gonn /etc/gonn/tls
+runuser -u gonn -- chmod 0700 /etc/gonn/tls
+```
+
 ## Let's Encrypt with certbot
 
 certbot keeps its files in `/etc/letsencrypt`, readable only by root. Rather than open that up, copy the certificate to a directory the daemon can read, after every renewal, with a deploy hook.
@@ -80,14 +101,14 @@ certbot keeps its files in `/etc/letsencrypt`, readable only by root. Rather tha
 
    The standalone method needs port 80 free. Use `--webroot` or a DNS plugin if a web server already runs on the host.
 
-2. Install the hook [`docs/examples/tls/certbot-deploy-hook`](../examples/tls/certbot-deploy-hook) as root, after setting the domain and paths at its top:
+2. See that the [directory for the copies](#who-owns-the-directory) belongs to `gonn`. Install the hook [`docs/examples/tls/certbot-deploy-hook`](../examples/tls/certbot-deploy-hook) as root, after setting the domain and paths at its top:
 
    ```sh
    install -o root -g root -m 0755 docs/examples/tls/certbot-deploy-hook \
        /etc/letsencrypt/renewal-hooks/deploy/gonn
    ```
 
-   certbot runs it after each successful renewal. It copies `fullchain.pem` to `/etc/gonn/tls`, readable by group `gonn`, and `privkey.pem`, owned by `gonn` with mode `0600`, and runs `gonn reload`.
+   certbot runs it after each successful renewal. It copies `fullchain.pem` and `privkey.pem` to `/etc/gonn/tls`, as `cert.pem` and `key.pem`, owned by `gonn` with mode `0600`, and runs `gonn reload`.
 
 3. Run the hook once by hand to make the first copy:
 
@@ -110,7 +131,7 @@ certbot keeps its files in `/etc/letsencrypt`, readable only by root. Rather tha
 
 If Apache on the same host manages the certificate with `mod_md`, use its `MDMessageCmd` hook. Apache's `installed` event runs after a renewed certificate has been activated, as root, so the hook can read the key from Apache's store. ([Apache MDMessageCmd documentation](https://httpd.apache.org/docs/2.4/mod/mod_md.html#mdmessagecmd))
 
-1. Install [`docs/examples/tls/gonn-md-message`](../examples/tls/gonn-md-message) as `/usr/local/sbin/gonn-md-message`, owned by root, after setting the domain, Apache's `MDStoreDir`, and the paths at its top. The example assumes an RSA certificate; for other key types use the filenames actually in the store. ([Apache certificate store filenames](https://github.com/apache/httpd/blob/2.4.x/modules/md/md_store.c))
+1. See that the [directory for the copies](#who-owns-the-directory) belongs to `gonn`. Install [`docs/examples/tls/gonn-md-message`](../examples/tls/gonn-md-message) as `/usr/local/sbin/gonn-md-message`, owned by root, after setting the domain, Apache's `MDStoreDir`, and the paths at its top. The example assumes an RSA certificate; for other key types use the filenames actually in the store. ([Apache certificate store filenames](https://github.com/apache/httpd/blob/2.4.x/modules/md/md_store.c))
 
 2. Add to Apache's server configuration, or add the gonn copy to an existing hook:
 
@@ -128,9 +149,9 @@ If Apache on the same host manages the certificate with `mod_md`, use its `MDMes
 
 ## Other ACME clients
 
-Any ACME client works if it can run a command after renewal. The command must, as root:
+Any ACME client works if it can run a command after renewal. The command must:
 
-1. copy the full chain and the key into a directory the daemon user can read, through a temporary file and a rename;
+1. as root, read the full chain and the key, and let the daemon user write them into its directory, through a temporary file and a rename;
 2. run `gonn reload --site /var/lib/gonn` as the daemon user.
 
 Use either example hook as a starting point.
