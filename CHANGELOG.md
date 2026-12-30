@@ -12,7 +12,6 @@ What changed in each release of gonn, newest first, for the people who run a sit
 - **The review list opens quickly, whatever strangers send.** It shows the first 20 hierarchies of a `checkgroups` and how many more there are; `gonn group control show` has all. When the list is full, there is [always room](docs/handbook/07-groups.md#the-review-list) for messages with a good signature and for those about single groups that you carry.
 - **The script of a `checkgroups` shows no hidden characters.** Descriptions with characters that cannot be seen are left out.
 - **The newsreader in the browser goes through long articles much faster.** Very long runs of brackets, blanks or empty lines, or a very long `From`, could stop the page for seconds or minutes. In a quotation, a text of more than 4,000 characters without a blank is cut, and ends with `[…]`: Safari stood still with it. The article itself is shown whole.
-
 - **A new name or password for a peer's feed ends its [open sessions](docs/handbook/08-peers.md#rotating-credentials).** They finish the transfers in progress and close. Before, they went on with the old login.
 - **Commands send nothing to the gonn of another user.** Without `--site` and `GONN_SITE`, a command looks in the current directory, which can be somebody else's.
 - **The hooks for the certificate no longer write as root** in a directory that can belong to gonn.
