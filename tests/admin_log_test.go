@@ -3,6 +3,7 @@ package tests
 import (
 	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -134,13 +135,17 @@ func TestAdminLogHasOldAndNewValues(t *testing.T) {
 
 // With sudo, the entry names who used it, and nobody can take that for an admin.
 func TestAdminLogNamesWhoUsedSudo(t *testing.T) {
+	t.Parallel()
 	binary, site := buildControlTestBinary(t), shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
 	t.Cleanup(startControlTestDaemon(t, binary, site))
-	t.Setenv("SUDO_USER", "alice")
-	controlTestCommand(t, binary, site, true, "group", "add", "local.sudo")
-	t.Setenv("SUDO_USER", "")
-	controlTestCommand(t, binary, site, true, "group", "add", "local.plain")
+	for _, c := range []struct{ sudoUser, group string }{{"alice", "local.sudo"}, {"", "local.plain"}} {
+		command := exec.CommandContext(t.Context(), binary, "group", "add", c.group, "--site", site)
+		command.Env = append(os.Environ(), "SUDO_USER="+c.sudoUser)
+		if out, err := command.CombinedOutput(); err != nil {
+			t.Fatalf("group add %s: %v\n%s", c.group, err, out)
+		}
+	}
 	for _, c := range []struct {
 		by   string
 		want int
