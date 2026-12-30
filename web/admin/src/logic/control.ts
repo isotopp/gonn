@@ -92,13 +92,25 @@ export function signatureWords(state: string): SignatureWords {
     : { proof: "unproven", mark: "?", label: visible(state), meaning: `This page does not know this state. ${byOtherMeans}` };
 }
 
-// Control characters but TAB and line feed, and those that cannot be seen or change the direction of writing. Some scripts need U+200C and U+200D.
-const hidden = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u180e\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb\u{e0000}-\u{e007f}]/gu;
+// articletext.Visible in Go has the same rules and says why; testdata/visible.json there is for both.
+const signs = String.raw`\u0600-\u0605\u06dd\u070f\u0890\u0891\u08e2\u{110bd}\u{110cd}`; // Of category Cf, but seen.
+/** What is not seen and may have an effect. */
+const unseen = new RegExp(String.raw`(?![${signs}])[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2028\u2029\u2800]`, "gu");
+/** The same without what a text may need: tab and line feed, U+00AD, U+200C and U+200D, and a variation selector after what takes one. */
+const hidden = new RegExp([
+  String.raw`(?![\t\n\u00ad\u200c\u200d\p{Variation_Selector}])${unseen.source}`,
+  String.raw`(?<!(?=\p{Script=Mongolian})[^\p{Default_Ignorable_Code_Point}])[\u180b-\u180d\u180f]`,
+  String.raw`(?<!\p{Script=Han})[\u{e0100}-\u{e01ef}]`,
+  String.raw`(?<!\p{Script=Han}|[\u203c\u2049\u2139\u3030]|(?![\0-\x7f])[\p{So}\p{Sm}\p{Sk}])(?!(?<=[0-9#*])[\ufe00-\ufe0f]\u20e3)[\ufe00-\ufe0f]`,
+].join("|"), "gu");
 
 /** A text in which nothing acts without being seen: such characters are written as [U+202E], as gonn does in the text of a message. */
-export function visible(text: string): string {
-  return text.replace(hidden, (found) => `[U+${found.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}]`);
-}
+export const visible = (text: string): string => text.replace(hidden, numberOf);
+
+/** A pattern, in which every such character counts, so all of them are written out. */
+export const visiblePattern = (text: string): string => text.replace(unseen, numberOf);
+
+const numberOf = (found: string) => `[U+${found.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}]`;
 
 /** The command and what it is about, such as "newgroup comp.lang.zig". */
 export function titleOf({ command, scope, serial }: ControlMessage): string {

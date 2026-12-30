@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { classes } from "../../../shared/views/classes";
 import { ApiError } from "../logic/api";
 import type { App } from "../logic/app";
-import { visible } from "../logic/control";
+import { visible, visiblePattern } from "../logic/control";
 import { differences, type Edit } from "../logic/edit";
 import type { PageProps } from "../logic/pages";
 import { addressOf } from "../logic/place";
@@ -83,7 +83,7 @@ export function SpamRulesPage({ app }: PageProps) {
 }
 
 /** A pattern. Characters that cannot be seen are written out. */
-const Code = ({ text }: { text: string }) => <bdi class="code rule-code">{visible(text)}</bdi>;
+const Code = ({ text }: { text: string }) => <bdi class="code rule-code">{visiblePattern(text)}</bdi>;
 
 function Finds({ rule: { field, pattern, groups } }: { rule: Rule }) {
   return <><span class="quiet">{field}: </span><Code text={pattern} />{groups && <span class="fact-hint quiet">only in <bdi>{groups}</bdi></span>}</>;
@@ -349,7 +349,7 @@ function PatternNotes({ pattern, problem, notes, old, failed, onShow }: {
       </div>
       {place && (
         <p class="rule-place">
-          <MarkedText text={pattern} place={place} most={aroundError} />
+          <MarkedText text={pattern} place={place} most={aroundError} show={visiblePattern} />
           <button type="button" class="button is-framed" onClick={() => onShow(place)}>Go to the place</button>
         </p>
       )}
@@ -357,10 +357,10 @@ function PatternNotes({ pattern, problem, notes, old, failed, onShow }: {
   );
 }
 
-function MarkedText({ text, place, most }: { text: string; place: Place; most: number }) {
+function MarkedText({ text, place, most, show = visible }: { text: string; place: Place; most: number; show?: (text: string) => string }) {
   const { before, marked, after } = around(text, place, most);
-  // One <bdi> for all, or its parts could change places. `visible` leaves nothing that turns the text around.
-  return <bdi class="code rule-code">{visible(before)}<mark class={classes("rule-mark", marked === "" && "is-empty")}>{visible(marked)}</mark>{visible(after)}</bdi>;
+  // One <bdi> for all, or its parts could change places. `show` leaves nothing that turns the text around.
+  return <bdi class="code rule-code">{show(before)}<mark class={classes("rule-mark", marked === "" && "is-empty")}>{show(marked)}</mark>{show(after)}</bdi>;
 }
 
 /** Shows what the rule finds in one article: one that gonn has, or a text. */
