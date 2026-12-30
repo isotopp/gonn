@@ -1,6 +1,11 @@
 # The checks of every change: the Makefile's, so that CI and the operator run
 # the same thing. Race, load and vulnerability runs stay manual (make help), and
 # so do the checks on macOS, for which GitHub has too few machines.
+#
+# Here and in release.yml, each action is named by its commit, since a tag can be
+# moved. The comment behind it has the version. This lists the commits of the
+# versions, and one with ^{} at its end goes before the one without:
+#   git ls-remote --tags https://github.com/actions/checkout
 name: check
 
 on:
@@ -25,8 +30,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           # The dependencies are in vendor/; the cache holds compiled packages.
@@ -39,8 +44,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26.13.1
           cache: npm
