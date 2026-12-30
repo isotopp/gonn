@@ -156,7 +156,7 @@ func (m maker) sign3(class, hash byte, content ...[]byte) []byte {
 }
 
 func (m maker) finish(body []byte, hash byte, content []byte) []byte {
-	kind, known := hashes[hash]
+	kind, known := goodHashes[hash]
 	if !known {
 		kind = crypto.SHA1
 	}
@@ -201,13 +201,25 @@ func (m maker) signedName() [][]byte {
 
 var aName = packed(tagUserID, 'a')
 
+// goodHashes are those of RFC 4880 section 9.4 that gonn takes, by number. They are
+// written down here, so that a change of the table in the code is noticed. 3 is
+// RIPEMD-160, and 4 to 7 are reserved. 12 and 14 are SHA-3 in RFC 9580 section 9.5.
+var goodHashes = map[byte]crypto.Hash{
+	1:  crypto.MD5,
+	2:  crypto.SHA1,
+	8:  crypto.SHA256,
+	9:  crypto.SHA384,
+	10: crypto.SHA512,
+	11: crypto.SHA224,
+}
+
 func TestHashesAndVersions(t *testing.T) {
 	t.Parallel()
 	m := newMaker(t)
 	keys := m.ring(aName)
-	for hash := range byte(13) {
+	for hash := range byte(16) {
 		want := Unchecked
-		if _, known := hashes[hash]; known {
+		if _, good := goodHashes[hash]; good {
 			want = Good
 		}
 		for name, raw := range map[string][]byte{

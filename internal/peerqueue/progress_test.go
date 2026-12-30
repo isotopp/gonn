@@ -312,6 +312,57 @@ func TestSettledSegmentIsDeleted(t *testing.T) {
 	want(t, "afterwards", read(t, dir), "b1")
 }
 
+// A file that cannot be deleted holds up nobody. It goes once it can be deleted, and
+// what is settled in it does not come back.
+func TestSettledSegmentThatCannotBeDeleted(t *testing.T) {
+	dir, q := twoSegments(t, peerqueue.Options{})
+	paths, err := filepath.Glob(filepath.Join(dir, "*.segment"))
+	if err != nil || len(paths) != 2 {
+		t.Fatalf("segments %q, %v; want two", paths, err)
+	}
+	taken := take(t, q, 10)
+	want(t, "Take", taken, "later1 a1 a2 a3")
+	// A directory with a file in it can be opened, but not deleted.
+	repair := breakSegment(t, paths[0])
+	inside := filepath.Join(paths[0], "file")
+	if err := os.WriteFile(inside, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	q.Settle(taken[1:])
+	wantWaiting(t, q, 1)
+	add(t, q, time.Hour, "later2")
+	want(t, "Take beside the file", take(t, q, 10), "later2")
+	if n, err := q.Expire(start.Add(-time.Hour), func(spool.Token) bool { return false }); n != 0 || err == nil {
+		t.Errorf("Expire = %d, %v; want an error, since a file is left", n, err)
+	}
+	if err := os.Remove(inside); err != nil {
+		t.Fatal(err)
+	}
+	repair()
+	want(t, "Take when the file can be deleted", take(t, q, 10), "")
+	wantSegments(t, dir, 1)
+	wantWaiting(t, q, 2)
+}
+
+// An entry that would have come alone, and is too old now, does not keep the next
+// ones from their turn.
+func TestOldEntryAloneIsSettled(t *testing.T) {
+	q := open(t, filepath.Join(t.TempDir(), "peer"), peerqueue.Options{})
+	add(t, q, 0, "old")
+	add(t, q, time.Minute, "a1", "a2")
+	taken := take(t, q, 10)
+	want(t, "Take", taken, "old a1 a2")
+	taken[0].Alone = true
+	q.Defer(taken[:1], start.Add(time.Minute))
+	q.Defer(taken[1:], start.Add(2*time.Minute))
+	entries, err := q.Take(start.Add(time.Hour), start, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want(t, "Take with a cutoff", entries, "a1 a2")
+	wantWaiting(t, q, 2)
+}
+
 func TestTakeSettlesOldEntries(t *testing.T) {
 	dir, q := twoSegments(t, peerqueue.Options{})
 	taken := take(t, q, 2)

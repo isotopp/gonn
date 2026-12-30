@@ -370,6 +370,110 @@ func TestOnlyTheSameAdminClearsFailedLoginsOfAdmins(t *testing.T) {
 	check(t, c, a, "nobody", 2*time.Second, false)
 }
 
+// How many more failures, each for another name, lock out the address after these logins.
+func TestWhatCountsTowardsTheLockout(t *testing.T) {
+	a := addr("192.0.2.10")
+	names := func(c *loginguard.Counter, n int) {
+		for i := range n {
+			c.Fail(a, loginguard.Reader(fmt.Sprintf("name%d", i)))
+		}
+	}
+	for _, test := range []struct {
+		name         string
+		lockoutAfter int
+		logins       func(c *loginguard.Counter)
+		more         int
+	}{
+		{"none", 20, func(*loginguard.Counter) {}, 20},
+		{"five failures of a name count", 20, func(c *loginguard.Counter) {
+			for range 100 {
+				c.Fail(a, loginguard.Reader("device"))
+			}
+		}, 15},
+		{"all failures of an admin count", 20, func(c *loginguard.Counter) {
+			for range 12 {
+				c.FailAdmin(a, loginguard.Admin("kris"))
+			}
+		}, 8},
+		{"the login of an admin clears their own", 20, func(c *loginguard.Counter) {
+			for range 12 {
+				c.FailAdmin(a, loginguard.Admin("kris"))
+			}
+			c.Fail(a, loginguard.Reader("carol"))
+			c.SucceedAdmin(a, loginguard.Admin("kris"))
+		}, 19},
+		// An address has 100 names, and no login clears the failures of further ones.
+		{"the login of the 100th name", 110, func(c *loginguard.Counter) {
+			names(c, 101)
+			c.Succeed(a, loginguard.Reader("name99"))
+		}, 10},
+		{"the login of the 101st name", 110, func(c *loginguard.Counter) {
+			names(c, 101)
+			c.Succeed(a, loginguard.Reader("name100"))
+		}, 9},
+	} {
+		opts := testOptions
+		opts.LockoutAfter = test.lockoutAfter
+		c, _, _ := newCounter(opts)
+		test.logins(c)
+		more := 0
+		for ; more <= test.lockoutAfter; more++ {
+			if _, locked := c.Check(a, loginguard.Reader("nobody")); locked {
+				break
+			}
+			c.Fail(a, loginguard.Reader(fmt.Sprintf("guess%d", more)))
+		}
+		if more != test.more {
+			t.Errorf("%s: %d more failures lock out the address; want %d", test.name, more, test.more)
+		}
+	}
+}
+
+// The names of all addresses together have a limit too. Past it, the address whose
+// latest failure is oldest is forgotten with its names, and no other.
+func TestTheOldestAddressGoesWhenThereAreTooManyNames(t *testing.T) {
+	opts := testOptions
+	opts.LockoutAfter = 0
+	c, _, _ := newCounter(opts)
+	from := func(i int) netip.Addr { return netip.AddrFrom4([4]byte{10, 0, byte(i >> 8), byte(i)}) }
+	fail := func(address int, names ...int) {
+		for _, name := range names {
+			c.Fail(from(address), loginguard.Reader(fmt.Sprintf("n%d", name)))
+		}
+	}
+	forgotten := func(address int) bool {
+		delay, _ := c.Check(from(address), loginguard.Reader("nobody"))
+		return delay == 0
+	}
+	const addresses, each = loginguard.MaxEntries / 100, 100
+	for i := range addresses {
+		for name := range each {
+			fail(i, name)
+		}
+	}
+	c.Succeed(from(5), loginguard.Reader("n0")) // Room for one name.
+	fail(addresses, 0)
+	if forgotten(0) {
+		t.Fatal("an address is forgotten although there was room")
+	}
+	fail(addresses, 1)
+	if !forgotten(0) || forgotten(1) {
+		t.Fatalf("one name too many: the oldest address is forgotten: %v, the next: %v; want only the oldest", forgotten(0), forgotten(1))
+	}
+	// Its 100 names made room for the last one and 99 more.
+	for name := 2; name < each; name++ {
+		fail(addresses, name)
+	}
+	fail(addresses+1, 0)
+	if forgotten(1) {
+		t.Fatal("an address is forgotten although the first one made room")
+	}
+	fail(addresses+1, 1)
+	if !forgotten(1) || forgotten(2) {
+		t.Fatalf("again one too many: the second address is forgotten: %v, the third: %v; want only the second", forgotten(1), forgotten(2))
+	}
+}
+
 func TestNameFailingFromManyAddressesIsDelayedButNeverLockedOut(t *testing.T) {
 	c, _, evs := newCounter(testOptions)
 	for i := range 200 {
@@ -478,6 +582,17 @@ func TestEachTableDropsTheOldestEntryWhenFull(t *testing.T) {
 	check(t, c, addr("10.0.0.1"), "first", 0, false)
 	check(t, c, addr("10.0.0.2"), "second", time.Second, true)
 	check(t, c, addr("172.16.0.1"), "newest", time.Second, true)
+}
+
+// An address that a full table drops had no lockout that could end.
+func TestADroppedAddressWithoutALockoutIsNotReported(t *testing.T) {
+	c, _, evs := newCounter(testOptions)
+	for i := range loginguard.MaxEntries + 1 {
+		c.Fail(netip.AddrFrom4([4]byte{10, byte(i >> 16), byte(i >> 8), byte(i)}), loginguard.Reader("x"))
+	}
+	if got := evs.take(); len(got) != 0 {
+		t.Errorf("reports without a lockout: %+v", got)
+	}
 }
 
 func TestLongNamesAreCountedApart(t *testing.T) {

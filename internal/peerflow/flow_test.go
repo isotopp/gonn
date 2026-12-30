@@ -686,3 +686,66 @@ func TestLegacySessionsEndWithTheirSource(t *testing.T) {
 		t.Errorf("the busy session was closed %d times after its transfer; want 1", busy.calls)
 	}
 }
+
+// A legacy session that is busy while its peer gets a login ends after its transfer,
+// also if the peer is a legacy peer again by then.
+func TestLegacySessionInTransferWhileItsPeerHasALogin(t *testing.T) {
+	before := registry(t, legacy(t, "inn"))
+	flow := peerflow.New(before)
+	session := &closer{}
+	link := attach(flow, "inn", peerflow.Legacy, session.close)
+	if !flow.BeginInbound(link, true) {
+		t.Fatal("transfer refused")
+	}
+	flow.Publish(registry(t, peer("inn", true, true)))
+	flow.Publish(before)
+	if session.calls != 0 || flow.BeginInbound(link, true) {
+		t.Errorf("the session was closed %d times during its transfer, or may begin another", session.calls)
+	}
+	flow.FinishInbound(link)
+	if session.calls != 1 {
+		t.Errorf("the session was closed %d times after its transfer; want 1", session.calls)
+	}
+	if attach(flow, "inn", peerflow.Legacy, func() {}) == nil {
+		t.Error("no new session attached")
+	}
+}
+
+// Remove waits for no transfer, but its caller can wait for the worker. The links of
+// other peers go on.
+func TestRemoveEndsTheLinksOfAPeerAtOnce(t *testing.T) {
+	flow := peerflow.New(registry(t, peer("gone", true, true), peer("kept", true, true)))
+	idle, busy, kept := &closer{}, &closer{}, &closer{}
+	idleLink := flow.AttachInbound(login("gone"), idle.close)
+	busyLink := flow.AttachInbound(login("gone"), busy.close)
+	keptLink := flow.AttachInbound(login("kept"), kept.close)
+	worker := flow.AttachOutbound(t.Context(), "gone", peerflow.Login)
+	keptWorker := flow.AttachOutbound(t.Context(), "kept", peerflow.Login)
+	if !flow.BeginInbound(busyLink, true) || !flow.BeginOutbound(worker, 1) {
+		t.Fatal("transfer refused")
+	}
+
+	done := flow.Remove("gone")
+	if idle.calls != 1 || busy.calls != 1 || worker.Context().Err() == nil {
+		t.Errorf("the idle session was closed %d times, the busy one %d times, the worker ended with %v", idle.calls, busy.calls, worker.Context().Err())
+	}
+	if flow.BeginInbound(idleLink, false) || flow.BeginInbound(busyLink, false) || flow.BeginOutbound(worker, 0) {
+		t.Error("a link of the removed peer may go on")
+	}
+	select {
+	case <-done:
+		t.Error("the worker counts as gone before it has detached")
+	default:
+	}
+	flow.DetachOutbound("gone", worker)
+	for what, done := range map[string]<-chan struct{}{"with a worker": done, "without a worker": flow.Remove("gone")} {
+		select {
+		case <-done:
+		default:
+			t.Errorf("%s: nothing says that the worker is gone", what)
+		}
+	}
+	if kept.calls != 0 || keptWorker.Context().Err() != nil || !flow.BeginInbound(keptLink, false) || !flow.BeginOutbound(keptWorker, 0) {
+		t.Error("the links of another peer ended")
+	}
+}

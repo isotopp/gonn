@@ -36,11 +36,17 @@ func TestLogFailureQuotesTheNameAndCutsItTo64Bytes(t *testing.T) {
 	// 63 ASCII bytes and a two-byte rune: the cut keeps the rune whole by
 	// dropping it.
 	loginguard.LogFailure("transit", strings.Repeat("y", 63)+"é", addr)
+	// A name of the most bytes stays whole. One that has no start of a rune in its
+	// first 65 bytes leaves nothing to show.
+	loginguard.LogFailure("web", strings.Repeat("z", 64), addr)
+	loginguard.LogFailure("web", strings.Repeat("\x80", 65), addr)
 
 	want := strings.Join([]string{
 		`level=WARN msg="login failed" service=reader user=plain-name addr=192.0.2.7`,
 		`level=WARN msg="login failed" service=management user="a\"b\nlevel=ERROR ` + strings.Repeat("x", 48) + `" addr=192.0.2.7`,
 		`level=WARN msg="login failed" service=transit user=` + strings.Repeat("y", 63) + ` addr=192.0.2.7`,
+		`level=WARN msg="login failed" service=web user=` + strings.Repeat("z", 64) + ` addr=192.0.2.7`,
+		`level=WARN msg="login failed" service=web user="" addr=192.0.2.7`,
 	}, "\n") + "\n"
 	if buf.String() != want {
 		t.Fatalf("log:\n%s\nwant:\n%s", buf.String(), want)
@@ -62,12 +68,12 @@ func TestLogEventLogsLockoutStartAndEnd(t *testing.T) {
 }
 
 func TestOptionsAreTheThresholdsInUse(t *testing.T) {
-	c := loginguard.New(loginguard.Options{Lockout: time.Minute}, nil, nil)
-	got := c.Options()
-	want := loginguard.DefaultOptions()
-	want.Lockout = time.Minute
-	want.LockoutAfter = 0
-	if got != want {
-		t.Fatalf("Options() = %+v; want %+v", got, want)
+	for _, test := range []struct{ given, want loginguard.Options }{
+		{loginguard.Options{Lockout: time.Minute}, loginguard.Options{Window: 10 * time.Minute, DelayAfter: 5, MaxDelay: 30 * time.Second, Lockout: time.Minute}},
+		{loginguard.Options{LockoutAfter: 3}, loginguard.Options{Window: 10 * time.Minute, DelayAfter: 5, MaxDelay: 30 * time.Second, LockoutAfter: 3, Lockout: 15 * time.Minute}},
+	} {
+		if got := loginguard.New(test.given, nil, nil).Options(); got != test.want {
+			t.Errorf("Options() for %+v = %+v; want %+v", test.given, got, test.want)
+		}
 	}
 }
