@@ -102,15 +102,17 @@ func TestBinaryForms(t *testing.T) {
 		"Thai in base64":          {base64Lines(thai, 400), false, 0},
 		"Latin-1 in base64":       {base64Lines(latin1, 400), false, 0},
 		"Japanese in base64":      {base64Lines(japanese, 400), false, 0},
-		"PGP signature":           {"Hello\r\n" + pgp(200), false, 0},
-		"S/MIME signature":        {multipart("Hello", "Content-Type: application/pkcs7-signature\r\nContent-Transfer-Encoding: base64\r\n\r\n"+base64Lines(pkcs7, 200)), false, 0},
-		"many signatures":         {strings.Repeat(pgp(200), 4), true, 200},
+		"PGP signature":           {"Hello\r\n" + pgp(120), false, 0},
+		"binary as PGP signature": {"Hello\r\n" + pgp(151), true, 151},
+		"S/MIME signature":        {multipart("Hello", "Content-Type: application/pkcs7-signature\r\nContent-Transfer-Encoding: base64\r\n\r\n"+base64Lines(pkcs7, 120)), false, 0},
+		"many signatures":         {strings.Repeat(pgp(100), 3), true, 200},
 		"signature and binary":    {pgp(20) + base64Lines(noise(20000), 151), true, 151},
 		"PGP message":             {"-----BEGIN PGP MESSAGE-----\r\n\r\n" + base64Lines(noise(20000), 151), true, 151},
 		"checksums":               {strings.Repeat("d41d8cd98f00b204e9800998ecf8427ed41d8cd98f00b204e9800998ecf8427e\r\n", 300), false, 0},
 		"short words":             {strings.Repeat("Word\r\n", 300), false, 0},
 	} {
-		count, limit, hit := scanBinary([]byte(c.body))
+		got := scanBinary([]byte(c.body))
+		count, limit, hit := got.count, got.limit, got.hit
 		if hit != c.hit || count != c.count || hit && count > 0 != (limit == maxBase64Lines) {
 			t.Errorf("%s: %d of %d, hit %t; want %d, %t", name, count, limit, hit, c.count, c.hit)
 		}
@@ -146,7 +148,8 @@ func FuzzScanBinary(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, body []byte) {
 		before := bytes.Clone(body)
-		count, limit, hit := scanBinary(body)
+		got := scanBinary(body)
+		count, limit, hit := got.count, got.limit, got.hit
 		if count < 0 || count > 0 && hit != (count > limit) {
 			t.Errorf("%d of %d, hit %t", count, limit, hit)
 		}

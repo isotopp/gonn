@@ -39,64 +39,68 @@ func (c Check) Quiet() time.Duration {
 }
 
 // findBody counts the articles with the same text by their arrival.
-func findBody(s *subject) (count, limit int, hit bool) {
-	limit = s.settings.BodyLimit
+func findBody(s *subject) finding {
+	limit := s.settings.BodyLimit
 	if s.Parsed.Headers.Get("References") != "" {
 		limit = s.settings.BodyFollowupLimit
 	}
 	if s.isControl() {
-		return 0, limit, false
+		return finding{}
 	}
-	// A binary is no text, and would be dear to compare.
-	if _, _, binary := s.binary(); binary {
-		return 0, limit, false
+	size := len(s.rawBody())
+	binary := s.binary().hit
+	if binary && size > maxCompared && !s.wantsText() {
+		// The parts of a file may all have the same greeting.
+		return finding{}
 	}
 	b := newKeyBuffer(s.filter.key, Body)
 	defer b.release()
-	if size := len(s.rawBody()); size > maxCompared {
+	// The size of a binary says nothing about the text around it.
+	if size > maxCompared && !binary {
 		b.add(strconv.Itoa(size))
 	}
-	if letters := b.addLetters(s.compared()); letters < minLetters {
-		return 0, limit, false
+	texts, others := s.compared()
+	letters := b.addLetters(texts[:others], binary)
+	if letters < minLetters {
+		// A plain text such as "Hello" may stand before the real one in HTML.
+		letters += b.addLetters(texts[others:], binary)
 	}
-	count = s.count(s.filter.body, b.sum(), s.Arrived)
-	return count, limit, count > limit
+	if letters < minLetters {
+		return finding{}
+	}
+	return counted(s.count(s.filter.body, b.sum(), s.Arrived), limit)
 }
 
 // findSender counts the articles with the same sender, subject and number of
 // lines by their date.
-func findSender(s *subject) (count, limit int, hit bool) {
-	limit = s.settings.SenderLimit
+func findSender(s *subject) finding {
 	if s.isControl() {
-		return 0, limit, false
+		return finding{}
 	}
 	b := newKeyBuffer(s.filter.key, Sender)
 	defer b.release()
 	b.add(sender(s.Parsed.Headers.Get("From")))
 	b.add(series(headerText(s.Parsed.Headers, "Subject")))
 	b.add(strconv.Itoa(s.lines()))
-	count = s.count(s.filter.sender, b.sum(), s.Parsed.PostedAt)
-	return count, limit, count > limit
+	return counted(s.count(s.filter.sender, b.sum(), s.Parsed.PostedAt), s.settings.SenderLimit)
 }
 
 // findHost counts the articles with the same author, as the injecting site tells
 // it, and number of lines by their date.
-func findHost(s *subject) (count, limit int, hit bool) {
-	limit = s.settings.HostLimit
+func findHost(s *subject) finding {
 	if s.isControl() {
-		return 0, limit, false
+		return finding{}
 	}
 	site, name := s.author()
 	if name == "" {
-		return 0, limit, false
+		return finding{}
 	}
 	b := newKeyBuffer(s.filter.key, Host)
 	defer b.release()
 	b.add(site)
 	b.add(name)
 	b.add(strconv.Itoa(s.lines()))
-	count = s.count(s.filter.host, b.sum(), s.Parsed.PostedAt)
-	return count, limit, count > limit
+	return counted(s.count(s.filter.host, b.sum(), s.Parsed.PostedAt), s.settings.HostLimit)
 }
 
 // count counts the article in a table, until an undo.
@@ -260,9 +264,17 @@ func isQuoted(line []byte) bool {
 	return false
 }
 
+// isLongBase64 reports whether a line may be one of a binary in base64.
+func isLongBase64(line []byte) bool {
+	line = bytes.TrimSuffix(line, []byte("\r"))
+	_, _, ok := isBase64(line)
+	return ok && len(line) >= minBase64Line
+}
+
 // addLetters adds the letters and digits of a text in lower case, without those
-// of quoted lines, and returns their number.
-func (b *keyBuffer) addLetters(text []byte) (letters int) {
+// of quoted lines, and returns their number. In an article with a binary, long lines
+// of base64 are left out too.
+func (b *keyBuffer) addLetters(text []byte, binary bool) (letters int) {
 	// Few letters grow in lower case. For those append makes the room.
 	content := slices.Grow(b.content, len(text)+utf8.UTFMax)
 	for len(text) > 0 {
@@ -272,7 +284,7 @@ func (b *keyBuffer) addLetters(text []byte) (letters int) {
 		} else {
 			text = nil
 		}
-		if isQuoted(line) {
+		if isQuoted(line) || binary && isLongBase64(line) {
 			continue
 		}
 		for len(line) > 0 {

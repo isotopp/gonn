@@ -2,28 +2,32 @@ package spamfilter
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"gonn/internal/articletext"
+	"gonn/internal/spamrules"
 )
 
-// maxText is how much of a body is read as text, in bytes.
-const maxText = 256 << 10
+// maxText is how much of a body is read as text, in bytes. The rules search no more.
+const maxText = spamrules.MaxText
 
 // maxCompared is how much of a body the check body compares, in bytes. The length
 // of a longer one is a part of its key, so two long texts with the same beginning
 // are the same only if they are equally long.
 const maxCompared = 8 << 10
 
-// text returns the text of the body as a reader sees it, without attachments:
-// decoded, as UTF-8, with a line feed after each line. Quoted lines are in it and
-// begin with ">". It is worked out once for each article.
-func (s *subject) text() string {
+// text returns the texts of the body, without attachments: decoded, as UTF-8, with
+// a line feed after each line. Quoted lines are in it and begin with ">". First comes
+// what a reader sees. From others on it has what is only in another form of the text,
+// such as HTML behind a plain text. It is worked out once for each article.
+func (s *subject) text() (texts []byte, others int) {
 	if !s.decoded {
-		s.decodedBody, s.decoded = articletext.Text(s.Raw, maxText), true
+		s.texts, s.otherTexts = articletext.AppendTexts(s.texts[:0], s.Raw, maxText)
+		s.decoded = true
 	}
-	return s.decodedBody
+	return s.texts, s.otherTexts
 }
 
 // rawBody returns the body as it came.
@@ -32,13 +36,18 @@ func (s *subject) rawBody() []byte {
 	return body
 }
 
-// compared returns the text for the check body: that of the first maxCompared
-// bytes of the body. It is the same as text for a shorter body, but if there is
-// nothing to decode, as in most articles, it is the body as it came, which differs
-// from the text in the line ends and in control characters alone.
-func (s *subject) compared() []byte {
-	body := s.rawBody()
-	header := len(s.Raw) - len(body)
+// compared returns the text for the check body, as text does: that of the first
+// maxCompared bytes of the body. If there is nothing to decode, as in most articles,
+// it is the body as it came, which differs from the text in the line ends and in
+// control characters alone. It is without yEnc and uuencode, but base64 may be in it.
+func (s *subject) compared() (texts []byte, others int) {
+	raw, body := s.Raw, s.rawBody()
+	header := len(raw) - len(body)
+	binary := s.binary().hit
+	if binary {
+		body = aroundBinary(body, maxCompared)
+		raw = append(slices.Clip(raw[:header]), body...)
+	}
 	cut := body
 	if len(body) > maxCompared {
 		cut = body[:maxCompared]
@@ -54,11 +63,11 @@ func (s *subject) compared() []byte {
 	}
 	switch {
 	case s.isPlain(cut):
-		return cut
-	case len(cut) == len(body):
-		return []byte(s.text())
+		return cut, len(cut)
+	case len(cut) == len(body) && !binary:
+		return s.text()
 	}
-	return []byte(articletext.Text(s.Raw[:header+len(cut)], maxCompared))
+	return articletext.AppendTexts(nil, raw[:header+len(cut)], maxCompared)
 }
 
 // isPlain reports whether there is nothing to decode in body, which is the body or

@@ -155,6 +155,10 @@ func TestEqualTexts(t *testing.T) {
 	}
 	const base64Text = "Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n"
 	const quotedText = "Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n"
+	const forms = "Content-Type: multipart/alternative; boundary=b\r\n"
+	inForms := func(plain, html string) string {
+		return multipart("\r\n"+plain, "Content-Type: text/html\r\n\r\n<p>"+html+"</p>")
+	}
 	encoded := func(text string) string { return inLines(base64.StdEncoding.EncodeToString([]byte(text)), 76) }
 	for name, c := range map[string]struct {
 		a, b post
@@ -171,6 +175,9 @@ func TestEqualTexts(t *testing.T) {
 		"Cyrillic":                     {post{body: russian}, post{headers: "Content-Type: text/plain; charset=koi8-r\r\n", body: koi8(strings.ToUpper(russian[:2]) + russian[2:])}, true},
 		"Cyrillic, quoted-printable":   {post{body: strings.ToUpper(russian)}, post{headers: quotedText, body: qp(russian)}, true},
 		"HTML":                         {post{body: words}, post{headers: "Content-Type: text/html\r\n", body: "<p>Buy these <b>wonderful</b> watches today, they are cheaper than anywhere else!</p>"}, true},
+		"HTML behind a short text":     {post{headers: forms, body: inForms("Hello", words)}, post{headers: forms, body: inForms("Hello.", "<b>"+words+"</b>")}, true},
+		"HTML, another":                {post{headers: forms, body: inForms("Hello", words)}, post{headers: forms, body: inForms("Hello", words+"1")}, false},
+		"HTML behind a long text":      {post{body: words}, post{headers: forms, body: inForms(words, "<b>"+words+"</b> and more")}, true},
 		"Greek sigma":                  {post{body: strings.Repeat("ΟΔΟΣ ", 12)}, post{body: strings.Repeat("οδος ", 12)}, true},
 	} {
 		settings := only(Body)
@@ -425,20 +432,66 @@ func BenchmarkCheckOrdinary(b *testing.B) {
 	})
 }
 
-// A binary does not count for body, in whatever group, and whether or not the
-// check binary is on.
-func TestBinariesHaveNoText(t *testing.T) {
-	for _, mode := range []Mode{Off, Report} {
-		settings := only(Body)
-		settings.Binary, settings.BinaryGroups, settings.BodyLimit = mode, "local.*", 1
-		f := New(settings)
-		for range 3 {
-			if got := f.send(t, post{body: words + yEnc, date: noon}); got != 0 {
-				t.Errorf("binary %s: a count of %d", mode, got)
-			}
+// The text around a binary counts, whether or not the check binary is on, and the
+// binary itself does not.
+func TestTextAroundBinaries(t *testing.T) {
+	uu := func(i, lines int) string {
+		data := uuLines(lines + i)
+		return "begin 644 a" + fmt.Sprint(i) + ".bin\r\n" + data[len(data)-lines*63:] + "`\r\nend\r\n"
+	}
+	yEnc := func(i, lines int) string {
+		data := fmt.Sprintf("=ybegin part=%d line=128 size=1000000 name=a.bin\r\n=ypart begin=1 end=2\r\n", i)
+		for line := range lines {
+			data += strings.Repeat(string(rune('!'+i)), 128+line%2) + "\r\n"
 		}
-		if keys := f.Tables()[0].Keys; keys != 0 {
-			t.Errorf("binary %s: %d keys", mode, keys)
+		return data + "Q" + fmt.Sprint(i) + "\r\n=yend size=1000\r\n"
+	}
+	base64 := func(i, lines int) string { return base64Lines(noise(lines*57 + i)[i:], lines) }
+	const spam = "Buy these wonderful watches today,\r\n" // With after, 40 letters and more.
+	const after = "they are cheaper than anywhere else!\r\n"
+	const mixed = "Content-Type: multipart/mixed; boundary=b\r\n"
+	for name, c := range map[string]struct {
+		headers string
+		body    func(i int) string
+		text    bool // It counts in a group that is for texts.
+		files   bool // It counts in a group that takes binaries.
+	}{
+		"small uuencode":         {"", func(i int) string { return spam + uu(i, 4) + after }, true, true},
+		"small yEnc":             {"", func(i int) string { return spam + yEnc(i, 3) + after }, true, true},
+		"yEnc without an end":    {"", func(i int) string { return strings.Split(yEnc(i, 3), "Q")[0] + spam + after }, true, true},
+		"later part of uuencode": {"", func(i int) string { return spam + strings.SplitAfterN(uu(i, 12), "\r\n", 2)[1] + after }, true, true},
+		"large uuencode":         {"", func(i int) string { return spam + uu(i, 200) + after }, true, false},
+		"large yEnc":             {"", func(i int) string { return spam + yEnc(i, 200) + after }, true, false},
+		"large base64":           {"", func(i int) string { return spam + after + base64(i, 200) }, true, false},
+		"attached": {mixed, func(i int) string {
+			return multipart("\r\n"+spam+after, "Content-Type: image/png\r\nContent-Transfer-Encoding: base64\r\n\r\n"+base64(i, 200))
+		}, true, false},
+		"yEnc in a part":         {mixed, func(i int) string { return multipart("\r\n"+spam+yEnc(i, 3)+after, "\r\nmore") }, true, true},
+		"8-bit text":             {"", func(i int) string { return spam + "Gr\xfc\xdfe\r\n" + uu(i, 4) + after }, true, true},
+		"nothing but a binary":   {"", func(i int) string { return uu(i, 200) }, false, false},
+		"a short line, uuencode": {"", func(i int) string { return "holidays.rar of 2026, greetings\r\n" + uu(i, 200) }, false, false},
+		"a short line, yEnc":     {"", func(i int) string { return "holidays.rar of 2026, greetings\r\n" + yEnc(i, 200) }, false, false},
+		"a line with the number": {"", func(i int) string {
+			return fmt.Sprintf("Part %d of 80 of holidays-in-the-mountains-2026.rar, enjoy\r\n", i) + yEnc(i, 200)
+		}, false, false},
+		"another text each time": {"", func(i int) string { return spam + after + fmt.Sprint(i) + "\r\n" + uu(i, 4) }, false, false},
+	} {
+		for _, group := range []struct {
+			pattern string
+			want    bool
+		}{{"", c.text}, {"local.*", c.files}} {
+			settings := only(Body)
+			settings.BinaryGroups = group.pattern
+			f := New(settings)
+			hits := 0
+			for i := range 8 {
+				if f.send(t, post{headers: c.headers, body: c.body(i), date: noon}) > 0 {
+					hits++
+				}
+			}
+			if want := map[bool]int{true: 3}[group.want]; hits != want {
+				t.Errorf("%s, groups for binaries %q: %d hits; want %d", name, group.pattern, hits, want)
+			}
 		}
 	}
 }

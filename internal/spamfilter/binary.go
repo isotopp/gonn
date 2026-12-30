@@ -19,9 +19,12 @@ const (
 	// minBase64Run is how many lines a run must have to count.
 	minBase64Run = 5
 	// maxSignatureLines is how many lines of signatures an article may have
-	// before they count like any base64. One with its certificates has about
-	// 100.
-	maxSignatureLines = 600
+	// before they count like any base64. Anybody can write the marker of a
+	// signature before a binary, so it is not more than real ones need. A PGP
+	// signature has 12 lines with an RSA key of 4,096 bits, 45 with one of
+	// 16,384, and about 100 with the largest key of ML-DSA. One of S/MIME with
+	// its certificates has about 100.
+	maxSignatureLines = 120
 	// maxDecoded is how many characters of base64 are decoded in one article, to
 	// find out whether they are text.
 	maxDecoded = 256 << 10
@@ -33,20 +36,19 @@ const (
 // findBinary looks for a binary in an article that names a group which does not
 // take them. The count is that of the lines of base64, and 0 for yEnc and
 // uuencode, which are hits at any size.
-func findBinary(s *subject) (count, limit int, hit bool) {
+func findBinary(s *subject) finding {
 	if !s.wantsText() {
-		return 0, 0, false
+		return finding{}
 	}
 	return s.binary()
 }
 
 // binary returns what scanBinary finds in the body, which it scans once.
-func (s *subject) binary() (count, limit int, hit bool) {
+func (s *subject) binary() finding {
 	if !s.scanned {
-		s.scan.count, s.scan.limit, s.scan.hit = scanBinary(s.rawBody())
-		s.scanned = true
+		s.scan, s.scanned = scanBinary(s.rawBody()), true
 	}
-	return s.scan.count, s.scan.limit, s.scan.hit
+	return s.scan
 }
 
 // wantsText reports whether the article names a group that does not take
@@ -74,7 +76,7 @@ func namesBinaries(name string) bool {
 // not read MIME: what base64 holds is seen from the bytes, whatever type the
 // sender claims. It takes one pass over the body, and one more over at most
 // maxDecoded characters of base64, and makes no copy.
-func scanBinary(body []byte) (count, limit int, hit bool) {
+func scanBinary(body []byte) finding {
 	b := base64Scan{left: maxDecoded}
 	uuLines := 0
 	for rest := body; len(rest) > 0; {
@@ -85,11 +87,11 @@ func scanBinary(body []byte) (count, limit int, hit bool) {
 			switch line[0] {
 			case '=':
 				if startsYEnc(line, rest) {
-					return 0, 0, true
+					return finding{hit: true}
 				}
 			case 'b':
 				if startsUU(line, rest) {
-					return 0, 0, true
+					return finding{hit: true}
 				}
 			case '-':
 				if string(line) == "-----BEGIN PGP SIGNATURE-----" {
@@ -101,17 +103,17 @@ func scanBinary(body []byte) (count, limit int, hit bool) {
 		// M is the length of a full line of 45 bytes.
 		if len(line) > 0 && line[0] == 'M' && isUULine(line) {
 			if uuLines++; uuLines == minUURun {
-				return 0, 0, true
+				return finding{hit: true}
 			}
 		} else {
 			uuLines = 0
 		}
 		if b.add(line, from); b.count > maxBase64Lines {
-			return b.count, maxBase64Lines, true
+			return counted(b.count, maxBase64Lines)
 		}
 	}
 	b.end()
-	return b.count, maxBase64Lines, b.count > maxBase64Lines
+	return counted(b.count, maxBase64Lines)
 }
 
 // cutLine returns the first line without its end, and what follows it.
@@ -123,30 +125,42 @@ func cutLine(text []byte) (line, rest []byte) {
 	return bytes.TrimSuffix(text[:end], []byte("\r")), text[end+1:]
 }
 
+// yEncLine returns the length of a line of yEnc data, as the header in line names
+// it, or 0 if line is no such header.
+func yEncLine(line []byte) int {
+	if !bytes.HasPrefix(line, []byte("=ybegin ")) || !bytes.Contains(line, []byte(" size=")) {
+		return 0
+	}
+	_, value, _ := bytes.Cut(line, []byte(" line="))
+	value, _, _ = bytes.Cut(value, []byte(" "))
+	if len(value) > 4 {
+		return 0
+	}
+	length, err := strconv.Atoi(string(value))
+	if err != nil {
+		return 0
+	}
+	return max(length, 0)
+}
+
+// isYEncLine reports whether line may be data in lines of this length, by what
+// follows it. It has one byte more if its last character is escaped.
+func isYEncLine(line, rest []byte, length int) bool {
+	return len(line) == length || len(line) == length+1 || len(line) > 0 && bytes.HasPrefix(rest, []byte("=yend "))
+}
+
 // startsYEnc reports whether line is the header of yEnc data that follows. A text
 // about yEnc can have the header, but not a line of the length that it names.
 func startsYEnc(line, rest []byte) bool {
-	if !bytes.HasPrefix(line, []byte("=ybegin ")) || !bytes.Contains(line, []byte(" size=")) {
-		return false
-	}
-	_, value, found := bytes.Cut(line, []byte(" line="))
-	if !found {
-		return false
-	}
-	value, _, _ = bytes.Cut(value, []byte(" "))
-	if len(value) > 4 {
-		return false
-	}
-	length, err := strconv.Atoi(string(value))
-	if err != nil || length <= 0 {
+	length := yEncLine(line)
+	if length == 0 {
 		return false
 	}
 	data, rest := cutLine(rest)
 	if bytes.HasPrefix(data, []byte("=ypart ")) {
 		data, rest = cutLine(rest)
 	}
-	// A line has one byte more if its last character is escaped.
-	return len(data) == length || len(data) == length+1 || len(data) > 0 && bytes.HasPrefix(rest, []byte("=yend "))
+	return isYEncLine(data, rest, length)
 }
 
 // startsUU reports whether line is the header of a uuencoded file, such as
@@ -186,6 +200,39 @@ func isUULine(line []byte) bool {
 		}
 	}
 	return true
+}
+
+// aroundBinary returns the lines of a body that are neither yEnc nor uuencode, as many
+// as fit into limit bytes. Base64 stays, since it may be the text.
+func aroundBinary(body []byte, limit int) []byte {
+	var text []byte
+	yEnc, uu := 0, false // yEnc is the length of a line of the data that is being read.
+	for rest := body; len(rest) > 0; {
+		from := rest
+		var line []byte
+		line, rest = cutLine(rest)
+		switch {
+		case startsYEnc(line, rest):
+			yEnc = yEncLine(line)
+			continue
+		case startsUU(line, rest):
+			uu = true
+			continue
+		case yEnc > 0 && bytes.HasPrefix(line, []byte("=yend ")):
+			yEnc = 0
+			continue
+		case yEnc > 0 && (bytes.HasPrefix(line, []byte("=ypart ")) || isYEncLine(line, rest, yEnc)):
+			continue
+		case (uu || len(line) > 0 && line[0] == 'M') && isUULine(line):
+			continue
+		}
+		from = from[:len(from)-len(rest)]
+		if len(text)+len(from) > limit {
+			break
+		}
+		text = append(text, from...)
+	}
+	return text
 }
 
 // base64Scan counts the lines of base64 in a body that hold no text and no

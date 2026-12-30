@@ -1,8 +1,10 @@
 package spamfilter
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -50,6 +52,8 @@ func written(t testing.TB, header, body string) Article {
 // Each field is matched as people read it.
 func TestFieldsOfRules(t *testing.T) {
 	html := "MIME-Version: 1.0\nContent-Type: text/html; charset=utf-8\n"
+	forms := "MIME-Version: 1.0\nContent-Type: multipart/alternative; boundary=b\n"
+	const hello = "--b\n\nHello\n--b\nContent-Type: text/html\nContent-Transfer-Encoding: quoted-printable\n\n"
 	for _, c := range []struct {
 		field           spamrules.Field
 		pattern         string
@@ -63,6 +67,9 @@ func TestFieldsOfRules(t *testing.T) {
 		{spamrules.Body, "> quoted|quoted", "", "text\n> quoted\n", "", "text\n"},
 		{spamrules.URL, `^https://shop\.example/`, "", "Look at (HTTPS://shop.example/a), now.\n", "", "shop.example/ is not https:// here\n"},
 		{spamrules.URL, `^https://shop\.example/a\?b=1$`, html, "<p>Click <a href=\"https://shop.example/a?b=1\">here</a></p>\n", html, "<p>https shop.example</p>\n"},
+		// What only the HTML behind a plain text has.
+		{spamrules.URL, `^https://shop\.example/$`, forms, hello + "<a href=3D\"https://shop.exa=\nmple/\">here</a>\n--b--\n", forms, hello + "<b>here</b>\n--b--\n"},
+		{spamrules.Body, `^cheap pills`, forms, hello + "<p>Cheap <b>pills</b>\n--b--\n", forms, hello + "<!-- cheap pills -->\n--b--\n"},
 		{spamrules.URL, `^www\.shop\.example$`, "", "see www.shop.example.\n", "", "see shop.example\n"},
 		{spamrules.Host, "^bad@example$", "Injection-Info: site.example; posting-host=\"192.0.2.1\"; posting-account=\"bad@example\"\n", "", "Injection-Info: bad@example\n", ""},
 		{spamrules.Host, `^192\.0\.2\.1$`, "Injection-Info: site.example; posting-host=\"192.0.2.1\"; posting-account=\"bad@example\"\n", "", "Subject: 192.0.2.1\n", ""},
@@ -165,6 +172,57 @@ func TestLongBodies(t *testing.T) {
 	}
 	if got := f.Check(written(t, "", "casino\n"+long)); len(got.Hits) != 1 {
 		t.Errorf("before the limit: %+v", got)
+	}
+}
+
+// No more of a body is decoded than the rules search.
+func TestLongBodiesAreNotDecoded(t *testing.T) {
+	for _, contentType := range []string{"text/plain", "text/html"} {
+		s := subject{Article: written(t, "Content-Type: "+contentType+"\n", strings.Repeat("a line\n", 40_000))}
+		if texts, _ := s.text(); len(texts) > spamrules.MaxText || len(texts) < spamrules.MaxText*3/4 {
+			t.Errorf("%s: %d bytes decoded", contentType, len(texts))
+		}
+	}
+}
+
+// Articles that are checked at the same time do not see each other's texts, although
+// their memory is used again.
+func TestRulesOnManyArticlesAtOnce(t *testing.T) {
+	const kinds = 8
+	var rules []spamrules.Rule
+	for _, field := range []spamrules.Field{spamrules.Subject, spamrules.Body, spamrules.URL} {
+		for i := range kinds {
+			rules = append(rules, spamrules.Rule{Name: fmt.Sprint(field, i), Field: field, Pattern: fmt.Sprintf("word%d.*end", i)})
+		}
+	}
+	f := ruled(t, rules...)
+	f.Publish(countless())
+	var wait sync.WaitGroup
+	for i := range kinds {
+		text := fmt.Sprintf("https://word%d.example/end\n", i)
+		candidate := written(t, "Subject: "+text, strings.Repeat("some line\n", i*50)+text)
+		wait.Go(func() {
+			for range 300 {
+				if got := f.Check(candidate); len(got.Hits) != 3 || got.Hits[1].Rule != fmt.Sprint("body", i) {
+					t.Errorf("article %d: %+v", i, got.Hits)
+					return
+				}
+			}
+		})
+	}
+	wait.Wait()
+}
+
+func BenchmarkRulesOnNoise(b *testing.B) {
+	for _, contentType := range []string{"text/plain", "text/html"} {
+		b.Run(contentType, func(b *testing.B) {
+			f := ruled(b, hundredRules()...)
+			candidate := post{headers: "Content-Type: " + contentType + "\r\n", body: eightBit(128 << 10), date: noon}.article(b)
+			b.ReportAllocs()
+			for b.Loop() {
+				f.Check(candidate)
+			}
+		})
 	}
 }
 

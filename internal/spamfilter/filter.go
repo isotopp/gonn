@@ -175,11 +175,21 @@ func (c *compiled) exempts(candidate Article) bool {
 	return c.ExemptModerated && candidate.Moderated
 }
 
-// check is one check. find returns what it found, with the count and the limit.
+// check is one check.
 type check struct {
 	name Check
-	find func(*subject) (count, limit int, hit bool)
+	find func(*subject) finding
 }
+
+// finding is what a check found. The count and the limit are 0 if there is nothing
+// to count.
+type finding struct {
+	count, limit int
+	hit          bool
+}
+
+// counted is a finding that is a hit above the limit.
+func counted(count, limit int) finding { return finding{count, limit, count > limit} }
 
 // checks has a function for each entry of Settings.Checks, in the same order.
 var checks = []check{
@@ -190,7 +200,8 @@ var checks = []check{
 	{Host, findHost},
 }
 
-// subject is an article on its way through the checks.
+// subject is an article on its way through the checks. Each one uses the memory of an
+// earlier one, or the texts would be most of the garbage of the daemon.
 type subject struct {
 	Article
 	filter   *Filter
@@ -200,18 +211,32 @@ type subject struct {
 	looking bool
 	// repeated is the key that the current check has counted, or zero.
 	repeated key
-	// decodedBody is what text returns, once decoded is true.
-	decodedBody string
-	decoded     bool
+	// texts and otherTexts are what text returns, once decoded is true.
+	texts      []byte
+	otherTexts int
+	decoded    bool
+	// fields has the other texts that the rules search.
+	fields []byte
 	// scan is what binary returns, once scanned is true.
-	scan struct {
-		count, limit int
-		hit          bool
-	}
+	scan    finding
 	scanned bool
 	// bodyLines is what lines returns, once counted is true.
 	bodyLines int
 	counted   bool
+}
+
+var subjects = sync.Pool{New: func() any { return new(subject) }}
+
+func newSubject(f *Filter, settings *compiled, candidate Article, looking bool) *subject {
+	s := subjects.Get().(*subject)
+	s.Article, s.filter, s.settings, s.looking = candidate, f, settings, looking
+	return s
+}
+
+// release ends the use of a subject and of its texts.
+func (s *subject) release() {
+	*s = subject{texts: s.texts[:0], fields: s.fields[:0]}
+	subjects.Put(s)
 }
 
 // onUndo has Undo call undo for this article.
@@ -235,8 +260,9 @@ func (f *Filter) check(candidate Article, looking bool) Verdict {
 	if settings.exempts(candidate) {
 		return Verdict{Exempt: true}
 	}
-	s := subject{Article: candidate, filter: f, settings: settings, looking: looking}
-	ruled, accepted := f.findRules(&s)
+	s := newSubject(f, settings, candidate, looking)
+	defer s.release()
+	ruled, accepted := f.findRules(s)
 	if accepted != "" {
 		return Verdict{AcceptedBy: accepted, undo: s.undo}
 	}
@@ -248,8 +274,8 @@ func (f *Filter) check(candidate Article, looking bool) Verdict {
 			continue
 		}
 		s.repeated = key{}
-		if count, limit, found := check.find(&s); found {
-			hit := Hit{Check: check.name, Count: count, Limit: limit, Action: mode}
+		if found := check.find(s); found.hit {
+			hit := Hit{Check: check.name, Count: found.count, Limit: found.limit, Action: mode}
 			if s.repeated != (key{}) {
 				hit.Key = string(s.repeated[:])
 			}
@@ -286,7 +312,6 @@ func (f *Filter) Undo(verdict Verdict) {
 }
 
 // findCrosspost counts all groups in Newsgroups, also if Followup-To names one.
-func findCrosspost(s *subject) (count, limit int, hit bool) {
-	count, limit = len(s.Parsed.Newsgroups), s.settings.CrosspostLimit
-	return count, limit, count > limit
+func findCrosspost(s *subject) finding {
+	return counted(len(s.Parsed.Newsgroups), s.settings.CrosspostLimit)
 }

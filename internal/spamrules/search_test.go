@@ -24,11 +24,11 @@ func searchFor(t *testing.T, texts map[Field]string, lines ...string) Found {
 		t.Fatal(err)
 	}
 	asked := map[Field]int{}
-	found := rules.Search(Article{Groups: []string{"local.a"}, Arrived: time.Now(), Text: func(field Field) string {
+	found := rules.Search(Article{Groups: []string{"local.a"}, Arrived: time.Now(), Text: func(field Field) []byte {
 		if asked[field]++; asked[field] > 1 {
 			t.Errorf("asked again for %s", field)
 		}
-		return texts[field]
+		return []byte(texts[field])
 	}})
 	for field := range asked {
 		if !slices.ContainsFunc(list, func(rule Rule) bool { return rule.Field == field }) {
@@ -36,6 +36,12 @@ func searchFor(t *testing.T, texts map[Field]string, lines ...string) Found {
 		}
 	}
 	return found
+}
+
+// always is a text for every field.
+func always(text string) func(Field) []byte {
+	content := []byte(text)
+	return func(Field) []byte { return content }
 }
 
 func TestSearch(t *testing.T) {
@@ -71,7 +77,7 @@ func TestGroupsOfARule(t *testing.T) {
 		hit    bool
 	}{{[]string{"alt.x"}, true}, {[]string{"alt.good"}, false}, {[]string{"alt.good", "alt.x"}, true}, {[]string{"local.x"}, false}} {
 		asked := false
-		found := rules.Search(Article{Groups: c.groups, Text: func(Field) string { asked = true; return "abc" }})
+		found := rules.Search(Article{Groups: c.groups, Text: func(Field) []byte { asked = true; return []byte("abc") }})
 		if len(found.Rules) > 0 != c.hit || asked != c.hit {
 			t.Errorf("%q: %+v, asked for the body: %t", c.groups, found, asked)
 		}
@@ -150,13 +156,55 @@ func TestSearchAgainstRegexp(t *testing.T) {
 			if want {
 				hits++
 			}
-			if got := rules.Search(Article{Text: func(Field) string { return body }}); len(got.Rules) > 0 != want {
+			if got := rules.Search(Article{Text: always(body)}); len(got.Rules) > 0 != want {
 				t.Fatalf("%s on %q: %t; want %t, literals %q, exact %t", p, body, !want, want, rules.rules[0].literals, rules.rules[0].exact)
 			}
 		}
 	}
 	if hits < tried/20 || filtered < 300 {
 		t.Errorf("%d of %d texts fit, %d patterns had literals: this tests little", hits, tried, filtered)
+	}
+}
+
+// An article can name so many groups that a look at each one for each rule takes
+// long. Rules that were not tried for that are not passed over in silence.
+func TestGroupWorkHasALimit(t *testing.T) {
+	many := make([]string, 20_000)
+	for i := range many {
+		many[i] = fmt.Sprintf("local.g%d", i)
+	}
+	scope := func(i int) string { return fmt.Sprintf("alt.a%d", i) + strings.Repeat(",alt.b", 9) }
+	for _, c := range []struct {
+		name     string
+		patterns int
+		groups   []string
+		cut      bool
+	}{
+		{"one pattern for all rules", 1, many, false},
+		{"a pattern for each rule", 1000, many, true},
+		{"a usual article", 1000, many[:20], false},
+	} {
+		list := make([]Rule, 1000)
+		for i := range list {
+			list[i] = Rule{Name: fmt.Sprint(i), Field: Body, Pattern: "abc", Groups: scope(i % c.patterns)}
+		}
+		list[999].Groups = ""
+		rules, err := Rules{}.with(list)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := rules.Search(Article{Groups: c.groups, Text: always("abc")})
+		if !slices.Equal(found.Rules, []int{999}) || found.Cut != c.cut {
+			t.Errorf("%s: %+v; want the rule for all groups, cut %t", c.name, found, c.cut)
+		}
+	}
+	// Also if no field is looked at.
+	rules, err := Rules{}.Put(Rule{Name: "a", Field: Body, Pattern: "abc", Groups: "alt.x" + strings.Repeat(",alt.b", 300)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if found := rules.Search(Article{Groups: many}); !found.Cut || len(found.Rules) != 0 {
+		t.Errorf("one long pattern: %+v", found)
 	}
 }
 
@@ -197,7 +245,7 @@ func FuzzLiterals(f *testing.F) {
 			t.Skip()
 		}
 		want := regexp.MustCompile(flags + pattern).MatchString(text)
-		if got := rules.Search(Article{Text: func(Field) string { return text }}); len(got.Rules) > 0 != want {
+		if got := rules.Search(Article{Text: always(text)}); len(got.Rules) > 0 != want {
 			t.Errorf("%q on %q: %t", pattern, text, !want)
 		}
 	})
