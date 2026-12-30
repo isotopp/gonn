@@ -28,6 +28,16 @@
 //
 //	handle(s, "GET /attention", do(func(c *call, _ none) (any, error) { … }), forReadOnly)
 //
+// A call whose action takes long starts it as a job, and answers at once:
+//
+//	handle(s, "POST /storage/check", job("storage.check", noArguments))
+//	handle(s, "POST /storage/buffers/{buffer}/drain", stoppableJob("storage.buffer.drain", bufferArgument))
+//
+// Any action can be one. If it reports to control.ReporterOf(ctx), the job has its
+// progress and its results. A function of do can start a job too, with call.start.
+// Everybody with full access sees all jobs, and may stop those that are registered with
+// stoppableJob.
+//
 // The result is sent as JSON, and one of the type nothing as 204. New panics if a call
 // names an action that does not exist, or if a GET or a call for read-only accounts
 // names one that changes something. The tests go through all calls.
@@ -46,10 +56,19 @@
 // waits for all of them. The actions get their context from the daemon, which ends
 // it when gonn stops.
 //
+// The same holds for a job, but it takes no place among the requests. At most maxJobs
+// run at once, and one of a kind, which is its action. When gonn stops, the context of
+// every job ends, also of one that nobody can stop.
+//
+// A job is stopped by the end of its context, whose cause says who did it. The daemon
+// enters a job in the journal when its action returns, as it does for every action that
+// changes something.
+//
 // # Locks
 //
-// The lock of the sessions is a leaf, held for a moment. The daemon takes it under
-// its mutex when it calls Offer. No call runs with it.
+// The locks of the sessions and of the jobs are leaves, held for a moment. The daemon
+// takes that of the sessions under its mutex when it calls Offer, and an action may
+// report to its job with any lock. No call runs with one of them.
 package adminapi
 
 import (
@@ -100,6 +119,7 @@ type Service struct {
 	mux      *http.ServeMux
 	calls    []registration // In the mux.
 	sessions sessions
+	jobs     jobs
 	// places has an entry for each request that is worked on, and each action.
 	places  chan struct{}
 	actions sync.WaitGroup
@@ -117,10 +137,10 @@ func New(options Options) *Service {
 }
 
 // Offer switches the interface on or off (web.admin). Off ends all sessions, and
-// refuses the requests whose body is still on its way. An action that has begun
-// goes on.
+// refuses the requests whose body is still on its way. An action or a job that has
+// begun goes on.
 func (s *Service) Offer(on bool) { s.sessions.offer(on) }
 
-// Wait waits for the actions that go on without their request. The caller has
+// Wait waits for the jobs, and for the actions that go on without their request. The caller has
 // seen to it that no request comes any more.
 func (s *Service) Wait() { s.actions.Wait() }

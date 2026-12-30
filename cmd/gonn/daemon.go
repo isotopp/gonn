@@ -100,8 +100,8 @@ import (
 //     (loginguard.Counter), the post counter's lock (postlimit.Counter), the
 //     lock of the web readers' databases (userdb.Set), readerapi's counts
 //     of running requests, the lock of their sessions' counter
-//     (counters.WebReader), the lock of the admin interface's sessions
-//     (adminapi), the lock of the table of unknown groups
+//     (counters.WebReader), the locks of the admin interface's sessions and
+//     jobs (adminapi), the lock of the table of unknown groups
 //     (unknowngroups.Table), the lock of the legacy peers' addresses
 //     (legacyaddr.Book), and the admission state's lock
 //     (admissionstate.Tracker), which is taken last of all.
