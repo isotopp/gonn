@@ -7,7 +7,7 @@ This chapter describes who can reach what on a gonn site, with which credential,
 | Entry point | Who | Credential | Can do |
 |---|---|---|---|
 | Control socket `run/control.sock` | Local users who can open it | File permissions | Everything: configuration, accounts, peers, storage, expiry |
-| NNTP listeners, transit mode | Peers | Inbound username and password (per peer) | Offer articles. Nothing else. |
+| NNTP listeners, transit mode | Peers | Inbound username and password (per peer) | Offer articles. With `HEAD` and `STAT`, ask by Message-ID for an article in any group you carry, also one the peer does not get, and read its [header](../reference/nntp-responses.md#transit) |
 | STARTTLS listener, without TLS | [Legacy peers](#legacy-peers) | Their address | Offer articles. Nothing else. |
 | NNTP listeners, reader mode (after `MODE READER`, while `reader.enabled` is on) | Readers | Reader username and password | Read allowed groups; post to allowed groups, and so send mail to the moderators of moderated ones; cancel own posts |
 | Management HTTPS `/peers/` | Peers' staff | Inbound login or dedicated management login | Read the peer's subscription and statistics, and the [sums of the whole site](../reference/management-api.md#get-peersapiv1peerstatistics); change its request |
