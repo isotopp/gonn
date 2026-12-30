@@ -338,6 +338,7 @@ A genuine message is left for review, with the reason, if
 - it was signed longer ago than `articles.history-window`, although its article has a newer date;
 - it is a `checkgroups` that lists no group;
 - `Content-Type` or `Content-Transfer-Encoding` is not signed, and without the unsigned ones the body gives another description or other groups, or can or cannot be read. The reason names the headers;
+- it is a `checkgroups` that shows [another list](checkgroups.md#lists-that-no-header-announces) than its headers announce;
 - the serial of the last applied `checkgroups` cannot be read from `metadata.sqlite`;
 - `groups.yaml` cannot be written, or has changes that you have not loaded with `gonn reload` yet.
 
