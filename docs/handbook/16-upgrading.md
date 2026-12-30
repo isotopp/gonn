@@ -87,7 +87,7 @@ gonn has a [spam filter](19-spam-filter.md). **After the upgrade it runs, and on
 
 - **Going back needs your backup.** `metadata.sqlite` gets schema version 18 at the first start, and an older gonn refuses it ([Going back](#going-back)). An older gonn also refuses `spam` in `site.yaml`, which appears there when gonn saves the file, and `spam-report-only` in a peer's `identity.yaml`, which `gonn peer spam <peer> report` writes.
 - **No space is taken** until you set something to `drop`. The first such command asks, and makes a buffer of 64 MiB in `storage/spam.cycbuff`. Use the command and not an editor ([chapter 19](19-spam-filter.md#switch-a-check-to-drop)).
-- **About 30 MB more memory** are needed from the start.
+- **About 30 MB more memory** are needed from the start, and about 80 MB more at the peak of a fast feed.
 - **The log has new warnings,** `a spam flood begins`, also while the filter only reports.
 - **Back up `spam-rules.yaml` too,** once you have rules, if you name the files one by one ([chapter 13](13-backup-and-recovery.md#configuration-only-while-running)).
 - **Scripts that read `gonn peer status`** find a new line, `spam filter: check`, below the Path identities. `gonn stats` has new lines after `articles junk`, and `gonn_articles_total` has the new decision `spam`.

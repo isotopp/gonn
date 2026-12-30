@@ -16,7 +16,7 @@ gonn has a spam filter of its own. It begins by telling you what it would drop, 
 ### ⚠️ Action required
 
 1. **Take a backup before you upgrade.** `metadata.sqlite` goes to schema 18, which an older gonn refuses. `site.yaml` stays at version 2.
-2. **Allow for about 30 MB more memory.**
+2. **Allow for about 80 MB more memory** at the peak of a fast feed, and 30 MB at rest.
 3. **Look at `gonn spam status` and `gonn spam list` after a week or two,** and decide for each check whether to switch it to `drop`. Do that with `gonn spam mode <check> drop`: on a site that you have already, the first such command makes a buffer of 64 MiB for copies of what is dropped, and asks first. See [Read the reports](docs/handbook/19-spam-filter.md#read-the-reports).
 4. **Add `spam-rules.yaml` to your backup** once you have rules of your own, if you name the files one by one.
 5. Scripts that read `gonn peer status` or `gonn stats` find new lines in them, and `gonn_articles_total` has the new decision `spam`. See [the upgrade note](docs/handbook/16-upgrading.md#the-spam-filter-2026-12-30).

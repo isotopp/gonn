@@ -26,8 +26,7 @@ flowchart TB
   classDef done fill:#2da44e,stroke:#116329,color:#ffffff,stroke-width:1px
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
-  class T01,T02,T03,T04,T05,T06,T07,T08 done
-  class T09 inflight
+  class T01,T02,T03,T04,T05,T06,T07,T08,T09 done
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
@@ -42,7 +41,7 @@ flowchart TB
 | 🟢 [T-06: Posts of our readers](#t-06) | US-05 | [T-03](#t-03), [T-04](#t-04) | `a9bce18c` |
 | 🟢 [T-07: Try a rule](#t-07) | US-03 | [T-05](#t-05) | `e954883a` |
 | 🟢 [T-08: Floods, metrics, stats](#t-08) | US-07 | [T-05](#t-05) | `a79fc8cd` |
-| 🔶 [T-09: Handbook and load](#t-09) | US-08 | [T-06](#t-06), [T-07](#t-07), [T-08](#t-08) | |
+| 🟢 [T-09: Handbook and load](#t-09) | US-08 | [T-06](#t-06), [T-07](#t-07), [T-08](#t-08) | `62ee7782` |
 
 Status: approved in advance by the operator on 2026-12-30, with the merge into `main`, the push and a release. The stories are in [`user-stories.md`](user-stories.md).
 

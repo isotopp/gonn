@@ -120,7 +120,18 @@ Measured on the same Mac, 2026-12-30, on one core, without the rest of gonn. The
 
 **Rules** come on top. A search with 100 rules in a text of 2 kB took about 4 µs, and one with 1,000 rules about 10 µs, if each pattern has some fixed text. A rule without fixed text of three letters or more, such as `\d{10}`, costs about 15 µs for each article of 2 kB if it is for the body. `gonn spam rule add` warns of it. If you have many rules, look at `spam filter p50` and `p99` in `gonn stats`.
 
-**Memory:** about 30 MB for the three tables of counts, whatever the feed. **Disk:** the buffer of 64 MiB for copies, and up to about 30 MB in `metadata.sqlite` when all three tables are full. What has changed is written once a minute. A dropped article costs a write to that buffer and to the article store, like any other.
+**The feed does not get slower.** `v0.7.0` and this gonn took turns, with the text, subject and sender different in each article, 500 groups, 4 connections and random Message-IDs. Medians and ranges of the runs that began with the CPUs at least 88 % idle, 3 to 5 of each:
+
+| Load | `v0.7.0` | All five checks | And 100 rules |
+|---|---|---|---|
+| Accepted, 2 kB, articles/s | 71,400 (57,200–73,800) | 79,200 (64,900–82,900) | 79,300 (78,600–80,000) |
+| CPU time for 200,000 of them | 17.6 s | 15.7 s | 18.3 s |
+| Relayed, 2 kB, articles/s | 33,100 (31,300–36,300) | 30,600 (20,500–32,500) | 35,500 (33,000–38,400) |
+| CPU time for 200,000 of them | 33.4 s | 33.2 s | 32.2 s |
+
+The filter does not make gonn faster. With more memory in use, Go collects garbage less often, and with `GOGC=150` `v0.7.0` is as fast. The rates of the relay vary more than they differ, so go by the CPU time there. Articles of 64 kB of text cost about 0.4 ms more CPU time each with 100 rules, and none without; the disk remained the limit.
+
+**Memory:** about 30 MB for the three tables of counts, whatever the feed. The daemon's peak under full load rose by about 80 MB, from 290 to 370 MB, since Go keeps room for garbage in proportion. **Disk:** the buffer of 64 MiB for copies, and up to about 30 MB in `metadata.sqlite` when all three tables are full. What has changed is written once a minute. A dropped article costs a write to that buffer and to the article store, like any other.
 
 ### Several connections to a peer
 

@@ -362,7 +362,7 @@ The peer is the one whose article passed the limit; others may send the same. Fo
 
 ## Memory, restarts and failures
 
-- **The filter takes about 30 MB of memory,** whether there is much spam or little. Its three tables have room for 100,000 keys each. If a table is full, a new key takes the place of one with a low count, so a running flood stays blocked. [Chapter 14](14-performance.md#the-spam-filter) has the time it takes.
+- **The filter takes about 30 MB of memory,** whether there is much spam or little, and gonn about 80 MB more at the peak of a fast feed. Its three tables have room for 100,000 keys each. If a table is full, a new key takes the place of one with a low count, so a running flood stays blocked. [Chapter 14](14-performance.md#the-spam-filter) has the time it takes.
 - **The tables hold no addresses,** only [hashes](15-security.md#the-spam-filter).
 - **Counts, hits and the list survive a restart.** gonn writes them to `metadata.sqlite` once a minute and when it stops, so a crash loses the last minute. A flood that goes on after a restart is still blocked, and begins again in the log.
 - **If the filter fails, the article passes.** gonn logs `the spam filter failed, the article goes past it`, and `spam filter failures` in `gonn stats` counts it. It should stay 0. Report it if not.
