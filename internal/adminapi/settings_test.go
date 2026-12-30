@@ -44,6 +44,9 @@ func (a *api) addSettings() {
 		return func(key string) (string, bool) { return "x", key == name }
 	}
 	waiting := map[string]string{"articles.max-bytes": "300000", "sync.interval": "3s", "metrics.token-file": "tok-an0ther"}
+	running := site.Config{Paths: site.DataPaths{Storage: "/srv/gonn", Peers: "peers", NNRP: "nnrp", Control: "run/control.sock"}}
+	file := running
+	file.Paths.Storage = "/srv/news"
 	a.act = func(req control.Request) (control.Response, error) {
 		switch req.Action {
 		case "config.sources":
@@ -56,6 +59,7 @@ func (a *api) addSettings() {
 			}
 			data, err := json.Marshal(map[string]any{
 				"settings": site.States(origins, given("login.deadline"), given("GONN_ARTICLES_MAX_BYTES"), waiting),
+				"paths":    site.PathStates(running, &file),
 			})
 			return control.Response{Data: data}, err
 		case "config.set":

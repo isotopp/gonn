@@ -110,3 +110,32 @@ func Waiting(running, file Config, keys Keys, flags, env Lookup) (map[string]str
 	}
 	return waiting, nil
 }
+
+// PathStates describes the keys below paths, which are not in the settings table, since
+// only site.yaml has them. running is the configuration in use, and file is site.yaml as
+// it is now, or nil if nobody can read it.
+func PathStates(running Config, file *Config) []State {
+	defaults := defaultConfig().Paths
+	var states []State
+	for _, path := range []struct {
+		key, description string
+		of               func(DataPaths) string
+	}{
+		{"paths.storage", "Directory for all data: buffers, article store, metadata, the peers' queues, the header file and the web readers' databases.",
+			func(p DataPaths) string { return p.Storage }},
+		{"paths.peers", "Directory with one subdirectory for each peer, for its settings.", func(p DataPaths) string { return p.Peers }},
+		{"paths.nnrp", "Directory for readers: accounts, message of the day, moderators list.", func(p DataPaths) string { return p.NNRP }},
+		{"paths.control-socket", "Socket on which the gonn commands reach the daemon.", func(p DataPaths) string { return p.Control }},
+	} {
+		state := State{
+			Key: path.key, Kind: "path", Default: path.of(defaults), Description: path.description,
+			Value: path.of(running.Paths), Source: FromSiteYAML.String(), Change: ChangeRestart, WebRefusal: WebNamesFile.Refusal(),
+		}
+		if file != nil && path.of(file.Paths) != state.Value {
+			waiting := path.of(file.Paths)
+			state.Waiting = &waiting
+		}
+		states = append(states, state)
+	}
+	return states
+}

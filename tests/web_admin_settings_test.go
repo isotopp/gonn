@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -60,14 +61,21 @@ func TestWebAdminSettings(t *testing.T) {
 	// The command and the web say the same of a setting.
 	var command struct {
 		Settings []site.State `json:"settings"`
+		Paths    []site.State `json:"paths"`
 	}
 	decodeOne(t, gonn("config", "show", "--sources", "--output", "json"), &command)
-	var web struct{ Settings []webSetting }
+	var web struct {
+		Settings []webSetting
+		Paths    []site.State
+	}
 	if err := json.Unmarshal([]byte(kris.call(http.StatusOK, "GET", "/admin/api/settings", "")), &web); err != nil {
 		t.Fatal(err)
 	}
 	if len(command.Settings) != len(site.Settings()) || len(web.Settings) != len(command.Settings) {
 		t.Errorf("%d settings by the command and %d by the web; want %d", len(command.Settings), len(web.Settings), len(site.Settings()))
+	}
+	if len(web.Paths) != 4 || !reflect.DeepEqual(web.Paths, command.Paths) {
+		t.Errorf("the paths by the web: %+v; by the command: %+v", web.Paths, command.Paths)
 	}
 	if output := controlTestCommand(t, binary, dir, false, "config", "show", "--output", "json"); !strings.Contains(output, "only with --sources") {
 		t.Errorf("config show as JSON without sources: %s", output)

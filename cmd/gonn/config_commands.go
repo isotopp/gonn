@@ -68,6 +68,8 @@ func (s *daemon) sources() []site.Origin {
 // settingsReply is the reply of config show --sources: each setting of the table.
 type settingsReply struct {
 	Settings []site.State `json:"settings"`
+	// Paths has the keys below paths, which only site.yaml sets.
+	Paths []site.State `json:"paths"`
 	// SiteYAMLError is why gonn cannot read site.yaml as it is now, so that a reload
 	// would fail and nobody knows what waits there.
 	SiteYAMLError string `json:"site_yaml_error,omitempty"`
@@ -101,7 +103,10 @@ func (s *daemon) settings() settingsReply {
 	}
 	reply := settingsReply{Settings: site.States(s.sources(), s.flags, s.env, waiting)}
 	if err != nil {
+		reply.Paths = site.PathStates(s.cfg, nil)
 		reply.SiteYAMLError = err.Error()
+	} else {
+		reply.Paths = site.PathStates(s.cfg, &file)
 	}
 	return reply
 }
