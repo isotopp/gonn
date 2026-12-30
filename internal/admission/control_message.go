@@ -514,15 +514,26 @@ func (a *Service) takeGroupControl(ctx context.Context, checked checkedControl) 
 			control.Signature.Reason = fmt.Sprintf("key %s, but not applied: %s", verdict.Fingerprint, oneLine(err))
 		}
 	}
+	if !a.belongsOnList(ctx, control, genuine) {
+		return
+	}
+	// The groups can have changed if renewYields let go of groupsMu.
+	if a.renewYields(ctx) && !a.belongsOnList(ctx, control, genuine) {
+		return
+	}
+	a.putPendingControl(ctx, control, checked.uncarried)
+}
+
+// belongsOnList reports whether a message that did not take effect is for the review
+// list. The caller holds groupsMu.
+func (a *Service) belongsOnList(ctx context.Context, control metadata.PendingControl, genuine bool) bool {
 	// The article was filed because it names a carried group too. The operator
 	// decided against the group already, and only a genuine message counts more.
 	if !genuine && decidedAgainst(a.currentJunkList(), a.groups, control.Kind, control.Scope) {
 		slog.Debug("newgroup for a group on the junk list, not listed", "message-id", control.MessageID, describeControl(control))
-		return
+		return false
 	}
-	if a.matters(ctx, control) {
-		a.putPendingControl(ctx, control, checked.uncarried)
-	}
+	return a.matters(ctx, control)
 }
 
 // oneLine is the text of an error without line ends and TABs, for the review
@@ -639,16 +650,15 @@ func outrankedLevel(uncarried bool) slog.Level {
 // putPendingControl stores a pending control, received now, and logs a
 // failed write, one that gives way to a better signature and, at most once a
 // minute each, a full list and a full checkgroups size cap. uncarried is
-// checkedControl.uncarried. The caller holds groupsMu.
+// checkedControl.uncarried. The caller holds groupsMu, and has called renewYields.
 func (a *Service) putPendingControl(ctx context.Context, control metadata.PendingControl, uncarried bool) {
 	if !a.state.WritesStores() {
 		slog.Warn("save pending group control after article acceptance", "message-id", control.MessageID,
 			"error", a.state.Snapshot().Reason)
 		return
 	}
-	a.renewYields(ctx)
 	now := a.now()
-	control.Received, control.Yields = now, a.yields(control)
+	control.Received, control.Yields = now, a.yieldRules.yields(control)
 	result, err := a.controls.PutPendingControl(ctx, control, a.maxPending, a.maxCheckgroupsBytes)
 	a.state.ControlWrite(err)
 	if err != nil {
@@ -696,7 +706,7 @@ func (a *Service) saveGroups(catalogue groups.Catalogue) error {
 // useGroups makes the catalogue the one in use. The caller holds groupsMu, but
 // New.
 func (a *Service) useGroups(catalogue groups.Catalogue) {
-	a.groups, a.carriedIn, a.yieldsRenewed = catalogue, nil, false
+	a.groups, a.yieldRules, a.yieldsRenewed = catalogue, newYieldRules(catalogue), false
 	a.carried.Store(&catalogue)
 }
 

@@ -23,7 +23,7 @@ const (
 
 // migrations has the steps from oldestSchema on. Each brings a file to the next
 // version, so a new step goes at the end.
-var migrations = [...]string{addSignatures, addUnknownGroups, addSpam, addJournal, addSpamDropped}
+var migrations = [...]string{addSignatures, addUnknownGroups, addSpam, addJournal, addSpamDropped, addPendingTotals}
 
 // addSignatures brings a file from version 15 to 16. The entries that it has
 // were never checked, and nobody knows when an applied message was signed,
@@ -138,6 +138,33 @@ const addSpamDropped = `
 ALTER TABLE spam_hours ADD COLUMN dropped INTEGER NOT NULL DEFAULT 0;
 `
 
+// addPendingTotals brings a file from version 20 to 21. The triggers keep the totals in
+// the transaction of each change, so they are right after a crash too. The index has the
+// checkgroups in the order in which they go from a full list.
+const addPendingTotals = `
+CREATE TABLE pending_totals (
+	yields  INTEGER PRIMARY KEY,
+	entries INTEGER NOT NULL,
+	bytes   INTEGER NOT NULL
+);
+INSERT INTO pending_totals SELECT yields, count(*), sum(groups_size) FROM pending_controls GROUP BY yields;
+
+CREATE TRIGGER pending_controls_added AFTER INSERT ON pending_controls BEGIN
+	INSERT INTO pending_totals VALUES (new.yields, 1, new.groups_size)
+	ON CONFLICT (yields) DO UPDATE SET entries = entries + 1, bytes = bytes + excluded.bytes;
+END;
+CREATE TRIGGER pending_controls_removed AFTER DELETE ON pending_controls BEGIN
+	UPDATE pending_totals SET entries = entries - 1, bytes = bytes - old.groups_size WHERE yields = old.yields;
+END;
+CREATE TRIGGER pending_controls_changed AFTER UPDATE OF yields, groups_size ON pending_controls BEGIN
+	UPDATE pending_totals SET entries = entries - 1, bytes = bytes - old.groups_size WHERE yields = old.yields;
+	INSERT INTO pending_totals VALUES (new.yields, 1, new.groups_size)
+	ON CONFLICT (yields) DO UPDATE SET entries = entries + 1, bytes = bytes + excluded.bytes;
+END;
+
+CREATE INDEX pending_checkgroups_by_yields ON pending_controls (yields, id) WHERE groups_size > 0;
+`
+
 // schema is the whole database.
 //
 // A pending control is a control message that waits for the operator's
@@ -151,8 +178,7 @@ ALTER TABLE spam_hours ADD COLUMN dropped INTEGER NOT NULL DEFAULT 0;
 // other kinds; for a checkgroups it lists one group per line, its name
 // followed by " moderated" for a moderated group, and by a TAB and the
 // description if it has one. groups_size is the length of groups,
-// scope and serial in bytes, so the size cap sums a small column rather than the
-// lists.
+// scope and serial in bytes.
 //
 // signature is the state that the check of the signature gave, empty for an
 // entry that was not checked. signature_rank is its worth: a control never
@@ -161,7 +187,9 @@ ALTER TABLE spam_hours ADD COLUMN dropped INTEGER NOT NULL DEFAULT 0;
 // should know. signed is when such a message was signed.
 //
 // yields says how readily an entry goes when the list is full, 0 for never
-// (PendingControl.Yields).
+// (PendingControl.Yields). pending_totals has the number of the entries for each value of
+// it, and the sum of their groups_size. In pending_controls that column comes after the
+// long ones, so to add it up, SQLite would read nearly all of the table.
 //
 // posted is the article's Date. All times are in Unix nanoseconds, and 0 if
 // they are not known.
@@ -229,7 +257,7 @@ CREATE TABLE applied_checkgroups (
 	serial TEXT NOT NULL,
 	signed INTEGER NOT NULL DEFAULT 0
 ) WITHOUT ROWID;
-` + appliedGroupControls + addUnknownGroups + addSpam + addJournal + addSpamDropped
+` + appliedGroupControls + addUnknownGroups + addSpam + addJournal + addSpamDropped + addPendingTotals
 
 const appliedGroupControls = `
 CREATE TABLE applied_group_controls (

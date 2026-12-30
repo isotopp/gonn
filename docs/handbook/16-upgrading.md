@@ -81,6 +81,10 @@ Read the commit log for anything else.
 
 ## Notes for particular upgrades
 
+### The totals of the review list (2026-12-30)
+
+**Going back needs your backup.** `metadata.sqlite` gets schema version 21 at the first start, and an older gonn refuses it ([Going back](#going-back)). gonn now keeps the number and the size of the messages on the [review list](07-groups.md#the-review-list) there, so that a long list takes no longer than a short one. There is nothing to do, and nothing is lost on the way up.
+
 ### The hooks for the certificate and the container's unit (2026-12-30)
 
 - **If a hook of certbot or Apache copies the certificate to gonn, replace it** with the one of this version, and give its directory to `gonn` once. [Chapter 4](04-tls.md#who-owns-the-directory) has the commands, and [chapter 18](18-containers.md#the-certificate) what differs in a container. The old hook goes on working, but as root it must not write to a directory that belongs to `gonn`.
@@ -103,7 +107,7 @@ gonn has web pages for operators, a journal of who changed what, and a short pas
 
 **Before you upgrade:**
 
-- **Back up `metadata.sqlite`.** It gets schema version 20 at the first start, for the [journal](20-admin-interface.md#the-journal) and for what the spam filter dropped, and an older gonn refuses it ([Going back](#going-back)). Nothing in it is lost on the way up.
+- **Back up `metadata.sqlite`.** It gets schema version 20, or a later one with a later gonn, at the first start, for the [journal](20-admin-interface.md#the-journal) and for what the spam filter dropped, and an older gonn refuses it ([Going back](#going-back)). Nothing in it is lost on the way up.
 - **If the web port is open, have up to 50 MB to spare** in the storage directory. gonn begins to keep the [history of its metrics](../reference/metrics.md#the-history-of-metrics) while `web.enabled` is on with `web.peers`, which is on by default. With 15 peers the file has about 10 MB after 90 days.
 
 **After the upgrade:**
@@ -224,7 +228,7 @@ A commented-out `max-sessions` in a `site.yaml` that `gonn init` wrote shows the
 An older binary refuses a database that a newer one has made or upgraded:
 
 ```text
-gonn: open metadata database "/var/lib/gonn/storage/metadata.sqlite": unsupported metadata schema version 20
+gonn: open metadata database "/var/lib/gonn/storage/metadata.sqlite": unsupported metadata schema version 21
 ```
 
 To go back after a schema upgrade:

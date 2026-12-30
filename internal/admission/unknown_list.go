@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"gonn/internal/articletext"
@@ -35,6 +36,19 @@ const (
 	yieldsFirst
 )
 
+// yieldRules says how readily messages yield on a site with the groups.
+type yieldRules struct {
+	groups groups.Catalogue
+	// carriedIn has the hierarchies of groups, made when they are first needed.
+	carriedIn func() checkgroups.CarriedSet
+}
+
+func newYieldRules(catalogue groups.Catalogue) *yieldRules {
+	return &yieldRules{groups: catalogue, carriedIn: sync.OnceValue(func() checkgroups.CarriedSet {
+		return checkgroups.NewCarriedSet(catalogue)
+	})}
+}
+
 // yields says how readily a message goes from a full review list. A newgroup
 // for a new group and a checkgroups need no key, so strangers can send any number.
 // They all go for other messages about a carried group. Among themselves, one goes
@@ -43,54 +57,81 @@ const (
 // before it.
 //
 // A good signature shows that the message comes from the owner of a key of the
-// site, so it does not yield, even if the key is off. The caller holds groupsMu.
-func (a *Service) yields(control metadata.PendingControl) int {
+// site, so it does not yield, even if the key is off.
+func (r *yieldRules) yields(control metadata.PendingControl) int {
 	if control.Kind == "rmgroup" || control.Signature.Rank >= controlkeys.KeySwitchedOff.Rank() {
 		return yieldsNever
 	}
-	if a.carriedIn == nil {
-		set := checkgroups.NewCarriedSet(a.groups)
-		a.carriedIn = &set
-	}
 	if control.Checkgroups == nil {
-		if _, carried := a.groups.Lookup(control.Scope); carried {
+		if _, carried := r.groups.Lookup(control.Scope); carried {
 			return yieldsNever
 		}
-		return a.yieldsBelow(control.Scope)
+		return r.yieldsBelow(control.Scope)
 	}
 	yields := yieldsFirst
 	for hierarchy := range checkgroups.Included(control.Scope) {
-		if a.carriedIn.Holds(hierarchy) {
+		if r.carriedIn().Holds(hierarchy) {
 			return yieldsLast
 		}
-		yields = min(yields, a.yieldsBelow(hierarchy))
+		yields = min(yields, r.yieldsBelow(hierarchy))
 	}
 	return yields
 }
 
 // yieldsBelow is for a message about a group or hierarchy that the site does not
-// carry. The caller has set carriedIn.
-func (a *Service) yieldsBelow(name string) int {
-	if a.carriedIn.Holds(proposals.Hierarchy(name)) {
+// carry.
+func (r *yieldRules) yieldsBelow(name string) int {
+	if r.carriedIn().Holds(proposals.Hierarchy(name)) {
 		return yieldsForCarried
 	}
 	return yieldsFirst
 }
 
+// freeRenewals is how often renewYields reads the list for one message without holding
+// groupsMu. If the groups change each time meanwhile, it holds groupsMu the next time.
+const freeRenewals = 2
+
 // renewYields works out again how readily those that wait yield, once after each change
 // of the groups: a group that a message is about can be carried by now. The caller
-// holds groupsMu.
-func (a *Service) renewYields(ctx context.Context) {
+// holds groupsMu. The whole list can take some tenths of a second, so renewYields lets go of
+// groupsMu meanwhile, and says so: the groups can be others afterwards.
+//
+// No message is listed until the list has the order for the groups as they are. So
+// nothing is added while it is read, and what is decided on meanwhile is no longer there to
+// be changed.
+func (a *Service) renewYields(ctx context.Context) (letGo bool) {
+	for try := 1; !a.yieldsRenewed && a.state.WritesStores(); try++ {
+		letGo = true
+		a.groupsMu.Unlock()
+		a.renewMu.Lock()
+		a.groupsMu.Lock()
+		err := a.renewOnce(ctx, try <= freeRenewals)
+		a.renewMu.Unlock()
+		if err != nil {
+			slog.Warn("renew the order of the pending control messages", "error", err)
+			break
+		}
+	}
+	return letGo
+}
+
+// renewOnce reads the list once for renewYields, unless another message had that done. With
+// free it lets go of groupsMu meanwhile. The caller holds renewMu and groupsMu.
+func (a *Service) renewOnce(ctx context.Context, free bool) error {
 	if a.yieldsRenewed {
-		return
+		return nil
 	}
-	err := a.controls.RenewYields(ctx, a.yields)
+	rules := a.yieldRules
+	if free {
+		a.groupsMu.Unlock()
+	}
+	err := a.controls.RenewYields(ctx, rules.yields)
+	if free {
+		a.groupsMu.Lock()
+	}
 	a.state.ControlWrite(err)
-	if err != nil {
-		slog.Warn("renew the order of the pending control messages", "error", err)
-		return
-	}
-	a.yieldsRenewed = true
+	a.yieldsRenewed = err == nil && a.yieldRules == rules
+	return err
 }
 
 // dropCarried takes groups that are carried from now on off the proposals: out of
