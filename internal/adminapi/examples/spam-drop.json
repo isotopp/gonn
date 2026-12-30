@@ -1,0 +1,4 @@
+{
+  "buffer_bytes": 67108864,
+  "question": "Make a buffer of 64 MiB on the disk for copies of dropped articles"
+}

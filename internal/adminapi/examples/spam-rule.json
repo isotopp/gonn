@@ -1,0 +1,17 @@
+{
+  "mark": "ULT8rCjrXTVjSjUSFyJzRg",
+  "state": {
+    "name": "casino",
+    "field": "url",
+    "pattern": "casino\\.example",
+    "action": "report",
+    "groups": "",
+    "comment": "since December",
+    "until": "2027-03-31"
+  },
+  "now": {
+    "over": false,
+    "hits": 1204,
+    "last_hit": "2026-12-30T11:25:01Z"
+  }
+}
