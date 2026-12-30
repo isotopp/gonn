@@ -31,31 +31,32 @@ flowchart TB
   classDef done fill:#2da44e,stroke:#116329,color:#ffffff,stroke-width:1px
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
-  class T01,T02,T03,T04,T05,T06,T07,T08,T09,T10,T11,T12 todo
+  class T01,T04,T11 inflight
+  class T02,T03,T05,T06,T07,T08,T09,T10,T12 todo
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
 
 | Ticket | Stories | Prerequisites | Merge commit |
 |---|---|---|---|
-| 🟥 [T-01: Action table and journal](#t-01) | US-03 | none | |
+| 🔶 [T-01: Action table and journal](#t-01) | US-03 | none | |
 | 🟥 [T-02: Admin accounts](#t-02) | US-01 | [T-01](#t-01) | |
 | 🟥 [T-03: `/admin/`, login, calls](#t-03) | US-01, US-02 | [T-02](#t-02) | |
-| 🟥 [T-04: History of metrics](#t-04) | US-05 | none | |
+| 🔶 [T-04: History of metrics](#t-04) | US-05 | none | |
 | 🟥 [T-05: What needs attention](#t-05) | US-04 | [T-03](#t-03) | |
 | 🟥 [T-06: The app's frame](#t-06) | US-06 | [T-03](#t-03) | |
 | 🟥 [T-07: Overview page](#t-07) | US-04 | [T-05](#t-05), [T-06](#t-06) | |
 | 🟥 [T-08: Metrics pages](#t-08) | US-05 | [T-04](#t-04), [T-06](#t-06) | |
 | 🟥 [T-09: Journal page](#t-09) | US-03 | [T-06](#t-06) | |
 | 🟥 [T-10: Handbook, load, security review](#t-10) | US-07 | [T-07](#t-07), [T-08](#t-08), [T-09](#t-09), [T-11](#t-11), [T-12](#t-12) | |
-| 🟥 [T-11: Welcome page in two parts](#t-11) | US-08 | none | |
+| 🔶 [T-11: Welcome page in two parts](#t-11) | US-08 | none | |
 | 🟥 [T-12: Statistics for peers](#t-12) | US-09 | [T-08](#t-08) | |
 
 Status: approved by the operator on 2026-12-30. The stories are in [`user-stories.md`](user-stories.md), the decisions in [`adr/`](adr/).
 
 ## Integration
 
-- Branch `epic/web-admin`, started from: *to be recorded*. One worktree and branch for each ticket, merged with `--no-ff`.
+- Branch `epic/web-admin`, started from `93b289c8` (code of `v0.7.0`). One worktree and branch for each ticket, merged with `--no-ff`.
 - Code is written test first. A ticket is done when its criteria hold, its tests pass, and `make check` and, if it touches `web/`, `make web-test` pass on the merged result. Tests are package tests where possible, with a clock of their own and the cheap password check of the present seams.
 - Each ticket leaves a report in `reports/`, committed on its branch. It updates the references that the docs tests compare with the code; T-10 writes the handbook.
 - **Side by side:** T-04 and T-11 from the start; T-05 and T-06; then T-07, T-08 and T-09; T-12 after T-08.
