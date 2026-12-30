@@ -4,6 +4,49 @@ This is the one list of work that is not done. It replaces `developer/improvemen
 
 ## Next
 
+### Reviews of security, structure and tests
+
+High priority (operator, 2026-12-30). Three reviews of the whole code, not of one branch. The last ones of [security](done/2026-12-13-security-review/security-review.md) and [tests](done/2026-12-13-test-review/test-review.md) are from 2026-12-13, before the reader interface, the newsreader, the article store, signed control messages and legacy feeds. Each gives ranked findings with file and line, and the operator picks from them, as under [Decisions](#decisions).
+
+- **Security review.** What an outsider, a reader, a peer and a stolen session can reach: the web port with all that it serves from strangers, NNTP, control messages and GnuPG, legacy feeds, stored secrets, and what the log gives away. It also checks that the fixes of the first review still hold.
+- **Refactoring review.** Where the structure makes changes hard: duplicated logic, shallow or tangled packages, code that nobody uses. It proposes no change of behaviour. The [last one](done/2026-12-11-package-split/refactoring-review.md) led to the package split.
+- **Test review.** Behaviour without a test, tests that say the same twice or test the implementation, flaky tests, and the run time. The suite must not get slower.
+
+Proposed order: security first, since `v0.7.0` is in use; then refactoring, once the epics in progress are merged; tests last, since a refactoring moves them.
+
+### Passwords and a second factor in the web
+
+High priority (operator, 2026-12-30). Peers, readers and admins change their own password in their web app, and can switch on a second factor with one-time codes (TOTP). It needs the admin accounts of the web admin interface (stage 1), and replaces "no second factor" in its plan.
+
+What holds in any case:
+
+- A change of the password or the second factor asks for the present password, and for a code if the factor is on. It ends all other sessions of the account.
+- A code works once, and wrong codes count as failed logins.
+- The secret of a second factor cannot be hashed, unlike a password. It is in a private file, and never in a log, an answer after the setup, or the audit log.
+- Who loses the device has recovery codes, and otherwise the operator, who switches the factor off with a command.
+
+Open questions:
+
+- **Readers:** newsreaders log in over NNTP with name and password, and cannot send a code. Does a second factor protect the web only, or does NNTP then need a password of its own? Suggested: a generated one for NNTP, since the web password would otherwise still work there alone.
+- **Peers:** their app sends name and password with each request and has no session. A second factor needs one. What happens to scripts that use `/peers/api/v1/` with a login that has a second factor? See [Versions of the JSON interfaces](#decisions).
+- **Peers:** only the management login, or the login of the feed too? That one is in the configuration of the peer's server, and a change stops the feed until it is changed there. Suggested: only the management login.
+- Can the operator demand a second factor, for example of admins with full access? Suggested: optional, with a setting that demands it.
+
+### Audit log
+
+High priority (operator, 2026-12-30). A lasting record of logins, logouts, changes of passwords and second factors, and of each change an admin makes in the web, with the old and the new setting.
+
+The web admin interface (stage 1, US-03) already plans a journal with who changed what, by command or in the browser, and T-01 is in progress. This extends it and builds no second one. Missing there:
+
+- the old and the new value. For a secret, only that it changed;
+- logins and logouts of admins, readers and peers in the web, with the address, and failed ones;
+- changes that readers and peers make to their own accounts and subscriptions.
+
+Open questions:
+
+- Do logins over NNTP count? Newsreaders and feeds connect all the time. Suggested: no; failed ones are in the log already.
+- How long are entries kept? Logins need a limit of their own, or a flood of failed ones pushes out the changes. Addresses of readers are personal data (see the review of privacy and retention below). Suggested: 90 days for logins.
+
 ### Web newsreader
 
 A newsreader in the browser with the flow of nn, served by gonn. The [research](done/2026-12-16-web-newsreader/research.md) is done (2026-12-16). The app talks to its own gonn over a JSON interface, and gonn keeps each user's data in a SQLite file of their own; the [proposal](done/2026-12-16-web-newsreader/interface-proposal.md) has the details. What gonn needs for it is in [`gonn-demands.md`](done/2026-12-16-web-newsreader/gonn-demands.md), G-01 to G-14, for later sessions. The work is two epics, the [reader interface](done/2026-12-16-reader-interface/user-stories.md) in gonn and the [web newsreader](done/2026-12-16-web-newsreader/user-stories.md); the [plan](done/2026-12-16-web-newsreader/plan.md) has the order. The newsreader is built (2026-12-17, [US-01 to US-15](done/2026-12-16-web-newsreader/tickets.md)). Open are the operator's fine tuning after some use, a check in Firefox, Safari, on phones and with a screen reader, and the gaps in the interface that the [reports](done/2026-12-16-web-newsreader/reports/) name.
@@ -45,13 +88,13 @@ Small, kept on the list without a date:
 
 Larger, each an epic or more:
 
-- **Spam filter, stage 2** (operator, 2026-12-30). [Stage 1](2026-12-29-spam-filter/user-stories.md) comes first, and its reports show what is worth doing:
+- **Spam filter, stage 2** (operator, 2026-12-30). [Stage 1](done/2026-12-29-spam-filter/user-stories.md) comes first, and its reports show what is worth doing:
   - a limit for floods of `Supersedes`. One with a valid cancel lock does not count. If the replaced article is not here, gonn puts its Message-ID into history, as INN does, and does not count the replacement;
   - a counter for the same linked domain from many senders in many groups, which only reports;
   - new limits for the counters, from what was reported.
 - **Spam filter, stage 3** (operator, 2026-12-30), if spam still gets through:
   - texts that are similar but not equal, for floods that change their text each time. It only reports;
-  - NoCeM: signed lists of spam by others. Trust is set for each issuer and hierarchy, and nobody is trusted by default. Articles on a list that are stored already have to go, and those not here yet go into history. The [findings](2026-12-29-spam-filter/findings.md#nocem) have the issuers that were active in December 2026.
+  - NoCeM: signed lists of spam by others. Trust is set for each issuer and hierarchy, and nobody is trusted by default. Articles on a list that are stored already have to go, and those not here yet go into history. The [findings](done/2026-12-29-spam-filter/findings.md#nocem) have the issuers that were active in December 2026.
 - **Metrics for each peer that feeds us** (operator, 2026-12-30). gonn counts for each peer what it sends to it, but what comes in only for the whole site. Count the articles accepted, refused, rejected and deferred, the bytes and the reply times by peer, in `/metrics`, `gonn stats` and `gonn peer status`. The operator then sees which peer is worth having, and [the statistics for peers](2026-12-30-web-admin/user-stories.md#us-09-peers-see-how-their-feed-does) show a peer its own numbers in place of the site's. This is work on the path of every article, so it needs the load check. Questions: which peer counts for an article that several offer; and how many series that makes on a site with many peers.
 - **PGP support.** Probably two epics, on one vendored OpenPGP library:
   - sign the articles readers post here;

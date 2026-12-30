@@ -39,6 +39,17 @@ func peerCommand(site *string) *cobra.Command {
 		}),
 		peerFlowCommand(site, "pause", "Pause a peer's transit traffic"),
 		peerFlowCommand(site, "resume", "Resume a peer's transit traffic"),
+		&cobra.Command{
+			Use:   "spam <peer> <report|check>",
+			Short: "Have the spam filter only report a peer's articles, or check them as set",
+			Long: `With report, the spam filter drops no article of the peer, whatever its checks
+say, and only reports what it finds. With check, which is the default, the
+modes of the checks hold. "gonn peer status" shows the setting.`,
+			Args: cobra.ExactArgs(2),
+			RunE: func(cmd *cobra.Command, args []string) error {
+				return runControlCommand(cmd, *site, control.Request{Action: "peer.spam", Args: args})
+			},
+		},
 		asks(&cobra.Command{
 			Use:   "purge <peer>",
 			Short: "Discard a peer's waiting outbound work",

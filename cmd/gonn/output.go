@@ -83,8 +83,13 @@ func runStructuredCommand[R textReply](cmd *cobra.Command, site string, req cont
 	if err != nil {
 		return err
 	}
+	return printReply(cmd, reply)
+}
+
+// printReply prints the data of a reply in the form --output selects.
+func printReply(cmd *cobra.Command, reply textReply) error {
 	if selectedOutput(cmd) == outputText {
-		_, err = fmt.Fprint(cmd.OutOrStdout(), reply.Text())
+		_, err := fmt.Fprint(cmd.OutOrStdout(), reply.Text())
 		return err
 	}
 	enc := json.NewEncoder(cmd.OutOrStdout())

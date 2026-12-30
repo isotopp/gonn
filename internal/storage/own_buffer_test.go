@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"gonn/internal/groups"
 	"gonn/internal/spool"
 )
 
@@ -37,21 +38,21 @@ func (s *testSite) files() string {
 func TestJunkBufferIsMadeAtOnceAndUndone(t *testing.T) {
 	site := newTestSite(t)
 	manager := site.open()
-	if need, err := manager.CheckJunkBuffer(0, 128<<10, enoughRoom); err != nil || need != 128<<10 {
-		t.Fatalf("CheckJunkBuffer = %d, %v; want 128 KiB", need, err)
+	if need, err := manager.CheckOwnBuffer(groups.Junk, 0, 128<<10, enoughRoom); err != nil || need != 128<<10 {
+		t.Fatalf("CheckOwnBuffer = %d, %v; want 128 KiB", need, err)
 	}
-	if manager.Active().JunkOff() == nil {
+	if manager.Active().NoPlaceFor(groups.Junk) == nil {
 		t.Fatal("the check made a buffer")
 	}
-	name, err := manager.MakeJunkBuffer(t.Context(), 0, 128<<10, enoughRoom)
+	name, err := manager.MakeOwnBuffer(t.Context(), groups.Junk, 0, 128<<10, enoughRoom)
 	if err != nil || name != "junk" {
-		t.Fatalf("MakeJunkBuffer = %q, %v", name, err)
+		t.Fatalf("MakeOwnBuffer = %q, %v", name, err)
 	}
-	if err := manager.Active().JunkOff(); err != nil {
+	if err := manager.Active().NoPlaceFor(groups.Junk); err != nil {
 		t.Error(err)
 	}
-	if got, want := manager.Active().JunkBuffers(), []JunkBuffer{{"junk", "128 KiB"}}; !slices.Equal(got, want) {
-		t.Errorf("JunkBuffers = %v; want %v", got, want)
+	if got, want := manager.Active().OwnBuffers(groups.Junk), []OwnBuffer{{"junk", "128 KiB"}}; !slices.Equal(got, want) {
+		t.Errorf("OwnBuffers = %v; want %v", got, want)
 	}
 	if cfg := site.read(rulesFilename); !equalConfigurations(cfg, manager.Active().Config) {
 		t.Errorf("storage.yaml = %+v; want the active configuration", cfg)
@@ -63,18 +64,18 @@ func TestJunkBufferIsMadeAtOnceAndUndone(t *testing.T) {
 	}
 	full := func(int64) error { return errors.New("full") }
 	for _, size := range []int64{0, 128 << 10} {
-		if name, err := manager.MakeJunkBuffer(t.Context(), size, 1<<20, full); err != nil || name != "" {
-			t.Errorf("a second MakeJunkBuffer of %d = %q, %v", size, name, err)
+		if name, err := manager.MakeOwnBuffer(t.Context(), groups.Junk, size, 1<<20, full); err != nil || name != "" {
+			t.Errorf("a second MakeOwnBuffer of %d = %q, %v", size, name, err)
 		}
 	}
-	if _, err := manager.MakeJunkBuffer(t.Context(), 256<<10, 1<<20, full); err == nil || !strings.Contains(err.Error(), "with 128 KiB") {
+	if _, err := manager.MakeOwnBuffer(t.Context(), groups.Junk, 256<<10, 1<<20, full); err == nil || !strings.Contains(err.Error(), "with 128 KiB") {
 		t.Errorf("another size = %v; want the size that is there", err)
 	}
 	if err := os.Remove(filepath.Join(site.dir, draftFilename)); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := manager.UndoJunkBuffer(t.Context(), "junk"); err != nil {
+	if err := manager.UndoOwnBuffer(t.Context(), groups.Junk, "junk"); err != nil {
 		t.Fatal(err)
 	}
 	if cfg := site.read(rulesFilename); MetabufIndex(cfg.Metabufs, "junk") >= 0 || len(cfg.Buffers) != 1 || !equalConfigurations(cfg, manager.Active().Config) {
@@ -85,14 +86,31 @@ func TestJunkBufferIsMadeAtOnceAndUndone(t *testing.T) {
 	}
 }
 
+// Each own group has a buffer of its own.
+func TestOwnBuffersAreApart(t *testing.T) {
+	manager := newTestSite(t).open()
+	for _, group := range []string{groups.Junk, groups.Spam} {
+		if name, err := manager.MakeOwnBuffer(t.Context(), group, 0, 64<<10, enoughRoom); err != nil || name != group {
+			t.Fatalf("MakeOwnBuffer of %s = %q, %v", group, name, err)
+		}
+	}
+	if err := manager.UndoOwnBuffer(t.Context(), groups.Spam, "spam"); err != nil {
+		t.Fatal(err)
+	}
+	active := manager.Active()
+	if active.NoPlaceFor(groups.Junk) != nil || active.NoPlaceFor(groups.Spam) == nil || !active.HoldsOnly("junk", groups.Junk) || active.HoldsOnly("junk", groups.Spam) {
+		t.Errorf("after the undo for spam: %+v", active.Config)
+	}
+}
+
 // A retired buffer keeps its name until it is removed, so the next one gets
 // another.
 func TestJunkGetsANewBufferBesideARetiredOne(t *testing.T) {
 	manager := newTestSite(t).open()
 	for _, want := range []string{"junk", "junk-2", "junk-3"} {
-		name, err := manager.MakeJunkBuffer(t.Context(), 0, 64<<10, enoughRoom)
+		name, err := manager.MakeOwnBuffer(t.Context(), groups.Junk, 0, 64<<10, enoughRoom)
 		if err != nil || name != want {
-			t.Fatalf("MakeJunkBuffer = %q, %v; want %s", name, err, want)
+			t.Fatalf("MakeOwnBuffer = %q, %v; want %s", name, err, want)
 		}
 		if got := manager.Active().activeMembers("junk"); !slices.Equal(got, []string{want}) {
 			t.Errorf("active members of junk: %q", got)
@@ -135,11 +153,11 @@ func TestJunkBufferIsRefusedAndChangesNothing(t *testing.T) {
 			manager := site.open()
 			tc.prepare(t, site, manager)
 			before, files := manager.Active(), site.files()
-			if _, err := manager.CheckJunkBuffer(0, 64<<10, tc.room); err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Errorf("CheckJunkBuffer = %v; want %q", err, tc.want)
+			if _, err := manager.CheckOwnBuffer(groups.Junk, 0, 64<<10, tc.room); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("CheckOwnBuffer = %v; want %q", err, tc.want)
 			}
-			if name, err := manager.MakeJunkBuffer(t.Context(), 0, 64<<10, tc.room); err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Errorf("MakeJunkBuffer = %q, %v; want %q", name, err, tc.want)
+			if name, err := manager.MakeOwnBuffer(t.Context(), groups.Junk, 0, 64<<10, tc.room); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("MakeOwnBuffer = %q, %v; want %q", name, err, tc.want)
 			}
 			if after := manager.Active(); !equalConfigurations(after.Config, before.Config) || site.files() != files {
 				t.Errorf("after the refusal: %+v\n%s\nbefore: %+v\n%s", after.Config, site.files(), before.Config, files)
@@ -157,14 +175,14 @@ func TestAFailedJunkBufferLeavesNothing(t *testing.T) {
 	}
 	manager := site.open()
 	files := site.files()
-	if _, err := manager.MakeJunkBuffer(t.Context(), 0, 64<<10, enoughRoom); err == nil || !strings.Contains(err.Error(), "already exists") {
-		t.Errorf("MakeJunkBuffer over a file = %v", err)
+	if _, err := manager.MakeOwnBuffer(t.Context(), groups.Junk, 0, 64<<10, enoughRoom); err == nil || !strings.Contains(err.Error(), "already exists") {
+		t.Errorf("MakeOwnBuffer over a file = %v", err)
 	}
 	if err := os.Remove(filepath.Join(site.storage, "junk.cycbuff")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := manager.MakeJunkBuffer(t.Context(), 16, 64<<10, enoughRoom); err == nil || !strings.Contains(err.Error(), "too small") {
-		t.Errorf("MakeJunkBuffer of 16 bytes = %v", err)
+	if _, err := manager.MakeOwnBuffer(t.Context(), groups.Junk, 16, 64<<10, enoughRoom); err == nil || !strings.Contains(err.Error(), "too small") {
+		t.Errorf("MakeOwnBuffer of 16 bytes = %v", err)
 	}
 	if got := site.files(); got != strings.Replace(files, "junk.cycbuff\n", "", 1) {
 		t.Errorf("the failures left\n%s\nwant\n%s", got, files)

@@ -70,11 +70,11 @@ func (s *Service) Post(ctx context.Context, identity Identity, post Post) (Poste
 	if mail != nil {
 		if mail.unsendable == nil {
 			// The moderator publishes it under the same Message-ID.
-			s.noted(ctx, identity, mail.post.Parsed.MessageID)
+			s.noted(ctx, identity, mail.post.Proto.Parsed.MessageID)
 		}
-		posted = Posted{MessageID: mail.post.Parsed.MessageID, ToModerator: true}
+		posted = Posted{MessageID: mail.post.Proto.Parsed.MessageID, ToModerator: true}
 		if err := s.sendToModerator(ctx, mail); err != nil {
-			return posted, &PostError{text: forwardFailure(err, mail.group.Name), cause: err}
+			return posted, &PostError{text: forwardFailure(err, mail.post.Moderated.Name), cause: err}
 		}
 		return posted, nil
 	}
@@ -194,7 +194,7 @@ func (s *Service) commitPost(ctx context.Context, identity Identity, raw []byte,
 		return refuse(counters.TransferRejected, errors.New("reader credentials are no longer valid"))
 	}
 	checked, disposition, err := s.admission.CheckPost(ctx, admission.Post{
-		Raw: raw, AccountID: identity.accountID, Policy: account.policy, Moderates: account.moderates,
+		Raw: raw, AccountID: identity.accountID, Account: identity.username, Policy: account.policy, Moderates: account.moderates,
 		PathIdentity: settings.PathIdentity, Trace: trace, State: s.admission.State(),
 	})
 	if err != nil {

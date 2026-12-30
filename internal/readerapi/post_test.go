@@ -22,6 +22,7 @@ import (
 	"gonn/internal/postlimit"
 	"gonn/internal/reader"
 	"gonn/internal/readerapi"
+	"gonn/internal/spamfilter"
 	"gonn/internal/submission"
 	"gonn/internal/submission/submissiontest"
 	"gonn/internal/userdb"
@@ -673,5 +674,28 @@ func TestRefusedCancels(t *testing.T) {
 		}
 		time.Sleep(ownerWindow)
 		check(http.StatusNotFound, "not_found", false)
+	})
+}
+
+// A post that the spam filter refuses has the reason as its text. The corrected
+// one can have the same key, and a cancel works.
+func TestPostsThatTheSpamFilterRefuses(t *testing.T) {
+	testArticles(t, func(t *testing.T, n *newsstand) {
+		n.identify("Alice")
+		settings := spamfilter.DefaultSettings()
+		settings.Body, settings.BodyLimit = spamfilter.Drop, 1
+		n.spam.Publish(settings)
+		text := fields{"text": "Come to the summer party of the club on Saturday, and bring some cake."}
+		id := n.post(request(1, text))
+		if again := n.post(request(1, text)); again != id {
+			t.Errorf("sent again: %s; want %s", again, id)
+		}
+		for range 2 {
+			if got := n.refused(http.StatusForbidden, "post_refused", postPath, request(2, text)); got != "The same text was posted too often." {
+				t.Errorf("refused with %q", got)
+			}
+		}
+		n.post(request(2, fields{"text": "Another text"}))
+		n.expect(http.StatusNoContent, "", "POST", cancelPath, `{"messageId":"`+id+`"}`, n.cookie)
 	})
 }

@@ -38,6 +38,8 @@ import (
 	"gonn/internal/postlimit"
 	"gonn/internal/reader"
 	"gonn/internal/site"
+	"gonn/internal/spamfilter"
+	"gonn/internal/spamhits"
 	"gonn/internal/spool"
 	"gonn/internal/storage"
 )
@@ -184,8 +186,22 @@ type siteOptions struct {
 	sessionLimit, loginsPerAddress int
 	// junk gives the site the group junk, with a buffer of its own.
 	junk bool
+	// spamBuffer does the same for the group spam.
+	spamBuffer bool
+	// spam is the spam filter; nil selects none.
+	spam *spamfilter.Filter
+	// spamHits gets what the filter finds; nil selects none.
+	spamHits *spamhits.List
 	// legacyPeer is the service's LegacyPeer; nil selects none.
 	legacyPeer func(netip.Addr) (string, bool)
+}
+
+// spamFilter is options.spam for admission, which takes an interface.
+func (o siteOptions) spamFilter() admission.SpamFilter {
+	if o.spam == nil {
+		return nil
+	}
+	return o.spam
 }
 
 // maxArticleBytes is the article size limit of the test sites.
@@ -207,11 +223,18 @@ func newTestSite(t *testing.T, options siteOptions) *testSite {
 	if err := spool.Create(filepath.Join(storageDir, "default.cycbuff"), 1<<20); err != nil {
 		t.Fatal(err)
 	}
-	if options.junk {
-		if err := spool.Create(filepath.Join(storageDir, "junk.cycbuff"), 128<<10); err != nil {
+	config := "buffers:\n  - {name: default, size: 1MiB}\n"
+	for name, wanted := range map[string]bool{groups.Junk: options.junk, groups.Spam: options.spamBuffer} {
+		if !wanted {
+			continue
+		}
+		if err := spool.Create(filepath.Join(storageDir, name+".cycbuff"), 128<<10); err != nil {
 			t.Fatal(err)
 		}
-		const config = "buffers:\n  - {name: default, size: 1MiB}\n  - {name: junk, size: 128KiB}\nrules:\n  - {name: default, groups: '*', to: default}\n"
+		config += "  - {name: " + name + ", size: 128KiB}\n"
+	}
+	config += "rules:\n  - {name: default, groups: '*', to: default}\n"
+	if options.junk || options.spamBuffer {
 		if err := os.WriteFile(filepath.Join(dir, "storage.yaml"), []byte(config), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -240,7 +263,7 @@ func newTestSite(t *testing.T, options siteOptions) *testSite {
 		t: t, history: history, controls: controls, delivery: delivery, flow: peerflow.New(fixtures.registry),
 		admission: admission.New(admission.Options{
 			Site: dir, History: filing, Controls: controls, Storage: manager, Delivery: delivery, Articles: limits, Groups: catalogue,
-			Now: options.now, State: options.state,
+			Now: options.now, State: options.state, Spam: options.spamFilter(), SpamHits: options.spamHits,
 		}),
 		settings: reader.Settings{
 			Accounts: fixtures.readers, Catalogue: catalogue,

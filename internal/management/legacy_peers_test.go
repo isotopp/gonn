@@ -219,7 +219,7 @@ func TestPeerListShowsLegacyPeers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const none = `,"subscription":{"allowed":"","requested":"","effective":{"allowed":"","requested":""}},"management_users":[]}`
+	const none = `,"spam_report_only":false,"subscription":{"allowed":"","requested":"","effective":{"allowed":"","requested":""}},"management_users":[]}`
 	want := `{"peers":[` +
 		`{"name":"both","legacy":true,"inbound":{"from":["news.example.com","192.0.2.0/28"],"paused":false,"has_password":false},"outbound":{"address":"news.example.com:119","paused":false,"connections":4,"has_password":false,"queue_window_seconds":604800},"path_identities":["both"]` + none + `,` +
 		`{"name":"out","legacy":true,"inbound":null,"outbound":{"address":"192.0.2.77:119","paused":false,"connections":4,"has_password":false,"queue_window_seconds":604800},"path_identities":["out"]` + none + `,` +

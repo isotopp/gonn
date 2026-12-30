@@ -10,6 +10,7 @@ By default everything a gonn site needs is in one directory, given to every comm
 ├── control-keys.gpg                 0600  keys that sign control messages
 ├── control-keys.yaml                0600  the groups of each key, and whether it is on
 ├── junk-groups.txt                  0600  the junk list, once set
+├── spam-rules.yaml                  0600  your rules of the spam filter, once added
 ├── storage.yaml                     0600  buffers, metabufs, and rules
 ├── storage-proposed.yaml            0600  staged storage changes
 ├── tls/                             0700
@@ -18,6 +19,7 @@ By default everything a gonn site needs is in one directory, given to every comm
 ├── storage/                         0700  paths.storage
 │   ├── default.cycbuff              0600  article storage, one file per buffer
 │   ├── junk.cycbuff                 0600  the buffer for articles for unknown groups
+│   ├── spam.cycbuff                 0600  the buffer for copies of dropped articles
 │   ├── articles.pebble/             0700  article store: history, numbering, ownership, storage references
 │   │   ├── *.log                    0600  write-ahead log
 │   │   ├── *.sst                    0600  tables
@@ -28,7 +30,7 @@ By default everything a gonn site needs is in one directory, given to every comm
 │   │   ├── renewed                  0600  when gonn last made it again to give space back
 │   │   └── repaired                 0600  when gonn last made it again because it was damaged
 │   ├── headers.new/                 0700  the next header file, while gonn makes it again
-│   ├── metadata.sqlite              0600  pending and applied controls, creation times of groups, counts of unknown groups, journal of changes
+│   ├── metadata.sqlite              0600  pending and applied controls, creation times of groups, counts of unknown groups and of the spam filter, its list of hits, its hits of the last week, hits of spam rules, journal of changes
 │   ├── metadata.sqlite-wal          0600  SQLite write-ahead log
 │   ├── metadata.sqlite-shm          0600  SQLite shared memory
 │   ├── metrics-history.sqlite       0600  the metrics of the last 90 days, for the charts of the web interfaces
@@ -70,13 +72,14 @@ By default everything a gonn site needs is in one directory, given to every comm
 | `control-keys.gpg` | With `control-keys.yaml` | `group control key` commands | No; use the commands. |
 | `junk-groups.txt` | First `group junk add` | `group junk add`, `group junk remove` | Yes, then `reload`. See [the junk list](#the-junk-list). |
 | `admins.yaml` | First `admin add` | `admin` commands | Possible, but use the commands. Then `reload`. Each entry under `admins:` has `name`, `verifier`, `access` (`full` or `read-only`), and the optional keys `disabled` and `mark`. `mark` changes with each `admin rotate` and `admin disable`, and so ends the sessions from before; if you set `disabled` by hand, change it too. A name may not be `command`. Verifiers must be Argon2id. |
+| `spam-rules.yaml` | First `spam rule add` | `spam rule add`, `set` and `remove` | Yes, then `reload`. See [the spam rules](#the-spam-rules). |
 | `nnrp/readers.yaml` | First `reader add` | `reader` commands; the daemon when an account has no `account-id` | Possible, but use the commands. Each entry under `users:` has `username`, `account-id`, `verifier` and the optional keys `groups`, `moderates`, `disabled`, `login-mark`, `posts-per-hour` and `moderated-posts-per-hour`. `account-id` ties an account to its posts and its [database](#the-readers-databases), so leave it as it is; gonn adds a missing one. `login-mark` changes with each `reader disable` and so ends the sessions from before; if you set `disabled` by hand, change it too. Verifiers must be Argon2id. `moderates` holds the patterns of the moderated groups an account may approve posts for, in the syntax of `groups`; absent means none. `posts-per-hour` and `moderated-posts-per-hour` are an account's own [post limits](site-yaml.md#post-limits), absent when the site's apply. |
 | `nnrp/motd.txt` | `motd set` | `motd set`; `motd clear` removes it | Yes, then `reload`. See [the message of the day](#the-message-of-the-day). |
 | `nnrp/moderators` | `moderators set` | `moderators set`; `moderators clear` removes it | Yes, then `reload`. See [the moderators list](#the-moderators-list). |
-| `storage.yaml` | `init`; on an older site the first change of the storage | Storage commands, `group junk enable` | Rules only, then `reload`. See [`storage.yaml` reference](storage-yaml.md). Without it, gonn uses one `default` buffer and a `*` rule. |
+| `storage.yaml` | `init`; on an older site the first change of the storage | Storage commands, `group junk enable`, `spam mode`, `spam rule` | Rules only, then `reload`. See [`storage.yaml` reference](storage-yaml.md). Without it, gonn uses one `default` buffer and a `*` rule. |
 | `storage-proposed.yaml` | First staged storage change | Storage commands | No. |
 | `tls/cert.pem`, `tls/key.pem` | `init`, unless `--tls-cert` and `--tls-key` point elsewhere | You or your ACME hook | Replace, then `reload`. |
-| `storage/*.cycbuff` | `init` (`default` and `junk`; `--storage` puts the directory elsewhere), `storage sync`, `group junk enable` | The daemon | Never. |
+| `storage/*.cycbuff` | `init` (`default`, `junk` and `spam`; `--storage` puts the directory elsewhere), `storage sync`, `group junk enable`, `spam mode`, `spam rule` | The daemon | Never. |
 | `storage/articles.pebble/` | First `serve` | The daemon | Never, and delete no file in it. Copy the whole directory, and only while gonn is stopped or from a snapshot ([chapter 13](../handbook/13-backup-and-recovery.md#the-article-store-after-a-brief-stop)). Without it, every stored article is lost to readers. |
 | `storage/headers/` | The first `serve` with [`search.enabled`](site-yaml.md#search) on | The daemon, from the stored articles; deleted when `search.enabled` is off | Never. gonn makes it again if it is missing or damaged, so it needs no backup. A new file is made in `headers.new/` and then renamed; for a moment the old one is `headers.old/`, and what gonn is deleting is `headers.removing/`. The next start cleans up after a crash. It shows who wrote what and when, as the buffers do. |
 | `storage/metadata.sqlite*` | First `serve` | The daemon | Never. Back up with `sqlite3 .backup` (chapter 13). One from an older gonn [stops the start](#a-metadata-database-from-an-older-gonn). |
@@ -179,6 +182,50 @@ Blank lines and lines that start with `#` are ignored, and the commands keep the
 
 gonn reads the file at start and on `reload`. A file with an invalid line fails the start, or the `reload`, which then changes nothing; the error names the line. A `newgroup` that waits for a group on the list is dismissed then. Without the file, the list is empty.
 
+## The spam rules
+
+`spam-rules.yaml` holds [your own rules](cli.md#spam-rules) of the [spam filter](nntp-responses.md#the-spam-filter):
+
+```yaml
+rules:
+  # since October
+  - name: casino
+    field: subject
+    pattern: casino|roulette
+    action: drop
+  - name: our-bot
+    field: from
+    pattern: bot@example\.net
+    action: accept
+    groups: local.*
+    until: 2027-12-31
+```
+
+| Key | Value |
+|---|---|
+| `name` | Letters of ASCII, digits, `-`, `_` and `.`, at most 64 characters. No two rules have the same. |
+| `field` | What the rule looks at, see below. |
+| `pattern` | A regular expression in the syntax of Go (RE2). The rule hits if it fits any part of the field. |
+| `action` | `report`, `drop` or `accept`. Absent: `report`. |
+| `groups` | [Group pattern](../handbook/07-groups.md#group-patterns). The rule is only for articles that name at least one of these groups, carried or not. Absent: for all articles. |
+| `comment` | A note for yourself, one line of at most 500 bytes. |
+| `until` | The last day on which the rule works, in the time zone of gonn. Absent: no end. The rule stays in the file after it. |
+
+| `field` | Text |
+|---|---|
+| `from`, `subject` | The header field, decoded, at most the first 4 KiB of it. `from` has the name and the address. |
+| `path` | The `Path` of the article as the peer sent it, at most the first 4 KiB. For a post of a reader, it is the one that gonn makes. |
+| `host` | What the injecting site says of the author in `Injection-Info`: `posting-account` and `posting-host`, one on a line. Without either, `NNTP-Posting-Host`. For a post of a reader, it is the name and the address of the client, also if the post goes to a moderator. |
+| `body` | The texts in the first 64 KiB of the body, decoded, as a reader sees them. HTML is turned into text. Of a text in several forms, the plain one comes first and the others, such as HTML, after it. Files that are attached are left out. |
+| `url` | The addresses in the texts of `body`, one on a line, also those behind links in HTML: what begins with `http://`, `https://` or `www.`. |
+
+- **Case makes no difference.** `(?-i)` at the beginning of a pattern makes it count.
+- **`^` and `$`** are the beginning and the end of a line. `(?-m)` makes them those of the whole text. A dot does not fit the end of a line, unless the pattern begins with `(?s)`.
+- **An article without the field** fits no rule for it. A pattern that fits an empty text, such as `(casino)?`, is refused, since it would fit every article. Use `.` for any text.
+- **Limits:** 1,000 rules, a pattern of 2,000 bytes and 1,000 instructions once compiled, and 4 MiB for the file. Go's regular expressions take a time that grows only with the length of the text, so they have no back-references and no lookahead.
+
+gonn reads the file at start and on `reload`. A file with an error fails the start, or the `reload`, which then changes nothing and keeps the running rules; the error names the rule and the reason. The commands keep your comments, but those of a removed rule go with it. Without the file there are no rules.
+
 ## The readers' databases
 
 `storage/users/` holds one SQLite database for each web reader, with their groups, read and marked articles, rules, the Message-IDs of their newest 2,000 posts, settings (at most 64 KiB), sessions, and a note of each post over the web for 30 days (its Message-ID and a hash of what was sent, not the text). Its name is the account's `account-id`, so a new account with an old name starts empty. Only the daemon uses the files. It opens one when its reader needs it, closes it after ten minutes without use, and keeps at most 64 open.
@@ -225,7 +272,7 @@ The certificate from `init` is world-readable (`0644`); it is public anyway. If 
 | Each buffer | Its configured capacity, allocated up front |
 | `articles.pebble` | About 42 MB for each million articles of which only history is left, and up to 100 MB for each million whose bodies are in the buffers ([measurements](../handbook/14-performance.md#size-of-the-article-store)). Rejected articles count too. Its logs and the tables it is rewriting take some hundred MB more at times |
 | `storage/headers/` | About 130 MB for each million articles. Space comes back by the 64 MiB, as the oldest articles are overwritten. An old article in a buffer that never wraps keeps all that came after it. So if the file has more than twice as many rows as there are articles, and at least 500,000 too many, gonn makes it again, at most once in 24 hours. While the file is made again there are two; [gonn needs room for both](cli.md#a-second-header-file). If it lacks that and makes the file again only to be smaller, it deletes the old one first, provided that the new one then fits |
-| `metadata.sqlite` | Grows with the groups, the pending control messages, at most 10,000 unknown groups and the last 10,000 changes; small |
+| `metadata.sqlite` | Grows with the groups, the pending control messages, at most 10,000 unknown groups, the last 10,000 changes, and what the spam filter counts and finds; small, but for up to about 30 MB of counts of the spam filter on a busy site |
 | `storage/queues/<peer>/` | Grows with the waiting articles; space comes back by the [segment](peer-files.md#the-queue), when all of it is done |
 | `metrics-history.sqlite` | About 10 MB after 90 days with 200 series, which is some 15 outbound peers; at most about 50 MB. Its log takes some MB more |
 | `storage/users/*.sqlite` | Usually well below a megabyte for each web reader |

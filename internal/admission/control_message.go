@@ -149,7 +149,7 @@ func (a *Service) PrepareGroupsReload() (*GroupsReload, error) {
 	a.groupsMu.Lock()
 	catalogue, pending, err := ReadGroups(a.site)
 	if err == nil {
-		err = checkJunkNotAdded(a.groups, catalogue)
+		err = checkOwnNotAdded(a.groups, catalogue)
 	}
 	if err == nil {
 		err = movePendingControls(context.Background(), a.site, a.controls, catalogue, pending, a.now())
@@ -159,17 +159,6 @@ func (a *Service) PrepareGroupsReload() (*GroupsReload, error) {
 		return nil, err
 	}
 	return &GroupsReload{service: a, groups: catalogue}, nil
-}
-
-// checkJunkNotAdded refuses a group file that adds a group called junk by hand.
-// What strangers sent for unknown groups would then be in an ordinary group, for
-// everybody to see.
-func checkJunkNotAdded(current, next groups.Catalogue) error {
-	_, had := current.Lookup(groups.Junk)
-	if _, has := next.Lookup(groups.Junk); has && !had {
-		return fmt.Errorf("groups.yaml: %w", checkAddable(groups.Junk))
-	}
-	return nil
 }
 
 // Commit publishes the reloaded catalogue, records the creation of the
@@ -294,11 +283,14 @@ func listedGroup(group groups.Group) ListedGroup {
 }
 
 // checkAddable refuses a command that would add a group with a reserved name. A
-// site that carries a group called junk from before may still change and remove
+// site that carries a group called junk or spam from before may still change and remove
 // it.
 func checkAddable(name string) error {
-	if name == groups.Junk {
+	switch name {
+	case groups.Junk:
 		return errors.New("junk is the group for articles that name no carried group; it cannot be added")
+	case groups.Spam:
+		return errors.New("spam is the group for articles that the spam filter dropped; it cannot be added")
 	}
 	return checkChangeable(name)
 }

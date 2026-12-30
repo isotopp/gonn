@@ -30,6 +30,7 @@ export interface PeerState {
     readonly queue_window_seconds: number;
   } | null;
   readonly path_identities: readonly string[];
+  readonly spam_report_only: boolean;
   readonly subscription: Patterns & { readonly effective: Patterns };
   /** The names of the logins of its staff, which can only change its subscription. */
   readonly management_users: readonly string[];
@@ -108,7 +109,7 @@ export const settingNames: Readonly<Record<string, string>> = {
   "inbound.username": "Feed from it: login", "inbound.from": "Feed from it: comes from", "inbound.paused": "Feed from it: paused", "inbound.has_password": "Feed from it: password set",
   "outbound.address": "Feed to it: address", "outbound.username": "Feed to it: login", "outbound.paused": "Feed to it: paused", "outbound.connections": "Feed to it: connections at most",
   "outbound.has_password": "Feed to it: password set", "outbound.tls_mode": "Feed to it: TLS", "outbound.tls_name": "Feed to it: name in the certificate", "outbound.tls_ca": "Feed to it: CA file",
-  "outbound.queue_window_seconds": "Feed to it: seconds in the queue", path_identities: "Names in Path",
+  "outbound.queue_window_seconds": "Feed to it: seconds in the queue", path_identities: "Names in Path", spam_report_only: "Spam filter only reports",
   "subscription.allowed": "Groups allowed", "subscription.requested": "Groups requested",
   "subscription.effective.allowed": "Groups allowed, in use", "subscription.effective.requested": "Groups requested, in use", management_users: "Logins of its staff",
 };

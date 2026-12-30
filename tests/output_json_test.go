@@ -84,7 +84,8 @@ func outputSite(t *testing.T) (binary, site string) {
 
 // The text form of the commands with JSON output is the same as before
 // they had it (US-09), except that group list now shows the submission
-// form, peer status the agreed connections, and stats the web newsreader.
+// form, peer status the agreed connections and the spam filter, and stats the web newsreader
+// and the spam filter.
 // Readers are listed without their verifiers.
 func TestTextOutputIsUnchanged(t *testing.T) {
 	t.Parallel()
@@ -143,6 +144,7 @@ type peerDirectionsJSON struct {
 		QueueWindow int    `json:"queue_window_seconds"`
 	} `json:"outbound"`
 	PathIdentities  []string         `json:"path_identities"`
+	SpamReportOnly  bool             `json:"spam_report_only"`
 	Subscription    subscriptionJSON `json:"subscription"`
 	ManagementUsers []string         `json:"management_users"`
 }
@@ -157,7 +159,7 @@ func TestJSONOutput(t *testing.T) {
 		Peers []peerDirectionsJSON `json:"peers"`
 	}
 	decodeOne(t, controlTestCommand(t, binary, site, true, "peer", "list", "--output", "json"), &list)
-	const rest = `,"subscription":{"allowed":"","requested":"","effective":{"allowed":"","requested":""}},"management_users":[]`
+	const rest = `,"spam_report_only":false,"subscription":{"allowed":"","requested":"","effective":{"allowed":"","requested":""}},"management_users":[]`
 	want := `{"peers":[` +
 		`{"name":"both","legacy":false,"inbound":{"username":"both-in","paused":true,"has_password":true},"outbound":{"address":"news.example.net:563","username":"both-out","paused":false,"connections":4,"has_password":true,"tls_mode":"implicit","queue_window_seconds":604800},` +
 		`"path_identities":["news.example.net","old.example.net"]` + rest + `},` +
@@ -344,6 +346,7 @@ type statsJSON struct {
 	} `json:"admission"`
 	StorageFree   *uint64         `json:"storage_free_bytes"`
 	Articles      json.RawMessage `json:"articles"`
+	SpamFilter    json.RawMessage `json:"spam_filter"`
 	Offers        json.RawMessage `json:"offers_deferred"`
 	Transit       json.RawMessage `json:"transit_replies"`
 	ReaderPosts   json.RawMessage `json:"reader_posts"`
