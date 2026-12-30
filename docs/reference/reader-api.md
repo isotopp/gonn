@@ -812,7 +812,7 @@ gonn uses only `post-identity` itself, for the `From` header of posts. The other
 | Field | Rule |
 |---|---|
 | `name` | At most 128 characters, without line breaks and control characters. May be empty or missing. |
-| `address` | A plain address in ASCII, such as `alice@example.net`: at most 254 characters, 64 of them before the `@`. Quoted local parts and IP addresses as the domain are refused, and a domain with other letters needs its `xn--` form. gonn does not check that the address exists. |
+| `address` | A plain address in ASCII, such as `alice@example.net`: at most 254 characters, 64 of them before the `@`. The domain may be a short host name, as in `joe@intranet`. A dot cannot be first, last or next to another, on either side of the `@`, and no part of the domain begins or ends with a hyphen or has more than 63 characters. Quoted local parts and IP addresses as the domain are refused, and a domain with other letters needs its `xn--` form. gonn does not check that the address exists. |
 
 | Status | `code` | Cause |
 |---|---|---|

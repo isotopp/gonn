@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import addresses from "../../../../internal/readerapi/testdata/rules/addresses.json";
 import example from "../../../../internal/readerapi/testdata/post-request.json";
 import type { Api, Article, PostRequest, Session } from "./api";
 import { fakeSite, key, memory, offline, refusal, settled, testApp } from "./testing";
-import { mailOf, quoteOf, requestOf, subjectOf } from "./write";
+import { isAddress, mailOf, quoteOf, requestOf, subjectOf } from "./write";
 
 const ada: Session = { username: "ada", postIdentity: { name: "Ada", address: "ada@example.net" }, motd: null };
 const bob: Session = { username: "bob", postIdentity: null, motd: null };
@@ -215,6 +216,29 @@ describe("the signature", () => {
 });
 
 describe("the name and address", () => {
+  it("may have the addresses that gonn takes", () => {
+    expect(addresses.good.filter((address) => !isAddress(address))).toEqual([]);
+    expect(addresses.bad.filter(isAddress)).toEqual([]);
+  });
+
+  it("may be of a site with a short host name", async () => {
+    const { app, press, post, api, posts } = await site({}, memory(), bob);
+    await press("a", " ", "F");
+    app.changeWriting({ identity: { name: "Joe", address: "joe@intranet" } });
+    await post();
+    expect(api.saveSettings).toHaveBeenCalledWith({ "post-identity": { name: "Joe", address: "joe@intranet" } });
+    expect(posts()).toHaveLength(1);
+  });
+
+  it("say why gonn does not take an address", async () => {
+    const { app, press, post, api, posts } = await site({}, memory(), bob);
+    await press("a", " ", "F");
+    app.changeWriting({ identity: { name: "Joe", address: "a..b@example.org" } });
+    await post();
+    expect(app.state.writing!.error).toContain("A dot cannot be first, last or next to another");
+    expect([api.saveSettings.mock.calls, posts()]).toEqual([[], []]);
+  });
+
   it("are asked before the first post, and kept before it", async () => {
     const { app, press, post, api, posts } = await site({}, memory(), bob);
     await press("a", " ", "F");
@@ -587,6 +611,11 @@ describe("mail", () => {
   it("goes to one address only", () => {
     expect(mailOf(article({ "Reply-To": "<a@x.org,victim@y.org>" }))).toMatch(/^mailto:anna@example\.net\?/);
     expect(mailOf(article({ From: "<a@x.org,victim@y.org>" }))).toBeUndefined();
+  });
+
+  it("goes to the addresses that gonn takes for posts", () => {
+    expect(mailOf(article({ From: "Joe <joe@intranet>" }))).toMatch(/^mailto:joe@intranet\?/);
+    expect(mailOf(article({ From: "A <a..b@example.org>" }))).toBeUndefined();
   });
 
   it("has a part of a first paragraph that is too long", () => {
