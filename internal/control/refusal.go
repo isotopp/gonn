@@ -7,6 +7,8 @@ package control
 type Refusal struct {
 	Words string
 	Cause error // Or nil.
+	// Line is the line that is wrong in the text that was sent, from 1, or 0.
+	Line int
 }
 
 func (r *Refusal) Error() string {

@@ -22,6 +22,8 @@ import (
 	"gonn/internal/metadata"
 	"gonn/internal/peers"
 	"gonn/internal/site"
+	"gonn/internal/sitefile"
+	"gonn/internal/submission"
 )
 
 // webSite is what the web admin interface shows on each page.
@@ -68,11 +70,20 @@ func (s *daemon) respondToWeb(ctx context.Context, account string, req control.R
 		return resp, nil
 	}
 	words, ok := refusalOf(err)
-	if !ok && (req.Action == "config.set" || req.Action == "reload") {
-		words, ok = siteFault(err)
+	if !ok {
+		switch req.Action {
+		case "config.set", "reload":
+			words, ok = siteFault(err)
+		case "mail.check":
+			words, ok = mailFault(err)
+		}
 	}
 	if ok {
-		return resp, &control.Refusal{Words: words, Cause: err}
+		refusal := &control.Refusal{Words: words, Cause: err}
+		if first, found := errors.AsType[*control.Refusal](err); found {
+			refusal.Line = first.Line
+		}
+		return resp, refusal
 	}
 	return resp, err
 }
@@ -121,6 +132,26 @@ func siteFault(err error) (words string, ok bool) {
 		}
 	}
 	return "", false
+}
+
+// mailFault returns the words for a mail check that failed: the step, and what the mail
+// server or the network said. They are for the operator, and submission keeps the
+// password out of them. ok is false if gonn itself ended the check.
+func mailFault(err error) (words string, ok bool) {
+	failed, found := errors.AsType[*submission.Error](err)
+	if !found || errors.Is(err, context.Canceled) {
+		return "", false
+	}
+	return failed.Error(), true
+}
+
+// refuseText is the refusal of a text that somebody sent, with the line that is wrong.
+func refuseText(err error) error {
+	refusal := &control.Refusal{Words: err.Error()}
+	if wrong, ok := errors.AsType[*sitefile.LineError](err); ok {
+		refusal.Line = wrong.Line
+	}
+	return refusal
 }
 
 // refusalOf returns the words of an error with which gonn refuses a request, for
@@ -184,7 +215,7 @@ var refusalTypes = func() map[reflect.Type]bool {
 		inner, fmt.Errorf("plain"), fmt.Errorf("%w", inner), fmt.Errorf("%w, %w", inner, inner), errors.Join(inner),
 		// What is wrong with an argument or a file that the operator wrote.
 		new(strconv.NumError), strconv.ErrSyntax, new(net.AddrError), new(time.ParseError), new(yaml.TypeError),
-		new(peers.LegacySourceError),
+		new(peers.LegacySourceError), new(sitefile.LineError),
 	} {
 		types[reflect.TypeOf(err)] = true
 	}

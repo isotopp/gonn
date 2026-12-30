@@ -31,14 +31,14 @@ address, %s stands for the group's name with dots changed to dashes, and
 %% for a percent sign. Blank lines and lines that start with # are ignored.`,
 	}
 	command.AddCommand(
-		&cobra.Command{
+		withJSONOutput(&cobra.Command{
 			Use:   "show",
 			Short: "Print the moderators list",
 			Args:  cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {
-				return runControlCommand(cmd, *site, control.Request{Action: "moderators.show"})
+				return runStructuredCommand[moderatorsReply](cmd, *site, control.Request{Action: "moderators.show"})
 			},
-		},
+		}),
 		&cobra.Command{
 			Use:   "set",
 			Short: "Replace the moderators list from standard input",
@@ -78,30 +78,59 @@ address, %s stands for the group's name with dots changed to dashes, and
 	return command
 }
 
+// siteText is a text that an operator writes as a whole, as gonn uses it.
+type siteText struct {
+	// Set is false if there is none, which is not the same as an empty one.
+	Set     bool   `json:"set"`
+	Content string `json:"text"`
+	// Unloaded is set if somebody has changed the file by hand and gonn has not read
+	// that. Until a reload, no command saves the text.
+	Unloaded bool `json:"unloaded"`
+}
+
+// moderatorsReply is the reply of moderators.show.
+type moderatorsReply struct{ siteText }
+
+func (r moderatorsReply) Text() string {
+	if !r.Set {
+		return noModerators + "\n"
+	}
+	return r.Content
+}
+
+func (s *daemon) showModerators(args []string) (moderatorsReply, error) {
+	if len(args) != 0 {
+		return moderatorsReply{}, errors.New("moderators show takes no arguments")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return moderatorsReply{siteText{s.moderators.IsSet(), s.moderators.Text(), s.checkModeratorsLoaded() != nil}}, nil
+}
+
 // moderatorsAction requires the daemon's mutex. It runs the moderators
 // actions; set and clear save the file, and handle then publishes the
 // session settings.
 func (s *daemon) moderatorsAction(action string, args []string) (string, error) {
 	switch action {
-	case "moderators.show":
-		if len(args) != 0 {
-			return "", errors.New("moderators show takes no arguments")
-		}
-		if !s.moderators.IsSet() {
-			return noModerators + "\n", nil
-		}
-		return s.moderators.Text(), nil
 	case "moderators.address":
-		if len(args) != 1 {
+		// The second argument is a list to try instead of the one in use.
+		if len(args) != 1 && len(args) != 2 {
 			return "", errors.New("moderators address requires a group")
 		}
 		if !groups.ValidName(args[0]) {
 			return "", fmt.Errorf("invalid group name %q", args[0])
 		}
-		if !s.moderators.IsSet() {
+		list := s.moderators
+		if len(args) == 2 {
+			var err error
+			if list, err = moderators.Parse([]byte(args[1])); err != nil {
+				return "", refuseText(err)
+			}
+		}
+		if !list.IsSet() {
 			return "", errors.New(noModerators)
 		}
-		address, err := s.moderators.Address(args[0])
+		address, err := list.Address(args[0])
 		if err != nil {
 			return "", err
 		}
@@ -112,7 +141,7 @@ func (s *daemon) moderatorsAction(action string, args []string) (string, error) 
 		}
 		list, err := moderators.Parse([]byte(args[0]))
 		if err != nil {
-			return "", err
+			return "", refuseText(err)
 		}
 		if err := s.checkModeratorsLoaded(); err != nil {
 			return "", err

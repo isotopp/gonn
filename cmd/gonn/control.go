@@ -238,6 +238,12 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 	case "controlmsg.find":
 		found, err := s.admission.FindControl(ctx, req.Args)
 		return found, true, err
+	case "moderators.show":
+		list, err := s.showModerators(req.Args)
+		return list, true, err
+	case "motd.show":
+		motd, err := s.showMotd(req.Args)
+		return motd, true, err
 	case "search.status":
 		return s.searchStatus(ctx), true, nil
 	default:
@@ -410,7 +416,7 @@ func (s *daemon) handleLocked(req control.Request) (string, error) {
 		return s.showConfig()
 	case "config.set":
 		return s.setConfig(req.Args)
-	case "moderators.show", "moderators.address", "moderators.set", "moderators.clear":
+	case "moderators.address", "moderators.set", "moderators.clear":
 		return s.moderatorsAction(req.Action, req.Args)
 	case "controlkey.import", "controlkey.pattern", "controlkey.enable", "controlkey.disable", "controlkey.remove", "controlkey.defaults":
 		return s.controlKeyAction(req.Action, req.Args)
@@ -420,7 +426,7 @@ func (s *daemon) handleLocked(req control.Request) (string, error) {
 		return s.removeJunk(req.Args)
 	case "group.unknown.junk":
 		return s.junkUnknown(req.Args)
-	case "motd.show", "motd.set", "motd.clear":
+	case "motd.set", "motd.clear":
 		return s.motdAction(req.Action, req.Args)
 	case "user.add", "user.rotate", "user.groups", "user.moderates", "user.limit", "user.enable", "user.disable", "user.remove":
 		return s.changeReaders(req.Action, req.Args)

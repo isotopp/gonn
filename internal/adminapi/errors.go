@@ -20,6 +20,8 @@ type apiError struct {
 	retryAfter int
 	// present is what there is now, for the code changed.
 	present *marked
+	// line is that of a control.Refusal.
+	line int
 }
 
 func (e *apiError) Error() string { return e.code + ": " + e.text }
@@ -64,6 +66,8 @@ type errorAnswer struct {
 	Error errorDetails `json:"error"`
 	// Present is only there for the code changed.
 	Present *marked `json:"present,omitempty"`
+	// Line is the line that is wrong in the text that was sent, from 1.
+	Line int `json:"line,omitempty"`
 }
 
 type errorDetails struct {
@@ -84,7 +88,9 @@ func describeError(name string, err error) *apiError {
 	refusal, isRefusal := err.(*control.Refusal)
 	switch {
 	case isRefusal:
-		return refused(refusal.Words)
+		reply := refused(refusal.Words)
+		reply.line = refusal.Line
+		return reply
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return errUnavailable
 	default:
@@ -99,7 +105,7 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	if reply.retryAfter > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(reply.retryAfter))
 	}
-	// Two strings, and a state that has been JSON before, are always JSON.
-	body, _ := json.Marshal(errorAnswer{errorDetails{reply.code, reply.text}, reply.present})
+	// Strings, a number, and a state that has been JSON before, are always JSON.
+	body, _ := json.Marshal(errorAnswer{errorDetails{reply.code, reply.text}, reply.present, reply.line})
 	sendJSON(w, reply.status, body)
 }

@@ -303,6 +303,22 @@ The first four fields are those of [`gonn group list`](#gonn-group-list). `stora
 
 `keys` is sorted by fingerprint. `pattern` is the list of group patterns the key is good for. `algorithm`, `RSA` or `DSA`, and `bits` are the two parts of `type`. `weak` is true for a key of fewer than 2048 bits, which is [too weak for new signatures](../handbook/15-security.md#control-messages) and counts all the same. In `user_ids`, characters that cannot be printed are replaced by `?`, and a long one is cut. `validity` is `"revoked"` or `"expired"`, and is left out for any other key. An expired key counts, a revoked one [does not](site-directory.md#the-keys-of-control-messages). It is what GnuPG last said, so it is also left out while GnuPG does not work.
 
+## `gonn moderators show`
+
+```json
+{
+  "set": true,
+  "text": "local.*:news@example.net\n*:%s@moderators.isc.org\n",
+  "unloaded": false
+}
+```
+
+`text` is the list in use, with its comments. `set` is false if there is none, and true also for an empty one. `unloaded` is true if somebody has changed the file and gonn has not read that yet: until `gonn reload`, gonn does not save the list.
+
+## `gonn motd show`
+
+The message of the day, with the same fields as [`gonn moderators show`](#gonn-moderators-show).
+
 ## `gonn admin list`
 
 ```json
