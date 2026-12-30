@@ -46,11 +46,11 @@ func TestAWaitOutlastsTheTimeoutsOfTheServer(t *testing.T) {
 				synctest.Test(t, func(t *testing.T) {
 					failures := loginguard.New(loginguard.Options{Window: time.Hour, DelayAfter: 1, MaxDelay: max(test.delay, time.Nanosecond)}, time.Now, nil)
 					if test.line {
-						defer failures.Join(client, "alice").Leave()
+						defer failures.Join(client, loginguard.Reader("alice")).Leave()
 					}
 					for range 20 {
 						if test.delay > 0 {
-							failures.Fail(netip.MustParseAddr("198.51.100.1"), "alice")
+							failures.Fail(netip.MustParseAddr("198.51.100.1"), loginguard.Reader("alice"))
 						}
 					}
 					stopping := make(chan struct{})
@@ -60,7 +60,7 @@ func TestAWaitOutlastsTheTimeoutsOfTheServer(t *testing.T) {
 					release := make(chan struct{})
 					if test.busy {
 						for i := range 4 {
-							go gate.Check(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/", nil), "test", fmt.Sprintf("holder%d", i), func() bool {
+							go gate.CheckReader(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/", nil), "test", fmt.Sprintf("holder%d", i), func() bool {
 								<-release
 								return true
 							})
@@ -70,7 +70,7 @@ func TestAWaitOutlastsTheTimeoutsOfTheServer(t *testing.T) {
 					server := httptest.NewTestServer(t, nil)
 					server.EnableHTTP2 = http2
 					server.Config = webserver.New(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-						if refusal := gate.Check(w, r, "test", "alice", func() bool { return true }); refusal != nil {
+						if refusal := gate.CheckReader(w, r, "test", "alice", func() bool { return true }); refusal != nil {
 							w.WriteHeader(refusal.Status)
 						}
 					}))
@@ -108,7 +108,7 @@ func TestALockoutEndsTheWaitingLogins(t *testing.T) {
 		for i := range burst {
 			logins.Go(func() {
 				r := httptest.NewRequest(http.MethodPost, "/", nil)
-				refusal := gate.Check(httptest.NewRecorder(), r, "test", fmt.Sprintf("name%d", i), func() bool {
+				refusal := gate.CheckReader(httptest.NewRecorder(), r, "test", fmt.Sprintf("name%d", i), func() bool {
 					checked.Add(1)
 					time.Sleep(time.Second)
 					return false
@@ -140,7 +140,7 @@ func TestGuessesAtOneNameWaitInLine(t *testing.T) {
 			r := httptest.NewRequest(http.MethodPost, "/", nil)
 			r.RemoteAddr = address + ":1"
 			began := time.Now()
-			refusal := gate.Check(httptest.NewRecorder(), r, "test", name, func() bool {
+			refusal := gate.CheckReader(httptest.NewRecorder(), r, "test", name, func() bool {
 				time.Sleep(50 * time.Millisecond)
 				return right
 			})
@@ -192,7 +192,7 @@ func TestALockedOutAddressDoesNotFillTheLog(t *testing.T) {
 		gate := weblogin.New(failures, nil)
 		login := func(i int) int {
 			r := httptest.NewRequest(http.MethodPost, "/", nil)
-			return gate.Check(httptest.NewRecorder(), r, "web-reader", fmt.Sprintf("name%d", i), func() bool { return false }).Status
+			return gate.CheckReader(httptest.NewRecorder(), r, "web-reader", fmt.Sprintf("name%d", i), func() bool { return false }).Status
 		}
 		for i := range 20 {
 			if status := login(i); status != http.StatusUnauthorized {
@@ -215,4 +215,30 @@ func TestALockedOutAddressDoesNotFillTheLog(t *testing.T) {
 			t.Errorf("%q is %d times in the log; want %d", text, got, want)
 		}
 	}
+}
+
+// Each of the three logins on the web counts for an account of its own kind.
+func TestLoginsOnTheWebCountByKind(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		failures := loginguard.New(loginguard.Options{DelayAfter: 1}, nil, nil)
+		gate := weblogin.New(failures, nil)
+		type check func(http.ResponseWriter, *http.Request, string, string, func() bool) *weblogin.Refusal
+		for name, test := range map[string]struct {
+			check   check
+			account func(string) loginguard.Account
+		}{
+			"reader": {gate.CheckReader, loginguard.Reader},
+			"peer":   {gate.CheckPeer, loginguard.Peer},
+			"admin":  {gate.CheckAdmin, loginguard.Admin},
+		} {
+			elsewhere := netip.MustParseAddr("198.51.100.1")
+			if delay, _ := failures.Check(elsewhere, test.account("kris")); delay != 0 {
+				t.Errorf("%s: failures of others count", name)
+			}
+			test.check(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/", nil), "test", "kris", func() bool { return false })
+			if delay, _ := failures.Check(elsewhere, test.account("kris")); delay == 0 {
+				t.Errorf("%s: the failure does not count", name)
+			}
+		}
+	})
 }

@@ -223,9 +223,10 @@ func AddressKey(addr netip.Addr) string {
 	return prefix.String()
 }
 
-// nameKey is the key a name is counted under: the name itself, or a hash of
-// a long one.
-func nameKey(name string) string {
+// nameKey is the key an account is counted under: the name with its kind, or a
+// hash of a long one.
+func nameKey(account Account) string {
+	name := account.key
 	if len(name) <= maxNameKey {
 		return name
 	}
@@ -240,7 +241,7 @@ func nameKey(name string) string {
 // the address, of the name, and of the name from this address. The caller
 // refuses an attempt from a locked-out address without a log line: Check counts
 // it, and Sweep reports how many there were. It counts nothing else.
-func (c *Counter) Check(addr netip.Addr, name string) (delay time.Duration, lockedOut bool) {
+func (c *Counter) Check(addr netip.Addr, name Account) (delay time.Duration, lockedOut bool) {
 	var events []Event
 	defer func() { c.emit(events) }()
 	c.mu.Lock()
@@ -265,12 +266,12 @@ func (c *Counter) Check(addr netip.Addr, name string) (delay time.Duration, lock
 // address to LockoutAfter failures, the address is locked out, and the
 // start is reported. A failure while locked out does not extend the
 // lockout.
-func (c *Counter) Fail(addr netip.Addr, name string) { c.fail(addr, name, false) }
+func (c *Counter) Fail(addr netip.Addr, name Account) { c.fail(addr, name, false) }
 
 // FailAdmin is Fail for a login to the admin interface.
-func (c *Counter) FailAdmin(addr netip.Addr, name string) { c.fail(addr, name, true) }
+func (c *Counter) FailAdmin(addr netip.Addr, name Account) { c.fail(addr, name, true) }
 
-func (c *Counter) fail(addr netip.Addr, name string, admin bool) {
+func (c *Counter) fail(addr netip.Addr, name Account, admin bool) {
 	var events []Event
 	defer func() { c.emit(events) }()
 	c.mu.Lock()
@@ -337,13 +338,13 @@ func (c *Counter) countAtAddress(a *entry, name string, admin bool, now time.Tim
 // of name in the count of addr. The delay of addr begins anew, but for failed
 // logins of admins. It does not lift a lockout of addr; the caller refuses a
 // locked-out address before it checks a password.
-func (c *Counter) Succeed(addr netip.Addr, name string) { c.succeed(addr, name, false) }
+func (c *Counter) Succeed(addr netip.Addr, name Account) { c.succeed(addr, name, false) }
 
 // SucceedAdmin is Succeed for a login to the admin interface. It clears the failed
 // logins of admins, if all were for name.
-func (c *Counter) SucceedAdmin(addr netip.Addr, name string) { c.succeed(addr, name, true) }
+func (c *Counter) SucceedAdmin(addr netip.Addr, name Account) { c.succeed(addr, name, true) }
 
-func (c *Counter) succeed(addr netip.Addr, name string, admin bool) {
+func (c *Counter) succeed(addr netip.Addr, name Account, admin bool) {
 	var events []Event
 	defer func() { c.emit(events) }()
 	c.mu.Lock()

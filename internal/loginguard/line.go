@@ -54,7 +54,7 @@ type line struct {
 // sends many at once does not get more of them checked than one that waits for
 // each answer. A failure from elsewhere does not count here: nobody can make
 // the owner of a name wait in line.
-func (c *Counter) Join(addr netip.Addr, name string) *Place {
+func (c *Counter) Join(addr netip.Addr, name Account) *Place {
 	return c.join(addr, name, nil)
 }
 
@@ -63,11 +63,11 @@ func (c *Counter) Join(addr netip.Addr, name string) *Place {
 // these attempts keeps waiting. The others lose their place. So clients that give up
 // and come back leave at most one attempt behind besides the one whose turn it is,
 // and somebody who comes after them does not wait for them all.
-func (c *Counter) JoinLatest(addr netip.Addr, name string) *Place {
+func (c *Counter) JoinLatest(addr netip.Addr, name Account) *Place {
 	return c.join(addr, name, make(chan struct{}))
 }
 
-func (c *Counter) join(addr netip.Addr, name string, lost chan struct{}) *Place {
+func (c *Counter) join(addr netip.Addr, name Account, lost chan struct{}) *Place {
 	key := lineKey{AddressKey(addr), nameKey(name)}
 	p := newPlace(func(p *Place) { c.leave(key, p) })
 	p.lost = lost

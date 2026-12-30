@@ -231,7 +231,7 @@ func TestALoginElsewhereDoesNotClearTheGuessesAtAnAdmin(t *testing.T) {
 		elsewhere := func() {
 			r := httptest.NewRequest("POST", "/readers/api/v1/session", nil)
 			r.RemoteAddr = "192.0.2.1:1" // The clients of httptest.NewTestServer have this address.
-			if refusal := a.service.options.Logins.Check(httptest.NewRecorder(), r, "reader", "ann", func() bool { return true }); refusal != nil {
+			if refusal := a.service.options.Logins.CheckReader(httptest.NewRecorder(), r, "reader", "ann", func() bool { return true }); refusal != nil {
 				t.Fatalf("a login elsewhere got %d", refusal.Status)
 			}
 		}

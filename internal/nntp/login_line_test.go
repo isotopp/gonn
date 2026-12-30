@@ -120,12 +120,41 @@ func TestAbandonedLoginsTakeFewPlaces(t *testing.T) {
 	}
 }
 
+// The failures of a peer and those of a reader with the same name count apart.
+func TestAReaderDoesNotShareTheFailuresOfAPeer(t *testing.T) {
+	inBubble(t, func(t *testing.T) {
+		failures := loginguard.New(loginguard.DefaultOptions(), nil, nil)
+		s := newTestSite(t, siteOptions{failures: failures})
+		c := s.dialFrom(tcpAddress("192.0.2.1"), true)
+		c.login(readerUser, "wrong", 481)
+		c = s.dialFrom(tcpAddress("192.0.2.1"), true)
+		c.do("MODE READER", 201)
+		for range 2 {
+			c.login(readerUser, "wrong", 481)
+		}
+		failed := func(account loginguard.Account) (n int) {
+			// From elsewhere, only the count of the account itself makes it wait.
+			elsewhere := tcpAddress("198.51.100.1").AddrPort().Addr()
+			for ; n < 10; n++ {
+				if delay, _ := failures.Check(elsewhere, account); delay > 0 {
+					return loginguard.DefaultDelayAfter - n
+				}
+				failures.Fail(tcpAddress("198.51.100.2").AddrPort().Addr(), account)
+			}
+			return -1
+		}
+		if peer, reader := failed(loginguard.Peer(readerUser)), failed(loginguard.Reader(readerUser)); peer != 1 || reader != 2 {
+			t.Errorf("%d failures count for the peer and %d for the reader; want 1 and 2", peer, reader)
+		}
+	})
+}
+
 // slowSite is a site where the peer's name failed so often from 192.0.2.1 that its
 // next attempt waits for 30 seconds.
 func slowSite(t *testing.T) *testSite {
 	failures := loginguard.New(loginguard.DefaultOptions(), nil, nil)
 	for range 12 {
-		failures.Fail(tcpAddress("192.0.2.1").AddrPort().Addr(), feedUser)
+		failures.Fail(tcpAddress("192.0.2.1").AddrPort().Addr(), loginguard.Peer(feedUser))
 	}
 	return newTestSite(t, siteOptions{failures: failures, loginsPerAddress: 8})
 }
@@ -223,7 +252,7 @@ func TestALockoutEndsTheLoginsUnderWay(t *testing.T) {
 		const left, atOnce, burst = 2, 4, 30
 		failures := loginguard.New(loginguard.Options{DelayAfter: 1000, LockoutAfter: 20}, nil, nil)
 		for i := range 20 - left {
-			failures.Fail(tcpAddress("192.0.2.1").AddrPort().Addr(), fmt.Sprintf("before%d", i))
+			failures.Fail(tcpAddress("192.0.2.1").AddrPort().Addr(), loginguard.Peer(fmt.Sprintf("before%d", i)))
 		}
 		s := newTestSite(t, siteOptions{failures: failures, sessionLimit: 2 * burst, loginsPerAddress: burst})
 		var checked atomic.Int32
@@ -252,7 +281,7 @@ func TestALoginPastItsDeadlineWaitsForAPlace(t *testing.T) {
 		failures := loginguard.New(loginguard.Options{DelayAfter: 1, MaxDelay: 30 * time.Second}, nil, nil)
 		s := newTestSite(t, siteOptions{failures: failures})
 		for range 10 {
-			failures.Fail(tcpAddress("198.51.100.1").AddrPort().Addr(), feedUser)
+			failures.Fail(tcpAddress("198.51.100.1").AddrPort().Addr(), loginguard.Peer(feedUser))
 		}
 		password.SetVerifyHook(func() { time.Sleep(2 * time.Second) })
 		defer password.SetVerifyHook(nil)

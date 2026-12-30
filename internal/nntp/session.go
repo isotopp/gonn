@@ -275,10 +275,14 @@ func (s *nntpSession) authInfo(args string) (bool, error) {
 func (s *nntpSession) authenticate(login, secret string) (bool, error) {
 	failures := s.service.failures
 	addr := remoteAddr(s.conn.RemoteAddr())
-	if _, lockedOut := failures.Check(addr, login); lockedOut {
+	account := loginguard.Peer(login)
+	if s.mode == readerMode {
+		account = loginguard.Reader(login)
+	}
+	if _, lockedOut := failures.Check(addr, account); lockedOut {
 		return s.rejectLogin()
 	}
-	place := failures.JoinLatest(addr, login)
+	place := failures.JoinLatest(addr, account)
 	defer place.Leave()
 	select {
 	case <-place.Ready():
@@ -288,7 +292,7 @@ func (s *nntpSession) authenticate(login, secret string) (bool, error) {
 		return true, nil
 	}
 	// Those before it in line may have failed.
-	delay, lockedOut := failures.Check(addr, login)
+	delay, lockedOut := failures.Check(addr, account)
 	if lockedOut {
 		return s.rejectLogin()
 	}
@@ -309,12 +313,12 @@ func (s *nntpSession) authenticate(login, secret string) (bool, error) {
 	}
 	defer free()
 	// Others from this address may have failed during the wait.
-	if _, lockedOut := failures.Check(addr, login); lockedOut {
+	if _, lockedOut := failures.Check(addr, account); lockedOut {
 		return s.rejectLogin()
 	}
 	fail := func() (bool, error) {
 		loginguard.LogFailure(string(s.mode), login, addr)
-		failures.Fail(addr, login)
+		failures.Fail(addr, account)
 		return s.rejectLogin()
 	}
 	if s.mode == readerMode {
@@ -322,7 +326,7 @@ func (s *nntpSession) authenticate(login, secret string) (bool, error) {
 		if !ok {
 			return fail()
 		}
-		failures.Succeed(addr, login)
+		failures.Succeed(addr, account)
 		if refusal := s.place.logInReader(identity.AccountID(), s.service.access.sessionsPerReader()); refusal != nil {
 			return s.refuseLogin(refusal)
 		}
@@ -333,7 +337,7 @@ func (s *nntpSession) authenticate(login, secret string) (bool, error) {
 		if !ok {
 			return fail()
 		}
-		failures.Succeed(addr, login)
+		failures.Succeed(addr, account)
 		if refusal := s.place.logInPeer(identity.Peer); refusal != nil {
 			return s.refuseLogin(refusal)
 		}

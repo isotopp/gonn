@@ -54,7 +54,7 @@ type sessionInfo struct {
 // the request came with does not matter.
 func (s *service) logIn(w *exchange, r *http.Request, in credentials) (sessionInfo, error) {
 	var identity reader.Identity
-	if refusal := s.logins.Check(w, r, loginService, in.Username, func() (ok bool) {
+	if refusal := s.logins.CheckReader(w, r, loginService, in.Username, func() (ok bool) {
 		identity, ok = s.readers.Login(in.Username, in.Password)
 		return ok
 	}); refusal != nil {
