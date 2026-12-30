@@ -443,6 +443,13 @@ func TestKeysThatAreNoUse(t *testing.T) {
 		}
 		return append(append([]byte{4, 0, 0, 0, 1, algorithmRSA}, number(n)...), number(big.NewInt(e))...)
 	}
+	dsaKey := func(bits uint) []byte {
+		body := []byte{4, 0, 0, 0, 1, algorithmDSA}
+		for _, size := range []uint{bits, 160, 160, 160} {
+			body = append(body, number(new(big.Int).Lsh(big.NewInt(1), size-1))...)
+		}
+		return body
+	}
 	for _, test := range []struct {
 		name, want string
 		body       []byte
@@ -452,6 +459,9 @@ func TestKeysThatAreNoUse(t *testing.T) {
 		{"1024 bits", "neither itself nor a name", rsaKey(1024, 65537, true)},
 		{"16384 bits", "neither itself nor a name", rsaKey(16384, 65537, true)},
 		{"16385 bits", "has 16385 bits", rsaKey(16385, 65537, true)},
+		{"DSA of 1023 bits", "DSA keys from 1024 to 3072", dsaKey(1023)},
+		{"DSA of 1024 bits", "neither itself nor a name", dsaKey(1024)},
+		{"DSA of 3072 bits", "neither itself nor a name", dsaKey(3072)},
 		{"exponent 1", "not for RSA", rsaKey(2048, 1, true)},
 		{"even exponent", "not for RSA", rsaKey(2048, 4, true)},
 		{"huge exponent", "not for RSA", rsaKey(2048, 1<<32+1, true)},
@@ -500,6 +510,185 @@ func TestKeysThatAreNoUse(t *testing.T) {
 	keys := m.ring(aName, bytes.Repeat(own, maxOwnSignatures))
 	if got := Check(keys, m.signedNow(), today); got.Outcome != Unchecked || !strings.Contains(got.Reason, "more than 500 signatures") {
 		t.Errorf("a key with too many signatures: %+v", got)
+	}
+}
+
+// A revocation that gonn cannot check, or that is not where it belongs, must not
+// be passed over.
+func TestRevocationsThatAreEasyToMiss(t *testing.T) {
+	t.Parallel()
+	m, sub, other := newMaker(t), newMaker(t), newMaker(t)
+	key := m.part.asSigned()
+	pair := [][]byte{key, sub.part.asSigned()}
+	photo := []byte{0xc0 | tagAttribute, 1, 1}
+	revocation := m.sign(classRevocation, 8, nil, nil, key)
+	// The part that names the key is in the unsigned area, alone.
+	withoutID := func(m maker, signature []byte) []byte {
+		id := append([]byte{0, 10}, part(partIssuer, m.id...)...)
+		if !bytes.Contains(signature, id) {
+			t.Fatal("no key ID")
+		}
+		return packed(tagSignature, bytes.Replace(signature, id, []byte{0, 0}, 1)...)
+	}
+	fingerprint := make([]byte, 20)
+	n, _ := new(big.Int).SetString(fingerprint4(other.part.packet), 16)
+	n.FillBytes(fingerprint)
+	names := packed(tagSignature, m.sign(classDirect, 8, part(partRevoker, append([]byte{0x80, algorithmRSA}, fingerprint...)...), nil, key)...)
+	byOther := packed(tagSignature, other.sign(classRevocation, 8, nil, nil, key)...)
+	byOtherAlgorithm := bytes.Replace(byOther, []byte{4, classRevocation, algorithmRSA}, []byte{4, classRevocation, 19}, 1)
+	subkey := slices.Concat(packed(tagPublicSubkey, sub.part.packet...))
+	back := sub.sign(classBack, 8, nil, nil, pair...)
+	bound := packed(tagSignature, m.sign(classBinding, 8, part(partKeyFlags, 2),
+		slices.Concat([]byte{255, 0, 0, byte((len(back) + 1) >> 8), byte(len(back) + 1), partSignature}, back), pair...)...)
+	for _, test := range []struct {
+		name    string
+		by      maker
+		packets [][]byte
+		want    Outcome
+		reason  string
+	}{
+		{"behind a photo", m, [][]byte{aName, photo, packed(tagSignature, revocation...)}, Bad, "revoked"},
+		{"with RIPEMD-160", m, [][]byte{packed(tagSignature, m.sign(classRevocation, 3, nil, nil, key)...)}, Unchecked, "may be revoked: gonn does not know the hash 3"},
+		{"with RIPEMD-160 and with another hash", m, [][]byte{packed(tagSignature, m.sign(classRevocation, 3, nil, nil, key)...), packed(tagSignature, revocation...)}, Bad, "revoked"},
+		{"without a key ID", m, [][]byte{withoutID(m, revocation)}, Bad, "revoked"},
+		{"without a key ID, by another key", m, [][]byte{withoutID(other, other.sign(classRevocation, 8, nil, nil, key))}, Good, ""},
+		{"by a key that may revoke it", m, [][]byte{byOther, names}, Unchecked, "may be revoked by the key " + other.part.keyID},
+		{"by such a key with another algorithm", m, [][]byte{names, byOtherAlgorithm}, Unchecked, "may be revoked by the key " + other.part.keyID},
+		{"another key may revoke it and has not", m, [][]byte{names}, Good, ""},
+		{"by a key that may not", m, [][]byte{byOther}, Good, ""},
+		{"subkey, with RIPEMD-160", sub, [][]byte{subkey, bound, packed(tagSignature, m.sign(classSubkeyRevoked, 3, nil, nil, pair...)...)}, Unchecked, "may be revoked"},
+		{"subkey, without a key ID", sub, [][]byte{subkey, bound, withoutID(m, m.sign(classSubkeyRevoked, 8, nil, nil, pair...))}, Bad, "revoked"},
+		{"subkey, by a key that may revoke", sub, [][]byte{names, byOther, subkey, bound}, Unchecked, "may be revoked by"},
+	} {
+		keys := m.ring(append(m.signedName(), test.packets...)...)
+		// It must still be there when the keyring is read again.
+		again, err := ParseKeyring(keys[0].Data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, keys := range [][]Key{keys, again} {
+			if got := Check(keys, test.by.signedNow(), today); got.Outcome != test.want || !strings.Contains(got.Reason, test.reason) {
+				t.Errorf("%s: %+v, want %s with %q", test.name, got, test.want, test.reason)
+			}
+		}
+	}
+}
+
+// The size of a file must bound the time to read the keys in it, whoever made it.
+func TestReadingAKeyFileIsQuick(t *testing.T) {
+	t.Parallel()
+	odd := func(bits uint) *big.Int { return new(big.Int).SetBit(new(big.Int).Lsh(big.NewInt(1), bits-1), 0, 1) }
+	prime := func(bits uint, less int64) *big.Int {
+		return new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), bits), big.NewInt(less))
+	}
+	q := prime(256, 189)
+	key := func(algorithm byte, numbers ...*big.Int) []byte {
+		body := append(binary.BigEndian.AppendUint32([]byte{4}, madeAt), algorithm)
+		for _, n := range numbers {
+			body = append(body, number(n)...)
+		}
+		return body
+	}
+	for _, test := range []struct {
+		name, want string
+		body       []byte
+	}{
+		{"RSA", "neither itself nor a name", key(algorithmRSA, odd(16384), big.NewInt(1<<31-1))},
+		{"DSA of 3073 bits", "DSA keys from 1024 to 3072", key(algorithmDSA, odd(3073), q, odd(3000), odd(3000))},
+	} {
+		parsed, err := parsePublicKey(test.body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n, _ := new(big.Int).SetString(parsed.ID, 16)
+		id := n.FillBytes(make([]byte, 8))
+		for name, numbers := range map[string][]byte{"short": {0, 1, 1, 0, 1, 1}, "long": append(number(prime(159, 1)), number(prime(158, 1))...)} {
+			if test.name == "RSA" {
+				if numbers = numbers[:3]; name == "long" {
+					numbers = number(odd(16383))
+				}
+			}
+			own := slices.Concat([]byte{4, classDirect, test.body[5], 8, 0, 6}, seconds(partCreated, madeAt), []byte{0, 10}, part(partIssuer, id...), []byte{0, 0}, numbers)
+			// As many keys as the file has room for, each with as many signatures as count.
+			one, sig := append(packed(tagPublicKey, test.body...), aName...), packed(tagSignature, own...)
+			one = append(one, bytes.Repeat(sig, min(maxOwnSignatures, (MaxKeyBytes-len(one))/len(sig)))...)
+			file := bytes.Repeat(one, MaxKeyBytes/len(one))
+			began := time.Now()
+			keys, err := ParseKeyring(file)
+			took := time.Since(began)
+			t.Logf("%s, %s numbers, %d keys: %s", test.name, name, len(keys), took)
+			// Ten times what it takes on a laptop, for a slow machine that is busy.
+			if err != nil || keys[0].Unusable() == nil || !strings.Contains(keys[0].Unusable().Error(), test.want) || took > 10*time.Second {
+				t.Errorf("%s, %s numbers: %v, %v, in %s", test.name, name, err, keys[0].Unusable(), took)
+			}
+		}
+	}
+}
+
+// A signature that the key has made of something else, or in another form, must
+// not become one of the article.
+func TestASignatureFitsOnlyAsItWasMade(t *testing.T) {
+	t.Parallel()
+	m := newMaker(t)
+	keys := m.ring(aName)
+	_, text, err := signedMessage([]byte(small))
+	if err != nil {
+		t.Fatal(err)
+	}
+	four, three := m.sign(classBinary, 8, nil, nil, text), m.sign3(classBinary, 8, text)
+	change := func(body []byte, at int, to byte) []byte {
+		body = bytes.Clone(body)
+		body[at] = to
+		return body
+	}
+	_, rest, err := parseVersion4(four)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// What version 4 hashes at the end, read as the class and time of version 3.
+	ending := append(append([]byte{3, 5, 0xff, 0, 0, 0, 12}, m.id...), algorithmRSA, 8, 0, 0)
+	for name, body := range map[string][]byte{
+		"version 4, another class":            change(four, 1, classText),
+		"version 4, another hash":             change(four, 3, 10),
+		"version 4, another time":             change(four, 9, four[9]^1),
+		"version 4, a signed part cut off":    slices.Concat([]byte{4, 0, algorithmRSA, 8, 0, 0}, four[12:]),
+		"version 3, another class":            change(three, 2, classText),
+		"version 3, another time":             change(three, 6, three[6]^1),
+		"version 3, another hash":             change(three, 16, 2),
+		"version 4 as version 3":              slices.Concat(three[:19], rest),
+		"version 4 as version 3, by its end":  slices.Concat(ending, rest),
+		"version 3 as version 4":              slices.Concat(four[:len(four)-len(rest)], three[19:]),
+		"of the key and its name":             m.sign(classCertification, 8, nil, nil, m.part.asSigned(), text),
+		"of the key, said to be of a text":    change(m.sign(classDirect, 8, nil, nil, m.part.asSigned()), 1, classBinary),
+		"of the text, said to be of a key":    m.sign(classDirect, 8, nil, nil, text),
+		"of the text without its first line":  m.sign(classBinary, 8, nil, nil, text[bytes.IndexByte(text, '\n')+1:]),
+		"of the text and one more empty line": m.sign(classBinary, 8, nil, nil, text, []byte("\n")),
+	} {
+		if got := Check(keys, signedWith(packed(tagSignature, body...)), today); got.Outcome != Bad {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+	for name, body := range map[string][]byte{"version 4": four, "version 3": three} {
+		if got := Check(keys, signedWith(packed(tagSignature, body...)), today); got.Outcome != Good {
+			t.Errorf("%s, as it was made: %+v", name, got)
+		}
+	}
+}
+
+// Two names signed in the same second must not give one end today and the other
+// tomorrow. GnuPG takes the earlier.
+func TestTheEarlierEndCounts(t *testing.T) {
+	t.Parallel()
+	m := newMaker(t)
+	cert := func(name byte, lasts uint32) []byte {
+		return slices.Concat(packed(tagUserID, name), packed(tagSignature, m.sign(0x13, 8, seconds(partKeyLasts, lasts), nil, m.part.asSigned(), []byte{0xb4, 0, 0, 0, 1, name})...))
+	}
+	for range 10 {
+		for _, packets := range [][][]byte{{cert('a', 5), cert('b', 7)}, {cert('a', 7), cert('b', 5)}, {cert('a', 5), cert('b', 0)}} {
+			if key := m.ring(packets...)[0]; key.Expires.Unix() != madeAt+5 {
+				t.Fatalf("ends %s", key.Expires)
+			}
+		}
 	}
 }
 

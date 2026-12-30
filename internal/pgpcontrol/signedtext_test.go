@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 var messages = []string{"big8-newgroup", "big8-newgroup-old-key", "de-newgroup", "de-rmgroup", "de-checkgroups"}
@@ -124,6 +125,41 @@ func TestReplayHeadersMustBeSigned(t *testing.T) {
 			if _, _, err := signedMessage([]byte(raw)); !errors.Is(err, errNotCovered) || !strings.Contains(err.Error(), name) {
 				t.Errorf("%s: error %v", name, err)
 			}
+		}
+	}
+}
+
+// A header of many short lines must not take time that grows with their square:
+// anyone can send one, and it is read before the signature is.
+func TestManyContinuationLines(t *testing.T) {
+	t.Parallel()
+	raw := strings.Replace(small, "X-Other: 1\r\n", "X-Other: 1\r\n"+strings.Repeat(" x\r\n", 1<<19), 1)
+	began := time.Now()
+	fields := readFields(raw)
+	if took := time.Since(began); took > 2*time.Second {
+		t.Errorf("%d KiB of headers took %s", len(raw)>>10, took)
+	}
+	if got := fields["x-other"]; got.count != 2 || got.value != "2" {
+		t.Errorf("the last of two headers: %.20q, %d", got.value, got.count)
+	}
+	if got := readFields("A: 1\r\n\t2\r\n 3 \r\nB:x\r\n y\r\nC: z\r\n \t\r\n w"); got["a"] != (field{"1\n\t2\n 3 ", 1, true}) ||
+		got["b"] != (field{"\n y", 1, false}) || got["c"] != (field{"z\n \t\n w", 1, false}) {
+		t.Errorf("continued headers: %+v", got)
+	}
+}
+
+// NNTP refuses a CR or LF alone. If one got here, the signed text would not show
+// whether it ends a line, and a checkgroups could lose groups.
+func TestLineEndsAreCRLF(t *testing.T) {
+	for _, test := range []struct{ old, new string }{
+		{".two\r\n", ".two\n"},
+		{".two\r\n", ".two\r\r\n"},
+		{"X-Other: 1", "X-Other: 1\nX-More: 2"},
+		{"<1@a>", "<1@a>\r"},
+	} {
+		raw := strings.Replace(small, test.old, test.new, 1)
+		if _, _, err := signedMessage([]byte(raw)); err == nil || raw == small || refused(err).Outcome != Bad {
+			t.Errorf("%q: %v", test.new, err)
 		}
 	}
 }

@@ -81,6 +81,10 @@ func readSigned(raw []byte) (sig signature, fields map[string]field, body []byte
 	switch {
 	case header.count == 0:
 		return sig, nil, nil, errUnsigned
+	case bytes.Count(raw, []byte("\r")) != bytes.Count(raw, []byte("\r\n")) || bytes.Count(raw, []byte("\n")) != bytes.Count(raw, []byte("\r\n")):
+		// NNTP refuses it too. The signed text does not show the difference, but
+		// a checkgroups would have fewer lines, and so fewer groups.
+		return sig, nil, nil, errors.New("a line does not end with CRLF")
 	case header.count > 1:
 		return sig, nil, nil, errors.New("more than one X-PGP-Sig header")
 	}
@@ -103,24 +107,33 @@ func Signs(article []byte, name string) bool {
 // the signature shows whether the value is the right one.
 func readFields(head string) map[string]field {
 	fields := map[string]field{}
-	name := ""
+	// The lines are joined at the end of a header. To add each to the value would
+	// take seconds for a header of many short lines.
+	name, current := "", field{}
+	var lines []string
+	keep := func() {
+		current.value = strings.Join(lines, "\n")
+		fields[name] = current
+	}
 	for line := range strings.SplitSeq(head, "\r\n") {
 		if line != "" && (line[0] == ' ' || line[0] == '\t') {
-			f := fields[name]
-			f.value += "\n" + line
-			f.plain = f.plain && strings.Trim(line, " \t") != ""
-			fields[name] = f
+			lines = append(lines, line)
+			current.plain = current.plain && strings.Trim(line, " \t") != ""
 			continue
 		}
+		keep()
 		var value string
 		name, value, _ = strings.Cut(line, ":")
 		name = strings.ToLower(name)
-		f := field{count: fields[name].count + 1}
+		current = field{count: fields[name].count + 1}
 		if len(value) > 1 && (value[0] == ' ' || value[0] == '\t') {
-			f.value, f.plain = value[1:], true
+			value, current.plain = value[1:], true
+		} else {
+			value = ""
 		}
-		fields[name] = f
+		lines = append(lines[:0], value)
 	}
+	keep()
 	return fields
 }
 

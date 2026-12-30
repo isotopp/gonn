@@ -29,6 +29,9 @@ const maxNumberBits = 16384
 // gonn takes, and so none of a site.
 var errOtherAlgorithm = errors.New("the signature is not of RSA or DSA, so no key here can have made it")
 
+// noKeyID is the key ID of a signature that names no key.
+const noKeyID = "0000000000000000"
+
 // signaturePacket is what a signature packet says (RFC 4880 §5.2).
 type signaturePacket struct {
 	class, algorithm, hash byte
@@ -50,6 +53,8 @@ type signaturePacket struct {
 	// hasFlags is whether the packet says what the key is for, and forSigning
 	// whether that is to sign.
 	hasFlags, forSigning bool
+	// revokers are the long IDs of the keys that may revoke this one.
+	revokers []string
 	// critical is the type of a part that the reader must understand and gonn
 	// does not, or 0.
 	critical byte
@@ -188,7 +193,9 @@ func parseVersion4(body []byte) (sig signaturePacket, rest []byte, err error) {
 			sig.back = append(sig.back, part.data)
 		}
 	}
-	sig.keyID = fmt.Sprintf("%016X", issuer)
+	if sig.keyID = fmt.Sprintf("%X", issuer); issuer == nil {
+		sig.keyID = noKeyID
+	}
 	return sig, after[2:], nil
 }
 
@@ -197,15 +204,16 @@ const (
 	partCreated   = 2
 	partLasts     = 3
 	partKeyLasts  = 9
+	partRevoker   = 12
 	partIssuer    = 16
 	partKeyFlags  = 27
 	partSignature = 32
 )
 
 // harmless are the subpackets that change nothing for gonn if it does not
-// understand them, although they are marked as critical: preferences, a link, a
-// name, and what others may do with the key.
-var harmless = []byte{4, 5, 6, 7, 11, 12, 21, 22, 23, 24, 25, 26, 28, 29, 30, 33}
+// understand them, although they are marked as critical: preferences, a link and
+// a name.
+var harmless = []byte{4, 5, 6, 7, 11, 21, 22, 23, 24, 25, 26, 28, 29, 30, 33}
 
 type subpacket struct {
 	kind     byte
@@ -214,8 +222,7 @@ type subpacket struct {
 }
 
 // take keeps what a signed subpacket says. It returns false for a malformed one.
-// If
-// one is there twice, the last counts.
+// If one is there twice, the last counts.
 func (s *signaturePacket) take(part subpacket) bool {
 	switch part.kind {
 	case partCreated, partLasts, partKeyLasts:
@@ -233,6 +240,12 @@ func (s *signaturePacket) take(part subpacket) bool {
 	case partKeyFlags:
 		s.hasFlags = true
 		s.forSigning = len(part.data) > 0 && part.data[0]&2 != 0
+	case partRevoker:
+		// A class, an algorithm and a fingerprint, which ends with the ID.
+		if len(part.data) < 10 {
+			return false
+		}
+		s.revokers = append(s.revokers, fmt.Sprintf("%X", part.data[len(part.data)-8:]))
 	case partIssuer, partSignature:
 	default:
 		if part.critical && !slices.Contains(harmless, part.kind) {
