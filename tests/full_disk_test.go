@@ -211,12 +211,17 @@ func TestCommandsGiveUpWhileAFilingIsHeld(t *testing.T) {
 				})
 			}
 
-			began := time.Now()
+			// The filing is held until the end, so what ends has not waited for it.
+			// The limits only guard against a hang.
+			ctx, cancel := context.WithTimeout(t.Context(), daemonGuard())
+			defer cancel()
 			var commands sync.WaitGroup
 			for _, command := range c.commands {
 				commands.Go(func() {
-					out, err := exec.Command(s.binary, append([]string{"--site", s.site}, command...)...).CombinedOutput()
-					if err == nil || !strings.Contains(string(out), c.refused) || !strings.HasSuffix(string(out), noSpace+"\n") {
+					out, err := exec.CommandContext(ctx, s.binary, append([]string{"--site", s.site}, command...)...).CombinedOutput()
+					if ctx.Err() != nil {
+						t.Errorf("%q did not give up while the filing was held", command)
+					} else if err == nil || !strings.Contains(string(out), c.refused) || !strings.HasSuffix(string(out), noSpace+"\n") {
 						t.Errorf("%q: %v\n%s", command, err, out)
 					}
 				})
@@ -230,9 +235,6 @@ func TestCommandsGiveUpWhileAFilingIsHeld(t *testing.T) {
 			s.waitRounds(2)
 			commands.Wait()
 			s.control("storage", "buffer", "remove", "other")
-			if took := time.Since(began); took > daemonWait(4*time.Second) {
-				t.Errorf("all this took %v", took)
-			}
 			expectNoReply(t, held, time.Millisecond)
 
 			setFaults(t, s.site)
