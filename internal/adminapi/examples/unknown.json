@@ -1,0 +1,25 @@
+{
+  "not_kept": "articles.junk is false",
+  "groups": [
+    {
+      "name": "alt.approved",
+      "default": "create",
+      "articles": 3
+    },
+    {
+      "name": "alt.example.new",
+      "default": "create",
+      "articles": 4
+    },
+    {
+      "name": "de.comp.mis",
+      "default": "junk",
+      "articles": 3
+    },
+    {
+      "name": "odd.group",
+      "default": "junk_hierarchy",
+      "articles": 3
+    }
+  ]
+}

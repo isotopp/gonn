@@ -294,6 +294,7 @@ function Settings({ state }: { state: PeerState }) {
           </>
         } />
       </dl>
+      <p class="peer-links"><a class="link" href={addressOf("/peers/:peer/settings", { peer: state.name })}>Change the settings</a></p>
     </section>
   );
 }

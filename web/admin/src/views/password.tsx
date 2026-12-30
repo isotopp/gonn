@@ -1,4 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { ApiError, unreachable } from "../logic/api";
+import { makePassword } from "../logic/password";
 import { Field } from "./field";
 
 /** The password that somebody typed, or undefined if the page is to make one up when it is sent. */
@@ -19,6 +21,21 @@ export function PasswordChoice({ value, error, onChange }: { value: ChosenPasswo
       )}
     </fieldset>
   );
+}
+
+/** Sends a password, typed or made up now. A made-up one goes to gonn once, and is returned to be shown only when gonn has taken it. */
+export async function sendPassword(chosen: ChosenPassword, send: (password: string) => Promise<boolean>): Promise<{ done: boolean; made?: string }> {
+  const password = chosen ?? makePassword();
+  try {
+    const done = await send(password);
+    return done && chosen === undefined ? { done, made: password } : { done };
+  } catch (error) {
+    if (chosen === undefined && unreachable(error)) {
+      const { status, code, message } = error as ApiError;
+      throw new ApiError(status, code, `${message} The password that was made up is lost. If gonn has it already, set another one.`);
+    }
+    throw error;
+  }
 }
 
 /** Shows a password that was made up, until `onHide` or until the page is left. Nothing can show it again. */

@@ -63,12 +63,12 @@ func (c Catalogue) Entries() []Group {
 	return entries
 }
 
-// Matching returns the number of carried groups that the policy selects, and the
+// Matching returns the number of carried groups for which match is true, and the
 // first limit of them by name.
-func (c Catalogue) Matching(policy Policy, limit int) (first []string, count int) {
+func (c Catalogue) Matching(match func(name string) bool, limit int) (first []string, count int) {
 	names := []string{}
 	for name := range c.groups {
-		if policy.Match(name) {
+		if match(name) {
 			names = append(names, name)
 		}
 	}

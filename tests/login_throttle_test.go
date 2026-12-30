@@ -300,7 +300,9 @@ func TestFailuresForOneNameFromSeveralAddressesAreDelayedButNeverRefused(t *test
 	got.hashes(t, 1)
 	got = timedNNTPLogin(t, s, addresses[1].address, true, "reader-fixture", "wrong")
 	expectRejected(t, "after a success", got, "481 ", 0)
-	if got.took >= daemonWait(time.Second) {
+	// With the count still there, it would wait the whole two seconds. On a busy
+	// machine the check of the password alone can take more than one.
+	if got.took >= daemonWait(2*time.Second-50*time.Millisecond) {
 		t.Fatalf("a failure after the success waited %s; want no delay", got.took)
 	}
 	waitLogged(t, s.log, loginFailed, len(delays)+1)

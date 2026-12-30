@@ -269,7 +269,45 @@
 .peer-lost { margin: var(--space-3) 0 0; }
 .peer-gone { display: block; margin: 0 0 var(--space-4); }
 .peer-gone:focus { outline: none; }
+/* A title with a long name breaks, and not the button beside it. */
+.dialog-header .button { flex: none; }
+.dialog-header .dialog-title { min-width: 0; overflow-wrap: anywhere; }
+.peer-login { padding: var(--space-1) 0 var(--space-3); }
 .peer-links { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: var(--space-2) 0 0; }
+
+/* The changes of a checkgroups (pages/checkgroups.tsx). A row holds its spoken word, as .journal-by does. The bar at the end stays in view, so what has the focus keeps clear of it. */
+.button.way { display: inline-flex; align-items: center; }
+.changes-part .button, .change-box { scroll-margin-block: calc(3 * var(--button-height)); }
+.changes-title { font-size: var(--text-title); }
+.changes-title:focus, .changes-range:focus { outline: none; }
+.changes-range { margin: 0; font-variant-numeric: tabular-nums; }
+.changes { margin: 0 0 var(--space-3); padding: 0; overflow: hidden; border: var(--border) solid var(--color-line); border-radius: var(--radius-large); background: var(--color-panel); list-style: none; }
+.change { position: relative; display: grid; grid-template-columns: 2fr 3fr; gap: 0 var(--space-4); padding: 0 var(--space-4); border-bottom: var(--border) solid var(--color-line); }
+.change:hover { background: var(--color-hover); }
+.change-name { display: flex; align-items: flex-start; gap: var(--space-2); min-width: 0; padding: var(--space-2) 0; overflow-wrap: anywhere; cursor: pointer; }
+.change-what { min-width: 0; padding: var(--space-2) 0; overflow-wrap: anywhere; }
+.change-what:empty { display: none; }
+.change-before { color: var(--color-text-quiet); }
+.change-description { display: block; }
+.change-bar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) 0;
+  border-top: var(--border) solid var(--color-line);
+  background: var(--color-page);
+}
+.changes-summary { margin-bottom: var(--space-3); }
+.change-total { margin: 0; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 40em) {
+  .change { grid-template-columns: 1fr; padding: 0 var(--space-3); }
+  .change-what { padding-top: 0; padding-inline-start: calc(var(--symbol-size) + var(--space-2)); }
+}
 
 /* As narrow as a phone. */
 @media (max-width: 40em) {
@@ -290,3 +328,31 @@
   .groups .table-rows { overflow-wrap: anywhere; }
   .group-below { display: block; }
 }
+
+/* Unknown groups and the junk list (pages/unknown.tsx, pages/junk.tsx). */
+.unknown-intro { margin: 0 0 var(--space-4); }
+.unknown-off { max-width: none; margin: 0 0 var(--space-4); }
+/* It keeps the place of a line, so that nothing moves when it comes. */
+.unknown-done { min-height: calc(var(--text-normal) * var(--line-normal)); margin: 0 0 var(--space-3); overflow-wrap: anywhere; }
+.unknown-done:focus, .unknown-name:focus { outline: none; }
+.unknown { margin-bottom: var(--space-5); padding: var(--space-4); border: var(--border) solid var(--color-line); border-radius: var(--radius-large); background: var(--color-panel); }
+.unknown-name { margin: 0; font-size: var(--text-heading); line-height: var(--line-tight); }
+.unknown-left { margin: 0; font-variant-numeric: tabular-nums; }
+.unknown-why { margin: var(--space-3) 0; }
+.unknown-facts { margin-bottom: var(--space-4); }
+.unknown-line { display: block; margin: 0; }
+.unknown-peers { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin: 0; padding: 0; list-style: none; }
+.unknown-covered { margin-bottom: var(--space-4); }
+.unknown-names { max-height: var(--height-text); margin: var(--space-2) 0 0; padding: var(--space-2) var(--space-3); overflow-y: auto; border: var(--border) solid var(--color-line); border-radius: var(--radius); list-style: none; overflow-wrap: anywhere; }
+.unknown-names:focus-visible { outline: var(--focus) solid var(--color-accent); outline-offset: var(--focus); }
+.unknown-decisions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.unknown-decisions .button { max-width: 100%; overflow-wrap: anywhere; }
+.unknown-key { display: inline-flex; gap: var(--space-1); margin-inline-start: var(--space-2); font-family: var(--font-code); font-size: var(--text-small); }
+.unknown-keys { margin: var(--space-4) 0 0; }
+.unknown-open { padding: 0; border: 0; background: none; font: inherit; text-align: start; text-decoration: underline; overflow-wrap: anywhere; cursor: pointer; }
+.unknown-open[aria-current] { font-weight: var(--weight-strong); }
+.unknown-all .table-rows { overflow-wrap: anywhere; }
+.junk-text { width: 100%; font-family: var(--font-code); }
+/* A long name breaks, and leaves the button its width. */
+.dialog-title { min-width: 0; overflow-wrap: anywhere; }
+.dialog-header .button { flex: none; }

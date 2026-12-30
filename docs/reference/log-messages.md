@@ -60,7 +60,7 @@ These fields mean the same in every message:
 | `plain metrics listener is not on loopback; it serves peer names and traffic without authentication` | `WARN` | `address` | Everybody who reaches this address can read the [metrics](metrics.md#what-the-plain-listener-reveals). Set `metrics.address` to loopback, or make sure that only your Prometheus reaches it. |
 | `metrics token unavailable` | `WARN` | `file`, `error` | Somebody asked for `/metrics` over HTTPS, and the token file is missing, is empty, or can be read by group or others. Correct the [file](metrics.md#endpoints); it needs no reload. |
 | `management listener stopped` | `WARN` | `address`, `error` | The HTTPS listener or the plain metrics listener failed and takes no more requests. Restart gonn: `reload` does not open it again. |
-| `manage peer subscription` | `WARN` | `peer`, `error` | A peer's change of its subscription, or its question for it, failed at this site, and the peer got an error. Correct what the error names, often the owner or mode of a [peer file](peer-files.md), an edit of one that is not loaded, or a full disk. |
+| `manage peer subscription` | `WARN` | `peer`, `error` | A peer's change of its subscription, or its question for it or for its statistics, failed at this site, and the peer got an error. Correct what the error names, often the owner or mode of a [peer file](peer-files.md), an edit of one that is not loaded, or a full disk. |
 
 ## Changes of the site
 
@@ -90,6 +90,7 @@ These are about [the file with the past of the metrics](site-directory.md#the-hi
 | `the history of metrics cannot be written, gonn tries again` | `WARN` | `file`, `error` | The charts have a gap from here on. gonn tries every minute, and logs this once an hour at most. Correct what the error names, often a full disk. |
 | `the history of metrics goes on` | `INFO` | | The end of that. Nothing to do. |
 | `the history of metrics is damaged and is set aside, a new one begins` | `WARN` | `file`, `error` | The charts begin anew. `file` is the damaged file, which you can delete. If the error names a version, the file is from another gonn. Otherwise check the disk if it happens again. |
+| `read the history of metrics for a peer` | `WARN` | `error` | A peer asked for its [statistics](management-api.md#get-peersapiv1peerstatistics), and gonn could not read the past. The peer got the present numbers without charts. Correct what the error names; often it is the disk. |
 
 ## Buffers and expiry
 
@@ -186,6 +187,7 @@ These are about [the file with the past of the metrics](site-directory.md#the-hi
 | `pending checkgroups exceed their size cap, checkgroups are not listed` | `WARN` | `cap-bytes`, `message-id`, `scope` | The `checkgroups` that wait take too much room together. Apply or ignore some; the [limit](environment.md#control-messages) can be raised. At most one line in a minute. |
 | `save pending group control after article acceptance` | `WARN` | `message-id`, `error` | The article is filed, but the message is not on the review list. Look at the disk. If you want the change, make it by hand. |
 | `remember an applied group control message` | `WARN` | `message-id`, `error` | The message took effect, but gonn could not note its date, so an older one could take effect after it. Look at the disk, and later at the groups. |
+| `record a checkgroups as applied, after its changes were made` | `ERROR` | `message-id`, `changes`, `error` | Your groups are changed, but the message is still on the review list. Look at the disk, then apply it again in the admin interface: only what you left out is still open, and gonn records the message. |
 | `look for overtaken pending control messages` | `WARN` | `message-id`, `error` | The message took effect. Older ones that it replaces may still be on the review list: ignore them. Look at the disk. |
 | `the article of a pending control message cannot be read` | `WARN` | `message-id`, `error` | Somebody looked at the message, and saw all but its text. Look at the disk. |
 | `checkgroups older than the applied one, not listed` | `INFO` | `message-id`, `scope`, `serial`, `applied-serial` | An old `checkgroups` came again. Nothing to do, unless the [applied serial](checkgroups.md#applied-serials) is wrong. |

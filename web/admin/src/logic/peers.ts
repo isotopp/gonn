@@ -113,3 +113,46 @@ export const settingNames: Readonly<Record<string, string>> = {
   "subscription.allowed": "Groups allowed", "subscription.requested": "Groups requested",
   "subscription.effective.allowed": "Groups allowed, in use", "subscription.effective.requested": "Groups requested, in use", management_users: "Logins of its staff",
 };
+
+// Setting up and changing
+
+/** The path of the calls for a peer. */
+export const pathOf = (name: string) => `/peers/${encodeURIComponent(name)}`;
+
+/** What is wrong with the name of a new peer, by the rule of gonn, or "". */
+export function peerNameProblem(name: string): string {
+  return name === "" ? "The peer needs a name."
+    : /^[a-z0-9][a-z0-9._-]{0,127}$/.test(name) ? ""
+    : "Up to 128 lowercase letters, digits, dots, dashes and underscores. The first is a letter or a digit.";
+}
+
+/** Names or addresses that were typed with spaces, commas or lines between them. */
+export const namesIn = (text: string) => text.split(/[\s,]+/).filter(Boolean);
+
+/** The feed to a peer as it was typed. */
+export interface TypedFeed {
+  readonly address: string;
+  readonly username: string;
+  readonly tls_mode: string;
+  readonly tls_name: string;
+}
+
+export const typedFeed = (outbound: PeerState["outbound"]): TypedFeed => ({
+  address: outbound?.address ?? "", username: outbound?.username ?? "", tls_mode: outbound?.tls_mode ?? "implicit", tls_name: outbound?.tls_name ?? "",
+});
+
+/** Whether the change needs the password. gonn decides that, and this only says it before. */
+export function needsPassword(outbound: PeerState["outbound"], typed: TypedFeed): boolean {
+  const present = typedFeed(outbound);
+  return !outbound || (Object.keys(present) as (keyof TypedFeed)[]).some((field) => typed[field] !== present[field]);
+}
+
+export const addressProblem = (address: string) => (/^(\[[^\]\s]+\]|[^:\s]+):\d{1,5}$/.test(address) ? "" : "A host and a port, such as news.example.net:563.");
+export const connectionsProblem = (text: string) => (/^([1-9]|1[0-6])$/.test(text.trim()) ? "" : "A number from 1 to 16.");
+
+/** What a legacy peer costs, in the words of chapter 8 of the handbook. A test compares them. */
+export const legacyCosts: readonly (readonly [string, string])[] = [
+  ["Everybody on the way can read the articles, and change, drop or add some.", "gonn cannot notice."],
+  ["Whoever has the address is the peer.", "That can be another user of the same host, any host behind the same router with NAT, or a later owner of the address. If you give a host name, it is also whoever controls that name in the DNS."],
+  ["Groups that are not public must not go there.", "gonn cannot know which these are."],
+];

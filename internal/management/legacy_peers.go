@@ -79,8 +79,8 @@ func legacyPeer(registry peers.Registry, args []string) (peers.Peer, error) {
 
 // LegacyInboundPeer returns the peer args name as a legacy peer that feeds
 // this site from the hosts, addresses and networks args give, in place of
-// those it had. The settings are "from", at least one, and path-identity. The
-// caller saves it with SavePeer.
+// those it had. The settings are "from" and path-identity. What is left out stays
+// as it is, but a new agreement needs "from". The caller saves it with SavePeer.
 func LegacyInboundPeer(registry peers.Registry, args []string) (peers.Peer, error) {
 	peer, err := legacyPeer(registry, args)
 	if err != nil {
@@ -104,10 +104,12 @@ func LegacyInboundPeer(registry peers.Registry, args []string) (peers.Peer, erro
 			return peers.Peer{}, errors.New("unknown legacy inbound setting")
 		}
 	}
-	if len(from) == 0 {
+	if len(from) > 0 {
+		peer.Legacy.From = from
+	}
+	if len(peer.Legacy.From) == 0 {
 		return peers.Peer{}, errors.New("expected a host name, an address or a network that the peer connects from")
 	}
-	peer.Legacy.From = from
 	if err := setPathIdentities(&peer, identities); err != nil {
 		return peers.Peer{}, err
 	}
@@ -116,7 +118,7 @@ func LegacyInboundPeer(registry peers.Registry, args []string) (peers.Peer, erro
 
 // LegacyOutboundPeer returns the peer args name as a legacy peer that this
 // site feeds. The settings are address, a host with or without a port,
-// connections and path-identity. What is left out stays as it is, but a new
+// connections, path-identity and paused. What is left out stays as it is, but a new
 // agreement needs the address. The caller saves it with SavePeer.
 func LegacyOutboundPeer(registry peers.Registry, args []string) (peers.Peer, error) {
 	peer, err := legacyPeer(registry, args)
@@ -141,6 +143,10 @@ func LegacyOutboundPeer(registry peers.Registry, args []string) (peers.Peer, err
 			}
 		case pathIdentitySetting:
 			identities = append(identities, value)
+		case pausedSetting:
+			if err := beginPaused(&peer, value); err != nil {
+				return peers.Peer{}, err
+			}
 		default:
 			return peers.Peer{}, errors.New("unknown legacy outbound setting")
 		}

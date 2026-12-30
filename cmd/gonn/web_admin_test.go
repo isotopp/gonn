@@ -123,3 +123,35 @@ func TestRespondToWeb(t *testing.T) {
 		t.Errorf("a list: %s, %v", resp.Data, err)
 	}
 }
+
+// The daemon itself refuses to send a stored password elsewhere, whatever call of the web
+// asks for it. The password is in no error and not in the journal.
+func TestTheWebCannotSendAStoredPasswordElsewhere(t *testing.T) {
+	captureLog(t)
+	var entered []metadata.JournalEntry
+	s := &daemon{journal: journalFunc(func(_ context.Context, entry metadata.JournalEntry) error {
+		entered = append(entered, entry)
+		return nil
+	})}
+	var err error
+	if s.peers, err = peers.NewRegistry([]peers.Peer{{Name: "down", Outbound: &peers.Outbound{Address: "news.example.net:563", Username: "out", Password: "fixture-stored"}}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"down", "evil.example.net:563", "out", ""},
+		{"down", "", "", "", "tls-mode", "starttls"},
+		{"down", "", "", "", "tls-name", "evil.example.net"},
+		{"down", "", "", "", "tls-ca", "/tmp/evil.pem"},
+	} {
+		_, err := s.respondToWeb(t.Context(), "kris", control.Request{Action: "peer.outbound.set", Args: args})
+		if refusal, ok := err.(*control.Refusal); !ok || strings.Contains(refusal.Error(), "fixture-stored") {
+			t.Errorf("%q: %v", args, err)
+		}
+		if peer, _ := s.peers.Lookup("down"); peer.Outbound.Address != "news.example.net:563" || peer.Outbound.TLSMode+peer.Outbound.TLSName+peer.Outbound.TLSCA != "" {
+			t.Errorf("%q changed the peer to %+v", args, peer.Outbound)
+		}
+	}
+	if len(entered) != 4 || strings.Contains(fmt.Sprintf("%+v", entered), "fixture-stored") {
+		t.Errorf("entered %+v", entered)
+	}
+}

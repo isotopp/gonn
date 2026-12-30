@@ -107,7 +107,7 @@ func TestCommandsWithoutTheMutexDoNotWaitForIt(t *testing.T) {
 	defer s.mu.Unlock()
 	done := make(chan error, 1)
 	go func() {
-		_, err := s.handle(t.Context(), control.Request{Action: "controlmsg.checkgroups"})
+		_, err := s.handle(t.Context(), control.ByCommand, control.Request{Action: "controlmsg.checkgroups"})
 		done <- err
 	}()
 	select {

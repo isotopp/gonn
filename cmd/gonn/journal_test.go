@@ -127,7 +127,7 @@ func commandRequests(t *testing.T) []control.Request {
 		{"storage", "buffer", "remove", "sample", "--automatic"},
 		{"reader", "add", "sample", "--groups", "a", "--moderates", "b", "--password-file", "-"},
 		{"peer", "inbound", "set", "sample", "sample", "--path-identity", "a", "--path-identity", "b", "--password-file", "-"},
-		{"peer", "outbound", "set", "sample", "--tls-mode", "starttls"},
+		{"peer", "outbound", "set", "sample", "--tls-mode", "starttls", "--paused"},
 		{"peer", "outbound", "set", "sample", "sample", "sample", "--connections", "2", "--tls-ca", "a", "--tls-name", "b", "--path-identity", "c", "--password-file", "-"},
 		{"peer", "legacy", "inbound", "set", "sample", "192.0.2.1"},
 		{"peer", "legacy", "outbound", "set", "sample", "192.0.2.1"},
@@ -187,6 +187,8 @@ func TestNoActionEntersAPassword(t *testing.T) {
 		}
 		s.enter(t.Context(), control.ByCommand, req, fmt.Sprintf("refused: %q", req.Args))
 	}
+	// Only the web sends it. It does what the two commands in the script of a checkgroups do.
+	seen["controlmsg.apply-checkgroups"] = true
 	for _, name := range control.ActionNames() {
 		if action, _ := control.ActionOf(name); action.Effect == control.Changes && !seen[name] {
 			t.Errorf("no command of this test sends %s", name)
@@ -233,7 +235,7 @@ func TestAChangeIsEnteredOutsideTheMutex(t *testing.T) {
 	stop()
 	req := control.Request{Action: "peer.inbound.remove", Args: []string{"no\nbody"}}
 	resp := s.respond(stopped, "kris", req)
-	if _, want := s.run(t.Context(), req); want == nil || resp.Error != want.Error() {
+	if _, want := s.run(t.Context(), "kris", req); want == nil || resp.Error != want.Error() {
 		t.Errorf("reply %+v; want the error %v", resp, want)
 	}
 	if len(entered) != 1 || entered[0].By != "kris" || entered[0].Action != "peer.inbound.remove" || !slices.Equal(entered[0].About, []string{"no\nbody"}) ||

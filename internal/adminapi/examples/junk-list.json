@@ -1,0 +1,8 @@
+{
+  "not_kept": "articles.junk is false",
+  "patterns": [
+    "alt.example.*",
+    "sci.odd"
+  ],
+  "subscription": "!alt.example.*,!sci.odd"
+}

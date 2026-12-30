@@ -106,6 +106,29 @@ func articleBody(raw []byte) []byte {
 	return nil
 }
 
+// pendingCheckgroups returns the pending checkgroups with a Message-ID, and its scope.
+// found is false if nothing waits under it. Only valid names and descriptions get into a
+// script or the catalogue, so one that lists anything else is refused.
+func (a *Service) pendingCheckgroups(ctx context.Context, id string) (control metadata.PendingControl, scope checkgroups.Scope, found bool, err error) {
+	control, found, err = a.controls.PendingControl(ctx, id)
+	if err != nil || !found {
+		return control, scope, false, err
+	}
+	cg := control.Checkgroups
+	if cg == nil {
+		return control, scope, true, fmt.Errorf("%q is a pending %s, not a checkgroups", id, control.Kind)
+	}
+	if scope, err = checkgroups.ParseScope(control.Scope); err != nil {
+		return control, scope, true, err
+	}
+	for _, group := range cg.Groups {
+		if !groups.ValidName(group.Name) || !scope.Contains(group.Name) || groups.CheckDescription(group.Description) != nil {
+			return control, scope, true, fmt.Errorf("pending checkgroups %q lists an invalid group %q", id, group.Name)
+		}
+	}
+	return control, scope, true, nil
+}
+
 // CheckgroupsScript prints the shell script that applies the pending
 // checkgroups args names to the catalogue inside its scope, and then
 // dismisses it. binary is the gonn the script runs unless GONN is set. It
@@ -114,37 +137,21 @@ func (a *Service) CheckgroupsScript(ctx context.Context, args []string, binary s
 	if len(args) != 1 {
 		return "", errors.New("expected one pending control Message-ID")
 	}
-	id := args[0]
-	control, found, err := a.controls.PendingControl(ctx, id)
+	control, scope, found, err := a.pendingCheckgroups(ctx, args[0])
 	if err != nil {
 		return "", err
 	}
 	if !found {
-		return "", fmt.Errorf("no pending group control message %q", id)
-	}
-	cg := control.Checkgroups
-	if cg == nil {
-		return "", fmt.Errorf("%q is a pending %s, not a checkgroups", id, control.Kind)
-	}
-	scope, err := checkgroups.ParseScope(control.Scope)
-	if err != nil {
-		return "", err
-	}
-	// Only validated names and descriptions may enter the script's change
-	// lines.
-	for _, group := range cg.Groups {
-		if !groups.ValidName(group.Name) || !scope.Contains(group.Name) || groups.CheckDescription(group.Description) != nil {
-			return "", fmt.Errorf("pending checkgroups %q lists an invalid group %q", id, group.Name)
-		}
+		return "", fmt.Errorf("no pending group control message %q", args[0])
 	}
 	site, err := filepath.Abs(a.site)
 	if err != nil {
 		return "", err
 	}
-	catalogue := a.Groups()
+	cg, catalogue := control.Checkgroups, a.Groups()
 	return checkgroups.Script(checkgroups.ScriptInput{
 		Site: site, Binary: binary, MessageID: control.MessageID, Scope: scope, Serial: cg.Serial, Date: control.Posted,
 		Sender: control.Sender, Signature: listedSignature(control.Signature).String(), Skipped: cg.Skipped, New: checkgroups.NewCarriedSet(catalogue).NewHierarchies(scope),
-		Changes: checkgroups.Changes(catalogue, scope, cg.Groups),
+		Comparison: checkgroups.Compare(catalogue, scope, cg.Groups),
 	}), nil
 }

@@ -490,7 +490,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		Admins: &server.admins, AdminContext: webActions, AdminAct: server.respondToWeb, AdminSite: server.webSite,
 		AdminAttention: func(ctx context.Context) (attention.List, error) { return server.attention.List(ctx) },
 		// server.metrics is there before the listeners are, and so before a request.
-		AdminHistory: func(ctx context.Context, q metrichistory.Query) (metrichistory.Answer, error) {
+		Metrics: func(ctx context.Context, q metrichistory.Query) (metrichistory.Answer, error) {
 			return server.metrics.Read(ctx, q)
 		},
 		PeersApp: web.Peers, ReadersApp: web.Readers, AdminApp: web.Admin, Handbooks: handbooks.Published,
@@ -498,7 +498,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	})
 	server.management.SetLoginWait(cfg.Web.LoginWait)
 	// It ends before all that it takes its samples of.
-	server.metrics = metrichistory.Start(ctx, server.metricsHistoryOptions(storageDir, cfg.Web))
+	server.metrics = metrichistory.Start(ctx, server.metricsHistoryOptions(hooks, storageDir, cfg.Web))
 	defer server.metrics.Stop()
 	// Only requests ask it, and management.Close waits for them.
 	server.attention = attention.NewWatch(attention.Sources{

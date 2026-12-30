@@ -29,6 +29,8 @@
 //	                           10 MB the article store refuses new articles
 //	hash hold                  password hashes wait until the line goes
 //	hash slow <duration>       each password hash first sleeps for duration
+//	samples <n>                the history of metrics takes a sample whenever n
+//	                           changes, and none by the clock
 //
 // Every password hash, faulted or not, is counted and logged as "password
 // hash started count=<n>" (see Set.PasswordHash).

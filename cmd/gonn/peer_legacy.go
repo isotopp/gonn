@@ -39,13 +39,14 @@ func peerLegacyCommand(site *string) *cobra.Command {
 			if err := cobra.RangeArgs(1, 2)(cmd, args); err != nil {
 				return err
 			}
-			if len(args) == 1 && !cmd.Flags().Changed("connections") && !cmd.Flags().Changed("path-identity") {
+			if len(args) == 1 && !cmd.Flags().Changed("connections") && !cmd.Flags().Changed("path-identity") && !cmd.Flags().Changed("paused") {
 				return errors.New("nothing to change: give an option, or the host")
 			}
 			return nil
 		},
 	}, "address")
 	set.Flags().String("connections", "", connectionsUsage)
+	set.Flags().Bool("paused", false, pausedUsage)
 	outbound.AddCommand(set, legacyRemoveCommand(site, "outbound", "delivery stops; the queue is kept"))
 	legacy.AddCommand(inbound, outbound)
 	return legacy
@@ -62,6 +63,9 @@ func legacySetCommand(site *string, direction string, set *cobra.Command, settin
 		}
 		if connections := cmd.Flags().Lookup("connections"); connections != nil && connections.Changed {
 			request.Args = append(request.Args, "connections", connections.Value.String())
+		}
+		if paused := cmd.Flags().Lookup("paused"); paused != nil && paused.Value.String() == "true" {
+			request.Args = append(request.Args, "paused", "true")
 		}
 		for _, identity := range pathIdentities {
 			request.Args = append(request.Args, "path-identity", identity)

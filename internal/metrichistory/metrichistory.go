@@ -98,6 +98,10 @@ type Options struct {
 	// computer's.
 	Now     func() time.Time
 	Elapsed func() time.Duration
+	// Timer returns a channel that gets a value when the next sample is due, which by
+	// the clock is after wait, and what ends it. The zero value is time.NewTimer. The
+	// daemon sets the hook of a gonnfaults build through it.
+	Timer func(wait time.Duration) (due <-chan time.Time, stop func())
 	// Log is slog.Default() if nil.
 	Log *slog.Logger
 }
@@ -164,6 +168,12 @@ func newHistory(options Options) *History {
 		began := time.Now()
 		options.Elapsed = func() time.Duration { return time.Since(began) }
 	}
+	if options.Timer == nil {
+		options.Timer = func(wait time.Duration) (<-chan time.Time, func()) {
+			timer := time.NewTimer(wait)
+			return timer.C, func() { timer.Stop() }
+		}
+	}
 	if options.Log == nil {
 		options.Log = slog.Default()
 	}
@@ -205,18 +215,18 @@ func (h *History) run(ctx context.Context) {
 			continue
 		}
 		h.sample(ctx)
-		next := time.NewTimer(untilNext(h.options.Now()))
+		next, stop := h.options.Timer(untilNext(h.options.Now()))
 		for due := false; !due && h.on(); {
 			select {
 			case <-ctx.Done():
-				next.Stop()
+				stop()
 				return
 			case <-h.changed:
-			case <-next.C:
+			case <-next:
 				due = true
 			}
 		}
-		next.Stop()
+		stop()
 	}
 }
 

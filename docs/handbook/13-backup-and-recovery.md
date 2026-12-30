@@ -15,6 +15,7 @@ The site directory has the settings, and the storage directory (`paths.storage`)
 | `control-keys.yaml`, `control-keys.gpg` | Keys that sign control messages, and their groups | Yes |
 | `junk-groups.txt` | The unknown groups that you decided against, if any | Yes |
 | `nnrp/readers.yaml` | Reader accounts and password verifiers | Yes; contains secrets |
+| `admins.yaml` | Accounts of the [admin interface](19-admin-interface.md) with password verifiers, if any | Yes; contains secrets |
 | `nnrp/moderators`, `nnrp/motd.txt` | Addresses for posts to moderated groups, message of the day, if set | Yes |
 | Your mail password file | Password for the mail server in plain text | Yes; a secret. While `mail.server` is set, gonn does not start without it |
 | `storage.yaml`, `storage-proposed.yaml` | Buffers, metabufs, and rules | Yes |
@@ -29,10 +30,11 @@ The site directory has the settings, and the storage directory (`paths.storage`)
 | Path | What | Back up? |
 |---|---|---|
 | `storage/articles.pebble` | The article store: history, article numbers, where each article is, post ownership, each metabuf's current member and ring horizon | Worth it, also without the buffers: it saves their articles when only the store is damaged ([below](#a-damaged-article-store)). Needs a [snapshot or a stop](#the-article-store-after-a-brief-stop) |
-| `storage/metadata.sqlite` | Group creation times, pending control messages, which control messages were applied last, counts of unknown groups | Yes; it is small |
+| `storage/metadata.sqlite` | Group creation times, pending control messages, which control messages were applied last, counts of unknown groups, and the [journal](19-admin-interface.md#the-journal) of who changed what | Yes; it is small |
 | `storage/users/*.sqlite` | One database for each web reader: groups, read articles, rules, the Message-IDs of their posts, settings, sessions, notes of posts | Yes, with [its own command](#the-readers-databases-while-running); shows what each person reads |
 | `storage/queues/` | Queued deliveries, one directory for each peer | Optional; without them, peers miss what was waiting for them ([below](#the-peers-queues-while-running)) |
 | `storage/headers/`, `storage/headers.new/` | The [header file](12-maintenance.md#the-header-file-for-searches) that searches read | No; gonn makes it again from the articles ([below](#the-header-file-after-a-restore)) |
+| `storage/metrics-history.sqlite` | The [past of the metrics](../reference/site-directory.md#the-history-of-metrics), for the charts in the web interfaces | No. If it is lost, the charts begin anew, and nothing else changes |
 | `storage/*.cycbuff` | Article bodies | Your decision (below) |
 
 Also keep copies of files outside the site directory: the systemd unit and drop-ins, firewall rules, TLS hook scripts, and Prometheus configuration.
@@ -77,7 +79,7 @@ cd /var/lib/gonn
 tar --create --gzip --file /backup/gonn-config-$(date +%F).tar.gz \
     site.yaml peers nnrp tls \
     $(ls groups.yaml storage.yaml storage-proposed.yaml \
-        control-keys.yaml control-keys.gpg junk-groups.txt \
+        control-keys.yaml control-keys.gpg junk-groups.txt admins.yaml \
         mail.password metrics.token 2>/dev/null)
 ```
 
@@ -306,7 +308,7 @@ Up to ten lines with the damaged places follow. A running daemon finds damage wh
 2. Copy your latest backup of the database to `storage/metadata.sqlite`, owned by `gonn`, mode `0600`. Without a backup, leave the file out: gonn creates an empty one.
 3. Start gonn.
 
-No article is lost, whether you have a backup or not. With an empty database, the control messages waiting for review and the counts of unknown groups are gone, and gonn no longer knows which were applied last, so an old genuine message within `articles.history-window` could take effect again. All groups count as created at this start, by `gonn`, so `NEWGROUPS` reports them all as new to newsreaders.
+No article is lost, whether you have a backup or not. With an empty database, the journal of changes, the control messages waiting for review and the counts of unknown groups are gone. The log still has the changes, as [`site changed`](../reference/log-messages.md#changes-of-the-site). gonn also no longer knows which control messages were applied last, so an old genuine message within `articles.history-window` could take effect again. All groups count as created at this start, by `gonn`, so `NEWGROUPS` reports them all as new to newsreaders.
 
 ### If one of the two is missing
 
@@ -353,7 +355,7 @@ With a backup, the reader finds some articles unread again. Sessions come back t
 Use this after losing the disk when you did not keep the buffers.
 
 1. Install gonn and create the daemon user (chapter 3).
-2. Create the site directory and restore the configuration archive into it. Do not restore `storage.yaml`, `storage-proposed.yaml`, or any data except `metadata.sqlite`. In particular, leave out the readers' databases: they name read articles by number, and the numbers start again at 1. You may restore `metadata.sqlite` into `storage/` after step 3; it keeps the pending control messages and the creation times of the groups.
+2. Create the site directory and restore the configuration archive into it. Do not restore `storage.yaml`, `storage-proposed.yaml`, or any data except `metadata.sqlite`. In particular, leave out the readers' databases: they name read articles by number, and the numbers start again at 1. You may restore `metadata.sqlite` into `storage/` after step 3; it keeps the pending control messages, the creation times of the groups, and the journal of changes.
 3. The site has no buffer yet, and `gonn init` refuses to run over an existing `site.yaml`. Borrow a fresh buffer from a temporary site:
 
    ```sh

@@ -138,19 +138,19 @@ func (s *daemon) carryOut(ctx context.Context, by string, req control.Request) (
 	if !found {
 		return control.Response{}, fmt.Errorf("unknown control action %q", req.Action)
 	}
-	resp, err := s.run(ctx, req)
+	resp, err := s.run(ctx, by, req)
 	if action.Effect != control.Reads {
 		s.enterResult(ctx, by, req, err)
 	}
 	return resp, err
 }
 
-// run runs req and puts its result in a reply: the data of a structured
+// run runs req for by and puts its result in a reply: the data of a structured
 // action, or the text of any other.
-func (s *daemon) run(ctx context.Context, req control.Request) (resp control.Response, err error) {
+func (s *daemon) run(ctx context.Context, by string, req control.Request) (resp control.Response, err error) {
 	data, structured, err := s.handleStructured(ctx, req)
 	if !structured {
-		resp.Output, err = s.handle(ctx, req)
+		resp.Output, err = s.handle(ctx, by, req)
 	} else if err == nil {
 		resp.Data, err = json.Marshal(data)
 	}
@@ -229,6 +229,9 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 	case "controlmsg.find":
 		found, err := s.admission.FindControl(ctx, req.Args)
 		return found, true, err
+	case "controlmsg.compare":
+		comparison, err := s.admission.CompareCheckgroups(ctx, req.Args)
+		return comparison, true, err
 	case "search.status":
 		return s.searchStatus(ctx), true, nil
 	default:
@@ -259,7 +262,7 @@ func (s *daemon) listBuffers(ctx context.Context, args []string) (textReply, err
 func changesReaderPostPolicy(action string) bool {
 	switch action {
 	case "reload", "config.set", "group.add", "group.moderate", "group.remove", "group.apply", "group.describe",
-		"group.unknown.create", "group.unknown.create-like", "controlmsg.approve", "user.add", "user.rotate", "user.groups", "user.moderates",
+		"group.unknown.create", "group.unknown.create-like", "controlmsg.approve", "controlmsg.apply-checkgroups", "user.add", "user.rotate", "user.groups", "user.moderates",
 		"user.limit", "user.enable", "user.disable", "user.remove",
 		"moderators.set", "moderators.clear":
 		return true
@@ -275,9 +278,9 @@ func renewsControlChecks(action string) bool {
 	return action == "reload" || action == "config.set" || strings.HasPrefix(action, "controlkey.")
 }
 
-// handle runs a control action. Actions on state a subsystem owns run
+// handle runs a control action for by, as respond has it. Actions on state a subsystem owns run
 // without the daemon's mutex; handleLocked runs the rest under it.
-func (s *daemon) handle(ctx context.Context, req control.Request) (string, error) {
+func (s *daemon) handle(ctx context.Context, by string, req control.Request) (string, error) {
 	if renewsControlChecks(req.Action) {
 		// Runs last, without the mutex and the post lock, but before the reply:
 		// what the operator asks next has the answer.
@@ -356,11 +359,13 @@ func (s *daemon) handle(ctx context.Context, req control.Request) (string, error
 	case "group.unknown.create-like":
 		return s.admission.CreateGroupsLike(ctx, req.Args)
 	case "group.junk.enable":
-		return s.enableJunk(ctx, req.Args)
+		return s.enableJunk(ctx, by, req.Args)
 	case "group.junk.disable":
-		return s.disableJunk(ctx, req.Args)
+		return s.disableJunk(ctx, by, req.Args)
 	case "controlmsg.approve":
 		return s.admission.ReviewControl(ctx, req.Args, true)
+	case "controlmsg.apply-checkgroups":
+		return s.admission.ApplyCheckgroups(ctx, req.Args)
 	case "controlmsg.applied":
 		return s.admission.RecordAppliedCheckgroups(ctx, req.Args)
 	case "controlmsg.forget":
@@ -384,14 +389,14 @@ func (s *daemon) handle(ctx context.Context, req control.Request) (string, error
 	case "peer.remove":
 		return s.removePeer(ctx, req.Args)
 	default:
-		return s.handleLocked(req)
+		return s.handleLocked(by, req)
 	}
 }
 
 // handleLocked runs the control actions that read or change the active
 // configuration, the peer registry, or the reader or admin accounts, under
 // the daemon's mutex.
-func (s *daemon) handleLocked(req control.Request) (string, error) {
+func (s *daemon) handleLocked(by string, req control.Request) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	switch req.Action {
@@ -426,7 +431,11 @@ func (s *daemon) handleLocked(req control.Request) (string, error) {
 	case "peer.inbound.set":
 		return s.savePeer(management.InboundPeer(s.peers, req.Args))
 	case "peer.outbound.set":
-		return s.savePeer(management.OutboundPeer(s.peers, req.Args))
+		peer, err := management.OutboundPeer(s.peers, req.Args)
+		if err == nil && by != control.ByCommand {
+			err = management.CheckOutboundFromWeb(s.peers, peer, req.Args)
+		}
+		return s.savePeer(peer, err)
 	case "peer.inbound.remove":
 		return s.savePeer(management.PeerWithoutDirection(s.peers, req.Args, true))
 	case "peer.outbound.remove":

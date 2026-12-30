@@ -101,8 +101,9 @@ type Options struct {
 	AdminAct       func(ctx context.Context, account string, req control.Request) (control.Response, error)
 	AdminSite      func() any
 	AdminAttention func(context.Context) (attention.List, error)
-	// AdminHistory is History of adminapi.Options.
-	AdminHistory func(context.Context, metrichistory.Query) (metrichistory.Answer, error)
+	// Metrics reads the history of metrics, for the admin interface (see History of
+	// adminapi.Options) and the statistics for peers. Without it there is no past.
+	Metrics func(context.Context, metrichistory.Query) (metrichistory.Answer, error)
 	// PeersApp, ReadersApp and AdminApp are the web apps with their versions.
 	PeersApp, ReadersApp, AdminApp web.App
 	// Handbooks are the books at /handbooks/. Their pages are made when the
@@ -136,6 +137,7 @@ type Service struct {
 	controls    *metadata.Store
 	storage     *storage.Manager
 	outbound    *outbound.Service
+	metrics     func(context.Context, metrichistory.Query) (metrichistory.Answer, error)
 	freeSpace   func() (uint64, error)
 	syncRounds  *syncround.Runner
 	search      *headerfollow.Follower
@@ -191,10 +193,17 @@ func New(options Options) *Service {
 	if freeSpace == nil {
 		freeSpace = func() (uint64, error) { return 0, errors.New("nobody reads it") }
 	}
+	metrics := options.Metrics
+	if metrics == nil {
+		metrics = func(context.Context, metrichistory.Query) (metrichistory.Answer, error) {
+			return metrichistory.Answer{}, metrichistory.ErrUnavailable
+		}
+	}
 	stopping := make(chan struct{})
 	s := &Service{
 		site: options.Site, certificate: options.Certificate, locked: options.Locked, started: options.Started,
 		admission: options.Admission, history: options.History, controls: options.Controls, storage: options.Storage, outbound: options.Outbound,
+		metrics:    metrics,
 		freeSpace:  freeSpace,
 		syncRounds: options.SyncRounds,
 		search:     options.Search,
@@ -220,8 +229,8 @@ func New(options Options) *Service {
 		s.adminAPI = adminapi.New(adminapi.Options{
 			Accounts: options.Admins, Logins: s.logins, Builds: builds,
 			Context: options.AdminContext, Act: options.AdminAct, Site: options.AdminSite,
-			Attention: options.AdminAttention, History: options.AdminHistory,
-			Overview: func(ctx context.Context) any { return s.overview(ctx, options.AdminHistory) },
+			Attention: options.AdminAttention, History: metrics,
+			Overview: func(ctx context.Context) any { return s.overview(ctx, s.metrics) },
 		})
 	}
 	return s

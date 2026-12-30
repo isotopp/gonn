@@ -28,6 +28,7 @@ func registerPeers(s *Service) {
 	handle(s, "POST /peers/{peer}/resume", act("peer.resume", pausedPeer), changes(peerKind))
 	handle(s, "DELETE /peers/{peer}/queue", act("peer.purge", thePeer), changes(peerKind))
 	handle(s, "DELETE /peers/{peer}", act("peer.remove", thePeer), changes(peerKind))
+	registerPeerSettings(s)
 }
 
 // peerEntry is a peer in the reply of peer.list. The state is sent as it is.
@@ -164,16 +165,3 @@ func pausedPeer(c *call, in pauseInput) []string {
 }
 
 func thePeer(c *call, _ none) []string { return []string{c.PathValue(peerKind.name)} }
-
-// getStats answers with the statistics but for the addresses of legacy peers, which
-// are not for read-only accounts. The app has them from the calls above.
-func getStats(c *call, _ none) (any, error) {
-	data, err := c.run("stats")
-	if err != nil {
-		return nil, err
-	}
-	var stats map[string]json.RawMessage
-	err = json.Unmarshal(data, &stats)
-	delete(stats, "legacy_peers")
-	return stats, err
-}
