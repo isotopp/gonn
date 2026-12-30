@@ -1,0 +1,95 @@
+{
+  "jobs": [
+    {
+      "id": 6,
+      "kind": "storage.buffer.remove",
+      "about": [
+        "b3"
+      ],
+      "by": "kris",
+      "state": "running",
+      "can_stop": true,
+      "stopped_by": "ann",
+      "started": "2000-01-01T00:04:00Z",
+      "progress": {
+        "done": 1700,
+        "total": 0
+      },
+      "result_count": 1
+    },
+    {
+      "id": 5,
+      "kind": "storage.buffer.cleanup",
+      "about": [],
+      "by": "ann",
+      "state": "running",
+      "can_stop": false,
+      "started": "2000-01-01T00:04:00Z",
+      "result_count": 0
+    },
+    {
+      "id": 4,
+      "kind": "storage.buffer.drain",
+      "about": [
+        "b2"
+      ],
+      "by": "kris",
+      "state": "running",
+      "can_stop": true,
+      "started": "2000-01-01T00:04:00Z",
+      "progress": {
+        "done": 4500,
+        "total": 12000
+      },
+      "result_count": 0
+    },
+    {
+      "id": 3,
+      "kind": "storage.buffer.drain",
+      "about": [
+        "b1"
+      ],
+      "by": "kris",
+      "state": "stopped",
+      "can_stop": true,
+      "stopped_by": "ann",
+      "started": "2000-01-01T00:03:00Z",
+      "ended": "2000-01-01T00:04:00Z",
+      "progress": {
+        "done": 4500,
+        "total": 12000
+      },
+      "result_count": 0
+    },
+    {
+      "id": 2,
+      "kind": "operator.expire",
+      "about": [],
+      "by": "ann",
+      "state": "done",
+      "can_stop": false,
+      "started": "2000-01-01T00:02:00Z",
+      "ended": "2000-01-01T00:02:05Z",
+      "progress": {
+        "done": 12000,
+        "total": 12000
+      },
+      "result_count": 2
+    },
+    {
+      "id": 1,
+      "kind": "storage.check",
+      "about": [],
+      "by": "kris",
+      "state": "failed",
+      "can_stop": false,
+      "started": "2000-01-01T00:00:00Z",
+      "ended": "2000-01-01T00:01:30Z",
+      "result_count": 0,
+      "failure": {
+        "code": "refused",
+        "text": "the article store is damaged; admission stopped until a restart"
+      }
+    }
+  ]
+}
