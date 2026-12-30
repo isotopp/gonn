@@ -1,6 +1,7 @@
 package adminapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -168,7 +169,7 @@ func TestLookingForReaders(t *testing.T) {
 func BenchmarkReaders(b *testing.B) {
 	list := json.RawMessage(manyReaders(10_000))
 	entry := registration{actions: []string{"user.list"}}
-	s := New(Options{Act: func(string, control.Request) (control.Response, error) { return control.Response{Data: list}, nil }})
+	s := New(Options{Act: func(context.Context, string, control.Request) (control.Response, error) { return control.Response{Data: list}, nil }})
 	c := &call{Request: httptest.NewRequest("GET", Prefix, nil), service: s, entry: entry}
 	for name, work := range map[string]func() (any, error){
 		"list":   func() (any, error) { return findReaders(c, readerSearch{}) },
