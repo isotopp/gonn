@@ -12,6 +12,7 @@ import { Journal } from "./pages/journal";
 import { ModeratorsPage } from "./pages/moderators";
 import { MotdPage } from "./pages/motd";
 import { Overview } from "./pages/overview";
+import { MaintenancePage } from "./pages/maintenance";
 import { FeedPage, ReadersPage, SearchesPage } from "./pages/metrics";
 import { PeerPage, PeersPage } from "./pages/peers";
 import { NewReaderPage, ReaderAccountPage, ReaderAccountsPage } from "./pages/readers";
@@ -43,6 +44,7 @@ export const pages: readonly Page[] = [
   { path: "/new-reader", title: () => "Add a reader", access: "full", chapter: "10-readers", view: NewReaderPage },
 
   { path: "/settings", title: "Settings", access: "full", chapter: "05-configuration", view: SettingsPage },
+  { path: "/maintenance", title: "Maintenance", access: "full", chapter: "12-maintenance", view: MaintenancePage },
   { path: "/jobs", title: "Jobs", access: "full", chapter: "12-maintenance", view: JobsPage },
   { path: "/journal", title: "Journal", access: "full", chapter: "15-security", view: Journal },
 ];

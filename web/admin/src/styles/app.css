@@ -291,6 +291,17 @@
   .setting-about { grid-column: 1 / -1; }
 }
 
+/* Maintenance: a section for each job. */
+.maintenance-job { margin-bottom: var(--space-6); }
+.maintenance-job .settings-title { margin-bottom: var(--space-2); }
+.maintenance-title { margin: var(--space-4) 0 var(--space-2); font-size: inherit; }
+.maintenance-start { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: var(--space-3) 0; }
+.maintenance-last { overflow-wrap: anywhere; }
+@media (max-width: 40em) {
+  /* The texts are long. */
+  .maintenance-about .fact { grid-template-columns: 1fr; gap: 0; }
+}
+
 /* The accounts of readers, and passwords that are shown once. */
 .accounts-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); margin-bottom: var(--space-3); }
 .accounts-bar .form-field { flex: 1 1 var(--width-author); min-width: 0; max-width: calc(1.5 * var(--width-author)); margin: 0; }

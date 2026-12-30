@@ -14,7 +14,8 @@ type Action struct {
 	// check of all of metadata.sqlite and the article store, expiry, and a mail
 	// check, which mail.timeout limits.
 	Long bool
-	// Args are the arguments by position, for an action that changes something.
+	// Args are the arguments by position, for an action that is entered in the
+	// journal.
 	Args []Arg
 	// Repeats is set if the last argument may come more than once.
 	Repeats bool
@@ -22,8 +23,8 @@ type Action struct {
 	Options []string
 }
 
-// Effect says whether an action changes something. The zero value says neither,
-// and no action may have it.
+// Effect says what an action does to the site. The zero value says nothing, and no
+// action may have it.
 type Effect int
 
 const (
@@ -31,6 +32,9 @@ const (
 	Reads Effect = iota + 1
 	// Changes is for an action that is entered in the journal.
 	Changes
+	// Checks is for an action that leaves the site as it is, but whose end is
+	// entered in the journal too: somebody wants to know when it last went well.
+	Checks
 )
 
 // Arg is an argument of an action.
@@ -199,13 +203,13 @@ var actions = map[string]Action{
 	"motd.show":          reads,
 	"motd.set":           changes(Arg{Name: "message", Kind: Size}),
 	"motd.clear":         changes(),
-	"mail.check":         {Effect: Reads, Long: true},
+	"mail.check":         {Effect: Checks, Long: true, Args: []Arg{optional(Arg{Name: "to"})}},
 
 	"search.status":  reads,
 	"search.rebuild": changes(),
 
 	"operator.expire":           changes().long(),
-	"storage.check":             {Effect: Reads, Long: true},
+	"storage.check":             {Effect: Checks, Long: true},
 	"storage.sync":              changes().long(),
 	"storage.buffer.list":       {Effect: Reads, Long: true},
 	"storage.buffer.add":        changes(thing("buffer"), Arg{Name: "size"}, Arg{Name: "metabuf", Kind: ShownIfSet}),

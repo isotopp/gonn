@@ -67,6 +67,7 @@ These fields mean the same in every message:
 | Message | Level | Fields | Meaning, and what to do |
 |---|---|---|---|
 | `site changed` | `INFO` | `by`, `action`, `about`, `result` | Somebody changed the site, or tried to. `by` is `command` for a `gonn` command, `about` the thing, and `result` is `done` or the error. [`gonn admin log`](cli.md#gonn-admin) lists the same changes with more details. Nothing to do if you know of it. |
+| `site checked` | `INFO` | `by`, `action`, `result` | Somebody ran `gonn storage check` or `gonn mail check`, or the same in the web admin interface. `result` is `done`, or the error if it found something or could not be finished. |
 | `write the journal of changes` | `WARN` | `action`, `error` | The change was made, or failed, as the line before says, but `gonn admin log` will not show it. Look at the disk. |
 
 ## Stores, syncs and free space

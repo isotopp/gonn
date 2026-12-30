@@ -25,7 +25,7 @@ type journal interface {
 // for control.Timeout, and must not miss what its action did.
 const journalWait = 2 * time.Second
 
-// enterResult enters a change that ended with err. If the end of ctx cut it short, the
+// enterResult enters a change or a check that ended with err. If the end of ctx cut it short, the
 // entry says why ctx ended: gonn was told to stop, or an admin stopped the job.
 func (s *daemon) enterResult(ctx context.Context, by string, req control.Request, err error) {
 	failure := ""
@@ -38,7 +38,7 @@ func (s *daemon) enterResult(ctx context.Context, by string, req control.Request
 	s.enter(ctx, by, req, failure)
 }
 
-// enter writes a change that by asked for to the log and the journal, whether it
+// enter writes a change or a check that by asked for to the log and the journal, whether it
 // worked or failed with the error failure. If the journal cannot be written, it
 // logs that, and the change stands. It takes no lock of the daemon, and the
 // caller holds none.
@@ -50,7 +50,11 @@ func (s *daemon) enter(ctx context.Context, by string, req control.Request, fail
 	if entry.Error != "" {
 		result = entry.Error
 	}
-	slog.Info("site changed", "by", by, "action", entry.Action, "about", aboutText(entry.About, entry.AboutCount), "result", result)
+	if action, _ := control.ActionOf(req.Action); action.Effect == control.Checks {
+		slog.Info("site checked", "by", by, "action", entry.Action, "result", result)
+	} else {
+		slog.Info("site changed", "by", by, "action", entry.Action, "about", aboutText(entry.About, entry.AboutCount), "result", result)
+	}
 	// The change has happened, also if gonn is told to stop now.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), journalWait)
 	defer cancel()
@@ -214,7 +218,8 @@ func adminLogCommand(site *string) *cobra.Command {
 time, who, action, what it is about, details, and whether it worked, separated
 by tabs. "command" stands for whoever ran a gonn command.
 
-Actions that failed are listed too. The journal never has a password, and of
+Actions that failed are listed too, and so are "gonn storage check" and "gonn
+mail check", which change nothing. The journal never has a password, and of
 long input only the size, or the number of changes and the first groups. It
 keeps the last ` + strconv.Itoa(metadata.MaxJournalEntries) + ` entries.
 

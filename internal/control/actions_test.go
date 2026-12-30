@@ -20,11 +20,11 @@ func TestEveryActionIsComplete(t *testing.T) {
 	t.Parallel()
 	for _, name := range control.ActionNames() {
 		action, found := control.ActionOf(name)
-		if !found || action.Effect != control.Reads && action.Effect != control.Changes {
-			t.Errorf("%s does not say whether it changes something", name)
+		if !found || action.Effect != control.Reads && action.Effect != control.Changes && action.Effect != control.Checks {
+			t.Errorf("%s does not say what it does to the site", name)
 		}
 		if action.Effect == control.Reads && action.Args != nil {
-			t.Errorf("%s changes nothing, so nobody sees the names of its arguments", name)
+			t.Errorf("%s is not in the journal, so nobody sees the names of its arguments", name)
 		}
 		if action.Repeats && len(action.Args) == 0 {
 			t.Errorf("%s repeats an argument that it does not have", name)
@@ -49,6 +49,9 @@ func TestDescribe(t *testing.T) {
 		details string
 	}{
 		{"reload", nil, nil, ""},
+		{"storage.check", nil, nil, ""},
+		{"mail.check", nil, nil, ""},
+		{"mail.check", []string{"kris@example.net"}, nil, "to=kris@example.net"},
 		{"config.set", []string{"web.peers", "true"}, []string{"web.peers"}, "value=true"},
 		{"config.set", []string{"mail.password-file", "hunter2"}, []string{"mail.password-file"}, ""},
 		{"group.add", []string{"local.a", "false"}, []string{"local.a"}, "moderated=false"},

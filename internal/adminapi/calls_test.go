@@ -129,6 +129,7 @@ func TestAWrongRegistrationPanics(t *testing.T) {
 	for name, wrong := range map[string]func(*Service){
 		"no action":                        func(s *Service) { handle(s, "POST /x", act("no.such", noArguments)) },
 		"a GET that changes":               func(s *Service) { handle(s, "GET /x", pause, unmarked("a test")) },
+		"a GET that checks":                func(s *Service) { handle(s, "GET /x", act("storage.check", noArguments)) },
 		"a change for read-only users":     func(s *Service) { handle(s, "POST /x", pause, unmarked("a test"), forReadOnly) },
 		"a change without a word on marks": func(s *Service) { handle(s, "POST /peers/{peer}", pause) },
 		"no reason for no mark":            func(s *Service) { handle(s, "POST /peers/{peer}", pause, unmarked("")) },

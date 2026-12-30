@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"gonn/internal/control"
+	"gonn/internal/metadata"
 	"gonn/internal/moderators"
 	"gonn/internal/submission"
 	"gonn/internal/submission/submissiontest"
@@ -56,7 +57,7 @@ func TestTheWebSaysWhereTheMailCheckFailed(t *testing.T) {
 			if c.change != nil {
 				c.change(&settings, server)
 			}
-			s := &daemon{mail: settings, submitter: submission.New()}
+			s := &daemon{journal: noJournal, mail: settings, submitter: submission.New()}
 			req := control.Request{Action: "mail.check"}
 			if c.to != "" {
 				req.Args = []string{c.to}
@@ -83,7 +84,7 @@ func TestTheWebSaysWhereTheMailCheckFailed(t *testing.T) {
 func TestAMailCheckThatGonnEnds(t *testing.T) {
 	t.Parallel()
 	server := submissiontest.Start(t, submissiontest.Options{Hold: submissiontest.Greeting})
-	s := &daemon{mail: submission.Settings{Address: server.Address, From: "news@site.example"}, submitter: submission.New()}
+	s := &daemon{journal: noJournal, mail: submission.Settings{Address: server.Address, From: "news@site.example"}, submitter: submission.New()}
 	ctx, cancel := context.WithCancel(t.Context())
 	go func() {
 		<-server.Reached()
@@ -135,3 +136,6 @@ func TestTheLineOfARefusedText(t *testing.T) {
 		t.Errorf("an address by a text: %q, %v", got, err)
 	}
 }
+
+// noJournal is for a test that does not look at the journal.
+var noJournal = journalFunc(func(context.Context, metadata.JournalEntry) error { return nil })

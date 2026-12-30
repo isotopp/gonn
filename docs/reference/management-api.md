@@ -86,7 +86,7 @@ The interface does not change every setting. Those that name a file or a program
 
 Each change that an account makes is in the [journal](cli.md#gonn-admin) under its name. A change that has begun goes on if the browser goes away.
 
-What takes long runs as a job in the background: at most 4 at once, and only one of each kind. A job goes on if the browser goes away, and everybody with full access sees it, and for an hour what became of it. If the job changes something, it is in the journal when it ends, under the name of whoever started it, also if somebody stopped it. When gonn stops, all jobs end.
+What takes long runs as a job in the background: at most 4 at once, and only one of each kind. A job goes on if the browser goes away, and everybody with full access sees it, and for an hour what became of it. It is in the journal when it ends, under the name of whoever started it, also if somebody stopped it. Expiry and the check of the stores can be stopped. When gonn stops, all jobs end.
 
 ## Authentication for subscription endpoints
 
