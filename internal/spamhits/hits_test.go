@@ -1,6 +1,8 @@
 package spamhits
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"reflect"
@@ -155,6 +157,52 @@ func TestOldHitsGo(t *testing.T) {
 	}
 	if got := open(t, store, noon).Latest(noon); len(got) != MaxHits-10 {
 		t.Errorf("%d hits are stored after 30 days", len(got))
+	}
+}
+
+// failsAfter is a store that has saved everything and says that it has not.
+type failsAfter struct {
+	Store
+	fail bool
+}
+
+func (s *failsAfter) ChangeSpamHits(ctx context.Context, added []metadata.SpamHit, gone []int64, last int64) error {
+	err := s.Store.ChangeSpamHits(ctx, added, gone, last)
+	if err == nil && s.fail {
+		err = errors.New("no answer to the commit")
+	}
+	return err
+}
+
+// A save that took effect although it failed does not stop the later ones, and what
+// has left the list since does not stay in the store.
+func TestSaveAfterACommitThatSeemedToFail(t *testing.T) {
+	store := &failsAfter{Store: openStore(t)}
+	l := open(t, store, noon)
+	up := Source{Peer: "up"}
+	add(l, noon, "<saved@x>", up, text("saved"))
+	if err := l.Save(t.Context(), noon); err != nil {
+		t.Fatal(err)
+	}
+	store.fail = true
+	add(l, noon, "<first@x>", up, text("flood"))
+	add(l, noon, "<other@x>", up, text("other"))
+	if err := l.Save(t.Context(), noon); err == nil {
+		t.Fatal("the save did not fail")
+	}
+	store.fail = false
+	for range MaxOfKey { // The first one loses its place.
+		add(l, noon, "<flood@x>", up, text("flood"))
+	}
+	if err := l.Save(t.Context(), noon); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := store.SpamHits(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stored) != MaxOfKey+2 || stored[0].MessageID != "<saved@x>" || stored[1].MessageID != "<other@x>" {
+		t.Errorf("%d hits are stored, the oldest are %s and %s", len(stored), stored[0].MessageID, stored[1].MessageID)
 	}
 }
 

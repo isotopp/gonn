@@ -56,7 +56,7 @@ Group patterns use the syntax in [chapter 7](../handbook/07-groups.md#group-patt
 
 | Command | Does |
 |---|---|
-| `gonn init [--storage <path>] [--tls-cert <file> --tls-key <file>]` | Create a site: `site.yaml`, a self-signed certificate for `localhost` (unless both `--tls` flags are given), the storage directory with a 1 GiB `default` buffer a 256 MiB buffer for [`junk`](#the-group-junk) and a 64 MiB buffer for [`spam`](#the-group-spam), `storage.yaml`, the `peers` and `nnrp` directories, and the [keys](site-directory.md#the-keys-of-control-messages) of the Big 8 and of `de.*`. `--storage` gives the storage directory, and `paths.storage` gets its absolute path; a relative one counts from the current directory. It must be missing or empty, an empty one keeps its mode, and the directory above it must exist. Without the flag it is `storage` in the site directory. Refuses an existing site. If `init` fails, it removes what it made. |
+| `gonn init [--storage <path>] [--tls-cert <file> --tls-key <file>]` | Create a site: `site.yaml`, a self-signed certificate for `localhost` (unless both `--tls` flags are given), the storage directory with a 1 GiB `default` buffer, a 256 MiB buffer for [`junk`](#the-group-junk) and a 64 MiB buffer for [`spam`](#the-group-spam), `storage.yaml`, the `peers` and `nnrp` directories, and the [keys](site-directory.md#the-keys-of-control-messages) of the Big 8 and of `de.*`. `--storage` gives the storage directory, and `paths.storage` gets its absolute path; a relative one counts from the current directory. It must be missing or empty, an empty one keeps its mode, and the directory above it must exist. Without the flag it is `storage` in the site directory. Refuses an existing site. If `init` fails, it removes what it made. |
 | `gonn serve [--<key> <value>]...` | Run the daemon in the foreground. Prints `gonn ready` when listening; logs to standard error. Stops cleanly on SIGTERM or SIGINT. Every [`site.yaml`](site-yaml.md) key outside `paths` has a flag named like the key, such as `--sync.interval 500ms` or `--articles.max-bytes 1048576`, which beats its variable and `site.yaml`, also after `reload` ([environment variables](environment.md)). A boolean flag alone means `true`. On start it [migrates](site-yaml.md#version) an older `site.yaml` and keeps the original as `site.yaml.v1`, and it refuses to start while a variable of a removed key, such as `GONN_READER_IMPLICIT_TLS`, is set. |
 | `gonn stats [--output json]` | Listener addresses and counters ([metrics reference](metrics.md)). |
 | `gonn version` | Print the [version](../handbook/16-upgrading.md#version-numbers) (from the git tags when built with `make build`, else `devel`), the commit, and the Go version. Needs no site or running daemon. |
@@ -484,7 +484,15 @@ A command that sets `drop` changes nothing, and says why, if
 
 A site that carries an ordinary group `spam` keeps it and gets no buffer. gonn then drops articles without keeping copies, and the command says so.
 
-An edit of `site.yaml` or `spam-rules.yaml` by hand makes no buffer. gonn then drops articles without copies, and [logs it](log-messages.md#spam-filter).
+An edit of `site.yaml` or `spam-rules.yaml` by hand makes no buffer. gonn then drops articles without copies. `gonn reload` takes the edit and prints a warning with the command that makes the buffer:
+
+```console
+$ gonn reload
+reloaded site configuration
+warning: gonn keeps no copies of dropped articles: article storage has no metabuf spam with an active buffer; use gonn spam mode binary drop, which makes the buffer
+```
+
+The reload and each start also [log it](log-messages.md#spam-filter).
 
 ### The list of hits
 
@@ -503,14 +511,14 @@ CHECK      COUNT    ACTION
 crosspost  16 > 14  report
 ```
 
-- **`ACTION`** is what the check or rule says, and **`ARTICLE`** what became of the article: `accepted`, `dropped`, `junk` for [the group `junk`](#the-group-junk), or `rejected` if it was turned down after the filter had seen it. A post of your own readers can also be `refused`, of which no copy is kept, or `forwarded` to the moderator.
+- **`ACTION`** is what the check or rule says, and **`ARTICLE`** what became of the article: `accepted`, `dropped`, `junk` for [the group `junk`](#the-group-junk), or `rejected` if it was turned down after the filter had seen it. A post of your own readers can also be `refused`, of which no copy is kept, or `forwarded` to the moderator. One that could not be mailed there has no hits in the list.
 - **`COUNT`** is the count and the limit. `binary` and the rules have none.
-- **The sender and the subject** come from the article, so they are `(gone)` when it is.
+- **The sender and the subject** come from the article, so they are `(gone)` when it is. They are `(unreadable)` if the disk does not give the article; `gonn spam test '<id>'` says why.
 - **Of a flood** the list keeps the latest 100 hits of each kind. Hits are of the same kind if they have the same rule, the same text for `body`, the same sender, subject and length for `sender`, or the same author and length for `host`. For `crosspost` and `binary` they are of the same kind if they come from the same peer or account. A line below the oldest of them says how many came before.
 - **An article that an `accept` rule let through** has no hits. `spam rule list` counts it, and `spam test` names the rule.
 - The list survives a restart; a crash loses the hits of the last minute.
 
-`spam show` also answers a peer who asks where an article went. It shows the text decoded, and without the characters that a terminal would obey.
+`spam show` also answers a peer who asks where an article went. It shows the text decoded, and without the characters that a terminal would obey. Once the hits of a dropped article have left the list, and its copy is overwritten, gonn knows only the Message-ID. It then says that the article was dropped, rejected or withdrawn, or is gone.
 
 `spam test` changes no count and no list. An article that the site has got is in the counts already, so the test counts one more. The test does not look at the [reasons to reject an article](nntp-responses.md#rejected-articles), at [`peer spam`](#gonn-peer), nor at the signature of a control message.
 

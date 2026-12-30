@@ -211,9 +211,11 @@ type spamHitList struct {
 
 type listedHit struct {
 	spamHit
-	// Sender and Subject are null if the article is gone.
+	// Sender and Subject are null if the article is gone or Unreadable.
 	Sender  *string `json:"sender"`
 	Subject *string `json:"subject"`
+	// Unreadable says that the article is here, but cannot be read.
+	Unreadable bool `json:"unreadable"`
 }
 
 // listSpamHits lists the hits that fit args, each of which is the name of a flag
@@ -259,10 +261,11 @@ func (s *daemon) listSpamHits(ctx context.Context, args []string) (spamHitList, 
 		}
 		listed := listedHit{spamHit: newSpamHit(hit)}
 		if hit.MessageID == last.MessageID { // Several hits on one article.
-			listed.Sender, listed.Subject = last.Sender, last.Subject
+			listed.Sender, listed.Subject, listed.Unreadable = last.Sender, last.Subject, last.Unreadable
 		} else {
 			raw, _, err := s.storedArticle(ctx, hit.MessageID)
-			if err != nil {
+			listed.Unreadable = errors.Is(err, errUnreadable)
+			if err != nil && !listed.Unreadable {
 				return spamHitList{}, err
 			}
 			if raw != nil {
@@ -296,8 +299,12 @@ func hitField(name string, value []byte, size int) *string {
 	return &text
 }
 
+// errUnreadable is for one article that the disk does not give. The others may be
+// all right.
+var errUnreadable = errors.New("the article cannot be read")
+
 // storedArticle returns an article and the groups that it is filed in, or nil if it
-// is not here any more.
+// is not here any more. With errUnreadable it returns the groups.
 func (s *daemon) storedArticle(ctx context.Context, id string) (raw []byte, filed []string, err error) {
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
@@ -310,7 +317,10 @@ func (s *daemon) storedArticle(ctx context.Context, id string) (raw []byte, file
 		filed = append(filed, membership.Group)
 	}
 	raw, err = s.storage.ReadArticle(found.Token)
-	return raw, filed, err
+	if err != nil {
+		return nil, filed, fmt.Errorf("%w: %w", errUnreadable, err)
+	}
+	return raw, filed, nil
 }
 
 // Text lists the hits in aligned columns. A line below the oldest hit of a flood
@@ -326,6 +336,8 @@ func (l spamHitList) Text() string {
 		sender, subject := "(gone)", "(gone)"
 		if hit.Sender != nil && hit.Subject != nil {
 			sender, subject = *hit.Sender, *hit.Subject
+		} else if hit.Unreadable {
+			sender, subject = "(unreadable)", "(unreadable)"
 		}
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", hit.columns(), hit.MessageID, sender, subject)
 	}
@@ -358,6 +370,8 @@ type shownArticle struct {
 	Hits   []spamHit `json:"hits"`
 	// Article is null if it is not here.
 	Article *articleContent `json:"article"`
+	// Unreadable says that the article is here, but cannot be read.
+	Unreadable bool `json:"unreadable"`
 	// full has Text print all of a long article.
 	full bool
 }
@@ -394,10 +408,13 @@ func (s *daemon) showSpam(ctx context.Context, args []string) (shownArticle, err
 		shown.Result = shown.Hits[0].Result // That of the latest one.
 	}
 	raw, filed, err := s.storedArticle(ctx, shown.MessageID)
-	if err != nil {
+	shown.Unreadable = errors.Is(err, errUnreadable)
+	switch {
+	case shown.Unreadable:
+		shown.Groups = filed
+	case err != nil:
 		return shownArticle{}, err
-	}
-	if raw != nil {
+	case raw != nil:
 		shown.Groups, shown.Article = filed, contentOf(raw)
 	}
 	catalogue := s.admission.Groups()
@@ -471,6 +488,8 @@ func (a shownArticle) Text() string {
 func (a shownArticle) fate() string {
 	here := a.Article != nil
 	switch {
+	case a.Unreadable:
+		return a.Result + ", and is in " + strings.Join(a.Groups, ", ") + ", but cannot be read"
 	case a.Result == spamhits.Dropped && here:
 		return "dropped, with a copy in the group spam"
 	case a.Result == spamhits.Dropped:
@@ -486,7 +505,7 @@ func (a shownArticle) fate() string {
 	case a.Result != "":
 		return a.Result + ", but not here any more"
 	case a.Known:
-		return "gonn knows the Message-ID, but has no article: it was rejected or withdrawn, or is gone"
+		return "gonn knows the Message-ID, but has no article: it was dropped, rejected or withdrawn, or is gone"
 	}
 	return "gonn does not know this Message-ID"
 }

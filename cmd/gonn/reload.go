@@ -258,7 +258,8 @@ func (s *daemon) setConfig(args []string) (string, error) {
 // group file, reader accounts, message of the day, moderators list,
 // control message keys, junk list, spam rules, storage rules and peers again, and activates
 // them all or, on any error, none. A restart-only setting that site.yaml changes keeps its running
-// value; the output and one log line name each.
+// value; the output and one log line name each. The output also warns if dropped
+// articles leave no copies.
 func (s *daemon) reload() (string, error) {
 	cfg, keys, err := site.ReadKeys(s.site)
 	if err != nil {
@@ -333,15 +334,16 @@ func (s *daemon) reload() (string, error) {
 	s.renewControlChecks()  // It takes the groups lock too.
 	s.publishPeerRegistry(registry)
 	s.warnJunkOff()
+	warning := s.warnNoSpamCopies()
 	s.addresses.Refresh()
 	s.removeDroppedUserDatabases(before)
 	logSources(site.SiteSources(s.cfg, s.keys, s.flags, s.env), s.runtimeSources)
 	if len(change.kept) == 0 {
-		return "reloaded site configuration\n", nil
+		return "reloaded site configuration\n" + warning, nil
 	}
 	kept := strings.Join(change.kept, ", ")
 	slog.Warn("reload kept restart-only settings until the next start", "settings", strings.Join(change.kept, ","))
-	return "reloaded site configuration\nrestart-only settings kept at their running value until the next start: " + kept + "\n", nil
+	return "reloaded site configuration\nrestart-only settings kept at their running value until the next start: " + kept + "\n" + warning, nil
 }
 
 // publishPeerRegistry requires the daemon's mutex. It makes next the

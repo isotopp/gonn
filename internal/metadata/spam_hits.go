@@ -46,14 +46,18 @@ FROM spam_hits ORDER BY id`)
 	return list, rows.Err()
 }
 
-// ChangeSpamHits stores new hits and deletes those with the IDs in gone, in one
-// transaction.
-func (s *Store) ChangeSpamHits(ctx context.Context, added []SpamHit, gone []int64) error {
+// ChangeSpamHits stores new hits, which all have IDs above last, and deletes those
+// with the IDs in gone, in one transaction. It first deletes all above last: they
+// are from a call that failed although its commit took effect.
+func (s *Store) ChangeSpamHits(ctx context.Context, added []SpamHit, gone []int64, last int64) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "DELETE FROM spam_hits WHERE id > ?", last); err != nil {
+		return err
+	}
 	remove, err := tx.PrepareContext(ctx, "DELETE FROM spam_hits WHERE id = ?")
 	if err != nil {
 		return err

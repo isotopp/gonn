@@ -40,7 +40,8 @@ var (
 
 // checkPostSpam asks the spam filter about a reader's post as it would be
 // published. The error is the reason to refuse the post. The filter has not
-// counted a post that is refused. The caller calls postSpamSettled for any other.
+// counted a post that is refused. The caller calls postSpamSettled for one that
+// it files, and spamSettled for one that goes to a moderator.
 //
 // A cancel goes past the filter. It can only withdraw the reader's own article,
 // and a rule that hits the reader must not keep that article up.
@@ -75,15 +76,14 @@ func refusal(verdict spamfilter.Verdict) error {
 //
 //   - TransferSpam: refused because of the filter
 //   - TransferAccepted: filed
-//   - TransferWanted: on its way to the moderator. It comes back approved, and
-//     counts then.
 //   - TransferRejected, TransferDeferred: not filed for another reason
 //
-// The last two leave no hits. account is the name of the account.
+// The last two leave no hits. account is the name of the account. The hits of a
+// post for a moderator are entered by RecordForwarded.
 func (a *Service) postSpamSettled(account, id string, verdict spamfilter.Verdict, became counters.TransferDisposition) {
 	a.spamSettled(id, verdict, decision{disposition: became})
 	result, listed := map[counters.TransferDisposition]string{
-		counters.TransferSpam: spamhits.Refused, counters.TransferAccepted: spamhits.Accepted, counters.TransferWanted: spamhits.Forwarded,
+		counters.TransferSpam: spamhits.Refused, counters.TransferAccepted: spamhits.Accepted,
 	}[became]
 	if listed {
 		a.recordHits(id, a.now(), spamhits.Source{Account: account}, verdict, result)

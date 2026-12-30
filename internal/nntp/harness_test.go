@@ -39,6 +39,7 @@ import (
 	"gonn/internal/reader"
 	"gonn/internal/site"
 	"gonn/internal/spamfilter"
+	"gonn/internal/spamhits"
 	"gonn/internal/spool"
 	"gonn/internal/storage"
 )
@@ -189,6 +190,8 @@ type siteOptions struct {
 	spamBuffer bool
 	// spam is the spam filter; nil selects none.
 	spam *spamfilter.Filter
+	// spamHits gets what the filter finds; nil selects none.
+	spamHits *spamhits.List
 	// legacyPeer is the service's LegacyPeer; nil selects none.
 	legacyPeer func(netip.Addr) (string, bool)
 }
@@ -260,7 +263,7 @@ func newTestSite(t *testing.T, options siteOptions) *testSite {
 		t: t, history: history, controls: controls, delivery: delivery, flow: peerflow.New(fixtures.registry),
 		admission: admission.New(admission.Options{
 			Site: dir, History: filing, Controls: controls, Storage: manager, Delivery: delivery, Articles: limits, Groups: catalogue,
-			Now: options.now, State: options.state, Spam: options.spamFilter(),
+			Now: options.now, State: options.state, Spam: options.spamFilter(), SpamHits: options.spamHits,
 		}),
 		settings: reader.Settings{
 			Accounts: fixtures.readers, Catalogue: catalogue,

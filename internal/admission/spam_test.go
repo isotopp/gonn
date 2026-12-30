@@ -212,7 +212,7 @@ func TestSpamFilterThatFails(t *testing.T) {
 // A reader's post counts only if it is filed. The filter does not see one that is
 // refused before, and if it fails, the post goes out.
 func TestPostsAndTheSpamFilter(t *testing.T) {
-	checked, undone, failing := 0, 0, false
+	checked, undone, failing, mailed := 0, 0, false, true
 	hits := spamhits.New()
 	s := spamSite(t, filterFunc(func(candidate spamfilter.Article) spamfilter.Verdict {
 		if candidate.Raw == nil {
@@ -243,6 +243,9 @@ func TestPostsAndTheSpamFilter(t *testing.T) {
 			_, committed, err = s.service.FilePost(t.Context(), post)
 			got = committed.Result
 		}
+		if err == nil && mailed && post.NeedsApproval() {
+			s.service.RecordForwarded(post)
+		}
 		if got != want || checked != wantChecked || undone != wantUndone {
 			t.Errorf("%s: %v, %v, %d checked, %d undone; want %v, %d and %d", id, got, err, checked, undone, want, wantChecked, wantUndone)
 		}
@@ -251,13 +254,15 @@ func TestPostsAndTheSpamFilter(t *testing.T) {
 	post(transferGroup, "<1@x.example>", counters.TransferRejected, 1, 0)
 	post("alt.unknown", "<2@x.example>", counters.TransferRejected, 1, 0)
 	post(transferModeratedGroup, "<3@x.example>", counters.TransferWanted, 2, 1)
+	mailed = false
+	post(transferModeratedGroup, "<unsent@x.example>", counters.TransferWanted, 3, 2)
 	failing = true
-	post(transferGroup, "<4@x.example>", counters.TransferAccepted, 3, 1)
+	post(transferGroup, "<4@x.example>", counters.TransferAccepted, 4, 2)
 	failing = false
 	if err := s.storage.Active().Buffers["default"].Close(); err != nil {
 		t.Fatal(err)
 	}
-	post(transferGroup, "<5@x.example>", counters.TransferDeferred, 4, 2)
+	post(transferGroup, "<5@x.example>", counters.TransferDeferred, 5, 3)
 	want := []string{"<1@x.example> binary report accepted alice", "<3@x.example> binary report forwarded alice"}
 	if got := found(s, hits); !slices.Equal(got, want) {
 		t.Errorf("the list has %q; want %q", got, want)

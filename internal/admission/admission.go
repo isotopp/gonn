@@ -276,13 +276,15 @@ func (a *Service) RecordPostOverLimit(kind postlimit.Kind) {
 	a.inbound.PostOverLimit(kind)
 }
 
-// RecordForwarded counts a reader post mailed to a moderator.
-func (a *Service) RecordForwarded() {
+// RecordForwarded counts a reader post mailed to a moderator, and enters what the
+// spam filter found in it into the list of hits.
+func (a *Service) RecordForwarded(post CheckedPost) {
 	a.inbound.Forwarded()
+	a.recordHits(post.Proto.Parsed.MessageID, a.now(), spamhits.Source{Account: post.request.Account}, post.spam, spamhits.Forwarded)
 }
 
 // RecordForwardFailed counts a reader post that could not be mailed to the
-// moderator, by the step that failed.
+// moderator, by the step that failed. It leaves no hits.
 func (a *Service) RecordForwardFailed(step submission.Step) {
 	a.inbound.ForwardFailed(step)
 }

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -13,6 +15,7 @@ import (
 	"gonn/internal/site"
 	"gonn/internal/sitefile"
 	"gonn/internal/spamfilter"
+	"gonn/internal/spamrules"
 )
 
 // bufferPlan says what buffer a command would make for a group that gonn has by
@@ -125,6 +128,41 @@ func (s *daemon) noSpamCopies() error {
 	}
 	state := s.admission.State()
 	return admission.NoRoomFor(groups.Spam, state.Groups, state.Storage)
+}
+
+// warnNoSpamCopies requires the daemon's mutex, or runs before the daemon serves. If a
+// check or a rule drops articles and there is no place for the copies, it logs that,
+// and returns a line for the operator. An edit by hand can lead to that, since only
+// the commands make the buffer.
+func (s *daemon) warnNoSpamCopies() string {
+	command := s.dropCommand()
+	if command == "" {
+		return ""
+	}
+	err := s.noSpamCopies()
+	if err == nil {
+		return ""
+	}
+	slog.Warn("the spam filter drops articles without keeping copies in the group spam", "reason", err, "command", command)
+	return fmt.Sprintf("warning: gonn keeps no copies of dropped articles: %v; use %s, which makes the buffer\n", err, command)
+}
+
+// dropCommand requires the daemon's mutex, or runs before the daemon serves. It
+// returns the command that sets to drop what drops articles already, or nothing if
+// nothing does. If there is more than one, each makes the buffer.
+func (s *daemon) dropCommand() string {
+	for _, check := range s.cfg.Spam.Checks() {
+		if check.Mode == spamfilter.Drop {
+			return "gonn spam mode " + string(check.Check) + " drop"
+		}
+	}
+	now := time.Now()
+	for i := range s.spamRules.Len() {
+		if rule := s.spamRules.At(i); rule.Action == spamrules.Drop && !s.spamRules.Over(i, now) {
+			return "gonn spam rule set " + rule.Name + " --action drop"
+		}
+	}
+	return ""
 }
 
 // checkDropSetting refuses to set a check to drop with config set while there is

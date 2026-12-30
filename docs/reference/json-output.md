@@ -153,7 +153,7 @@ With `--output json`, the commands on this page print one JSON document, indente
       "message_id": "<c7@example.net>",
       "check": "body", "rule": "", "count": 31, "limit": 5, "action": "report",
       "result": "dropped", "peer": "upstream", "account": "", "earlier": 0,
-      "sender": "Joe <joe@example.net>", "subject": "Our casino"
+      "sender": "Joe <joe@example.net>", "subject": "Our casino", "unreadable": false
     }
   ],
   "found": 212
@@ -170,7 +170,8 @@ With `--output json`, the commands on this page print one JSON document, indente
 | `result` | What became of the article: `accepted`, `junk`, `dropped`, `rejected`, or for a post of a reader `refused` or `forwarded`. |
 | `peer`, `account` | Who sent the article. The other one is empty. |
 | `earlier` | For the oldest hit of a flood in the list, how many hits like it came before and are no longer there. Else 0. |
-| `sender`, `subject` | From the article, `null` if it is gone. |
+| `sender`, `subject` | From the article, `null` if it is gone or `unreadable`. |
+| `unreadable` | `true` if the article is here, but could not be read from the disk. |
 
 ## `gonn spam show`
 
@@ -185,11 +186,12 @@ With `--output json`, the commands on this page print one JSON document, indente
     "headers": [{ "name": "Subject", "value": "Our casino" }],
     "text": "Come to our casino.\n",
     "attachments": [{ "name": "a.png", "type": "image/png", "size": 4096 }]
-  }
+  },
+  "unreadable": false
 }
 ```
 
-`result` is as in `spam list`, or empty if gonn cannot tell. `known` says whether the Message-ID is in history. `groups` has the groups that the article is in. `hits` has the hits as in `spam list`, without `sender` and `subject`. `article` is `null` if the article is not here. Its text is decoded, without characters that a terminal would obey, and cut after 1 MiB. `--full` makes no difference.
+`result` is as in `spam list`, or empty if gonn cannot tell. `known` says whether the Message-ID is in history. `groups` has the groups that the article is in. `hits` has the hits as in `spam list`, without `sender`, `subject` and `unreadable`. `article` is `null` if the article is not here, or if it could not be read from the disk; `unreadable` is `true` then. Its text is decoded, without characters that a terminal would obey, and cut after 1 MiB. `--full` makes no difference.
 
 ## `gonn spam test`
 

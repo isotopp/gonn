@@ -7,8 +7,6 @@ import (
 	"time"
 
 	"gonn/internal/admission"
-	"gonn/internal/article"
-	"gonn/internal/groups"
 	"gonn/internal/moderators"
 	"gonn/internal/postlimit"
 	"gonn/internal/submission"
@@ -19,8 +17,7 @@ import (
 // settings do.
 type moderatorMail struct {
 	accountID string
-	post      article.Proto
-	group     groups.Group
+	post      admission.CheckedPost
 	settings  submission.Settings
 	to        string
 	// site is the Path identity the plain form names the site by.
@@ -46,10 +43,10 @@ func (s Settings) moderatorAddress(group string) (string, error) {
 // for the poster, and means that the account is over a limit.
 func (s *Service) prepareModeratorMail(settings Settings, identity Identity, checked admission.CheckedPost) (*moderatorMail, error) {
 	mail := &moderatorMail{
-		accountID: identity.accountID, post: checked.Proto, group: checked.Moderated,
+		accountID: identity.accountID, post: checked,
 		settings: settings.Mail, site: settings.PathIdentity,
 	}
-	if mail.to, mail.unsendable = settings.moderatorAddress(mail.group.Name); mail.unsendable != nil {
+	if mail.to, mail.unsendable = settings.moderatorAddress(mail.post.Moderated.Name); mail.unsendable != nil {
 		return mail, nil
 	}
 	var err error
@@ -64,12 +61,12 @@ func (s *Service) prepareModeratorMail(settings Settings, identity Identity, che
 func (s *Service) sendToModerator(ctx context.Context, mail *moderatorMail) error {
 	err := mail.unsendable
 	if err == nil {
-		text := moderators.Mail(mail.group, mail.settings.From, mail.to, mail.site, mail.post.Raw, mail.post.Parsed.Headers, s.admission.Now())
+		text := moderators.Mail(mail.post.Moderated, mail.settings.From, mail.to, mail.site, mail.post.Proto.Raw, mail.post.Proto.Parsed.Headers, s.admission.Now())
 		err = s.submitter.Send(ctx, mail.settings, mail.to, text)
 	}
-	log := slog.With("account", mail.accountID, "group", mail.group.Name, "message-id", mail.post.Parsed.MessageID)
+	log := slog.With("account", mail.accountID, "group", mail.post.Moderated.Name, "message-id", mail.post.Proto.Parsed.MessageID)
 	if err == nil {
-		s.admission.RecordForwarded()
+		s.admission.RecordForwarded(mail.post)
 		log.Info("post sent to the moderator")
 		return nil
 	}

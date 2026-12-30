@@ -114,7 +114,8 @@
 // recordHits enters the hits into the operator's list (package spamhits), with the
 // peer or the account, once it is known what became of the article, and counts them
 // (package spamstats), which also logs floods. An article that may come again leaves
-// none.
+// none. A post for a moderator has its hits entered once the mail server took the
+// mail (RecordForwarded), and none if that failed.
 //
 // # Genuine control messages
 //
