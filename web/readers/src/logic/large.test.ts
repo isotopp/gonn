@@ -22,6 +22,7 @@ describe("a large text", () => {
     ["empty lines", (length) => `x${"\n".repeat(length)}x`],
     ["an open bracket and many @", (length) => `<${"@".repeat(length)}`],
     ["letters without @", (length) => "a".repeat(length)],
+    ["words that are cut in a quotation", (length) => `${"e\u0301".repeat(2001)} `.repeat(length / 4003)],
   ];
   const uses: readonly (readonly [string, (text: string) => unknown])[] = [
     ["shown", (text) => blocksOf([{ kind: "text", text }])],
