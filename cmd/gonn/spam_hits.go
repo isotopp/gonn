@@ -302,9 +302,10 @@ func spamCheckNames() (names []string) {
 	return names
 }
 
-// hitField returns a header field that is safe to show.
+// hitField returns a header field that is safe to show, as articletext.Visible has it.
 func hitField(name string, value []byte, size int) *string {
-	text := articletext.SafeLine(articletext.DecodeField(name, beginningOfField(value)), size)
+	text, _ := articletext.VisibleLine(articletext.DecodeField(name, beginningOfField(value)), size)
+	text = strings.TrimSpace(text) // It may be cut after a blank.
 	return &text
 }
 
@@ -395,7 +396,7 @@ type shownArticle struct {
 	full bool
 }
 
-// articleContent is a decoded article, safe to print.
+// articleContent is a decoded article, safe to print, as articletext.Visible has it.
 type articleContent struct {
 	Headers     []headerField `json:"headers"`
 	Text        string        `json:"text"`
@@ -466,19 +467,23 @@ func (s *daemon) lookUpSpam(ctx context.Context, args []string) (shown shownArti
 
 func contentOf(raw []byte) *articleContent {
 	decoded := articletext.Decode(raw, "")
-	content := &articleContent{Headers: []headerField{}, Text: articletext.SafeText(articletext.Text(raw, maxShownText)), Attachments: []attachment{}}
+	text, _ := articletext.VisibleText(articletext.Text(raw, maxShownText), maxShownText)
+	content := &articleContent{Headers: []headerField{}, Text: text, Attachments: []attachment{}}
 	for _, header := range decoded.Headers {
-		content.Headers = append(content.Headers, headerField{safeField(header.Name), safeField(header.Value)})
+		content.Headers = append(content.Headers, headerField{visibleField(header.Name), visibleField(header.Value)})
 	}
 	for _, part := range decoded.Parts {
 		if part.Kind == articletext.KindAttachment {
-			content.Attachments = append(content.Attachments, attachment{safeField(part.Name), safeField(part.Type), part.Size})
+			content.Attachments = append(content.Attachments, attachment{visibleField(part.Name), visibleField(part.Type), part.Size})
 		}
 	}
 	return content
 }
 
-func safeField(text string) string { return articletext.SafeLine(text, maxShownText) }
+func visibleField(text string) string {
+	shown, _ := articletext.VisibleLine(text, maxShownText)
+	return shown
+}
 
 // Text says what became of the article, lists its hits, and ends with the article.
 func (a shownArticle) Text() string {

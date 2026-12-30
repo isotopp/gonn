@@ -282,10 +282,8 @@ func showArticle(raw []byte) ControlArticle {
 		shown.Cut = shown.Cut || cut
 		shown.Headers = append(shown.Headers, articletext.Header{Name: name, Value: value})
 	}
-	var text strings.Builder
-	writeParts(&text, raw, decoded.Parts)
 	var body strings.Builder
-	for line := range strings.Lines(text.String()) {
+	for line := range articleLines(raw, decoded.Parts) {
 		line, cut := visibleLine(strings.TrimSuffix(line, "\n"))
 		if body.Len()+len(line) >= maxShownText {
 			shown.Cut = true
@@ -298,40 +296,18 @@ func showArticle(raw []byte) ControlArticle {
 	return shown
 }
 
-// writeParts writes the parts of an article as one text. The lists of groups, which
-// are attachments for other readers, are shown, since they are what the message is
-// about.
-func writeParts(text *strings.Builder, raw []byte, parts []articletext.Part) {
-	for _, part := range parts {
-		if text.Len() > 0 && !strings.HasSuffix(text.String()[text.Len()-1:], "\n") {
-			text.WriteByte('\n')
+// articleLines returns the lines of an article. The lists of groups, which are
+// attachments for other readers, are shown, since they are what the message is about.
+func articleLines(raw []byte, parts []articletext.Part) iter.Seq[string] {
+	return articletext.Lines(parts, func(part articletext.Part) iter.Seq[string] {
+		if part.Type == "application/news-groupinfo" || part.Type == "application/news-checkgroups" {
+			if _, content, ok := articletext.Attachment(raw, "", part.Number); ok {
+				plain := append([]byte("Content-Type: text/plain\r\n\r\n"), content...)
+				return articleLines(plain, articletext.Decode(plain, "").Parts)
+			}
 		}
-		switch part.Kind {
-		case articletext.KindQuote:
-			for line := range strings.Lines(part.Text) {
-				text.WriteString(strings.Repeat(">", part.Level) + " " + line)
-			}
-		case articletext.KindSignature:
-			text.WriteString("-- \n" + part.Text)
-		case articletext.KindAttachment:
-			if part.Type == "application/news-groupinfo" || part.Type == "application/news-checkgroups" {
-				if _, content, ok := articletext.Attachment(raw, "", part.Number); ok {
-					plain := append([]byte("Content-Type: text/plain\r\n\r\n"), content...)
-					writeParts(text, plain, articletext.Decode(plain, "").Parts)
-					continue
-				}
-			}
-			fmt.Fprintf(text, "[attachment %q, %s, %d bytes]\n", part.Name, part.Type, part.Size)
-		case articletext.KindArticle:
-			for _, header := range part.Headers {
-				text.WriteString(header.Name + ": " + header.Value + "\n")
-			}
-			text.WriteByte('\n')
-			writeParts(text, raw, part.Parts)
-		default:
-			text.WriteString(part.Text)
-		}
-	}
+		return slices.Values([]string{fmt.Sprintf("[attachment %q, %s, %d bytes]\n", part.Name, part.Type, part.Size)})
+	})
 }
 
 // visibleLine returns a line with at most maxShownLine characters, in which nothing

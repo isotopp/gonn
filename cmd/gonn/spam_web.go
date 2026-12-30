@@ -359,40 +359,30 @@ func viewContent(raw []byte) *viewedContent {
 			break
 		}
 	}
+	content.addAttachments(decoded.Parts)
 	var text strings.Builder
-	content.collect(&text, decoded.Parts)
+	for line := range articletext.Lines(decoded.Parts, nil) {
+		if text.WriteString(line); text.Len() > maxViewedText {
+			break // What is shown is at least as long.
+		}
+	}
 	shown, whole := articletext.VisibleText(text.String(), maxViewedText)
 	content.Text = shown
 	content.TextCut = !whole || slices.Contains(decoded.Cut, articletext.LimitText) || slices.Contains(decoded.Cut, articletext.LimitParts)
 	return content
 }
 
-// collect writes the text of the parts, also of articles inside, and notes the
-// attachments. Nothing of an attachment but its name is read.
-func (c *viewedContent) collect(text *strings.Builder, parts []articletext.Part) {
+// addAttachments notes the attachments, also those of articles inside. Nothing of an
+// attachment but its name is read.
+func (c *viewedContent) addAttachments(parts []articletext.Part) {
 	for _, part := range parts {
-		if written := text.String(); written != "" && !strings.HasSuffix(written, "\n") {
-			text.WriteByte('\n')
-		}
 		switch part.Kind {
-		case articletext.KindQuote:
-			for line := range strings.Lines(part.Text) {
-				text.WriteString(strings.Repeat(">", part.Level) + " " + line)
-			}
-		case articletext.KindSignature:
-			text.WriteString("-- \n" + part.Text)
 		case articletext.KindAttachment:
 			name, _ := articletext.VisibleLine(part.Name, maxViewedName)
 			mediaType, _ := articletext.VisibleLine(part.Type, maxViewedName)
 			c.Attachments = append(c.Attachments, attachment{name, mediaType, part.Size})
 		case articletext.KindArticle:
-			for _, header := range part.Headers {
-				text.WriteString(header.Name + ": " + header.Value + "\n")
-			}
-			text.WriteByte('\n')
-			c.collect(text, part.Parts)
-		default:
-			text.WriteString(part.Text)
+			c.addAttachments(part.Parts)
 		}
 	}
 }
