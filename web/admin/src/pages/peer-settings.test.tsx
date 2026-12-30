@@ -193,7 +193,7 @@ describe("the groups, the names in Path and the logins", () => {
   });
 
   it("adds a login, gives one another password and removes one", async () => {
-    const { fill, submit, sent, wait, one, press } = await open("both.example");
+    const { form, fill, submit, sent, wait, one, press } = await open("both.example");
     await fill("Logins of its staff", "New login", "ben");
     await submit("Logins of its staff");
     expect(one(".secret").textContent).toContain("ben");
@@ -202,6 +202,7 @@ describe("the groups, the names in Path and the logins", () => {
     expect(one(".secret").textContent).toContain("zoe");
     await wait(() => one('[aria-label="Remove zoe…"]').click());
     await press("Remove the login");
+    expect(form("Logins of its staff").textContent).not.toContain("The new password of zoe is set.");
     expect(sent()).toEqual([
       ["POST /peers/both.example/logins/ben", { password: expect.stringMatching(madeUp) }],
       ["POST /peers/both.example/logins/zoe/password", { password: expect.stringMatching(madeUp) }],

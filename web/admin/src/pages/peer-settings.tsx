@@ -546,6 +546,8 @@ function StaffPart({ name, state, edit, busy, onBusy }: PartProps) {
   const [chosen, setChosen] = useState<ChosenPassword>();
   const [shown, setShown] = useState<{ readonly login: string; readonly password: string }>();
   const [removing, setRemoving] = useState<string>();
+  /** With each, the form begins anew: what it said last may be about the login that has gone. */
+  const [removed, setRemoved] = useState(0);
   const { wrong, right, check } = useWrong();
   const typed = edit.value("login", "");
   const login = open || typed.trim();
@@ -576,7 +578,7 @@ function StaffPart({ name, state, edit, busy, onBusy }: PartProps) {
         setShown(undefined);
         focusHeading();
       }} />}
-      <Part title="Logins of its staff" action={open ? "Set the password" : "Add the login"} busy={busy} onBusy={onBusy} onSave={save} {...(open ? { onCancel: () => turnTo("") } : {})}>
+      <Part key={removed} title="Logins of its staff" action={open ? "Set the password" : "Add the login"} busy={busy} onBusy={onBusy} onSave={save} {...(open ? { onCancel: () => turnTo("") } : {})}>
         <p class="account-text">With such a login, somebody at the peer can see how the feed does and change its request in the browser, but not feed you.</p>
         {state!.management_users.length > 0 && (
           <ul class="peer-list">
@@ -611,6 +613,7 @@ function StaffPart({ name, state, edit, busy, onBusy }: PartProps) {
             if (done) {
               turnTo("");
               setShown(undefined);
+              setRemoved(removed + 1);
             }
             return done;
           }}>
