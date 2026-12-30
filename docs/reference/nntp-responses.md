@@ -355,7 +355,7 @@ The four [control groups](../handbook/07-groups.md#the-control-groups) are in th
 `HDR`, `XHDR`, `OVER` and `XOVER` over more than 1,000 articles, and `NEWNEWS` over more than 1,000 entries of the history, take turns, so that they do not slow the feeds. Up to 1,000, they never wait. What counts are the articles that are there, not the numbers in the range.
 
 - In a turn, gonn reads up to 512 articles or a page of the history. Then others have the turn, while it sends the lines. So a client gets all it asked for, only later if others ask for much at the same time.
-- One session of an account reads at a time, and four of all accounts together. A newsreader can load several large groups over several connections; they take turns.
+- One session of an account reads at a time, and two of all accounts together. A newsreader can load several large groups over several connections; they take turns.
 - A search of the same account, with [`XPAT`](#patterns-of-xpat) or in the web newsreader, is a turn as well. The searches of other accounts have places of their own.
 - A command that has not had its first turn after 10 seconds gets `403`. One that takes longer than 30 seconds, the wait included, ends with the connection, as any command that reads. Ask for fewer articles at a time then.
 

@@ -67,7 +67,7 @@ func TestInterfacesHaveTheirOwnPlaces(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		limit := New()
 		for from := range interfaces {
-			for i := range MaxSearches {
+			for i := range cap(limit.running[from]) {
 				if _, err := limit.Begin(t.Context(), from, fmt.Sprint(from, i)); err != nil {
 					t.Fatalf("search %d of interface %d: %v", i, from, err)
 				}
@@ -114,6 +114,21 @@ func TestSearchYields(t *testing.T) {
 		first.End()
 		if limit.Searches() != 0 || len(limit.running[Ranges]) != 0 {
 			t.Error("something is left")
+		}
+	})
+}
+
+// Fewer long ranges than searches run at once.
+func TestLongRangesHaveFewerPlaces(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		limit := New()
+		for i := range MaxRanges {
+			if _, err := limit.Begin(t.Context(), Ranges, fmt.Sprint(i)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := limit.Begin(t.Context(), Ranges, "further"); !errors.Is(err, ErrTooMany) {
+			t.Errorf("one more: %v", err)
 		}
 	})
 }
