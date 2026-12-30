@@ -71,6 +71,9 @@ func TestCheckgroupsOnTheWeb(t *testing.T) {
 		t.Errorf("a second time: %s", text)
 	}
 	kris.call(http.StatusNotFound, "GET", path, "")
+	if list := kris.call(http.StatusOK, "GET", "/admin/api/control-messages", ""); !strings.Contains(list, `"applied_checkgroups":[{"scope":"local","serial":"7"`) {
+		t.Errorf("the page has another list than the command: %s", list)
+	}
 
 	type entry struct {
 		By, Action, Details, Error string

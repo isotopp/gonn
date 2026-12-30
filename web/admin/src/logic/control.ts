@@ -39,6 +39,8 @@ export interface Waiting extends Marked<ControlMessage> {
 export interface ControlMessages {
   readonly count: number;
   readonly messages: readonly Waiting[];
+  /** The last checkgroups applied for each scope. `serial` is "" without one, and `signed` is left out if it is not known. */
+  readonly applied_checkgroups: readonly { readonly scope: string; readonly serial: string; readonly signed?: string }[];
 }
 
 /** The answer of GET /control-messages/:id. */
@@ -101,6 +103,11 @@ export function visible(text: string): string {
 /** The command and what it is about, such as "newgroup comp.lang.zig". */
 export function titleOf({ command, scope, serial }: ControlMessage): string {
   return visible(`${command} ${scope}${serial ? ` #${serial}` : ""}`);
+}
+
+/** Why the signature is as it is, or else the key of a good one. It is "" if there is nothing to say. */
+export function signatureDetail({ signature: { reason, key } }: ControlMessage): string {
+  return visible(reason || (key ? `key ${key}` : ""));
 }
 
 /** What approving it does, in a few words. */
