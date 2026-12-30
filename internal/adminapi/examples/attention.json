@@ -64,6 +64,18 @@
       "chapter": "/handbooks/operator/handbook/12-maintenance#expiry"
     },
     {
+      "name": "sessions-full",
+      "severity": "warning",
+      "text": "For 10 minutes, more than 90 % of the NNTP sessions that gonn allows have been open. When all are, it refuses peers and readers. The metrics say who has them.",
+      "chapter": "/handbooks/operator/handbook/17-troubleshooting#connections-are-refused"
+    },
+    {
+      "name": "accept-fails",
+      "severity": "warning",
+      "text": "In the last quarter of an hour, gonn could not accept connections. Too many files may be open. Peers, readers and browsers then wait in vain. The log has the reason.",
+      "chapter": "/handbooks/operator/handbook/17-troubleshooting#connections-are-refused"
+    },
+    {
       "name": "articles-not-queued",
       "severity": "warning",
       "about": {

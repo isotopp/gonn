@@ -8,6 +8,8 @@ import (
 	"net/netip"
 	"sync"
 	"time"
+
+	"gonn/internal/counters"
 )
 
 const (
@@ -37,6 +39,8 @@ var (
 	refusedPeer            = newReply(400, "Too many connections of this peer")
 	refusedAccount         = newReply(400, "Too many connections of this account")
 	refusedReaders         = newReply(400, "Too many connections of readers")
+	// refusedDisplaced is for a login whose session has lost its place meanwhile.
+	refusedDisplaced = newReply(400, "Too many sessions waiting for login")
 )
 
 // displacedReason is in the log for a session that was closed for another. It
@@ -58,6 +62,9 @@ func remoteAddr(remote net.Addr) netip.Addr {
 //
 //	INFO connection refused service=nntp addr=<ip> reason=<reason>
 type refusalLog struct {
+	// counts has all refusals, also those that are not logged.
+	counts counters.Refused
+
 	now  func() time.Time
 	mu   sync.Mutex
 	last map[netip.Addr]time.Time // When each address was last logged.
@@ -67,9 +74,19 @@ func newRefusalLog(now func() time.Time) *refusalLog {
 	return &refusalLog{now: now, last: make(map[netip.Addr]time.Time)}
 }
 
-// refused logs the refusal of a connection from remote, unless one from
+// refusalReasons has what a refusal counts as. One that is not here has been counted
+// already.
+var refusalReasons = map[*nntpReply]counters.Refusal{
+	&refusedSessions: counters.RefusedFull, &refusedWaiting: counters.RefusedLoginFull, &refusedWaitingFromAddr: counters.RefusedAddress,
+	&refusedPeer: counters.RefusedPeer, &refusedAccount: counters.RefusedAccount, &refusedReaders: counters.RefusedReaders,
+}
+
+// refused counts the refusal of a connection from remote, and logs it, unless one from
 // its address was logged within refusalLogInterval.
 func (l *refusalLog) refused(remote net.Addr, refusal *nntpReply) {
+	if reason, counts := refusalReasons[refusal]; counts {
+		l.counts.Add(reason)
+	}
 	l.log(remote, refusal.text)
 }
 
@@ -120,10 +137,11 @@ func (s *Service) admit(listener context.Context, conn net.Conn, implicit bool) 
 	})
 }
 
-// logDisplaced logs a session that was closed to make room for another, as a
+// logDisplaced counts and logs a session that was closed to make room for another, as a
 // refused connection.
 func (s *Service) logDisplaced(displaced *place) {
 	if displaced != nil {
+		s.refusalLog.counts.Add(counters.RefusedDisplaced)
 		s.refusalLog.log(displaced.remote, displacedReason)
 	}
 }

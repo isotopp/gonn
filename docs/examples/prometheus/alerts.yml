@@ -94,6 +94,25 @@ groups:
           summary: "the daily expiry of gonn on {{ $labels.instance }} failed"
           description: "The article store and the queues grow until it works. Look for 'scheduled expiry incomplete' in the log, then run gonn storage expire."
 
+      - alert: GonnSessionsFull
+        expr: sum without (state) (gonn_nntp_sessions) > 0.9 * gonn_nntp_sessions_limit
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $value }} NNTP sessions are open on {{ $labels.instance }}, nearly all that gonn allows"
+          description: "When all are taken, gonn refuses peers and readers. gonn_nntp_sessions says who has them."
+
+      - alert: GonnAcceptFailing
+        expr: |
+          increase(gonn_nntp_connections_refused_total{reason="accept_failed"}[15m]) > 0
+          or increase(gonn_web_connections_refused_total{reason="accept_failed"}[15m]) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: "gonn on {{ $labels.instance }} cannot accept {{ if $labels.service }}web{{ else }}NNTP{{ end }} connections"
+          description: "Probably too many files are open: compare process_open_fds with process_max_fds. Look for 'cannot accept connections' in the log."
+
       - alert: GonnDeferring
         expr: sum without (decision) (rate(gonn_articles_total{decision="deferred"}[15m])) > 1
         for: 15m

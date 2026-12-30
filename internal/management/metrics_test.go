@@ -15,6 +15,7 @@ import (
 	"gonn/internal/latency"
 	"gonn/internal/peers"
 	"gonn/internal/postlimit"
+	"gonn/internal/process"
 	"gonn/internal/spamfilter"
 	"gonn/internal/spamhits"
 	"gonn/internal/spamrules"
@@ -34,6 +35,10 @@ func observed(durations ...time.Duration) latency.Snapshot {
 func latencyFixture() counters.Snapshot {
 	c := counters.Snapshot{Started: time.Now().Add(-time.Minute)}
 	c.Spam = 11
+	c.NNTP = counters.NNTPConnections{Sessions: [3]int{4, 5, 2}, Limit: 12, Refused: [7]int64{1, 2, 3, 4, 5, 6, 7}, AcceptFailed: 8}
+	c.Web = []counters.WebConnections{{Service: "management", Open: 9, Limit: 256, OverTotal: 1, OverAddress: 2, AcceptFailed: 3}, {Service: "metrics", Open: 1}}
+	open, most := uint64(47), uint64(1024)
+	c.Process = process.Stats{OpenFiles: &open, MaxFiles: &most}
 	c.Expiries = counters.Expiries{OK: 6, Failed: 2, LastFailed: time.Now()}
 	c.Replies[counters.CommandTAKETHIS] = observed(150*time.Microsecond, 150*time.Microsecond, 30*time.Millisecond)
 	c.Filings = articles.FilingStats{Batches: 2, Items: 3, Busy: 3 * time.Millisecond, Durations: observed(time.Millisecond+500*time.Microsecond, time.Millisecond+500*time.Microsecond)}
@@ -135,6 +140,11 @@ func TestCountersReportPercentiles(t *testing.T) {
 		"article store compaction written bytes: 1000\n",
 		"article store compaction debt bytes: 70\n",
 		"expiry runs ok: 6\nexpiry runs failed: 2\n",
+		"nntp sessions login: 4\nnntp sessions reader: 5\nnntp sessions peer: 2\nnntp sessions limit: 12\n",
+		"nntp connections refused login full: 2\n",
+		"nntp connections refused accept failed: 8\n",
+		"web management connections: 9\nweb management connections limit: 256\nweb management connections refused full: 1\n",
+		"web metrics connections: 1\nweb metrics connections refused full: 0\n",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("stats lack %q:\n%s", strings.TrimSpace(want), text)
@@ -227,6 +237,18 @@ func TestPrometheusTextHasHistograms(t *testing.T) {
 		"# TYPE gonn_article_store_compaction_debt_bytes gauge\n",
 		"gonn_article_store_compaction_debt_bytes 70\n",
 		"# TYPE gonn_expiry_runs_total counter\n",
+		`gonn_nntp_sessions{state="login"} 4` + "\n",
+		`gonn_nntp_sessions{state="peer"} 2` + "\n",
+		"gonn_nntp_sessions_limit 12\n",
+		`gonn_nntp_connections_refused_total{reason="full"} 1` + "\n",
+		`gonn_nntp_connections_refused_total{reason="displaced"} 7` + "\n",
+		`gonn_nntp_connections_refused_total{reason="accept_failed"} 8` + "\n",
+		`gonn_web_connections{service="management"} 9` + "\n",
+		"# TYPE gonn_web_connections_limit gauge\n" + `gonn_web_connections_limit{service="management"} 256` + "\n# ",
+		`gonn_web_connections_refused_total{service="management",reason="address"} 2` + "\n",
+		`gonn_web_connections_refused_total{service="management",reason="accept_failed"} 3` + "\n",
+		"# TYPE process_open_fds gauge\nprocess_open_fds 47\n",
+		"process_max_fds 1024\n",
 		`gonn_expiry_runs_total{result="ok"} 6` + "\n",
 		`gonn_expiry_runs_total{result="failed"} 2` + "\n",
 		"# TYPE gonn_metabuf_size_bytes gauge\n" + `gonn_metabuf_size_bytes{metabuf="default"} 1073741824` + "\n" + `gonn_metabuf_size_bytes{metabuf="junk"} 268435456` + "\n",

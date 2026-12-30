@@ -45,6 +45,14 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_store_failed` | gauge | `store` | 1 for each store that failed permanently since the start (`articles`, `metadata`, `cycbuff:<name>`, `queue:<peer>`); absent for the others |
 | `gonn_storage_free_bytes` | gauge | | Bytes that gonn can still write on the filesystem of the storage directory (`paths.storage`), without what the filesystem reserves for root. Absent from a scrape if they cannot be read. Buffers and stores that you put on other filesystems are not in it |
 | `gonn_expiry_runs_total` | counter | `result` | Runs of the daily [expiry](../handbook/12-maintenance.md#expiry): `ok`, and `failed` for one that stopped early. `gonn storage expire` and a run that ends because gonn stops are not counted |
+| `gonn_nntp_sessions` | gauge | `state` | Open NNTP sessions: `login` has not logged in, `reader` is one of a reader, `peer` of a peer |
+| `gonn_nntp_sessions_limit` | gauge | | How many there may be in all, [`GONN_MAX_SESSIONS`](environment.md#concurrency) |
+| `gonn_nntp_connections_refused_total` | counter | `reason` | NNTP connections and logins turned away; see [Refused connections](#refused-connections) |
+| `gonn_web_connections` | gauge | `service` | Open connections of the web listener (`management`) and of the plain metrics listener (`metrics`) |
+| `gonn_web_connections_limit` | gauge | `service` | How many [each may have](management-api.md#limits-for-connections) in all |
+| `gonn_web_connections_refused_total` | counter | `service`, `reason` | Those closed at once; see [Refused connections](#refused-connections) |
+| `process_open_fds` | gauge | | Open files of gonn, sockets included. Absent if the system does not tell. |
+| `process_max_fds` | gauge | | How many files gonn may have open. Absent if the system does not tell. |
 | `gonn_articles_total` | counter | `decision` | Transit articles by decision: `accepted`, `refused`, `rejected`, `deferred`, `junk`, `spam` |
 | `gonn_spam_errors_total` | counter | | Articles that went past the [spam filter](nntp-responses.md#the-spam-filter) because it failed. See [the log](log-messages.md) |
 | `gonn_spam_hits_total` | counter | `check`, `action` | [Hits of the spam filter](#hits-of-the-spam-filter) on articles of peers and posts of readers |
@@ -308,6 +316,21 @@ Each article a peer's queue did not take, in all these cases, counts in `gonn_ou
 
 A failed sync is also logged once per store as `sync failed store=<store>`. A buffer whose write failed permanently asks for a sync round at once; the round syncs what the buffer wrote before, and reports the write failure the same way, as `sync failed store=cycbuff:<name> error="buffer write failed: …"`, so it reaches `gonn_store_failed` within one round. A failed sync of a cursor reservation, which a filing runs outside the round, asks for a round in the same way and is reported as `sync failed store=cycbuff:<name> error="buffer sync failed: …"`, also on a site with no other writes. Every permanently failed store appears in `gonn_store_failed` and in the `admission` line of `gonn stats`, with its first error, until a restart.
 
+## Refused connections
+
+`gonn_nntp_connections_refused_total` and `gonn_web_connections_refused_total` count connections that gonn turned away, by `reason`:
+
+| Reason | NNTP | Web |
+|---|---|---|
+| `full` | All sessions are taken. | The listener has as many connections as it may have. |
+| `login_full` | Too many sessions have not logged in. | |
+| `address` | Too many of them are from this address. | The address has too many connections. |
+| `peer`, `account`, `readers` | The peer, the reader's account, or all readers together have their share. | |
+| `displaced` | The session had not logged in, and gonn needed its place for another network. | |
+| `accept_failed` | The system did not hand over a connection, mostly because too many files are open. gonn tries again ten times a second, and each time counts. | The same |
+
+All but `accept_failed` are limits that hold, and no fault by themselves. The [handbook](../handbook/17-troubleshooting.md#connections-are-refused) says what to do about both.
+
 ## The history of metrics
 
 gonn keeps a short past of its metrics by itself, for the charts of its web interfaces. It does so while `web.enabled` is on with `web.peers` or `web.admin`, and needs nothing from Prometheus. It does not replace Prometheus: nothing raises an alert from it. A peer sees [its own part and some sums](management-api.md#get-peersapiv1peerstatistics) in the peers' app.
@@ -323,6 +346,7 @@ Once a minute gonn takes a sample. It keeps a value for each minute for 48 hours
 The names are those of the series above. Where a label is left out, the value is the sum over it. The history has these:
 
 - **The feed:** `gonn_admission_state` for `running`, `gonn_articles_total`, `gonn_offers_deferred_total`, `gonn_accepted_bytes_total`, `gonn_transit_reply_duration_seconds`.
+- **Connections:** `gonn_nntp_sessions`, and of `gonn_nntp_connections_refused_total` and `gonn_web_connections_refused_total` those with the reason `accept_failed`.
 - **Storage:** `gonn_storage_free_bytes`, the three `gonn_article_store_…` series, all of `gonn_filing_…`, `gonn_sync_round…` and `gonn_spool_sync_duration_seconds`, `gonn_spool_syncs_total`, `gonn_spool_sync_seconds_total`, both `gonn_metabuf_…` series, and `gonn_database_sync_duration_seconds` with its count and sum for `articles` and `metadata`.
 - **Readers:** `gonn_reader_post_duration_seconds` and its count, the `gonn_posts_…` series, and `gonn_web_reader_…` without the open databases, with the time for menus only.
 - **Searches:** `gonn_searches_total`, `gonn_search_duration_seconds`, `gonn_search_size_bytes`, `gonn_search_behind_articles`, `gonn_search_lag_seconds`.
@@ -465,6 +489,12 @@ storage default capacity bytes: 1073741824
 | `admission` | `gonn_admission_state`, `gonn_store_failed`. The state, then `; reason: <reason>` unless running, then `; failed: <store> (<error>), …` for each failed store. For example `admission: failed; reason: article store failed; failed: articles (write …: input/output error)`. The reason is `metadata database failed` for `metadata.sqlite`. |
 | `storage free bytes` | `gonn_storage_free_bytes`; `unknown` and the reason if they cannot be read |
 | `expiry runs ok`, `failed` | `gonn_expiry_runs_total` |
+| `nntp sessions login`, `reader`, `peer` | `gonn_nntp_sessions` |
+| `nntp sessions limit` | `gonn_nntp_sessions_limit` |
+| `nntp connections refused full`, `login full`, `address`, `peer`, `account`, `readers`, `displaced`, `accept failed` | `gonn_nntp_connections_refused_total` |
+| `web <service> connections` | `gonn_web_connections` |
+| `web <service> connections limit` | `gonn_web_connections_limit` |
+| `web <service> connections refused full`, `address`, `accept failed` | `gonn_web_connections_refused_total` |
 | `articles accepted`, `refused`, `rejected`, `deferred`, `junk`, `spam` | `gonn_articles_total` |
 | `articles spam reported` | Articles of peers with a hit that were not dropped. `gonn_spam_hits_total`, `gonn_spam_peer_hits_total` and `gonn_spam_rule_hits_total` count the hits; [`gonn spam status`](cli.md#gonn-spam) shows those of the last day and week. |
 | `spam filter failures` | `gonn_spam_errors_total` |

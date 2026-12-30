@@ -225,6 +225,51 @@ tests:
               description: "The article store and the queues grow until it works. Look for 'scheduled expiry incomplete' in the log, then run gonn storage expire."
       - {eval_time: 28h, alertname: GonnExpiryFailed}
 
+  # Nearly all sessions are taken, on one site for long and on one for a moment. One
+  # site has too few files, and one closes connections over a limit, which is no fault.
+  - interval: 1m
+    input_series:
+      - series: 'gonn_nntp_sessions{job="gonn",instance="full",state="login"}'
+        values: '1x60'
+      - series: 'gonn_nntp_sessions{job="gonn",instance="full",state="reader"}'
+        values: '5x10 10x50'
+      - series: 'gonn_nntp_sessions_limit{job="gonn",instance="full"}'
+        values: '12x60'
+      - series: 'gonn_nntp_sessions{job="gonn",instance="burst",state="login"}'
+        values: '5x10 12x5 5x45'
+      - series: 'gonn_nntp_sessions_limit{job="gonn",instance="burst"}'
+        values: '12x60'
+      - series: 'gonn_nntp_connections_refused_total{job="gonn",instance="files",reason="accept_failed"}'
+        values: '0x10 30x50'
+      - series: 'gonn_web_connections_refused_total{job="gonn",instance="files",service="management",reason="accept_failed"}'
+        values: '0x10 20x50'
+      - series: 'gonn_nntp_connections_refused_total{job="gonn",instance="burst",reason="full"}'
+        values: '0x10 50x50'
+      - series: 'gonn_nntp_connections_refused_total{job="gonn",instance="burst",reason="accept_failed"}'
+        values: '0x60'
+    alert_rule_test:
+      - {eval_time: 18m, alertname: GonnSessionsFull}
+      - eval_time: 25m
+        alertname: GonnSessionsFull
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: gonn, instance: full}
+            exp_annotations:
+              summary: "11 NNTP sessions are open on full, nearly all that gonn allows"
+              description: "When all are taken, gonn refuses peers and readers. gonn_nntp_sessions says who has them."
+      - {eval_time: 9m, alertname: GonnAcceptFailing}
+      - eval_time: 15m
+        alertname: GonnAcceptFailing
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: gonn, instance: files, reason: accept_failed}
+            exp_annotations:
+              summary: "gonn on files cannot accept NNTP connections"
+              description: "Probably too many files are open: compare process_open_fds with process_max_fds. Look for 'cannot accept connections' in the log."
+          - exp_labels: {severity: ticket, job: gonn, instance: files, service: management, reason: accept_failed}
+            exp_annotations:
+              summary: "gonn on files cannot accept web connections"
+              description: "Probably too many files are open: compare process_open_fds with process_max_fds. Look for 'cannot accept connections' in the log."
+      - {eval_time: 40m, alertname: GonnAcceptFailing}
+
   # Storage: a saturated writer, and slow syncs on one buffer and of the article
   # store. That of a queue is of several files, and does not count.
   - interval: 1m
@@ -515,12 +560,20 @@ tests:
         values: '1x180'
       - series: 'gonn_expiry_runs_total{job="gonn",instance="ok",result="failed"}'
         values: '0x180'
+      - series: 'gonn_nntp_sessions{job="gonn",instance="ok",state="peer"}'
+        values: '20x180'
+      - series: 'gonn_nntp_sessions_limit{job="gonn",instance="ok"}'
+        values: '256x180'
+      - series: 'gonn_nntp_connections_refused_total{job="gonn",instance="ok",reason="accept_failed"}'
+        values: '0x180'
     alert_rule_test:
       - {eval_time: 179m, alertname: GonnDown}
       - {eval_time: 179m, alertname: GonnAdmissionStopped}
       - {eval_time: 179m, alertname: GonnStoreFailed}
       - {eval_time: 179m, alertname: GonnSyncStalled}
       - {eval_time: 179m, alertname: GonnExpiryFailed}
+      - {eval_time: 179m, alertname: GonnSessionsFull}
+      - {eval_time: 179m, alertname: GonnAcceptFailing}
       - {eval_time: 179m, alertname: GonnRestarted}
       - {eval_time: 179m, alertname: GonnFeedStopped}
       - {eval_time: 179m, alertname: GonnMostlyRejected}

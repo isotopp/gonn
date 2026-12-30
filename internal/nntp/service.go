@@ -14,6 +14,7 @@ import (
 
 	"gonn/internal/admission"
 	"gonn/internal/articles"
+	"gonn/internal/counters"
 	"gonn/internal/listen"
 	"gonn/internal/loginguard"
 	"gonn/internal/metadata"
@@ -98,9 +99,11 @@ type Service struct {
 	connected  *connected
 	refusals   chan struct{} // Refused connections being greeted.
 	refusalLog *refusalLog
-	auth       *loginguard.Slots
-	ingest     chan struct{} // Limits concurrent article filings.
-	searches   *searchlimit.Limit
+	// failedAccepts counts those of all listeners.
+	failedAccepts listen.Failures
+	auth          *loginguard.Slots
+	ingest        chan struct{} // Limits concurrent article filings.
+	searches      *searchlimit.Limit
 	// searchReading has a place for each goroutine that reads articles at this
 	// moment for any XPAT command or long range. The places leave half of the
 	// processors to everything else.
@@ -312,6 +315,14 @@ func (c *Change) Commit() {
 	c.opened = nil
 }
 
+// Connections returns the numbers of the open sessions and of the connections that were
+// turned away.
+func (s *Service) Connections() counters.NNTPConnections {
+	return counters.NNTPConnections{
+		Sessions: s.places.count(), Limit: s.places.limit, Refused: s.refusalLog.counts.Snapshot(), AcceptFailed: s.failedAccepts.Count(),
+	}
+}
+
 // Address returns the address of the active listener with the transport,
 // or the empty string.
 func (s *Service) Address(transport Transport) string {
@@ -333,19 +344,22 @@ func (s *Service) Close() {
 }
 
 func (s *Service) accept(endpoint *nntpListener) {
+	accepts := s.failedAccepts.Watch(serviceName, endpoint.listener)
 	for {
 		conn, err := endpoint.listener.Accept()
 		if err != nil {
 			if errors.Is(err, net.ErrClosed) || s.ctx.Err() != nil {
 				return
 			}
+			accepts.Failed(err)
 			select {
 			case <-s.ctx.Done():
 				return
-			case <-time.After(100 * time.Millisecond):
+			case <-time.After(listen.RetryAfter):
 			}
 			continue
 		}
+		accepts.Worked()
 		s.admit(endpoint.ctx, conn, endpoint.implicit.Load())
 	}
 }

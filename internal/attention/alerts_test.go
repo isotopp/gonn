@@ -41,7 +41,10 @@ func TestTheLimitsAreThoseOfTheAlerts(t *testing.T) {
 		"GonnStoreFailed ticket": {QueueFailed, `gonn_store_failed{store=~"queue:.*"} == 1`, ""},
 		"GonnSyncStalled": {SyncStalled, fmt.Sprintf("rate(gonn_sync_rounds_total[%s]) == 0 and on (job, instance) time() - gonn_start_time_seconds >= %.0f",
 			span(syncStalled), syncStalled.Seconds()), ""},
-		"GonnExpiryFailed":    {ExpiryFailed, fmt.Sprintf(`increase(gonn_expiry_runs_total{result="failed"}[%s]) > 0`, span(expiryWindow)), ""},
+		"GonnExpiryFailed": {ExpiryFailed, fmt.Sprintf(`increase(gonn_expiry_runs_total{result="failed"}[%s]) > 0`, span(expiryWindow)), ""},
+		"GonnSessionsFull": {SessionsFull, fmt.Sprintf("sum without (state) (gonn_nntp_sessions) > %s * gonn_nntp_sessions_limit", number(sessionsShare)), span(sessionsFor)},
+		"GonnAcceptFailing": {AcceptFails, fmt.Sprintf(`increase(gonn_nntp_connections_refused_total{reason="accept_failed"}[%[1]s]) > 0 or increase(gonn_web_connections_refused_total{reason="accept_failed"}[%[1]s]) > 0`,
+			span(acceptWindow)), ""},
 		"GonnDeferring":       {ArticlesDeferred, rate("deferred", deferredWindow) + " > " + number(deferredRate), span(deferredFor)},
 		"GonnWriterSaturated": {WriterBusy, fmt.Sprintf("rate(gonn_filing_busy_seconds_total[%s]) > %s", span(busyWindow), number(busyShare)), span(busyFor)},
 		"GonnSlowSync": {SlowSyncs, fmt.Sprintf("rate(gonn_spool_sync_seconds_total[%[1]s]) / rate(gonn_spool_syncs_total[%[1]s]) > %[2]s"+

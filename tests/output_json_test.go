@@ -350,6 +350,8 @@ type statsJSON struct {
 	Offers        json.RawMessage `json:"offers_deferred"`
 	Transit       json.RawMessage `json:"transit_replies"`
 	ReaderPosts   json.RawMessage `json:"reader_posts"`
+	NNTP          json.RawMessage `json:"nntp_connections"`
+	Web           json.RawMessage `json:"web_connections"`
 	OverLimit     json.RawMessage `json:"posts_over_limit"`
 	Forwarded     json.RawMessage `json:"posts_forwarded"`
 	ForwardFailed json.RawMessage `json:"posts_forward_failed"`

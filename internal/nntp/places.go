@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sync"
 
+	"gonn/internal/counters"
 	"gonn/internal/loginguard"
 )
 
@@ -186,7 +187,7 @@ func (p *place) logInPeer(peer string) (refusal *nntpReply) {
 	defer s.mu.Unlock()
 	switch {
 	case p.left:
-		return &refusedWaiting // It has been closed meanwhile.
+		return &refusedDisplaced
 	case s.peers[peer] >= s.perPeer:
 		return &refusedPeer
 	}
@@ -203,7 +204,7 @@ func (p *place) logInReader(account string, limit int) (refusal *nntpReply) {
 	defer s.mu.Unlock()
 	switch {
 	case p.left:
-		return &refusedWaiting
+		return &refusedDisplaced
 	case s.readers[account] >= limit:
 		return &refusedAccount
 	case s.reading >= s.readersLimit:
@@ -224,7 +225,7 @@ func (p *place) leaveLegacy() (displaced *place, refusal *nntpReply) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if p.left {
-		return nil, &refusedWaiting
+		return nil, &refusedDisplaced
 	}
 	p.leavePeer()
 	if p.waits {
@@ -236,6 +237,15 @@ func (p *place) leaveLegacy() (displaced *place, refusal *nntpReply) {
 	displaced.displace()
 	p.startWaiting()
 	return displaced, nil
+}
+
+// count returns how many sessions there are in each state.
+func (s *sessionPlaces) count() (counts [len(counters.SessionStates)]int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	counts[counters.SessionLogin], counts[counters.SessionReader] = len(s.waiting), s.reading
+	counts[counters.SessionPeer] = s.open - len(s.waiting) - s.reading
+	return counts
 }
 
 // leave gives the place back. It may be called more than once.

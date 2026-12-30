@@ -85,6 +85,8 @@ type Options struct {
 	// SyncRounds, when set, is the daemon's sync round, whose counts
 	// gonn stats and the metrics report.
 	SyncRounds *syncround.Runner
+	// NNTP, when set, returns the numbers of the NNTP connections.
+	NNTP func() counters.NNTPConnections
 	// Spam and SpamStats, when set, are the spam filter and what it found.
 	Spam      *spamfilter.Filter
 	SpamStats *spamstats.Stats
@@ -157,6 +159,7 @@ type Service struct {
 	freeSpace   func() (uint64, error)
 	syncRounds  *syncround.Runner
 	search      *headerfollow.Follower
+	nntp        func() counters.NNTPConnections
 	spam        *spamfilter.Filter
 	spamStats   *spamstats.Stats
 
@@ -230,6 +233,7 @@ func New(options Options) *Service {
 		metrics:    metrics,
 		freeSpace:  freeSpace,
 		syncRounds: options.SyncRounds,
+		nntp:       options.NNTP,
 		search:     options.Search,
 		spam:       options.Spam,
 		spamStats:  options.SpamStats,

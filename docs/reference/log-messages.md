@@ -252,6 +252,8 @@ gonn logs successful logins only for admins, and not those of peers and readers.
 | `login lockout ended` | `INFO` | `addr` | The end of that. Nothing to do. |
 | `connection refused` | `INFO` | `service`, `addr`, `reason` | gonn refused a connection or a login, since too many are open or have not logged in. The other side usually got the reason too. `Closed before login to make room for another network` is a connection that had not logged in when gonn needed its place. At most one line for each address and service in a minute. If it happens to peers or readers you know, see [the limits](environment.md#concurrency). |
 | `web connections refused` | `WARN` | `service`, `count`, `over-total`, `over-address`, `addr` | gonn closed `count` new connections to the web listener (`service=management`) or to the plain metrics listener (`service=metrics`), since too many were open: `over-total` in all, `over-address` from one address. `addr` is the address of the latest. At most one line for each service in a minute. If `addr` is your reverse proxy, name it in `web.trusted-proxies`. If many readers share it, raise `web.max-connections-per-address`. See [the limits](management-api.md#limits-for-connections). |
+| `cannot accept connections` | `WARN` | `service`, `address`, `error` | The system does not hand over new connections to this listener (`service=nntp`, `management` or `metrics`). gonn tries again ten times a second, and logs only the first failure. With `too many open files`, see [the handbook](../handbook/17-troubleshooting.md#connections-are-refused). |
+| `connections are accepted again` | `INFO` | `service`, `address` | The end of that. Nothing to do. |
 
 ## The web interface for readers
 

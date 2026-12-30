@@ -84,6 +84,7 @@ func healthy() *site {
 		Search: headerfollow.Stats{Enabled: true, State: headerfollow.Following, Lag: time.Second},
 		Counters: counters.Snapshot{
 			StorageFree: 100 << 30, ControlChecks: counters.ControlChecks{Ready: true},
+			NNTP:   counters.NNTPConnections{Limit: 100},
 			Spools: []counters.Spool{{Name: buffer}}, Peers: []counters.Peer{{Name: peer, Waiting: 3}},
 		},
 	}, history: map[string]func(int) float64{}}
@@ -137,6 +138,18 @@ func TestEachItemOnBothSidesOfItsLimit(t *testing.T) {
 		{"expiry", ExpiryFailed,
 			func(s *site) { s.Counters.Expiries.LastFailed = now.Add(-25 * time.Hour) },
 			func(s *site) { s.Counters.Expiries.LastFailed = now.Add(-25*time.Hour + time.Second) }},
+		{"sessions, by share", SessionsFull,
+			func(s *site) { s.history[sessionsSeries] = always(90) },
+			func(s *site) { s.history[sessionsSeries] = always(91) }},
+		{"sessions, by time", SessionsFull,
+			func(s *site) { s.history[sessionsSeries] = lately(10, 100, 0) },
+			func(s *site) { s.history[sessionsSeries] = lately(11, 100, 0) }},
+		{"accepts of NNTP", AcceptFails,
+			func(s *site) { s.history[nntpAcceptSeries] = lately(15, 0, 1) },
+			func(s *site) { s.history[nntpAcceptSeries] = lately(14, 0, 1) }},
+		{"accepts of the web", AcceptFails,
+			func(s *site) { s.history[webAcceptSeries] = lately(15, 0, 1) },
+			func(s *site) { s.history[webAcceptSeries] = lately(14, 0, 1) }},
 		{"certificate", CertificateEnds,
 			func(s *site) { s.CertificateEnds = now.Add(14 * 24 * time.Hour) },
 			func(s *site) { s.CertificateEnds = now.Add(14*24*time.Hour - time.Second) }},
@@ -366,6 +379,7 @@ func broken() List {
 		Failed: []admissionstate.FailedStore{{Store: "articles", Err: errDisk}, {Store: "cycbuff:" + buffer, Err: errDisk}, {Store: "queue:" + peer, Err: errDisk}}}
 	bad.Counters.SinceSyncRound = 7 * time.Minute
 	bad.Counters.Expiries.LastFailed = now.Add(-9 * time.Hour)
+	bad.history[sessionsSeries], bad.history[nntpAcceptSeries] = always(98), always(1)
 	bad.CertificateEnds = now.Add(-time.Hour)
 	bad.Counters.StorageFree = 1500 << 20
 	bad.Counters.ControlChecks.Reason = errDisk.Error()

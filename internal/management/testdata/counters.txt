@@ -49,6 +49,27 @@ control messages bad signature: 0
 genuine control messages applied: 3
 genuine control messages older than the last one applied: 1
 group proposals: 7
+nntp sessions login: 4
+nntp sessions reader: 5
+nntp sessions peer: 2
+nntp sessions limit: 12
+nntp connections refused full: 1
+nntp connections refused login full: 2
+nntp connections refused address: 3
+nntp connections refused peer: 4
+nntp connections refused account: 5
+nntp connections refused readers: 6
+nntp connections refused displaced: 7
+nntp connections refused accept failed: 8
+web management connections: 9
+web management connections limit: 256
+web management connections refused full: 1
+web management connections refused address: 2
+web management connections refused accept failed: 3
+web metrics connections: 1
+web metrics connections refused full: 0
+web metrics connections refused address: 0
+web metrics connections refused accept failed: 0
 web reader requests ok: 2
 web reader requests refused: 7
 web reader requests failed: 1

@@ -15,6 +15,7 @@ import (
 	"gonn/internal/controlkeys"
 	"gonn/internal/latency"
 	"gonn/internal/postlimit"
+	"gonn/internal/process"
 	"gonn/internal/spool"
 	"gonn/internal/submission"
 )
@@ -399,6 +400,11 @@ type Snapshot struct {
 	// Databases holds the syncs of the article store, then of the metadata
 	// database, then of each open peer queue by peer.
 	Databases []Database
+	// NNTP and Web are the open connections, and those that were turned away.
+	NNTP NNTPConnections
+	Web  []WebConnections
+	// Process is what gonn takes of the system.
+	Process process.Stats
 	// WebReader counts the requests of the web newsreader.
 	WebReader WebReaderSnapshot
 	// ArticleStore is the size of the article store and what it wrote.

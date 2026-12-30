@@ -111,6 +111,16 @@ func historyReadings(c counters.Snapshot, search *headerfollow.Stats, behindKnow
 		failed += n
 	}
 	rate(failed, "gonn_posts_forward_failed_total")
+	open, failedAccepts := 0, int64(0)
+	for _, n := range c.NNTP.Sessions {
+		open += n
+	}
+	for _, web := range c.Web {
+		failedAccepts += web.AcceptFailed
+	}
+	gauge(float64(open), "gonn_nntp_sessions")
+	rate(c.NNTP.AcceptFailed, "gonn_nntp_connections_refused_total{reason=%q}", counters.AcceptFailed)
+	rate(failedAccepts, "gonn_web_connections_refused_total{reason=%q}", counters.AcceptFailed)
 	web := c.WebReader
 	var requests [len(counters.WebResults)]int64
 	for _, call := range web.Calls {

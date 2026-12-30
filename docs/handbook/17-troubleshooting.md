@@ -385,6 +385,23 @@ journalctl -u gonn --since '1 hour ago' | grep -E 'login (failed|lockout)'
 
 [Chapter 15](15-security.md#logins) explains the limits. The settings are in the [environment reference](../reference/environment.md#login-failures).
 
+## Connections are refused
+
+`GonnSessionsFull` or `GonnAcceptFailing` fires, or peers and readers cannot connect.
+
+**Nearly all sessions are taken.** `gonn stats` shows who has them:
+
+```sh
+gonn stats | grep -E '^nntp (sessions|connections)'
+```
+
+- Many in `nntp sessions reader` or `peer`: the site has grown. Raise [`GONN_MAX_SESSIONS`](../reference/environment.md#concurrency) and restart gonn.
+- Many in `nntp sessions login`: connections that never log in, by a scanner or a client that is set up wrong. They get at most half of the sessions, and gonn closes them after a while. The `connection refused` lines in the log have addresses.
+
+`nntp connections refused` counts [each reason](../reference/metrics.md#refused-connections).
+
+**gonn cannot accept connections.** The log has `cannot accept connections` with the error. If it is `too many open files`, compare `process_open_fds` with `process_max_fds` in the metrics. The [service unit](../examples/systemd/gonn.service) sets the limit with `LimitNOFILE`; raise it there and restart gonn. If gonn has far more files open than it has sessions, web connections and stores, please report it.
+
 ## Slow filing or syncs
 
 `GonnWriterSaturated` or `GonnSlowSync` fires, peers see slow replies, or reader posts take long.

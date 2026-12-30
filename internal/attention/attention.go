@@ -83,6 +83,8 @@ const (
 	FreeSpaceLow        = "free-space-low"
 	QueueFailed         = "queue-failed"
 	ExpiryFailed        = "expiry-failed"
+	SessionsFull        = "sessions-full"
+	AcceptFails         = "accept-fails"
 	ArticlesNotQueued   = "articles-not-queued"
 	ArticlesDeferred    = "articles-deferred"
 	MostlyRejected      = "mostly-rejected"
@@ -128,6 +130,8 @@ var kinds = []struct {
 	{FreeSpaceLow, Warning, "storage", "handbook/06-storage#disk-space"},
 	{QueueFailed, Warning, "peers", "handbook/17-troubleshooting#a-queue-does-not-take-articles"},
 	{ExpiryFailed, Warning, "storage", "handbook/12-maintenance#expiry"},
+	{SessionsFull, Warning, "", "handbook/17-troubleshooting#connections-are-refused"},
+	{AcceptFails, Warning, "", "handbook/17-troubleshooting#connections-are-refused"},
 	{ArticlesNotQueued, Warning, "peers", "handbook/17-troubleshooting#a-queue-does-not-take-articles"},
 	{ArticlesDeferred, Warning, "feed", "handbook/17-troubleshooting#articles-arrive-but-are-not-accepted"},
 	{MostlyRejected, Warning, "feed", "handbook/17-troubleshooting#articles-arrive-but-are-not-accepted"},
@@ -181,6 +185,10 @@ const (
 	syncStalled               = 5 * time.Minute
 	// A daily run and a little more, so that it lasts until the next one has ended.
 	expiryWindow = 25 * time.Hour
+
+	sessionsShare = 0.9 // of the limit
+	sessionsFor   = 10 * time.Minute
+	acceptWindow  = 15 * time.Minute
 
 	rejectedShare                       = 0.5 // of the accepted ones
 	rejectedRate                        = 0.1 // in a second
@@ -384,6 +392,13 @@ func (f *finder) site() {
 	minimum := uint64(max(f.MinFree, leastMinimum))
 	if free := f.Counters.StorageFree; f.Counters.StorageFreeErr == nil && free < 2*minimum {
 		f.add(FreeSpaceLow, nil, "The storage directory has %s left. Below %s, gonn takes no more articles.", size(free), size(minimum))
+	}
+	sessions, limit := f.past.of(sessionsSeries), float64(f.Counters.NNTP.Limit)
+	if held(time.Minute, sessionsFor, mostly, func(at span) bool { return at.mean(sessions) > sessionsShare*limit }, sessions) {
+		f.add(SessionsFull, nil, "For %d minutes, more than %.0f %% of the NNTP sessions that gonn allows have been open. When all are, it refuses peers and readers. The metrics say who has them.", int(sessionsFor.Minutes()), sessionsShare*100)
+	}
+	if f.past.gained(acceptWindow, f.past.of(nntpAcceptSeries)) || f.past.gained(acceptWindow, f.past.of(webAcceptSeries)) {
+		f.add(AcceptFails, nil, "In the last quarter of an hour, gonn could not accept connections. Too many files may be open. Peers, readers and browsers then wait in vain. The log has the reason.")
 	}
 	if !f.Counters.ControlChecks.Ready && !f.ControlChecksOff {
 		f.add(ControlChecksOff, nil, "gonn cannot check the signatures of control messages. So signed messages that create or remove groups have no effect.")

@@ -274,6 +274,9 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | Flush cost | `rate(gonn_spool_sync_seconds_total[5m]) / rate(gonn_spool_syncs_total[5m])` | Milliseconds on SSD |
 | Sync rounds | `rate(gonn_sync_rounds_total[5m])` | About 1, also on an idle site; at 0 a disk hangs |
 | Failed expiry | `increase(gonn_expiry_runs_total{result="failed"}[1d])` | Zero |
+| Free NNTP sessions | `sum without (state) (gonn_nntp_sessions) / gonn_nntp_sessions_limit` | Below 0.9 |
+| Failed accepts | `increase(gonn_nntp_connections_refused_total{reason="accept_failed"}[1h])`, and the same of `gonn_web_connections_refused_total` | Zero |
+| Open files | `process_open_fds / process_max_fds` | Well below 1 |
 | Slow flushes | `histogram_quantile(0.99, rate(gonn_spool_sync_duration_seconds_bucket[5m]))` | Tens of milliseconds at most on SSD |
 | Article store syncs | `histogram_quantile(0.99, sum by (le) (rate(gonn_database_sync_duration_seconds_bucket{database="articles"}[5m])))` | Tens of milliseconds at most on SSD; filing waits for them |
 | Size of the article store | `gonn_article_store_size_bytes` | Levels off once the history window is full |
@@ -313,6 +316,8 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | `GonnStoreFailed` | A buffer or the queue for a peer has failed. A buffer pages, a queue makes a ticket. Both take nothing until a restart | Disk failing or read-only ([chapter 17](17-troubleshooting.md#admission-paused-or-stopped)) |
 | `GonnSyncStalled` | No [sync round](06-storage.md#the-sync-round) has ended for 5 minutes, and gonn did not start just now | A disk that hangs ([chapter 17](17-troubleshooting.md#slow-filing-or-syncs)) |
 | `GonnExpiryFailed` | A daily expiry failed in the last 25 hours | Disk failing, or a failed store; the log line `scheduled expiry incomplete` has the error ([chapter 12](12-maintenance.md#expiry)) |
+| `GonnSessionsFull` | More than 90 % of the NNTP sessions have been open for 10 minutes | More readers or peers than before, or connections that never log in ([chapter 17](17-troubleshooting.md#connections-are-refused)) |
+| `GonnAcceptFailing` | gonn could not accept a connection in the last 15 minutes | Too many open files ([chapter 17](17-troubleshooting.md#connections-are-refused)) |
 | `GonnDeferring` | More than one deferral per second for 15 minutes | Storage error, such as a failed buffer (chapter 17) |
 | `GonnWriterSaturated` | Writer busy over 80 % for 30 minutes | Disk too slow for the feed (chapter 14) |
 | `GonnSlowSync` | Over 0.5 s for each sync of a buffer, the article store or `metadata.sqlite`, for 15 minutes | Slow or failing disk |

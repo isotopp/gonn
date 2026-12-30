@@ -170,7 +170,7 @@ func TestTheReferenceDocHasEveryLabelValue(t *testing.T) {
 
 // metrics.md has exactly the lines of gonn stats that show counters, and says for
 // each series of a scrape which line shows it. gonn stats leaves out the series
-// about searches.
+// about searches, and about the process, whose names do not begin with gonn_.
 func TestTheReferenceDocHasEveryLineOfStats(t *testing.T) {
 	lines := map[string]bool{} // Whether the page has it.
 	for _, line := range strings.Split(textOf(goldenCountersFixture()), "\n") {
@@ -222,7 +222,7 @@ func TestTheReferenceDocHasEveryLineOfStats(t *testing.T) {
 		}
 	}
 	for name := range inCode {
-		if !shown[name] && !strings.HasPrefix(name, "gonn_search") {
+		if !shown[name] && strings.HasPrefix(name, "gonn_") && !strings.HasPrefix(name, "gonn_search") {
 			t.Errorf("%s does not say which line of gonn stats shows %s", metricsDoc, name)
 		}
 	}

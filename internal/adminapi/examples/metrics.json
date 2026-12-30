@@ -104,6 +104,46 @@
       "older": 1
     },
     "group_proposals": 7,
+    "nntp_connections": {
+      "sessions": {
+        "login": 4,
+        "peer": 2,
+        "reader": 5
+      },
+      "sessions_limit": 12,
+      "refused": {
+        "accept_failed": 8,
+        "account": 5,
+        "address": 3,
+        "displaced": 7,
+        "full": 1,
+        "login_full": 2,
+        "peer": 4,
+        "readers": 6
+      }
+    },
+    "web_connections": [
+      {
+        "service": "management",
+        "open": 9,
+        "limit": 256,
+        "refused": {
+          "full": 1,
+          "address": 2,
+          "accept_failed": 3
+        }
+      },
+      {
+        "service": "metrics",
+        "open": 1,
+        "limit": 0,
+        "refused": {
+          "full": 0,
+          "address": 0,
+          "accept_failed": 0
+        }
+      }
+    ],
     "web_reader": {
       "requests": {
         "ok": 2,
@@ -347,6 +387,9 @@
     "gonn_posts_over_limit_total{limit=\"moderated\"}",
     "gonn_posts_forwarded_total",
     "gonn_posts_forward_failed_total",
+    "gonn_nntp_sessions",
+    "gonn_nntp_connections_refused_total{reason=\"accept_failed\"}",
+    "gonn_web_connections_refused_total{reason=\"accept_failed\"}",
     "gonn_web_reader_request_duration_seconds{call=\"GET /groups/{group}/menu\"}",
     "gonn_web_reader_requests_total{result=\"ok\"}",
     "gonn_web_reader_requests_total{result=\"refused\"}",

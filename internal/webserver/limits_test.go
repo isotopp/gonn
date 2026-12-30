@@ -8,8 +8,10 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"os"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -20,6 +22,7 @@ import (
 // place is a listener that clients call from the addresses they like.
 type place struct {
 	calls  chan net.Conn
+	fails  chan error
 	closed chan struct{}
 }
 
@@ -27,6 +30,8 @@ func (p *place) Accept() (net.Conn, error) {
 	select {
 	case conn := <-p.calls:
 		return conn, nil
+	case err := <-p.fails:
+		return nil, err
 	case <-p.closed:
 		return nil, net.ErrClosed
 	}
@@ -44,7 +49,7 @@ func (c caller) RemoteAddr() net.Addr { return c.from }
 
 // served runs a server behind limits in the time of a synctest bubble.
 func served(t *testing.T, limits *webserver.Limits) *place {
-	p := &place{calls: make(chan net.Conn), closed: make(chan struct{})}
+	p := &place{calls: make(chan net.Conn), fails: make(chan error), closed: make(chan struct{})}
 	server := webserver.New(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "a page") }))
 	ended := make(chan error, 1)
 	go func() { ended <- server.Serve(limits.Listener(p)) }()
@@ -207,6 +212,39 @@ func TestRefusalsAreLoggedOnceAMinute(t *testing.T) {
 		expect("without more refusals")
 		p.each(t, "192.0.2.1", "!192.0.2.1")
 		expect("the next one", line("1", "0", "1", "192.0.2.1"))
+	})
+}
+
+// Too many open files end by themselves, so the server goes on. The log has the first
+// failure and the end, and the numbers have all.
+func TestAcceptsThatFail(t *testing.T) {
+	var log lockedLog
+	before := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	defer slog.SetDefault(before)
+	synctest.Test(t, func(t *testing.T) {
+		limits := webserver.NewLimits("test", 2)
+		limits.SetPerAddress(1, nil)
+		p := served(t, limits)
+		full := &net.OpError{Op: "accept", Net: "tcp", Err: os.NewSyscallError("accept", syscall.EMFILE)}
+		p.fails <- full
+		p.fails <- full
+		p.each(t, "192.0.2.1", "!192.0.2.1", "192.0.2.2", "!192.0.2.3", "!192.0.2.4")
+		synctest.Wait()
+		got := log.take()
+		for text, want := range map[string]int{
+			`level=WARN msg="cannot accept connections" service=test address=:0 error="accept tcp: accept: too many open files"`: 1,
+			`level=INFO msg="connections are accepted again" service=test address=:0`:                                            1,
+			"Accept error": 0,
+		} {
+			if n := strings.Count(got, text); n != want {
+				t.Errorf("%d times %q; want %d in\n%s", n, text, want, got)
+			}
+		}
+		want := webserver.Stats{Service: "test", Open: 2, Total: 2, OverTotal: 2, OverAddress: 1, AcceptFailed: 2}
+		if got := limits.Stats(); got != want {
+			t.Errorf("the numbers are %+v; want %+v", got, want)
+		}
 	})
 }
 

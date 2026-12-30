@@ -21,6 +21,9 @@ const (
 	webReaderSeries  = `gonn_web_reader_requests_total{result="failed"}`
 	lagSeries        = "gonn_search_lag_seconds"
 	spamErrorsSeries = "gonn_spam_errors_total"
+	sessionsSeries   = "gonn_nntp_sessions"
+	nntpAcceptSeries = `gonn_nntp_connections_refused_total{reason="accept_failed"}`
+	webAcceptSeries  = `gonn_web_connections_refused_total{reason="accept_failed"}`
 )
 
 func articles(decision string) string {
@@ -51,6 +54,7 @@ func Query(state State) metrichistory.Query {
 	names := []string{
 		articles("accepted"), articles("rejected"), articles("deferred"),
 		admissionSeries, busySeries, debtSeries, mailSeries, webReaderSeries, lagSeries, spamErrorsSeries,
+		sessionsSeries, nntpAcceptSeries, webAcceptSeries,
 	}
 	for _, spool := range state.Counters.Spools {
 		names = append(names, spoolSyncs(spool.Name), spoolSeconds(spool.Name))

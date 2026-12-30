@@ -40,6 +40,8 @@ type Counters struct {
 	// Proposals is the number of unknown groups that gonn proposes.
 	Proposals      *int               `json:"group_proposals"`
 	ProposalsError string             `json:"group_proposals_error,omitempty"`
+	NNTP           NNTPConnections    `json:"nntp_connections"`
+	Web            []WebConnections   `json:"web_connections"`
 	WebReader      WebReader          `json:"web_reader"`
 	Filing         Filing             `json:"filing"`
 	Spools         []SpoolSyncs       `json:"spools"`
@@ -166,6 +168,31 @@ type CommandLatencies struct {
 	TAKETHIS Latency `json:"takethis"`
 }
 
+// NNTPConnections are the open NNTP sessions by state, how many there may be in all, and
+// the connections turned away by reason, under the labels of counters.SessionStates and
+// counters.Refusals.
+type NNTPConnections struct {
+	Sessions map[string]int   `json:"sessions"`
+	Limit    int              `json:"sessions_limit"`
+	Refused  map[string]int64 `json:"refused"`
+}
+
+// WebConnections are the open connections of a web listener, how many there may be in
+// all, or 0 without a limit, and those closed at once.
+type WebConnections struct {
+	Service string     `json:"service"`
+	Open    int        `json:"open"`
+	Limit   int        `json:"limit"`
+	Refused WebRefused `json:"refused"`
+}
+
+// WebRefused counts the connections closed at once, by reason.
+type WebRefused struct {
+	Full         int64 `json:"full"`
+	Address      int64 `json:"address"`
+	AcceptFailed int64 `json:"accept_failed"`
+}
+
 // WebReader is the work of the web newsreader's interface. Menu is the time
 // for a menu.
 type WebReader struct {
@@ -284,6 +311,8 @@ func countersOf(c counters.Snapshot, now time.Time) Counters {
 		ControlChecks: ControlChecks{Ready: c.ControlChecks.Ready,
 			Reason: c.ControlChecks.Reason, Messages: map[string]int64{},
 			Applied: c.ControlChecks.Applied, Older: c.ControlChecks.Older},
+		NNTP:      NNTPConnections{Sessions: map[string]int{}, Limit: c.NNTP.Limit, Refused: map[string]int64{counters.AcceptFailed: c.NNTP.AcceptFailed}},
+		Web:       []WebConnections{},
 		WebReader: webReaderOf(c.WebReader),
 		Filing: Filing{
 			Batches: c.Filings.Batches, Items: c.Filings.Items,
@@ -308,6 +337,16 @@ func countersOf(c counters.Snapshot, now time.Time) Counters {
 		out.ProposalsError = c.ProposalsErr.Error()
 	} else {
 		out.Proposals = &c.Proposals
+	}
+	for _, state := range counters.SessionStates {
+		out.NNTP.Sessions[state.String()] = c.NNTP.Sessions[state]
+	}
+	for _, reason := range counters.Refusals {
+		out.NNTP.Refused[reason.String()] = c.NNTP.Refused[reason]
+	}
+	for _, web := range c.Web {
+		out.Web = append(out.Web, WebConnections{Service: web.Service, Open: web.Open, Limit: web.Limit,
+			Refused: WebRefused{Full: web.OverTotal, Address: web.OverAddress, AcceptFailed: web.AcceptFailed}})
 	}
 	for _, table := range c.SpamKeys {
 		out.SpamFilter.Keys = append(out.SpamFilter.Keys, SpamKeys(table))
@@ -453,6 +492,26 @@ func (c Counters) Text() string {
 		fmt.Fprintf(&out, "group proposals: %d\n", *c.Proposals)
 	} else {
 		fmt.Fprintf(&out, "group proposals: unknown (%s)\n", oneLine(c.ProposalsError))
+	}
+	for _, state := range counters.SessionStates {
+		fmt.Fprintf(&out, "nntp sessions %s: %d\n", state, c.NNTP.Sessions[state.String()])
+	}
+	fmt.Fprintf(&out, "nntp sessions limit: %d\n", c.NNTP.Limit)
+	refused := func(name, reason string, count int64) {
+		fmt.Fprintf(&out, "%s connections refused %s: %d\n", name, strings.ReplaceAll(reason, "_", " "), count)
+	}
+	for _, reason := range counters.Refusals {
+		refused("nntp", reason.String(), c.NNTP.Refused[reason.String()])
+	}
+	refused("nntp", counters.AcceptFailed, c.NNTP.Refused[counters.AcceptFailed])
+	for _, web := range c.Web {
+		fmt.Fprintf(&out, "web %s connections: %d\n", web.Service, web.Open)
+		if web.Limit > 0 {
+			fmt.Fprintf(&out, "web %s connections limit: %d\n", web.Service, web.Limit)
+		}
+		refused("web "+web.Service, "full", web.Refused.Full)
+		refused("web "+web.Service, "address", web.Refused.Address)
+		refused("web "+web.Service, counters.AcceptFailed, web.Refused.AcceptFailed)
 	}
 	web := c.WebReader
 	fmt.Fprintf(&out, "web reader requests ok: %d\nweb reader requests refused: %d\nweb reader requests failed: %d\nweb reader requests aborted: %d\n",

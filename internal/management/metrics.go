@@ -14,7 +14,9 @@ import (
 	"gonn/internal/latency"
 	"gonn/internal/peers"
 	"gonn/internal/postlimit"
+	"gonn/internal/process"
 	"gonn/internal/submission"
+	"gonn/internal/webserver"
 )
 
 // proposalsWait is how long counters waits for the number of proposals.
@@ -72,6 +74,18 @@ func (s *Service) countersInMemory() counters.Snapshot {
 		durations := open.Queue.SyncDurations()
 		snapshot.Databases = append(snapshot.Databases, counters.Database{Database: "queue", Peer: open.Peer, Syncs: durations.Count, Durations: durations})
 	}
+	if s.nntp != nil {
+		snapshot.NNTP = s.nntp()
+	}
+	for _, limits := range []*webserver.Limits{s.webLimits, s.metricsLimits} {
+		if limits == nil {
+			continue
+		}
+		stats := limits.Stats()
+		snapshot.Web = append(snapshot.Web, counters.WebConnections{Service: stats.Service, Open: stats.Open, Limit: stats.Total,
+			OverTotal: int64(stats.OverTotal), OverAddress: int64(stats.OverAddress), AcceptFailed: stats.AcceptFailed})
+	}
+	snapshot.Process = process.Read()
 	snapshot.WebReader = s.webReader.Snapshot()
 	if s.users != nil {
 		snapshot.WebReader.Databases = s.users.Count()
@@ -246,6 +260,33 @@ func prometheusText(c counters.Snapshot) string {
 	fmt.Fprintf(&out, "gonn_web_reader_sessions_active %d\n", web.Sessions)
 	metric("gonn_web_reader_databases_open", "gauge", "Databases of web reader accounts that are open.")
 	fmt.Fprintf(&out, "gonn_web_reader_databases_open %d\n", web.Databases)
+	metric("gonn_nntp_sessions", "gauge", "Open NNTP sessions, by what they are for.")
+	for _, state := range counters.SessionStates {
+		fmt.Fprintf(&out, "gonn_nntp_sessions{state=%q} %d\n", state.String(), c.NNTP.Sessions[state])
+	}
+	metric("gonn_nntp_sessions_limit", "gauge", "NNTP sessions that may be open in all.")
+	fmt.Fprintf(&out, "gonn_nntp_sessions_limit %d\n", c.NNTP.Limit)
+	metric("gonn_nntp_connections_refused_total", "counter", "NNTP connections turned away, by reason, and accepts that failed.")
+	for _, reason := range counters.Refusals {
+		fmt.Fprintf(&out, "gonn_nntp_connections_refused_total{reason=%q} %d\n", reason.String(), c.NNTP.Refused[reason])
+	}
+	fmt.Fprintf(&out, "gonn_nntp_connections_refused_total{reason=%q} %d\n", counters.AcceptFailed, c.NNTP.AcceptFailed)
+	metric("gonn_web_connections", "gauge", "Open connections of each web listener.")
+	for _, web := range c.Web {
+		fmt.Fprintf(&out, "gonn_web_connections{service=%q} %d\n", web.Service, web.Open)
+	}
+	metric("gonn_web_connections_limit", "gauge", "Connections that each web listener may have open in all.")
+	for _, web := range c.Web {
+		if web.Limit > 0 {
+			fmt.Fprintf(&out, "gonn_web_connections_limit{service=%q} %d\n", web.Service, web.Limit)
+		}
+	}
+	metric("gonn_web_connections_refused_total", "counter", "Web connections closed at once, by listener and reason, and accepts that failed.")
+	for _, web := range c.Web {
+		fmt.Fprintf(&out, "gonn_web_connections_refused_total{service=%[1]q,reason=\"full\"} %[2]d\ngonn_web_connections_refused_total{service=%[1]q,reason=\"address\"} %[3]d\n",
+			web.Service, web.OverTotal, web.OverAddress)
+		fmt.Fprintf(&out, "gonn_web_connections_refused_total{service=%q,reason=%q} %d\n", web.Service, counters.AcceptFailed, web.AcceptFailed)
+	}
 	metric("gonn_filing_batches_total", "counter", "Transactions run by the batched filing writer.")
 	fmt.Fprintf(&out, "gonn_filing_batches_total %d\n", c.Filings.Batches)
 	metric("gonn_filing_items_total", "counter", "Filings committed through the batched writer.")
@@ -327,6 +368,14 @@ func prometheusText(c counters.Snapshot) string {
 	for _, peer := range c.Peers {
 		fmt.Fprintf(&out, "gonn_outbound_connections{peer=%s} %d\n", promLabel(peer.Name), peer.Connections)
 	}
+	optional := func(name, help string, value *uint64) {
+		metric(name, "gauge", help)
+		if value != nil {
+			fmt.Fprintf(&out, "%s %d\n", name, *value)
+		}
+	}
+	optional("process_open_fds", "Open files of gonn, sockets included. Absent if the system does not tell.", c.Process.OpenFiles)
+	optional("process_max_fds", "Files that gonn may have open. Absent if the system does not tell.", c.Process.MaxFiles)
 	return out.String()
 }
 
