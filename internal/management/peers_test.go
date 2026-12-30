@@ -296,3 +296,37 @@ func TestPeerStatusShowsTheConnections(t *testing.T) {
 		t.Errorf("status of a peer without an outbound agreement shows connections: %q", text)
 	}
 }
+
+// The setting for the spam filter is saved, shown and taken back.
+func TestPeerWithSpam(t *testing.T) {
+	root := t.TempDir()
+	registry, err := peers.NewRegistry([]peers.Peer{{Name: "feed"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		value  string
+		report bool
+	}{{"report", true}, {"check", false}} {
+		peer, err := management.PeerWithSpam(registry, []string{"feed", c.value})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if registry, err = management.SavePeer(root, registry, peer); err != nil {
+			t.Fatal(err)
+		}
+		saved, err := management.ReadPeer(filepath.Join(root, "feed", "identity.yaml"))
+		if err != nil || saved.SpamReportOnly != c.report {
+			t.Errorf("%s: saved %t, %v", c.value, saved.SpamReportOnly, err)
+		}
+		status := management.PeerStatus{PeerDirections: management.DirectionsOf(peer)}
+		if status.SpamReportOnly != c.report || !strings.Contains(status.Text(), "\nspam filter: "+c.value+"\n") {
+			t.Errorf("%s: %+v\n%s", c.value, status, status.Text())
+		}
+	}
+	for _, args := range [][]string{{"feed"}, {"feed", "off"}, {"other", "report"}} {
+		if _, err := management.PeerWithSpam(registry, args); err == nil {
+			t.Errorf("%q: no error", args)
+		}
+	}
+}

@@ -11,7 +11,7 @@ gonn [command] [--site <dir>] [--output text|json]
 | Flag | Default | Meaning |
 |---|---|---|
 | `--site <dir>` | `$GONN_SITE`, else `.` | The site directory. Every command takes it. |
-| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list`, `peer status`, `storage buffer list`, `search status`, `reader list`, `group list`, `group junk list`, `group unknown list`, `group control list` and `group control key list`; see [JSON output](json-output.md). Every other command refuses it with exit 2 before it does anything. |
+| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list`, `peer status`, `storage buffer list`, `search status`, `spam status`, `reader list`, `group list`, `group junk list`, `group unknown list`, `group control list` and `group control key list`; see [JSON output](json-output.md). Every other command refuses it with exit 2 before it does anything. |
 
 The site directory comes from `--site`, else the `GONN_SITE` environment variable, else the current directory. An empty `GONN_SITE` counts as unset.
 
@@ -435,6 +435,26 @@ While gonn makes the file again, the old and the new one are both on the disk. g
 
 Without room for both, `search disable` deletes the old file, and `search enable` then makes a new one. Until that is complete, searches do without it. When gonn makes the file again only to be smaller, it does this by itself, if the new file then fits.
 
+## `gonn spam`
+
+The [spam filter](nntp-responses.md#the-spam-filter) looks at the articles of peers. Its settings are in [`site.yaml`](site-yaml.md#spam).
+
+| Command | Does |
+|---|---|
+| `spam mode <check> <off\|report\|drop>` | Set `spam.<check>`, as `config set` does. The checks are `crosspost` and `binary`. |
+| `spam status [--output json]` | Show the mode and the limits of each check, and which groups are left out. |
+
+```console
+$ gonn spam mode crosspost drop
+updated spam.crosspost
+$ gonn spam status
+CHECK      MODE    LIMITS
+crosspost  drop    spam.crosspost-limit 14
+binary     report  none
+moderated groups: exempt
+groups that take binaries: those with binaries as a part of their name
+```
+
 ## `gonn peer`
 
 See [chapter 8](../handbook/08-peers.md) and [chapter 9](../handbook/09-subscriptions.md).
@@ -442,7 +462,7 @@ See [chapter 8](../handbook/08-peers.md) and [chapter 9](../handbook/09-subscrip
 | Command | Does |
 |---|---|
 | `peer list [--output json]` | List peers: name, then `inbound`, `outbound`, `inbound,outbound`, or `inactive`. A legacy peer has `legacy,` before that and, if it feeds you, a third column with the hosts, addresses and networks it connects from. The JSON form also has each peer's Path identities. |
-| `peer status <peer> [--output json]` | The peer's Path identities, each direction's state and login, or `legacy` and the addresses, the open outbound connections and the largest number of them, queue size, transfers in progress. |
+| `peer status <peer> [--output json]` | The peer's Path identities, what the spam filter does with its articles (`check` or `report`), each direction's state and login, or `legacy` and the addresses, the open outbound connections and the largest number of them, queue size, transfers in progress. |
 | `peer inbound set <peer> <username> [--password-file <file>] [--path-identity <name>]…` | Create the inbound agreement, or replace its login. `--path-identity` as for `peer outbound set`. |
 | `peer inbound remove <peer> [--yes]` | Remove the inbound agreement, and its pause. Asks first on a terminal. |
 | `peer outbound set <peer> <host:port> <username> [--password-file <file>] [--tls-mode implicit\|starttls] [--tls-ca <file>] [--tls-name <name>] [--connections <n>] [--path-identity <name>]…` | Create the outbound agreement, or change it. With only the peer and at least one option, as in `peer outbound set <peer> --connections 8`, the address, username and password stay as they are. TLS options left out keep their values; an empty value clears one. `--connections` is the largest number of connections to open to the peer, 1 to 16; a new agreement has 4, and leaving it out keeps the number. `--tls-ca` is relative to the site directory unless absolute. `--path-identity`, repeatable, replaces the peer's Path identities, lowercased; an empty value clears them, and leaving it out keeps them. |
@@ -453,6 +473,7 @@ See [chapter 8](../handbook/08-peers.md) and [chapter 9](../handbook/09-subscrip
 | `peer legacy outbound remove <peer> [--yes]` | Remove the legacy outbound feed, and its pause. The queue is kept. Asks first on a terminal. |
 | `peer pause <peer> [inbound\|outbound\|all]` | Pause one direction, or both (the default), until `peer resume` or until the agreement is removed. Changing the agreement keeps the pause. An error for a direction without an agreement. |
 | `peer resume <peer> [inbound\|outbound\|all]` | Resume. |
+| `peer spam <peer> <report\|check>` | With `report`, [the spam filter](nntp-responses.md#the-spam-filter) drops no article of the peer. With `check`, the default, the modes of the checks hold. |
 | `peer purge <peer> [--yes]` | Discard every article waiting for the peer, and keep the peer. Asks first on a terminal, with the count. |
 | `peer remove <peer> [--yes]` | Remove the peer: drop it from the registry, end its sessions and transfers at once, delete its queue, and move `peers/<peer>/` to `peers/.removed/<peer>-<UTC time>/` as a backup. Asks first on a terminal, with the counts `peer status` shows; prints how many waiting articles it discarded. If the queue cannot be deleted, the peer is removed all the same, and the error names the file. The name can be used again, with an empty queue. |
 | `peer subscription limit <peer> <patterns>` | Set the groups you allow the peer. |

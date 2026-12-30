@@ -185,6 +185,9 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 	case "controlmsg.list":
 		list, err := s.admission.ListControls(ctx, req.Args)
 		return list, true, err
+	case "spam.status":
+		status, err := s.spamStatus(req.Args)
+		return status, true, err
 	case "search.status":
 		return s.searchStatus(ctx), true, nil
 	default:
@@ -375,6 +378,8 @@ func (s *daemon) handleLocked(req control.Request) (string, error) {
 		return s.pausePeer(req.Args, true)
 	case "peer.resume":
 		return s.pausePeer(req.Args, false)
+	case "peer.spam":
+		return s.savePeer(management.PeerWithSpam(s.peers, req.Args))
 	case "peer.inbound.set":
 		return s.savePeer(management.InboundPeer(s.peers, req.Args))
 	case "peer.outbound.set":
