@@ -72,12 +72,29 @@ git diff --stat <running revision>..<new revision> -- '*.go' README.md docs/
 
 The new version may:
 
-- **Refuse a store it cannot use.** The stores hold the version of their format. If gonn cannot use one, it does not start, changes nothing, and says why. For a `metadata.sqlite` of schema version 14 or older, it also lists [what to delete](../reference/site-directory.md#a-metadata-database-from-an-older-gonn).
+- **Refuse a store it cannot use.** If gonn sees that it cannot use a buffer, the article store or `metadata.sqlite`, it does not start, changes nothing, and says why. [Not every store](#which-stores-hold-a-version) says which version its format has. For a `metadata.sqlite` of schema version 14 or older, it also lists [what to delete](../reference/site-directory.md#a-metadata-database-from-an-older-gonn).
 - **Migrate `site.yaml`.** The file has a format version in its top-level key `version`; a file without one is version 1. The version describes the file's format, not gonn's release, and changes only when keys move. On start, `gonn serve` brings an older file to the current version step by step, writes the result, and keeps the original next to it as `site.yaml.v1` or `site.yaml.v2`, by its version. If that copy is already there, gonn never overwrites it. Your comments and the order of the keys stay; a removed key's comments move to the key that replaces it. The journal has one `site.yaml migrated` line per change, key by key, and one that names the copy. `gonn config set` does the same if it finds an older file; `gonn reload` reads one as if it had been migrated and writes nothing. If a step can't decide something, gonn does not start, changes nothing, and says what you have to choose. A file with a version this gonn doesn't know, such as one a newer gonn wrote, is refused with the version in the message.
 - **Rewrite `nnrp/readers.yaml`** to add account identities to accounts that lack them.
 - **Drop retired settings.** For example, gonn ignores the old `withdrawal` section of `site.yaml` and leaves it out the next time it saves the file.
 
 Read the commit log for anything else.
+
+### Which stores hold a version
+
+| Store | Version of its format | If gonn does not know the version |
+|---|---|---|
+| `storage/*.cycbuff` | At the beginning of the file, of its positions and of each article | gonn does not start. If only that of an article is unknown, the article counts as overwritten |
+| `storage/metadata.sqlite` | Its schema version | gonn updates versions from 15 on to its own, and does not start with any other |
+| `storage/users/*.sqlite` | Its schema version | gonn starts, but the reader cannot use the web newsreader |
+| `storage/metrics-history.sqlite` | Its schema version | gonn sets the file aside and begins a new one |
+| `storage/headers/` | In the names of its files | gonn makes the header file again |
+| `site.yaml` | The key `version` | gonn updates an older file, and does not start with a newer one |
+| `storage/articles.pebble/` | Only that of Pebble, the database it is made with. gonn's own entries in it have none | gonn does not start with a newer version of Pebble's format. It would not notice other entries |
+| `storage/queues/` | None | gonn skips the lines that it cannot read, with a warning |
+
+The other files, such as `groups.yaml`, `storage.yaml` and those of the peers and accounts, hold no version.
+
+The formats of the article store's entries and of the queues are still those of v0.10.0. A test reads files made by that release, so that a change is noticed before a release. The first change will give them a version, and a store without one then counts as the first.
 
 ## Notes for particular upgrades
 
@@ -233,7 +250,7 @@ Articles accepted while the new version ran are still in the buffers, but the re
 
 **`site.yaml` goes back too.** An older binary refuses a key it doesn't know, `version` included (and `admin` below `web`, and `spam`, before 2026-12-30; `gpg` below `controls`, `junk` below `articles`, `search`, and `show-version` below `web`, before 2026-12-29), so a site whose file was migrated needs the original: after step 1, for example, `mv /var/lib/gonn/site.yaml.v2 /var/lib/gonn/site.yaml`, with the version that the older gonn knows. Changes made since the upgrade, such as with `gonn config set`, are lost with it; make them again in the restored file. If you replaced variables in the environment, put the old ones back in place of the new. **A gonn from before v0.10.0 needs GnuPG 1.4 to check control messages:** install it again if you removed it, and set `GONN_CONTROLS_GPG` in place of `GONN_CONTROLS_CHECK_SIGNATURES` if you used that. Without the copy, remove `version` and write the old keys back by hand, with the table of the upgrade's note read from right to left.
 
-If the upgrade did not change the schema, the old binary starts on the same stores, and step 2 is not needed. Try starting the old binary first; it refuses cleanly if it cannot use one of them.
+If the upgrade did not change the schema, the old binary starts on the same stores, and step 2 is not needed. Try starting the old binary first; it refuses cleanly if it cannot use one of them. It cannot notice a changed format in the article store's entries or the queues, which [hold no version](#which-stores-hold-a-version): if the notes of an upgrade name such a change, do step 2.
 
 ## Version numbers
 
