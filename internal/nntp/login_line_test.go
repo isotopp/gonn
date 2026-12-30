@@ -215,6 +215,34 @@ func TestGuessesFromSeveralSessionsWaitInLine(t *testing.T) {
 	})
 }
 
+// Attempts that were on their way when their address was locked out are not checked any
+// more, and look like a wrong password.
+func TestALockoutEndsTheLoginsUnderWay(t *testing.T) {
+	inBubble(t, func(t *testing.T) {
+		const left, atOnce, burst = 2, 4, 30
+		failures := loginguard.New(loginguard.Options{DelayAfter: 1000, LockoutAfter: 20}, nil, nil)
+		for i := range 20 - left {
+			failures.Fail(tcpAddress("192.0.2.1").AddrPort().Addr(), fmt.Sprintf("before%d", i))
+		}
+		s := newTestSite(t, siteOptions{failures: failures, sessionLimit: 2 * burst, loginsPerAddress: burst})
+		var checked atomic.Int32
+		password.SetVerifyHook(func() { checked.Add(1); time.Sleep(time.Second / 10) })
+		defer password.SetVerifyHook(nil)
+		var guesses sync.WaitGroup
+		for i := range burst {
+			guesses.Go(func() {
+				if _, reply := attemptLogin(s, "192.0.2.1", fmt.Sprintf("name%d", i), "wrong", time.Minute); !strings.HasPrefix(reply, "481 ") {
+					t.Errorf("guess %d got %q", i, reply)
+				}
+			})
+		}
+		guesses.Wait()
+		if n := checked.Load(); n < left || n >= left+atOnce {
+			t.Errorf("%d passwords were checked; the lockout comes after %d", n, left)
+		}
+	})
+}
+
 // The delay of a name can be longer than the login deadline. Then a login that
 // waited for it still gets a place for its password check if all are taken at that
 // moment. Otherwise a stranger could keep a peer out.

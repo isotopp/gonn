@@ -291,6 +291,10 @@ func (s *nntpSession) authenticate(login, secret string) (bool, error) {
 		return true, s.loginReply(400, "Authentication temporarily unavailable")
 	}
 	defer free()
+	// Others from this address may have failed during the wait.
+	if _, lockedOut := failures.Check(addr, login); lockedOut {
+		return s.rejectLogin()
+	}
 	fail := func() (bool, error) {
 		loginguard.LogFailure(string(s.mode), login, addr)
 		failures.Fail(addr, login)
