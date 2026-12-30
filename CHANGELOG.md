@@ -2,11 +2,42 @@
 
 What changed in each release of gonn, newest first, for the people who run a site and the people who use one.
 
-## Next release
+## v0.10.0 (2026-12-30)
+
+Epic: [control messages without GnuPG](developer/done/2026-12-30-drop-gnupg/) ([demo](developer/done/2026-12-30-drop-gnupg/demo.md)).
+
+gonn checks the signatures of control messages itself, and can fetch the keys of the hierarchies again.
 
 ### Security
 
+- **No outside program sees what strangers send.** gonn read signatures with GnuPG 1.4, which is old and written in C. Now it does that itself, for the kinds of signature that Usenet uses. The rules are the same: a revoked key does not count, and an expired one does, with a warning. Compared with GnuPG on 12,000 real messages, gonn accepted nothing that GnuPG refused.
+- **An article with a very long header can no longer stall gonn.** In v0.9.1, a control message of one megabyte could take seconds.
+- **RSA and DSA keys below 1024 bits are refused.** Messages signed with one, as in `hun.*`, wait for you.
 - **The log has every login of an admin,** also those that succeed, as [`login succeeded`](docs/reference/log-messages.md#logins-and-connections) with the name, the access and the address. So you can see when somebody got in, and from where, without the log of a proxy.
+
+### ⚠️ Action required
+
+Before you upgrade:
+
+1. **Remove `GONN_CONTROLS_GPG`** from the environment of the service or container: gonn does not start with it. If it was `off`, set `GONN_CONTROLS_CHECK_SIGNATURES=false`.
+2. **If gonn had no GnuPG until now, look at `gonn group control key list`.** Signed messages take effect from now on, and the first `checkgroups` of a hierarchy whose key is on adds and removes groups. [Narrow or switch off](docs/handbook/07-groups.md#carry-only-a-part-of-a-hierarchy) what you do not want.
+
+If it concerns you:
+
+3. `site.yaml` goes to version 3 at the first start: `controls.gpg` becomes `controls.check-signatures`. The original stays as `site.yaml.v2`, which [going back](docs/handbook/16-upgrading.md#going-back) needs.
+4. **Scripts and dashboards:** the metric `gonn_control_messages_queue_full_total` is gone, and so are its line in `gonn stats` and the fields `gnupg_version` and `queue_full` in the JSON output.
+5. You can uninstall GnuPG 1.4, if nothing else needs it.
+
+### Features
+
+- **[`gonn group control key refresh`](docs/handbook/07-groups.md#refresh-the-keys)**, and a button on the page **Control keys**, fetch the published keys again. A revocation is added at once. A new key is shown beside the old one, and you decide.
+- **Four more keys come with gonn,** switched off: those of `at.*`, `fr.*`, `nl.*` and `us.*`. A new site has them, and `gonn group control key defaults` adds them to yours. For `at.*`, only the collection of the ISC vouches for the key, so compare it before you switch it on.
+- **The check of signatures can be switched in the browser,** on the page **Settings**.
+
+### Infrastructure and cleanup
+
+- The container image has no GnuPG.
+- `make control-keys` downloads the keys for a release.
 
 ## v0.9.1 (2026-12-30)
 

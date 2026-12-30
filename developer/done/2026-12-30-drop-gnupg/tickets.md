@@ -28,8 +28,7 @@ flowchart TB
   classDef done fill:#2da44e,stroke:#116329,color:#ffffff,stroke-width:1px
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
-  class T01,T02,T03,T04,T05,T06,T08,T09,T10 done
-  class T07,T11 inflight
+  class T01,T02,T03,T04,T05,T06,T07,T08,T09,T10,T11 done
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
@@ -42,11 +41,11 @@ flowchart TB
 | 🟢 [T-04: Security review](#t-04) | US-01, US-02 | [T-02](#t-02) | `5986b711` |
 | 🟢 [T-05: Switch over](#t-05) | US-03 | [T-03](#t-03), [T-04](#t-04) | `95edbd47` |
 | 🟢 [T-06: No queue](#t-06) | US-04 | [T-05](#t-05) | `95edbd47` |
-| 🔶 [T-07: Image without GnuPG](#t-07) | US-03 | [T-05](#t-05) | |
+| 🟢 [T-07: Image without GnuPG](#t-07) | US-03 | [T-05](#t-05) | `6fc5d788` |
 | 🟢 [T-08: Fresh keys in a release](#t-08) | US-06 | none | `73a3651a` |
 | 🟢 [T-09: Refresh command](#t-09) | US-07 | [T-05](#t-05), [T-08](#t-08) | `36e1caff` |
 | 🟢 [T-10: Refresh in the browser](#t-10) | US-03, US-07 | [T-09](#t-09) | `36e1caff` |
-| 🔶 [T-11: Handbook](#t-11) | US-05 | [T-06](#t-06), [T-07](#t-07), [T-10](#t-10) | |
+| 🟢 [T-11: Handbook](#t-11) | US-05 | [T-06](#t-06), [T-07](#t-07), [T-10](#t-10) | `f5b0045a` |
 
 Status: approved in advance by the operator on 2026-12-30. The stories are in [`user-stories.md`](user-stories.md).
 
