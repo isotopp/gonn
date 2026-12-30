@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -51,19 +50,21 @@ func TestAWaitOutlastsTheTimeoutsOfTheServer(t *testing.T) {
 				gate := weblogin.New(failures, stopping)
 				gate.SetWait(wait)
 				release := make(chan struct{})
-				holding := make(chan struct{})
-				server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					name, hold := strings.CutPrefix(r.URL.Path, "/hold/")
-					if !hold {
-						name = "alice"
-					}
-					refusal := gate.Check(w, r, "test", name, func() bool {
-						if hold {
-							holding <- struct{}{}
+				if test.busy {
+					// Not over the server, whose short timeouts can end a request on a busy machine.
+					var holding sync.WaitGroup
+					for i := range 4 {
+						holding.Add(1)
+						go gate.Check(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/", nil), "test", fmt.Sprintf("holder%d", i), func() bool {
+							holding.Done()
 							<-release
-						}
-						return true
-					})
+							return true
+						})
+					}
+					holding.Wait()
+				}
+				server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					refusal := gate.Check(w, r, "test", "alice", func() bool { return true })
 					if refusal != nil {
 						w.WriteHeader(refusal.Status)
 					}
@@ -73,16 +74,6 @@ func TestAWaitOutlastsTheTimeoutsOfTheServer(t *testing.T) {
 				server.StartTLS()
 				defer server.Close()
 				defer close(release)
-				if test.busy {
-					for i := range 4 {
-						go func() {
-							if response, err := server.Client().Get(fmt.Sprintf("%s/hold/%d", server.URL, i)); err == nil {
-								_ = response.Body.Close()
-							}
-						}()
-						<-holding
-					}
-				}
 				response, err := server.Client().Post(server.URL+"/login", "", nil)
 				if err != nil {
 					t.Fatal(err)

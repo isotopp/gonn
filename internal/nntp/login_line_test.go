@@ -1,6 +1,7 @@
 package nntp_test
 
 import (
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -71,5 +72,28 @@ func TestALoginPastItsDeadlineWaitsForAPlace(t *testing.T) {
 			t.Errorf("the peer got in after %s; want 33s", took)
 		}
 		others.Wait()
+	})
+}
+
+// While many sessions of one network wait for their password check, a peer from
+// elsewhere waits for one or two.
+func TestAFullLineOfLoginsHoldsUpNoPeer(t *testing.T) {
+	inBubble(t, func(t *testing.T) {
+		const hash = time.Second
+		s := newTestSite(t, siteOptions{sessionLimit: 128})
+		password.SetVerifyHook(func() { time.Sleep(hash) })
+		defer password.SetVerifyHook(nil)
+		var crowd sync.WaitGroup
+		for i := range 28 {
+			crowd.Go(func() {
+				c := s.dialFrom(tcpAddress(fmt.Sprintf("2001:db8:1:%x::1", i)), true)
+				c.login(fmt.Sprintf("guess%d", i), "wrong", 481)
+			})
+		}
+		time.Sleep(hash / 2)
+		if took := timedLogin(s, "192.0.2.2", feedSecret, 281); took >= 3*hash {
+			t.Errorf("the peer got in after %s; want less than %s", took, 3*hash)
+		}
+		crowd.Wait()
 	})
 }

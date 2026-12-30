@@ -336,16 +336,17 @@ func (s *nntpSession) wait(d time.Duration) bool {
 	}
 }
 
-// waitForHashSlot waits for one of the service's hashing slots until the
+// waitForHashSlot waits for one of the service's hashing slots, which the
+// networks get in turn (loginguard.Slots), until the
 // session's login deadline, or for nntpLateLoginTime if that has passed: a
 // stranger who causes a long delay for a name must not keep its owner out by
 // a short crowd at the slots. It returns the function that frees the slot, or
 // false if the deadline passed or the session ended first.
 func (s *nntpSession) waitForHashSlot() (func(), bool) {
-	free := func() { <-s.service.auth }
+	slot := s.service.auth.Join(remoteAddr(s.conn.RemoteAddr()))
 	select {
-	case s.service.auth <- struct{}{}:
-		return free, true
+	case <-slot.Ready():
+		return slot.Leave, true
 	default:
 	}
 	wait := time.Until(s.loginBy)
@@ -355,13 +356,13 @@ func (s *nntpSession) waitForHashSlot() (func(), bool) {
 	deadline := time.NewTimer(wait)
 	defer deadline.Stop()
 	select {
-	case s.service.auth <- struct{}{}:
-		return free, true
+	case <-slot.Ready():
+		return slot.Leave, true
 	case <-deadline.C:
-		return nil, false
 	case <-s.ctx.Done():
-		return nil, false
 	}
+	slot.Leave()
+	return nil, false
 }
 
 // authenticated reports whether the session has logged in. A legacy peer
