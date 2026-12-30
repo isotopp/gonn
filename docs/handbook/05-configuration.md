@@ -237,6 +237,7 @@ These apply to everything the site accepts: articles from peers and posts from r
 | `articles.history-window` | `2160h` (90 days) | How long a Message-ID is remembered at least; up to eight days longer. Also the oldest posting date accepted. |
 | `articles.crosspost-limit` | `5` | Most distinct groups a reader post may name. Does not apply to peer feeds. |
 | `articles.owner-withdrawal-window` | `720h` (30 days) | How long readers can cancel or supersede their own posts. |
+| `articles.strict-cancels` | `false` | Articles without a `Cancel-Lock` [cannot be cancelled](15-security.md#strict-cancels). |
 | `articles.expire-at` | `03:14` | When daily expiry runs, server-local time. |
 
 The history window does two jobs. History keeps the Message-ID of every article gonn accepted or [rejected](../reference/nntp-responses.md#rejected-articles) for at least this long after it arrived, so that the same article is refused if it is offered again. gonn forgets history by the week, so it keeps an ID for up to eight days longer. And an article whose `Injection-Date`, or `Date` without it, is older than the window is rejected, so an old article cannot slip back in after history has forgotten it. A longer window means a larger article store, but filing does not get slower. A shorter one refuses more late or re-injected articles. A change takes effect at the next expiry. 90 days is a common choice. Do not set it shorter than the time articles take to propagate to you, which is usually days at most.

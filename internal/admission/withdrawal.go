@@ -10,7 +10,6 @@ import (
 	"gonn/internal/articles"
 	"gonn/internal/groups"
 	"gonn/internal/spool"
-	"gonn/internal/storage"
 	"gonn/internal/withdrawal"
 )
 
@@ -31,9 +30,10 @@ func withdrawalTarget(incoming article.Parsed) string {
 // applyWithdrawal evaluates local withdrawal within the incoming article's
 // filing transaction. A target with unavailable headers cannot be withdrawn. An
 // incoming article in junk withdraws only what is in junk too: for the rest of
-// the site it counts as rejected. A dropped one withdraws nothing. own is the own
+// the site it counts as rejected. A dropped one withdraws nothing. An article
+// without a lock can be withdrawn by anybody, unless StrictCancels is set. own is the own
 // group that the incoming article is in, or empty.
-func applyWithdrawal(filing articles.Filing, active storage.Snapshot, incoming article.Parsed, own string) error {
+func applyWithdrawal(filing articles.Filing, active State, incoming article.Parsed, own string) error {
 	if own == groups.Spam {
 		return nil
 	}
@@ -48,11 +48,11 @@ func applyWithdrawal(filing articles.Filing, active storage.Snapshot, incoming a
 	if err != nil {
 		return err
 	}
-	for name, buffer := range active.Buffers {
+	for name, buffer := range active.Storage.Buffers {
 		if buffer.ID() != token.BufferID {
 			continue
 		}
-		if own != "" && !active.HoldsOnly(name, own) {
+		if own != "" && !active.Storage.HoldsOnly(name, own) {
 			return nil
 		}
 		raw, err := buffer.Read(token)
@@ -70,6 +70,9 @@ func applyWithdrawal(filing articles.Filing, active storage.Snapshot, incoming a
 		}
 		locks := target.Headers.Values("Cancel-Lock")
 		keys := incoming.Headers.Values("Cancel-Key")
+		if len(locks) == 0 && active.Articles.StrictCancels {
+			return nil
+		}
 		if len(locks) == 0 || withdrawal.Matches(strings.Join(keys, " "), strings.Join(locks, " ")) {
 			return filing.Withdraw(id)
 		}

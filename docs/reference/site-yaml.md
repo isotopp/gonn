@@ -63,6 +63,7 @@ articles:
   crosspost-limit: 5
   owner-withdrawal-window: 720h0m0s
   junk: true
+  strict-cancels: false
 spam:
   exempt-moderated: true
   crosspost: report
@@ -265,6 +266,7 @@ The client's address counts for [failed logins](../handbook/15-security.md#faile
 | `articles.crosspost-limit` | integer | `5` | live | Most distinct groups in a reader post. |
 | `articles.owner-withdrawal-window` | duration | `720h` | live | How long a reader can cancel or supersede their own post. Applies to posts made after the change. |
 | `articles.junk` | boolean | `false` | live | Keep articles of peers that name no carried group in [the group `junk`](nntp-responses.md#articles-for-unknown-groups), instead of rejecting them. It needs a metabuf `junk` with an active buffer, which no storage rule uses, and the site must not carry a group called `junk`. Otherwise `config set` refuses `true`, and the articles are rejected with a warning in the log at the start and at a reload. [`gonn group junk enable`](cli.md#the-group-junk) makes the buffer and sets the key. `init` writes `true`; without the key, it is `false`. |
+| `articles.strict-cancels` | boolean | `false` | live | Articles without a `Cancel-Lock` cannot be cancelled or superseded by others. With `false`, anybody can do that ([chapter 15](../handbook/15-security.md#strict-cancels)). |
 
 All numbers and durations must be positive.
 

@@ -30,7 +30,7 @@ func TestConfigSetHelpListsTheSettableSections(t *testing.T) {
 		"  reader: enabled, posts-per-hour, moderated-posts-per-hour, max-sessions-per-account\n",
 		"  web: enabled, address, peers, readers, admin, show-version, login-wait, max-connections-per-address, trusted-proxies\n",
 		"  metrics: token-file, enabled, address\n",
-		"  articles: max-bytes, history-window, expire-at, crosspost-limit, owner-withdrawal-window, junk\n",
+		"  articles: max-bytes, history-window, expire-at, crosspost-limit, owner-withdrawal-window, junk, strict-cancels\n",
 		"  spam: exempt-moderated, crosspost, crosspost-limit, binary, binary-groups, body, body-limit, body-followup-limit, sender, sender-limit, host, host-limit\n",
 		"  tls: certificate, key\n",
 		"  login: deadline\n",

@@ -40,6 +40,7 @@ What changed in each release of gonn, newest first, for the people who run a sit
 
 - **The newsreader in the browser has signatures.** Readers enter one under **Settings**, with up to 4 lines of 80 characters. It then stands below each text they begin, where they can change it or take it out ([handbook](docs/reader/browser/08-writing.md#your-signature)).
 - **The lines of a signature stay whole.** gonn folded those with more than 72 characters, so some newsreaders showed one line as two. This holds for all programs that post through `/readers/api/v1/`.
+- **You can keep others from cancelling articles without a lock:** set [`articles.strict-cancels`](docs/handbook/15-security.md#strict-cancels) to `true`. It is off by default, as before.
 
 ### Good to know
 
