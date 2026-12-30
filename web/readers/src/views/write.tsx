@@ -1,6 +1,7 @@
 import { Fragment } from "preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
 import type { App } from "../logic/app";
+import { endOfText } from "../logic/signature";
 import { texts } from "../logic/texts";
 import { namesOf, type Writing } from "../logic/write";
 import { classes } from "../../../shared/views/classes";
@@ -8,7 +9,8 @@ import { classes } from "../../../shared/views/classes";
 /**
  * The form for an answer or a new thread. No single key does anything here.
  * The button to post is in the footer, so Enter in a field does not post.
- * An answer begins with the cursor below the quotation.
+ * The cursor begins below the text, which is the quotation in an answer, and
+ * above the signature.
  */
 export function WriteView({ app, writing }: { app: App; writing: Writing }) {
   const form = useRef<HTMLFormElement>(null);
@@ -16,7 +18,8 @@ export function WriteView({ app, writing }: { app: App; writing: Writing }) {
   const { asked, notHere = [], busy, identity } = writing;
   useLayoutEffect(() => {
     const { value } = text.current!;
-    text.current!.setSelectionRange(value.length, value.length);
+    const end = endOfText(value);
+    text.current!.setSelectionRange(end, end);
     text.current!.scrollTop = text.current!.scrollHeight;
     const first = writing.identity ? "#write-name" : writing.subject === "" ? "#write-subject" : "#write-text";
     form.current!.querySelector<HTMLElement>(first)!.focus();

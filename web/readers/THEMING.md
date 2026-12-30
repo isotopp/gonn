@@ -90,5 +90,5 @@ A name on this page stays. A test fails when one is gone from the app, and when 
 | `.help-handbook`, `.help-link` | The line above the keys of a screen, and its link to the handbook for readers |
 | `#rule`, `.rule-form`, `.rule-legend`, `.choice`, `.choice-label`, `.choice-text`, `.rule-about`, `.rule-groups`, `.rule-days`, `.rule-error` | The dialogue for a rule. A `.choice` offers one of a few. |
 | `#rules`, `.rule`, `.rule-text`, `.rule-ended` | The list of rules, with rows like those of groups. One that does nothing any more has `.is-ended`. |
-| `.setting`, `.setting-label`, `.setting-box`, `.setting-help` | A setting |
+| `.setting`, `.setting-label`, `.setting-box`, `.setting-help`, `.setting-name`, `.setting-text`, `.setting-error` | A setting |
 | `#go-to-field`, `#go-to-list`, `.options`, `.option`, `.option-name`, `.option-count`, `.options-note` | The groups to go to. The one that Enter takes has `.is-current`. |

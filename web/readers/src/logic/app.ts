@@ -26,6 +26,7 @@ import * as rules from "./rules";
 import type { Draft } from "./rules";
 import * as searching from "./search";
 import type { Asked, Searching } from "./search";
+import { signatureLack, tidySignature } from "./signature";
 import { SubscriptionQueue } from "./subscriptions";
 import { texts } from "./texts";
 import { takeBack, undoable, withMarks, type Action, type Change } from "./undo";
@@ -2271,6 +2272,17 @@ export class App {
 
   changeSetting(name: "keep-passed-over" | "single-keys" | "fixed-width", value: boolean): void {
     this.save({ [name]: value });
+  }
+
+  /** Keeps the signature for the next text, or returns why it cannot. */
+  changeSignature(text: string): string | undefined {
+    const signature = tidySignature(text);
+    const lack = signatureLack(signature);
+    if (lack === undefined) {
+      this.say(signature === "" ? texts.signatureNone : texts.signatureKept);
+      this.save({ signature: signature === "" ? null : signature });
+    }
+    return lack;
   }
 
   // ---------- groups ----------

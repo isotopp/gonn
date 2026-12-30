@@ -5,6 +5,7 @@ import { ApiError, type Article, type Identity, type PostRequest } from "./api";
 import type { App } from "./app";
 import { headerOf } from "./article";
 import { addressOf } from "./rules";
+import { endOfText, signatureOf, signed } from "./signature";
 import { texts } from "./texts";
 
 export interface Writing {
@@ -218,8 +219,9 @@ function begin(app: App, writing: Pick<Writing, "answers" | "groups" | "subject"
     return app.say(present.busy ? texts.posting : texts.unfinished);
   }
   const known = session?.postIdentity ?? null;
+  const made = { ...writing, text: signed(writing.text, signatureOf(app.state.settings)) };
   showForm(app, {
-    ...writing, key: newKey(), began: beginOf(writing), open: true, busy: false, error: "", again: false, known,
+    ...made, key: newKey(), began: beginOf(made), open: true, busy: false, error: "", again: false, known,
     ...(known ? {} : { identity: nobody }),
   });
 }
@@ -331,7 +333,8 @@ const isAddress = (address: string) => /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]
 
 function missing({ groups, subject, text, identity }: Writing): string | undefined {
   return identity && !isAddress(identity.address.trim()) ? texts.needAddress
-    : namesOf(groups).length === 0 ? texts.needGroup : subject.trim() === "" ? texts.needSubject : text.trim() === "" ? texts.needText : undefined;
+    : namesOf(groups).length === 0 ? texts.needGroup : subject.trim() === "" ? texts.needSubject : text.trim() === "" ? texts.needText
+    : text.slice(0, endOfText(text)).trim() === "" ? texts.needTextAbove : undefined;
 }
 
 export async function post(app: App): Promise<void> {

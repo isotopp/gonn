@@ -309,6 +309,24 @@ describe("writing", () => {
     expect(one("#title").textContent).toBe("Answer");
   });
 
+  it("begins above the signature, which the settings keep", async () => {
+    const { app, one, press } = await show(fakeSite({ a: [1] }).site, "#/group/a");
+    act(() => app.run("settings"));
+    const field = one("#signature") as HTMLTextAreaElement;
+    const keep = async (text: string) => {
+      await act(async () => { field.value = text; field.dispatchEvent(new Event("input", { bubbles: true })); });
+      await act(async () => field.form!.querySelector("button")!.click());
+    };
+    await keep("1\n2\n3\n4\n5");
+    expect(one("#settings [role=alert]").textContent).toContain("5 lines");
+    await keep("Ada");
+    expect([one("#settings [role=alert]").textContent, app.state.settings["signature"]]).toEqual(["", "Ada"]);
+    act(() => app.closeDialog());
+    await press("a", " ", "F");
+    const text = one("#write-text") as HTMLTextAreaElement;
+    expect([text.value.slice(text.selectionStart), text.value.slice(0, text.selectionStart).endsWith("\n\n")]).toEqual(["\n-- \nAda", true]);
+  });
+
   it("sets names of groups apart, and says where the answer goes only while it does", async () => {
     const gonn = fakeSite({ a: [1], b: [1] });
     const strange = { messageId: "<q@x>", groups: [{ group: "a", number: 1 }], answers: null, parts: [], headers: [["Newsgroups", "a"], ["Followup-To", "b,\u202Eevil"]].map(([name, value]) => ({ name, value })) };

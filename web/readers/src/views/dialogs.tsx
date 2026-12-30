@@ -4,6 +4,7 @@ import { Dialog } from "../../../shared/views/dialog";
 import type { App, State } from "../logic/app";
 import { commandsOf, keyText, shortcutsOf } from "../logic/commands";
 import { findGroups } from "../logic/groups";
+import { mostLines, signatureOf } from "../logic/signature";
 import { texts } from "../logic/texts";
 import { PopupView } from "./popup";
 import { RuleView } from "./rules";
@@ -116,7 +117,26 @@ function SettingsView({ app, state }: { app: App; state: State }) {
         </label>
         <span id="single-keys-help" class="setting-help quiet">{texts.settingSingleKeysHelp}</span>
       </p>
+      <SignatureView app={app} state={state} />
     </Dialog>
+  );
+}
+
+function SignatureView({ app, state }: { app: App; state: State }) {
+  const [text, setText] = useState(signatureOf(state.settings));
+  const [error, setError] = useState("");
+  return (
+    <form class="setting" onSubmit={(event) => {
+      event.preventDefault();
+      setError(app.changeSignature(text) ?? "");
+    }}>
+      <label class="setting-name" for="signature">{texts.settingSignature}</label>
+      <textarea id="signature" class="field setting-text" rows={mostLines} dir="auto" aria-describedby="signature-help" value={text}
+        onInput={(event) => setText(event.currentTarget.value)} />
+      <span id="signature-help" class="setting-help quiet">{texts.settingSignatureHelp}</span>
+      <p class="error setting-error" role="alert">{error}</p>
+      <button class="button is-framed">{texts.signatureSave}</button>
+    </form>
   );
 }
 

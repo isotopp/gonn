@@ -42,6 +42,7 @@ Screen readers use single letters themselves. If the two get in each other's way
 | What I pass over is marked read when I leave a group | On at the start. [What it means](README.md#what-you-pass-over-is-marked-read). |
 | Show articles in a fixed-width typeface | For tables and drawings made of letters |
 | Use letters, digits and signs as keys | On at the start. See above. |
+| Signature | Stands below the texts that you begin: [Your signature](08-writing.md#your-signature) |
 
 Your settings hold on all your devices.
 
