@@ -341,7 +341,7 @@ func (s *daemon) reload() (string, error) {
 	// (admission.State), so with the new groups it also gets the new rules.
 	storageReload.Commit()
 	groupsReload.Commit()
-	s.useSpamRules(spamRules)
+	s.spamRules.Use(spamRules)
 	s.useJunkList(junkList) // After the groups lock is free, which it takes.
 	s.renewControlChecks()  // It takes the groups lock too.
 	s.publishPeerRegistry(registry)

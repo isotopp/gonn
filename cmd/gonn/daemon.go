@@ -202,8 +202,8 @@ type daemon struct {
 	// junkList has the groups that the operator decided against. Admission has
 	// a copy.
 	junkList junklist.List
-	// spamRules are the operator's rules of the spam filter, which has a copy.
-	spamRules spamrules.Rules
+	// spamRules are the operator's rules of the spam filter. The book uses the mutex.
+	spamRules *spamdesk.RuleBook
 	// groupsChanged says that a genuine control message has changed the
 	// catalogue. Admission never takes the mutex, so the readers' settings are
 	// published in a goroutine, a moment after the peer has its answer.
@@ -484,7 +484,8 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		}
 		slog.Warn("read the spam hits of the last week, new ones are not saved until a restart", "error", err)
 	}
-	server.useSpamRules(spamRules)
+	server.spamRules = spamdesk.NewRuleBook(siteDir, server.spam, &server.mu)
+	server.spamRules.Use(spamRules)
 	ruleHits, err := restoreSpamRuleHits(ctx, server.spam, controls, state)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -501,7 +502,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		Unknown:       unknown, Spam: server.spam, SpamHits: server.spamHits, SpamStats: server.spamStats,
 	})
 	server.desk = spamdesk.New(spamdesk.Options{
-		Articles: history, Admission: server.admission, Hits: server.spamHits,
+		Articles: history, Storage: storageManager, Admission: server.admission, Rules: server.spamRules, Hits: server.spamHits,
 		PathIdentity: func() string { return server.config().PathIdentity },
 	})
 	server.useJunkList(junkList)

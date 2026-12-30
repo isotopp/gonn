@@ -1,4 +1,4 @@
-package main
+package spamdesk
 
 import (
 	"context"
@@ -19,9 +19,12 @@ import (
 	"gonn/internal/control"
 	"gonn/internal/groups"
 	"gonn/internal/spamfilter"
+	"gonn/internal/spamrules"
 	"gonn/internal/spool"
 	"gonn/internal/storage"
 )
+
+var casino = TriedRule{Described: spamrules.Rule{Field: "body", Pattern: "casino"}}
 
 // reports is a control.Reporter that keeps all.
 type reports struct {
@@ -40,15 +43,15 @@ func (r *reports) Progress(done, _ int64) {
 func (r *reports) Result(result any) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.hits = append(r.hits, result.(triedHit).MessageID)
+	r.hits = append(r.hits, result.(TriedHit).MessageID)
 	if r.onHit != nil {
 		r.onHit()
 	}
 }
 
-// tryingDaemon has articles, the oldest first, which arrived a day apart until now. The
+// tryingDesk has articles, the oldest first, which arrived a day apart until now. The
 // Message-ID of each is <0@x>, <1@x> and so on.
-func tryingDaemon(t *testing.T, bodies ...string) *daemon {
+func tryingDesk(t *testing.T, bodies ...string) *Desk {
 	t.Helper()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "main.cycbuff")
@@ -80,37 +83,29 @@ func tryingDaemon(t *testing.T, bodies ...string) *daemon {
 		t.Fatal(err)
 	}
 	stored := storage.Fixed(storage.Configuration{}, map[string]*spool.Buffer{"main": buffer}, history)
-	return &daemon{articles: history, storage: stored, admission: admission.New(admission.Options{
-		Site: dir, Groups: catalogue, Storage: stored, Spam: spamfilter.New(spamfilter.DefaultSettings()),
-	})}
+	filter := spamfilter.New(spamfilter.DefaultSettings())
+	return New(Options{
+		Articles: history, Storage: stored, Rules: NewRuleBook(dir, filter, &sync.Mutex{}), PathIdentity: func() string { return "" },
+		Admission: admission.New(admission.Options{Site: dir, Groups: catalogue, Storage: stored, Spam: filter}),
+	})
 }
 
 // A whole try reports the known hits of its days, the latest first. The reply has the
 // numbers, and not the hits once more.
 func TestAWholeTryReportsItsHits(t *testing.T) {
 	t.Parallel()
-	s := tryingDaemon(t, "Our casino", "Our casino", "Our garden", "Our CASINO", "The casino")
-	for days, want := range map[string]string{"30": "<4@x> <3@x> <1@x> <0@x> of 5", "4": "<4@x> <3@x> <1@x> of 4", "1": "<4@x> of 1"} {
+	s := tryingDesk(t, "Our casino", "Our casino", "Our garden", "Our CASINO", "The casino")
+	for days, want := range map[int]string{30: "<4@x> <3@x> <1@x> <0@x> of 5", 4: "<4@x> <3@x> <1@x> of 4", 1: "<4@x> of 1"} {
 		got := &reports{}
-		try, err := s.trySpamRule(control.WithReporter(t.Context(), got), []string{"days=" + days, "field=body", "pattern=casino", "groups="})
+		try, err := s.TryAll(control.WithReporter(t.Context(), got), casino, days)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if said := fmt.Sprintf("%s of %d", strings.Join(got.hits, " "), got.looked); said != want {
-			t.Errorf("%s days: %s; want %s", days, said, want)
+			t.Errorf("%d days: %s; want %s", days, said, want)
 		}
 		if !try.Complete || try.Found != len(got.hits) || int64(try.Articles) != got.looked || try.Hits == nil || len(try.Hits) != 0 || try.Before != 0 {
-			t.Errorf("%s days: %+v", days, try)
-		}
-	}
-	for _, args := range [][]string{
-		{"days=0", "field=body", "pattern=x"}, {"days=3651", "field=body", "pattern=x"}, {"days=", "field=body", "pattern=x"},
-		{"days=7", "field=body", "pattern=("}, {"days=7", "field=body", "pattern=x", "days=8"},
-	} {
-		if _, err := s.trySpamRule(t.Context(), args); err == nil {
-			t.Errorf("%q was taken", args)
-		} else if _, words := refusalOf(err); !words {
-			t.Errorf("%q: the browser gets no words for %v", args, err)
+			t.Errorf("%d days: %+v", days, try)
 		}
 	}
 }
@@ -119,10 +114,10 @@ func TestAWholeTryReportsItsHits(t *testing.T) {
 // it had looked at.
 func TestATryStoppedAfterItsFirstHit(t *testing.T) {
 	t.Parallel()
-	s := tryingDaemon(t, "Our casino", "Our casino", "Our casino", "Our garden")
+	s := tryingDesk(t, "Our casino", "Our casino", "Our casino", "Our garden")
 	ctx, stop := context.WithCancel(t.Context())
 	got := &reports{onHit: stop}
-	_, err := s.trySpamRule(control.WithReporter(ctx, got), []string{"days=30", "field=body", "pattern=casino", "groups="})
+	_, err := s.TryAll(control.WithReporter(ctx, got), casino, 30)
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("the try ended with %v", err)
 	}
@@ -131,19 +126,25 @@ func TestATryStoppedAfterItsFirstHit(t *testing.T) {
 	}
 }
 
-// While a try rests or reads, nobody waits for the daemon's mutex.
-func TestATryHoldsNoMutex(t *testing.T) {
+// While a try rests or reads, nobody waits for the lock of the rules.
+func TestATryHoldsNoLock(t *testing.T) {
 	t.Parallel()
-	s := tryingDaemon(t, "Our casino", "Our garden")
+	s := tryingDesk(t, "Our casino", "Our garden")
+	lock := s.rules.lock.(*sync.Mutex)
+	rules, err := spamrules.Alone(spamrules.Rule{Name: "casino", Field: "body", Pattern: "casino"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.rules.Use(rules)
 	got := &reports{}
 	got.onHit = func() {
-		if !s.mu.TryLock() {
-			t.Error("the try reads with the daemon's mutex")
+		if !lock.TryLock() {
+			t.Error("the try reads with the lock of the rules")
 			return
 		}
-		s.mu.Unlock()
+		lock.Unlock()
 	}
-	if _, err := s.trySpamRule(control.WithReporter(t.Context(), got), []string{"days=30", "field=body", "pattern=casino"}); err != nil || len(got.hits) != 1 {
+	if _, err := s.TryAll(control.WithReporter(t.Context(), got), TriedRule{Name: rules.At(0).Name}, 30); err != nil || len(got.hits) != 1 {
 		t.Errorf("%v, %v", got.hits, err)
 	}
 }
@@ -175,6 +176,6 @@ func TestTheExampleOfATry(t *testing.T) {
 			t.Errorf("the %s of the example are\n%s\nand gonn makes\n%s", name, data, again)
 		}
 	}
-	same("hits", example.Results, &[]triedHit{})
-	same("numbers", example.Answer, &spamRuleTry{})
+	same("hits", example.Results, &[]TriedHit{})
+	same("numbers", example.Answer, &Try{})
 }

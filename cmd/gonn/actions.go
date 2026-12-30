@@ -225,7 +225,7 @@ func init() {
 		"spam.drop":        {run: func(c call) (any, error) { return c.s.spamDrop(c.ctx, c.by, c.Args) }},
 		"spam.rule.add":    {locked: true, run: func(c call) (any, error) { return c.s.changeSpamRule(c.Args, true) }},
 		"spam.rule.set":    {locked: true, run: func(c call) (any, error) { return c.s.changeSpamRule(c.Args, false) }},
-		"spam.rule.remove": {locked: true, run: func(c call) (any, error) { return c.s.removeSpamRules(c.Args) }},
+		"spam.rule.remove": {locked: true, run: func(c call) (any, error) { return c.s.spamRules.Remove(c.Args) }},
 
 		"user.list": {locked: true, run: func(c call) (any, error) {
 			list := c.s.readers.List()

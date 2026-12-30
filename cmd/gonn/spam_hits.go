@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -130,13 +129,7 @@ func readArticleFile(cmd *cobra.Command, name string) ([]byte, error) {
 	if len(raw) > maxTestedFile {
 		return nil, errors.New("the article is larger than 4 MiB")
 	}
-	return withLineEnds(raw), nil
-}
-
-// withLineEnds returns an article with the line ends that it has in NNTP.
-func withLineEnds(raw []byte) []byte {
-	raw = bytes.ReplaceAll(raw, []byte("\r\n"), []byte("\n"))
-	return bytes.ReplaceAll(raw, []byte("\n"), []byte("\r\n"))
+	return spamdesk.WithLineEnds(raw), nil
 }
 
 // listSpamHits lists the hits that fit args, each of which is the name of a flag

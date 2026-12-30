@@ -415,8 +415,8 @@ func (v *viewedHit) describe(line articleLine) {
 	}
 }
 
-// SenderAndSubject returns the two as the list has them.
-func SenderAndSubject(raw []byte) (sender, subject string) {
+// senderAndSubject returns the two as the list has them.
+func senderAndSubject(raw []byte) (sender, subject string) {
 	line := readLine(raw)
 	return strings.TrimSpace(line.sender.text), strings.TrimSpace(line.subject.text)
 }

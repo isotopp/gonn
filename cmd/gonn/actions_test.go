@@ -10,6 +10,8 @@ import (
 
 	"gonn/internal/control"
 	"gonn/internal/reader"
+	"gonn/internal/spamdesk"
+	"gonn/internal/spamfilter"
 )
 
 // These run under the daemon's mutex, from their beginning to their end.
@@ -49,7 +51,10 @@ var holdPostsBelow = []string{"group.junk.disable"}
 // it has them.
 func TestTheLocksOfEachAction(t *testing.T) {
 	onlyLocks := func() *daemon {
-		return &daemon{site: t.TempDir(), readerCore: reader.New(reader.Options{}, reader.Settings{})}
+		s := &daemon{site: t.TempDir(), readerCore: reader.New(reader.Options{}, reader.Settings{}), spam: spamfilter.New(spamfilter.DefaultSettings())}
+		s.spamRules = spamdesk.NewRuleBook(s.site, s.spam, &s.mu)
+		s.desk = spamdesk.New(spamdesk.Options{Rules: s.spamRules, PathIdentity: func() string { return s.config().PathIdentity }})
+		return s
 	}
 	for _, name := range control.ActionNames() {
 		request := control.Request{Action: name}
