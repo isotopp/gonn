@@ -130,7 +130,7 @@ Each failed login, a refused one included, logs one line:
 2026/12/14 15:07:23 WARN login failed service=management user="evil addr=192.0.2.1 \"x" addr=127.0.0.1
 ```
 
-`service` is `transit` for an NNTP session before `MODE READER`, `reader` after it, `management` for the peers' web app, or `web-reader` for the readers' web interface, and `addr` is the client's address, not its /64. The name is cut to 64 bytes and quoted when it holds a blank, a quote, an equals sign or a control character, so a name cannot forge a field or a line. A lockout logs its start and its end once each, with the address as counted (an IPv6 address as its /64):
+`service` is `transit` for an NNTP session before `MODE READER`, `reader` after it, `management` for the peers' web app, `web-reader` for the readers' web interface, or `admin` for the admin interface, and `addr` is the client's address, not its /64. The name is cut to 64 bytes and quoted when it holds a blank, a quote, an equals sign or a control character, so a name cannot forge a field or a line. A lockout logs its start and its end once each, with the address as counted (an IPv6 address as its /64):
 
 ```text
 2026/12/14 15:06:40 WARN login lockout started addr=127.0.0.1 until=2026-12-14T15:07:10.745+01:00
@@ -145,7 +145,7 @@ gonn's own lockout lasts minutes and is forgotten on restart. To block an addres
 
 ```ini
 [Definition]
-failregex = WARN login failed service=(?:transit|reader|management|web-reader) user=(?:"(?:[^"\\]|\\.)*"|[^"\s]+) addr=<ADDR>$
+failregex = WARN login failed service=(?:transit|reader|management|web-reader|admin) user=(?:"(?:[^"\\]|\\.)*"|[^"\s]+) addr=<ADDR>$
 datepattern = ^%%Y/%%m/%%d %%H:%%M:%%S
 journalmatch = _SYSTEMD_UNIT=gonn.service
 ```

@@ -59,6 +59,7 @@ func (s *Service) serveAuthenticatedMetrics(w http.ResponseWriter, r *http.Reque
 
 func (s *Service) serveMetrics(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", prometheusContentType)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	_, _ = w.Write([]byte(s.prometheusText(r.Context())))
 }
 

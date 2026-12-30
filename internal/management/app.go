@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"gonn/internal/adminapi"
 	"gonn/internal/handbooks"
 	"gonn/internal/readerapi"
 	"gonn/internal/site"
@@ -55,6 +56,8 @@ func webInterfaces(cfg site.WebSettings) []webInterface {
 			"For people with a reader account here.", "You log in with it."}},
 		{cfg.Peers, webInterface{"/peers/", "Manage your news feed",
 			"For peers of this site, who choose the groups they get.", "You log in with your peer login."}},
+		{cfg.Admin, webInterface{"/admin/", "Administer this site",
+			"For the people who run this site.", "You log in with an admin account."}},
 	} {
 		if each.on {
 			on = append(on, each.webInterface)
@@ -99,6 +102,12 @@ func (s *Service) newWebMux(cfg site.WebSettings) (*http.ServeMux, error) {
 		registerApp(mux, "/readers/", s.readersApp)
 		if s.readerAPI != nil {
 			mux.Handle(readerapi.Prefix, s.readerAPI)
+		}
+	}
+	if cfg.Admin {
+		registerApp(mux, "/admin/", s.adminApp)
+		if s.adminAPI != nil {
+			mux.Handle(adminapi.Prefix, s.adminAPI)
 		}
 	}
 	return mux, nil

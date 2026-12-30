@@ -100,7 +100,8 @@ import (
 //     (loginguard.Counter), the post counter's lock (postlimit.Counter), the
 //     lock of the web readers' databases (userdb.Set), readerapi's counts
 //     of running requests, the lock of their sessions' counter
-//     (counters.WebReader), the lock of the table of unknown groups
+//     (counters.WebReader), the lock of the admin interface's sessions
+//     (adminapi), the lock of the table of unknown groups
 //     (unknowngroups.Table), the lock of the legacy peers' addresses
 //     (legacyaddr.Book), and the admission state's lock
 //     (admissionstate.Tracker), which is taken last of all.
@@ -114,6 +115,9 @@ import (
 // settings, which read the catalogue (admission.Groups).
 // No package takes the daemon's mutex; management runs its callbacks
 // under it through Options.Locked.
+//
+// The web admin interface (web_admin.go) runs the control actions as the socket
+// does. Its calls hold none of these locks when they do.
 //
 // Submitting mail, for a reader's post or for mail check, holds none of
 // these locks.
@@ -464,12 +468,19 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	defer server.addresses.Stop()
 	server.nntp = server.newNNTPService(ctx)
 	defer server.nntp.Close()
+	webActions, stopWebActions := context.WithCancel(ctx)
+	defer stopWebActions()
 	server.management = management.New(management.Options{
 		Site: siteDir, Certificate: server.currentCertificate, Locked: server.managementLocked, Started: server.started,
 		Admission: server.admission, History: history, Controls: controls, Storage: storageManager, Outbound: server.outbound,
 		FreeSpace:  func() (uint64, error) { return freeSpaceOf(hooks, storageDir) },
 		SyncRounds: server.rounds, Search: server.headers, LoginFailures: server.logins, Readers: server.readerCore, Users: server.users,
-		PeersApp: web.Peers, ReadersApp: web.Readers, Handbooks: handbooks.Published,
+		Admins: &server.admins, AdminSite: server.webSite,
+		// An action does not end with its request, so it gets this context.
+		AdminAct: func(account string, req control.Request) (control.Response, error) {
+			return server.respondToWeb(webActions, account, req)
+		},
+		PeersApp: web.Peers, ReadersApp: web.Readers, AdminApp: web.Admin, Handbooks: handbooks.Published,
 		Version: releaseName(),
 	})
 	server.management.SetLoginWait(cfg.Web.LoginWait)
@@ -481,7 +492,10 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		return err
 	}
 	listeners.commit()
-	defer server.management.Close()
+	defer func() {
+		stopWebActions() // Close waits for them.
+		server.management.Close()
+	}()
 	server.warnExposedMetrics()
 	warnLegacyPeers(registry)
 	stopOutbound := server.outbound.Start(ctx)

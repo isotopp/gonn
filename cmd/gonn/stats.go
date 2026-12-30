@@ -39,10 +39,15 @@ func (s *daemon) stats(ctx context.Context) statsReply {
 	// are read under it as one snapshot. The counters are read without it,
 	// because counting can open a peer queue.
 	s.mu.Lock()
-	addresses := listenerAddresses{
+	addresses := s.listenerAddresses()
+	s.mu.Unlock()
+	return statsReply{Listeners: addresses, Counters: s.management.StatsCounters(), Storage: s.storage.Stats(ctx)}
+}
+
+// listenerAddresses requires the daemon's mutex.
+func (s *daemon) listenerAddresses() listenerAddresses {
+	return listenerAddresses{
 		NNTPImplicitTLS: s.nntp.Address(nntp.ImplicitTLS), NNTPStartTLS: s.nntp.Address(nntp.StartTLS),
 		ManagementHTTPS: s.management.Address(), MetricsHTTP: s.management.MetricsAddress(),
 	}
-	s.mu.Unlock()
-	return statsReply{Listeners: addresses, Counters: s.management.StatsCounters(), Storage: s.storage.Stats(ctx)}
 }

@@ -1,0 +1,88 @@
+package adminapi
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strconv"
+
+	"gonn/internal/control"
+)
+
+// apiError is an error as the app gets it. The app goes by the code, and may show
+// the text.
+type apiError struct {
+	status     int
+	code, text string
+	// retryAfter, in seconds, is sent unless it is zero.
+	retryAfter int
+}
+
+func (e *apiError) Error() string { return e.code + ": " + e.text }
+
+func badRequest(text string) *apiError {
+	return &apiError{status: http.StatusBadRequest, code: "bad_request", text: text}
+}
+
+// These, bad_request and refused are all errors that there are.
+var (
+	errNoSession = &apiError{status: http.StatusUnauthorized, code: "no_session", text: "Log in first."}
+	// errNoAccounts takes the place of errNoSession and errLoginFailed on the calls
+	// for the session, so that the login page can say what to do.
+	errNoAccounts   = &apiError{status: http.StatusUnauthorized, code: "no_accounts", text: "There is no admin account yet. Make one on the server with: gonn admin add <name>"}
+	errLoginFailed  = &apiError{status: http.StatusUnauthorized, code: "login_failed", text: "Wrong name or password."}
+	errOtherSite    = &apiError{status: http.StatusForbidden, code: "other_site", text: "The request came from another site."}
+	errReadOnly     = &apiError{status: http.StatusForbidden, code: "read_only", text: "Your account can only see the statistics."}
+	errNotFound     = &apiError{status: http.StatusNotFound, code: "not_found", text: "Not found."}
+	errWrongMethod  = &apiError{status: http.StatusMethodNotAllowed, code: "wrong_method", text: "This address does not take that method."}
+	errReload       = &apiError{status: http.StatusConflict, code: "reload", text: "gonn has another version of this page. Load it again."}
+	errTooLarge     = &apiError{status: http.StatusRequestEntityTooLarge, code: "too_large", text: "The request is too large."}
+	errNotJSON      = &apiError{status: http.StatusUnsupportedMediaType, code: "not_json", text: "Content-Type must be application/json."}
+	errInternal     = &apiError{status: http.StatusInternalServerError, code: "internal", text: "Something went wrong on the server. Its log has the reason."}
+	errBusy         = &apiError{status: http.StatusServiceUnavailable, code: "busy", text: "The server is busy. Try again.", retryAfter: 1}
+	errUnavailable  = &apiError{status: http.StatusServiceUnavailable, code: "unavailable", text: "Temporarily unavailable. Try again.", retryAfter: 1}
+	errStillRunning = &apiError{status: http.StatusServiceUnavailable, code: "still_running", text: "This takes longer, and goes on. The journal shows when it is done."}
+)
+
+func refused(words string) *apiError {
+	return &apiError{status: http.StatusUnprocessableEntity, code: "refused", text: words}
+}
+
+// errorAnswer is the body of an error.
+type errorAnswer struct {
+	Error errorDetails `json:"error"`
+}
+
+type errorDetails struct {
+	Code string `json:"code"`
+	Text string `json:"text"`
+}
+
+// RefuseUnavailable answers a request that the listener gets while gonn stops.
+func RefuseUnavailable(w http.ResponseWriter, r *http.Request) { writeError(w, r, errUnavailable) }
+
+// writeError sends err, and logs it if only the operator can do something about it.
+func writeError(w http.ResponseWriter, r *http.Request, err error) {
+	reply, ok := err.(*apiError)
+	if !ok {
+		// Only at the top: an error that has a refusal and a fault is a fault.
+		refusal, isRefusal := err.(*control.Refusal)
+		switch {
+		case isRefusal:
+			reply = refused(refusal.Words)
+		case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+			reply = errUnavailable
+		default:
+			reply = errInternal
+			slog.Error("admin request failed", "call", r.Pattern, "error", err)
+		}
+	}
+	if reply.retryAfter > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(reply.retryAfter))
+	}
+	// Two strings are always JSON.
+	body, _ := json.Marshal(errorAnswer{errorDetails{reply.code, reply.text}})
+	sendJSON(w, reply.status, body)
+}
