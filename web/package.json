@@ -3,9 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc --noEmit && npm run build:peers && npm run build:readers",
+    "build": "tsc --noEmit && npm run build:peers && npm run build:readers && npm run build:admin",
     "build:peers": "vite build peers --base /peers/v1/ --outDir ../dist/peers/v1 --emptyOutDir",
     "build:readers": "vite build readers --base /readers/v1/ --outDir ../dist/readers/v1 --emptyOutDir",
+    "build:admin": "vite build admin --base /admin/v1/ --outDir ../dist/admin/v1 --emptyOutDir",
     "test": "vitest run"
   },
   "devDependencies": {

@@ -10,15 +10,16 @@ This chapter describes who can reach what on a gonn site, with which credential,
 | NNTP listeners, transit mode | Peers | Inbound username and password (per peer) | Offer articles. Nothing else. |
 | STARTTLS listener, without TLS | [Legacy peers](#legacy-peers) | Their address | Offer articles. Nothing else. |
 | NNTP listeners, reader mode (after `MODE READER`, while `reader.enabled` is on) | Readers | Reader username and password | Read allowed groups; post to allowed groups, and so send mail to the moderators of moderated ones; cancel own posts |
-| Management HTTPS `/peers/` | Peers' staff | Inbound login or dedicated management login | Read the peer's subscription; change its request |
+| Management HTTPS `/peers/` | Peers' staff | Inbound login or dedicated management login | Read the peer's subscription and statistics, and the [sums of the whole site](../reference/management-api.md#get-peersapiv1peerstatistics); change its request |
 | Management HTTPS `/readers/`, if `web.readers` is on | Readers | Reader username and password, then a session cookie | As in reader mode, and keep their own groups, marks, rules and settings |
+| Management HTTPS `/admin/`, if [`web.admin`](20-admin-interface.md) is on | [Admins](20-admin-interface.md#who-gets-in) | Admin name and password, then a session cookie | Read all statistics; with full access, also the [journal of changes](#who-changed-what). Changes nothing |
 | Management HTTPS `/` and `/handbooks/` | Anyone who can reach it | None | Read the welcome page and this documentation |
 | Management HTTPS `/metrics` | Prometheus | Bearer token from `metrics.token-file` | Read counters |
 | Metrics HTTP | Anyone who can reach it | None | Read counters |
 | Outbound connections | gonn, to peers | Outbound password per peer, stored in plain text; none for a legacy peer | Offer articles to the peer |
 | Outbound mail | gonn, to the mail server in `mail.server` | Password in `mail.password-file`, in plain text | Send mail as `mail.from`, to the addresses in the moderators list |
 
-Every network service except metrics HTTP requires TLS 1.2 or later, and every NNTP command except `CAPABILITIES`, `HELP`, `STARTTLS`, `MODE READER` and `QUIT` requires TLS. Every command that reads, offers, or posts an article also requires a login. The exception to both are the commands with which a [legacy peer](#legacy-peers) offers its articles. A login works only where the table says: a peer login not for reading, a reader login not for transit or a peer's subscription. On NNTP the session's mode decides which accounts a login is checked against, and `MODE READER` must come before the login. Two kinds work in two places. A reader login is good for NNTP and the web interface. The inbound login also manages the peer's subscription; give the peer a dedicated management login if its staff should not have the feed password (chapter 9).
+Every network service except metrics HTTP requires TLS 1.2 or later, and every NNTP command except `CAPABILITIES`, `HELP`, `STARTTLS`, `MODE READER` and `QUIT` requires TLS. Every command that reads, offers, or posts an article also requires a login. The exception to both are the commands with which a [legacy peer](#legacy-peers) offers its articles. A login works only where the table says: a peer login not for reading, a reader login not for transit or a peer's subscription, and neither for the admin interface. On NNTP the session's mode decides which accounts a login is checked against, and `MODE READER` must come before the login. Two kinds work in two places. A reader login is good for NNTP and the web interface. The inbound login also manages the peer's subscription; give the peer a dedicated management login if its staff should not have the feed password (chapter 9).
 
 ## The control socket
 
@@ -41,6 +42,8 @@ gonn creates everything in the site directory private to the daemon user (direct
 | `peers/<peer>/identity.yaml` | Inbound verifier; **outbound password in plain text** | Refuses to load it unless it is a regular file closed to group and others |
 | `peers/<peer>/` | Peer files | Refuses to write to it unless it is private |
 | `nnrp/readers.yaml` | Reader verifiers | Refuses to load it unless private |
+| `admins.yaml` | Admin verifiers | Refuses to load it unless private |
+| `storage/metadata.sqlite` | [Who changed what](#who-changed-what), without passwords, and what [unknown groups](#unknown-groups) need | Nothing; it creates it `0600` |
 | `storage/users/*.sqlite` | [What each web reader reads](#what-you-can-see-of-a-reader), and hashes of session secrets | Nothing; it creates them `0600` in a directory of mode `0700` |
 | `tls.key` | TLS private key | Refuses to start or reload unless it is a regular file closed to group and others |
 | Mail password file (`mail.password-file`) | Password for the mail server, **in plain text** | Refuses to start, reload or change a setting while `mail.server` is set, unless it is a regular file closed to group and others |
@@ -50,14 +53,15 @@ gonn creates everything in the site directory private to the daemon user (direct
 
 Keep the site directory `0700` and owned by the daemon user. If the TLS key lives outside the site directory, as with the hooks in chapter 4, it must still be owned by the daemon user with mode `0600`.
 
-Passwords for peers' inbound logins, management logins, and readers are stored as Argon2id verifiers. Outbound peer passwords and the mail password must be usable, so they are stored as given. Treat backups as secret (chapter 13).
+Passwords for peers' inbound logins, management logins, readers, and admins are stored as Argon2id verifiers. Outbound peer passwords and the mail password must be usable, so they are stored as given. Treat backups as secret (chapter 13).
 
 ## Network exposure
 
 - **NNTP**: peers and readers share the two ports. Without readers, open them to your peers' addresses only, if you can: firewall rules by peer address add a layer the login alone does not. With readers, open them to your readers too, and if those are on known networks, restrict the ports to those networks and your peers.
-- **Management HTTPS**: open to peers who manage their subscriptions, to readers if `web.readers` is on, and to Prometheus if it uses the token endpoint. Nothing else is served there except `/metrics`, the two web apps with their interfaces, the welcome page, and the handbooks. The pages are served with a strict content security policy (`default-src 'self'`, no framing, no form posts), and they load nothing from other sites: their scripts and stylesheets come from the listener itself, and their API calls go to the same listener.
+- **Management HTTPS**: open to peers who manage their subscriptions, to readers if `web.readers` is on, to admins if `web.admin` is on, and to Prometheus if it uses the token endpoint. Nothing else is served there except `/metrics`, the three web apps with their interfaces, the welcome page, and the handbooks. The pages are served with a strict content security policy (`default-src 'self'`, no framing, no form posts), and they load nothing from other sites: their scripts and stylesheets come from the listener itself, and their API calls go to the same listener.
+- **The admin interface** is on the same port as the rest, so whoever reaches the newsreader reaches its login page. If your admins come from known addresses, [let only those reach `/admin/`](20-admin-interface.md#limit-it-to-some-addresses). While `web.admin` is off, as it is by default, there is nothing at that path.
 - **The handbooks** at `/handbooks/` are there for everybody who reaches the management listener, and cannot be switched off. They are part of the program: the same text as in gonn's public source, without a name, setting or version of your site. They do show that the site runs gonn, as the welcome page does. That one also shows the version, from which others can tell which known faults your site has; `web.show-version` switches it off. If you do not want that, refuse the path in a [reverse proxy](05-configuration.md#behind-a-reverse-proxy); the [example for Apache](../examples/proxy/apache.conf) has the lines, commented out. **If you feed peers who choose their groups themselves, leave `/handbooks/peer/` open:** the help in their app and the [handout](../handouts/peers/feed-subscription.md) lead there. **If you have readers, leave `/handbooks/reader/` open** for the same reason: the help of the newsreader and the [handout for readers](../handouts/readers/getting-started.md) lead there. The example does both. Links from there to these pages, such as the reference, are then refused to them.
-- **Metrics HTTP**: loopback or a private network only. It has no authentication. It reveals every peer's name, queue depth, reply counts and round trips, sync times, article counts, the admission state and the buffer names ([metrics reference](../reference/metrics.md#what-the-plain-listener-reveals)). When it is bound to anything but loopback, gonn warns at start, on `reload` and on `config set`:
+- **Metrics HTTP**: loopback or a private network only. It has no authentication. It reveals every peer's name, queue depth, reply counts and round trips, sync times, article counts, free space, the admission state and the buffer names ([metrics reference](../reference/metrics.md#what-the-plain-listener-reveals)). When it is bound to anything but loopback, gonn warns at start, on `reload` and on `config set`:
 
   ```text
   WARN plain metrics listener is not on loopback; it serves peer names and traffic without authentication address=[::]:9564
@@ -81,11 +85,11 @@ Give such a peer no group that is not public. Let only its address through the f
 
 ## Logins
 
-Logins in transit mode, in reader mode and on management are defended in the same way. Management stands for the whole web here: the peers' logins and those of web readers.
+Logins in transit mode, in reader mode and on management are defended in the same way. Management stands for the whole web here: the logins of peers, web readers and admins.
 
-**Every login costs the same.** Each attempt with a well-formed password runs one Argon2id password check, also when the name is unknown or the reader is disabled; those are checked against a dummy verifier made at start. The reply is the same in each case (`481 Authentication rejected` on NNTP, `401` on management), so neither the reply nor its timing tells an attacker whether a name exists.
+**Every login costs the same.** Each attempt with a well-formed password runs one Argon2id password check, also when the name is unknown or the account is disabled; those are checked against a dummy verifier made at start. The reply is the same in each case (`481 Authentication rejected` on NNTP, `401` on management), so neither the reply nor its timing tells an attacker whether a name exists.
 
-**Password checks wait for a slot.** At most four checks run at once for NNTP, peers and readers together, because each takes 64 MiB of memory. Peers and readers on the web share another four. A login that finds all four busy waits:
+**Password checks wait for a slot.** At most four checks run at once for NNTP, peers and readers together, because each takes 64 MiB of memory. Peers, readers and admins on the web share another four. A login that finds all four busy waits:
 
 - On NNTP, until the session's login deadline, 20 seconds after it connected unless `login.deadline` says otherwise. Only then does it get `400 Authentication temporarily unavailable`, and the connection closes.
 - On management, up to 20 seconds (`web.login-wait`), then `503` with `Retry-After: 1`.
@@ -109,7 +113,7 @@ The connection is closed after the greeting. A session stops counting against th
 - **The lockout.** After 20 failures (`GONN_LOGIN_LOCKOUT_AFTER`; `0` turns it off), the address is locked out for 15 minutes (`GONN_LOGIN_LOCKOUT`), and then counting starts again from nothing. The lockout shuts the address out of all services, whichever it failed on. It stops logins only: open NNTP sessions and web sessions go on.
 - **The end of a count.** A count ends 10 minutes (`GONN_LOGIN_WINDOW`) after its latest failure.
 - A locked-out address gets `481` on NNTP, the same reply as a wrong password, and `429` with `Retry-After` on management. No password is checked.
-- A successful login clears the counts of its address and its name.
+- A successful login clears the counts of its address and its name. **Failed logins at the admin interface are the exception:** only a login of the same admin clears them from the count of the address, and no login does if they were for several admins. Otherwise anybody with a login of their own could guess the password of an admin without ever being locked out.
 - **Names are never locked out.** Anyone who knows a reader's or a peer's login name could otherwise keep that account locked out for good. A name only gets the growing wait, which makes every attempt on it, from any address, wait up to `GONN_LOGIN_MAX_DELAY`, but never refuses the real owner.
 - The wait takes no password-check slot. On NNTP it runs in full, even past the login deadline. Cutting it at the deadline would let a client skip the wait by sending its password just before the deadline; refusing a login whose wait does not fit would refuse every login for a name with ten or more failures, which is the name lockout gonn avoids. A session that waited past its deadline is closed after the reply unless it logged in, and it counts against the login limits above while it waits.
 - The counts are lost on restart, and at most 100,000 addresses and 100,000 names are counted. When a table is full, the entry whose latest failure is oldest goes.
@@ -130,7 +134,7 @@ Each failed login, a refused one included, logs one line:
 2026/12/14 15:07:23 WARN login failed service=management user="evil addr=192.0.2.1 \"x" addr=127.0.0.1
 ```
 
-`service` is `transit` for an NNTP session before `MODE READER`, `reader` after it, `management` for the peers' web app, or `web-reader` for the readers' web interface, and `addr` is the client's address, not its /64. The name is cut to 64 bytes and quoted when it holds a blank, a quote, an equals sign or a control character, so a name cannot forge a field or a line. A lockout logs its start and its end once each, with the address as counted (an IPv6 address as its /64):
+`service` is `transit` for an NNTP session before `MODE READER`, `reader` after it, `management` for the peers' web app, `web-reader` for the readers' web interface, or `admin` for the admin interface, and `addr` is the client's address, not its /64. The name is cut to 64 bytes and quoted when it holds a blank, a quote, an equals sign or a control character, so a name cannot forge a field or a line. A lockout logs its start and its end once each, with the address as counted (an IPv6 address as its /64):
 
 ```text
 2026/12/14 15:06:40 WARN login lockout started addr=127.0.0.1 until=2026-12-14T15:07:10.745+01:00
@@ -145,7 +149,7 @@ gonn's own lockout lasts minutes and is forgotten on restart. To block an addres
 
 ```ini
 [Definition]
-failregex = WARN login failed service=(?:transit|reader|management|web-reader) user=(?:"(?:[^"\\]|\\.)*"|[^"\s]+) addr=<ADDR>$
+failregex = WARN login failed service=(?:transit|reader|management|web-reader|admin) user=(?:"(?:[^"\\]|\\.)*"|[^"\s]+) addr=<ADDR>$
 datepattern = ^%%Y/%%m/%%d %%H:%%M:%%S
 journalmatch = _SYSTEMD_UNIT=gonn.service
 ```
@@ -190,6 +194,7 @@ Give every peer and every person their own login. Rotate them (chapter 12):
 | Inbound peer password | `gonn peer inbound set` | At once; open sessions continue |
 | Outbound peer password | `gonn peer outbound set` | Next connection |
 | Management login | `gonn peer user rotate` | At once, including requests in progress |
+| Admin password | `gonn admin rotate` | At once; all sessions of the account end |
 | Reader password | `gonn reader rotate` | At once; open sessions end at their next command, and all web sessions with it |
 | Metrics token | Replace the file | Next scrape |
 | Mail password | Replace the file, `gonn reload` | Next mail |
@@ -208,7 +213,21 @@ After a login on the web, the browser has a cookie in place of the password. Who
 
 [Chapter 10](10-readers.md#web-sessions) says how to end sessions. The peers' app has none: it sends the login with each request.
 
-The peers' app and the readers' interface have the same web address. Articles are written by strangers, so gonn never sends one as a web page: text goes out as JSON, the raw article as plain text, and an attachment as a download, or as an image if it is one ([headers](../reference/reader-api.md#headers-of-these-replies)).
+**The [sessions of admins](20-admin-interface.md#sessions) are shorter:** they end after an hour without use, after twelve hours in any case, and when gonn restarts. Their cookie goes only to `/admin/`, and gonn keeps them in memory, so no file and no backup has them. gonn also refuses reads that come from another web site, not only changes.
+
+The three apps have the same web address, so a script that ran in the newsreader could act as an admin who is logged in with the same browser. Articles are written by strangers, so gonn never sends one as a web page: text goes out as JSON, the raw article as plain text, and an attachment as a download, or as an image if it is one ([headers](../reference/reader-api.md#headers-of-these-replies)).
+
+## Who changed what
+
+gonn enters each change of the site in a journal: who, what, on which thing, when, and whether it worked. `gonn admin log` lists it, and the [admin interface](20-admin-interface.md#journal-who-changed-what) has a page for it. [Chapter 20](20-admin-interface.md#the-journal) says how to use it. For the safety of your site, these things matter:
+
+- **It never has a password.** An error that quotes one is replaced by a sentence that says so.
+- **It has names:** of readers, peers, admins and groups. Only admins with full access see it in the browser. Treat the backup of `metadata.sqlite` accordingly.
+- **It does not tell your administrators apart.** Whoever runs a `gonn` command is `command`. The log of `sudo` has the person.
+- **It is no proof against somebody who has the rights of the daemon user:** they can change the file. The same entries are in the log as `site changed`. Send the log to another machine if you want a record that an intruder on this one cannot change.
+- **It has no logins.** Failed ones are in the [log](#the-log-lines), and gonn does not record successful ones.
+
+[After a break-in](20-admin-interface.md#after-a-break-in) has the steps, in order.
 
 ## Outbound TLS
 
@@ -335,6 +354,7 @@ gonn refuses articles whose header block could be read in two ways (the [malform
 - [ ] TLS key, metrics token file and mail password file mode `0600`, owned by the daemon user
 - [ ] A mail account for gonn alone, if you carry moderated groups
 - [ ] fail2ban watching the `login failed` lines, with shared NAT addresses in `ignoreip`
+- [ ] If `web.admin` is on: `/admin/` limited to known addresses where possible, one account with a long password for each person, and `admin` in the fail2ban filter
 - [ ] `web.trusted-proxies` set, if the web listener is behind a reverse proxy, to that proxy alone
 - [ ] Readers told [what you can see](#what-you-can-see-of-a-reader), and `/readers/` left out of the proxy's access log
 - [ ] `gonn peer list` shows `legacy` only for peers that can do no better, and none of them gets a group that is not public

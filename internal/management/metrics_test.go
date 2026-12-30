@@ -331,6 +331,19 @@ func textOf(c counters.Snapshot) string {
 	return countersOf(c, time.Now()).Text()
 }
 
+// Free space that cannot be read is not known, and not 0.
+func TestFreeSpaceThatCannotBeRead(t *testing.T) {
+	c := latencyFixture()
+	c.StorageFreeErr = errors.New("disk\ngone")
+	stats := countersOf(c, time.Now())
+	if stats.StorageFree != nil || stats.StorageFreeError == "" || !strings.Contains(stats.Text(), "storage free bytes: unknown (disk gone)\n") {
+		t.Errorf("stats have %v in\n%s", stats.StorageFree, stats.Text())
+	}
+	if text := prometheusText(c); strings.Contains(text, "\ngonn_storage_free_bytes") {
+		t.Error("the metrics have a number")
+	}
+}
+
 // Without the database, the number of proposals is not known, and not 0.
 func TestProposalsThatCannotBeCounted(t *testing.T) {
 	c := latencyFixture()

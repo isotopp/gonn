@@ -24,7 +24,10 @@ type subscriptionUpdate struct {
 // them with internal/apirecord/peers-v1.txt, where an addition has to be
 // entered. Any other change needs a new version (AGENTS.md).
 func (s *Service) peersCalls() map[string]http.HandlerFunc {
-	return map[string]http.HandlerFunc{subscriptionRoute: s.servePeerSubscription}
+	return map[string]http.HandlerFunc{
+		subscriptionRoute: s.servePeerSubscription,
+		statisticsRoute:   s.servePeerStatistics,
+	}
 }
 
 func (s *Service) registerPeersCalls(mux *http.ServeMux) {
@@ -85,10 +88,13 @@ func (s *Service) servePeerSubscription(w http.ResponseWriter, r *http.Request) 
 	switch refused {
 	case accepted:
 		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("ETag", document.etag)
 		_, _ = w.Write(document.json)
 	case badPattern:
 		refusePattern(w, err)
+	case wrongMethod:
+		refuseMethod(w, "GET, PUT")
 	case failed:
 		slog.Warn("manage peer subscription", "peer", name, "error", err)
 		refuse(w, failed)

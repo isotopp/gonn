@@ -1,0 +1,373 @@
+{
+  "stats": {
+    "started": "2026-12-27T10:00:00Z",
+    "uptime_seconds": 273600,
+    "admission": {
+      "state": "failed",
+      "reason": "metadata database failed",
+      "failed": [
+        {
+          "store": "cycbuff:default",
+          "error": "buffer sync failed: input/output error"
+        },
+        {
+          "store": "metadata",
+          "error": "database sync failed: sync metadata.sqlite-wal:\ninput/output error"
+        }
+      ]
+    },
+    "storage_free_bytes": 123456789012,
+    "articles": {
+      "accepted": 12,
+      "accepted_bytes": 34567,
+      "refused": 3,
+      "rejected": 2,
+      "deferred": 1,
+      "junk": 0,
+      "spam": 0,
+      "spam_reported": 8,
+      "spam_filter_failures": 0
+    },
+    "spam_filter": {
+      "check": {
+        "count": 2,
+        "p50_seconds": 0.00001,
+        "p99_seconds": 0.0000494
+      },
+      "keys": [
+        {
+          "check": "body",
+          "keys": 1234,
+          "dropped": 6
+        }
+      ]
+    },
+    "offers_deferred": {
+      "in_transfer": 9,
+      "admission_stopped": 8,
+      "store_error": 6
+    },
+    "transit_replies": {
+      "ihave": {
+        "count": 0,
+        "p50_seconds": null,
+        "p99_seconds": null
+      },
+      "check": {
+        "count": 0,
+        "p50_seconds": null,
+        "p99_seconds": null
+      },
+      "takethis": {
+        "count": 3,
+        "p50_seconds": 0.000175,
+        "p99_seconds": 0.0491
+      }
+    },
+    "reader_posts": {
+      "count": 3,
+      "p50_seconds": 0.00425,
+      "p99_seconds": 0.491
+    },
+    "posts_over_limit": {
+      "posts": 4,
+      "moderated": 1
+    },
+    "posts_forwarded": 5,
+    "posts_forward_failed": {
+      "connect": 1,
+      "login": 0,
+      "message": 0,
+      "prepare": 2,
+      "recipient": 0,
+      "sender": 0,
+      "tls": 0,
+      "wait": 0
+    },
+    "control_checks": {
+      "ready": false,
+      "gnupg_version": "",
+      "reason": "no key is switched on",
+      "messages": {
+        "bad_signature": 0,
+        "cannot_be_checked": 2,
+        "good_signature": 0,
+        "key_switched_off": 0,
+        "unknown_key": 0,
+        "unsigned": 6,
+        "wrong_hierarchy": 0
+      },
+      "applied": 3,
+      "older": 1,
+      "queue_full": 4
+    },
+    "group_proposals": 7,
+    "web_reader": {
+      "requests": {
+        "ok": 2,
+        "refused": 7,
+        "failed": 1,
+        "aborted": 7
+      },
+      "running": 2,
+      "over_limit": {
+        "user": 3,
+        "site": 1
+      },
+      "menu": {
+        "count": 2,
+        "p50_seconds": 0.035,
+        "p99_seconds": 0.0497
+      },
+      "sessions_active": 4,
+      "databases_open": 5,
+      "calls": [
+        {
+          "call": "POST /marks",
+          "requests": {
+            "ok": 0,
+            "refused": 6,
+            "failed": 1,
+            "aborted": 0
+          },
+          "duration": {
+            "count": 0,
+            "p50_seconds": null,
+            "p99_seconds": null
+          }
+        },
+        {
+          "call": "GET /groups/{group}/menu",
+          "requests": {
+            "ok": 2,
+            "refused": 1,
+            "failed": 0,
+            "aborted": 7
+          },
+          "duration": {
+            "count": 2,
+            "p50_seconds": 0.035,
+            "p99_seconds": 0.0497
+          }
+        }
+      ]
+    },
+    "filing": {
+      "batches": 2,
+      "items": 3,
+      "busy_seconds": 0.003456,
+      "batch": {
+        "count": 2,
+        "p50_seconds": 0.0015,
+        "p99_seconds": 0.00199
+      }
+    },
+    "spools": [
+      {
+        "name": "default",
+        "syncs": 1,
+        "sync_seconds": 0.004,
+        "sync": {
+          "count": 1,
+          "p50_seconds": 0.0035,
+          "p99_seconds": 0.00497
+        }
+      }
+    ],
+    "sync_rounds": 3,
+    "sync_round_waiting": 2,
+    "sync_round": {
+      "count": 3,
+      "p50_seconds": 0.00175,
+      "p99_seconds": 0.0491
+    },
+    "databases": [
+      {
+        "database": "articles",
+        "syncs": 3,
+        "sync": {
+          "count": 3,
+          "p50_seconds": 0.0035,
+          "p99_seconds": 0.004969999
+        }
+      },
+      {
+        "database": "metadata",
+        "syncs": 2,
+        "sync": {
+          "count": 2,
+          "p50_seconds": 0.0015,
+          "p99_seconds": 0.00199
+        }
+      },
+      {
+        "database": "queue",
+        "peer": "down.example",
+        "syncs": 1,
+        "sync": {
+          "count": 1,
+          "p50_seconds": 0.00075,
+          "p99_seconds": 0.000995
+        }
+      }
+    ],
+    "article_store": {
+      "size_bytes": 5000000,
+      "log_written_bytes": 300,
+      "flush_written_bytes": 200,
+      "compaction_written_bytes": 1000,
+      "compaction_debt_bytes": 70
+    },
+    "legacy_peers": [
+      {
+        "name": "both.example",
+        "from": [
+          "news.example.org",
+          "192.0.2.0/28"
+        ],
+        "outbound": "news.example.org:119"
+      },
+      {
+        "name": "sender.example",
+        "from": [
+          "192.0.2.17"
+        ],
+        "outbound": ""
+      },
+      {
+        "name": "taker.example",
+        "from": [],
+        "outbound": "[2001:db8::1]:8119"
+      }
+    ],
+    "outbound": [
+      {
+        "name": "down.example",
+        "accepted": 7,
+        "refused": 1,
+        "deferred": 2,
+        "not_queued": 0,
+        "waiting": 5,
+        "open_connections": 3,
+        "round_trips": {
+          "ihave": {
+            "count": 0,
+            "p50_seconds": null,
+            "p99_seconds": null
+          },
+          "check": {
+            "count": 1,
+            "p50_seconds": 0.00075,
+            "p99_seconds": 0.000995
+          },
+          "takethis": {
+            "count": 0,
+            "p50_seconds": null,
+            "p99_seconds": null
+          }
+        }
+      },
+      {
+        "name": "stuck.example",
+        "accepted": 0,
+        "refused": 0,
+        "deferred": 0,
+        "not_queued": 0,
+        "waiting": 0,
+        "open_connections": 0,
+        "round_trips": {
+          "ihave": {
+            "count": 1,
+            "p50_seconds": 1.5,
+            "p99_seconds": 1.99
+          },
+          "check": {
+            "count": 0,
+            "p50_seconds": null,
+            "p99_seconds": null
+          },
+          "takethis": {
+            "count": 0,
+            "p50_seconds": null,
+            "p99_seconds": null
+          }
+        }
+      }
+    ]
+  },
+  "series": [
+    "gonn_admission_state{state=\"running\"}",
+    "gonn_articles_total{decision=\"accepted\"}",
+    "gonn_articles_total{decision=\"refused\"}",
+    "gonn_articles_total{decision=\"rejected\"}",
+    "gonn_articles_total{decision=\"deferred\"}",
+    "gonn_articles_total{decision=\"junk\"}",
+    "gonn_offers_deferred_total{reason=\"in_transfer\"}",
+    "gonn_offers_deferred_total{reason=\"admission_stopped\"}",
+    "gonn_offers_deferred_total{reason=\"store_error\"}",
+    "gonn_accepted_bytes_total",
+    "gonn_transit_reply_duration_seconds{command=\"ihave\"}",
+    "gonn_transit_reply_duration_seconds{command=\"check\"}",
+    "gonn_transit_reply_duration_seconds{command=\"takethis\"}",
+    "gonn_storage_free_bytes",
+    "gonn_article_store_size_bytes",
+    "gonn_article_store_compaction_debt_bytes",
+    "gonn_article_store_written_bytes_total",
+    "gonn_filing_batches_total",
+    "gonn_filing_items_total",
+    "gonn_filing_busy_seconds_total",
+    "gonn_filing_batch_duration_seconds",
+    "gonn_sync_rounds_total",
+    "gonn_sync_round_waiting",
+    "gonn_sync_round_duration_seconds",
+    "gonn_database_sync_duration_seconds{database=\"articles\"}",
+    "gonn_database_sync_duration_seconds{database=\"metadata\"}",
+    "gonn_reader_post_duration_seconds_count",
+    "gonn_reader_post_duration_seconds",
+    "gonn_posts_over_limit_total{limit=\"posts\"}",
+    "gonn_posts_over_limit_total{limit=\"moderated\"}",
+    "gonn_posts_forwarded_total",
+    "gonn_posts_forward_failed_total",
+    "gonn_web_reader_request_duration_seconds{call=\"GET /groups/{group}/menu\"}",
+    "gonn_web_reader_requests_total{result=\"ok\"}",
+    "gonn_web_reader_requests_total{result=\"refused\"}",
+    "gonn_web_reader_requests_total{result=\"failed\"}",
+    "gonn_web_reader_requests_total{result=\"aborted\"}",
+    "gonn_web_reader_requests_running",
+    "gonn_web_reader_over_limit_total{limit=\"user\"}",
+    "gonn_web_reader_over_limit_total{limit=\"site\"}",
+    "gonn_web_reader_sessions_active",
+    "gonn_searches_total{kind=\"search\",result=\"ok\"}",
+    "gonn_searches_total{kind=\"search\",result=\"failed\"}",
+    "gonn_searches_total{kind=\"search\",result=\"aborted\"}",
+    "gonn_search_duration_seconds{kind=\"search\"}",
+    "gonn_searches_total{kind=\"thread\",result=\"ok\"}",
+    "gonn_searches_total{kind=\"thread\",result=\"failed\"}",
+    "gonn_searches_total{kind=\"thread\",result=\"aborted\"}",
+    "gonn_search_duration_seconds{kind=\"thread\"}",
+    "gonn_search_size_bytes",
+    "gonn_search_behind_articles",
+    "gonn_search_lag_seconds",
+    "gonn_spool_syncs_total{buffer=\"default\"}",
+    "gonn_spool_sync_seconds_total{buffer=\"default\"}",
+    "gonn_spool_sync_duration_seconds{buffer=\"default\"}",
+    "gonn_outbound_replies_total{peer=\"down.example\",result=\"accepted\"}",
+    "gonn_outbound_replies_total{peer=\"down.example\",result=\"refused\"}",
+    "gonn_outbound_replies_total{peer=\"down.example\",result=\"deferred\"}",
+    "gonn_outbound_not_queued_total{peer=\"down.example\"}",
+    "gonn_outbound_waiting{peer=\"down.example\"}",
+    "gonn_outbound_connections{peer=\"down.example\"}",
+    "gonn_outbound_round_trip_seconds{peer=\"down.example\",command=\"ihave\"}",
+    "gonn_outbound_round_trip_seconds{peer=\"down.example\",command=\"check\"}",
+    "gonn_outbound_round_trip_seconds{peer=\"down.example\",command=\"takethis\"}",
+    "gonn_outbound_replies_total{peer=\"stuck.example\",result=\"accepted\"}",
+    "gonn_outbound_replies_total{peer=\"stuck.example\",result=\"refused\"}",
+    "gonn_outbound_replies_total{peer=\"stuck.example\",result=\"deferred\"}",
+    "gonn_outbound_not_queued_total{peer=\"stuck.example\"}",
+    "gonn_outbound_waiting{peer=\"stuck.example\"}",
+    "gonn_outbound_connections{peer=\"stuck.example\"}",
+    "gonn_outbound_round_trip_seconds{peer=\"stuck.example\",command=\"ihave\"}",
+    "gonn_outbound_round_trip_seconds{peer=\"stuck.example\",command=\"check\"}",
+    "gonn_outbound_round_trip_seconds{peer=\"stuck.example\",command=\"takethis\"}"
+  ]
+}

@@ -118,7 +118,7 @@ func TestReadKeepsDefaultsAndRefusesUnknownKeys(t *testing.T) {
 	}
 	// A site that only switches the listener on offers the peers' app.
 	cfg, err = Read(writeSite(t, minimalSite+"web: {enabled: true, address: \"127.0.0.1:8443\"}\n"))
-	if err != nil || !cfg.Web.Peers || cfg.Web.Readers {
+	if err != nil || !cfg.Web.Peers || cfg.Web.Readers || cfg.Web.Admin {
 		t.Fatalf("omitted web apps read as %+v, %v; want the peers' app alone", cfg.Web, err)
 	}
 	if _, err := Read(writeSite(t, minimalSite+"withdrawal: {window: 1h}\n")); err != nil {
@@ -193,6 +193,7 @@ func TestSetChangesOneSetting(t *testing.T) {
 		{"web.peers", "false", func(c Config) bool { return !c.Web.Peers }},
 		{"web.show-version", "false", func(c Config) bool { return !c.Web.ShowVersion }},
 		{"web.readers", "true", func(c Config) bool { return c.Web.Readers }},
+		{"web.admin", "true", func(c Config) bool { return c.Web.Admin }},
 		{"metrics.token-file", "metrics.token", func(c Config) bool { return c.Metrics.TokenFile == "metrics.token" }},
 		{"tls.key", "other.pem", func(c Config) bool { return c.TLS.Key == "other.pem" }},
 		{"articles.max-bytes", "1024", func(c Config) bool { return c.Articles.MaxBytes == 1024 }},

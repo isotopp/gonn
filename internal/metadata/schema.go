@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"strings"
 )
 
 // schemaVersion is the version of schema. Open migrates a file with an older
@@ -16,9 +17,13 @@ import (
 // which package articles keeps now. There is no migration from those versions,
 // so Open refuses them.
 const (
-	schemaVersion = 18
+	schemaVersion = oldestSchema + len(migrations)
 	oldestSchema  = 15
 )
+
+// migrations has the steps from oldestSchema on. Each brings a file to the next
+// version, so a new step goes at the end.
+var migrations = [...]string{addSignatures, addUnknownGroups, addSpam, addJournal}
 
 // addSignatures brings a file from version 15 to 16. The entries that it has
 // were never checked, and nobody knows when an applied message was signed,
@@ -113,6 +118,20 @@ CREATE TABLE spam_counts_key (
 );
 `
 
+// addJournal brings a file from version 18 to 19.
+const addJournal = `
+CREATE TABLE journal (
+	id          INTEGER PRIMARY KEY,
+	at          INTEGER NOT NULL,
+	by          TEXT NOT NULL,
+	action      TEXT NOT NULL,
+	about       TEXT NOT NULL,
+	about_count INTEGER NOT NULL,
+	details     TEXT NOT NULL,
+	error       TEXT NOT NULL
+);
+`
+
 // schema is the whole database.
 //
 // A pending control is a control message that waits for the operator's
@@ -165,6 +184,10 @@ CREATE TABLE spam_counts_key (
 //
 // spam_rule_hits has how often each rule of the spam filter hit, and when it last
 // did (SpamRuleHits).
+//
+// journal has who changed what on the site (JournalEntry). at is in Unix
+// nanoseconds, and about a JSON array of names. error is empty if the action
+// worked.
 const schema = `
 CREATE TABLE pending_controls (
 	id          INTEGER PRIMARY KEY,
@@ -200,7 +223,7 @@ CREATE TABLE applied_checkgroups (
 	serial TEXT NOT NULL,
 	signed INTEGER NOT NULL DEFAULT 0
 ) WITHOUT ROWID;
-` + appliedGroupControls + addUnknownGroups + addSpam
+` + appliedGroupControls + addUnknownGroups + addSpam + addJournal
 
 const appliedGroupControls = `
 CREATE TABLE applied_group_controls (
@@ -269,14 +292,10 @@ func openSchema(ctx context.Context, db *sql.DB, path string) error {
 	switch {
 	case version == schemaVersion:
 		return nil
-	case version == 15:
-		statements = addSignatures + addUnknownGroups + addSpam
-	case version == 16:
-		statements = addUnknownGroups + addSpam
-	case version == 17:
-		statements = addSpam
 	case version > 0 && version < oldestSchema:
 		return &OldSchemaError{Path: path, Version: version}
+	case version >= oldestSchema && version < schemaVersion:
+		statements = strings.Join(migrations[version-oldestSchema:], "")
 	case version != 0:
 		return fmt.Errorf("unsupported metadata schema version %d", version)
 	}

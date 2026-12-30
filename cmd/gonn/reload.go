@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"strings"
 
+	"gonn/internal/admins"
 	"gonn/internal/admission"
 	"gonn/internal/controlkeys"
 	"gonn/internal/groups"
@@ -153,8 +154,8 @@ func (c *siteChange) Discard() {
 // active: the certificate, the configuration with the mail settings, and
 // admission's article settings (which reschedule expiry when its time
 // changed), those of the spam filter, then the listeners, warning about an
-// exposed metrics listener, reader mode, whose end ends the sessions in it, and
-// the header file, which is deleted or made beside other work.
+// exposed metrics listener, reader mode, whose end ends the sessions in it, the
+// header file, which is deleted or made beside other work, and the history of metrics.
 // The caller then publishes the settings outbound delivery and the NNTP
 // sessions read, with publishPeerRegistry or publishSettings.
 func (s *daemon) activate(change *siteChange) {
@@ -170,6 +171,7 @@ func (s *daemon) activate(change *siteChange) {
 	change.listeners.commit()
 	s.nntp.SetReaderMode(change.cfg.Reader.Enabled)
 	s.headers.SetEnabled(change.cfg.Search.Enabled)
+	s.metrics.SetEnabled(showsMetrics(change.cfg.Web))
 	s.warnExposedMetrics()
 }
 
@@ -255,7 +257,7 @@ func (s *daemon) setConfig(args []string) (string, error) {
 }
 
 // reload requires the daemon's mutex. It reads the site's configuration,
-// group file, reader accounts, message of the day, moderators list,
+// group file, reader and admin accounts, message of the day, moderators list,
 // control message keys, junk list, spam rules, storage rules and peers again, and activates
 // them all or, on any error, none. A restart-only setting that site.yaml changes keeps its running
 // value; the output and one log line name each. The output also warns if dropped
@@ -276,6 +278,10 @@ func (s *daemon) reload() (string, error) {
 	// prepareSite refuses a changed paths.nnrp, so the running one is read.
 	nnrpDir := s.nnrpDir()
 	readers, err := reader.LoadAccounts(nnrpDir, s.readers)
+	if err != nil {
+		return "", err
+	}
+	adminAccounts, err := admins.Load(s.site)
 	if err != nil {
 		return "", err
 	}
@@ -322,6 +328,7 @@ func (s *daemon) reload() (string, error) {
 	s.activate(change)
 	before := s.readers
 	s.readers = readers
+	s.admins.Publish(adminAccounts)
 	s.motd = motd
 	s.moderators = moderatorsList
 	s.controlKeys = controlKeys

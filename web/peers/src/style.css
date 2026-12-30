@@ -12,6 +12,13 @@
   --accent: #397f64;
   --paper: #fff;
   --quiet: #f5f8f4;
+  /* For the charts, whose colours.css reads them. */
+  --color-text: var(--ink);
+  --color-text-quiet: var(--muted);
+  --color-line: var(--line);
+  --color-panel: var(--paper);
+  --color-hover: #eaf0ea;
+  --color-accent: var(--green);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -93,7 +100,16 @@ h1 {
   font-size: clamp(2.15rem, 5vw, 3.4rem);
   line-height: 1.05;
   letter-spacing: -.065em;
-  margin: 0 0 clamp(1.25rem, 4vw, 2.2rem);
+  margin: 0;
+}
+
+.heading {
+  margin-bottom: clamp(1.25rem, 4vw, 2.2rem);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
 }
 
 h2 {
@@ -215,6 +231,92 @@ textarea {
 
 .button-secondary:not(:disabled):hover { background: var(--quiet); }
 
+.choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+}
+
+.choice-button {
+  color: var(--green);
+  background: var(--paper);
+  border-color: #aabeb2;
+}
+
+.choice-button:hover { background: var(--quiet); }
+
+.choice-button[aria-pressed="true"] {
+  color: #fff;
+  background: var(--green);
+  border-color: var(--green);
+}
+
+.statistics, .parts { display: grid; gap: 1.25rem; }
+
+.parts { gap: 2rem; }
+
+.parts.is-loading { opacity: .55; }
+
+.controls {
+  padding-block: 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem;
+}
+
+/* It is no period. */
+#refresh { margin-inline-start: .75rem; }
+
+.controls-help { margin: 0 0 0 auto; }
+
+.controls-status { flex-basis: 100%; }
+
+.part { min-width: 0; }
+
+.part > h2 { font-size: 1.5rem; }
+
+.part-note { max-width: 46rem; }
+
+#statistics-time { margin: 0 0 -1rem; }
+
+.facts {
+  margin: 0 0 1rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: .75rem;
+}
+
+.fact {
+  padding: .75rem 1rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: .65rem;
+}
+
+.fact dt { font-size: .875rem; color: var(--muted); }
+
+.fact dd {
+  margin: .15rem 0 0;
+  font-size: 1.35rem;
+  font-weight: 650;
+}
+
+.notice {
+  margin: 0 0 1rem;
+  padding: .75rem .85rem;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid #aabeb2;
+  border-radius: .45rem;
+}
+
+.charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  gap: 1rem;
+}
+
 .button:disabled { opacity: .6; cursor: default; }
 
 .status {
@@ -240,4 +342,5 @@ textarea {
 @media (max-width: 44rem) {
   .shell { width: min(100% - 2rem, 68rem); }
   .workspace { grid-template-columns: minmax(0, 1fr); }
+  #refresh { margin-inline-start: 0; }
 }

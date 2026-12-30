@@ -115,25 +115,49 @@ func (s *daemon) serveConn(ctx context.Context, conn *net.UnixConn) {
 		// control deadline.
 		_ = conn.SetDeadline(time.Time{})
 	}
-	_ = json.NewEncoder(conn).Encode(s.respond(ctx, req))
+	_ = json.NewEncoder(conn).Encode(s.respond(ctx, control.ByCommand, req))
 }
 
-// respond runs req and puts its result in a reply: the data of a
-// structured action, or the text of any other.
-func (s *daemon) respond(ctx context.Context, req control.Request) control.Response {
-	var resp control.Response
-	data, structured, err := s.handleStructured(ctx, req)
-	if structured {
-		if err == nil {
-			resp.Data, err = json.Marshal(data)
-		}
-	} else {
-		resp.Output, err = s.handle(ctx, req)
-	}
+// respond runs req for by, and enters it in the journal if it can change
+// something. by is control.ByCommand or the name of an account, and comes from
+// whoever calls respond, never from the request. The caller holds none of the
+// daemon's locks.
+func (s *daemon) respond(ctx context.Context, by string, req control.Request) control.Response {
+	resp, err := s.carryOut(ctx, by, req)
 	if err != nil {
 		resp.Error = err.Error()
 	}
 	return resp
+}
+
+// carryOut is respond for a caller that needs the error itself, and not only its
+// text. The reply has none.
+func (s *daemon) carryOut(ctx context.Context, by string, req control.Request) (control.Response, error) {
+	action, found := control.ActionOf(req.Action)
+	if !found {
+		return control.Response{}, fmt.Errorf("unknown control action %q", req.Action)
+	}
+	resp, err := s.run(ctx, req)
+	if action.Effect != control.Reads {
+		failure := ""
+		if err != nil {
+			failure = err.Error()
+		}
+		s.enter(ctx, by, req, failure)
+	}
+	return resp, err
+}
+
+// run runs req and puts its result in a reply: the data of a structured
+// action, or the text of any other.
+func (s *daemon) run(ctx context.Context, req control.Request) (resp control.Response, err error) {
+	data, structured, err := s.handleStructured(ctx, req)
+	if !structured {
+		resp.Output, err = s.handle(ctx, req)
+	} else if err == nil {
+		resp.Data, err = json.Marshal(data)
+	}
+	return resp, err
 }
 
 // handleStructured runs the control actions whose reply is data rather
@@ -143,6 +167,9 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 	switch req.Action {
 	case "stats":
 		return s.stats(ctx), true, nil
+	case "admin.log":
+		log, err := s.readJournal(ctx, req.Args)
+		return log, true, err
 	case "peer.list":
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -153,6 +180,8 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 	case "storage.buffer.list":
 		list, err := s.listBuffers(ctx, req.Args)
 		return list, true, err
+	case "admin.list":
+		return s.admins.Accounts().List(), true, nil
 	case "user.list":
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -266,7 +295,7 @@ func (s *daemon) handle(ctx context.Context, req control.Request) (string, error
 			return err
 		})
 		if err != nil {
-			return "", fmt.Errorf("nothing was changed, because a reader's post that is being filed cannot be finished: %w", err)
+			return "", &control.Refusal{Words: "nothing was changed, because a reader's post that is being filed cannot be finished", Cause: err}
 		}
 		defer release()
 		// Runs before the post lock is released, so posts see the change
@@ -366,8 +395,8 @@ func (s *daemon) handle(ctx context.Context, req control.Request) (string, error
 }
 
 // handleLocked runs the control actions that read or change the active
-// configuration, the peer registry or the reader accounts, under the
-// daemon's mutex.
+// configuration, the peer registry, or the reader or admin accounts, under
+// the daemon's mutex.
 func (s *daemon) handleLocked(req control.Request) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -400,6 +429,8 @@ func (s *daemon) handleLocked(req control.Request) (string, error) {
 		return s.motdAction(req.Action, req.Args)
 	case "user.add", "user.rotate", "user.groups", "user.moderates", "user.limit", "user.enable", "user.disable", "user.remove":
 		return s.changeReaders(req.Action, req.Args)
+	case "admin.add", "admin.rotate", "admin.access", "admin.enable", "admin.disable", "admin.remove":
+		return s.changeAdmins(req.Action, req.Args)
 	case "peer.pause":
 		return s.pausePeer(req.Args, true)
 	case "peer.resume":

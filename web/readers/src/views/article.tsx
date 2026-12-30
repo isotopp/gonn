@@ -7,7 +7,7 @@ import { refKey, type ArticleRef } from "../logic/shelf";
 import { Slots } from "../logic/slots";
 import { texts } from "../logic/texts";
 import { age, ageInWords, fullDate } from "../logic/time";
-import { classes } from "./classes";
+import { classes } from "../../../shared/views/classes";
 import { CommandButton, keysOf } from "./command";
 
 /**

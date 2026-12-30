@@ -43,6 +43,7 @@ func goldenCountersFixture() counters.Snapshot {
 	c := admissionFixture()
 	c.Started = time.Now().Add(-(time.Hour + 2*time.Minute + 3*time.Second + 400*time.Millisecond))
 	c.Accepted, c.AcceptedBytes, c.Refused, c.Rejected, c.Deferred = 12, 34567, 3, 2, 1
+	c.StorageFree = 123456789012
 	c.Filings.Busy = 3*time.Millisecond + 456*time.Microsecond
 	c.Peers[0].Accepted, c.Peers[0].Refused, c.Peers[0].Deferred, c.Peers[0].Waiting = 7, 1, 2, 5
 	stuck := counters.Peer{Name: "stuck.example", WaitingErr: errors.New("open queue:\nlocked")}
@@ -92,8 +93,9 @@ func TestCountersJSON(t *testing.T) {
 				Error string `json:"error"`
 			} `json:"failed"`
 		} `json:"admission"`
-		Articles   map[string]int64 `json:"articles"`
-		SpamFilter struct {
+		StorageFree *uint64          `json:"storage_free_bytes"`
+		Articles    map[string]int64 `json:"articles"`
+		SpamFilter  struct {
 			Check struct{ Count int64 } `json:"check"`
 			Keys  []map[string]any      `json:"keys"`
 		} `json:"spam_filter"`
@@ -182,6 +184,8 @@ func TestCountersJSON(t *testing.T) {
 		t.Errorf("web reader %+v", got.WebReader)
 	case got.Articles["accepted"] != 12 || got.Articles["accepted_bytes"] != 34567 || got.Articles["deferred"] != 1 || got.Articles["spam_reported"] != 8:
 		t.Errorf("articles %v", got.Articles)
+	case got.StorageFree == nil || *got.StorageFree != 123456789012:
+		t.Errorf("free space %v", got.StorageFree)
 	case got.SpamFilter.Check.Count != 2 || !reflect.DeepEqual(got.SpamFilter.Keys, []map[string]any{{"check": "body", "keys": 1234.0, "dropped": 6.0}}):
 		t.Errorf("spam filter %+v", got.SpamFilter)
 	case got.Proposals == nil || *got.Proposals != 7:

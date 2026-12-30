@@ -1,0 +1,430 @@
+// Package attention says what the operator of a site should look at, for the first
+// page of the web admin interface.
+//
+// Find makes the list. It is a pure function of the State of the site and of what the
+// history of metrics has for Query. Watch asks for both, at most once in a while for
+// everybody together.
+//
+// The rules are those of docs/examples/prometheus/alerts.yml, with the same limits
+// and the same times, as far as gonn can know them itself. A test compares the two.
+// What needs more past than there is waits until there is enough.
+//
+// Everybody with an admin account may see the list, also a read-only one. So it has
+// numbers, and the names of peers and buffers, as the statistics do. It has no names
+// of groups, nothing that strangers wrote, no paths, and no text of an error. The log
+// has the errors.
+package attention
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"gonn/internal/admissionstate"
+	"gonn/internal/counters"
+	"gonn/internal/headerfollow"
+	"gonn/internal/metrichistory"
+)
+
+// Severity is how bad an item is.
+type Severity string
+
+const (
+	// Urgent is for a site that does not do its work. In alerts.yml it is page.
+	Urgent Severity = "urgent"
+	// Warning is for what goes wrong, or soon will. In alerts.yml it is ticket.
+	Warning Severity = "warning"
+	// Notice is for what waits for a decision. Nothing breaks meanwhile.
+	Notice Severity = "notice"
+)
+
+// severities has the worst first.
+var severities = []Severity{Urgent, Warning, Notice}
+
+// List is what needs attention, the worst first. Items is never nil.
+type List struct {
+	Items []Item `json:"items"`
+}
+
+// Item is one thing that needs attention.
+type Item struct {
+	// Name is one of the constants below. It does not change.
+	Name     string   `json:"name"`
+	Severity Severity `json:"severity"`
+	// About is nil for an item about the whole site. A name comes at most once for
+	// each About.
+	About *About `json:"about,omitempty"`
+	// Text says what is wrong and what that means, for people.
+	Text string `json:"text"`
+	// Page is the page of the app that shows more: feed, peers, storage, readers or
+	// searches. It is empty if there is none. Read-only accounts see them all.
+	Page string `json:"page,omitempty"`
+	// Chapter is the address of the part of the handbook that helps, on this server.
+	Chapter string `json:"chapter"`
+}
+
+// About is the thing that an item is about.
+type About struct {
+	Kind string `json:"kind"` // peer or buffer
+	Name string `json:"name"`
+}
+
+// The names of the items.
+const (
+	AdmissionStopped    = "admission-stopped"
+	CertificateEnds     = "certificate-ends"
+	NoArticles          = "no-articles"
+	FreeSpaceLow        = "free-space-low"
+	ArticlesNotQueued   = "articles-not-queued"
+	ArticlesDeferred    = "articles-deferred"
+	MostlyRejected      = "mostly-rejected"
+	PeerTakesNothing    = "peer-takes-nothing"
+	LongQueue           = "long-queue"
+	PeerRefusesAll      = "peer-refuses-all"
+	SlowSyncs           = "slow-syncs"
+	WriterBusy          = "writer-busy"
+	CompactionBehind    = "compaction-behind"
+	ModeratorMailFails  = "moderator-mail-fails"
+	ControlChecksOff    = "control-checks-off"
+	WebReaderFails      = "web-reader-fails"
+	SearchBehind        = "search-behind"
+	HistoryUnreadable   = "history-unreadable"
+	FreeSpaceUnreadable = "free-space-unreadable"
+	QueueUnreadable     = "queue-unreadable"
+	SearchUnreadable    = "search-unreadable"
+	ControlsUnreadable  = "control-messages-unreadable"
+	UnknownUnreadable   = "unknown-groups-unreadable"
+	ControlsWait        = "control-messages-wait"
+	UnknownGroupsWait   = "unknown-groups-wait"
+)
+
+// handbook is where the handbook for operators is on the web port.
+const handbook = "/handbooks/operator/"
+
+// kinds has all items, in the order in which those of one severity are listed.
+var kinds = []struct {
+	name          string
+	severity      Severity
+	page, chapter string
+}{
+	{AdmissionStopped, Urgent, "storage", "handbook/17-troubleshooting#admission-paused-or-stopped"},
+	// Urgent once it has ended.
+	{CertificateEnds, Warning, "", "handbook/17-troubleshooting#the-certificate-is-not-renewed"},
+	{NoArticles, Urgent, "feed", "handbook/17-troubleshooting#the-incoming-feed-stops"},
+	{FreeSpaceLow, Warning, "storage", "handbook/06-storage#disk-space"},
+	{ArticlesNotQueued, Warning, "peers", "handbook/17-troubleshooting#a-queue-does-not-take-articles"},
+	{ArticlesDeferred, Warning, "feed", "handbook/17-troubleshooting#articles-arrive-but-are-not-accepted"},
+	{MostlyRejected, Warning, "feed", "handbook/17-troubleshooting#articles-arrive-but-are-not-accepted"},
+	{PeerTakesNothing, Warning, "peers", "handbook/17-troubleshooting#a-downstream-does-not-receive-articles"},
+	{LongQueue, Warning, "peers", "handbook/17-troubleshooting#a-downstream-does-not-receive-articles"},
+	{PeerRefusesAll, Warning, "peers", "handbook/17-troubleshooting#a-downstream-does-not-receive-articles"},
+	{SlowSyncs, Warning, "storage", "handbook/17-troubleshooting#slow-filing-or-syncs"},
+	{WriterBusy, Warning, "storage", "handbook/17-troubleshooting#slow-filing-or-syncs"},
+	{CompactionBehind, Warning, "storage", "handbook/11-monitoring#the-article-store"},
+	{ModeratorMailFails, Warning, "readers", "handbook/17-troubleshooting#posts-to-moderated-groups-fail"},
+	{ControlChecksOff, Warning, "", "handbook/17-troubleshooting#control-messages-do-not-do-what-you-expect"},
+	{WebReaderFails, Warning, "readers", "handbook/17-troubleshooting#the-web-interface-for-readers"},
+	{SearchBehind, Warning, "searches", "handbook/17-troubleshooting#searches-fail-or-find-too-little"},
+	{HistoryUnreadable, Warning, "", "handbook/11-monitoring#logs"},
+	{FreeSpaceUnreadable, Warning, "", "handbook/11-monitoring#logs"},
+	{QueueUnreadable, Warning, "peers", "handbook/17-troubleshooting#a-queue-does-not-take-articles"},
+	{SearchUnreadable, Warning, "", "handbook/11-monitoring#logs"},
+	{ControlsUnreadable, Warning, "", "handbook/11-monitoring#logs"},
+	{UnknownUnreadable, Warning, "", "handbook/11-monitoring#logs"},
+	{ControlsWait, Notice, "", "handbook/07-groups#the-review-list"},
+	{UnknownGroupsWait, Notice, "", "handbook/07-groups#from-the-list-to-the-decision"},
+}
+
+// The limits that alerts.yml has too. A name with For is how long a state must have
+// lasted, and one with Window the time over which a rate is taken.
+const (
+	noArticlesWindow, noArticlesFor = 30 * time.Minute, 30 * time.Minute
+
+	rejectedShare                       = 0.5 // of the accepted ones
+	rejectedRate                        = 0.1 // in a second
+	rejectedWindow, rejectedFor         = time.Hour, 2 * time.Hour
+	deferredRate                        = 1.0 // in a second
+	deferredWindow, deferredFor         = 15 * time.Minute, 15 * time.Minute
+	busyShare                           = 0.8 // of the time
+	busyWindow, busyFor                 = 10 * time.Minute, 30 * time.Minute
+	slowSync                            = 0.5 // seconds
+	slowSyncWindow, slowSyncFor         = 10 * time.Minute, 15 * time.Minute
+	compactionDebt                      = 1e9 // bytes
+	compactionPeak, compactionGrowth    = 15 * time.Minute, 3 * time.Hour
+	compactionFor                       = time.Hour
+	longQueue                           = 10_000 // articles
+	longQueueFor                        = 30 * time.Minute
+	takesNothingWindow, takesNothingFor = 30 * time.Minute, 30 * time.Minute
+	notQueuedWindow                     = 15 * time.Minute
+	refusesAllWindow, refusesAllFor     = time.Hour, 2 * time.Hour
+	mailWindow                          = time.Hour
+	webReaderWindow                     = time.Hour
+	searchLag                           = 600 // seconds
+	searchLagFor                        = 15 * time.Minute
+	certificateDays                     = 14
+)
+
+// leastMinimum is the free space in bytes at which the article store stops by itself,
+// whatever disk.min-free is.
+const leastMinimum = 10 << 20
+
+// State is what Find needs to know of the site as it is now.
+type State struct {
+	Now      time.Time
+	Counters counters.Snapshot
+	// CertificateEnds is when the first certificate of the chain in use ends.
+	CertificateEnds time.Time
+	// MinFree is disk.min-free in bytes, or 0 if it is off.
+	MinFree int64
+	// ControlChecksOff says that the operator wants no check of signatures.
+	ControlChecksOff bool
+	// Fed says that some peer has an agreement to send articles to this site.
+	Fed bool
+	// Paused has the peers whose outbound feed the operator has paused.
+	Paused map[string]bool
+	// Controls is the number of control messages on the review list.
+	Controls    int
+	ControlsErr error
+	// Search is about the header file. SearchErr is why its lag is not known.
+	Search    headerfollow.Stats
+	SearchErr error
+}
+
+// Failure is a source that could not be read, so that some items may be missing.
+type Failure struct {
+	// Name is that of the item for it.
+	Name string
+	// Peer is whose queue it is, or empty.
+	Peer string
+	Err  error
+}
+
+// failures returns the sources that could not be read, for their items and the log.
+func (s State) failures(historyErr error) []Failure {
+	var out []Failure
+	add := func(name, peer string, err error) {
+		if err != nil {
+			out = append(out, Failure{name, peer, err})
+		}
+	}
+	add(HistoryUnreadable, "", historyErr)
+	add(FreeSpaceUnreadable, "", s.Counters.StorageFreeErr)
+	for _, peer := range s.Counters.Peers {
+		add(QueueUnreadable, peer.Name, peer.WaitingErr)
+	}
+	add(SearchUnreadable, "", s.SearchErr)
+	add(ControlsUnreadable, "", s.ControlsErr)
+	add(UnknownUnreadable, "", s.Counters.ProposalsErr)
+	return out
+}
+
+var failureTexts = map[string]string{
+	HistoryUnreadable:   "The history of the metrics cannot be read. So this list may lack what shows only over time, such as a feed that has stopped or a long queue. The log has the reason.",
+	FreeSpaceUnreadable: "The free space of the storage directory cannot be read, so nothing here warns you of a full disk. The log has the reason.",
+	QueueUnreadable:     "The queue for %s cannot be read, so it is not known how many articles wait. The log has the reason.",
+	SearchUnreadable:    "It is not known whether searches find the latest articles. The log has the reason.",
+	ControlsUnreadable:  "The review list cannot be read, so it is not known whether control messages wait. The log has the reason.",
+	UnknownUnreadable:   "The unknown groups cannot be counted, so it is not known whether some wait for a decision. The log has the reason.",
+}
+
+// finder collects the items.
+type finder struct {
+	State
+	past past
+	list List
+}
+
+// add adds an item, and returns it until the next one is added.
+func (f *finder) add(name string, about *About, format string, args ...any) *Item {
+	kind := kinds[orderOf(name)]
+	f.list.Items = append(f.list.Items, Item{
+		Name: name, Severity: kind.severity, About: about, Text: fmt.Sprintf(format, args...),
+		Page: kind.page, Chapter: handbook + kind.chapter,
+	})
+	return &f.list.Items[len(f.list.Items)-1]
+}
+
+func orderOf(name string) int {
+	for i, kind := range kinds {
+		if kind.name == name {
+			return i
+		}
+	}
+	panic("no item has the name " + name)
+}
+
+// Find returns what needs attention. history is the answer to Query(state), unless
+// historyErr says why there is none.
+func Find(state State, history metrichistory.Answer, historyErr error) List {
+	f := finder{State: state, past: pastOf(state.Now, history), list: List{Items: []Item{}}}
+	f.site()
+	f.feed()
+	f.storage()
+	f.readers()
+	for _, peer := range state.Counters.Peers {
+		f.peer(peer)
+	}
+	f.reviews()
+	for _, failure := range state.failures(historyErr) {
+		if failure.Peer != "" {
+			f.add(failure.Name, &About{"peer", failure.Peer}, failureTexts[failure.Name], failure.Peer)
+			continue
+		}
+		f.add(failure.Name, nil, "%s", failureTexts[failure.Name])
+	}
+	slices.SortStableFunc(f.list.Items, func(a, b Item) int {
+		return cmp.Or(
+			cmp.Compare(slices.Index(severities, a.Severity), slices.Index(severities, b.Severity)),
+			cmp.Compare(orderOf(a.Name), orderOf(b.Name)),
+			strings.Compare(a.About.name(), b.About.name()))
+	})
+	return f.list
+}
+
+func (a *About) name() string {
+	if a == nil {
+		return ""
+	}
+	return a.Name
+}
+
+// site has what is so at this moment, and needs no past.
+func (f *finder) site() {
+	if state := f.Counters.Admission.State; state != admissionstate.Running {
+		why := "gonn cannot take articles."
+		switch state {
+		case admissionstate.DiskFull:
+			why = "The disk is full, or too many files are open. gonn goes on by itself when that is over."
+		case admissionstate.LowSpace:
+			why = "Less disk space is free than disk.min-free asks for. gonn goes on by itself when there is enough."
+		case admissionstate.Failed:
+			why = "A database failed or is damaged. Look at the disk first. Only a restart ends this state."
+		}
+		f.add(AdmissionStopped, nil, "gonn takes no articles and no posts. %s", why)
+	}
+	if left := f.CertificateEnds.Sub(f.Now); left < certificateDays*24*time.Hour {
+		date := f.CertificateEnds.UTC().Format("2006-01-02 15:04 UTC")
+		if left > 0 {
+			f.add(CertificateEnds, nil, "The TLS certificate, or one in its chain, ends on %s. After that, peers and readers refuse to connect.", date)
+		} else {
+			f.add(CertificateEnds, nil, "The TLS certificate, or one in its chain, ended on %s. Peers and readers refuse to connect.", date).Severity = Urgent
+		}
+	}
+	minimum := uint64(max(f.MinFree, leastMinimum))
+	if free := f.Counters.StorageFree; f.Counters.StorageFreeErr == nil && free < 2*minimum {
+		f.add(FreeSpaceLow, nil, "The storage directory has %s left. Below %s, gonn takes no more articles.", size(free), size(minimum))
+	}
+	if !f.Counters.ControlChecks.Ready && !f.ControlChecksOff {
+		f.add(ControlChecksOff, nil, "gonn cannot check the signatures of control messages. So signed messages that create or remove groups have no effect.")
+	}
+}
+
+func (f *finder) feed() {
+	accepted, rejected := f.past.of(articles("accepted")), f.past.of(articles("rejected"))
+	// Without a peer that sends, there is no feed that could stop.
+	if f.Fed && held(noArticlesWindow, noArticlesFor, mostly, func(at span) bool { return at.mean(accepted) == 0 }, accepted) {
+		f.add(NoArticles, nil, "gonn has accepted no article for an hour. Look at the peers that send to this site.")
+	}
+	if held(rejectedWindow, rejectedFor, mostly, func(at span) bool {
+		return at.mean(rejected) > rejectedShare*at.mean(accepted) && at.mean(rejected) > rejectedRate
+	}, accepted, rejected) {
+		f.add(MostlyRejected, nil, "gonn has rejected many of the articles that peers sent in the last hours. They may be for groups that the site does not carry, too old or too large.")
+	}
+	deferred := f.past.of(articles("deferred"))
+	if held(deferredWindow, deferredFor, mostly, func(at span) bool { return at.mean(deferred) > deferredRate }, deferred) {
+		f.add(ArticlesDeferred, nil, "Articles arrive but cannot be filed. The peers send them again later. A buffer may have failed.")
+	}
+}
+
+func (f *finder) storage() {
+	busy := f.past.of(busySeries)
+	if held(busyWindow, busyFor, mostly, func(at span) bool { return at.mean(busy) > busyShare }, busy) {
+		f.add(WriterBusy, nil, "For half an hour, gonn has been filing articles more than %.0f %% of the time. The disk is too slow for the feed.", busyShare*100)
+	}
+	debt := f.past.of(debtSeries)
+	// The value is missing while the store is busy, so half of them must do.
+	if held(compactionGrowth+time.Minute, compactionFor, half, func(at span) bool {
+		peak := at
+		peak.minutes = minutes(compactionPeak)
+		return !(peak.highest(debt) <= compactionDebt) && at.growth(debt) > 0 // True if the peak is not known.
+	}, debt) {
+		f.add(CompactionBehind, nil, "The article store has more than %.0f GB still to rewrite, and it grows. The disk is too slow for the feed, or nearly full.", compactionDebt/1e9)
+	}
+	for _, spool := range f.Counters.Spools {
+		syncs, seconds := f.past.of(spoolSyncs(spool.Name)), f.past.of(spoolSeconds(spool.Name))
+		if held(slowSyncWindow, slowSyncFor, mostly, func(at span) bool {
+			return at.mean(seconds) > slowSync*at.mean(syncs)
+		}, syncs, seconds) {
+			f.add(SlowSyncs, &About{"buffer", spool.Name}, "Writing the buffer %s to disk takes more than %g s each time. The disk is slow, or it fails.", spool.Name, slowSync)
+		}
+	}
+}
+
+func (f *finder) readers() {
+	if f.past.gained(mailWindow, f.past.of(mailSeries)) {
+		f.add(ModeratorMailFails, nil, "In the last hour, posts to moderated groups could not be mailed to the moderator. Their authors got an error.")
+	}
+	if f.past.gained(webReaderWindow, f.past.of(webReaderSeries)) {
+		f.add(WebReaderFails, nil, "In the last hour, the newsreader in the browser got errors from gonn. The log has the reason.")
+	}
+	lag := f.past.of(lagSeries)
+	if f.Search.Enabled && f.SearchErr == nil && f.Search.State != headerfollow.Rebuilding && f.Search.Lag.Seconds() > searchLag &&
+		held(time.Minute, searchLagFor, mostly, func(at span) bool { return at.mean(lag) > searchLag }, lag) {
+		f.add(SearchBehind, nil, "Searches miss the articles of the last %.0f minutes.", f.Search.Lag.Minutes())
+	}
+}
+
+func (f *finder) peer(peer counters.Peer) {
+	about := &About{"peer", peer.Name}
+	waiting := f.past.of(queued(peer.Name))
+	accepted, refused := f.past.of(replies(peer.Name, "accepted")), f.past.of(replies(peer.Name, "refused"))
+	why := "The peer is down, refuses the connection, or is too slow."
+	if f.Paused[peer.Name] {
+		why = "You have paused this feed."
+	}
+	if peer.WaitingErr == nil && peer.Waiting > 0 && held(takesNothingWindow, takesNothingFor, mostly, func(at span) bool {
+		return !(at.newest(waiting) <= 0) && at.mean(accepted) == 0 && at.mean(refused) == 0 // True if the number is not known.
+	}, waiting, accepted, refused) {
+		f.add(PeerTakesNothing, about, "Nothing could be delivered to %s for an hour, and %s. %s", peer.Name,
+			number(peer.Waiting, "article waits", "articles wait"), why)
+	}
+	if peer.WaitingErr == nil && peer.Waiting > longQueue &&
+		held(time.Minute, longQueueFor, mostly, func(at span) bool { return at.mean(waiting) > longQueue }, waiting) {
+		f.add(LongQueue, about, "%s for %s. %s", number(peer.Waiting, "article waits", "articles wait"), peer.Name, why)
+	}
+	if held(refusesAllWindow, refusesAllFor, mostly, func(at span) bool {
+		return at.mean(refused) > 0 && at.mean(accepted) == 0
+	}, accepted, refused) {
+		f.add(PeerRefusesAll, about, "%s has refused every article for hours. It gets them all from others, or its subscription and yours do not match.", peer.Name)
+	}
+	if f.past.gained(notQueuedWindow, f.past.of(notQueued(peer.Name))) {
+		f.add(ArticlesNotQueued, about, "Some articles of the last quarter of an hour were not put in the queue for %s, so it will not get them from here.", peer.Name)
+	}
+}
+
+func (f *finder) reviews() {
+	if f.ControlsErr == nil && f.Controls > 0 {
+		f.add(ControlsWait, nil, "%s for your review.", number(int64(f.Controls), "control message waits", "control messages wait"))
+	}
+	if f.Counters.ProposalsErr == nil && f.Counters.Proposals > 0 {
+		f.add(UnknownGroupsWait, nil, "%s for your decision.", number(int64(f.Counters.Proposals), "group that the site does not carry waits", "groups that the site does not carry wait"))
+	}
+}
+
+func number(n int64, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, many)
+}
+
+// size writes a number of bytes in GiB or MiB.
+func size(bytes uint64) string {
+	value, unit := float64(bytes)/(1<<30), "GiB"
+	if bytes < 1<<30 {
+		value, unit = float64(bytes)/(1<<20), "MiB"
+	}
+	return strings.TrimSuffix(fmt.Sprintf("%.1f", value), ".0") + " " + unit
+}

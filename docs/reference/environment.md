@@ -41,8 +41,9 @@ Commands other than `gonn serve` ignore these variables, except `GONN_SITE`.
 | `GONN_READER_MODERATED_POSTS_PER_HOUR` | `reader.moderated-posts-per-hour` | live | Most posts of one reader account forwarded to moderators in an hour. `0` for no limit. |
 | `GONN_WEB_ENABLED` | `web.enabled` | live | Serve the web apps, the handbooks and authenticated `/metrics` over HTTPS. |
 | `GONN_WEB_ADDRESS` | `web.address` | live | Management HTTPS listener. |
-| `GONN_WEB_PEERS` | `web.peers` | live | Offer the peers' subscription app and API at `/peers/`. |
+| `GONN_WEB_PEERS` | `web.peers` | live | Offer the peers' app and API at `/peers/`, for their subscription and statistics. |
 | `GONN_WEB_READERS` | `web.readers` | live | Offer the newsreader at `/readers/`. |
+| `GONN_WEB_ADMIN` | `web.admin` | live | Offer the admin interface at `/admin/`. |
 | `GONN_WEB_SHOW_VERSION` | `web.show-version` | live | Show the version of gonn on the welcome page at `/`, which needs no login. |
 | `GONN_WEB_LOGIN_WAIT` | `web.login-wait` | live | How long a web login waits for a password check slot before it gets `503`. |
 | `GONN_WEB_TRUSTED_PROXIES` | `web.trusted-proxies` | live | Reverse proxies whose `X-Forwarded-For` header gives the client's address, as addresses and networks separated by commas. Empty for none. |

@@ -19,6 +19,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"gonn/internal/admins"
 	"gonn/internal/admission"
 	"gonn/internal/groups"
 	"gonn/internal/handbooks"
@@ -139,8 +140,10 @@ type harness struct {
 	site      string
 	base      string
 	client    *http.Client
-	// proxies are the trusted proxies from the next reload on.
-	proxies string
+	// proxies are the trusted proxies, and adminApp whether the admin interface is
+	// on, from the next reload on.
+	proxies  string
+	adminApp bool
 }
 
 // fixtureRegistry has upstream, with an inbound and a dedicated login and
@@ -238,6 +241,8 @@ func newHarness(t *testing.T, options ...func(*management.Options)) *harness {
 		VerifyLogin: h.verifier.verify,
 		PeersApp:    web.Peers,
 		ReadersApp:  web.Readers,
+		AdminApp:    web.Admin,
+		Admins:      new(admins.Registry),
 		Handbooks:   []handbooks.Handbook{fixtureHandbook},
 	}
 	for _, option := range options {
@@ -253,11 +258,11 @@ func newHarness(t *testing.T, options ...func(*management.Options)) *harness {
 	return h
 }
 
-// reload switches the two web apps as a reload of the daemon does: it
+// reload switches the web apps as a reload of the daemon does: it
 // changes the daemon's settings and commits the listener in one step.
 func (h *harness) reload(peersApp, readersApp bool) {
 	h.t.Helper()
-	settings := site.WebSettings{Enabled: true, Address: "127.0.0.1:0", Peers: peersApp, Readers: readersApp, TrustedProxies: h.proxies}
+	settings := site.WebSettings{Enabled: true, Address: "127.0.0.1:0", Peers: peersApp, Readers: readersApp, Admin: h.adminApp, TrustedProxies: h.proxies}
 	change, err := h.service.PrepareHTTPS(settings)
 	if err != nil {
 		h.t.Fatal(err)
@@ -334,6 +339,9 @@ func (h *harness) try(req request) (reply, error) {
 
 // subscriptionPath is the subscription route of a peer.
 func subscriptionPath(peer string) string { return "/peers/api/v1/" + peer + "/subscription" }
+
+// statisticsPath is the statistics route of a peer.
+func statisticsPath(peer string) string { return "/peers/api/v1/" + peer + "/statistics" }
 
 // strongTag is the ETag the API gives a body: the quoted SHA-256 of it.
 func strongTag(body string) string { return fmt.Sprintf("\"%x\"", sha256.Sum256([]byte(body))) }

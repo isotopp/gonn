@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -103,6 +104,9 @@ func (s *daemon) spamDrop(ctx context.Context, args []string) (string, error) {
 		return "", errors.New("expected an action and its arguments")
 	}
 	request := control.Request{Action: args[0], Args: args[1:]}
+	if !setsToDrop(request) {
+		return "", fmt.Errorf("%s does not set a check or a rule of the spam filter", request.Action)
+	}
 	if s.carriesSpam() {
 		out, err := s.handle(ctx, request)
 		if err != nil {
@@ -118,6 +122,18 @@ func (s *daemon) spamDrop(ctx context.Context, args []string) (string, error) {
 		out = fmt.Sprintf("made buffer %s of %s\n", made, sitefile.FormatCapacity(site.SpamBufferBytes)) + out
 	}
 	return out, nil
+}
+
+// setsToDrop reports whether a request is one that spamDrop carries out. Any other
+// would get past what is decided by the name of an action.
+func setsToDrop(request control.Request) bool {
+	switch request.Action {
+	case "config.set":
+		return len(request.Args) == 2 && strings.HasPrefix(request.Args[0], "spam.")
+	case "spam.rule.add", "spam.rule.set":
+		return true
+	}
+	return false
 }
 
 // noSpamCopies says why gonn has no place for copies of dropped articles, or nil

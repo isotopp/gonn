@@ -11,7 +11,7 @@ gonn [command] [--site <dir>] [--output text|json]
 | Flag | Default | Meaning |
 |---|---|---|
 | `--site <dir>` | `$GONN_SITE`, else `.` | The site directory. Every command takes it. |
-| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list`, `peer status`, `storage buffer list`, `search status`, `spam status`, `spam list`, `spam show`, `spam test`, `spam rule list`, `spam rule try`, `reader list`, `group list`, `group junk list`, `group unknown list`, `group control list` and `group control key list`; see [JSON output](json-output.md). Every other command refuses it with exit 2 before it does anything. |
+| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list`, `peer status`, `storage buffer list`, `search status`, `spam status`, `spam list`, `spam show`, `spam test`, `spam rule list`, `spam rule try`, `reader list`, `group list`, `group junk list`, `group unknown list`, `group control list`, `group control key list`, `admin list` and `admin log`; see [JSON output](json-output.md). Every other command refuses it with exit 2 before it does anything. |
 
 The site directory comes from `--site`, else the `GONN_SITE` environment variable, else the current directory. An empty `GONN_SITE` counts as unset.
 
@@ -60,7 +60,7 @@ Group patterns use the syntax in [chapter 7](../handbook/07-groups.md#group-patt
 | `gonn serve [--<key> <value>]...` | Run the daemon in the foreground. Prints `gonn ready` when listening; logs to standard error. Stops cleanly on SIGTERM or SIGINT. Every [`site.yaml`](site-yaml.md) key outside `paths` has a flag named like the key, such as `--sync.interval 500ms` or `--articles.max-bytes 1048576`, which beats its variable and `site.yaml`, also after `reload` ([environment variables](environment.md)). A boolean flag alone means `true`. On start it [migrates](site-yaml.md#version) an older `site.yaml` and keeps the original as `site.yaml.v1`, and it refuses to start while a variable of a removed key, such as `GONN_READER_IMPLICIT_TLS`, is set. |
 | `gonn stats [--output json]` | Listener addresses and counters ([metrics reference](metrics.md)). |
 | `gonn version` | Print the [version](../handbook/16-upgrading.md#version-numbers) (from the git tags when built with `make build`, else `devel`), the commit, and the Go version. Needs no site or running daemon. |
-| `gonn reload` | Re-read `site.yaml`, `groups.yaml`, `nnrp/readers.yaml`, `nnrp/motd.txt`, `nnrp/moderators`, `control-keys.yaml`, `control-keys.gpg`, `junk-groups.txt`, `spam-rules.yaml`, `storage.yaml` rules, peer files, the certificate, and the `mail.password-file` and `mail.ca-file`; apply all or nothing. A `pending:` list in `groups.yaml` moves to `metadata.sqlite`, as at start. A [runtime setting](site-yaml.md#runtime-settings) that `site.yaml` changes keeps its running value; the output and one `WARN reload kept restart-only settings until the next start` log line name each such key. A changed `paths` key fails the reload. A key a serve flag or variable gives is not named, since that value stays in use. An older `site.yaml` is read as if it had been [migrated](site-yaml.md#version), and not written. |
+| `gonn reload` | Re-read `site.yaml`, `groups.yaml`, `admins.yaml`, `nnrp/readers.yaml`, `nnrp/motd.txt`, `nnrp/moderators`, `control-keys.yaml`, `control-keys.gpg`, `junk-groups.txt`, `spam-rules.yaml`, `storage.yaml` rules, peer files, the certificate, and the `mail.password-file` and `mail.ca-file`; apply all or nothing. A `pending:` list in `groups.yaml` moves to `metadata.sqlite`, as at start. A [runtime setting](site-yaml.md#runtime-settings) that `site.yaml` changes keeps its running value; the output and one `WARN reload kept restart-only settings until the next start` log line name each such key. A changed `paths` key fails the reload. A key a serve flag or variable gives is not named, since that value stays in use. An older `site.yaml` is read as if it had been [migrated](site-yaml.md#version), and not written. |
 
 ## `gonn config`
 
@@ -677,6 +677,46 @@ A failure exits 1 and starts with the step that failed:
 | `hand the message to the mail server:` | The server refused the message, or the connection ended. If it ended after the whole message was sent, the error adds `the server may have taken the message`. |
 
 `out of time` after the step means that `mail.timeout` ran out there. A server that expects TLS from the first byte, as on port 465, gives `connect to the mail server: out of time`.
+
+## `gonn admin`
+
+The accounts of the web admin interface, and the journal of changes: who changed what on the site, and when. [Chapter 20](../handbook/20-admin-interface.md) of the handbook says how to use both.
+
+### Admin accounts
+
+Admin accounts are for the [web admin interface](management-api.md#the-admin-interface), which [`web.admin`](site-yaml.md#web-service) switches on. They are apart from the logins of readers and peers, and are kept in [`admins.yaml`](site-directory.md#files). Passwords are read and stored as those of [readers](../handbook/10-readers.md). But for `admin list`, these commands print nothing on success. Each change applies at once.
+
+| Command | Does |
+|---|---|
+| `admin add <name> [--read-only] [--password-file <file>]` | Make an account. It has full access. With `--read-only`, it sees the statistics and nothing else. The name `command` is refused, since it stands for the `gonn` commands in the journal. |
+| `admin list [--output json]` | List the accounts: name, `enabled` or `disabled`, and `full` or `read-only`, separated by tabs. |
+| `admin access <name> <full\|read-only>` | Change what the account may do. Its sessions go on with the new access. |
+| `admin rotate <name> [--password-file <file>]` | Replace the password, and end all sessions of the account. |
+| `admin disable <name>` | Block logins, and end all sessions of the account for good. |
+| `admin enable <name>` | Allow logins again. |
+| `admin remove <name> [--yes]` | Delete the account, and end its sessions. A new account of that name does not take them over. Asks first on a terminal. |
+
+### The journal of changes
+
+| Command | Does |
+|---|---|
+| `admin log [--by <name>] [--about <thing>] [--action <action>] [--since <time>] [--until <time>] [--before <id>] [--limit <n>] [--output json]` | List the changes, the latest first, one per line. `--by` lists only those of one name. `--about` lists only those of one thing, such as a group, peer, reader, admin, buffer or setting, by its exact name. `--action` lists only those of one action, such as `group.add`. `--since` lists those at or after a time, and `--until` those before one. `--before` lists those that come after the entry with this `id` in the list. `--limit` is `50` if not given. Prints `no entries` if there are none. |
+
+```console
+$ gonn admin log --limit 3
+2026-12-30T14:05:12Z	command	user.rotate	alice	-	done
+2026-12-30T14:03:05Z	command	group.apply	local.a, local.b	changes=2	done
+2026-12-30T14:01:40Z	command	config.set	web.colour	value=blue	failed: "web.colour" is not a setting; gonn config set --help lists them
+```
+
+The columns are separated by tabs: the time in UTC, who, the action, what it is about, details, and whether it worked. `-` stands for nothing. `command` means that somebody ran a `gonn` command. Text with a line break or another control character is in quotes.
+
+- **Times:** `--since` and `--until` take a time as in the output, such as `2026-12-30T14:00:00Z`; a date, such as `2026-12-30`, which is its midnight in the time zone of the command; or a duration, such as `24h`, which is so long before now.
+- **More than one page:** the [JSON output](json-output.md#gonn-admin-log) has the `id` of each entry. Give that of the last one to `--before`, with the same filters, for the next page. Entries that arrive meanwhile do not move it.
+- **What is entered:** each action that can change the site, after it ran, also if it failed. Commands that only show something are not entered, nor are changes that gonn makes by itself, that a peer makes to its own subscription, or that you make in the files. Of the last, you see the `reload`. The names of the actions are close to the commands, but `user` is a reader, `controlmsg` is `group control`, and `operator.expire` is `storage expire`.
+- **What is left out:** passwords, always. An error that quotes one is replaced by a sentence that says so, and `config set` shows no value if the name of the setting has `password`, `secret` or `token` in it. Of a message of the day and a moderators list, only the size is kept. `group apply` gives the number of changes. At most 20 names are kept, with the number of the others, and each text is cut to 1 KiB.
+- **How much:** the last 10,000 entries, in `metadata.sqlite`. They survive a restart.
+- **The log has each entry too**, as [`site changed`](log-messages.md#changes-of-the-site). If the journal cannot be written, the change still happens, and gonn logs that.
 
 ## Not provided
 

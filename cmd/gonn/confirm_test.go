@@ -24,6 +24,7 @@ import (
 // something (US-08). A new destructive command must be added here, so it
 // shows up in review.
 var askingPaths = []string{
+	"gonn admin remove",
 	"gonn group apply",
 	"gonn group control key import",
 	"gonn group control key remove",
@@ -220,6 +221,10 @@ func TestConfirmation(t *testing.T) {
 			"Remove reader alice and its post ownership", false, 0, []string{"user.remove alice"}},
 		{"reader remove, no", []string{"reader", "remove", "alice"}, "", "",
 			"Remove reader alice", false, 1, nil},
+		{"admin remove, yes", []string{"admin", "remove", "kris"}, "", "y\n",
+			"Remove admin kris", false, 0, []string{"admin.remove kris"}},
+		{"admin remove, no", []string{"admin", "remove", "kris"}, "", "n\n",
+			"Remove admin kris", false, 1, nil},
 		{"group remove, yes", []string{"group", "remove", "local.old"}, "", "y\n",
 			"Stop carrying group local.old", false, 0, []string{"group.remove local.old"}},
 		{"group remove, no", []string{"group", "remove", "local.old"}, "", "n\n",

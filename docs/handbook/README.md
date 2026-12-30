@@ -33,6 +33,7 @@ Chapters 1 to 8 take you in order from nothing to a site that exchanges articles
 17. [Troubleshooting](17-troubleshooting.md): symptoms, how to confirm the cause, and fixes.
 18. [Running in a container](18-containers.md): a site in Podman without root, from an empty disk to a service that starts at boot; it replaces chapter 3.
 19. [The spam filter](19-spam-filter.md): reading its reports, rules of your own, dropping spam, and finding what was dropped by mistake.
+20. [The admin interface](20-admin-interface.md): the web pages for operators: switching them on, accounts, who may reach them, reading the charts, the journal of changes, and what to do after a break-in.
 
 ## Other documentation
 

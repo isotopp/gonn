@@ -60,7 +60,14 @@ These fields mean the same in every message:
 | `plain metrics listener is not on loopback; it serves peer names and traffic without authentication` | `WARN` | `address` | Everybody who reaches this address can read the [metrics](metrics.md#what-the-plain-listener-reveals). Set `metrics.address` to loopback, or make sure that only your Prometheus reaches it. |
 | `metrics token unavailable` | `WARN` | `file`, `error` | Somebody asked for `/metrics` over HTTPS, and the token file is missing, is empty, or can be read by group or others. Correct the [file](metrics.md#endpoints); it needs no reload. |
 | `management listener stopped` | `WARN` | `address`, `error` | The HTTPS listener or the plain metrics listener failed and takes no more requests. Restart gonn: `reload` does not open it again. |
-| `manage peer subscription` | `WARN` | `peer`, `error` | A peer's change of its subscription, or its question for it, failed at this site, and the peer got an error. Correct what the error names, often the owner or mode of a [peer file](peer-files.md), or a full disk. |
+| `manage peer subscription` | `WARN` | `peer`, `error` | A peer's change of its subscription, or its question for it or for its statistics, failed at this site, and the peer got an error. Correct what the error names, often the owner or mode of a [peer file](peer-files.md), or a full disk. |
+
+## Changes of the site
+
+| Message | Level | Fields | Meaning, and what to do |
+|---|---|---|---|
+| `site changed` | `INFO` | `by`, `action`, `about`, `result` | Somebody changed the site, or tried to. `by` is `command` for a `gonn` command, `about` the thing, and `result` is `done` or the error. [`gonn admin log`](cli.md#gonn-admin) lists the same changes with more details. Nothing to do if you know of it. |
+| `write the journal of changes` | `WARN` | `action`, `error` | The change was made, or failed, as the line before says, but `gonn admin log` will not show it. Look at the disk. |
 
 ## Stores, syncs and free space
 
@@ -73,6 +80,17 @@ These fields mean the same in every message:
 | `sync waits, too many files are open` | `WARN` | `store`, `error` | The same, but for want of open files. Raise `LimitNOFILE` or the limit of the system. |
 | `sync succeeded again` | `INFO` | `store` | The end of either wait. Nothing to do. |
 | `article store: …` | `ERROR` | | An error in the article store, in the words of its database, Pebble. If `admission state changed` follows, go by that. If not, the store goes on; check the disk if it comes again. |
+
+## The history of metrics
+
+These are about [the file with the past of the metrics](site-directory.md#the-history-of-metrics), which only the charts of the web interfaces need. The feed and the readers do not notice.
+
+| Message | Level | Fields | Meaning, and what to do |
+|---|---|---|---|
+| `the history of metrics cannot be written, gonn tries again` | `WARN` | `file`, `error` | The charts have a gap from here on. gonn tries every minute, and logs this once an hour at most. Correct what the error names, often a full disk. |
+| `the history of metrics goes on` | `INFO` | | The end of that. Nothing to do. |
+| `the history of metrics is damaged and is set aside, a new one begins` | `WARN` | `file`, `error` | The charts begin anew. `file` is the damaged file, which you can delete. If the error names a version, the file is from another gonn. Otherwise check the disk if it happens again. |
+| `read the history of metrics for a peer` | `WARN` | `error` | A peer asked for its [statistics](management-api.md#get-peersapiv1peerstatistics), and gonn could not read the past. The peer got the present numbers without charts. Correct what the error names; often it is the disk. |
 
 ## Buffers and expiry
 
@@ -234,6 +252,13 @@ gonn does not log successful logins. [Chapter 15](../handbook/15-security.md#the
 | `remove the user databases of missing accounts` | `WARN` | `error` | That failed for the files in the error. The next start tries again. Correct their owner or mode. |
 | `remove the user database of a missing account` | `WARN` | `account`, `error` | The same, after a `reload` that dropped the account. |
 | `check the reader accounts file` | `WARN` | `error` | gonn cannot see whether `nnrp/readers.yaml` is there, so it deletes no database. Correct the owner or mode of the directory. |
+
+## The admin interface
+
+| Message | Level | Fields | Meaning, and what to do |
+|---|---|---|---|
+| `admin request failed` | `ERROR` | `call`, `error` | Something that an admin did in the [web interface](management-api.md#the-admin-interface) failed on the server, and the browser only said so. Look at the error; often it is the disk. What gonn refuses with a reason is not logged here, since the browser shows the reason. If the error had a password in it, the line says only that. |
+| `cannot tell all that needs attention` | `WARN` | `item`, `peer`, `error` | The [list of what needs attention](management-api.md#the-admin-interface) lacks something, because gonn could not read it: the history of the metrics, the free space, a peer's queue, the state of the searches, the review list or the unknown groups. `item` is the name that the list has for it. One line until it works again. Look at the error; often it is the disk. |
 
 ## Searches
 

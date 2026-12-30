@@ -5,15 +5,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
-
-	"go.yaml.in/yaml/v3"
 
 	"gonn/internal/groups"
 	"gonn/internal/password"
@@ -101,31 +98,9 @@ func ReadAccounts(dir string) (Accounts, error) {
 // verifier is unchanged.
 func LoadAccounts(dir string, current Accounts) (Accounts, error) {
 	path := filepath.Join(dir, AccountsFile)
-	info, err := os.Lstat(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return make(Accounts), nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
-		return nil, fmt.Errorf("%s must be a private regular file", path)
-	}
-	file, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-
 	var entries accountFile
-	decoder := yaml.NewDecoder(file)
-	decoder.KnownFields(true)
-	if err := decoder.Decode(&entries); err != nil {
-		// YAML errors can contain the scalar value being decoded.
-		return nil, fmt.Errorf("%s: invalid reader account configuration", path)
-	}
-	if err := decoder.Decode(new(any)); err != io.EOF {
-		return nil, fmt.Errorf("%s: expected one reader account document", path)
+	if _, err := sitefile.ReadPrivateYAML(path, "reader account", &entries); err != nil {
+		return nil, err
 	}
 	accounts := make(Accounts, len(entries.Users))
 	accountIDs := make(map[string]bool, len(entries.Users))
@@ -140,6 +115,7 @@ func LoadAccounts(dir string, current Accounts) (Accounts, error) {
 		if err := password.ValidateVerifier(account.Verifier); err != nil {
 			return nil, fmt.Errorf("%s: reader %q has an invalid verifier", path, account.Username)
 		}
+		var err error
 		account.policy, err = groups.Compile(account.Groups)
 		if err != nil {
 			return nil, fmt.Errorf("%s: reader %q has invalid group patterns", path, account.Username)

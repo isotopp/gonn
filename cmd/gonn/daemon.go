@@ -15,9 +15,11 @@ import (
 	"sync/atomic"
 	"time"
 
+	"gonn/internal/admins"
 	"gonn/internal/admission"
 	"gonn/internal/admissionstate"
 	"gonn/internal/articles"
+	"gonn/internal/attention"
 	"gonn/internal/control"
 	"gonn/internal/controlkeys"
 	"gonn/internal/disksync"
@@ -29,6 +31,7 @@ import (
 	"gonn/internal/loginguard"
 	"gonn/internal/management"
 	"gonn/internal/metadata"
+	"gonn/internal/metrichistory"
 	"gonn/internal/moderators"
 	"gonn/internal/nntp"
 	"gonn/internal/outbound"
@@ -72,7 +75,7 @@ import (
 // commands, the other group and control message commands, expiry, peer status
 // and purge, and the counters run without mu; a group change takes mu
 // only to publish the settings of the sessions and of the reader core
-// afterwards.
+// afterwards. The journal of changes (journal.go) is written and read without mu.
 //
 // # Lock order
 //
@@ -102,7 +105,8 @@ import (
 //     (loginguard.Counter), the post counter's lock (postlimit.Counter), the
 //     lock of the web readers' databases (userdb.Set), readerapi's counts
 //     of running requests, the lock of their sessions' counter
-//     (counters.WebReader), the lock of the table of unknown groups
+//     (counters.WebReader), the lock of the admin interface's sessions
+//     (adminapi), the lock of the table of unknown groups
 //     (unknowngroups.Table), those of the spam filter's tables
 //     (spamfilter.Filter), that of the list of its hits (spamhits.List) and that of their
 //     counts (spamstats.Stats), which admission takes one after the other, the
@@ -120,12 +124,25 @@ import (
 // No package takes the daemon's mutex; management runs its callbacks
 // under it through Options.Locked.
 //
+// The web admin interface (web_admin.go) runs the control actions as the socket
+// does. Its calls hold none of these locks when they do.
+//
 // Submitting mail, for a reader's post or for mail check, holds none of
 // these locks.
 //
 // The follower of the header file (headerfollow) runs in its own goroutine. It
 // reads the article store and the buffers as a reader does, and nobody waits for
 // it. Its own lock is held only for a moment.
+//
+// The history of metrics (metrichistory) runs in its own goroutine. Once a minute it
+// takes a sample, which takes the daemon's mutex and other locks for a moment, as a
+// scrape does. It writes the sample to its own file after that, without any of these
+// locks, and nobody who holds one of them waits for it.
+//
+// What needs attention (attention.go) is looked up when a browser asks, at most every
+// five seconds. Like a scrape, that takes the daemon's mutex and other locks for a
+// moment. The databases and the history are read without any of them. The overview
+// (management.Overview) does the same each time that a browser asks.
 //
 // The sync round (sync_round.go) runs in its own goroutine and takes no
 // lock of its own that others wait for. It reads its groups through
@@ -162,6 +179,9 @@ type daemon struct {
 
 	peers   peers.Registry
 	readers reader.Accounts
+	// admins has the accounts of the web admin interface, which it reads
+	// without the mutex. They are changed under it.
+	admins admins.Registry
 	// motd is the message of the day, from motd.txt.
 	motd reader.Motd
 	// moderators is the moderators list, from the file moderators.
@@ -188,7 +208,9 @@ type daemon struct {
 
 	articles *articles.Store
 	controls *metadata.Store
-	storage  *storage.Manager
+	// journal is where changes are entered, which is controls.
+	journal journal
+	storage *storage.Manager
 	// storageRoom is how many bytes fit on the disk of the storage directory
 	// before gonn takes no more articles.
 	storageRoom func() (int64, error)
@@ -218,6 +240,12 @@ type daemon struct {
 
 	// headers keeps the header file, which searches read.
 	headers *headerfollow.Follower
+
+	// metrics keeps the history of the metrics while a web interface shows it.
+	metrics *metrichistory.History
+
+	// attention makes the list of what needs attention for the web admin interface.
+	attention *attention.Watch
 
 	// logins counts failed logins for transit, reader and management.
 	logins *loginguard.Counter
@@ -280,6 +308,10 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	}
 	nnrpDir := sitefile.Path(siteDir, cfg.Paths.NNRP)
 	readers, err := reader.ReadAccounts(nnrpDir)
+	if err != nil {
+		return err
+	}
+	adminAccounts, err := admins.Load(siteDir)
 	if err != nil {
 		return err
 	}
@@ -396,7 +428,8 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		_, err := history.State()
 		return err
 	})
-	server := &daemon{groupsChanged: newWakeup(), socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, motd: motd, moderators: moderatorsList, controlKeys: controlKeys, junkList: junkList, mail: mail, submitter: submission.New(), articles: history, controls: controls, storage: storageManager, state: state, runtime: settings, started: time.Now()}
+	server := &daemon{groupsChanged: newWakeup(), socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, motd: motd, moderators: moderatorsList, controlKeys: controlKeys, junkList: junkList, mail: mail, submitter: submission.New(), articles: history, controls: controls, journal: controls, storage: storageManager, state: state, runtime: settings, started: time.Now()}
+	server.admins.Publish(adminAccounts)
 	server.storageRoom = func() (int64, error) { return roomFor(hooks, storageDir, settings.MinFree) }
 	server.outbound = outbound.New(outbound.Options{
 		Site: siteDir, QueueRoot: filepath.Join(storageDir, outbound.QueueDir), QueueOptions: queueWithFaults(hooks),
@@ -498,20 +531,43 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	defer server.addresses.Stop()
 	server.nntp = server.newNNTPService(ctx)
 	defer server.nntp.Close()
+	webActions, stopWebActions := context.WithCancel(ctx)
+	defer stopWebActions()
 	server.management = management.New(management.Options{
 		Site: siteDir, Certificate: server.currentCertificate, Locked: server.managementLocked, Started: server.started,
 		Admission: server.admission, History: history, Controls: controls, Storage: storageManager, Outbound: server.outbound,
+		FreeSpace:  func() (uint64, error) { return freeSpaceOf(hooks, storageDir) },
 		SyncRounds: server.rounds, Spam: server.spam, SpamStats: server.spamStats, Search: server.headers, LoginFailures: server.logins, Readers: server.readerCore, Users: server.users,
-		PeersApp: web.Peers, ReadersApp: web.Readers, Handbooks: handbooks.Published,
+		Admins: &server.admins, AdminSite: server.webSite,
+		AdminAttention: func(ctx context.Context) (attention.List, error) { return server.attention.List(ctx) },
+		// server.metrics is there before the listeners are, and so before a request.
+		Metrics: func(ctx context.Context, q metrichistory.Query) (metrichistory.Answer, error) {
+			return server.metrics.Read(ctx, q)
+		},
+		// An action does not end with its request, so it gets this context.
+		AdminAct: func(account string, req control.Request) (control.Response, error) {
+			return server.respondToWeb(webActions, account, req)
+		},
+		PeersApp: web.Peers, ReadersApp: web.Readers, AdminApp: web.Admin, Handbooks: handbooks.Published,
 		Version: releaseName(),
 	})
 	server.management.SetLoginWait(cfg.Web.LoginWait)
+	// It ends before all that it takes its samples of.
+	server.metrics = metrichistory.Start(ctx, server.metricsHistoryOptions(hooks, storageDir, cfg.Web))
+	defer server.metrics.Stop()
+	// Only requests ask it, and management.Close waits for them.
+	server.attention = attention.NewWatch(attention.Sources{
+		Context: webActions, Look: server.lookForAttention, Read: server.metrics.Read,
+	})
 	listeners, err := server.prepareListeners(cfg)
 	if err != nil {
 		return err
 	}
 	listeners.commit()
-	defer server.management.Close()
+	defer func() {
+		stopWebActions() // Close waits for them.
+		server.management.Close()
+	}()
 	server.warnExposedMetrics()
 	warnLegacyPeers(registry)
 	stopOutbound := server.outbound.Start(ctx)
@@ -583,9 +639,9 @@ func closeArticleStore(store *articles.Store) {
 }
 
 // openControlStore opens metadata.sqlite, which holds the pending control
-// messages, the group creations, the applied checkgroups, the unknown groups, and
-// the counts and hits of the spam filter and its rules. The daemon owns it and passes it to
-// the subsystems that use it.
+// messages, the group creations, the applied checkgroups, the unknown groups, the
+// counts and hits of the spam filter and its rules, and the journal of changes. The
+// daemon owns it and passes it to the subsystems that use it.
 func openControlStore(ctx context.Context, siteDir string, cfg site.Config, options metadata.Options) (*metadata.Store, error) {
 	return metadata.OpenWithOptions(ctx, filepath.Join(sitefile.Path(siteDir, cfg.Paths.Storage), metadata.Filename), options)
 }

@@ -2,6 +2,39 @@
 
 What changed in each release of gonn, newest first, for the people who run a site and the people who use one.
 
+## Next release
+
+Epic: [web admin interface](developer/2026-12-30-web-admin/) ([demo](developer/2026-12-30-web-admin/demo.md)).
+
+gonn can be run in the browser.
+
+### Security
+
+- **The admin interface is a new way to your site, and is off until you switch `web.admin` on.** Its accounts are apart from those of readers and peers. Whoever has the password of one with full access can change the site, so limit `/admin/` to your own addresses if you can. The [example for Apache](docs/examples/proxy/apache.conf) has the lines for that, and [chapter 20](docs/handbook/20-admin-interface.md) says what else to do.
+- **A burst of guesses on the web ends at the lockout.** Those that were already waiting for their turn were still checked before. This holds for readers and peers too.
+- **A stranger who guesses at the name of a reader no longer keeps that reader out of the web newsreader.** After many failed logins gonn makes one wait for up to 30 seconds, and the browser gave up just then.
+
+### ⚠️ Action required
+
+Before you upgrade:
+
+1. **Take a backup.** `metadata.sqlite` goes to schema 19, which an older gonn refuses. An older gonn also refuses a `site.yaml` that has `web.admin`, and gonn writes that with the next setting you change.
+2. **Have 50 MB free** in the storage directory if `web.enabled` is on. gonn keeps a [history of its metrics](docs/reference/metrics.md#the-history-of-metrics) there.
+
+After the upgrade, if you use the admin interface:
+
+3. Take the new [filter for fail2ban](docs/handbook/15-security.md#fail2ban), which knows the lines with `service=admin`.
+4. Add `admins.yaml` to your backup if that names files one by one.
+
+### Features
+
+- **[A web interface for the people who run the site](docs/handbook/20-admin-interface.md),** at `/admin/` on the port of the other web interfaces. The overview says what needs your attention, by the rules of the example alerts, so also without Prometheus. Charts show the feed, peers, storage, readers and searches over an hour, a day, a week or 90 days.
+- **`gonn admin`** makes and manages the accounts. An account can do everything, or with `--read-only` only see the statistics.
+- **[A journal](docs/reference/cli.md#gonn-admin) has every change of the site,** with who made it, when, and whether it worked. That holds for the commands too. `gonn admin log` prints it, and the log has each as `site changed`.
+- **Peers see how their feed does** when they log in at `/peers/`, beside some sums of the whole site. That needs no setting. To keep it from them, switch `web.peers` off.
+- The welcome page has the web interfaces at the top and the documentation below.
+- `gonn stats` and the metrics have the free space of the storage directory, as `gonn_storage_free_bytes`.
+
 ## v0.8.0 (2026-12-30)
 
 Epic: [spam filter](developer/done/2026-12-29-spam-filter/) ([demo](developer/done/2026-12-29-spam-filter/demo.md)).

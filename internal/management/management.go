@@ -1,6 +1,7 @@
 package management
 
 import (
+	"context"
 	"crypto/tls"
 	"errors"
 	"fmt"
@@ -14,13 +15,18 @@ import (
 	"sync/atomic"
 	"time"
 
+	"gonn/internal/adminapi"
+	"gonn/internal/admins"
 	"gonn/internal/admission"
 	"gonn/internal/articles"
+	"gonn/internal/attention"
+	"gonn/internal/control"
 	"gonn/internal/counters"
 	"gonn/internal/handbooks"
 	"gonn/internal/headerfollow"
 	"gonn/internal/loginguard"
 	"gonn/internal/metadata"
+	"gonn/internal/metrichistory"
 	"gonn/internal/outbound"
 	"gonn/internal/peers"
 	"gonn/internal/reader"
@@ -66,6 +72,9 @@ type Options struct {
 	Controls *metadata.Store
 	Storage  *storage.Manager
 	Outbound *outbound.Service
+	// FreeSpace, when set, returns how many bytes gonn may still write on the
+	// filesystem of the storage directory.
+	FreeSpace func() (uint64, error)
 	// SyncRounds, when set, is the daemon's sync round, whose counts
 	// gonn stats and the metrics report.
 	SyncRounds *syncround.Runner
@@ -89,8 +98,18 @@ type Options struct {
 	// newsreader's interface. Without Readers there is none.
 	Readers *reader.Service
 	Users   *userdb.Set
-	// PeersApp and ReadersApp are the web apps with their versions.
-	PeersApp, ReadersApp web.App
+	// Admins are the accounts of the admin interface. Without them there is none.
+	Admins *admins.Registry
+	// AdminAct and AdminSite are Act and Site of adminapi.Options, and
+	// AdminAttention is Attention.
+	AdminAct       func(account string, req control.Request) (control.Response, error)
+	AdminSite      func() any
+	AdminAttention func(context.Context) (attention.List, error)
+	// Metrics reads the history of metrics, for the admin interface (see History of
+	// adminapi.Options) and the statistics for peers. Without it there is no past.
+	Metrics func(context.Context, metrichistory.Query) (metrichistory.Answer, error)
+	// PeersApp, ReadersApp and AdminApp are the web apps with their versions.
+	PeersApp, ReadersApp, AdminApp web.App
 	// Handbooks are the books at /handbooks/. Their pages are made when the
 	// listener opens for the first time.
 	Handbooks []handbooks.Handbook
@@ -122,6 +141,8 @@ type Service struct {
 	controls    *metadata.Store
 	storage     *storage.Manager
 	outbound    *outbound.Service
+	metrics     func(context.Context, metrichistory.Query) (metrichistory.Answer, error)
+	freeSpace   func() (uint64, error)
 	syncRounds  *syncround.Runner
 	search      *headerfollow.Follower
 	spam        *spamfilter.Filter
@@ -135,7 +156,7 @@ type Service struct {
 	managementWork  managementRequests
 	// stopping is closed by Close, and ends the waits for a hashing slot.
 	stopping chan struct{}
-	// logins is the way in for the logins of both web apps.
+	// logins is the way in for the logins of all web apps.
 	logins *weblogin.Gate
 	verify func(peers.ManagementCredential, string) bool
 	// readerAPI is the newsreader's interface, or nil without one.
@@ -144,8 +165,10 @@ type Service struct {
 	// requests of their interface.
 	users     *userdb.Set
 	webReader counters.WebReader
-	// peersApp and readersApp are the web apps with their versions.
-	peersApp, readersApp web.App
+	// adminAPI is the interface of the admin app, or nil without one.
+	adminAPI *adminapi.Service
+	// peersApp, readersApp and adminApp are the web apps with their versions.
+	peersApp, readersApp, adminApp web.App
 	// handbooks are for the page at /.
 	handbooks []handbooks.Handbook
 	// version is for the welcome page.
@@ -172,10 +195,22 @@ func New(options Options) *Service {
 	if verify == nil {
 		verify = peers.ManagementCredential.Verify
 	}
+	freeSpace := options.FreeSpace
+	if freeSpace == nil {
+		freeSpace = func() (uint64, error) { return 0, errors.New("nobody reads it") }
+	}
+	metrics := options.Metrics
+	if metrics == nil {
+		metrics = func(context.Context, metrichistory.Query) (metrichistory.Answer, error) {
+			return metrichistory.Answer{}, metrichistory.ErrUnavailable
+		}
+	}
 	stopping := make(chan struct{})
 	s := &Service{
 		site: options.Site, certificate: options.Certificate, locked: options.Locked, started: options.Started,
 		admission: options.Admission, history: options.History, controls: options.Controls, storage: options.Storage, outbound: options.Outbound,
+		metrics:    metrics,
+		freeSpace:  freeSpace,
 		syncRounds: options.SyncRounds,
 		search:     options.Search,
 		spam:       options.Spam,
@@ -184,7 +219,7 @@ func New(options Options) *Service {
 		logins:     weblogin.New(failures, stopping),
 		verify:     verify,
 		users:      options.Users,
-		peersApp:   options.PeersApp, readersApp: options.ReadersApp,
+		peersApp:   options.PeersApp, readersApp: options.ReadersApp, adminApp: options.AdminApp,
 		handbooks: options.Handbooks, version: options.Version,
 		handbookPages: sync.OnceValues(func() (map[string]handbooks.File, error) {
 			return handbooks.Render(options.Handbooks, stylesheet)
@@ -193,6 +228,17 @@ func New(options Options) *Service {
 	s.SetLoginWait(0)
 	if options.Readers != nil {
 		s.readerAPI = readerapi.New(readerapi.Options{Readers: options.Readers, Users: options.Users, Logins: s.logins, Counters: &s.webReader, Stopping: stopping})
+	}
+	if options.Admins != nil {
+		var builds []string
+		for _, version := range options.AdminApp.Versions {
+			builds = append(builds, version.Build())
+		}
+		s.adminAPI = adminapi.New(adminapi.Options{
+			Accounts: options.Admins, Logins: s.logins, Builds: builds, Act: options.AdminAct, Site: options.AdminSite,
+			Attention: options.AdminAttention, History: metrics,
+			Overview: func(ctx context.Context) any { return s.overview(ctx, s.metrics) },
+		})
 	}
 	return s
 }
@@ -218,7 +264,7 @@ type Change struct {
 	next   *managementEndpoint
 	opened bool
 	// publish, when set, puts the routes and the trusted proxies of the new
-	// settings in use.
+	// settings in use, and offers the admin interface or ends its sessions.
 	publish func()
 }
 
@@ -227,7 +273,13 @@ type Change struct {
 // switches the web apps on or off and sets the trusted proxies.
 func (s *Service) PrepareHTTPS(cfg site.WebSettings) (*Change, error) {
 	change := &Change{slot: &s.management}
+	offerAdmin := func(on bool) {
+		if s.adminAPI != nil {
+			s.adminAPI.Offer(on)
+		}
+	}
 	if !cfg.Enabled {
+		change.publish = func() { offerAdmin(false) }
 		return change, nil
 	}
 	proxies, err := site.ParseProxies(cfg.TrustedProxies)
@@ -241,6 +293,7 @@ func (s *Service) PrepareHTTPS(cfg site.WebSettings) (*Change, error) {
 	change.publish = func() {
 		s.logins.SetTrustedProxies(proxies)
 		s.webMux.Store(mux)
+		offerAdmin(cfg.Admin)
 	}
 	if active := s.management; active != nil && active.bind == cfg.Address {
 		change.next = active
@@ -328,6 +381,10 @@ func (s *Service) trackManagementRequests(handler http.Handler) http.Handler {
 				readerapi.RefuseUnavailable(w, r)
 				return
 			}
+			if strings.HasPrefix(r.URL.Path, adminapi.Prefix) {
+				adminapi.RefuseUnavailable(w, r)
+				return
+			}
 			refuse(w, stopping)
 			return
 		}
@@ -341,7 +398,8 @@ func (s *Service) trackManagementRequests(handler http.Handler) http.Handler {
 // Close closes both listeners. A listener may be retired under the
 // configuration lock. At process exit, wait for all requests, including
 // requests from previously retired listeners, before releasing the exclusive
-// site lock.
+// site lock. The daemon has ended the context of the admin interface's actions
+// before.
 func (s *Service) Close() {
 	work := &s.managementWork
 	work.mu.Lock()
@@ -357,6 +415,10 @@ func (s *Service) Close() {
 		s.metricsListener.close()
 	}
 	work.active.Wait()
+	if s.adminAPI != nil {
+		// Its actions can outlast their requests.
+		s.adminAPI.Wait()
+	}
 }
 
 // Address is the address of the HTTPS management listener, or empty.

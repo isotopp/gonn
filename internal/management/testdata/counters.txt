@@ -1,5 +1,6 @@
 uptime: 1h2m3s
 admission: failed; reason: metadata database failed; failed: cycbuff:default (buffer sync failed: input/output error), metadata (database sync failed: sync metadata.sqlite-wal: input/output error)
+storage free bytes: 123456789012
 articles accepted: 12
 articles accepted bytes: 34567
 articles refused: 3

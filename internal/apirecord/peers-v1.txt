@@ -28,9 +28,73 @@ PUT /peers/api/v1/{peer}/subscription
   answer.effectiveGroups: array
   answer.effectiveGroups[]: string
 
+GET /peers/api/v1/{peer}/statistics
+  answer: 200, object
+  answer.period: string
+  answer.from: integer
+  answer.to: integer
+  answer.step: integer
+  answer.peer: object
+  answer.peer.inbound: object or null
+  answer.peer.inbound.paused: true or false
+  answer.peer.outbound: object or null
+  answer.peer.outbound.paused: true or false
+  answer.peer.outbound.accepted: object
+  answer.peer.outbound.accepted.now: number or null
+  answer.peer.outbound.accepted.values: array of number or null
+  answer.peer.outbound.refused: object
+  answer.peer.outbound.refused.now: number or null
+  answer.peer.outbound.refused.values: array of number or null
+  answer.peer.outbound.deferred: object
+  answer.peer.outbound.deferred.now: number or null
+  answer.peer.outbound.deferred.values: array of number or null
+  answer.peer.outbound.waiting: object
+  answer.peer.outbound.waiting.now: number or null
+  answer.peer.outbound.waiting.values: array of number or null
+  answer.peer.outbound.connections: object
+  answer.peer.outbound.connections.now: number or null
+  answer.peer.outbound.connections.values: array of number or null
+  answer.peer.outbound.roundTrip: object
+  answer.peer.outbound.roundTrip.check: object
+  answer.peer.outbound.roundTrip.check.now: number or null
+  answer.peer.outbound.roundTrip.check.values: array of number or null
+  answer.peer.outbound.roundTrip.takethis: object
+  answer.peer.outbound.roundTrip.takethis.now: number or null
+  answer.peer.outbound.roundTrip.takethis.values: array of number or null
+  answer.peer.outbound.roundTrip.ihave: object
+  answer.peer.outbound.roundTrip.ihave.now: number or null
+  answer.peer.outbound.roundTrip.ihave.values: array of number or null
+  answer.site: object
+  answer.site.accepted: object
+  answer.site.accepted.now: number or null
+  answer.site.accepted.values: array of number or null
+  answer.site.acceptedBytes: object
+  answer.site.acceptedBytes.now: number or null
+  answer.site.acceptedBytes.values: array of number or null
+  answer.site.refused: object
+  answer.site.refused.now: number or null
+  answer.site.refused.values: array of number or null
+  answer.site.rejected: object
+  answer.site.rejected.now: number or null
+  answer.site.rejected.values: array of number or null
+  answer.site.deferred: object
+  answer.site.deferred.now: number or null
+  answer.site.deferred.values: array of number or null
+  answer.site.replyTime: object
+  answer.site.replyTime.check: object
+  answer.site.replyTime.check.now: number or null
+  answer.site.replyTime.check.values: array of number or null
+  answer.site.replyTime.takethis: object
+  answer.site.replyTime.takethis.now: number or null
+  answer.site.replyTime.takethis.values: array of number or null
+  answer.site.replyTime.ihave: object
+  answer.site.replyTime.ihave.now: number or null
+  answer.site.replyTime.ihave.values: array of number or null
+
 errors
   "expected a JSON object containing only a requested string": 400
   "requested groups: …": 400
+  "period must be hour, day, week or quarter": 400
   "Authentication required": 401
   "Forbidden": 403
   "404 page not found": 404

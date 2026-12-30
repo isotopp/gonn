@@ -210,6 +210,42 @@ func TestSuccessClearsTheAddressAndTheNameCounts(t *testing.T) {
 	check(t, c, a, "carol", time.Second, false)
 }
 
+// Somebody with a login of their own must not begin the count anew while they guess the
+// password of an admin.
+func TestOnlyTheSameAdminClearsFailedLoginsOfAdmins(t *testing.T) {
+	c, clk, _ := newCounter(testOptions)
+	a := addr("192.0.2.10")
+	locked := func() bool {
+		_, locked := c.Check(a, "nobody")
+		return locked
+	}
+	for i := range testOptions.LockoutAfter {
+		if locked() {
+			t.Fatalf("locked out after %d failures", i)
+		}
+		c.FailAdmin(a, "kris")
+		c.Succeed(a, "carol")
+		c.SucceedAdmin(a, "guest")
+	}
+	if !locked() {
+		t.Fatal("the logins of others cleared the failures of an admin")
+	}
+	clk.Advance(testOptions.Lockout)
+
+	// Who mistypes their own password begins anew, but not after another admin's name.
+	for range 6 {
+		c.FailAdmin(a, "kris")
+	}
+	c.SucceedAdmin(a, "kris")
+	check(t, c, a, "nobody", 0, false)
+	c.FailAdmin(a, "guest")
+	for range 5 {
+		c.FailAdmin(a, "kris")
+	}
+	c.SucceedAdmin(a, "kris")
+	check(t, c, a, "nobody", 2*time.Second, false)
+}
+
 func TestNameFailingFromManyAddressesIsDelayedButNeverLockedOut(t *testing.T) {
 	c, _, evs := newCounter(testOptions)
 	for i := range 200 {

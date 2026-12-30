@@ -1,0 +1,20 @@
+/* The colours of the charts. chart.css says how a page uses them. colours.test.ts
+   computes that each can be seen on the page, and that people who see colours in
+   another way can tell them apart.
+
+   Text, lines and ground are those of the page if it has theme.css. */
+
+:root {
+  --chart-1: #164a94;
+  --chart-2: #c35f12;
+  --chart-3: #26897e;
+  --chart-4: #8657c4;
+  --chart-5: #663f00;
+
+  --chart-text: var(--color-text, #1d2126);
+  --chart-quiet: var(--color-text-quiet, #5a636d);
+  --chart-line: var(--color-line, #e4e5e3);
+  --chart-ground: var(--color-panel, #ffffff);
+  --chart-gap: var(--color-hover, #f0f2f3);
+  --chart-accent: var(--color-accent, #0b6e66);
+}

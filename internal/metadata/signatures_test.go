@@ -69,14 +69,14 @@ func TestSchema15IsMigrated(t *testing.T) {
 }
 
 // A file from version 16, which was never released, but which the operator's sites
-// have, and one from version 17 get what they lack.
-func TestSchemas16And17AreMigrated(t *testing.T) {
+// have, and those from versions 17 (v0.7.0) and 18 (v0.8.0) get what they lack.
+func TestSchemas16To18AreMigrated(t *testing.T) {
 	fresh, err := Open(t.Context(), filepath.Join(t.TempDir(), Filename))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer fresh.Close()
-	for version, later := range map[int]string{16: addUnknownGroups + addSpam, 17: addSpam} {
+	for version, later := range map[int]string{16: addUnknownGroups + addSpam + addJournal, 17: addSpam + addJournal, 18: addJournal} {
 		path := filepath.Join(t.TempDir(), Filename)
 		db, err := sql.Open("sqlite", path)
 		if err != nil {
@@ -99,6 +99,9 @@ func TestSchemas16And17AreMigrated(t *testing.T) {
 		}
 		if groups, err := store.GroupCreations(t.Context()); err != nil || len(groups) != 1 {
 			t.Errorf("creations after the migration from version %d: %v, %v", version, groups, err)
+		}
+		if err := store.AddJournalEntry(t.Context(), JournalEntry{By: "command", Action: "reload"}); err != nil {
+			t.Errorf("journal after the migration from version %d: %v", version, err)
 		}
 	}
 }

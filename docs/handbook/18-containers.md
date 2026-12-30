@@ -309,6 +309,15 @@ gonn config set web.enabled true
 gonn config set metrics.enabled true
 ```
 
+The [admin interface](20-admin-interface.md) needs its own switch and an account. The script passes on the prompt for the password:
+
+```sh
+gonn config set web.admin true
+gonn admin add kris
+```
+
+It is on the port of the web apps. Before you open that port to the world, read how to [limit `/admin/`](20-admin-interface.md#limit-it-to-some-addresses): in a container that needs a [reverse proxy](#other-programs-on-the-same-server) too. The accounts are in `/etc/gonn/site/admins.yaml`, and the journal and the history of the metrics in `/var/spool/news/gonn`, so they stay when the container is replaced, as in an [upgrade](#upgrade).
+
 ## Check the site
 
 ```console
@@ -432,6 +441,8 @@ The container has a network of its own, so the rest of the server is not where g
 ```sh
 gonn config set web.trusted-proxies 192.0.2.10
 ```
+
+The proxy runs on the host and sees the addresses of the browsers, so its lines that [limit `/admin/`](20-admin-interface.md#with-a-reverse-proxy) work as they are.
 
 **A mail server for moderated groups.** In the container, `127.0.0.1` and the server's own address both mean the container. Let the mail server's name lead to the host, with a line in the section `[Container]` of the unit:
 

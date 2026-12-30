@@ -383,6 +383,10 @@ type Snapshot struct {
 	WebReader WebReaderSnapshot
 	// ArticleStore is the size of the article store and what it wrote.
 	ArticleStore articles.DiskStats
+	// StorageFree is how many bytes gonn may still write on the filesystem of the
+	// storage directory, unless StorageFreeErr is set.
+	StorageFree    uint64
+	StorageFreeErr error
 	// Admission is the admission state, with the stores that failed.
 	Admission admissionstate.Snapshot
 }

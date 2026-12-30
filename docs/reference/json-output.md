@@ -52,6 +52,7 @@ With `--output json`, the commands on this page print one JSON document, indente
 | `listeners` | `nntp_implicit_tls`, `nntp_starttls`, `management_https`, `metrics_http`: each listener's address, `""` when it is not configured. |
 | `started`, `uptime_seconds` | When the daemon started, and for how many whole seconds it has run. |
 | `admission` | `state` (`running`, `disk_full`, `low_space`, `failed`), `reason` (`""` while running), and `failed`: a list of `{"store", "error"}`. |
+| `storage_free_bytes` | The bytes that can still be written on the filesystem of the storage directory, or `null` with `storage_free_bytes_error`. |
 | `articles` | `accepted`, `accepted_bytes`, `refused`, `rejected`, `deferred`, `junk`: the articles for [unknown groups](nntp-responses.md#articles-for-unknown-groups) that were kept, `spam`: those that [the spam filter](nntp-responses.md#the-spam-filter) dropped, `spam_reported`: those with a hit that it did not drop, and `spam_filter_failures`: those that went past it because it failed. |
 | `spam_filter` | `check`: the latency of [the spam filter](nntp-responses.md#the-spam-filter) for each article, and `keys`: a list of `{"check", "keys", "dropped"}`, the [keys](metrics.md#prometheus-series) in the table of each check that counts articles, and those that lost their place in it. |
 | `offers_deferred` | `in_transfer`, `admission_stopped`, `store_error`: [offers of peers put off](metrics.md#deferred-offers), by reason. |
@@ -341,6 +342,32 @@ With `--output json`, the commands on this page print one JSON document, indente
 ```
 
 `keys` is sorted by fingerprint. `pattern` is the list of group patterns the key is good for. In `user_ids`, characters that cannot be printed are replaced by `?`, and a long one is cut. `validity` is `"revoked"` or `"expired"`, and is left out for any other key. An expired key counts, a revoked one [does not](site-directory.md#the-keys-of-control-messages). It is what GnuPG last said, so it is also left out while GnuPG does not work.
+
+## `gonn admin list`
+
+```json
+{
+  "admins": [
+    { "name": "kris", "enabled": true, "access": "full" },
+    { "name": "zoe", "enabled": false, "access": "read-only" }
+  ]
+}
+```
+
+`admins` is sorted by name. `access` is `full` or `read-only`. No verifier, mark or password appears.
+
+## `gonn admin log`
+
+```json
+{
+  "entries": [
+    { "id": 812, "time": "2026-12-30T14:03:05Z", "by": "command", "action": "group.apply", "about": ["local.a", "local.b"], "about_count": 2, "details": "changes=2" },
+    { "id": 811, "time": "2026-12-30T14:01:12Z", "by": "command", "action": "group.remove", "about": ["local.x"], "about_count": 1, "details": "", "error": "group \"local.x\" is not carried" }
+  ]
+}
+```
+
+`entries` has the latest first. `id` rises with each entry, and `--before <id>` lists what follows after it. `about` has the first 20 things that the change is about, and `about_count` the number of all. `details` is text for people. `error` says why the change failed, and is left out if it worked. The [command reference](cli.md#gonn-admin) says what is entered and what is left out.
 
 ## See also
 

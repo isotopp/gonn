@@ -1,0 +1,242 @@
+package control
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"gonn/internal/pgpcontrol"
+)
+
+const (
+	// MaxThings is how many of the things that a request is about its
+	// description names.
+	MaxThings = 20
+	// MaxText is the size in bytes to which each text of a description is cut,
+	// and all its things together.
+	MaxText = 1 << 10
+)
+
+// HiddenError stands for an error that quotes a secret.
+const HiddenError = "it failed; the error is left out, since it quotes a password"
+
+// Description is what the journal and the log may show of a request. It has no
+// secret and no long input.
+type Description struct {
+	// About has the first things that the request is about, and Count the number
+	// of all.
+	About []string
+	Count int
+	// Details has the other arguments, as name=value.
+	Details string
+	// Error is why the request failed, and empty if it did not.
+	Error string
+}
+
+// Describe describes a request that changes something, and that failed with the
+// error failure, or did not if that is empty.
+func Describe(req Request, failure string) Description {
+	action := actions[req.Action]
+	if action.Carries && len(req.Args) > 0 {
+		if carried, found := actions[req.Args[0]]; found && !carried.Carries {
+			action, req = carried, Request{Action: req.Args[0], Args: req.Args[1:]}
+		}
+	}
+	d := description{}
+	args, options, fits := action.match(req.Args)
+	if !fits {
+		// Nobody knows which argument is what, so one that should have been
+		// elsewhere can be a password.
+		d.detail("arguments", fmt.Sprintf("%d that do not fit", len(req.Args)))
+		if slices.ContainsFunc(action.Args, func(arg Arg) bool { return arg.Kind == Secret }) {
+			d.secrets = req.Args
+		}
+	} else {
+		for i, arg := range args {
+			d.add(arg, req.Args[i], req.Args)
+		}
+		for i := 0; i < len(options); i += 2 {
+			d.detail(options[i], options[i+1])
+		}
+	}
+	if d.quotesSecret(failure) {
+		failure = HiddenError
+	}
+	return Description{About: d.about, Count: d.count, Details: cut(strings.Join(d.details, " "), MaxText), Error: cut(failure, MaxText)}
+}
+
+// match says which argument each value is. The values of options follow, as
+// pairs. fits is false if the action does not take these values.
+func (a Action) match(values []string) (args []Arg, options []string, fits bool) {
+	args = slices.Clone(a.Args)
+	for i := len(args) - 1; i >= 0 && len(args) > len(values); i-- {
+		if args[i].Optional {
+			args = slices.Delete(args, i, i+1)
+		}
+	}
+	if len(args) > len(values) {
+		return nil, nil, false
+	}
+	for a.Repeats && len(args) < len(values) {
+		args = append(args, a.Args[len(a.Args)-1])
+	}
+	options = values[len(args):]
+	if len(options)%2 != 0 {
+		return nil, nil, false
+	}
+	for i := 0; i < len(options); i += 2 {
+		if !slices.Contains(a.Options, options[i]) {
+			return nil, nil, false
+		}
+	}
+	return args, options, true
+}
+
+// Fits reports whether the action takes these arguments, as far as their number
+// and the names of options tell.
+func (a Action) Fits(args []string) bool {
+	_, _, fits := a.match(args)
+	return fits
+}
+
+// description is a Description that is being made.
+type description struct {
+	about     []string
+	aboutSize int
+	count     int
+	details   []string
+	secrets   []string
+}
+
+func (d *description) add(arg Arg, value string, all []string) {
+	switch arg.Kind {
+	case Shown:
+		d.detail(arg.Name, value)
+	case ShownIfSet:
+		if value != "" {
+			d.detail(arg.Name, value)
+		}
+	case Setting:
+		if soundsSecret(all[0]) {
+			d.secrets = append(d.secrets, value)
+			return
+		}
+		d.detail(arg.Name, value)
+	case Thing:
+		d.thing(value)
+	case FlaggedThing:
+		name, flag, flagged := strings.Cut(value, " ")
+		d.thing(name)
+		if flagged && d.count <= MaxThings {
+			d.detail(name, flag)
+		}
+	case NamedValue:
+		name, value, _ := strings.Cut(value, "=")
+		d.detail(name, value)
+	case Lines:
+		d.lines(arg.Name, value)
+	case KeyFile:
+		if data, err := base64.StdEncoding.DecodeString(value); err == nil {
+			if key, err := pgpcontrol.ParseKeyFile(data); err == nil {
+				d.thing(key.Fingerprint)
+			}
+		}
+	case Size:
+		d.detail(arg.Name, fmt.Sprintf("%d bytes", len(value)))
+	case Unshown:
+	default: // Secret, and a kind that somebody forgot here.
+		d.secrets = append(d.secrets, value)
+	}
+}
+
+// thing adds a thing that the request is about.
+func (d *description) thing(name string) {
+	d.count++
+	name = cut(name, MaxText)
+	d.aboutSize += len(name) // Also of one that does not fit, so none after it does.
+	if len(d.about) < MaxThings && d.aboutSize <= MaxText {
+		d.about = append(d.about, name)
+	}
+}
+
+// detail adds an argument. Text that is cut off anyway is not kept.
+func (d *description) detail(name, value string) {
+	d.details = append(d.details, name+"="+quoted(cut(value, MaxText)))
+}
+
+// lines adds the input of group apply: how many changes it has, and which groups
+// they are about. Whether the lines are right does not matter here.
+func (d *description) lines(name, text string) {
+	changes := 0
+	seen := map[string]bool{}
+	for line := range strings.Lines(text) {
+		line, _, _ = strings.Cut(line, "#")
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
+		}
+		changes++
+		if len(fields) > 1 && !seen[fields[1]] {
+			seen[fields[1]] = true
+			d.thing(fields[1])
+		}
+	}
+	d.detail(name, strconv.Itoa(changes))
+}
+
+// soundsSecret reports whether a setting could hold a secret. gonn has none that
+// does, only files with one. But an operator can take one for the other.
+func soundsSecret(setting string) bool {
+	setting = strings.ToLower(setting)
+	return strings.Contains(setting, "password") || strings.Contains(setting, "secret") || strings.Contains(setting, "token")
+}
+
+// quotesSecret reports whether text has one of the secrets, as it is or quoted.
+func (d *description) quotesSecret(text string) bool {
+	for _, secret := range d.secrets {
+		if secret == "" {
+			continue
+		}
+		forms := []string{secret, strconv.Quote(secret), strconv.QuoteToASCII(secret)}
+		if encoded, err := json.Marshal(secret); err == nil {
+			forms = append(forms, string(encoded))
+		}
+		for i, form := range forms {
+			if i > 0 {
+				form = form[1 : len(form)-1]
+			}
+			if strings.Contains(text, form) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// quoted puts a value in quotes if its end would not be clear without them, as
+// in the log.
+func quoted(value string) string {
+	plain := func(r rune) bool { return r != ' ' && r != '"' && r != '=' && strconv.IsPrint(r) }
+	if value != "" && !strings.ContainsFunc(value, func(r rune) bool { return !plain(r) }) {
+		return value
+	}
+	return strconv.Quote(value)
+}
+
+// cut returns text as UTF-8 of at most size bytes, with a mark at the end if
+// something is missing.
+func cut(text string, size int) string {
+	const mark = "…"
+	if len(text) > size {
+		end := max(size-len(mark), 0)
+		for end > 0 && !utf8.RuneStart(text[end]) {
+			end--
+		}
+		text = text[:end] + mark
+	}
+	return strings.ToValidUTF8(text, "?")
+}

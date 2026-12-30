@@ -5,7 +5,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"gonn/internal/loginguard"
@@ -81,4 +84,39 @@ func TestAWaitOutlastsTheTimeoutsOfTheServer(t *testing.T) {
 			})
 		}
 	}
+}
+
+// Logins that were on their way when their address was locked out are not checked any
+// more. Otherwise one burst has as many guesses as there are hashes in web.login-wait.
+func TestALockoutEndsTheWaitingLogins(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		const lockoutAfter, atOnce, burst = 6, 4, 100
+		failures := loginguard.New(loginguard.Options{LockoutAfter: lockoutAfter}, nil, nil)
+		gate := weblogin.New(failures, nil)
+		gate.SetWait(time.Hour)
+		var checked, refused atomic.Int32
+		var logins sync.WaitGroup
+		for range burst {
+			logins.Go(func() {
+				r := httptest.NewRequest(http.MethodPost, "/", nil)
+				refusal := gate.Check(httptest.NewRecorder(), r, "test", "alice", func() bool {
+					checked.Add(1)
+					time.Sleep(time.Second)
+					return false
+				})
+				if refusal.Status == http.StatusTooManyRequests && refusal.RetryAfter > 0 {
+					refused.Add(1)
+				}
+			})
+		}
+		logins.Wait()
+		// Those that are checked at the moment of the lockout still end.
+		if n := checked.Load(); n < lockoutAfter || n >= lockoutAfter+atOnce {
+			t.Errorf("%d passwords were checked; the lockout comes after %d", n, lockoutAfter)
+		}
+		if checked.Load()+refused.Load() != burst {
+			t.Errorf("%d checked and %d locked out, of %d", checked.Load(), refused.Load(), burst)
+		}
+	})
 }

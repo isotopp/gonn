@@ -26,6 +26,9 @@ const (
 	// of a few hundred thousand lines; the socket admits only the daemon's
 	// user, so the bound limits memory, not trust.
 	RequestSize = 8 << 20
+	// ByCommand is who asks through the control socket, as the journal of
+	// changes names it. No admin account may have this name.
+	ByCommand = "command"
 )
 
 // Request is one control action and its arguments.
@@ -57,21 +60,6 @@ func (e *UnreachableError) Error() string {
 }
 
 func (e *UnreachableError) Unwrap() error { return e.Err }
-
-// LongAction reports whether a control action may outlast the
-// control deadline: storage allocation (which group.junk.enable and spam.drop do
-// too), retained-record scans, the check of all of metadata.sqlite and the article
-// store, a list of spam hits and a try of a rule, which read articles, expiry, and
-// a mail check, which mail.timeout limits.
-func LongAction(action string) bool {
-	switch action {
-	case "storage.sync", "group.junk.enable", "spam.drop", "spam.list", "spam.rule.try", "storage.buffer.list", "storage.buffer.drain", "storage.buffer.remove",
-		"storage.buffer.autoremove", "storage.buffer.cleanup", "storage.check", "operator.expire", "mail.check":
-		return true
-	default:
-		return false
-	}
-}
 
 // Call sends req to the daemon running the site in the site directory and
 // returns its output, or the error it reported.

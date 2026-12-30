@@ -37,6 +37,7 @@ web:
   address: 127.0.0.1:8443
   peers: true
   readers: false
+  admin: false
   show-version: true
   # How long a web login waits for a password check slot before it gets 503.
   # login-wait: 20s
@@ -207,13 +208,14 @@ WARN post limit reached account=5f0c3f0e8d1b4a7c9e2d6b8a1c3e5f70 limit=posts per
 |---|---|---|---|---|
 | `web.enabled` | boolean | `false` | live | Open the management listener, which serves the web apps, the handbooks and authenticated `/metrics` over HTTPS. See the [management API reference](management-api.md). |
 | `web.address` | address | `127.0.0.1:8443` | live | HTTPS listener. Required when enabled. |
-| `web.peers` | boolean | `true` | live | Offer the peers' subscription app and its API at `/peers/`. |
-| `web.readers` | boolean | `false` | live | Offer the [web interface for readers](reader-api.md) at `/readers/`. There is no newsreader page yet, only a placeholder. |
+| `web.peers` | boolean | `true` | live | Offer the peers' app and its API at `/peers/`, for their subscription and the statistics of their feed. |
+| `web.readers` | boolean | `false` | live | Offer the [web interface for readers](../handbook/10-readers.md#the-web-interface-for-readers), a newsreader in the browser, and its [API](reader-api.md) at `/readers/`. |
+| `web.admin` | boolean | `false` | live | Offer the [admin interface](../handbook/20-admin-interface.md) at `/admin/`, for the [admin accounts](cli.md#admin-accounts). Turning it off ends all its sessions. |
 | `web.show-version` | boolean | `true` | live | Show the version of gonn, as `gonn version` prints it, at the end of the welcome page. The page needs no login, so everybody who reaches the listener can read it. |
 | `web.login-wait` | duration | `20s` | live | How long a login waits for one of the four password check slots before it gets `503`. |
 | `web.trusted-proxies` | addresses and networks | none | live | Reverse proxies whose `X-Forwarded-For` header gives the client's address. See [below](#behind-a-reverse-proxy). |
 
-An app that is off answers `404` for its pages and its API. `/` offers the apps that are on, and the handbooks, which have no setting of their own: they are there while `web.enabled` is on. `/metrics` does not depend on `web.peers` and `web.readers`.
+An app that is off answers `404` for its pages and its API. `/` offers the apps that are on, and the handbooks, which have no setting of their own: they are there while `web.enabled` is on. `/metrics` does not depend on `web.peers`, `web.readers` and `web.admin`. While `web.peers` or `web.admin` is on with `web.enabled`, gonn keeps the [history of its metrics](metrics.md#the-history-of-metrics).
 
 #### Behind a reverse proxy
 
@@ -228,7 +230,7 @@ The value is a list of addresses and networks, separated by commas. Host names a
 
 Name only addresses where nothing but the proxy runs. With a proxy on gonn's own host, that is everybody who can log in to the host. Whoever can connect from a trusted address can give any address as his own, and so avoid lockouts or lock out others.
 
-The client's address counts for [failed logins](../handbook/15-security.md#failed-logins-and-the-lockout) of readers and peers, is in their log lines, and is in the `Injection-Info` of posts.
+The client's address counts for [failed logins](../handbook/15-security.md#failed-logins-and-the-lockout) of readers, peers and admins, is in their log lines, and is in the `Injection-Info` of posts.
 
 ### Search
 
@@ -363,7 +365,7 @@ and `WARN reload kept restart-only settings until the next start settings=sync.i
 
 ### Secret files
 
-`tls.key`, `metrics.token-file` and `mail.password-file` name files that hold secrets. Like the peer files and `nnrp/readers.yaml`, each must be a regular file with no permission bits for group or others (mode `0600` or `0400`, owned by the daemon user). A symbolic link is judged by the file it names. Otherwise gonn refuses with `<path> must be a private regular file`:
+`tls.key`, `metrics.token-file` and `mail.password-file` name files that hold secrets. Like the peer files, `admins.yaml` and `nnrp/readers.yaml`, each must be a regular file with no permission bits for group or others (mode `0600` or `0400`, owned by the daemon user). A symbolic link is judged by the file it names. Otherwise gonn refuses with `<path> must be a private regular file`:
 
 - `gonn serve` does not start;
 - `gonn reload` and `config set` fail and keep the running configuration;

@@ -12,7 +12,7 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **Daemon user.** The unprivileged operating-system user that runs `gonn serve` and owns the site directory. Administrative commands run as this user.
 
-**Operator.** A person who administers the site, its peers, and its reader accounts through the control socket.
+**Operator.** A person who administers the site, its peers, and its accounts through the control socket.
 
 **Control socket.** The Unix socket, `run/control.sock` by default, through which administrative commands reach the running daemon.
 
@@ -26,6 +26,8 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **Reader account.** A login for reader mode, with group patterns that decide which groups it can see and post to.
 
+**Admin account.** A login for the web admin interface, with full access or for the statistics only. It is no reader account and no peer login ([`gonn admin`](cli.md#admin-accounts)).
+
 **Lockout.** A time, `GONN_LOGIN_LOCKOUT`, during which every login from an address that failed too often is refused ([chapter 15](../handbook/15-security.md#failed-logins-and-the-lockout)). Names are never locked out.
 
 ## Services
@@ -36,7 +38,7 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **Reader mode (NNRP).** The mode newsreaders use to list groups, browse overview, fetch articles, and post. `MODE READER` switches a session to it, while `reader.enabled` is on, and nothing switches it back. A login in it is checked against the reader accounts.
 
-**Management listener.** The HTTPS service for the peers' subscription app and API, the newsreader, and authenticated `/metrics`. Its settings are `web.*`.
+**Management listener.** The HTTPS service for the peers' app and API, the newsreader, the admin interface, the handbooks, and authenticated `/metrics`. Its settings are `web.*`.
 
 **Implicit TLS.** A listener that starts TLS as soon as the connection opens, conventionally port 563 for NNTP.
 
@@ -144,7 +146,11 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **Header file.** The directory `storage/headers/`: subject, author, date and groups of each stored article, which the searches of the web newsreader read. gonn makes it from the articles, and can make it again at any time.
 
-**Metadata database.** `storage/metadata.sqlite`: pending controls, the last applied control messages, the creation times of groups, and the counts of unknown groups and of the spam filter, with the list of its hits.
+**Metadata database.** `storage/metadata.sqlite`: pending controls, the last applied control messages, the creation times of groups, the counts of unknown groups and of the spam filter, with the list of its hits, and the journal of changes.
+
+**Journal of changes.** Who changed what on the site, when, and whether it worked: the last 10,000 changes, in `metadata.sqlite`. Not to be confused with the journal of systemd, which has gonn's log ([chapter 20](../handbook/20-admin-interface.md#the-journal)).
+
+**History of metrics.** The file `storage/metrics-history.sqlite`: chosen metrics of the last 90 days, for the charts in the web interfaces. It has nothing to do with the history of articles ([metrics reference](metrics.md#the-history-of-metrics)).
 
 **History.** The record of Message-IDs the site does not want again: of the articles it accepted, and of those it [rejected](nntp-responses.md#rejected-articles). An entry can outlive the article's body; that of a rejected article never has one.
 

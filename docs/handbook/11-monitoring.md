@@ -2,6 +2,14 @@
 
 A news site fails quietly. A peer stops feeding you, a downstream stops accepting, a certificate expires, and nobody notices until readers complain. This chapter covers what gonn reports, how to collect it, and which alerts to set.
 
+| Way | Good for |
+|---|---|
+| [`gonn stats`](#gonn-stats) | A quick look on the server, and scripts |
+| [The admin interface](#the-admin-interface) | A look in the browser: what needs attention now, and charts of the last 90 days |
+| [Prometheus](#prometheus) with [alerts](#alerts) | Being told, also at night. **Only this one calls you.** |
+| [Checks from outside](#external-checks) | Whether others can reach the site at all |
+| [The log](#logs) | The reason for what the others show |
+
 ## `gonn stats`
 
 `gonn stats` is the quickest check. It lists the listeners, then counters since the daemon started:
@@ -15,6 +23,7 @@ management HTTPS: [::]:8443
 metrics HTTP: 127.0.0.1:9564
 uptime: 26h3m12s
 admission: running
+storage free bytes: 412316860416
 articles accepted: 1180411
 articles accepted bytes: 4410983317
 articles refused: 2290118
@@ -68,6 +77,7 @@ Read it from the top:
 
 - **Listeners.** An empty address means that listener is off. Peers and readers share the two NNTP listeners.
 - **Admission.** `running` is normal. Anything else means that gonn defers articles and posts; the [metrics reference](../reference/metrics.md#admission-state) explains each state, and [chapter 17](17-troubleshooting.md#admission-paused-or-stopped) says what to do.
+- **Free space.** `storage free bytes` is what gonn can still write on the filesystem of the storage directory. Below [`disk.min-free`](../reference/environment.md#free-space) it takes no more articles.
 - **Articles.** `accepted` should rise steadily. `refused` (already known) is often larger than `accepted` with several upstreams; that is normal. `rejected` should be small. `junk` counts articles that name only [unknown groups](07-groups.md#unknown-groups); they are not in `accepted`, and neither is `spam`, what the [spam filter](#the-spam-filter) dropped. `deferred` should be zero. It counts articles that were sent and could not be filed.
 - **Deferred offers.** `in transfer` counts offers of an article that another peer was sending just then; that is normal with several upstreams. `admission stopped` rises while `admission:` is not `running`. `store error` should be zero: the article store could not be read.
 - **Filing.** `filing busy` against `uptime` shows how hard the writer works. Here 31 minutes in 26 hours is about 2 %. Near 100 % the writer is the bottleneck (chapter 14).
@@ -197,6 +207,15 @@ search p99: 4.94ms
 - `aborted` is normal: the reader left, or typed another search.
 - The searches of `XPAT` are not counted. They do not use the file.
 
+## The admin interface
+
+The [admin interface](20-admin-interface.md) shows these numbers in the browser, once you have [switched it on](20-admin-interface.md#switch-it-on). It adds two things that `gonn stats` cannot do:
+
+- **It says what needs attention,** by the rules of the [alerts](#alerts) below and with the same limits, and what to do about it.
+- **It has a past.** gonn keeps [a value for each minute of 48 hours, and for each hour of 90 days](../reference/metrics.md#the-history-of-metrics), so you can compare today with last week.
+
+It does not replace Prometheus. It tells you nothing unless you look, it is away when gonn is, and it keeps only a choice of the metrics. A site without Prometheus should at least have a [check from outside](#external-checks), and somebody who opens the overview each day. For that person, a [read-only account](20-admin-interface.md#who-gets-in) is enough.
+
 ## Prometheus
 
 The same counters are available in Prometheus format, from two places. Use either or both.
@@ -257,6 +276,7 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | Size of the article store | `gonn_article_store_size_bytes` | Levels off once the history window is full |
 | Bytes written for each article | `sum without (source) (increase(gonn_article_store_written_bytes_total[1d])) / increase(gonn_filing_items_total[1d])` | About 1,000 with ten million articles in history, less with a smaller one; it does not grow from week to week |
 | Compaction debt | `gonn_article_store_compaction_debt_bytes` | Goes up and down, and does not grow for hours |
+| Free space | `gonn_storage_free_bytes` | Well above [`disk.min-free`](../reference/environment.md#free-space), below which gonn takes no articles; it does not fall for weeks |
 | How full the disk is | `1 - node_filesystem_avail_bytes{mountpoint="/var/lib/gonn"} / node_filesystem_size_bytes` (node exporter) | Below 0.8 |
 | Reply time to upstreams | `histogram_quantile(0.99, sum by (command, le) (rate(gonn_transit_reply_duration_seconds_bucket[5m])))` | Milliseconds; steady under load |
 | Slow batches | `histogram_quantile(0.99, rate(gonn_filing_batch_duration_seconds_bucket[5m]))` | Well below the sync interval |
@@ -352,7 +372,7 @@ At startup gonn logs its runtime settings, where each setting comes from ([chapt
 gonn ready
 ```
 
-After that, most lines are warnings or errors about something that went wrong. The `INFO` lines report changes of state, the daily expiry run, refused connections, unapproved articles, control messages that took effect or were not listed, and each post mailed to a moderator. The [log messages reference](../reference/log-messages.md) has every message, with its fields and what to do. These are worth an alert or a look:
+After that, most lines are warnings or errors about something that went wrong. The `INFO` lines report changes of state, the daily expiry run, refused connections, changes of the site, unapproved articles, control messages that took effect or were not listed, and each post mailed to a moderator. The [log messages reference](../reference/log-messages.md) has every message, with its fields and what to do. These are worth an alert or a look:
 
 | Message | Meaning |
 |---|---|
@@ -394,6 +414,9 @@ After that, most lines are warnings or errors about something that went wrong. T
 | `metrics token unavailable` | The token file is missing or empty, or group or others can read it. |
 | `login failed` | A failed login, with the service, the name and the client's address; also a login refused by a lockout. Feed these to fail2ban (chapter 15). |
 | `login lockout started`, `login lockout ended` | An address was locked out after repeated failed logins, and when that ended (chapter 15). |
+| `site changed` | Somebody changed the site, or tried to: who, what, on which thing, and whether it worked. `gonn admin log` [lists the same](20-admin-interface.md#the-journal). Look for changes that nobody of you made. |
+| `write the journal of changes` | A change is not in the journal, because it could not be written. The line `site changed` before it has it. Look at the disk. |
+| `admin request failed` | A page of the admin interface got an error of gonn, with the call and the error. |
 | `connection refused` | A connection got a `400` greeting because the service was full (`Too many connections`), too many sessions had not logged in, or a legacy peer had too many, with the service, the address and the reason. At most one line per address per minute and service. |
 | `plain metrics listener is not on loopback` | `metrics.address` exposes the unauthenticated metrics listener; logged at start, on `reload` and on `config set`. |
 | `signatures of control messages are not checked` | gonn cannot find any control message genuine, for the reason given. Logged at the start and when it changes ([reference](../reference/metrics.md#control-messages)). |
