@@ -177,6 +177,8 @@ func (a *Service) ApplyCheckgroups(ctx context.Context, args []string) (string, 
 		if err := a.saveGroups(change.next); err != nil {
 			return "", err
 		}
+		control.NameThings(ctx, change.names())
+		logRemoved(change.removed)
 		a.recordGroupChanges(change.added, change.removed, metadata.CreatorOperator)
 	}
 	if err := a.recordAppliedControl(ctx, message, []string{id}); err != nil {

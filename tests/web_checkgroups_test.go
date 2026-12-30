@@ -83,7 +83,11 @@ func TestCheckgroupsOnTheWeb(t *testing.T) {
 	}
 	done := slices.DeleteFunc(journal.Entries, func(e entry) bool { return e.Error != "" })
 	if len(done) != 1 || done[0].Action != "controlmsg.apply-checkgroups" || !strings.Contains(done[0].By, "kris") ||
-		done[0].Details != "add=1 remove=1 moderate=1 describe=2 left-out=0" || !slices.Equal(done[0].About, []string{id}) {
+		done[0].Details != "add=1 remove=1 moderate=1 describe=2 left-out=0" || !slices.Equal(done[0].About, []string{id, "local.old", "local.new", "local.admin", "local.mod"}) {
 		t.Errorf("the journal is %s", answer)
+	}
+	// Who asks about a group that is gone finds who removed it.
+	if got := s.command("admin", "log", "--about", "local.old", "--action", "controlmsg.apply-checkgroups"); !strings.Contains(got, "\tkris\t") {
+		t.Errorf("the journal about a removed group is %q", got)
 	}
 }

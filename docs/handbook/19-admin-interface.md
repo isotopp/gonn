@@ -302,8 +302,11 @@ $ gonn admin log --site /var/lib/gonn --limit 4
 |---|---|
 | What one admin did in the browser | `gonn admin log --by kris` |
 | All that happened to one group, peer, reader or setting | `gonn admin log --about downstream.example.com` |
+| Which groups one large change removed | `journalctl -u gonn \| grep 'groups removed'` |
 | The last day | `gonn admin log --since 24h` |
 | Only one kind of change | `gonn admin log --action config.set` |
+
+**An entry has at most 20 names.** A list of groups or a `checkgroups` can change thousands. Then the entry names the removed groups first and says how many more there are, and `--about` finds only those that it names. The log has every removed group.
 
 **What is not in it:** passwords, commands that only show something, what gonn does by itself, such as a signed control message that takes effect, and what a peer changes in its own subscription. An edit of a file by hand is not in it either, only the `gonn reload` after it. The [command reference](../reference/cli.md#the-journal-of-changes) has the details.
 
@@ -349,7 +352,7 @@ The first list has every change that was made with this account in the browser. 
 | `peer.outbound.set`, `peer.legacy.outbound.set`, `peer.subscription.…` | Your articles, sent to a server of their choice | `gonn peer remove`, or set the right address, password and groups again |
 | `peer.inbound.set`, `peer.legacy.inbound.set` | A way to send you articles | `gonn peer remove`, or set the right login again |
 | `peer.user.add`, `peer.user.rotate` | A login for the peers' app | `gonn peer user remove`, or `rotate` |
-| `group.…`, `controlmsg.…` | Nothing, but your groups are not as they were | Add the missing groups again: articles that are [still stored](07-groups.md#what-removing-a-group-does) come back. Check the junk list. |
+| `group.…`, `controlmsg.…` | Nothing, but your groups are not as they were | Add the missing groups again. `group.remove`, `group.apply` and `controlmsg.apply-checkgroups` name them, the removed ones first; if the entry says "and 30 more", take the names from the lines `groups removed` in the log. Articles that are [still stored](07-groups.md#what-removing-a-group-does) come back. Check the junk list. |
 | `peer.purge`, `peer.remove`, `user.remove` | Nothing | A queue is lost. A removed peer [can be brought back](08-peers.md#removing-a-peer). A reader needs a new account. |
 
 **These logins outlive the admin's:** locking the account does not end them. `gonn admin log --about <name>` shows all that happened to one of them.
