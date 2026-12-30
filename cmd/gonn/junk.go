@@ -125,7 +125,7 @@ func (s *daemon) roomForBuffer(size int64) error {
 // enableJunk makes the buffer of the group junk if there is none, and switches
 // junk on. It holds neither the mutex nor the readers' posts while the disk
 // allocates the buffer. If junk cannot be switched on, the new buffer goes again.
-func (s *daemon) enableJunk(ctx context.Context, args []string) (string, error) {
+func (s *daemon) enableJunk(ctx context.Context, by string, args []string) (string, error) {
 	size, err := s.junkSize(args)
 	if err != nil {
 		return "", err
@@ -134,7 +134,7 @@ func (s *daemon) enableJunk(ctx context.Context, args []string) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	set, err := s.handle(ctx, control.Request{Action: "config.set", Args: []string{junkSetting, "true"}})
+	set, err := s.handle(ctx, by, control.Request{Action: "config.set", Args: []string{junkSetting, "true"}})
 	if err != nil {
 		if made != "" {
 			if undo := s.storage.UndoJunkBuffer(context.WithoutCancel(ctx), made); undo != nil {
@@ -156,11 +156,11 @@ func (s *daemon) enableJunk(ctx context.Context, args []string) (string, error) 
 
 // disableJunk switches junk off, and says how to get the space of its buffers
 // back. It does not say so while a flag or variable keeps junk on.
-func (s *daemon) disableJunk(ctx context.Context, args []string) (string, error) {
+func (s *daemon) disableJunk(ctx context.Context, by string, args []string) (string, error) {
 	if len(args) != 0 {
 		return "", errors.New("disable takes no arguments")
 	}
-	out, err := s.handle(ctx, control.Request{Action: "config.set", Args: []string{junkSetting, "false"}})
+	out, err := s.handle(ctx, by, control.Request{Action: "config.set", Args: []string{junkSetting, "false"}})
 	if err != nil || s.config().Articles.Junk {
 		return out, err
 	}

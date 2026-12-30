@@ -267,8 +267,9 @@ const pathIdentitySetting = "path-identity"
 
 // InboundPeer returns the peer args name with the inbound agreement args
 // give: a username, a password, which is stored as a verifier, and
-// optional path-identity settings as name and value pairs. The caller
-// saves it with SavePeer.
+// optional path-identity settings as name and value pairs. When username and
+// password are both empty, the peer keeps those it has. The caller saves it
+// with SavePeer.
 func InboundPeer(registry peers.Registry, args []string) (peers.Peer, error) {
 	if len(args) < 3 || (len(args)-3)%2 != 0 {
 		return peers.Peer{}, errors.New("expected a peer, username, password, and optional path identities")
@@ -287,6 +288,12 @@ func InboundPeer(registry peers.Registry, args []string) (peers.Peer, error) {
 	}
 	if err := setPathIdentities(&peer, identities); err != nil {
 		return peers.Peer{}, err
+	}
+	if args[1] == "" && args[2] == "" {
+		if peer.Inbound == nil {
+			return peers.Peer{}, fmt.Errorf("peer %q has no inbound agreement; give the username", args[0])
+		}
+		return peer, nil
 	}
 	verifier, err := password.Hash(args[2])
 	if err != nil {
@@ -321,10 +328,10 @@ func setPathIdentities(peer *peers.Peer, values []string) error {
 }
 
 // OutboundPeer returns the peer args name with the outbound agreement args
-// give: an address, a username, a password, and optional TLS, connections
-// and path-identity settings as name and value pairs. When address,
-// username and password are all empty, the peer keeps those it has. The
-// caller saves it with SavePeer.
+// give: an address, a username, a password, and optional TLS, connections,
+// path-identity and paused settings as name and value pairs. Without a
+// password, the peer keeps the one it has, and then the address and the
+// username must be empty or those it has. The caller saves it with SavePeer.
 func OutboundPeer(registry peers.Registry, args []string) (peers.Peer, error) {
 	if len(args) < 4 || (len(args)-4)%2 != 0 {
 		return peers.Peer{}, errors.New("expected a peer, address, username, password, and optional settings")
@@ -335,6 +342,12 @@ func OutboundPeer(registry peers.Registry, args []string) (peers.Peer, error) {
 		return peers.Peer{}, err
 	}
 	keep := args[1] == "" && args[2] == "" && args[3] == ""
+	if out := peer.Outbound; out != nil && args[3] == "" {
+		if args[1] != "" && args[1] != out.Address || args[2] != "" && args[2] != out.Username {
+			return peers.Peer{}, errors.New("another address or username needs the password too")
+		}
+		keep = true
+	}
 	if peer.Outbound == nil {
 		if keep {
 			return peers.Peer{}, fmt.Errorf("peer %q has no outbound agreement; give the address and the username", args[0])
@@ -349,6 +362,10 @@ func OutboundPeer(registry peers.Registry, args []string) (peers.Peer, error) {
 		switch args[i] {
 		case pathIdentitySetting:
 			identities = append(identities, args[i+1])
+		case pausedSetting:
+			if err := beginPaused(&peer, args[i+1]); err != nil {
+				return peers.Peer{}, err
+			}
 		case "tls-mode":
 			peer.Outbound.TLSMode = args[i+1]
 		case "tls-ca":
@@ -367,6 +384,42 @@ func OutboundPeer(registry peers.Registry, args []string) (peers.Peer, error) {
 		return peers.Peer{}, err
 	}
 	return peer, nil
+}
+
+// pausedSetting is the name of the setting, in the args of the outbound and
+// legacy outbound set actions, that pauses the feed with the same change. So a
+// new one sends nothing before it is resumed.
+const pausedSetting = "paused"
+
+func beginPaused(peer *peers.Peer, value string) error {
+	if value != "true" {
+		return errors.New("paused can only be true; gonn peer resume ends a pause")
+	}
+	peer.OutboundPaused = true
+	return nil
+}
+
+// CheckOutboundFromWeb refuses what the web may not do with an outbound
+// agreement (ADR 0003 of the web admin interface). args are those from which
+// OutboundPeer made peer. gonn sends the stored password to whoever answers at
+// the address and has a certificate for the name, so without the password in
+// args, all that decides on that stays as it is. Texts are compared as they are:
+// a name in other letters is another one, which costs an honest user only the
+// password. Nobody in the browser says which file the daemon reads.
+func CheckOutboundFromWeb(registry peers.Registry, peer peers.Peer, args []string) error {
+	var before peers.Outbound
+	if known, _ := registry.Lookup(peer.Name); known.Outbound != nil {
+		before = *known.Outbound
+	}
+	after := *peer.Outbound
+	if after.TLSCA != before.TLSCA {
+		return fmt.Errorf("the CA file can only be set on the server, with gonn peer outbound set %s --tls-ca <file>", peer.Name)
+	}
+	mode := func(out peers.Outbound) string { return cmp.Or(out.TLSMode, peers.OutboundImplicit) }
+	if args[3] == "" && (after.Address != before.Address || mode(after) != mode(before) || after.TLSName != before.TLSName) {
+		return errors.New("another address, TLS mode or TLS name needs the password too, since gonn would send the stored one there")
+	}
+	return nil
 }
 
 // PeerWithoutDirection returns the peer args name without its inbound or
