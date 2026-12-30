@@ -503,7 +503,7 @@ CHECK      COUNT    ACTION
 crosspost  16 > 14  report
 ```
 
-- **`ACTION`** is what the check or rule says, and **`ARTICLE`** what became of the article: `accepted`, `dropped`, `junk` for [the group `junk`](#the-group-junk), or `rejected` if it was turned down after the filter had seen it. A post of your own readers can also be `refused`, of which no copy is kept, or `forwarded` to the moderator.
+- **`ACTION`** is what the check or rule says, and **`ARTICLE`** what became of the article: `accepted`, `dropped`, `junk` for [the group `junk`](#the-group-junk), or `rejected` if it was turned down after the filter had seen it. A post of your own readers can also be `refused`, of which no copy is kept, or `forwarded` to the moderator. One that could not be mailed there has no hits in the list.
 - **`COUNT`** is the count and the limit. `binary` and the rules have none.
 - **The sender and the subject** come from the article, so they are `(gone)` when it is.
 - **Of a flood** the list keeps the latest 100 hits of each kind. Hits are of the same kind if they have the same rule, the same text for `body`, the same sender, subject and length for `sender`, or the same author and length for `host`. For `crosspost` and `binary` they are of the same kind if they come from the same peer or account. A line below the oldest of them says how many came before.

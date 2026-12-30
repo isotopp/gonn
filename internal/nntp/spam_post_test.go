@@ -4,10 +4,14 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"gonn/internal/postlimit"
+	"gonn/internal/reader"
 	"gonn/internal/spamfilter"
+	"gonn/internal/spamhits"
 	"gonn/internal/spamrules"
+	"gonn/internal/submission"
 	"gonn/internal/submission/submissiontest"
 )
 
@@ -178,5 +182,47 @@ func TestPostsToModeratorsAndTheSpamFilter(t *testing.T) {
 	c.submits(noBinaries, ownPost("<checked@example.net>", moderatedGroup, "Approved: mod@example.net\r\n", yEncBody))
 	if got := len(server.Messages()); got != mails || s.filed("<checked@example.net>") {
 		t.Errorf("%d mails; want %d", got, mails)
+	}
+}
+
+// The list says that a post was forwarded only if the mail server took the mail. A
+// post that was not sent leaves no hit, however often the reader tries.
+func TestOnlyMailedPostsAreListedAsForwarded(t *testing.T) {
+	t.Parallel()
+	server := submissiontest.Start(t, submissiontest.Options{Replies: map[submissiontest.Stage]string{submissiontest.RCPT: "550 5.1.1 no"}})
+	good := submissiontest.Start(t, submissiontest.Options{})
+	settings := spamfilter.DefaultSettings()
+	settings.ExemptModerated = false
+	filter, hits := spamfilter.New(settings), spamhits.New()
+	s := newForwardSite(t, server, siteOptions{spam: filter, spamHits: hits})
+	c := s.reader()
+	const id = "<post@example.net>"
+	ready := s.settings
+	for _, test := range []struct {
+		name   string
+		change func(*reader.Settings)
+		reply  string
+		listed int
+	}{
+		{"mail is off", func(s *reader.Settings) { s.Mail = submission.Settings{} }, "441 Posting failed: this site does not send mail to moderators", 0},
+		{"the server refuses", func(*reader.Settings) {}, "441 Posting failed: the mail server did not take the post", 0},
+		{"mailed", func(s *reader.Settings) { s.Mail.Address, s.PostLimits = good.Address, postlimit.Limits{Moderated: 1} }, sentToModerator(id), 1},
+		{"over the limit", func(s *reader.Settings) { s.PostLimits = postlimit.Limits{Moderated: 1} }, "441 Posting failed: posts to moderated groups per hour are limited to 1", 1},
+	} {
+		changed := ready
+		test.change(&changed)
+		s.access.Publish(changed)
+		for range 2 {
+			if got := c.submit(ownPost(id, moderatedGroup, "", yEncBody)); !strings.HasPrefix(got, test.reply) {
+				t.Errorf("%s: %q; want %q", test.name, got, test.reply)
+			}
+			list := hits.Latest(time.Now())
+			if len(list) != test.listed || len(list) > 0 && (list[0].Result != spamhits.Forwarded || list[0].MessageID != id || list[0].Account != readerUser) {
+				t.Errorf("%s: the list has %+v; want %d hits", test.name, list, test.listed)
+			}
+			if test.listed == 1 {
+				break
+			}
+		}
 	}
 }

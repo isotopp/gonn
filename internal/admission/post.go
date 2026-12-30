@@ -10,6 +10,7 @@ import (
 	"gonn/internal/articles"
 	"gonn/internal/counters"
 	"gonn/internal/groups"
+	"gonn/internal/spamfilter"
 )
 
 var (
@@ -58,8 +59,10 @@ type CheckedPost struct {
 	arrived time.Time
 	// allModerated says that the post names moderated groups only.
 	allModerated bool
-	filed        []string
-	destination  string
+	// spam is what the filter found in a post that needs approval.
+	spam        spamfilter.Verdict
+	filed       []string
+	destination string
 }
 
 // NeedsApproval reports whether the post goes to a moderator instead of
@@ -68,8 +71,9 @@ func (p CheckedPost) NeedsApproval() bool { return p.Moderated.Name != "" }
 
 // CheckPost completes a reader's post and checks it against the settings
 // and the reader's policy. It files and counts nothing. A post that needs
-// approval has also passed the spam filter; FilePost asks it about the others. An
-// error comes with the
+// approval has also passed the spam filter, and the caller reports what became of
+// its mail with RecordForwarded or RecordForwardFailed. FilePost asks the filter
+// about the others. An error comes with the
 // disposition TransferRejected, or TransferDeferred for a local failure;
 // without one the disposition is TransferWanted.
 func (a *Service) CheckPost(ctx context.Context, request Post) (CheckedPost, counters.TransferDisposition, error) {
@@ -133,7 +137,10 @@ func (a *Service) CheckPost(ctx context.Context, request Post) (CheckedPost, cou
 	if err != nil {
 		return CheckedPost{}, counters.TransferRejected, err
 	}
-	a.postSpamSettled(request.Account, parsed.MessageID, spam, counters.TransferWanted)
+	// It does not count, whatever becomes of the mail: it comes back approved, and
+	// counts then.
+	a.spamSettled(parsed.MessageID, spam, decision{disposition: counters.TransferWanted})
+	checked.spam = spam
 	return checked, counters.TransferWanted, nil
 }
 
