@@ -15,6 +15,9 @@ export interface LoadOptions {
   readonly every?: number;
 }
 
+/** What a Loader needs of the app. */
+export type Source = Pick<App, "state" | "subscribe" | "get">;
+
 /** The time between the end of a request and the next one, at least. */
 const rest = 1_000;
 
@@ -30,7 +33,7 @@ export class Loader<T> {
   /** Whether gonn did not answer the last request. */
   private missed = false;
 
-  constructor(private readonly app: App, private readonly path: string, private readonly options: LoadOptions = {}, before?: T) {
+  constructor(private readonly app: Source, private readonly path: string, private readonly options: LoadOptions = {}, before?: T) {
     this.state = { data: before, error: undefined, loading: true };
   }
 

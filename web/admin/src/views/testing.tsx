@@ -56,8 +56,10 @@ function shown(root: HTMLElement): Shown {
       await work?.();
       await settled();
     });
-    // What was drawn then may have asked for more.
-    await act(settled);
+    // What was drawn then may have asked for more, and what that drew too.
+    for (let round = 0; round < 3; round++) {
+      await act(settled);
+    }
   };
   const all = (selector: string) => [...root.querySelectorAll<HTMLElement>(selector)];
   return {
