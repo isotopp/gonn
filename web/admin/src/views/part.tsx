@@ -5,10 +5,12 @@ import { Problem } from "./problem";
 
 /**
  * A form of its own for a part of a page, as each has its own command. `onSave`
- * returns what to say, or false if nothing was done and the page says why.
+ * returns what to say, or false if nothing was done and the page says why. With
+ * `inside`, it stands in a frame that several of them share. `more` are buttons beside
+ * the one that saves.
  */
-export function Part({ title, action, main, busy, onBusy, onSave, onCancel, children }: {
-  title: string; action: string; main?: boolean; busy: boolean; onBusy(busy: boolean): void; onSave: () => Promise<string | false>; onCancel?: () => void; children: ComponentChildren;
+export function Part({ title, action, main, inside, busy, onBusy, onSave, onCancel, more, children }: {
+  title: string; action: string; main?: boolean; inside?: boolean; busy: boolean; onBusy(busy: boolean): void; onSave: () => Promise<string | false>; onCancel?: () => void; more?: ComponentChildren; children: ComponentChildren;
 }) {
   const [note, setNote] = useState("");
   const [error, setError] = useState<unknown>();
@@ -28,16 +30,17 @@ export function Part({ title, action, main, busy, onBusy, onSave, onCancel, chil
     }
   };
   return (
-    <form class="account-part" aria-label={title} noValidate onInput={() => setNote("")} onSubmit={(event) => {
+    <form class={inside ? "part-inside" : "account-part"} aria-label={title} noValidate onInput={() => setNote("")} onSubmit={(event) => {
       event.preventDefault();
       void save();
     }}>
-      <h2 class="account-title">{title}</h2>
+      {!inside && <h2 class="account-title">{title}</h2>}
       {children}
       <Problem error={error} />
       <p class="account-actions">
         <button class={classes("button", main ? "is-main" : "is-framed")} aria-disabled={busy}>{action}</button>
         {onCancel && <button type="button" class="button" disabled={busy} onClick={onCancel}>Cancel</button>}
+        {more}
         <span class="quiet" role="status">{note}</span>
       </p>
     </form>

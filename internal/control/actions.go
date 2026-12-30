@@ -199,6 +199,9 @@ var actions = map[string]Action{
 	"spam.rule.list": reads,
 	"spam.rule.try":  {Effect: Reads, Long: true},
 	"spam.drop.plan": reads,
+	// The web asks for these two. gonn config show and gonn spam status have the settings.
+	"spam.settings": reads,
+	"spam.limit":    reads,
 	// It makes a buffer for the copies, and then carries out the action in its arguments.
 	"spam.drop":        {Effect: Changes, Long: true, Carries: true, Args: []Arg{{Name: "action"}, optional(Arg{Name: "argument", Kind: Unshown})}, Repeats: true},
 	"spam.rule.add":    changes(thing("rule"), optional(Arg{Name: "change", Kind: NamedValue})).repeats(),

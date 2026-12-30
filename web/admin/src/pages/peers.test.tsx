@@ -62,7 +62,7 @@ describe("the page of a peer", () => {
   it("has its state and its settings", async () => {
     const { facts, root } = await look();
     expect(Object.fromEntries(facts())).toEqual({
-      "Feed to it": "pausedResume", "Feed from it": "activePause", "Queue": "12 articles waiting, 2 in transferEmpty…",
+      "Feed to it": "pausedResume", "Feed from it": "activePause", "Spam filter": "checkedOnly report", "Queue": "12 articles waiting, 2 in transferEmpty…",
       "In the 3 days 4 hours since gonn started": "took 7, refused 1, deferred 2",
       "Feed to it: address": "news.both.example:119",
       "Feed to it: TLS": "STARTTLSName in the certificate: feed.both.exampleCA file: peers/both-ca.pem",
@@ -95,6 +95,17 @@ describe("the page of a peer", () => {
     const { facts } = await look({ [`GET ${path}`]: changed({ subscription: { ...both.state.subscription, allowed: "comp.*" } }, null) });
     expect(facts().get("Queue")).toBe("Unknown: the queue cannot be read");
     expect(facts().get("In use until the next reload")).toBe("allowed *,!alt.binaries.*, requested comp.*,sci.*");
+  });
+
+  it("lets the spam filter only report its articles, and says so", async () => {
+    const { label, noting, answers, bodies, facts, marks, one } = await look();
+    answers[`POST ${path}/spam`] = noting({ text: "both.example" });
+    answers[`GET ${path}`] = changed({ spam_report_only: true });
+    await label("Only report the articles of both.example");
+    expect(bodies).toContainEqual({ report_only: true });
+    expect(marks).toEqual([both.mark]);
+    expect(facts().get("Spam filter")).toBe("only reportedCheck");
+    expect(one(".peer-said").textContent).toBe("The articles of both.example are only reported from now on.");
   });
 
   it("follows what others change", async () => {

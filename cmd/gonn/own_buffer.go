@@ -65,11 +65,8 @@ func (s *daemon) withOwnBuffer(ctx context.Context, by, group string, size, defa
 func runSpamDrop(cmd *cobra.Command, siteDir string, yes bool, request control.Request) error {
 	if !yes {
 		err := confirm(cmd, false, func() (string, error) {
-			plan, err := structuredReply[bufferPlan](cmd, siteDir, control.Request{Action: "spam.drop.plan"})
-			if err != nil || plan.BufferBytes == 0 {
-				return "", err
-			}
-			return "Make a buffer of " + sitefile.FormatCapacity(plan.BufferBytes) + " on the disk for copies of dropped articles", nil
+			plan, err := structuredReply[spamDropPlan](cmd, siteDir, control.Request{Action: "spam.drop.plan"})
+			return spamBufferQuestion(plan.BufferBytes), err
 		})
 		if err != nil {
 			return err
@@ -85,16 +82,42 @@ func (s *daemon) carriesSpam() bool {
 	return carried
 }
 
+// spamDropPlan says what spamDrop would do besides its request.
+type spamDropPlan struct {
+	bufferPlan
+	// Question is what to ask before the buffer is made, without its question mark. It
+	// is empty if none is to be made.
+	Question string `json:"question"`
+	// NoCopies is set if the site carries a group called spam, so that no copies are
+	// kept.
+	NoCopies bool `json:"no_copies"`
+}
+
+func newSpamDropPlan(bytes int64) spamDropPlan {
+	return spamDropPlan{bufferPlan: bufferPlan{BufferBytes: bytes}, Question: spamBufferQuestion(bytes)}
+}
+
+// spamBufferQuestion is what the command and the web ask before a buffer of this size
+// is made, or "" for none. The command makes it from the size and does not take it from
+// the answer: a gonn from before Question would have none, and the buffer would be made
+// without a yes.
+func spamBufferQuestion(bytes int64) string {
+	if bytes == 0 {
+		return ""
+	}
+	return "Make a buffer of " + sitefile.FormatCapacity(bytes) + " on the disk for copies of dropped articles"
+}
+
 // planSpamDrop says what buffer spamDrop would make, or why it would refuse.
-func (s *daemon) planSpamDrop(args []string) (bufferPlan, error) {
+func (s *daemon) planSpamDrop(args []string) (spamDropPlan, error) {
 	if len(args) != 0 {
-		return bufferPlan{}, errors.New("plan takes no arguments")
+		return spamDropPlan{}, errors.New("plan takes no arguments")
 	}
 	if s.carriesSpam() {
-		return bufferPlan{}, nil
+		return spamDropPlan{NoCopies: true}, nil
 	}
 	bytes, err := s.storage.CheckOwnBuffer(groups.Spam, 0, site.SpamBufferBytes, s.roomForBuffer)
-	return bufferPlan{BufferBytes: bytes}, err
+	return newSpamDropPlan(bytes), err
 }
 
 // spamDrop carries out the action in args, which sets something to drop, and
