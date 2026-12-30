@@ -161,7 +161,7 @@ An article that also names a carried group is filed there, and not in `junk`.
 
 ### The spam filter
 
-The filter looks at each article of a peer that gonn would otherwise accept, also into `junk`. A check has a [mode](site-yaml.md#spam): with `off` it does not run, with `report` it changes nothing, and with `drop` gonn drops the articles that it hits.
+The filter looks at each article of a peer that gonn would otherwise accept, also into `junk`, and at the [posts of readers](#posts-and-the-spam-filter). A check has a [mode](site-yaml.md#spam): with `off` it does not run, with `report` it changes nothing, and with `drop` gonn drops the articles that it hits.
 
 A dropped article gets `235` or `239`, so the peer does not learn of it. Its Message-ID enters history, and later offers from any peer get `435` or `438`. The article is not filed in its groups, nor in `junk`, and not passed on. Its `Control` or `Supersedes` does nothing, and it does not count for unknown groups. A copy goes to [the group `spam`](#the-group-spam).
 
@@ -185,11 +185,21 @@ Then come [your own rules](cli.md#spam-rules), each with its action: `report`, `
 
 The filter never drops:
 
-- an article whose carried groups are all moderated, unless `spam.exempt-moderated` is `false`;
+- an article or post whose carried groups are all moderated, unless `spam.exempt-moderated` is `false`;
 - a `newgroup`, `rmgroup` or `checkgroups` with a [good signature](cli.md#signatures), or with one that gonn cannot check at the moment;
 - an article of a peer with [`gonn peer spam <peer> report`](cli.md#gonn-peer).
 
 If the filter fails, the article goes past it.
+
+### Posts and the spam filter
+
+A post of a reader, by a program or in the browser, goes through `body`, `binary` and your rules. The other checks leave it alone, since readers have [`articles.crosspost-limit`](site-yaml.md#articles) and the [post limits](site-yaml.md#post-limits). It counts for `body` together with the articles of peers.
+
+A post that would be dropped is refused with `441` and [a reason](#reasons-for-refusing-a-post) that names no rule. gonn keeps no copy, and the Message-ID does not enter history, so the corrected post can have the same one. A refused post does not count for `body` nor for the post limits. In `spam rule list` it does count as a hit of its rules.
+
+- **A post for a moderator** is checked before the mail, unless all its groups are moderated and `spam.exempt-moderated` is on. It does not count then: the approved article is checked and counted when it comes back.
+- **A cancel** always goes past the filter, so that readers can take back their articles. A post with `Supersedes` is checked and counted like any other. A corrected text is a new one, but a replacement with the same text counts as one more article with it.
+- **An `accept` rule** lets a post through, for example those of a bot that posts the same text each day.
 
 ### The group `spam`
 
@@ -361,6 +371,9 @@ Besides [malformed headers](#malformed-headers), [`Approved`](#approved-in-posts
 | `article does not fit in buffer: length <n>` | Larger than the buffer it would go to. A post with `Supersedes` may also get `article does not fit in buffer without overwriting the superseded article`. |
 | `article is older than the posting cutoff` | `Injection-Date`, or `Date` without it, is older than `articles.history-window` |
 | `post date is too far in the future` | More than 24 hours ahead |
+| `the same text was posted too often` | [The spam filter](#posts-and-the-spam-filter): `spam.body` is `drop`, and more articles than `spam.body-limit`, or `spam.body-followup-limit` for a follow-up, have this text |
+| `binaries are not accepted in one or more of the groups` | The spam filter: `spam.binary` is `drop`, and the post has a binary |
+| `this site does not accept the post` | The spam filter: a [rule](cli.md#spam-rules) with the action `drop` hits the post |
 | `Message-ID is already known` | The article is here, was here, or was [rejected](#rejected-articles) |
 | `post contains an existing injection trace` | The post has `Injection-Info`, `Xref`, or a `Path` with `.POSTED` |
 | `expected at most one Path header` | `Path` is repeated |

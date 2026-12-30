@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"gonn/internal/article"
 	"gonn/internal/controlkeys"
@@ -22,6 +23,59 @@ type SpamFilter interface {
 	Check(spamfilter.Article) spamfilter.Verdict
 	// Undo takes the article of a verdict out of the counts.
 	Undo(spamfilter.Verdict)
+}
+
+// The reasons to refuse a reader's post. They name no check and no rule.
+var (
+	errPostRepeated = errors.New("the same text was posted too often")
+	errPostBinary   = errors.New("binaries are not accepted in one or more of the groups")
+	errPostUnwanted = errors.New("this site does not accept the post")
+)
+
+// checkPostSpam asks the spam filter about a reader's post as it would be
+// published. The error is the reason to refuse the post. The filter has not
+// counted a post that is refused. The caller calls postSpamSettled for any other.
+//
+// A cancel goes past the filter. It can only withdraw the reader's own article,
+// and a rule that hits the reader must not keep that article up.
+func (a *Service) checkPostSpam(request Post, parsed article.Parsed, raw []byte, arrived time.Time, moderated bool) (spamfilter.Verdict, error) {
+	if len(parsed.Headers.Values("Control")) != 0 {
+		return spamfilter.Verdict{}, nil
+	}
+	verdict := a.checkSpam(spamfilter.Article{Parsed: parsed, Raw: raw, Arrived: arrived, Moderated: moderated, Own: true})
+	if !verdict.Drop {
+		return verdict, nil
+	}
+	a.postSpamSettled(request.AccountID, parsed.MessageID, verdict, counters.TransferSpam)
+	return verdict, refusal(verdict)
+}
+
+// refusal is what a reader is told about the first hit that drops the post.
+func refusal(verdict spamfilter.Verdict) error {
+	for _, hit := range verdict.Hits {
+		switch {
+		case hit.Action != spamfilter.Drop:
+		case hit.Check == spamfilter.Body:
+			return errPostRepeated
+		case hit.Check == spamfilter.Binary:
+			return errPostBinary
+		}
+	}
+	return errPostUnwanted
+}
+
+// postSpamSettled ends the work of the spam filter on a reader's post, once for
+// each post that it looked at, when it is known what became of it:
+//
+//   - TransferSpam: refused because of the filter
+//   - TransferAccepted: filed
+//   - TransferWanted: on its way to the moderator. It comes back approved, and
+//     counts then.
+//   - TransferRejected, TransferDeferred: not filed for another reason
+//
+// This is the one place that knows the hits of a post together with its account.
+func (a *Service) postSpamSettled(accountID, id string, verdict spamfilter.Verdict, became counters.TransferDisposition) {
+	a.spamSettled(id, verdict, decision{disposition: became})
 }
 
 // drop carries out the decision of the spam filter against an article. The peer
@@ -69,7 +123,7 @@ func (a *Service) checkSpam(candidate spamfilter.Article) (verdict spamfilter.Ve
 }
 
 // spamSettled ends the work of the spam filter on an article once it is known
-// what became of it. One that may come again leaves no trace: it is checked and
+// what became of it. One that is not here and may come again leaves no trace: it is checked and
 // counted when it does.
 func (a *Service) spamSettled(id string, verdict spamfilter.Verdict, decided decision) {
 	if a.spam != nil && !decided.settled() {

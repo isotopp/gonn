@@ -101,8 +101,14 @@
 // names a carried group is usually checked after the filing. If the filter would
 // drop it, keepControl checks it before.
 //
+// A reader's post goes to the filter too (checkPostSpam), after everything else that
+// can refuse it: one to file in FilePost, and one for a moderator in CheckPost. The
+// reader is told if the filter refuses it, and nothing is kept, so that a corrected
+// post can have the same Message-ID.
+//
 // The filter has counted the article when it answers. spamSettled takes it out of
-// the counts again if it was deferred. A panic in the filter counts and is logged,
+// the counts again if it was deferred, and postSpamSettled does the same for a post
+// that was not filed. A panic in the filter counts and is logged,
 // and the article goes past it (guardSpam).
 //
 // # Genuine control messages

@@ -28,6 +28,7 @@ import (
 	"gonn/internal/reader"
 	"gonn/internal/readerapi"
 	"gonn/internal/site"
+	"gonn/internal/spamfilter"
 	"gonn/internal/spool"
 	"gonn/internal/storage"
 	"gonn/internal/userdb"
@@ -55,6 +56,7 @@ func (noDelivery) ExpireQueues(time.Time) (int, error)                    { retu
 type newsstand struct {
 	*api
 	admission *admission.Service
+	spam      *spamfilter.Filter
 	cookie    string
 	// state can stop the admission of articles, and syncNow stands for the
 	// wait until a post is on disk.
@@ -109,9 +111,10 @@ func testArticles(t *testing.T, run func(*testing.T, *newsstand)) {
 		limits := site.DefaultArticleSettings()
 		limits.OwnerWithdrawalWindow = ownerWindow
 		state := admissionstate.New(nil)
-		n := &newsstand{api: a, state: state, admission: admission.New(admission.Options{
+		spam := spamfilter.New(spamfilter.DefaultSettings())
+		n := &newsstand{api: a, state: state, spam: spam, admission: admission.New(admission.Options{
 			Site: a.dir, History: history, Controls: controls, Storage: manager, Delivery: noDelivery{},
-			Articles: limits, Groups: a.settings.Catalogue, State: state,
+			Articles: limits, Groups: a.settings.Catalogue, State: state, Spam: spam,
 		})}
 		n.syncNow = func(context.Context) error { return nil }
 		n.serve = func() {

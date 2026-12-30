@@ -52,10 +52,12 @@ type CheckedPost struct {
 	// For a post to file it is the zero Group.
 	Moderated groups.Group
 
-	request     Post
-	arrived     time.Time
-	filed       []string
-	destination string
+	request Post
+	arrived time.Time
+	// allModerated says that the post names moderated groups only.
+	allModerated bool
+	filed        []string
+	destination  string
 }
 
 // NeedsApproval reports whether the post goes to a moderator instead of
@@ -63,7 +65,9 @@ type CheckedPost struct {
 func (p CheckedPost) NeedsApproval() bool { return p.Moderated.Name != "" }
 
 // CheckPost completes a reader's post and checks it against the settings
-// and the reader's policy. It changes nothing. An error comes with the
+// and the reader's policy. It files and counts nothing. A post that needs
+// approval has also passed the spam filter; FilePost asks it about the others. An
+// error comes with the
 // disposition TransferRejected, or TransferDeferred for a local failure;
 // without one the disposition is TransferWanted.
 func (a *Service) CheckPost(ctx context.Context, request Post) (CheckedPost, counters.TransferDisposition, error) {
@@ -101,7 +105,8 @@ func (a *Service) CheckPost(ctx context.Context, request Post) (CheckedPost, cou
 	if destination == "trash" {
 		return CheckedPost{}, counters.TransferRejected, errors.New("post has no retaining storage destination")
 	}
-	checked := CheckedPost{Proto: proto, request: request, arrived: arrived, filed: filed, destination: destination}
+	checked := CheckedPost{Proto: proto, request: request, arrived: arrived, filed: filed, destination: destination,
+		allModerated: len(moderated) == len(parsed.Newsgroups)}
 	if !needsApproval {
 		return checked, counters.TransferWanted, nil
 	}
@@ -116,12 +121,23 @@ func (a *Service) CheckPost(ctx context.Context, request Post) (CheckedPost, cou
 	if known {
 		return CheckedPost{}, counters.TransferRejected, errPostKnown
 	}
+	// The filter sees the post as if it were filed, so that a rule for the
+	// posting host works here too. The moderator gets it without the trace.
+	injected, err := proto.Inject(request.PathIdentity, request.Trace, request.AccountID, [32]byte{})
+	if err != nil {
+		return CheckedPost{}, counters.TransferRejected, err
+	}
+	spam, err := a.checkPostSpam(request, injected.Parsed, injected.Raw, arrived, checked.allModerated)
+	if err != nil {
+		return CheckedPost{}, counters.TransferRejected, err
+	}
+	a.postSpamSettled(request.AccountID, parsed.MessageID, spam, counters.TransferWanted)
 	return checked, counters.TransferWanted, nil
 }
 
 // FilePost injects a checked post that needs no approval and files it: it
 // authorizes a withdrawal of the reader's own earlier post, adds the posting
-// headers, reserves the Message-ID, and commits the article. The caller
+// headers, reserves the Message-ID, asks the spam filter, and commits the article. The caller
 // finishes an accepted post with Finish.
 func (a *Service) FilePost(ctx context.Context, post CheckedPost) (Article, Committed, error) {
 	request, active, arrived := post.request, post.request.State, post.arrived
@@ -164,6 +180,11 @@ func (a *Service) FilePost(ctx context.Context, post CheckedPost) (Article, Comm
 		return Article{}, deferPost, errors.New("Message-ID cannot currently be reserved")
 	}
 	defer release()
+	// Last, so that the filter sees and counts only what would be filed.
+	spam, err := a.checkPostSpam(request, parsed, injected.Raw, arrived, post.allModerated)
+	if err != nil {
+		return Article{}, reject, err
+	}
 	incoming := Article{
 		Parsed: parsed, Raw: injected.Raw, Arrived: arrived, Filed: post.filed, Destination: post.destination,
 		withdrawal: withdrawal,
@@ -173,6 +194,7 @@ func (a *Service) FilePost(ctx context.Context, post CheckedPost) (Article, Comm
 		},
 	}
 	committed, err := a.Commit(ctx, active, incoming)
+	a.postSpamSettled(request.AccountID, parsed.MessageID, spam, committed.Result)
 	return incoming, committed, err
 }
 

@@ -437,7 +437,7 @@ Without room for both, `search disable` deletes the old file, and `search enable
 
 ## `gonn spam`
 
-The [spam filter](nntp-responses.md#the-spam-filter) looks at the articles of peers. Its settings are in [`site.yaml`](site-yaml.md#spam).
+The [spam filter](nntp-responses.md#the-spam-filter) looks at the articles of peers, and partly at the [posts of readers](nntp-responses.md#posts-and-the-spam-filter). Its settings are in [`site.yaml`](site-yaml.md#spam).
 
 | Command | Does |
 |---|---|
