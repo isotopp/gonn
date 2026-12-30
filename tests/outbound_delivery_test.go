@@ -241,6 +241,8 @@ func (f downstreamFixture) serve(conn net.Conn, startTLS bool, certificate tls.C
 		return
 	}
 	_, _ = io.WriteString(secured, "281 Authenticated\r\n")
+	// gonn may keep the session as long as the test takes. It ends with the daemon.
+	_ = conn.SetDeadline(time.Time{})
 	wire(f, secured, reader)
 }
 
