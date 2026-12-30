@@ -8,7 +8,7 @@ import type { App } from "../logic/app";
 import { presentOf, type Edit } from "../logic/edit";
 import { isRunning, type JobRun } from "../logic/jobs";
 import {
-  buffersPath, choicesFor, junk, lostText, metabufPath, namePattern, rulePath, ruleRows, sizeText, trash, units,
+  buffersPath, choicesFor, lostText, metabufPath, namePattern, ownMetabufs, rulePath, ruleRows, sizeText, trash, units,
   type BufferState, type Configuration, type MetabufState, type OneBuffer, type RuleState, type StoragePlan,
 } from "../logic/storage";
 import { Confirm } from "../views/confirm";
@@ -378,7 +378,7 @@ export function BufferActions({ app, name, jobs, onClose, onDone }: { app: App; 
     case "retire": return (
       <Confirm key={deed} title={`Retire ${name}?`} action="Retire it" onClose={close} onConfirm={() => change(() => app.change("POST", path, {}, { mark }))}>
         <p class="plan-line">This happens at once, and nobody can undo it. No article is lost now: those in it stay readable until they expire. But its metabuf has {size} less for new ones, so it keeps them for a shorter time.</p>
-        {state.metabuf === junk && <p class="plan-line">If it is the last active buffer of {junk}, gonn no longer keeps articles for unknown groups.</p>}
+        {ownMetabufs.has(state.metabuf) && <p class="plan-line">If it is the last active buffer of {state.metabuf}, {ownMetabufs.get(state.metabuf)!.without}.</p>}
       </Confirm>
     );
     case "drain": return (

@@ -3,7 +3,7 @@ import { useState } from "preact/hooks";
 import { classes } from "../../../shared/views/classes";
 import type { App } from "../logic/app";
 import {
-  buffersState, countText, fillText, junk, keepsText, ruleRows, sizeText, stagedSpace, trash, troublesOf,
+  buffersState, countText, fillText, keepsText, ownMetabufs, ruleRows, sizeText, stagedSpace, trash, troublesOf,
   type Buffer, type Metabuf, type RuleRow, type Rules, type StagedSpace, type StorageAnswer,
 } from "../logic/storage";
 import { duration } from "../logic/time";
@@ -219,7 +219,7 @@ function MetabufRow({ metabuf, goes, filled, opens }: { metabuf: Metabuf; goes: 
           <span class="space-name"><bdi>{name}</bdi>{goes && <Badge text="staged: goes" kind="staged" />}{opens && !goes && <MetabufButtons name={name} empty={buffers.length === 0 && !filled} opens={opens} />}</span>
           <span class="space-facts">
             {keeps.why !== "no_active_buffer" && <span class="quiet">Keeps articles: </span>}<KeepsText keeps={keeps} short={keeps.why === "no_history"} />
-            {name === junk && <span class="space-note quiet">Only for articles whose groups are all unknown. No rule applies to them.</span>}
+            {ownMetabufs.has(name) && <span class="space-note quiet">{ownMetabufs.get(name)!.use} No rule applies to them.</span>}
             {oldest && <span class="space-note quiet">Its oldest article came {ago(oldest.arrived)} ago.</span>}
             {buffers.length === 0 && <span class="space-note quiet">No buffers</span>}
           </span>

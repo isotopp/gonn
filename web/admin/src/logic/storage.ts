@@ -130,8 +130,11 @@ export interface Rule {
   readonly to: string;
 }
 
-/** The metabuf for articles in unknown groups only. No rule may name it. */
-export const junk = "junk";
+/** The metabufs that gonn fills by itself, with what they are for and what is lost without a buffer. No rule may name them. */
+export const ownMetabufs: ReadonlyMap<string, { readonly use: string; readonly without: string }> = new Map([
+  ["junk", { use: "Only for articles whose groups are all unknown.", without: "gonn no longer keeps articles for unknown groups" }],
+  ["spam", { use: "Only for copies of what the spam filter drops.", without: "gonn no longer keeps copies of what the spam filter drops" }],
+]);
 export const trash = "trash";
 
 const whole = new Intl.NumberFormat("en-GB");
@@ -300,7 +303,7 @@ export function stagedSpace({ active, proposed }: Rules): StagedSpace {
 /** The metabufs that a rule may name: those that have a buffer to write to. */
 export function choicesFor({ metabufs, buffers }: Configuration): readonly string[] {
   const active = new Set(buffers.filter(({ state }) => state === "active").map(({ name }) => name));
-  return metabufs.filter(({ name, members }) => name !== junk && members.some((member) => active.has(member))).map(({ name }) => name);
+  return metabufs.filter(({ name, members }) => !ownMetabufs.has(name) && members.some((member) => active.has(member))).map(({ name }) => name);
 }
 
 /** What a drain costs. */

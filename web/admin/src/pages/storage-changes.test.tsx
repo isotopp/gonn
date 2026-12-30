@@ -123,6 +123,12 @@ describe("the forms", () => {
     expect(one(".outcome").textContent).toBe("Rule binaries is staged.");
   });
 
+  it("offer no metabuf that gonn fills by itself", () => {
+    const active = (name: string) => ({ ...site.rules!.active.buffers[0]!, name, state: "active" as const });
+    const metabufs = ["main", "junk", "spam"].map((name) => ({ name, members: [name] }));
+    expect(choicesFor({ ...site.rules!.active, metabufs, buffers: [active("main"), active("junk"), active("spam")] })).toEqual(["main"]);
+  });
+
   it("stage the removal of a rule, but not of the last one", async () => {
     const last = { mark: "r2", state: { name: "default", groups: "*", to: "main", before: "" } };
     const { labelled, press, sent, all } = await open({ "GET /storage/rules/binaries": rule, "DELETE /storage/rules/binaries": { text: "" }, "GET /storage/rules/default": last });
