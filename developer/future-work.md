@@ -51,6 +51,15 @@ Open questions:
 
 A newsreader in the browser with the flow of nn, served by gonn. The [research](done/2026-12-16-web-newsreader/research.md) is done (2026-12-16). The app talks to its own gonn over a JSON interface, and gonn keeps each user's data in a SQLite file of their own; the [proposal](done/2026-12-16-web-newsreader/interface-proposal.md) has the details. What gonn needs for it is in [`gonn-demands.md`](done/2026-12-16-web-newsreader/gonn-demands.md), G-01 to G-14, for later sessions. The work is two epics, the [reader interface](done/2026-12-16-reader-interface/user-stories.md) in gonn and the [web newsreader](done/2026-12-16-web-newsreader/user-stories.md); the [plan](done/2026-12-16-web-newsreader/plan.md) has the order. The newsreader is built (2026-12-17, [US-01 to US-15](done/2026-12-16-web-newsreader/tickets.md)). Open are the operator's fine tuning after some use, a check in Firefox, Safari, on phones and with a screen reader, and the gaps in the interface that the [reports](done/2026-12-16-web-newsreader/reports/) name.
 
+**The older articles of a thread as a tree** (operator, 2026-12-30). `o` in an article lists the older articles of its thread one below the other, with much space between them. In a long thread you cannot see who answers whom, nor where you are. Wanted:
+
+- a tree by `References`, with the article you read in its place and marked, for example in bold;
+- the unread articles too, marked as unread, since the tree would have gaps without them;
+- denser lines, so that a long thread fits on a screen;
+- `[+]` and `[-]` where the thread branches, to fold and unfold what is below.
+
+The interface needs no change for it: the menu, from which the list is made today, has the articles in the order of the tree, with their `depth`. The app does not show the depth, and leaves out the present article and those still unread (`loadOlder` in `web/readers/src/logic/app.ts`).
+
 ### Web admin interface: what was left
 
 The four epics are [done](done/2026-12-30-web-admin/plan.md). Small things that were found and left, with the reasons in their reviews:
