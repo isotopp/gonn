@@ -101,8 +101,31 @@ func TestADisplacedSessionCannotLogIn(t *testing.T) {
 	if first.logInPeer("a") == nil || first.logInReader("a", 16) == nil {
 		t.Error("the displaced session logs in")
 	}
+	if _, refusal := first.leaveLegacy(); refusal == nil {
+		t.Error("the displaced session waits for a login again")
+	}
 	first.leave()
 	if s.open != 1 || second.logInPeer("a") != nil {
 		t.Errorf("%d open; the other session cannot log in", s.open)
+	}
+}
+
+// A network with many sessions gives way, not one that has waited longer with few.
+func TestTheNetworkWithTheMostSessionsGivesWay(t *testing.T) {
+	s := newSessionPlaces(8, 4) // Four may wait.
+	admit := func(address string) (p, displaced *place) {
+		t.Helper()
+		p, displaced, refusal := s.admit(net.TCPAddrFromAddrPort(netip.AddrPortFrom(netip.MustParseAddr(address), 1)), "", true, func() {})
+		if refusal != nil {
+			t.Fatalf("%s is refused: %v", address, refusal)
+		}
+		return p, displaced
+	}
+	patient, _ := admit("192.0.2.1")
+	first, _ := admit("198.51.100.1")
+	admit("198.51.100.2")
+	admit("198.51.100.3")
+	if _, displaced := admit("203.0.113.1"); displaced != first || patient.left {
+		t.Errorf("%+v had to go; want the first of the network with three", displaced)
 	}
 }

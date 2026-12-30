@@ -77,6 +77,8 @@ These names are also those of Thunderbird 162. We took them from the program, an
 
 The site answers `403 Too many searches at once; try again later` when a search waited ten seconds for others. You can run one at a time, and those in the browser count too. Wait a moment, and search again.
 
+The same can happen when your program loads the headers of more than 1,000 articles at once: `403 Too many large requests at once; try again later`. Try again, or let it load fewer.
+
 The [newsreader in the browser](browser/06-finding.md#articles-in-all-groups) searches all groups at once.
 
 ## Other programs
@@ -93,6 +95,7 @@ If the site offers the [newsreader in the browser](browser/README.md), you can u
 |---|---|---|
 | The login is refused: `481 Authentication rejected`, or in tin `Authorization failed for user` | The username or the password is wrong, the account is disabled, or your address is locked out (below). The server does not say which. | Check both. Do not try again and again. |
 | The login is refused with `481` although the password is right | The program did not send `MODE READER` first ([above](#reading-with-a-program)). | Look for a setting such as "send MODE READER", or use another program. The operator sees the cause in the site's log. |
+| The login is refused: `400 Too many connections of this account` | Your programs have too many connections open at the same time, 16 with the usual settings. | Close a program, or let it use fewer connections. |
 | The login worked, and you see no groups, or a group is missing: `411 No such newsgroup` | You see only the groups that the site carries **and** that your account may read. | Ask the operator. |
 | A program connects, but cannot read anything: `483 Encryption required` or `480 Authentication required` | It does not encrypt, or does not log in. | Set SSL/TLS and the login as above. |
 | A program connects and waits, and after some seconds the connection ends without a word from the site | It talks without encryption to the port for TLS. The site waits for encryption, and the program for a greeting. | Set SSL/TLS, or use the port for STARTTLS with STARTTLS. |

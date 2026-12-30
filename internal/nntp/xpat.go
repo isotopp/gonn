@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"runtime/debug"
 	"strconv"
@@ -68,7 +69,7 @@ func (s *nntpSession) readerSearch(ctx context.Context, view *reader.View, comma
 	if !selected {
 		return s.reply(412, "No newsgroup selected")
 	}
-	return s.whileConnected(ctx, func(ctx context.Context) error {
+	return s.whileConnected(ctx, true, func(ctx context.Context) error {
 		running, err := s.service.searches.Begin(ctx, searchlimit.XPAT, s.readerIdentity.AccountID())
 		if errors.Is(err, searchlimit.ErrTooMany) {
 			return s.reply(403, "Too many searches at once; try again later")
@@ -282,7 +283,10 @@ func decodeContents(field, contents string) (decoded string, differs bool) {
 // closes the connection. A search that finds nothing writes nothing, so it
 // would not notice otherwise. Commands the client sends meanwhile stay in the
 // read buffer. If they fill it, the client is no longer watched.
-func (s *nntpSession) whileConnected(ctx context.Context, run func(ctx context.Context) error) error {
+//
+// A client can also end only its own side and still read. If endsAtEOF is false, the
+// context goes on then.
+func (s *nntpSession) whileConnected(ctx context.Context, endsAtEOF bool, run func(ctx context.Context) error) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	watched := make(chan struct{})
@@ -290,7 +294,7 @@ func (s *nntpSession) whileConnected(ctx context.Context, run func(ctx context.C
 		defer close(watched)
 		for {
 			_, err := s.reader.Peek(s.reader.Buffered() + 1)
-			if errors.Is(err, bufio.ErrBufferFull) {
+			if errors.Is(err, bufio.ErrBufferFull) || !endsAtEOF && errors.Is(err, io.EOF) {
 				return
 			}
 			if err != nil {

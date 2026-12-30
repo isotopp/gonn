@@ -116,8 +116,8 @@ All are positive integers.
 | Each reader account | `GONN_READER_MAX_SESSIONS_PER_ACCOUNT`, and no more than all readers | 1 | 3 | 12 | 16 |
 
 - **A login over a limit gets `400` with the reason, and the connection closes.** The sessions that are open go on.
-- **When no place before the login is free,** a newcomer gets the place of another session that has not logged in: the oldest from the network with the most of them, which gonn closes. A network is an IPv4 /24 or an IPv6 /48. A newcomer from that same network is refused, or from another that has as many. This also happens when all sessions are open and some of them have not logged in. A legacy peer always gets such a place.
-- **A gonn site opens four connections to a peer by default, and 16 at most** (`--connections`). A quarter of 256 leaves room for that. With fewer than 16 sessions a peer cannot open four. It then feeds over those it has, and logs `additional outbound connection failed`. With fewer than 8 it has only one, so after a broken connection it may have to wait until gonn notices, three minutes at most.
+- **When no place before the login is free,** a newcomer gets the place of another session that has not logged in: the oldest from the network with the most of them, which gonn closes. A network is an IPv4 /24 or an IPv6 /48. A newcomer from that same network is refused, or from another that has as many. This also happens when all sessions are open and some of them have not logged in. A legacy peer always gets such a place, as long as it has fewer sessions than its share.
+- **A gonn site opens four connections to a peer by default, and 16 at most** (`--connections`). A quarter of 256 leaves room for that. With fewer than 16 sessions a peer cannot open four. It then feeds over those it has, and logs `additional outbound connection failed`. If a peer uses its whole share, it can have to wait after a broken line until gonn notices that its old connections are gone, three minutes at most. So make `GONN_MAX_SESSIONS` more than four times the number of connections that you have agreed on.
 
 ## Storage figures
 

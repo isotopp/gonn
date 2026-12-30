@@ -375,6 +375,7 @@ A genuine message waits
 - if `groups.yaml` has [changes that are not loaded](05-configuration.md#editing-files-by-hand), which stop the `group` commands too, or cannot be read or written. So load your edits soon;
 - if it is a `checkgroups` without a single valid group, which would remove the whole hierarchy;
 - if the signature leaves out `Content-Type` or `Content-Transfer-Encoding`, and the message says something else without that header. Somebody may have added or changed it on the way. Read the article before you approve it;
+- if it is a `checkgroups` whose body has parts or is encoded, no signed header says so, and it would give other groups or another moderation when read as plain text. The header may have been lost or replaced on the way. The reason says what gonn found, and the review list has the list from the parts, or decoded, if gonn can read one. Compare it with the article or with another copy of the message. If the reason says that there is no list, do not run the script: ignore the message, and wait for the next one;
 - if gonn cannot read in `metadata.sqlite` which `checkgroups` it applied last.
 
 gonn does not try such a message again: it stays until you approve or ignore it, or a newer one takes effect.
