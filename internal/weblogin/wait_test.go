@@ -17,15 +17,19 @@ import (
 
 	"gonn/internal/loginguard"
 	"gonn/internal/weblogin"
+	"gonn/internal/webserver"
 )
 
 // A login that waits longer than the server's timeouts still gets its
 // answer. On HTTP/2 a write timeout ends the request while it waits, so the
 // deadlines must move before the wait. Otherwise a stranger who causes a long
-// delay for a name keeps its owner out.
+// delay for a name keeps its owner out. Network and time are those of a synctest
+// bubble: a real handshake can take longer than a timeout that is short enough for
+// a test.
 func TestAWaitOutlastsTheTimeoutsOfTheServer(t *testing.T) {
 	t.Parallel()
-	const timeout, wait = 100 * time.Millisecond, 300 * time.Millisecond
+	const wait = 3 * webserver.Timeout
+	client := netip.MustParseAddr("192.0.2.1") // of httptest.NewTestServer
 	for name, test := range map[string]struct {
 		delay  time.Duration
 		busy   bool
@@ -39,52 +43,52 @@ func TestAWaitOutlastsTheTimeoutsOfTheServer(t *testing.T) {
 		for _, http2 := range []bool{false, true} {
 			t.Run(name+map[bool]string{true: ", HTTP/2", false: ", HTTP/1.1"}[http2], func(t *testing.T) {
 				t.Parallel()
-				failures := loginguard.New(loginguard.Options{Window: time.Hour, DelayAfter: 1, MaxDelay: max(test.delay, time.Nanosecond)}, time.Now, nil)
-				if test.line {
-					defer failures.Join(netip.MustParseAddr("127.0.0.1"), "alice").Leave()
-				}
-				for range 20 {
-					if test.delay > 0 {
-						failures.Fail(netip.MustParseAddr("192.0.2.1"), "alice")
+				synctest.Test(t, func(t *testing.T) {
+					failures := loginguard.New(loginguard.Options{Window: time.Hour, DelayAfter: 1, MaxDelay: max(test.delay, time.Nanosecond)}, time.Now, nil)
+					if test.line {
+						defer failures.Join(client, "alice").Leave()
 					}
-				}
-				stopping := make(chan struct{})
-				defer close(stopping)
-				gate := weblogin.New(failures, stopping)
-				gate.SetWait(wait)
-				release := make(chan struct{})
-				if test.busy {
-					// Not over the server, whose short timeouts can end a request on a busy machine.
-					var holding sync.WaitGroup
-					for i := range 4 {
-						holding.Add(1)
-						go gate.Check(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/", nil), "test", fmt.Sprintf("holder%d", i), func() bool {
-							holding.Done()
-							<-release
-							return true
-						})
+					for range 20 {
+						if test.delay > 0 {
+							failures.Fail(netip.MustParseAddr("198.51.100.1"), "alice")
+						}
 					}
-					holding.Wait()
-				}
-				server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					refusal := gate.Check(w, r, "test", "alice", func() bool { return true })
-					if refusal != nil {
-						w.WriteHeader(refusal.Status)
+					stopping := make(chan struct{})
+					defer close(stopping)
+					gate := weblogin.New(failures, stopping)
+					gate.SetWait(wait)
+					release := make(chan struct{})
+					if test.busy {
+						for i := range 4 {
+							go gate.Check(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/", nil), "test", fmt.Sprintf("holder%d", i), func() bool {
+								<-release
+								return true
+							})
+						}
+						synctest.Wait()
 					}
-				}))
-				server.EnableHTTP2 = http2
-				server.Config.ReadTimeout, server.Config.WriteTimeout = timeout, timeout
-				server.StartTLS()
-				defer server.Close()
-				defer close(release)
-				response, err := server.Client().Post(server.URL+"/login", "", nil)
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer response.Body.Close()
-				if _, err := io.Copy(io.Discard, response.Body); err != nil || response.StatusCode != test.status {
-					t.Errorf("status %d over %s, %v; want %d", response.StatusCode, response.Proto, err, test.status)
-				}
+					server := httptest.NewTestServer(t, nil)
+					server.EnableHTTP2 = http2
+					server.Config = webserver.New(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+						if refusal := gate.Check(w, r, "test", "alice", func() bool { return true }); refusal != nil {
+							w.WriteHeader(refusal.Status)
+						}
+					}))
+					defer server.Close()
+					defer close(release)
+					began := time.Now()
+					response, err := server.Client().Post("https://news.example/login", "", nil)
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer response.Body.Close()
+					if _, err := io.Copy(io.Discard, response.Body); err != nil || response.StatusCode != test.status {
+						t.Errorf("status %d over %s, %v; want %d", response.StatusCode, response.Proto, err, test.status)
+					}
+					if took := time.Since(began); took < wait || response.ProtoAtLeast(2, 0) != http2 {
+						t.Errorf("answered after %s over %s; want a wait of %s", took, response.Proto, wait)
+					}
+				})
 			})
 		}
 	}

@@ -3,7 +3,11 @@ package nntp_test
 import (
 	"fmt"
 	"io"
+	"maps"
+	"net"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -23,29 +27,219 @@ func timedLogin(s *testSite, ip, secret string, code int) time.Duration {
 	return time.Since(began)
 }
 
-// Guesses at one name from several sessions of one address wait one after the
-// other. The peer gets in from its own address after the delay of its name.
+// attemptLogin connects from ip, sends a login for the peer in one go and returns
+// the client with the greeting, if that refuses it, or else the last reply. It
+// closes nothing. With patience, it gives up after that time, with an empty reply.
+func attemptLogin(s *testSite, ip, user, secret string, patience time.Duration) (c *client, reply string) {
+	server, conn := net.Pipe()
+	_ = conn.SetDeadline(time.Now().Add(patience))
+	s.service.Serve(addressedConn{server, tcpAddress(ip)}, true)
+	c = &client{t: s.t, raw: conn, conn: conn}
+	c.handshake()
+	line := func() string {
+		text, _ := c.r.ReadString('\n')
+		return strings.TrimSpace(text)
+	}
+	if greeting := line(); !strings.HasPrefix(greeting, "201 ") {
+		return c, greeting
+	}
+	if _, err := io.WriteString(c.conn, "AUTHINFO USER "+user+"\r\n"); err != nil {
+		return c, ""
+	}
+	line()
+	if _, err := io.WriteString(c.conn, "AUTHINFO PASS "+secret+"\r\n"); err != nil {
+		return c, ""
+	}
+	return c, line()
+}
+
+// oldSecret is a wrong password that takes no time to check: it is not UTF-8.
+const oldSecret = "\xff"
+
+// device tries a wrong password for name again and again until stop is closed, on
+// several connections at once, and gives up on each try after its patience.
+func device(s *testSite, ip, name string, connections int, patience time.Duration, stop <-chan struct{}) {
+	for {
+		var tries sync.WaitGroup
+		for range connections {
+			tries.Go(func() {
+				c, _ := attemptLogin(s, ip, name, oldSecret, patience)
+				_ = c.raw.Close()
+			})
+		}
+		select {
+		case <-stop:
+			tries.Wait()
+			return
+		case <-time.After(patience + 1070*time.Millisecond): // Seldom at a full minute.
+		}
+		tries.Wait()
+	}
+}
+
+// A device with an old password gives up after some time and connects again. What it
+// leaves behind must not take the places before login of its address: others behind it
+// get in.
+func TestAbandonedLoginsTakeFewPlaces(t *testing.T) {
+	// The count of the address ends in this time, and begins anew.
+	const minutes = 14
+	for _, test := range []struct {
+		devices, connections int
+		patience             time.Duration
+	}{
+		{1, 1, 20 * time.Second}, {1, 2, 20 * time.Second}, {1, 1, 40 * time.Second}, {1, 2, 40 * time.Second},
+		{3, 1, 20 * time.Second}, {1, 8, 20 * time.Second},
+	} {
+		t.Run(fmt.Sprintf("%d devices, %d connections, %s", test.devices, test.connections, test.patience), func(t *testing.T) {
+			t.Parallel()
+			inBubble(t, func(t *testing.T) {
+				failures := loginguard.New(loginguard.DefaultOptions(), nil, nil)
+				s := newTestSite(t, siteOptions{failures: failures, sessionLimit: 256, loginsPerAddress: 8})
+				stop := make(chan struct{})
+				var devices sync.WaitGroup
+				for i := range test.devices {
+					devices.Go(func() { device(s, "192.0.2.1", fmt.Sprintf("device%d", i), test.connections, test.patience, stop) })
+					time.Sleep(1700 * time.Millisecond)
+				}
+				refused := map[string]int{}
+				for range minutes {
+					time.Sleep(time.Minute)
+					c, reply := attemptLogin(s, "192.0.2.1", feedUser, feedSecret, time.Minute)
+					if !strings.HasPrefix(reply, "281 ") {
+						refused[reply]++
+					}
+					_ = c.raw.Close()
+				}
+				close(stop)
+				devices.Wait()
+				if len(refused) > 0 {
+					t.Errorf("of %d good logins, these were refused: %v", minutes, refused)
+				}
+			})
+		})
+	}
+}
+
+// slowSite is a site where the peer's name failed so often from 192.0.2.1 that its
+// next attempt waits for 30 seconds.
+func slowSite(t *testing.T) *testSite {
+	failures := loginguard.New(loginguard.DefaultOptions(), nil, nil)
+	for range 12 {
+		failures.Fail(tcpAddress("192.0.2.1").AddrPort().Addr(), feedUser)
+	}
+	return newTestSite(t, siteOptions{failures: failures, loginsPerAddress: 8})
+}
+
+// Once the wrong attempts stop, the right password waits for the one whose turn it is,
+// and for its own delay. The other attempts are gone, also if their clients are not.
+func TestTheRightPasswordWaitsForOneAbandonedAttempt(t *testing.T) {
+	inBubble(t, func(t *testing.T) {
+		s := slowSite(t)
+		var wrong sync.WaitGroup
+		for range 7 {
+			wrong.Go(func() {
+				c, _ := attemptLogin(s, "192.0.2.1", feedUser, "old", time.Second)
+				_ = c.raw.Close()
+			})
+		}
+		wrong.Wait()
+		if took := timedLogin(s, "192.0.2.1", feedSecret, 281); took > time.Minute {
+			t.Errorf("the right password got in after %s; want at most a minute", took)
+		}
+	})
+}
+
+// A client that opens eight connections at once with the right password, after such
+// failures, gets in with the first. One more waits for it and then gets in too. The
+// others are told at once that they can come back later, and then need not wait.
+func TestManyGoodLoginsAfterFailures(t *testing.T) {
+	inBubble(t, func(t *testing.T) {
+		s := slowSite(t)
+		var logins sync.WaitGroup
+		var mu sync.Mutex
+		answers := map[string]int{}
+		for range 8 {
+			logins.Go(func() {
+				began := time.Now()
+				c, reply := attemptLogin(s, "192.0.2.1", feedUser, feedSecret, 5*time.Minute)
+				if strings.HasPrefix(reply, "400 ") {
+					c.expectClosed()
+				}
+				mu.Lock()
+				answers[fmt.Sprintf("%s after %s", reply, time.Since(began))]++
+				mu.Unlock()
+			})
+		}
+		logins.Wait()
+		want := map[string]int{
+			"281 Authentication accepted after 30s":               2,
+			"400 Authentication temporarily unavailable after 0s": 6,
+		}
+		if !maps.Equal(answers, want) {
+			t.Errorf("answers %v; want %v", answers, want)
+		}
+		if took := timedLogin(s, "192.0.2.1", feedSecret, 281); took != 0 {
+			t.Errorf("a login after that waited for %s", took)
+		}
+	})
+}
+
+// Guesses at one name from several sessions of one address do not run side by side: one
+// has its turn, the latest waits, and the others are not checked. The peer gets in from
+// its own address after the delay of its name.
 func TestGuessesFromSeveralSessionsWaitInLine(t *testing.T) {
 	inBubble(t, func(t *testing.T) {
 		failures := loginguard.New(loginguard.Options{DelayAfter: 1, MaxDelay: 8 * time.Second, LockoutAfter: 20}, nil, nil)
 		s := newTestSite(t, siteOptions{failures: failures})
 		var guesses sync.WaitGroup
-		var mu sync.Mutex
-		var last time.Duration
-		for range 4 {
+		var checked atomic.Int32
+		// Five at a time for a minute.
+		for range 5 {
 			guesses.Go(func() {
-				took := timedLogin(s, "192.0.2.1", "wrong", 481)
-				mu.Lock()
-				defer mu.Unlock()
-				last = max(last, took)
+				for began := time.Now(); time.Since(began) < time.Minute; time.Sleep(time.Second / 2) {
+					c, reply := attemptLogin(s, "192.0.2.1", feedUser, "wrong", time.Hour)
+					if strings.HasPrefix(reply, "481 ") {
+						checked.Add(1)
+					}
+					_ = c.raw.Close()
+				}
 			})
 		}
 		guesses.Wait()
-		if want := (1 + 2 + 4) * time.Second; last != want {
-			t.Errorf("the last of 4 guesses was answered after %s; want %s", last, want)
+		// After 0, 1, 2 and 4 seconds, and then each 8.
+		if n := checked.Load(); n < 8 || n > 12 {
+			t.Errorf("%d guesses were checked in a minute; want about 10", n)
 		}
 		if took := timedLogin(s, "192.0.2.2", feedSecret, 281); took != 8*time.Second {
 			t.Errorf("the peer got in after %s; want 8s", took)
+		}
+	})
+}
+
+// Attempts that were on their way when their address was locked out are not checked any
+// more, and look like a wrong password.
+func TestALockoutEndsTheLoginsUnderWay(t *testing.T) {
+	inBubble(t, func(t *testing.T) {
+		const left, atOnce, burst = 2, 4, 30
+		failures := loginguard.New(loginguard.Options{DelayAfter: 1000, LockoutAfter: 20}, nil, nil)
+		for i := range 20 - left {
+			failures.Fail(tcpAddress("192.0.2.1").AddrPort().Addr(), fmt.Sprintf("before%d", i))
+		}
+		s := newTestSite(t, siteOptions{failures: failures, sessionLimit: 2 * burst, loginsPerAddress: burst})
+		var checked atomic.Int32
+		password.SetVerifyHook(func() { checked.Add(1); time.Sleep(time.Second / 10) })
+		defer password.SetVerifyHook(nil)
+		var guesses sync.WaitGroup
+		for i := range burst {
+			guesses.Go(func() {
+				if _, reply := attemptLogin(s, "192.0.2.1", fmt.Sprintf("name%d", i), "wrong", time.Minute); !strings.HasPrefix(reply, "481 ") {
+					t.Errorf("guess %d got %q", i, reply)
+				}
+			})
+		}
+		guesses.Wait()
+		if n := checked.Load(); n < left || n >= left+atOnce {
+			t.Errorf("%d passwords were checked; the lockout comes after %d", n, left)
 		}
 	})
 }
@@ -213,6 +407,54 @@ func TestADisplacedLoginLeavesEveryLine(t *testing.T) {
 					_ = c.raw.Close()
 				}
 				s.eventually(func() bool { return s.service.OpenSessions() == in })
+			})
+		})
+	}
+}
+
+// A login that gives way to a later one gives back its place among the sessions, once,
+// also if it is closed for another session while its client does not take the answer.
+func TestALoginThatGivesWayFreesItsPlace(t *testing.T) {
+	for name, displaced := range map[string]bool{"answered": false, "closed for another": true} {
+		t.Run(name, func(t *testing.T) {
+			inBubble(t, func(t *testing.T) {
+				failures := loginguard.New(loginguard.Options{DelayAfter: 1, MaxDelay: 8 * time.Second}, nil, nil)
+				for range 4 {
+					failures.Fail(tcpAddress("192.0.2.1").AddrPort().Addr(), feedUser)
+				}
+				s := newTestSite(t, siteOptions{failures: failures, sessionLimit: 8}) // Four may wait.
+				count := func(when string, open, waiting int) {
+					t.Helper()
+					synctest.Wait()
+					if o, w := s.service.OpenSessions(), s.service.WaitingSessions(); o != open || w != waiting {
+						t.Errorf("%s: %d sessions, %d before login; want %d, %d", when, o, w, open, waiting)
+					}
+				}
+				attempt := func(c *client) {
+					c.do("AUTHINFO USER "+feedUser, 381)
+					c.write("AUTHINFO PASS " + feedSecret + "\r\n")
+					synctest.Wait()
+				}
+				way := s.dialFrom(tcpAddress("192.0.2.1"), true)
+				running, latest := s.dialFrom(tcpAddress("192.0.2.1"), true), s.dialFrom(tcpAddress("192.0.2.1"), true)
+				attempt(running)
+				attempt(way)
+				count("in line", 3, 3)
+				attempt(latest) // Now way has to go.
+				if displaced {
+					idle := s.dialFrom(tcpAddress("192.0.2.2"), false)
+					newcomer := s.dialFrom(tcpAddress("203.0.113.1"), false)
+					way.expectClosed()
+					count("closed", 4, 4)
+					_, _ = idle.raw.Close(), newcomer.raw.Close()
+				} else {
+					way.expectLine("400 Authentication temporarily unavailable")
+					way.expectClosed()
+				}
+				count("gone", 2, 2)
+				running.expect(281)
+				latest.expect(281)
+				count("logged in", 2, 0)
 			})
 		})
 	}

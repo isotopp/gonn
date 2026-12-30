@@ -50,3 +50,10 @@ func (s *Service) SessionsOfReaders() int {
 	defer s.places.mu.Unlock()
 	return s.places.reading
 }
+
+// WaitingSessions returns how many sessions have a place and have not logged in.
+func (s *Service) WaitingSessions() int {
+	s.places.mu.Lock()
+	defer s.places.mu.Unlock()
+	return len(s.places.waiting)
+}

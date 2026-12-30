@@ -94,7 +94,7 @@ Logins in transit mode, in reader mode and on management are defended in the sam
 
 **Password checks wait for a slot.** At most four checks run at once for NNTP, peers and readers together, because each takes 64 MiB of memory. Peers, readers and admins on the web share another four. A login that finds all four busy waits:
 
-- On NNTP, until the session's login deadline, 20 seconds after it connected unless `login.deadline` says otherwise. Only then does it get `400 Authentication temporarily unavailable`, and the connection closes. If the deadline passed while it waited after [failures](#failed-logins-and-the-lockout), it still has 10 seconds.
+- On NNTP, until the session's login deadline, 20 seconds after it connected unless `login.deadline` says otherwise. Then it gets `400 Authentication temporarily unavailable`, and the connection closes. If the deadline passed while it waited after [failures](#failed-logins-and-the-lockout), it still has 10 seconds.
 - On management, up to 20 seconds (`web.login-wait`), then `503` with `Retry-After: 1`.
 
 **Those who wait are served in turn by network,** which is an IPv4 address or an IPv6 /48, and within one network in the order they came. So a network with hundreds of logins at once delays those of the others by a check or two, and itself for longer. For the web, `web.trusted-proxies` must name a reverse proxy: otherwise all behind it are one network.
@@ -139,7 +139,7 @@ Many from one address may be a broken client or an attack; keep the address out 
 **Repeated failures are slowed, then shut out.** gonn counts failed logins in memory, per source address and per login name, for NNTP transit, NNTP readers and the web together. An IPv4 address counts on its own, an IPv6 address with the rest of its /64.
 
 - **The wait.** After 5 failures (`GONN_LOGIN_DELAY_AFTER`), each further attempt from that address or for that name waits before its password is checked: 1 second, then twice as long with each failure, up to 30 seconds (`GONN_LOGIN_MAX_DELAY`). If both the address and the name have a wait, the longer one applies.
-- **Attempts for one name from one address wait for each other** as soon as further failures would bring a wait. So many attempts sent at once are no faster than one after the other. Failures from other addresses do not count for this: nobody can make you wait in line by guessing at your name from elsewhere. On the web, an attempt that has stood in line for longer than `GONN_LOGIN_MAX_DELAY` and `web.login-wait` together, 50 seconds by default, gets `503`.
+- **Attempts for one name from one address wait for each other** as soon as further failures would bring a wait. So many attempts sent at once are no faster than one after the other. Failures from other addresses do not count for this: nobody can make you wait in line by guessing at your name from elsewhere. On the web, an attempt that has stood in line for longer than `GONN_LOGIN_MAX_DELAY` and `web.login-wait` together, 50 seconds by default, gets `503`. On NNTP, only the latest attempt waits behind the one whose turn it is, for as long as that takes, 30 seconds by default, and then for its own delay. The others get `400 Authentication temporarily unavailable` at once, without a password check, and the connection closes. They do not count as failures, and the client can try again. So a device with an old password that gives up and comes back takes at most two of the sessions before login of its address.
 - **The lockout.** After 20 failures (`GONN_LOGIN_LOCKOUT_AFTER`; `0` turns it off), of which at most 5 count for each name, the address is locked out for 15 minutes (`GONN_LOGIN_LOCKOUT`), and then counting starts again from nothing. The lockout shuts the address out of all services, whichever it failed on. It stops logins only: open NNTP sessions and web sessions go on.
 - **The end of a count.** A count ends 10 minutes (`GONN_LOGIN_WINDOW`) after its latest failure. For an address, only failures that count towards the lockout prolong it.
 - A locked-out address gets `481` on NNTP, the same reply as a wrong password, and `429` with `Retry-After` on management. No password is checked.
@@ -219,7 +219,7 @@ fail2ban-regex systemd-journal /etc/fail2ban/filter.d/gonn.conf
 
 Behind a reverse proxy, `port` must have the proxy's port, and the proxy must run on this host: the banned clients connect to the proxy and not to gonn. If it runs elsewhere, the ban has to happen there.
 
-The same advice about shared addresses applies: a ban from fail2ban shuts out everyone behind the address. Add known NAT addresses to `ignoreip`.
+The same advice about shared addresses applies: a ban from fail2ban shuts out everyone behind the address. Add known NAT addresses to `ignoreip`. fail2ban also counts each failure, while gonn counts at most 5 for one name. So one device that tries an old password again and again does not lock out the others behind its address in gonn, but this jail bans the address.
 
 ## Passwords
 

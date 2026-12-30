@@ -52,7 +52,7 @@ Your text is still in the field, and you cannot save it. Do this:
 
 The server counts failed logins from each address, to stop those who guess passwords. With its usual settings:
 
-- After 5 failed logins, each further one has to wait, at first a second, then longer, up to 30 seconds. Several with the same username then wait for each other.
+- After 5 failed logins, each further one has to wait, at first a second, then longer, up to 30 seconds. Several with the same username then wait for each other. Over NNTP only two of them do, and the others get `400 Authentication temporarily unavailable`: try those again later.
 - After 20, the address is **locked out for 15 minutes**. Then even the right password is refused. Of the failures of one username, only 5 count for this.
 
 A login that succeeds takes back the failures of its own username, and not those of others. Without a further failure, the count ends after 10 minutes. The operator can choose [other numbers](../reference/environment.md#login-failures).

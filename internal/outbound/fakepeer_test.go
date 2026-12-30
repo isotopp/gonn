@@ -42,7 +42,7 @@ const (
 	fakePassword  = "fixture-outbound"
 	fakeIdentity  = "gonn.example"
 	fakeGroup     = "local.test"
-	fakeWait      = 10 * time.Second
+	fakeWait      = 30 * time.Second // Only guards against a hang; a sync can take seconds.
 	articleLimit  = 128 << 10
 	retryAdvance  = 3 * time.Second // more than the delivery retry delay
 	streamDefault = 8

@@ -213,7 +213,7 @@ There is nothing to enable. The section `[Install]` in the file makes the servic
 What the unit does:
 
 - **Mounts the two directories**, and makes the rest read-only.
-- **Takes all rights of root away** (`DropCapability=all`, `NoNewPrivileges=true`). gonn needs none, and no program in the container can get one back.
+- **Forbids rights of root** (`DropCapability=all`, `NoNewPrivileges=true`). gonn runs as an ordinary user in any case. With these lines, no program in the container can get more.
 - **Uses the network `pasta`**, with which gonn sees the addresses of its clients. The [login limits](15-security.md#logins) count by address. With a network made by `podman network create`, or with `slirp4netns`, all clients have the same address, and one who guesses passwords locks out the others. A [legacy peer](#legacy-peers-and-the-network) cannot be used there at all.
 - **Checks gonn's health** once a minute with `gonn stats`. `podman ps` shows `healthy` or `unhealthy`, and `starting` for up to a minute after a start. Nothing else happens, so watch the site as in [chapter 11](11-monitoring.md). During the first five minutes a failed check does not count, because gonn [checks its article store](13-backup-and-recovery.md#crash-recovery) before it answers.
 - **Waits up to 60 seconds on stop**, for the reason in [chapter 3](03-installing.md#run-under-systemd). Podman alone would kill gonn after 10 seconds. `TimeoutStopSec` is longer than that, so that systemd does not interrupt Podman.
