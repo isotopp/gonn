@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"sync"
@@ -85,8 +86,11 @@ func (s *daemon) serve(ctx context.Context) error {
 		stop()
 	}()
 
+	accept := newPatientAccept(s.socket.AcceptUnix, func(err error) {
+		slog.Warn("control socket cannot take a connection", "error", err)
+	})
 	for {
-		conn, err := s.socket.AcceptUnix()
+		conn, err := accept.next(ctx)
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil
@@ -96,6 +100,45 @@ func (s *daemon) serve(ctx context.Context) error {
 		active.Go(func() {
 			s.serveConn(ctx, conn)
 		})
+	}
+}
+
+const (
+	// acceptPause is how long the control socket waits after it could not take a
+	// connection.
+	acceptPause = 100 * time.Millisecond
+	// acceptLogInterval is how often that is logged at most.
+	acceptLogInterval = time.Minute
+)
+
+// patientAccept takes connections, and tries again when one cannot be taken. Mostly
+// that is for want of a file, and files get free again.
+type patientAccept struct {
+	accept func() (*net.UnixConn, error)
+	warn   func(error)
+	warned time.Time
+}
+
+func newPatientAccept(accept func() (*net.UnixConn, error), warn func(error)) *patientAccept {
+	return &patientAccept{accept: accept, warn: warn}
+}
+
+// next returns an error only when ctx has ended or the socket is closed.
+func (p *patientAccept) next(ctx context.Context) (*net.UnixConn, error) {
+	for {
+		conn, err := p.accept()
+		if err == nil || ctx.Err() != nil || errors.Is(err, net.ErrClosed) {
+			return conn, err
+		}
+		if p.warned.IsZero() || time.Since(p.warned) >= acceptLogInterval {
+			p.warned = time.Now()
+			p.warn(err)
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(acceptPause):
+		}
 	}
 }
 

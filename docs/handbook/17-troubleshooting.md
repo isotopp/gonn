@@ -424,7 +424,7 @@ The [metrics reference](../reference/metrics.md#admission-state) explains the st
 
 To avoid this, keep the filesystem below 80 % full ([chapter 6](06-storage.md#disk-space)).
 
-**`admission: disk_full; reason: article store: too many open files`.** The disk has space, but gonn cannot open more files. It takes no new articles until it can, and needs no restart. Raise the limit of open files (`LimitNOFILE` in the systemd unit) or lower the number of sessions. `too many open files in system` means the limit of the whole machine.
+**`admission: disk_full; reason: article store: too many open files`.** The disk has space, but gonn cannot open more files. It takes no new articles until it can, and needs no restart. Raise the limit of open files (`LimitNOFILE` in the systemd unit) or lower the number of sessions. `too many open files in system` means the limit of the whole machine. While no file is free, `gonn` commands fail too, and the journal has `WARN control socket cannot take a connection`. They work again as soon as files are free.
 
 **`admission: failed; reason: article store failed; failed: articles (<error>)`**, or `metadata database failed; failed: metadata (<error>)`. gonn could not sync that store, a write to it failed with an I/O error or on a read-only filesystem, or gonn read damaged data from it. It may have lost data it believed written, so admission stops and expiry skips its writes (`gonn storage expire` reports it). The journal has `ERROR admission state changed state=failed` with the store and the error.
 
