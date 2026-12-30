@@ -132,7 +132,7 @@ After the next login you are back on the same page. An account can have 20 sessi
 | Control messages and their [checkgroups](07-groups.md#a-checkgroups-in-the-browser) | The [keys](07-groups.md#the-keys) that decide what is genuine |
 | Unknown groups and the junk list | Switching [`junk`](07-groups.md#the-group-junk) on and off |
 | Reader accounts | Admin accounts |
-| Peers, their groups, staff logins, pauses and queues | A peer's [CA file](08-peers.md#options) and [queue window](08-peers.md#the-queue-window) |
+| Peers, their groups, staff logins, pauses and queues | A peer's [CA file](08-peers.md#options). Its [queue window](08-peers.md#the-queue-window) has no command: edit `identity.yaml` and reload |
 | | [Storage](06-storage.md), the [settings of the site](05-configuration.md), the message of the day |
 
 Some of these are left out for good, so that a stolen session cannot do them. [Chapter 15](15-security.md#what-an-admin-session-cannot-do) has the reasons.
