@@ -4,7 +4,6 @@ import (
 	"crypto/subtle"
 	"errors"
 	"log/slog"
-	"net"
 	"net/http"
 	"os"
 	"strings"
@@ -74,7 +73,7 @@ func (s *Service) PrepareMetrics(cfg site.MetricsSettings) (*Change, error) {
 		change.next = active
 		return change, nil
 	}
-	socket, err := net.Listen("tcp", cfg.Address)
+	socket, err := s.metricsListener.replace(cfg.Address)
 	if err != nil {
 		return nil, err
 	}

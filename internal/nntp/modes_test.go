@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"log/slog"
 	"net"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -315,4 +316,32 @@ func TestLogLinesNameTheMode(t *testing.T) {
 	if !slices.Equal(lines, want) {
 		t.Fatalf("log:\n%s\nwant:\n%s", strings.Join(lines, "\n"), strings.Join(want, "\n"))
 	}
+}
+
+// A listener can move to another address that has its port too, as from loopback to
+// all addresses, which Linux refuses while the old one listens. Until the change is
+// committed, and if it never is, the old one serves.
+func TestAListenerMovesOnItsPort(t *testing.T) {
+	s := newTestSite(t, siteOptions{})
+	prepare := func(address string) *nntp.Change {
+		t.Helper()
+		change, err := s.service.Prepare(site.NNTPSettings{Enabled: true, StartTLS: address})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return change
+	}
+	prepare("127.0.0.1:0").Commit()
+	first := s.service.Address(nntp.StartTLS)
+	_, port, _ := net.SplitHostPort(first)
+	next := net.JoinHostPort("localhost", port) // Not all addresses, for which macOS may ask the user.
+	if runtime.GOOS == "linux" {
+		next = net.JoinHostPort("0.0.0.0", port)
+	}
+	prepare(next).Discard()
+	s.dialAddress(first).do("MODE READER", 201)
+	prepare(next).Commit()
+	s.dialAddress(first).do("MODE READER", 201)
+	prepare(first).Commit()
+	s.dialAddress(first).do("MODE READER", 201)
 }

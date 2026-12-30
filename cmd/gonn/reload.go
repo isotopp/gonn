@@ -54,7 +54,8 @@ type listeners []listenerChange
 
 // prepareListeners requires the daemon's mutex. It binds the listeners cfg
 // names; on error, it discards those it already prepared.
-func (s *daemon) prepareListeners(cfg site.Config) (listeners, error) {
+func (s *daemon) prepareListeners(cfg site.Config) (_ listeners, err error) {
+	defer func() { err = s.explainOwnPort(cfg, err) }()
 	var prepared listeners
 	nntpListeners, err := s.nntp.Prepare(cfg.NNTP)
 	if err != nil {
