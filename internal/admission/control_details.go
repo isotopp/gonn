@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -97,9 +99,19 @@ func (g ListedGroup) text() string {
 	return text
 }
 
-// listControl is the entry of a pending control for the list. carried returns the
-// hierarchies of the catalogue, which only a checkgroups needs.
-func listControl(catalogue groups.Catalogue, carried func() checkgroups.CarriedSet, control metadata.PendingControl) ListedControl {
+// A stranger can write as many hierarchies into a scope as gonn reads, and as many
+// digits into a serial as fit. Of these the list has only the first.
+const (
+	maxListedHierarchies = 20
+	// maxListedNames is how many bytes of names there are at which no other one follows.
+	maxListedNames  = 1000
+	maxListedDigits = 100
+)
+
+// listControl is the entry of a pending control. carried returns the
+// hierarchies of the catalogue, which only a checkgroups needs. If it is cut, it is that
+// of the list, which has not all of a long scope, and else it has all.
+func listControl(catalogue groups.Catalogue, carried func() checkgroups.CarriedSet, control metadata.PendingControl, cut bool) ListedControl {
 	listed := ListedControl{
 		MessageID: control.MessageID, Command: control.Kind, Scope: control.Scope,
 		Moderated: control.Moderated, Description: control.Description,
@@ -109,11 +121,40 @@ func listControl(catalogue groups.Catalogue, carried func() checkgroups.CarriedS
 	}
 	if cg := control.Checkgroups; cg != nil {
 		listed.Serial = cg.Serial
-		if scope, err := checkgroups.ParseScope(control.Scope); err == nil {
-			listed.NewHierarchies = carried().NewHierarchies(scope)
+		fresh := carried().NewIn(control.Scope)
+		if !cut {
+			listed.NewHierarchies = slices.Collect(fresh)
+			return listed
+		}
+		if len(cg.Serial) > maxListedDigits {
+			listed.Serial = cg.Serial[:maxListedDigits] + "…"
+		}
+		listed.NewHierarchies, listed.NewCount = firstNames(fresh)
+		if first, count := firstNames(checkgroups.IncludedFirst(control.Scope)); count > 0 {
+			listed.Scope, listed.ScopeCount = strings.Join(first, " "), count
 		}
 	}
 	return listed
+}
+
+// firstNames returns the first names of a list, and the number of all if it leaves some
+// out or shortens one. It returns 0 if it has them all.
+func firstNames(names iter.Seq[string]) (first []string, count int) {
+	size, cut := 0, false
+	for name := range names {
+		if count++; cut || len(first) == maxListedHierarchies || size >= maxListedNames {
+			cut = true
+			continue
+		}
+		if len(name) > groups.MaxNameBytes {
+			name, cut = name[:groups.MaxNameBytes]+"…", true
+		}
+		first, size = append(first, name), size+len(name)
+	}
+	if !cut {
+		count = 0
+	}
+	return first, count
 }
 
 // secondOf is a time for JSON, or nil for the zero time.
@@ -137,7 +178,7 @@ func (a *Service) FindControl(ctx context.Context, args []string) (FoundControl,
 	if err != nil || !found {
 		return FoundControl{}, err
 	}
-	listed := a.listOne(a.Groups(), control)
+	listed := a.listOne(a.Groups(), control, true)
 	return FoundControl{&listed}, nil
 }
 
@@ -148,11 +189,11 @@ func (a *Service) namedControl(ctx context.Context, args []string) (metadata.Pen
 	return a.controls.PendingControl(ctx, args[0])
 }
 
-func (a *Service) listOne(catalogue groups.Catalogue, control metadata.PendingControl) ListedControl {
-	return listControl(catalogue, func() checkgroups.CarriedSet { return checkgroups.NewCarriedSet(catalogue) }, control)
+func (a *Service) listOne(catalogue groups.Catalogue, control metadata.PendingControl, cut bool) ListedControl {
+	return listControl(catalogue, func() checkgroups.CarriedSet { return checkgroups.NewCarriedSet(catalogue) }, control, cut)
 }
 
-// ControlDetails is the reply of group control show.
+// ControlDetails is the reply of group control show. Its Message has the whole scope.
 type ControlDetails struct {
 	Message ListedControl `json:"message"`
 	// Checkgroups is there for a checkgroups only.
@@ -191,7 +232,7 @@ func (a *Service) ShowControl(ctx context.Context, args []string) (ControlDetail
 		return ControlDetails{}, fmt.Errorf("no pending group control message %q", args[0])
 	}
 	catalogue := a.Groups()
-	details := ControlDetails{Message: a.listOne(catalogue, control)}
+	details := ControlDetails{Message: a.listOne(catalogue, control, false)}
 	if cg := control.Checkgroups; cg != nil {
 		scope, err := checkgroups.ParseScope(control.Scope)
 		if err != nil {

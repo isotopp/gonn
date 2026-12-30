@@ -26,7 +26,7 @@ func Visible(text string) iter.Seq2[int, string] {
 		for at, r := range text {
 			_, width := utf8.DecodeRuneInString(text[at:]) // Of a broken character, 1.
 			shown := string(r)
-			if Unseen(r) && !mayStay(before, r, text[at+width:]) {
+			if hides(before, r, text[at+width:]) {
 				shown = fmt.Sprintf("[U+%04X]", r)
 			}
 			if !yield(at, shown) {
@@ -35,6 +35,23 @@ func Visible(text string) iter.Seq2[int, string] {
 			before = r
 		}
 	}
+}
+
+// HidesText reports whether a text has a character that Visible writes as its number.
+func HidesText(text string) bool {
+	before := rune(-1)
+	for at, r := range text {
+		_, width := utf8.DecodeRuneInString(text[at:])
+		if hides(before, r, text[at+width:]) {
+			return true
+		}
+		before = r
+	}
+	return false
+}
+
+func hides(before, r rune, after string) bool {
+	return Unseen(r) && !mayStay(before, r, after)
 }
 
 // Unseen reports whether a character may have an effect that nobody sees, or shows

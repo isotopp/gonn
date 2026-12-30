@@ -35,8 +35,8 @@ func (s *reviewSite) script(id string) string {
 }
 
 // A checkgroups is listed with its scope and serial, once per scope; a
-// scope the site carries no group in is marked new. A newer serial
-// replaces it and an older one is ignored.
+// scope the site carries no group in is marked new, and comes after the others. A newer
+// serial replaces it and an older one is ignored.
 func TestCheckgroupsIsListedPerScope(t *testing.T) {
 	s := newReviewSite(t, 100)
 	s.carry("comp.lang.go")
@@ -52,8 +52,8 @@ func TestCheckgroupsIsListedPerScope(t *testing.T) {
 	}
 	s.acceptCheckgroups("<cg2@example.net>", "checkgroups comp #6", day, "comp.lang.go\tGo\r\n")
 	want = "pending: 2 of at most 100\n" +
-		"<news@example.net>\tcheckgroups news (new to this site: news)\tnot checked\n" +
-		"<cg2@example.net>\tcheckgroups comp #6\tnot checked\n"
+		"<cg2@example.net>\tcheckgroups comp #6\tnot checked\n" +
+		"<news@example.net>\tcheckgroups news (new to this site: news)\tnot checked\n"
 	if got := s.list(); got != want {
 		t.Fatalf("list after a newer serial = %q, want %q", got, want)
 	}

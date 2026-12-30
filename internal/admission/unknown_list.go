@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"gonn/internal/articletext"
+	"gonn/internal/checkgroups"
 	"gonn/internal/controlkeys"
 	"gonn/internal/groups"
 	"gonn/internal/metadata"
@@ -21,17 +22,18 @@ import (
 // The values of metadata.PendingControl.Yields: which entries go first when the
 // review list is full.
 const (
-	// yieldsNever is for all messages but the newgroups below.
+	// yieldsNever is for all messages but those below.
 	yieldsNever = iota
-	// yieldsForCarried is for a newgroup that anybody can have made up, for a
-	// new group in a hierarchy that the site carries.
+	// yieldsForCarried is for a newgroup or checkgroups that anybody can have made up,
+	// for new groups in a hierarchy that the site carries.
 	yieldsForCarried
 	// yieldsFirst is for one in another hierarchy.
 	yieldsFirst
 )
 
 // yields says how readily a message goes from a full review list. A newgroup
-// for a new group needs no key, so strangers can send any number. They all go for
+// for a new group needs no key, nor does a checkgroups whose scope has no carried group,
+// so strangers can send any number. They all go for
 // a message about a carried group. Among themselves, one goes only for a group in
 // a hierarchy that the site carries, if its own is not. Those that wait stay
 // otherwise, and the new one is not listed: so a flood cannot push out what came
@@ -40,19 +42,38 @@ const (
 // A good signature shows that the message comes from the owner of a key of the
 // site, so it does not yield, even if the key is off. The caller holds groupsMu.
 func (a *Service) yields(control metadata.PendingControl) int {
-	if control.Kind != "newgroup" || control.Signature.Rank >= controlkeys.KeySwitchedOff.Rank() {
+	if control.Kind == "rmgroup" || control.Signature.Rank >= controlkeys.KeySwitchedOff.Rank() {
 		return yieldsNever
 	}
-	if _, carried := a.groups.Lookup(control.Scope); carried {
+	if a.carriedIn == nil {
+		set := checkgroups.NewCarriedSet(a.groups)
+		a.carriedIn = &set
+	}
+	hierarchies := []string{control.Scope}
+	if control.Checkgroups != nil {
+		scope, err := checkgroups.ParseScope(control.Scope)
+		if err != nil || a.carriesIn(scope) {
+			return yieldsNever
+		}
+		hierarchies = scope.Hierarchies()
+	} else if _, carried := a.groups.Lookup(control.Scope); carried {
 		return yieldsNever
 	}
-	if a.hierarchies == nil {
-		a.hierarchies = proposals.Hierarchies(a.groups)
-	}
-	if _, carried := a.hierarchies[proposals.Hierarchy(control.Scope)]; carried {
+	if slices.ContainsFunc(hierarchies, func(name string) bool { return a.carriedIn.Holds(proposals.Hierarchy(name)) }) {
 		return yieldsForCarried
 	}
 	return yieldsFirst
+}
+
+// carriesIn reports whether the site carries a group in the scope. It looks at the
+// groups only if one is in a hierarchy that the scope includes, since that can be one
+// that it excludes. The caller has set carriedIn.
+func (a *Service) carriesIn(scope checkgroups.Scope) bool {
+	if !slices.ContainsFunc(scope.Hierarchies(), a.carriedIn.Holds) {
+		return false
+	}
+	_, count := a.groups.Matching(scope.Contains, 1)
+	return count > 0
 }
 
 // dropCarried takes groups that are carried from now on off the proposals: out of

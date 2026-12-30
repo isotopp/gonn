@@ -84,7 +84,7 @@ const localAfterCheckgroups = "local.admin\tunmoderated\tAdministration\nlocal.m
 
 // A checkgroups from a feed is listed with its scope and serial; a newer
 // serial replaces it, an older one is ignored; a hierarchy without a
-// carried group is marked new.
+// carried group is marked new, and comes last.
 func TestCheckgroupsFromFeedIsListed(t *testing.T) {
 	t.Parallel()
 	s := startControlSite(t, nil)
@@ -99,8 +99,8 @@ func TestCheckgroupsFromFeedIsListed(t *testing.T) {
 	}
 	s.feedCheckgroups("<cg3@example.net>", "checkgroups local #3", "admin@example.net", "local.admin\tx\r\n")
 	want = "pending: 2 of at most 10000\n" +
-		"<fresh@example.net>\tcheckgroups fresh (new to this site: fresh)\tunsigned\n" +
-		"<cg3@example.net>\tcheckgroups local #3\tunsigned\n"
+		"<cg3@example.net>\tcheckgroups local #3\tunsigned\n" +
+		"<fresh@example.net>\tcheckgroups fresh (new to this site: fresh)\tunsigned\n"
 	if got := s.pending(); got != want {
 		t.Fatalf("pending after a newer serial = %q, want %q", got, want)
 	}

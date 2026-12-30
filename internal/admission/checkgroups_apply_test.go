@@ -90,7 +90,7 @@ func TestCompareCheckgroups(t *testing.T) {
 			{Name: "de.leer"}, {Name: "de.neu", Moderated: true, Submission: "wrapped", Description: "Straße"}},
 		Remove:   []admission.ListedGroup{{Name: "comp.old", Moderated: true, Submission: "wrapped", Description: "Gone <b>soon</b>"}, {Name: "comp.older"}},
 		Moderate: []admission.ListedGroup{{Name: "comp.lang.c", Moderated: true, Submission: "plain", Description: "The C language"}, {Name: "comp.lang.go", Description: "Go"}},
-		Describe: []admission.DescriptionDifference{{Name: "comp.lang.c", Before: "The C language", After: "C, no longer moderated"}, {Name: "comp.lang.go", Before: "Go", After: "Go, \u202Ereviewed"}},
+		Describe: []admission.DescriptionDifference{{Name: "comp.lang.c", Before: "The C language", After: "C, no longer moderated"}, {Name: "comp.lang.go", Before: "Go", After: "Go, reviewed"}},
 		LeftOut:  []string{"comp.hash", "comp.latin"},
 	}
 	if !reflect.DeepEqual(got.Differences, want) {

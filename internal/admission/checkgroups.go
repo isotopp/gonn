@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"slices"
 
 	"gonn/internal/article"
 	"gonn/internal/checkgroups"
@@ -151,7 +152,7 @@ func (a *Service) CheckgroupsScript(ctx context.Context, args []string, binary s
 	cg, catalogue := control.Checkgroups, a.Groups()
 	return checkgroups.Script(checkgroups.ScriptInput{
 		Site: site, Binary: binary, MessageID: control.MessageID, Scope: scope, Serial: cg.Serial, Date: control.Posted,
-		Sender: control.Sender, Signature: listedSignature(control.Signature).String(), Skipped: cg.Skipped, New: checkgroups.NewCarriedSet(catalogue).NewHierarchies(scope),
+		Sender: control.Sender, Signature: listedSignature(control.Signature).String(), Skipped: cg.Skipped, New: slices.Collect(checkgroups.NewCarriedSet(catalogue).NewIn(scope.String())),
 		Comparison: checkgroups.Compare(catalogue, scope, cg.Groups),
 	}), nil
 }

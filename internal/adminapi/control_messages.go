@@ -92,7 +92,8 @@ type controlMessageDetails struct {
 
 func getControlMessage(c *call, _ none) (any, error) {
 	id := c.PathValue("message")
-	if found, err := controlMessages.state(c, id); err != nil {
+	found, err := controlMessages.state(c, id)
+	if err != nil {
 		return nil, err
 	} else if string(found.(json.RawMessage)) == "null" {
 		return nil, errNotFound
@@ -108,7 +109,10 @@ func getControlMessage(c *call, _ none) (any, error) {
 	if err := json.Unmarshal(data, &details); err != nil {
 		return nil, err
 	}
-	details.marked, err = controlMessages.mark(id, details.Message)
+	// The mark is that of the list, which a decision is compared with. The page has all of
+	// a long scope, and the list does not.
+	details.marked, err = controlMessages.mark(id, found)
+	details.State = details.Message
 	return details.controlMessageDetails, err
 }
 

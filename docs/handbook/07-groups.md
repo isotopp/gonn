@@ -331,10 +331,10 @@ To give a control group a description of your own, enter it with a `description`
 
 Here are the messages that did not take effect and could change your catalogue. A `newgroup` for a group you already carry with the same moderation and description, or an `rmgroup` for a group you do not carry, is not listed. The list is kept in `metadata.sqlite`, not in `groups.yaml`. It holds at most one entry per command and group (`newgroup comp.lang.zig`), and one per scope for `checkgroups`. A newer message for the same group or scope replaces the older entry, so a feed that repeats itself does not grow the list. One with a worse signature does not, so a stranger cannot push out a signed message.
 
-The list holds at most `GONN_MAX_PENDING_CONTROLS` entries, 10,000 by default. Anybody can send a `newgroup` for an invented group, so when the list is full, gonn makes room at the cost of those:
+The list holds at most `GONN_MAX_PENDING_CONTROLS` entries, 10,000 by default. Anybody can send a `newgroup` for an invented group, or a `checkgroups` for an invented hierarchy, so when the list is full, gonn makes room at the cost of those:
 
-- **A message about a group you carry is listed,** and a `newgroup` without a good signature for a group you do not carry goes. Those for hierarchies you do not carry go first, and of these the last that came.
-- **A `newgroup` for a new group is listed only** if its hierarchy is one you carry, and another for a hierarchy you do not carry can go. Otherwise what waits stays. So a flood does not push out what came before it.
+- **A message about a group you carry is listed,** and a `newgroup` without a good signature for a group you do not carry goes, or a `checkgroups` without one if you carry no group in its scope. Those for hierarchies you do not carry go first, and of these the last that came.
+- **A `newgroup` or `checkgroups` for new groups is listed only** if its hierarchy is one you carry, and another for a hierarchy you do not carry can go. Otherwise what waits stays. So a flood does not push out what came before it.
 - If there is nothing that can go, no message for a new group or scope is listed.
 
 A `newgroup` or `rmgroup` for a name of more than 497 bytes is never listed.
@@ -356,7 +356,7 @@ pending: 2 of at most 10000
 <rmgroup-alt.old@example.org>	rmgroup alt.old	unsigned
 ```
 
-The first line counts the entries; `--limit <n>` lists only the first `n`. The oldest are first, but `newgroup` messages without a good signature for groups you do not carry come after all others. The third field says why the message waits:
+The first line counts the entries; `--limit <n>` lists only the first `n`. The oldest are first, but `newgroup` and `checkgroups` messages without a good signature for groups you do not carry come after all others. Of a `checkgroups` for many hierarchies, the list has the first 20 and says how many more there are; `gonn group control show` has them all. The third field says why the message waits:
 
 | State | Why it waits | What to do |
 |---|---|---|
@@ -497,7 +497,7 @@ EOF
 
 `SITE` is the daemon's site directory, and `GONN` the binary of the running daemon, both as absolute paths. Set `GONN_SITE` or `GONN` in the environment to use others.
 
-**The header** says which message this is and what the script would do. `Sender` is the message's `Sender`, else its `From`, and `Serial` is `none` without one. If the site carries no group in a scope hierarchy, a line `# WARNING: this site carries no group in <hierarchies>` says that the script adds the whole hierarchy. Control characters in these values are printed as `?`.
+**The header** says which message this is and what the script would do. `Sender` is the message's `Sender`, else its `From`, and `Serial` is `none` without one. If the site carries no group in a scope hierarchy, a line `# WARNING: this site carries no group in <hierarchies>` says that the script adds the whole hierarchy. Characters in the sender that a terminal would act on, or that change the direction of writing, are left out, and control characters in the other values are printed as `?`.
 
 **The change lines** are one for each difference inside the scope. Groups outside it are never named.
 
@@ -510,7 +510,7 @@ EOF
 
 In the example, `de.rec.misc` and the invalid name are the two skipped lines. The two carried groups that the message lists have no description yet, so they get a `describe` line each. `de.comp.os.os2` is to be removed because the message no longer lists it.
 
-`group apply` cannot take a description that is not UTF-8, or one that starts with `#`. The script leaves it out, and names the groups in a line `# Descriptions left out, not UTF-8 or starting with #:`. Set those by hand in `groups.yaml`, or the ones that start with `#` with `gonn group describe` ([descriptions](../reference/cli.md#group-descriptions)).
+`group apply` cannot take a description that is not UTF-8, or one that starts with `#`. One with characters that act without being seen, such as those that change the direction of writing, could deceive you when you read the script. The script leaves all of these out, and names the groups in a line `# Descriptions left out, not UTF-8, starting with #, or with characters that cannot be seen:`. The same goes for the browser, and for a genuine `checkgroups` that takes effect by itself. Set the ones that are not UTF-8 by hand in `groups.yaml`, and the others with `gonn group describe` ([descriptions](../reference/cli.md#group-descriptions)).
 
 Edit the lines between `<<'EOF'` and `EOF`. A group whose line you delete stays as it is. To keep `de.comp.os.os2`, delete its `remove` line. **The script does not ask before it removes groups**, so read the `remove` lines before you run it. Then run it as the daemon user:
 

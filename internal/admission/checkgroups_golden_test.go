@@ -30,7 +30,7 @@ func differingSite(t *testing.T) *reviewSite {
 	}
 	s.acceptCheckgroups("<cg@example.net>", "checkgroups comp de !comp.sys #0042", time.Unix(1740000000, 0), strings.Join([]string{
 		"comp.lang.c\tC, no longer moderated",
-		"comp.lang.go\tGo, \u202Ereviewed (Moderated)",
+		"comp.lang.go\tGo, reviewed (Moderated)",
 		"comp.lang.same\tAs it is (Moderated)",
 		"comp.latin\tCaf\xe9",
 		"comp.bare",

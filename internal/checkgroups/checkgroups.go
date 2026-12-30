@@ -11,6 +11,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"iter"
 	"maps"
 	"slices"
 	"strconv"
@@ -18,6 +19,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"gonn/internal/articletext"
 	"gonn/internal/groups"
 )
 
@@ -32,6 +34,9 @@ const (
 // MaxHierarchies is the most hierarchies that a checkgroups may be for, those that it
 // excludes included. A real one is for a few.
 const MaxHierarchies = 1000
+
+// maxSenderBytes is what the script shows of a sender.
+const maxSenderBytes = 512
 
 // ErrTooLarge is returned for a body over the limits.
 var ErrTooLarge = errors.New("checkgroups body exceeds its byte or line limit")
@@ -386,16 +391,48 @@ func NewCarriedSet(carried groups.Catalogue) CarriedSet {
 	return set
 }
 
-// NewHierarchies returns the scope's included hierarchies in which the
-// site carries no group, sorted.
-func (c CarriedSet) NewHierarchies(scope Scope) []string {
-	var fresh []string
-	for _, hierarchy := range scope.include.names {
-		if _, carried := c.prefixes[hierarchy]; !carried {
-			fresh = append(fresh, hierarchy)
+// Holds reports whether the site carries a group in the hierarchy.
+func (c CarriedSet) Holds(hierarchy string) bool {
+	_, carried := c.prefixes[hierarchy]
+	return carried
+}
+
+// NewIn returns the included hierarchies of a scope in which the site carries no group,
+// in the order of the text, which is as Scope.String writes it. It does not check the
+// text again: a list has many of them.
+func (c CarriedSet) NewIn(scope string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for name := range tokens(scope, false) {
+			if !c.Holds(name) && !yield(name) {
+				return
+			}
 		}
 	}
-	return fresh
+}
+
+// IncludedFirst returns the tokens of a scope as Scope.String writes it, but those that
+// it excludes at the end.
+func IncludedFirst(scope string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for _, excluded := range []bool{false, true} {
+			for name := range tokens(scope, excluded) {
+				if !yield(name) {
+					return
+				}
+			}
+		}
+	}
+}
+
+// tokens returns those tokens of a scope that it excludes, or else the others.
+func tokens(scope string, excluded bool) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for token := range strings.SplitSeq(scope, " ") {
+			if token != "" && (token[0] == '!') == excluded && !yield(token) {
+				return
+			}
+		}
+	}
 }
 
 // ScriptInput is what Script writes about one pending checkgroups.
@@ -420,11 +457,13 @@ type ScriptInput struct {
 // Applicable returns the changes as group apply takes them, and the groups whose
 // description it leaves out. group apply's request is JSON, which cannot carry
 // a description that is not UTF-8, and group apply reads a "#" where a
-// description starts as a comment. An add goes without such a description, and
-// a describe is dropped.
+// description starts as a comment. One with a character that acts without being seen
+// could make a line look like another one to the operator who reads the script. An add
+// goes without such a description, and a describe is dropped.
 func Applicable(all []Change) (changes []Change, leftOut []string) {
 	for _, change := range all {
-		if change.Description != "" && (!utf8.ValidString(change.Description) || change.Description[0] == '#') {
+		if change.Description != "" && (!utf8.ValidString(change.Description) ||
+			change.Description[0] == '#' || articletext.HidesText(change.Description)) {
 			leftOut = append(leftOut, change.Name)
 			if change.Command == Describe {
 				continue
@@ -539,8 +578,8 @@ func (c Comparison) Choose(choice Choice) ([]Change, error) {
 // with a change keyword and a validated group name, and a description
 // holds no line end, so none can end it early. A header line names the
 // groups whose description is left out (Applicable). Text from the message
-// (the sender) appears only in comments, with control characters
-// replaced.
+// (the sender) appears only in comments, as one line that is safe to show on a
+// terminal.
 func Script(in ScriptInput) string {
 	changes, leftOut, counts := in.Comparison.Changes, in.Comparison.LeftOut, CountsOf(in.Comparison.Changes)
 	serial := "none"
@@ -565,7 +604,7 @@ func Script(in ScriptInput) string {
 	comment(&s, "Scope", in.Scope.String())
 	comment(&s, "Serial", serial)
 	comment(&s, "Date", date)
-	comment(&s, "Sender", in.Sender)
+	comment(&s, "Sender", articletext.SafeLine(in.Sender, maxSenderBytes))
 	comment(&s, "Signature", in.Signature)
 	comment(&s, "Message-ID", in.MessageID)
 	comment(&s, "Skipped lines", fmt.Sprintf("%d (invalid group names, repeats, or groups outside the scope)", in.Skipped))
@@ -574,7 +613,7 @@ func Script(in ScriptInput) string {
 			"; applying this script adds the whole hierarchy")
 	}
 	if len(leftOut) > 0 {
-		comment(&s, "Descriptions left out, not UTF-8 or starting with #", strings.Join(leftOut, ", "))
+		comment(&s, "Descriptions left out, not UTF-8, starting with #, or with characters that cannot be seen", strings.Join(leftOut, ", "))
 	}
 	comment(&s, "Changes", fmt.Sprintf("%d to add, %d to remove, %d to re-moderate, %d to describe",
 		counts.Add, counts.Remove, counts.Moderate, counts.Describe))

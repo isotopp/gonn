@@ -660,12 +660,15 @@ func (a *Service) putPendingControl(ctx context.Context, control metadata.Pendin
 			describeControl(control), "signature", controlkeys.State(control.Signature.State))
 	case (result == metadata.PendingFull || result == metadata.PendingMadeRoom) && a.fullWarned.due(now):
 		if result == metadata.PendingMadeRoom {
-			slog.Warn("pending control list full, a newgroup for a group that is not carried went for a control message",
+			slog.Warn("pending control list full, a newgroup or checkgroups for groups that are not carried went for a control message",
 				"limit", a.maxPending, "message-id", control.MessageID, describeControl(control))
 		} else {
 			slog.Warn("pending control list full, control messages are not listed",
 				"limit", a.maxPending, "message-id", control.MessageID, describeControl(control))
 		}
+	case result == metadata.PendingMadeSpace && a.sizeWarned.due(now):
+		slog.Warn("pending checkgroups exceed their size cap, one for groups that are not carried went for another",
+			"cap-bytes", a.maxCheckgroupsBytes, "message-id", control.MessageID, "scope", control.Scope)
 	case result == metadata.PendingSizeFull && a.sizeWarned.due(now):
 		slog.Warn("pending checkgroups exceed their size cap, checkgroups are not listed",
 			"cap-bytes", a.maxCheckgroupsBytes, "message-id", control.MessageID, "scope", control.Scope)
@@ -692,7 +695,7 @@ func (a *Service) saveGroups(catalogue groups.Catalogue) error {
 // useGroups makes the catalogue the one in use. The caller holds groupsMu, but
 // New.
 func (a *Service) useGroups(catalogue groups.Catalogue) {
-	a.groups, a.hierarchies = catalogue, nil
+	a.groups, a.carriedIn = catalogue, nil
 	a.carried.Store(&catalogue)
 }
 
@@ -716,16 +719,22 @@ type ControlList struct {
 // ListedControl is a pending control message. The fields it does not have
 // are left out of the JSON.
 type ListedControl struct {
-	MessageID   string `json:"message_id"`
-	Command     string `json:"command"`
-	Scope       string `json:"scope"`
+	MessageID string `json:"message_id"`
+	Command   string `json:"command"`
+	Scope     string `json:"scope"`
+	// ScopeCount is the number of hierarchies in the scope of a checkgroups, if the
+	// list has only the first ones in Scope, and else 0.
+	ScopeCount  int    `json:"scope_count,omitempty"`
 	Moderated   bool   `json:"moderated"`
 	Description string `json:"description,omitempty"`
-	// Serial is the serial of a checkgroups, decimal digits of any length.
+	// Serial is the serial of a checkgroups, decimal digits of any length. In the
+	// list a very long one ends in "…".
 	Serial string `json:"serial,omitempty"`
 	// NewHierarchies are the scope hierarchies of a checkgroups in which
-	// the site carries no group.
+	// the site carries no group. NewCount is their number, if the list has only the
+	// first ones, and else 0.
 	NewHierarchies []string `json:"new_hierarchies,omitempty"`
+	NewCount       int      `json:"new_hierarchies_count,omitempty"`
 	// Signature is what the check of the signature found.
 	Signature ListedSignature `json:"signature"`
 	// Sender is the article's Sender, else its From, decoded, as one safe line.
@@ -808,6 +817,7 @@ func (l ControlList) Text() string {
 	output.WriteByte('\n')
 	for _, control := range l.Pending {
 		fmt.Fprintf(&output, "%s\t%s %s", control.MessageID, control.Command, control.Scope)
+		output.WriteString(andMore(len(strings.Fields(control.Scope)), control.ScopeCount))
 		if control.Moderated {
 			output.WriteString(" moderated")
 		}
@@ -815,7 +825,8 @@ func (l ControlList) Text() string {
 			output.WriteString(" #" + control.Serial)
 		}
 		if len(control.NewHierarchies) > 0 {
-			output.WriteString(" (new to this site: " + strings.Join(control.NewHierarchies, " ") + ")")
+			output.WriteString(" (new to this site: " + strings.Join(control.NewHierarchies, " ") +
+				andMore(len(control.NewHierarchies), control.NewCount) + ")")
 		}
 		output.WriteString("\t" + control.Signature.String())
 		if control.Description != "" {
@@ -833,9 +844,17 @@ func (l ControlList) Text() string {
 	return output.String()
 }
 
+// andMore says how many of count names are not shown. count is 0 if all are.
+func andMore(shown, count int) string {
+	if count <= shown {
+		return ""
+	}
+	return fmt.Sprintf(" and %d more", count-shown)
+}
+
 // ListControls lists the pending group control messages, oldest first but
 // those for groups that are not carried last, and the applied checkgroups serials. args may hold a positive number of
-// messages to list.
+// messages to list. Strangers wrote them, so each entry is cut to a short one.
 func (a *Service) ListControls(ctx context.Context, args []string) (ControlList, error) {
 	limit := 0
 	switch len(args) {
@@ -865,7 +884,7 @@ func (a *Service) ListControls(ctx context.Context, args []string) (ControlList,
 	catalogue := a.Groups()
 	carried := sync.OnceValue(func() checkgroups.CarriedSet { return checkgroups.NewCarriedSet(catalogue) })
 	for _, control := range controls {
-		list.Pending = append(list.Pending, listControl(catalogue, carried, control))
+		list.Pending = append(list.Pending, listControl(catalogue, carried, control, true))
 	}
 	for _, entry := range applied {
 		list.Applied = append(list.Applied, listedSerial(entry))

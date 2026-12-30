@@ -194,7 +194,7 @@ function Facts({ comparison: { message, listed, skipped, descriptions_left_out: 
       </p>
       {fresh.length > 0 && <p class="decide-text error">You carry no group in <bdi>{visible(fresh.join(", "))}</bdi> yet, so this would add all of it.</p>}
       {unusable.length > 0 && (
-        <p class="decide-text">{plural(unusable.length, "description")} cannot be used and {unusable.length === 1 ? "is" : "are"} left out, since {unusable.length === 1 ? "it begins" : "they begin"} with # or {unusable.length === 1 ? "is" : "are"} not UTF-8: <bdi>{visible(someNames(unusable))}</bdi></p>
+        <p class="decide-text">{plural(unusable.length, "description")} cannot be used and {unusable.length === 1 ? "is" : "are"} left out, since {unusable.length === 1 ? "it begins with #, is not UTF-8, or has" : "they begin with #, are not UTF-8, or have"} characters that cannot be seen: <bdi>{visible(someNames(unusable))}</bdi></p>
       )}
     </>
   );

@@ -18,6 +18,9 @@ func TestVisibleAsInTheBrowser(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range cases {
+		if HidesText(c.Text) != (c.Text != c.Shown) {
+			t.Errorf("%s: hides text is %v", c.About, HidesText(c.Text))
+		}
 		if got, whole := VisibleText(c.Text, 1000); got != c.Shown || !whole {
 			t.Errorf("%s: %q; want %q", c.About, got, c.Shown)
 		}

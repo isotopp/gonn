@@ -467,6 +467,55 @@ func TestAFullListMakesRoom(t *testing.T) {
 	put("own4", 0, 3, PendingFull, "own1", "own2", "own3")
 }
 
+// A checkgroups that finds no room for its list takes that of those that yield more, in
+// the same order. If all of them are not enough, nothing changes.
+func TestACheckgroupsMakesSpace(t *testing.T) {
+	ctx := t.Context()
+	var count atomic.Int64
+	db, err := OpenWithOptions(ctx, filepath.Join(t.TempDir(), "metadata.sqlite"),
+		Options{Connector: func(c driver.Connector) driver.Connector { return &countingConnector{Connector: c, writes: &count} }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	serial := int64(0)
+	put := func(scope string, yields, size, limit int, want PendingResult, list string) {
+		t.Helper()
+		serial++
+		control := sizedCheckgroups(scope, fmt.Sprintf("<%d@example.net>", serial), serial, size)
+		control.Checkgroups.Serial, control.Yields = "1", yields
+		control.Posted = control.Posted.Add(time.Duration(serial) * time.Second)
+		before := count.Load()
+		if got, err := db.PutPendingControl(ctx, control, limit, 1000); err != nil || got != want {
+			t.Fatalf("put %s = %v, %v; want %v", scope, got, err, want)
+		}
+		if want == PendingSizeFull && count.Load() != before+1 { // The one that finds no room.
+			t.Errorf("%s, which is not listed, took %d writes", scope, count.Load()-before)
+		}
+		controls, err := db.PendingControls(ctx, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, control := range controls {
+			names = append(names, control.Scope)
+		}
+		if got := strings.Join(names, " "); got != list {
+			t.Fatalf("after %s the list is %q; want %q", scope, got, list)
+		}
+	}
+	put("far1", 2, 200, 9, PendingStored, "far1")
+	put("near1", 1, 200, 9, PendingStored, "near1 far1")
+	put("far2", 2, 200, 9, PendingStored, "near1 far1 far2")
+	put("far3", 2, 200, 9, PendingStored, "near1 far1 far2 far3")
+	put("far4", 2, 300, 9, PendingSizeFull, "near1 far1 far2 far3")
+	put("own1", 0, 300, 9, PendingMadeSpace, "own1 near1 far1 far2")
+	put("near2", 1, 501, 9, PendingSizeFull, "own1 near1 far1 far2") // Those of far1 and far2 are not enough.
+	put("near2", 1, 500, 9, PendingMadeSpace, "own1 near1 near2")
+	put("own2", 0, 701, 9, PendingSizeFull, "own1 near1 near2")
+	put("own2", 0, 100, 3, PendingMadeSpace, "own1 own2 near1") // The list was full as well.
+}
+
 // Strangers can send any number of newgroups, so one that finds no place in a full
 // list must not write.
 func TestAFullListIsNotWritten(t *testing.T) {

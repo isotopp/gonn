@@ -265,7 +265,7 @@ func (a *Service) overtakenControls(ctx context.Context, applied metadata.Pendin
 		older := writtenAt(control).Before(applied.Signed) ||
 			cg != nil && same && checkgroups.OlderSerial(cg.Serial, applied.Checkgroups.Serial)
 		if same && older || cg == nil && covers(control.Scope) && !a.matters(ctx, control) ||
-			control.Yields > 0 && created[control.Scope] {
+			cg == nil && control.Yields > 0 && created[control.Scope] {
 			overtaken = append(overtaken, control.MessageID)
 		}
 	}
