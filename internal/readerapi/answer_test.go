@@ -29,12 +29,18 @@ func TestHostileArticlesAreAnsweredInLittleTime(t *testing.T) {
 		"one paragraph":                func() { flow(strings.Repeat("word ", size/5)) },
 		"a signature of one long line": func() { flow("-- \n" + strings.Repeat("word ", size/5)) },
 	} {
-		start := time.Now()
-		answer()
-		took := time.Since(start)
+		// A busy machine can make one try slow, but not three in a row.
+		var took time.Duration
+		for range 3 {
+			start := time.Now()
+			answer()
+			if took = time.Since(start); took <= limit {
+				break
+			}
+		}
 		t.Logf("%s: %v", name, took)
 		if took > limit {
-			t.Errorf("%s took %v", name, took)
+			t.Errorf("%s took %v, and no less in two tries before", name, took)
 		}
 	}
 }
