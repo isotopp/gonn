@@ -193,20 +193,22 @@ The check of 10 million articles in history took less than a second on a Mac wit
 | `GONN_CHECKGROUPS_MAX_LINES` | `controls.checkgroups-max-lines` | restart | `20000` | Most lines in a `checkgroups` body that is listed. A positive integer. |
 | `GONN_MAX_PENDING_CHECKGROUPS_BYTES` | `controls.max-pending-checkgroups-bytes` | restart | `64MiB` | Most bytes of group lists, with their scopes and serials, stored for all pending `checkgroups` together. A size. |
 
-A feed's `newgroup` or `rmgroup` that would change the catalogue, and is not [genuine](cli.md#genuine-messages), becomes pending in `metadata.sqlite`, one entry per command and group: a newer one replaces the older. A `checkgroups` becomes pending once per scope, replacing an older one by its serial or `Date`, unless a newer one was applied ([the rules](checkgroups.md#pending-checkgroups)). Once `GONN_MAX_PENDING_CONTROLS` entries are pending, a control message for a new command and group is not listed; one that replaces a pending entry still is, and so is one that is worth more than a pending [`newgroup` for a new group](cli.md#newgroups-for-new-groups), which goes for it. The article is filed and relayed either way. While the list is full, gonn logs at most one warning a minute:
+A feed's `newgroup` or `rmgroup` that would change the catalogue, and is not [genuine](cli.md#genuine-messages), becomes pending in `metadata.sqlite`, one entry per command and group: a newer one replaces the older. A `checkgroups` becomes pending once per scope, replacing an older one by its serial or `Date`, unless a newer one was applied ([the rules](checkgroups.md#pending-checkgroups)). Once `GONN_MAX_PENDING_CONTROLS` entries are pending, a control message for a new command and group is not listed; one that replaces a pending entry still is, and so is one that is worth more than a pending [`newgroup` or `checkgroups` for groups that are not carried](cli.md#newgroups-for-new-groups), which goes for it. The article is filed and relayed either way. While the list is full, gonn logs at most one warning a minute:
 
 ```text
 WARN pending control list full, control messages are not listed limit=10000 message-id=<flood@example.net> command=newgroup group=alt.flood
 ```
 
-If an entry goes for the message, the line has `a newgroup for a group that is not carried went for a control message` after the comma.
+If an entry goes for the message, the line has `a newgroup or checkgroups for groups that are not carried went for a control message` after the comma.
 
 A `checkgroups` whose body exceeds `GONN_CHECKGROUPS_MAX_BYTES` or `GONN_CHECKGROUPS_MAX_LINES` is not listed, and nothing is logged. The article is filed and relayed. An alt-wide `checkgroups` (about 20,500 lines and 1.07 MB in the ISC newsgroups list) exceeds the defaults, so it is not listed; this is intended. Raise both limits to review one.
 
-The group lists of all pending `checkgroups` together are also capped at `GONN_MAX_PENDING_CHECKGROUPS_BYTES`. A `checkgroups` that would take them past it is not listed, even in place of a pending one; a replacement counts its own size in place of the old one's. The article is filed and relayed either way, and gonn logs at most one warning a minute:
+The group lists of all pending `checkgroups` together are also capped at `GONN_MAX_PENDING_CHECKGROUPS_BYTES`. A `checkgroups` that would take them past it is not listed, even in place of a pending one; a replacement counts its own size in place of the old one's. But first those without a good signature whose scope has no carried group go for it, if that is enough. The article is filed and relayed either way, and gonn logs at most one warning a minute:
 
 ```text
 WARN pending checkgroups exceed their size cap, checkgroups are not listed cap-bytes=67108864 message-id=<cg@example.net> scope=de.comp
 ```
+
+If others go for the message, the line has `one for groups that are not carried went for another` after the comma.
 
 `gonn group control list` shows the number pending and the limit ([CLI reference](cli.md)). Entries moved from an older `groups.yaml` at the upgrade are kept even beyond the limit.

@@ -161,6 +161,12 @@ func (b *lockedBuffer) Write(p []byte) (int, error) {
 	return b.data.Write(p)
 }
 
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.data.String()
+}
+
 func (b *lockedBuffer) count(message string) int {
 	b.mu.Lock()
 	defer b.mu.Unlock()

@@ -97,12 +97,15 @@ const (
 	// a signature of a higher rank, so the new one is not stored.
 	PendingOutranked
 	// PendingSizeFull: storing the checkgroups would take the group lists
-	// of all pending checkgroups past their cap, so it is not stored, even
-	// in place of an entry.
+	// of all pending checkgroups past their cap, and those that yield more are not
+	// enough, so it is not stored, even in place of an entry.
 	PendingSizeFull
 	// PendingMadeRoom: the list was full, and the control is pending in place
 	// of an entry that yields more.
 	PendingMadeRoom
+	// PendingMadeSpace: the group lists were at their cap, and the checkgroups is
+	// pending in place of one or more that yield more.
+	PendingMadeSpace
 )
 
 // putPendingControl replaces an entry with a lower signature rank, and never
@@ -186,7 +189,8 @@ func pendingControlArgs(control PendingControl, limit, maxCheckgroupsBytes int64
 // one with a serial, otherwise a later Date).
 // Without one, it is stored only while fewer than limit entries are
 // pending, or if makeRoom finds an entry that yields more. A checkgroups is stored only while the group lists of all
-// pending checkgroups stay within maxCheckgroupsBytes. In most cases it is one
+// pending checkgroups stay within maxCheckgroupsBytes, or if makeRoom can remove enough
+// that yield more. In most cases it is one
 // indexed upsert, whose limit checks count the entries and sum their list sizes.
 // Reads find out why nothing was stored, and only makeRoom takes a transaction.
 // A newgroup or rmgroup that a full list has no room for costs one read and no
@@ -223,19 +227,26 @@ func (s *Store) PutPendingControl(ctx context.Context, control PendingControl, l
 		return PendingOutranked, nil
 	}
 	if control.Checkgroups != nil {
-		var others int64
-		if err := s.db.QueryRowContext(ctx, "SELECT coalesce(sum(groups_size), 0) FROM pending_controls "+
-			"WHERE groups_size > 0 AND NOT (kind = ? AND scope = ?)", control.Kind, control.Scope).Scan(&others); err != nil {
+		var others, yielding int64
+		if err := s.db.QueryRowContext(ctx, "SELECT coalesce(sum(groups_size), 0), coalesce(sum(groups_size) FILTER (WHERE yields > ?), 0) "+
+			"FROM pending_controls WHERE groups_size > 0 AND NOT (kind = ? AND scope = ?)",
+			control.Yields, control.Kind, control.Scope).Scan(&others, &yielding); err != nil {
 			return 0, err
 		}
-		if others+int64(args[11].(int)) > maxCheckgroupsBytes {
+		if over := others + int64(args[11].(int)) - maxCheckgroupsBytes; over > 0 {
+			if over > yielding {
+				return PendingSizeFull, nil
+			}
+			if makes, err := s.makeRoom(ctx, args, control, limit, over); err != nil || makes {
+				return PendingMadeSpace, err
+			}
 			return PendingSizeFull, nil
 		}
 	}
 	if exists {
 		return PendingSuperseded, nil
 	}
-	if makes, err := s.makeRoom(ctx, args, control.Yields, limit); err != nil || makes {
+	if makes, err := s.makeRoom(ctx, args, control, limit, 0); err != nil || makes {
 		return PendingMadeRoom, err
 	}
 	return PendingFull, nil
@@ -257,17 +268,29 @@ SELECT (SELECT count(*) FROM pending_controls) >= ?1
 // entry that yields most, if that yields more than the control, and of several
 // the one that came to the list last: so a flood takes its own places, and not
 // those of what waited before. An entry that a newer control replaced keeps its
-// place. A list above a limit that was lowered has to lose more than one. If
-// they are not enough, nothing changes.
-func (s *Store) makeRoom(ctx context.Context, args []any, yields, limit int) (bool, error) {
+// place. A list above a limit that was lowered has to lose more than one. In the same
+// order it first removes checkgroups with over bytes together, but for the one that the
+// control replaces. If they are not enough, nothing changes.
+func (s *Store) makeRoom(ctx context.Context, args []any, control PendingControl, limit int, over int64) (bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, err
 	}
 	defer tx.Rollback()
+	if over > 0 {
+		if _, err := tx.ExecContext(ctx, `
+DELETE FROM pending_controls WHERE id IN (SELECT id FROM (
+	SELECT id, sum(groups_size) OVER (ORDER BY yields DESC, id DESC) - groups_size AS before FROM pending_controls
+	WHERE yields > ?1 AND groups_size > 0 AND NOT (kind = ?2 AND scope = ?3)) WHERE before < ?4)`,
+			control.Yields, control.Kind, control.Scope, over); err != nil {
+			return false, err
+		}
+	}
 	if _, err := tx.ExecContext(ctx, `
-DELETE FROM pending_controls WHERE id IN (SELECT id FROM pending_controls WHERE yields > ?1
-	ORDER BY yields DESC, id DESC LIMIT max(0, (SELECT count(*) FROM pending_controls) - ?2 + 1))`, yields, limit); err != nil {
+DELETE FROM pending_controls WHERE NOT EXISTS (SELECT 1 FROM pending_controls WHERE kind = ?3 AND scope = ?4)
+	AND id IN (SELECT id FROM pending_controls WHERE yields > ?1
+	ORDER BY yields DESC, id DESC LIMIT max(0, (SELECT count(*) FROM pending_controls) - ?2 + 1))`,
+		control.Yields, limit, control.Kind, control.Scope); err != nil {
 		return false, err
 	}
 	result, err := tx.ExecContext(ctx, putPendingControl, args...)

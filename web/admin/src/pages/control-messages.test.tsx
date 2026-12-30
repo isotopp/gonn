@@ -19,6 +19,13 @@ const later = () => new Promise((resolve) => setTimeout(resolve, 20));
 describe("the list", () => {
   const open = (answers = {}) => showApp({ "GET /control-messages": list, ...answers }, "#/control-messages");
 
+  it("says how many hierarchies a long scope has", async () => {
+    const waiting = messages[2]!;
+    const cut = { ...waiting, state: { ...waiting.state, scope: "at de fr", scope_count: 1000, new_hierarchies: ["at", "fr"], new_hierarchies_count: 999 } };
+    const page = await open({ "GET /control-messages": { ...list, messages: [cut] } });
+    expect(page.one(".table-row").textContent).toContain("checkgroups at de fr and 997 more #2026121401New to this site: at fr and 997 more");
+  });
+
   it("has the facts of each message, and one badge of a genuine one", async () => {
     const page = await open();
     expect(page.all(".table-row")).toHaveLength(7);
@@ -29,7 +36,7 @@ describe("the list", () => {
     await page.type(".table-filter-field", "new to this site");
     expect(page.all(".table-row")).toHaveLength(1);
     await page.type(".table-filter-field", "");
-    expect(page.root.textContent).toContain("The first 7 of 14 are here");
+    expect(page.root.textContent).toContain("The first 7 of 14 are here. Those that are not are newgroup and checkgroups messages for groups that you do not carry.");
     expect(page.all(".pick-name")[3]!.getAttribute("href")).toBe("#/control-messages/%3Cunknown%2Fkey%3F%40example.org%3E");
   });
 

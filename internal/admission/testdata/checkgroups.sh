@@ -15,7 +15,7 @@ GONN=${GONN:-'/usr/local/bin/gonn'}
 # Message-ID: <cg@example.net>
 # Skipped lines: 2 (invalid group names, repeats, or groups outside the scope)
 # WARNING: this site carries no group in de; applying this script adds the whole hierarchy
-# Descriptions left out, not UTF-8 or starting with #: comp.hash, comp.latin
+# Descriptions left out, not UTF-8, starting with #, or with characters that cannot be seen: comp.hash, comp.latin
 # Changes: 4 to add, 2 to remove, 2 to re-moderate, 2 to describe
 
 "$GONN" group apply --site "$SITE" <<'EOF'
@@ -28,6 +28,6 @@ remove comp.older
 moderate comp.lang.c false
 moderate comp.lang.go true
 describe comp.lang.c C, no longer moderated
-describe comp.lang.go Go, ‮reviewed
+describe comp.lang.go Go, reviewed
 EOF
 "$GONN" group control approve --applied --site "$SITE" '<cg@example.net>'

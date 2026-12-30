@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -271,7 +272,7 @@ func TestNewHierarchies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := checkgroups.NewCarriedSet(carried).NewHierarchies(scope); !reflect.DeepEqual(got, []string{"de.alt", "news"}) {
+	if got := slices.Collect(checkgroups.NewCarriedSet(carried).NewIn(scope.String())); !reflect.DeepEqual(got, []string{"de.alt", "news"}) {
 		t.Fatalf("new hierarchies = %v", got)
 	}
 }
@@ -442,7 +443,9 @@ func TestChangesDescriptions(t *testing.T) {
 // description that is not UTF-8 cannot pass group apply's JSON request,
 // so it is left out: the add line goes without it, the describe line is
 // dropped, and a header line names the groups. So is one that starts
-// with "#", which group apply would read as a comment.
+// with "#", which group apply would read as a comment, and one with a character that
+// acts without being seen, since the operator reads the script. Characters that a text
+// may need stay.
 func TestScriptDescriptions(t *testing.T) {
 	scope, err := checkgroups.ParseScope("local")
 	if err != nil {
@@ -457,6 +460,9 @@ func TestScriptDescriptions(t *testing.T) {
 		{Command: checkgroups.Add, Name: "local.hash", Description: "#1 group"},
 		{Command: checkgroups.Describe, Name: "local.hash2", Description: "# start"},
 		{Command: checkgroups.Describe, Name: "local.csharp", Description: "C# inside"},
+		{Command: checkgroups.Add, Name: "local.turned", Description: "x \u202Eevil"},
+		{Command: checkgroups.Describe, Name: "local.escape", Description: "x \u009B31m"},
+		{Command: checkgroups.Describe, Name: "local.heart", Description: "\u2764\uFE0F, a\u00ADb\tc"},
 	})
 	script := checkgroups.Script(checkgroups.ScriptInput{
 		Site: "/site", Binary: "/bin/gonn", MessageID: "<a@b>", Scope: scope, Serial: "123456789012345678901234567890",
@@ -464,10 +470,11 @@ func TestScriptDescriptions(t *testing.T) {
 	})
 	for _, want := range []string{
 		"# Serial: 123456789012345678901234567890\n",
-		"# Changes: 3 to add, 0 to remove, 0 to re-moderate, 3 to describe\n",
-		"# Descriptions left out, not UTF-8 or starting with #: local.latin, local.c, local.hash, local.hash2\n",
+		"# Changes: 4 to add, 0 to remove, 0 to re-moderate, 4 to describe\n",
+		"# Descriptions left out, not UTF-8, starting with #, or with characters that cannot be seen: local.latin, local.c, local.hash, local.hash2, local.turned, local.escape\n",
 		"<<'EOF'\nadd local.a unmoderated moderated by nobody, $(touch owned) 'quoted'\nadd local.latin moderated\n" +
-			"describe local.b EOF\ndescribe local.utf Stra\u00dfe\nadd local.hash\ndescribe local.csharp C# inside\nEOF\n",
+			"describe local.b EOF\ndescribe local.utf Stra\u00dfe\nadd local.hash\ndescribe local.csharp C# inside\n" +
+			"add local.turned\ndescribe local.heart \u2764\uFE0F, a\u00ADb\tc\nEOF\n",
 	} {
 		if !strings.Contains(script, want) {
 			t.Errorf("script lacks %q:\n%s", want, script)
@@ -475,6 +482,18 @@ func TestScriptDescriptions(t *testing.T) {
 	}
 	if strings.Contains(script, "\xe9") || strings.Contains(script, "\xdf") {
 		t.Errorf("script holds bytes that are not UTF-8:\n%q", script)
+	}
+}
+
+// The sender is a stranger's text, and the operator reads it in a terminal.
+func TestScriptShowsASafeSender(t *testing.T) {
+	scope, err := checkgroups.ParseScope("local")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := checkgroups.Script(checkgroups.ScriptInput{Scope: scope, Sender: "J\u00f6 \u202Eeod\u202C \u009B31m\x1b[1m\nadd x <jo@example.org>"})
+	if want := "# Sender: J\u00f6 eod 31m[1m add x <jo@example.org>\n"; !strings.Contains(script, want) {
+		t.Errorf("no line %q in\n%q", want, script)
 	}
 }
 

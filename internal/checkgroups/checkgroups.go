@@ -8,8 +8,10 @@
 package checkgroups
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
+	"iter"
 	"maps"
 	"slices"
 	"strconv"
@@ -17,6 +19,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"gonn/internal/articletext"
 	"gonn/internal/groups"
 )
 
@@ -27,6 +30,13 @@ const (
 	DefaultMaxBodyBytes = 1 << 20
 	DefaultMaxBodyLines = 20000
 )
+
+// MaxHierarchies is the most hierarchies that a checkgroups may be for, those that it
+// excludes included. A real one is for a few.
+const MaxHierarchies = 1000
+
+// maxSenderBytes is what the script shows of a sender.
+const maxSenderBytes = 512
 
 // ErrTooLarge is returned for a body over the limits.
 var ErrTooLarge = errors.New("checkgroups body exceeds its byte or line limit")
@@ -52,8 +62,57 @@ func (l Limits) orDefaults() Limits {
 // Scope is the set of hierarchies a checkgroups applies to: the included
 // hierarchies, less the excluded ones (written with a leading "!").
 type Scope struct {
-	include []string
-	exclude []string
+	include hierarchies
+	exclude hierarchies
+}
+
+// hierarchies is a set of hierarchies that finds the one a group is in with a binary
+// search: a stranger decides how many there are, and how many groups are looked up.
+type hierarchies struct {
+	names []string // sorted
+	// tops are the names that are not below another one, in the order of
+	// byComponents. So the last one that is not after a group is the only one that
+	// can hold it.
+	tops []string
+}
+
+func newHierarchies(names map[string]struct{}) hierarchies {
+	h := hierarchies{names: slices.Sorted(maps.Keys(names))}
+	for _, name := range slices.SortedFunc(slices.Values(h.names), byComponents) {
+		if n := len(h.tops); n == 0 || !isWithin(name, h.tops[n-1]) {
+			h.tops = append(h.tops, name)
+		}
+	}
+	return h
+}
+
+// hold reports whether name is one of the hierarchies or below one.
+func (h hierarchies) hold(name string) bool {
+	after, found := slices.BinarySearchFunc(h.tops, name, byComponents)
+	return found || after > 0 && isWithin(name, h.tops[after-1])
+}
+
+// isWithin reports whether name is the hierarchy or below it.
+func isWithin(name, hierarchy string) bool {
+	rest, found := strings.CutPrefix(name, hierarchy)
+	return found && (rest == "" || rest[0] == '.')
+}
+
+// byComponents compares two names as strings.Compare does, but with the dot before
+// every other character. So all that is below a hierarchy comes right after it.
+func byComponents(a, b string) int {
+	for i := range min(len(a), len(b)) {
+		switch {
+		case a[i] == b[i]:
+		case a[i] == '.':
+			return -1
+		case b[i] == '.':
+			return 1
+		default:
+			return cmp.Compare(a[i], b[i])
+		}
+	}
+	return cmp.Compare(len(a), len(b))
 }
 
 // ParseScope reads a scope as String writes it, or as a Control header
@@ -76,23 +135,14 @@ func ParseScope(text string) (Scope, error) {
 	if len(include) == 0 {
 		return Scope{}, errors.New("checkgroups scope includes no hierarchy")
 	}
-	return Scope{include: slices.Sorted(maps.Keys(include)), exclude: slices.Sorted(maps.Keys(exclude))}, nil
+	return Scope{include: newHierarchies(include), exclude: newHierarchies(exclude)}, nil
 }
 
 // Contains reports whether the group name is inside the scope: equal to an
 // included hierarchy or below it, and neither equal to nor below an
 // excluded one.
 func (s Scope) Contains(name string) bool {
-	return within(name, s.include) && !within(name, s.exclude)
-}
-
-func within(name string, hierarchies []string) bool {
-	for _, hierarchy := range hierarchies {
-		if name == hierarchy || strings.HasPrefix(name, hierarchy) && name[len(hierarchy)] == '.' {
-			return true
-		}
-	}
-	return false
+	return s.include.hold(name) && !s.exclude.hold(name)
 }
 
 // SelectedBy reports whether policy selects every group that there can be
@@ -100,26 +150,25 @@ func within(name string, hierarchies []string) bool {
 // like an included hierarchy itself are not looked at. The zero Scope has no
 // groups, and no policy selects it.
 func (s Scope) SelectedBy(policy groups.Policy) bool {
-	excepted := func(name string) bool { return within(name, s.exclude) }
-	return len(s.include) > 0 && !slices.ContainsFunc(s.include, func(hierarchy string) bool {
-		return !policy.SelectsBelow(hierarchy, excepted)
+	return len(s.include.names) > 0 && !slices.ContainsFunc(s.include.names, func(hierarchy string) bool {
+		return !policy.SelectsBelow(hierarchy, s.exclude.hold)
 	})
 }
 
 // Hierarchies returns the included hierarchies, sorted.
 func (s Scope) Hierarchies() []string {
-	return slices.Clone(s.include)
+	return slices.Clone(s.include.names)
 }
 
 // String is the canonical form of the scope, its tokens sorted and
 // separated by a space. It is the scope's key: one checkgroups is pending
 // per scope.
 func (s Scope) String() string {
-	tokens := make([]string, 0, len(s.include)+len(s.exclude))
-	for _, name := range s.exclude {
+	tokens := make([]string, 0, len(s.include.names)+len(s.exclude.names))
+	for _, name := range s.exclude.names {
 		tokens = append(tokens, "!"+name)
 	}
-	tokens = append(tokens, s.include...)
+	tokens = append(tokens, s.include.names...)
 	slices.Sort(tokens)
 	return strings.Join(tokens, " ")
 }
@@ -152,7 +201,8 @@ type Message struct {
 // dropped and counted, and the group kept. Lines whose name breaks the
 // group-name rules, that repeat an earlier group, or whose group lies
 // outside the scope are skipped and counted. Blank lines are ignored. A
-// body over the limits is ErrTooLarge.
+// body over the limits is ErrTooLarge, and a scope of more than MaxHierarchies is
+// another error.
 func Parse(control string, body []byte, limits Limits) (Message, error) {
 	limits = limits.orDefaults()
 	fields := strings.Fields(control)
@@ -215,6 +265,9 @@ func Parse(control string, body []byte, limits Limits) (Message, error) {
 	var err error
 	if message.Scope, err = ParseScope(scope); err != nil {
 		return Message{}, err
+	}
+	if n := len(message.Scope.include.names) + len(message.Scope.exclude.names); n > MaxHierarchies {
+		return Message{}, fmt.Errorf("a scope of %d hierarchies, more than %d", n, MaxHierarchies)
 	}
 	for _, group := range listed {
 		if message.Scope.Contains(group.Name) {
@@ -338,16 +391,48 @@ func NewCarriedSet(carried groups.Catalogue) CarriedSet {
 	return set
 }
 
-// NewHierarchies returns the scope's included hierarchies in which the
-// site carries no group, sorted.
-func (c CarriedSet) NewHierarchies(scope Scope) []string {
-	var fresh []string
-	for _, hierarchy := range scope.include {
-		if _, carried := c.prefixes[hierarchy]; !carried {
-			fresh = append(fresh, hierarchy)
+// Holds reports whether the site carries a group in the hierarchy.
+func (c CarriedSet) Holds(hierarchy string) bool {
+	_, carried := c.prefixes[hierarchy]
+	return carried
+}
+
+// NewIn returns the included hierarchies of a scope in which the site carries no group,
+// in the order of the text, which is as Scope.String writes it. It does not check the
+// text again: a list has many of them.
+func (c CarriedSet) NewIn(scope string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for name := range tokens(scope, false) {
+			if !c.Holds(name) && !yield(name) {
+				return
+			}
 		}
 	}
-	return fresh
+}
+
+// IncludedFirst returns the tokens of a scope as Scope.String writes it, but those that
+// it excludes at the end.
+func IncludedFirst(scope string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for _, excluded := range []bool{false, true} {
+			for name := range tokens(scope, excluded) {
+				if !yield(name) {
+					return
+				}
+			}
+		}
+	}
+}
+
+// tokens returns those tokens of a scope that it excludes, or else the others.
+func tokens(scope string, excluded bool) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for token := range strings.SplitSeq(scope, " ") {
+			if token != "" && (token[0] == '!') == excluded && !yield(token) {
+				return
+			}
+		}
+	}
 }
 
 // ScriptInput is what Script writes about one pending checkgroups.
@@ -372,11 +457,13 @@ type ScriptInput struct {
 // Applicable returns the changes as group apply takes them, and the groups whose
 // description it leaves out. group apply's request is JSON, which cannot carry
 // a description that is not UTF-8, and group apply reads a "#" where a
-// description starts as a comment. An add goes without such a description, and
-// a describe is dropped.
+// description starts as a comment. One with a character that acts without being seen
+// could make a line look like another one to the operator who reads the script. An add
+// goes without such a description, and a describe is dropped.
 func Applicable(all []Change) (changes []Change, leftOut []string) {
 	for _, change := range all {
-		if change.Description != "" && (!utf8.ValidString(change.Description) || change.Description[0] == '#') {
+		if change.Description != "" && (!utf8.ValidString(change.Description) ||
+			change.Description[0] == '#' || articletext.HidesText(change.Description)) {
 			leftOut = append(leftOut, change.Name)
 			if change.Command == Describe {
 				continue
@@ -491,8 +578,8 @@ func (c Comparison) Choose(choice Choice) ([]Change, error) {
 // with a change keyword and a validated group name, and a description
 // holds no line end, so none can end it early. A header line names the
 // groups whose description is left out (Applicable). Text from the message
-// (the sender) appears only in comments, with control characters
-// replaced.
+// (the sender) appears only in comments, as one line that is safe to show on a
+// terminal.
 func Script(in ScriptInput) string {
 	changes, leftOut, counts := in.Comparison.Changes, in.Comparison.LeftOut, CountsOf(in.Comparison.Changes)
 	serial := "none"
@@ -517,7 +604,7 @@ func Script(in ScriptInput) string {
 	comment(&s, "Scope", in.Scope.String())
 	comment(&s, "Serial", serial)
 	comment(&s, "Date", date)
-	comment(&s, "Sender", in.Sender)
+	comment(&s, "Sender", articletext.SafeLine(in.Sender, maxSenderBytes))
 	comment(&s, "Signature", in.Signature)
 	comment(&s, "Message-ID", in.MessageID)
 	comment(&s, "Skipped lines", fmt.Sprintf("%d (invalid group names, repeats, or groups outside the scope)", in.Skipped))
@@ -526,7 +613,7 @@ func Script(in ScriptInput) string {
 			"; applying this script adds the whole hierarchy")
 	}
 	if len(leftOut) > 0 {
-		comment(&s, "Descriptions left out, not UTF-8 or starting with #", strings.Join(leftOut, ", "))
+		comment(&s, "Descriptions left out, not UTF-8, starting with #, or with characters that cannot be seen", strings.Join(leftOut, ", "))
 	}
 	comment(&s, "Changes", fmt.Sprintf("%d to add, %d to remove, %d to re-moderate, %d to describe",
 		counts.Add, counts.Remove, counts.Moderate, counts.Describe))

@@ -153,8 +153,8 @@ type Service struct {
 	// carried is a copy of groups for what must not wait for groupsMu: the statistics
 	// and the pages of the web admin interface.
 	carried atomic.Pointer[groups.Catalogue]
-	// hierarchies are those of groups, or nil until yields needs them.
-	hierarchies map[string]struct{}
+	// carriedIn has the hierarchies of groups, or is nil until yields needs them.
+	carriedIn *checkgroups.CarriedSet
 	// maxPending limits the pending control messages, checkgroupsLimits
 	// the body of a checkgroups listed, and maxCheckgroupsBytes the group
 	// lists of all pending checkgroups.

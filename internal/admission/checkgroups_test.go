@@ -35,8 +35,8 @@ func (s *reviewSite) script(id string) string {
 }
 
 // A checkgroups is listed with its scope and serial, once per scope; a
-// scope the site carries no group in is marked new. A newer serial
-// replaces it and an older one is ignored.
+// scope the site carries no group in is marked new, and comes after the others. A newer
+// serial replaces it and an older one is ignored.
 func TestCheckgroupsIsListedPerScope(t *testing.T) {
 	s := newReviewSite(t, 100)
 	s.carry("comp.lang.go")
@@ -52,8 +52,8 @@ func TestCheckgroupsIsListedPerScope(t *testing.T) {
 	}
 	s.acceptCheckgroups("<cg2@example.net>", "checkgroups comp #6", day, "comp.lang.go\tGo\r\n")
 	want = "pending: 2 of at most 100\n" +
-		"<news@example.net>\tcheckgroups news (new to this site: news)\tnot checked\n" +
-		"<cg2@example.net>\tcheckgroups comp #6\tnot checked\n"
+		"<cg2@example.net>\tcheckgroups comp #6\tnot checked\n" +
+		"<news@example.net>\tcheckgroups news (new to this site: news)\tnot checked\n"
 	if got := s.list(); got != want {
 		t.Fatalf("list after a newer serial = %q, want %q", got, want)
 	}
@@ -214,5 +214,33 @@ func TestCheckgroupsSizeCapWarnsOncePerMinute(t *testing.T) {
 	s.acceptCheckgroups("<h00-again@example.net>", "checkgroups h00", time.Unix(1740000001, 0), bodyFor("h00", 500))
 	if !strings.Contains(s.list(), "<h00-again@example.net>\tcheckgroups h00 (new to this site: h00)\tnot checked\n") {
 		t.Fatal("a replacement that fits was not listed")
+	}
+}
+
+// A checkgroups for more hierarchies than a real one has is not read. The log says so in
+// one line, which does not have them all.
+func TestCheckgroupsForTooManyHierarchies(t *testing.T) {
+	s := newReviewSite(t, 100)
+	logged := captureLog(t)
+	for i, test := range []struct {
+		scope, body string
+		listed      bool
+	}{
+		{"b" + different(checkgroups.MaxHierarchies-1, " ", ""), "b.c\tx\r\n", true},
+		{"b" + different(checkgroups.MaxHierarchies, " ", ""), "b.c\tx\r\n", false},
+		{"b" + different(checkgroups.MaxHierarchies, " !b.", ""), "b.c\tx\r\n", false},
+		{"b" + strings.Repeat(" b", 2*checkgroups.MaxHierarchies), "b.c\tx\r\n", true},
+		{"", different(checkgroups.MaxHierarchies+1, "", ".b\r\n"), false},
+	} {
+		id := fmt.Sprintf("<many-%d@example.net>", i)
+		before := len(logged.String())
+		s.acceptCheckgroups(id, "checkgroups "+test.scope, time.Unix(1740000000, 0), test.body)
+		if listed := strings.Contains(s.list(), id); listed != test.listed {
+			t.Errorf("message %d is listed: %v, want %v", i, listed, test.listed)
+		}
+		text := logged.String()[before:]
+		if refused := strings.Contains(text, "a scope of 1001 hierarchies, more than 1000"); refused == test.listed || strings.Count(text, "\n") > 1 || len(text) > 300 {
+			t.Errorf("message %d has %d bytes in the log: %.400s", i, len(text), text)
+		}
 	}
 }

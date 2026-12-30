@@ -34,7 +34,7 @@ describe("the changes of a checkgroups", () => {
     // The signature in the words of the page before, and what is new here.
     expect(page.one(".proof-box").textContent).toContain("The signature is good, but its key is not for all groups of this message");
     expect(page.root.textContent).toContain("You carry no group in de yet, so this would add all of it.");
-    expect(page.root.textContent).toContain("1 description cannot be used and is left out, since it begins with # or is not UTF-8: de.leer");
+    expect(page.root.textContent).toContain("1 description cannot be used and is left out, since it begins with #, is not UTF-8, or has characters that cannot be seen: de.leer");
   });
 
   it("are applied as they are ticked, after the page has said what is left out and what that means", async () => {

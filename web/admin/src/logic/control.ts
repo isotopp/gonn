@@ -17,10 +17,14 @@ export interface ControlMessage {
   readonly message_id: string;
   readonly command: string;
   readonly scope: string;
+  /** How many hierarchies a scope has of which `scope` has only the first. The page of a message has all, and so no number. */
+  readonly scope_count?: number;
   readonly moderated: boolean;
   readonly description?: string;
   readonly serial?: string;
   readonly new_hierarchies?: readonly string[];
+  /** The same for `new_hierarchies`. */
+  readonly new_hierarchies_count?: number;
   readonly signature: { readonly state: string; readonly key?: string; readonly reason?: string };
   readonly sender?: string;
   readonly posted?: string;
@@ -113,8 +117,13 @@ export const visiblePattern = (text: string): string => text.replace(unseen, num
 const numberOf = (found: string) => `[U+${found.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}]`;
 
 /** The command and what it is about, such as "newgroup comp.lang.zig". */
-export function titleOf({ command, scope, serial }: ControlMessage): string {
-  return visible(`${command} ${scope}${serial ? ` #${serial}` : ""}`);
+export function titleOf({ command, scope, scope_count, serial }: ControlMessage): string {
+  return visible(`${command} ${namesOf(scope.split(" "), scope_count)}${serial ? ` #${serial}` : ""}`);
+}
+
+/** The names, and how many of `count` are not among them. */
+export function namesOf(names: readonly string[], count = 0): string {
+  return names.join(" ") + (count > names.length ? ` and ${(count - names.length).toLocaleString("en")} more` : "");
 }
 
 /** Why the signature is as it is, or else the key of a good one. It is "" if there is nothing to say. */

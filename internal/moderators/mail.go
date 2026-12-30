@@ -166,15 +166,17 @@ func field(name string, list []*netmail.Address) string {
 		parts[i] = foldable(address)
 	}
 	var out strings.Builder
-	line := name + ":"
-	for _, word := range strings.Split(strings.Join(parts, ", "), " ") {
-		if len(line)+1+len(word) > maxLine && word != "" && strings.ContainsRune(line, ' ') {
-			out.WriteString(line + "\r\n")
-			line = ""
+	out.WriteString(name + ":")
+	line := len(name + ":") // The length of the last line.
+	for i, word := range strings.Split(strings.Join(parts, ", "), " ") {
+		if i > 0 && word != "" && line+1+len(word) > maxLine {
+			out.WriteString("\r\n")
+			line = 0
 		}
-		line += " " + word
+		out.WriteString(" " + word)
+		line += 1 + len(word)
 	}
-	out.WriteString(line + "\r\n")
+	out.WriteString("\r\n")
 	return out.String()
 }
 

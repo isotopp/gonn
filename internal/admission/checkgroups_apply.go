@@ -99,7 +99,7 @@ func (a *Service) CompareCheckgroups(ctx context.Context, args []string) (Checkg
 	differences := differencesOf(checkgroups.Compare(catalogue, scope, cg.Groups))
 	mark, err := differences.mark(message.MessageID)
 	return CheckgroupsComparison{
-		Message: a.listOne(catalogue, message), Mark: mark, Listed: len(cg.Groups), Skipped: cg.Skipped, Differences: differences,
+		Message: a.listOne(catalogue, message, false), Mark: mark, Listed: len(cg.Groups), Skipped: cg.Skipped, Differences: differences,
 	}, err
 }
 

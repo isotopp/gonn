@@ -53,6 +53,9 @@ func (w *waitingMessages) act(req control.Request) (control.Response, error) {
 		return answer(admission.FoundControl{Message: &w.messages[at]})
 	case "controlmsg.show":
 		details := admission.ControlDetails{Message: w.messages[at]}
+		if details.Message.ScopeCount > 0 { // Only the list is cut.
+			details.Message.Scope, details.Message.ScopeCount = wholeScope, 0
+		}
 		if details.Message.Command == "checkgroups" {
 			details.Checkgroups = &admission.CheckgroupsSummary{Listed: 232, Skipped: 2, Add: 3, Remove: 41, Moderate: 1, Describe: 12}
 			details.ArticleError = "gonn does not have the article: it was not kept because it names no carried group, or it was overwritten since"
@@ -72,6 +75,9 @@ func (w *waitingMessages) act(req control.Request) (control.Response, error) {
 	}
 	return control.Response{}, errors.New("unexpected " + req.Action)
 }
+
+// wholeScope is what the stand-in shows of a message whose scope the list cuts.
+const wholeScope = "de fr nl"
 
 // examples has a message with each state that a listed one can have.
 func exampleMessages() []admission.ListedControl {
@@ -201,6 +207,35 @@ func TestTheExamplesOfControlMessages(t *testing.T) {
 		before.Moderated, before.Submission = true, "wrapped"
 		changed.Effect = &admission.ControlEffect{Kind: "change", Before: &before, After: changed.Effect.After}
 		checkControlExample(t, "control-results.json", a.expect(200, "", "POST", "control-messages/approve", body, jsonType, cookie).body)
+	})
+}
+
+// The page of a message has all of a scope that the list cuts. What it shows is decided on
+// as from the list.
+func TestAMessageWithAScopeThatTheListCuts(t *testing.T) {
+	test(t, func(t *testing.T, a *api) {
+		daemon := &waitingMessages{messages: exampleMessages()}
+		const id = "<cg@example.org>"
+		cg := &daemon.messages[slices.IndexFunc(daemon.messages, func(m admission.ListedControl) bool { return m.MessageID == id })]
+		cg.Scope, cg.ScopeCount = "de fr", 3
+		a.act = daemon.act
+		cookie := a.session(a.identity("kris"))
+		var page struct {
+			Mark  string
+			State admission.ListedControl
+		}
+		if err := json.Unmarshal([]byte(a.expect(200, "", "GET", "control-messages/"+url.PathEscape(id), "", cookie).body), &page); err != nil {
+			t.Fatal(err)
+		}
+		if page.State.Scope != wholeScope || page.State.ScopeCount != 0 {
+			t.Errorf("the page has %+v", page.State)
+		}
+		if marks := a.marksOf(cookie); page.Mark != marks[id] {
+			t.Errorf("the page has the mark %s, and the list %s", page.Mark, marks[id])
+		}
+		if got := a.decide("ignore", decisionsOn(map[string]string{id: page.Mark}, id), cookie); got.codes() != "done" {
+			t.Errorf("ignoring: %+v", got)
+		}
 	})
 }
 

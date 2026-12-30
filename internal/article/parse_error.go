@@ -44,17 +44,21 @@ func parseError(raw []byte, err error) *ParseError {
 	if !found {
 		return &ParseError{Fault: FaultHeader, err: err}
 	}
-	var fields []string
-	for line := range strings.SplitSeq(string(block), "\r\n") {
+	// The fields without their folding, with a line feed between them, which no line has.
+	var unfolded strings.Builder
+	for i, line := range strings.Split(string(block), "\r\n") {
 		switch {
 		case strings.ContainsAny(line, "\r\n"):
 			return &ParseError{Fault: FaultHeader, err: err}
-		case len(fields) > 0 && line != "" && (line[0] == ' ' || line[0] == '\t'):
-			fields[len(fields)-1] += " " + strings.TrimSpace(line)
-		default:
-			fields = append(fields, line)
+		case i > 0 && line != "" && (line[0] == ' ' || line[0] == '\t'):
+			unfolded.WriteString(" " + strings.TrimSpace(line))
+			continue
+		case i > 0:
+			unfolded.WriteByte('\n')
 		}
+		unfolded.WriteString(line)
 	}
+	fields := strings.Split(unfolded.String(), "\n")
 	id, ok := soleField(fields, "Message-ID")
 	if !ok || !ValidMessageID(id) {
 		return &ParseError{Fault: FaultMessageID, err: err}

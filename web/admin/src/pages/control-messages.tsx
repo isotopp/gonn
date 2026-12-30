@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
 import { classes } from "../../../shared/views/classes";
-import { canApprove, decide, effectText, signatureDetail, signatureWords, titleOf, visible, type ControlMessage, type ControlMessages, type Decision, type Outcome, type Waiting } from "../logic/control";
+import { canApprove, decide, effectText, namesOf, signatureDetail, signatureWords, titleOf, visible, type ControlMessage, type ControlMessages, type Decision, type Outcome, type Waiting } from "../logic/control";
 import { matches } from "../logic/filter";
 import type { PageProps } from "../logic/pages";
 import { addressOf } from "../logic/place";
@@ -64,7 +64,7 @@ export function ControlMessagesPage({ app }: PageProps) {
       {rows.length > 0 && (
         <>
           <p>These messages could change your groups and did not take effect by themselves. Open one to read it.</p>
-          {data.count > rows.length && <p class="quiet">The first {rows.length.toLocaleString("en")} of {data.count.toLocaleString("en")} are here. Those that are not are <code class="code">newgroup</code> messages for groups that you do not carry.</p>}
+          {data.count > rows.length && <p class="quiet">The first {rows.length.toLocaleString("en")} of {data.count.toLocaleString("en")} are here. Those that are not are <code class="code">newgroup</code> and <code class="code">checkgroups</code> messages for groups that you do not carry.</p>}
           <div class="decide" role="group" aria-label="Decide on several">
             <button class="button is-framed" onClick={() => setPicked(new Set(chosen.length === found.length ? [] : found.map(idOf)))}>
               {chosen.length === found.length && found.length > 0 ? "Select none" : `Select all ${found.length}`}
@@ -94,7 +94,7 @@ export function ControlMessagesPage({ app }: PageProps) {
 }
 
 /** What the operator should know of a checkgroups before opening it: applying it adds whole hierarchies. */
-const newHere = ({ new_hierarchies: names = [] }: ControlMessage) => (names.length > 0 ? visible(`New to this site: ${names.join(" ")}`) : "");
+const newHere = ({ new_hierarchies: names = [], new_hierarchies_count: count }: ControlMessage) => (names.length > 0 ? visible(`New to this site: ${namesOf(names, count)}`) : "");
 
 /** A line below what a cell says. A stranger may have written it. */
 const Note = ({ text, warns }: { text: string; warns?: boolean }) => (text ? <span class={classes("cell-note", warns ? "error" : "quiet")}><bdi>{text}</bdi></span> : null);
