@@ -87,7 +87,7 @@ gonn has web pages for operators, a journal of who changed what, and a short pas
 
 **Before you upgrade:**
 
-- **Back up `metadata.sqlite`.** It gets schema version 19 at the first start, for the [journal](20-admin-interface.md#the-journal), and an older gonn refuses it ([Going back](#going-back)). Nothing in it is lost on the way up.
+- **Back up `metadata.sqlite`.** It gets schema version 20 at the first start, for the [journal](20-admin-interface.md#the-journal) and for what the spam filter dropped, and an older gonn refuses it ([Going back](#going-back)). Nothing in it is lost on the way up.
 - **If the web port is open, have up to 50 MB to spare** in the storage directory. gonn begins to keep the [history of its metrics](../reference/metrics.md#the-history-of-metrics) while `web.enabled` is on with `web.peers`, which is on by default. With 15 peers the file has about 10 MB after 90 days.
 
 **After the upgrade:**
@@ -207,7 +207,7 @@ A commented-out `max-sessions` in a `site.yaml` that `gonn init` wrote shows the
 An older binary refuses a database that a newer one has made or upgraded:
 
 ```text
-gonn: open metadata database "/var/lib/gonn/storage/metadata.sqlite": unsupported metadata schema version 19
+gonn: open metadata database "/var/lib/gonn/storage/metadata.sqlite": unsupported metadata schema version 20
 ```
 
 To go back after a schema upgrade:

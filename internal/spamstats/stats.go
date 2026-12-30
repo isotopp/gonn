@@ -22,12 +22,14 @@
 // that end, and one that says how many were left out. The end of a flood whose
 // beginning was left out is not logged.
 //
-// Tick finds the ends, and the daemon calls it once a minute. Floods are not saved:
-// one that goes on after a restart begins again.
+// Tick finds the ends, and the daemon calls it once a minute. Floods returns those that
+// run. They are not saved: one that goes on after a restart begins again.
 package spamstats
 
 import (
+	"cmp"
 	"context"
+	"slices"
 	"sync"
 	"time"
 
@@ -114,7 +116,7 @@ func Open(ctx context.Context, store Store, now time.Time) (*Stats, error) {
 	last := hourOf(now)
 	for _, hour := range stored {
 		if check := s.checks[spamfilter.Check(hour.Check)]; check != nil && hour.Hour > last-week && hour.Hour <= last {
-			*check.hours.at(hour.Hour) = bucket{hour: hour.Hour, hits: hour.Hits, saved: hour.Hits}
+			*check.hours.at(hour.Hour) = bucket{hour: hour.Hour, hits: hour.Hits, dropped: hour.Dropped, saved: hour.Hits}
 		}
 	}
 	return s, nil
@@ -166,7 +168,7 @@ func (s *Stats) count(article spamhits.Article, hit spamfilter.Hit, begun []floo
 		return begun
 	}
 	check.add(hit.Action)
-	check.hours.add(hourOf(article.At))
+	check.hours.add(hourOf(article.At), hit.Action)
 	if article.Peer != "" {
 		peer := s.peers[article.Peer]
 		if peer == nil {
@@ -175,10 +177,20 @@ func (s *Stats) count(article spamhits.Article, hit spamfilter.Hit, begun []floo
 		}
 		peer.add(hit.Action)
 	}
-	if f := s.floods.add(hit, article.Source, article.At); f != nil {
+	if f := s.floods.add(hit, article); f != nil {
 		begun = append(begun, *f)
 	}
 	return begun
+}
+
+// Floods returns the floods that run now, also those that the log left out, with the
+// largest first. now is the time.
+func (s *Stats) Floods(now time.Time) []Flood {
+	s.mu.Lock()
+	running := s.floods.running(now)
+	s.mu.Unlock()
+	slices.SortStableFunc(running, func(a, b Flood) int { return cmp.Compare(b.Articles, a.Articles) })
+	return running
 }
 
 // Tick logs the floods that have ended, and how many lines were left out since the

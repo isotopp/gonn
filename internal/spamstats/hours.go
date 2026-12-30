@@ -19,26 +19,33 @@ const (
 type Recent struct {
 	Day  int64 `json:"last_day"`
 	Week int64 `json:"last_week"`
+	// DroppedDay and DroppedWeek are those among them whose action is to drop. The
+	// others were only reported.
+	DroppedDay  int64 `json:"dropped_last_day"`
+	DroppedWeek int64 `json:"dropped_last_week"`
 }
 
 // hours has the hits of each hour of the last week. An hour takes the place of the
 // one a week before it.
 type hours [week]bucket
 
-// bucket has the hits of an hour, and how many of them are stored. An hour is
-// counted from the beginning of 1970.
-type bucket struct{ hour, hits, saved int64 }
+// bucket has the hits of an hour, how many of them drop the article, and how many are
+// stored. An hour is counted from the beginning of 1970.
+type bucket struct{ hour, hits, dropped, saved int64 }
 
 func hourOf(at time.Time) int64 { return at.Unix() / 3600 }
 
 func (h *hours) at(hour int64) *bucket { return &h[uint64(hour)%week] }
 
-func (h *hours) add(hour int64) {
+func (h *hours) add(hour int64, action spamfilter.Mode) {
 	b := h.at(hour)
 	if b.hour != hour {
 		*b = bucket{hour: hour}
 	}
 	b.hits++
+	if action == spamfilter.Drop {
+		b.dropped++
+	}
 }
 
 // Recent returns the latest hits of each check and of the rules (spamfilter.ByRule).
@@ -55,8 +62,10 @@ func (s *Stats) Recent(now time.Time) map[spamfilter.Check]Recent {
 				continue
 			}
 			recent.Week += b.hits
+			recent.DroppedWeek += b.dropped
 			if b.hour > last-day {
 				recent.Day += b.hits
+				recent.DroppedDay += b.dropped
 			}
 		}
 		list[name] = recent
@@ -96,7 +105,7 @@ func (s *Stats) unsaved(last int64) (changed []metadata.SpamHour) {
 	for name, check := range s.checks {
 		for _, b := range check.hours {
 			if b.hits != b.saved && b.hour > last-week && b.hour <= last {
-				changed = append(changed, metadata.SpamHour{Check: string(name), Hour: b.hour, Hits: b.hits})
+				changed = append(changed, metadata.SpamHour{Check: string(name), Hour: b.hour, Hits: b.hits, Dropped: b.dropped})
 			}
 		}
 	}
