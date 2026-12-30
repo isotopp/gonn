@@ -110,7 +110,7 @@ func TestADisplacedSessionEndsAtOnce(t *testing.T) {
 		s.service.Serve(addressedConn{server, tcpAddress("198.51.100.1")}, true)
 		delayed := s.dialFrom(tcpAddress("198.51.100.2"), true)
 		for range 2 {
-			failures.Fail(netip.MustParseAddr("198.51.100.2"), feedUser)
+			failures.Fail(netip.MustParseAddr("198.51.100.2"), loginguard.Peer(feedUser))
 		}
 		delayed.do("AUTHINFO USER "+feedUser, 381)
 		delayed.write("AUTHINFO PASS " + feedSecret + "\r\n")
