@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -36,7 +37,7 @@ type metabufState struct {
 	// they fill now.
 	SizeBytes int64         `json:"size_bytes"`
 	UsedBytes int64         `json:"used_bytes"`
-	Keeps     keeps         `json:"keeps"`
+	Keeps     storage.Keeps `json:"keeps"`
 	Buffers   []bufferState `json:"buffers"`
 }
 
@@ -121,9 +122,16 @@ func (s siteStats) metabufs() []metabufState {
 // If that cannot be read, GET /attention has the reason, and the rest is of use.
 func (s *Service) estimate(ctx context.Context, metabufs []metabufState) {
 	now := time.Now()
-	history, err := s.options.History(ctx, estimateQuery(metabufs, now))
+	fills := make([]storage.MetabufFill, len(metabufs))
+	for i, metabuf := range metabufs {
+		fills[i] = storage.MetabufFill{Name: metabuf.Name, Size: metabuf.SizeBytes, Used: metabuf.UsedBytes,
+			Retired: slices.ContainsFunc(metabuf.Buffers, func(b bufferState) bool { return b.State == "retired" })}
+	}
+	history, err := s.options.History(ctx, storage.KeepsQuery(fills, now))
 	if err != nil {
 		history.Lines = nil
 	}
-	estimate(metabufs, history, now)
+	for i, keeps := range storage.EstimateKeeps(fills, history, now) {
+		metabufs[i].Keeps = keeps
+	}
 }

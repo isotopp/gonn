@@ -1,4 +1,4 @@
-package adminapi
+package storage
 
 import (
 	"math"
@@ -6,18 +6,18 @@ import (
 	"time"
 
 	"gonn/internal/metrichistory"
-	"gonn/internal/storage"
 )
 
 const gib = 1 << 30
 
 // ring is a metabuf with a size and what is used of it.
-func ring(name string, size, used int64, states ...string) metabufState {
-	m := metabufState{MetabufStats: storage.MetabufStats{Name: name}, SizeBytes: size, UsedBytes: used}
-	for _, state := range append(states, "active") {
-		m.Buffers = append(m.Buffers, bufferState{BufferStats: storage.BufferStats{State: state}})
-	}
-	return m
+func ring(name string, size, used int64) MetabufFill {
+	return MetabufFill{Name: name, Size: size, Used: used}
+}
+
+func withRetired(metabuf MetabufFill) MetabufFill {
+	metabuf.Retired = true
+	return metabuf
 }
 
 // past is what the history has of a metabuf: for each time between two hours ago, the
@@ -51,11 +51,11 @@ func TestHowLongAMetabufKeepsArticles(t *testing.T) {
 	const size = 100 * gib
 	steady := []past{{48, 0, 10 * gib, size}}
 	for name, c := range map[string]struct {
-		metabuf  metabufState
+		metabuf  MetabufFill
 		past     []past
 		none     bool // Without the other metabuf, which has all of the past.
 		days     float64
-		why      keepsWhy
+		why      KeepsWhy
 		flags    [3]bool // Filling, resized, retired.
 		measured bool
 	}{
@@ -67,26 +67,25 @@ func TestHowLongAMetabufKeepsArticles(t *testing.T) {
 		"busy half a day":    {metabuf: ring("a", size, size), past: []past{{48, 12, 0, size}, {12, 0, 20 * gib, size}}, days: 10, measured: true},
 		"a buffer more":      {metabuf: ring("a", 2*size, size), past: []past{{48, 3, 10 * gib, size}, {3, 0, 10 * gib, 2 * size}}, days: 20, flags: [3]bool{true, true}, measured: true},
 		"a buffer more, old": {metabuf: ring("a", 2*size, 2*size), past: []past{{48, 25, 10 * gib, size}, {25, 0, 10 * gib, 2 * size}}, days: 20, measured: true},
-		"a buffer less":      {metabuf: ring("a", size, size, "retired"), past: []past{{48, 3, 10 * gib, 2 * size}, {3, 0, 10 * gib, size}}, days: 10, flags: [3]bool{1: true, 2: true}, measured: true},
-		"still emptying":     {metabuf: ring("a", size, size, "retired"), past: steady, days: 10, flags: [3]bool{2: true}, measured: true},
+		"a buffer less":      {metabuf: withRetired(ring("a", size, size)), past: []past{{48, 3, 10 * gib, 2 * size}, {3, 0, 10 * gib, size}}, days: 10, flags: [3]bool{1: true, 2: true}, measured: true},
+		"still emptying":     {metabuf: withRetired(ring("a", size, size)), past: steady, days: 10, flags: [3]bool{2: true}, measured: true},
 		"gonn was off":       {metabuf: ring("a", size, size), past: []past{{48, 13, 10 * gib, size}, {10, 0, 10 * gib, size}}, none: true, days: 10, measured: true},
 
-		"idle":           {metabuf: ring("a", size, gib), past: []past{{48, 25, 10 * gib, size}, {25, 0, 0, size}}, why: whyIdle, flags: [3]bool{0: true}, measured: true},
-		"added":          {metabuf: ring("a", size, gib), past: []past{{3, 0, 10 * gib, size}}, why: whyAdded, flags: [3]bool{0: true}},
-		"added just now": {metabuf: ring("a", size, 0), why: whyAdded, flags: [3]bool{0: true}},
-		"made again":     {metabuf: ring("a", size, gib), past: []past{{48, 30, 10 * gib, size}, {3, 0, 10 * gib, size}}, why: whyAdded, flags: [3]bool{0: true}},
-		"no buffer":      {metabuf: metabufState{}, past: []past{{48, 0, 0, 0}}, why: whyNoBuffer},
+		"idle":           {metabuf: ring("a", size, gib), past: []past{{48, 25, 10 * gib, size}, {25, 0, 0, size}}, why: KeepsIdle, flags: [3]bool{0: true}, measured: true},
+		"added":          {metabuf: ring("a", size, gib), past: []past{{3, 0, 10 * gib, size}}, why: KeepsAdded, flags: [3]bool{0: true}},
+		"added just now": {metabuf: ring("a", size, 0), why: KeepsAdded, flags: [3]bool{0: true}},
+		"made again":     {metabuf: ring("a", size, gib), past: []past{{48, 30, 10 * gib, size}, {3, 0, 10 * gib, size}}, why: KeepsAdded, flags: [3]bool{0: true}},
+		"no buffer":      {metabuf: MetabufFill{}, past: []past{{48, 0, 0, 0}}, why: KeepsNoBuffer},
 
-		"new site":          {metabuf: ring("a", size, 0), past: []past{{23, 0, 10 * gib, size}}, none: true, why: whyNoHistory, flags: [3]bool{0: true}},
-		"off for a night":   {metabuf: ring("a", size, size), past: []past{{48, 15, 10 * gib, size}, {10, 0, 10 * gib, size}}, none: true, why: whyNoHistory},
-		"no history at all": {metabuf: ring("a", size, size), none: true, why: whyNoHistory},
+		"new site":          {metabuf: ring("a", size, 0), past: []past{{23, 0, 10 * gib, size}}, none: true, why: KeepsNoHistory, flags: [3]bool{0: true}},
+		"off for a night":   {metabuf: ring("a", size, size), past: []past{{48, 15, 10 * gib, size}, {10, 0, 10 * gib, size}}, none: true, why: KeepsNoHistory},
+		"no history at all": {metabuf: ring("a", size, size), none: true, why: KeepsNoHistory},
 	} {
-		metabufs, lines := []metabufState{c.metabuf}, [][]past{c.past}
+		metabufs, lines := []MetabufFill{c.metabuf}, [][]past{c.past}
 		if !c.none {
 			metabufs, lines = append(metabufs, ring("other", size, size)), append(lines, steady)
 		}
-		estimate(metabufs, historyOf(now, lines...), now)
-		got := metabufs[0].Keeps
+		got := EstimateKeeps(metabufs, historyOf(now, lines...), now)[0]
 		days := 0.0
 		if got.Days != nil {
 			days = *got.Days
@@ -97,9 +96,7 @@ func TestHowLongAMetabufKeepsArticles(t *testing.T) {
 	}
 
 	// The history is off.
-	metabufs := []metabufState{ring("a", size, size)}
-	estimate(metabufs, metrichistory.Answer{}, now)
-	if got := metabufs[0].Keeps; got.Why != whyNoHistory || got.Days != nil {
+	if got := EstimateKeeps([]MetabufFill{ring("a", size, size)}, metrichistory.Answer{}, now)[0]; got.Why != KeepsNoHistory || got.Days != nil {
 		t.Errorf("without a history: %+v", got)
 	}
 }

@@ -1,4 +1,4 @@
-package adminapi
+package storage
 
 import (
 	"math"
@@ -6,15 +6,14 @@ import (
 	"time"
 
 	"gonn/internal/metrichistory"
-	"gonn/internal/storage"
 )
 
-// keeps says how long a metabuf keeps articles, if they go on to come as in the last
+// Keeps says how long a metabuf keeps articles, if they go on to come as in the last
 // day: its size by what was written to it in that day.
-type keeps struct {
+type Keeps struct {
 	// Days has two decimals, and is null if Why says why there is no number.
 	Days *float64 `json:"days"`
-	Why  keepsWhy `json:"why,omitempty"`
+	Why  KeepsWhy `json:"why,omitempty"`
 	// WrittenBytes is what was written in the last day, or null if that is not known.
 	WrittenBytes *int64 `json:"written_bytes"`
 	// Filling is set if the active buffers have room that no article has used yet. What
@@ -27,17 +26,17 @@ type keeps struct {
 	Retired bool `json:"retired"`
 }
 
-type keepsWhy string
+type KeepsWhy string // Why Keeps has no number.
 
 const (
-	// whyNoHistory: gonn has not measured for a day, or not for most of the last one.
-	whyNoHistory keepsWhy = "no_history"
-	// whyAdded: there is a day of history, but not of this metabuf.
-	whyAdded keepsWhy = "added"
-	// whyIdle: nothing was written in the last day, so nothing is overwritten.
-	whyIdle keepsWhy = "idle"
-	// whyNoBuffer: without an active buffer, it takes no articles.
-	whyNoBuffer keepsWhy = "no_active_buffer"
+	// KeepsNoHistory: gonn has not measured for a day, or not for most of the last one.
+	KeepsNoHistory KeepsWhy = "no_history"
+	// KeepsAdded: there is a day of history, but not of this metabuf.
+	KeepsAdded KeepsWhy = "added"
+	// KeepsIdle: nothing was written in the last day, so nothing is overwritten.
+	KeepsIdle KeepsWhy = "idle"
+	// KeepsNoBuffer: without an active buffer, it takes no articles.
+	KeepsNoBuffer KeepsWhy = "no_active_buffer"
 )
 
 const (
@@ -56,12 +55,20 @@ const (
 	full = 0.95
 )
 
-// estimateQuery asks for a day more than what is measured, which shows whether there was
-// a history before.
-func estimateQuery(metabufs []metabufState, now time.Time) metrichistory.Query {
+// MetabufFill is what EstimateKeeps needs of a metabuf as it is now.
+type MetabufFill struct {
+	Name string
+	// Size is what articles in the active buffers can fill, and Used what they fill.
+	Size, Used int64
+	Retired    bool // Whether there are retired buffers.
+}
+
+// KeepsQuery is the question to the history of metrics for EstimateKeeps. It asks for a
+// day more than what is measured, which shows whether there was a history before.
+func KeepsQuery(metabufs []MetabufFill, now time.Time) metrichistory.Query {
 	query := metrichistory.Query{From: now.Add(-2 * lastDay), To: now, Step: estimateStep}
 	for _, metabuf := range metabufs {
-		query.Series = append(query.Series, storage.WrittenSeries(metabuf.Name), storage.SizeSeries(metabuf.Name))
+		query.Series = append(query.Series, WrittenSeries(metabuf.Name), SizeSeries(metabuf.Name))
 	}
 	return query
 }
@@ -74,43 +81,45 @@ type measured struct {
 	resized bool
 }
 
-// estimate fills in Keeps. history has the lines of estimateQuery, or none.
-func estimate(metabufs []metabufState, history metrichistory.Answer, now time.Time) {
+// EstimateKeeps returns Keeps for each of the metabufs. history is the answer to
+// KeepsQuery for the same ones, or has no lines.
+func EstimateKeeps(metabufs []MetabufFill, history metrichistory.Answer, now time.Time) []Keeps {
+	keeps := make([]Keeps, len(metabufs))
 	all := make([]measured, len(metabufs))
 	var site measured
 	if len(history.Lines) == 2*len(metabufs) {
 		for i := range all {
-			all[i] = measure(history.Lines[2*i].Points, history.Lines[2*i+1].Points, metabufs[i].SizeBytes, now)
+			all[i] = measure(history.Lines[2*i].Points, history.Lines[2*i+1].Points, metabufs[i].Size, now)
 			// A site gets the series with its first version that has them, all at once. So
 			// one that is younger than another belongs to a metabuf that was added.
 			site.steps, site.before = max(site.steps, all[i].steps), site.before || all[i].before
 		}
 	}
 	for i := range metabufs {
-		metabuf, past := &metabufs[i], all[i]
-		k := &metabuf.Keeps
-		k.Retired = slices.ContainsFunc(metabuf.Buffers, func(b bufferState) bool { return b.State == "retired" })
+		metabuf, past, k := metabufs[i], all[i], &keeps[i]
+		k.Retired = metabuf.Retired
 		k.Resized = past.resized
-		if metabuf.SizeBytes == 0 {
-			k.Why = whyNoBuffer
+		if metabuf.Size == 0 {
+			k.Why = KeepsNoBuffer
 			continue
 		}
-		k.Filling = float64(metabuf.UsedBytes) < full*float64(metabuf.SizeBytes)
+		k.Filling = float64(metabuf.Used) < full*float64(metabuf.Size)
 		if !site.before || site.steps < enoughSteps {
-			k.Why = whyNoHistory
+			k.Why = KeepsNoHistory
 			continue
 		}
 		if !past.before || past.steps < site.steps-addedSteps {
-			k.Why = whyAdded
+			k.Why = KeepsAdded
 			continue
 		}
 		k.WrittenBytes = new(int64(math.Round(past.perDay)))
 		if *k.WrittenBytes == 0 {
-			k.Why = whyIdle
+			k.Why = KeepsIdle
 			continue
 		}
-		k.Days = new(math.Round(100*float64(metabuf.SizeBytes)/past.perDay) / 100)
+		k.Days = new(math.Round(100*float64(metabuf.Size)/past.perDay) / 100)
 	}
+	return keeps
 }
 
 func measure(written, sizes []metrichistory.Point, size int64, now time.Time) measured {
