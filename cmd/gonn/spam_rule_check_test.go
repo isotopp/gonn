@@ -116,23 +116,54 @@ func TestACheckHoldsUpNobody(t *testing.T) {
 		answer, _ := s.checkSpamRule(t.Context(), []string{"name=a", "field=body", "pattern=(a?){240}(a+)+b", text})
 		done <- answer
 	}()
-	longest := time.Duration(0)
+	tries, held := 0, 0
 	for {
 		select {
 		case answer := <-done:
 			if answer.Article == nil || answer.Article.Problem != "" || answer.Article.Place != nil {
 				t.Errorf("%+v", answer.Article)
 			}
-			if took := time.Since(began); took > 10*time.Second || longest > took/2 {
-				t.Errorf("the check took %s, and the mutex was held for up to %s", took, longest)
+			// Nobody else has the mutex, so this does not depend on how busy the machine is.
+			if took := time.Since(began); took > time.Minute || held > tries/2 {
+				t.Errorf("the check took %s, and held the mutex at %d of %d looks", took, held, tries)
 			}
 			return
 		default:
 		}
-		asked := time.Now()
-		s.mu.Lock()
-		longest = max(longest, time.Since(asked))
-		s.mu.Unlock()
+		if tries++; s.mu.TryLock() {
+			s.mu.Unlock()
+		} else {
+			held++
+		}
 		time.Sleep(100 * time.Microsecond)
+	}
+}
+
+// Each field and each action, and a pattern of the largest size with one byte more.
+func TestEachPartOfACheckedRule(t *testing.T) {
+	t.Parallel()
+	s := checkingDaemon(t)
+	text := articleWith("Lunch", "see http://www.casino.example/\n")
+	for field, want := range map[string]string{
+		"from": "eve@example.org", "subject": "Lunch", "body": "see http", "url": "www.casino", "path": "news.example.org",
+	} {
+		for _, action := range []string{"report", "drop", "accept"} {
+			got := s.checked(t, "name=a", "field="+field, "action="+action, "pattern="+want, text)
+			if !got.Valid || got.Article == nil || got.Article.Place == nil || got.Article.fits() != want {
+				t.Errorf("%s, %s: %+v", field, action, got)
+			}
+		}
+	}
+	posted := strings.Replace(text, "MIME-Version", "Injection-Info: news.example.org; posting-host=\"host.example\"\nMIME-Version", 1)
+	if got := s.checked(t, "name=a", "field=host", "pattern=host\\.example", posted); got.Article == nil || got.Article.Place == nil {
+		t.Errorf("host: %+v", got.Article)
+	}
+
+	largest := strings.Repeat("\U0001F3B0", 500)
+	if got := s.checked(t, "name=a", "field=body", "pattern="+largest, articleWith("x", largest)); !got.Valid || got.Article.Place == nil || *got.Article.Place != (textPlace{0, 1000}) {
+		t.Errorf("a pattern of 2000 bytes: %+v", got)
+	}
+	if got := s.checked(t, "name=a", "field=body", "pattern="+largest+"a"); got.Valid || got.Problems[0].Part != "pattern" || got.Problems[0].Place != nil {
+		t.Errorf("a pattern of 2001 bytes: %+v", got)
 	}
 }

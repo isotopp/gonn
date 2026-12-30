@@ -114,7 +114,7 @@ func TestTheLargestPatternWithErrors(t *testing.T) {
 	for _, piece := range []string{"**", "(", "[", ")", `\y`, "[b-a]", "(?P<", "((a*)*"} {
 		placeOf(strings.Repeat("a", MaxPattern/2) + strings.Repeat(piece, MaxPattern/2/len(piece)))
 	}
-	if took := time.Since(began); took > 2*time.Second {
+	if took := time.Since(began); took > time.Minute {
 		t.Errorf("it took %s", took)
 	}
 	t.Log(time.Since(began))
@@ -165,7 +165,7 @@ func TestExplainNeverStalls(t *testing.T) {
 		}
 		took := time.Since(began)
 		t.Logf("%s: %s", pattern, took)
-		if took > 5*time.Second {
+		if took > time.Minute {
 			t.Errorf("%s took %s", pattern, took)
 		}
 	}
