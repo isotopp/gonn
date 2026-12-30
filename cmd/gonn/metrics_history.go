@@ -10,8 +10,7 @@ import (
 // showsMetrics reports whether a web interface is on that has charts, for which gonn
 // keeps the history of its metrics. This is the only place that decides it.
 func showsMetrics(web site.WebSettings) bool {
-	charts := web.Peers // web.admin joins here.
-	return web.Enabled && charts
+	return web.Enabled && (web.Peers || web.Admin)
 }
 
 // metricsHistoryOptions are the options of the history. The sample takes the

@@ -15,7 +15,9 @@ func TestShowsMetrics(t *testing.T) {
 		{site.WebSettings{}, false},
 		{site.WebSettings{Peers: true}, false},
 		{site.WebSettings{Enabled: true, Readers: true}, false},
+		{site.WebSettings{Admin: true}, false},
 		{site.WebSettings{Enabled: true, Peers: true}, true},
+		{site.WebSettings{Enabled: true, Admin: true}, true},
 	} {
 		if got := showsMetrics(c.web); got != c.want {
 			t.Errorf("%+v: %v, want %v", c.web, got, c.want)
