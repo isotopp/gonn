@@ -440,10 +440,18 @@ func prepareLoadStorage(t *testing.T, binary, site string) {
 	}
 	controlTestCommand(t, binary, site, true, "storage", "buffer", "add", "load", "--size", size)
 	controlTestCommand(t, binary, site, true, "storage", "rule", "set", "all", "--groups", "*", "--to", "load")
-	for i := range loadSetting(t, "GONN_LOAD_RULES", 0) {
-		field := []string{"subject", "from", "body", "url"}[i%4]
-		controlTestCommand(t, binary, site, true, "spam", "rule", "add", fmt.Sprintf("load-%d", i),
-			"--field", field, "--pattern", fmt.Sprintf("casino%d|roulette-?%d", i, i))
+	if n := loadSetting(t, "GONN_LOAD_RULES", 0); n > 0 {
+		// As a file, since n commands that each change it would raise the peak of the memory.
+		var rules strings.Builder
+		rules.WriteString("rules:\n")
+		for i := range n {
+			field := []string{"subject", "from", "body", "url"}[i%4]
+			fmt.Fprintf(&rules, "  - {name: load-%d, field: %s, pattern: 'casino%d|roulette-?%d', action: report}\n", i, field, i, i)
+		}
+		if err := os.WriteFile(filepath.Join(site, "spam-rules.yaml"), []byte(rules.String()), 0600); err != nil {
+			t.Fatal(err)
+		}
+		controlTestCommand(t, binary, site, true, "reload")
 	}
 	junk := loadSetting(t, "GONN_LOAD_UNKNOWN", 0) != 0 || loadSetting(t, "GONN_LOAD_JUNK", 0) != 0
 	if junk {
