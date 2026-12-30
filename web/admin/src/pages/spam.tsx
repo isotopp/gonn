@@ -83,7 +83,7 @@ function Checks({ app, filter }: { app: App; filter: SpamFilter }) {
         { title: "Last week", number: true, text: ({ hits }) => apart(hits.last_week, hits.dropped_last_week).join(", "), show: ({ hits }) => <Hits texts={apart(hits.last_week, hits.dropped_last_week)} /> },
       ]} />
       <p class="spam-text quiet">
-        “report” only counts, and “drop” keeps the article out of its groups. {exempt_moderated ? "Articles for moderated groups are not checked." : "Articles for moderated groups are checked too."}
+        “report” only counts, and “drop” keeps the article out of its groups. {exempt_moderated ? "Articles whose groups here are all moderated are not checked." : "Articles in moderated groups are checked too."}
       </p>
       {app.state.session?.access === "full" && <p class="spam-text"><PageLink to="/spam/checks">Change the modes and limits</PageLink></p>}
     </section>

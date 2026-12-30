@@ -12,7 +12,7 @@ This chapter describes who can reach what on a gonn site, with which credential,
 | NNTP listeners, reader mode (after `MODE READER`, while `reader.enabled` is on) | Readers | Reader username and password | Read allowed groups; post to allowed groups, and so send mail to the moderators of moderated ones; cancel own posts |
 | Management HTTPS `/peers/` | Peers' staff | Inbound login or dedicated management login | Read the peer's subscription and statistics, and the [sums of the whole site](../reference/management-api.md#get-peersapiv1peerstatistics); change its request |
 | Management HTTPS `/readers/`, if `web.readers` is on | Readers | Reader username and password, then a session cookie | As in reader mode, and keep their own groups, marks, rules and settings |
-| Management HTTPS `/admin/`, if [`web.admin`](20-admin-interface.md) is on | [Admins](20-admin-interface.md#who-gets-in) | Admin name and password, then a session cookie | Read the statistics. With full access, also read the [journal of changes](#who-changed-what), and change groups, readers and peers, [but not all that a command can](#what-an-admin-session-cannot-do) |
+| Management HTTPS `/admin/`, if [`web.admin`](20-admin-interface.md) is on | [Admins](20-admin-interface.md#who-gets-in) | Admin name and password, then a session cookie | Read the statistics. With full access, also read the [journal of changes](#who-changed-what), and change groups, readers, peers and the spam filter, [but not all that a command can](#what-an-admin-session-cannot-do) |
 | Management HTTPS `/` and `/handbooks/` | Anyone who can reach it | None | Read the welcome page and this documentation |
 | Management HTTPS `/metrics` | Prometheus | Bearer token from `metrics.token-file` | Read counters |
 | Metrics HTTP | Anyone who can reach it | None | Read counters |
@@ -219,7 +219,7 @@ The three apps have the same web address, so a script that ran in the newsreader
 
 ### What an admin session cannot do
 
-Somebody who gets hold of a session with full access can damage your news: remove groups, make reader accounts, or feed your articles to a server of their own. But they get no further, and cannot keep you out. For these things the web refuses, or has no page:
+Somebody who gets hold of a session with full access can damage your news: remove groups, make reader accounts, feed your articles to a server of their own, or let the [spam filter](19-spam-filter.md) drop what they like. But they get no further, and cannot keep you out. For these things the web refuses, or has no page:
 
 - **Admin accounts.** Nobody can make one to come back with, or lock yours.
 - **Settings that name a file or a program,** such as a peer's `--tls-ca`. They would make gonn read a file or run something.
@@ -340,9 +340,9 @@ A feed cannot use control messages to fill your disk or slow the site. The revie
 
 **An `accept` rule opens a door.** It beats every check and every other rule, and anybody can write any `From`. Make it narrow, and do not publish it.
 
-**The group `spam` holds what was dropped,** the worst included, until its buffer wraps. No reader sees it unless you name `spam` in the pattern of an account. Give it only to yourself, and look at attachments with care.
+**The group `spam` holds what was dropped,** the worst included, until its buffer wraps. No reader sees it unless you name `spam` in the pattern of an account. Give it only to yourself, and look at attachments with care. To judge an article, the page [**Spam hits**](20-admin-interface.md#spam-hits-is-the-filter-right) is safer than a newsreader: it shows text only, and opens and loads nothing.
 
-**What gonn keeps about authors.** For the counts, it keeps only hashes of texts, senders and hosts, made with a secret key, and no names or addresses. As with the [unknown groups](#unknown-groups), the key is in `metadata.sqlite` beside the hashes, so whoever has that file can test a guess. The list of hits has Message-IDs, peers, and the names of accounts of your own readers. Sender and subject come from the article, and are gone with it.
+**What gonn keeps about authors.** For the counts, it keeps only hashes of texts, senders and hosts, made with a secret key, and no names or addresses. As with the [unknown groups](#unknown-groups), the key is in `metadata.sqlite` beside the hashes, so whoever has that file can test a guess. The list of hits has Message-IDs, peers, and the names of accounts of your own readers. In the browser, only admins with full access see it. Sender and subject come from the article, and are gone with it.
 
 **`spam-rules.yaml` tells a spammer how to get past you,** and may name people. It belongs to the daemon user alone, like the rest of the site directory.
 
