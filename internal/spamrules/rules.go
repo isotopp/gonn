@@ -5,7 +5,7 @@
 // not enough: a thousand of them, one after the other over each body, would take
 // longer than gonn has for an article. So one pass over a text finds the rules
 // whose fixed parts are in it, and only these are tried (literals.go). What an
-// article can cost in all has a limit (maxWork).
+// article can cost in all has limits (maxWork, maxGroupWork).
 package spamrules
 
 import (
@@ -296,6 +296,8 @@ type rule struct {
 	exact    bool
 	// groups counts only if Groups is not empty.
 	groups groups.Policy
+	// scope is the place of groups among those of all rules.
+	scope int
 	// end is when the last day is over, or zero.
 	end time.Time
 }

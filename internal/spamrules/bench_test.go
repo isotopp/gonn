@@ -113,6 +113,29 @@ func BenchmarkSearch(b *testing.B) {
 	})
 }
 
+// 1,000 rules with a group pattern of their own.
+func BenchmarkGroupsOfRules(b *testing.B) {
+	list := make([]Rule, 1000)
+	for i := range list {
+		list[i] = Rule{Name: fmt.Sprint(i), Field: Body, Pattern: "abc", Groups: fmt.Sprintf("alt.a%d", i) + strings.Repeat(",alt.b", 9)}
+	}
+	rules, err := Rules{}.with(list)
+	if err != nil {
+		b.Fatal(err)
+	}
+	for _, n := range []int{1, 20, 18_730} {
+		names := make([]string, n)
+		for i := range names {
+			names[i] = fmt.Sprintf("local.g%d", i)
+		}
+		b.Run(fmt.Sprintf("%d groups", n), func(b *testing.B) {
+			for b.Loop() {
+				rules.Search(Article{Groups: names, Text: func(Field) string { return "abc" }})
+			}
+		})
+	}
+}
+
 func slowPatterns() []string {
 	patterns := make([]string, 10)
 	for i := range patterns {
