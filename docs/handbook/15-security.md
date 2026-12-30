@@ -105,6 +105,22 @@ Logins in transit mode, in reader mode and on management are defended in the sam
 
 The connection is closed after the greeting. A session stops counting against the two login limits once it logs in, so a few idle connections cannot fill the service, and peers and readers that log in still find room. The pool is shared, so a crowd of readers can crowd out peers; raise `GONN_MAX_SESSIONS` if your readers come near it. A session that has not logged in is closed at its login deadline (`login.deadline`, 20 seconds by default), and after three failed logins.
 
+### Web connections
+
+**Open web connections are limited,** so that they cannot take the files that NNTP, the queues and the stores need. A connection over a limit is closed at once, before TLS:
+
+- **In all:** a quarter of the files that gonn may open, or less if NNTP and the stores need them. The systemd unit allows 65,536 files, so 16,384 connections. With a limit of 1024 it is 256.
+- **From one address** (IPv6: one /64): 100, and never more than half of all. `gonn config set web.max-connections-per-address` changes it at once. Browsers need one to six each, so raise it if many readers share an address, as behind the NAT of a school.
+- **Loopback and the addresses in `web.trusted-proxies`** have only the limit in all, since many users come from there. A reverse proxy on another host that is not named there counts as one address. [Name it](05-configuration.md#behind-a-reverse-proxy), and let the proxy limit the connections of its clients: gonn does not see those.
+
+The journal says at most once a minute how many were refused:
+
+```text
+WARN web connections refused service=management count=212 over-total=0 over-address=212 addr=192.0.2.7
+```
+
+Many from one address may be a broken client or an attack; keep the address out with the firewall. The [reference](../reference/management-api.md#limits-for-connections) has the exact numbers, also for the plain metrics listener.
+
 ### Failed logins and the lockout
 
 **Repeated failures are slowed, then shut out.** gonn counts failed logins in memory, per source address and per login name, for NNTP transit, NNTP readers and the web together. An IPv4 address counts on its own, an IPv6 address with the rest of its /64.

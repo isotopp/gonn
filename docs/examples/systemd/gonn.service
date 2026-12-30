@@ -32,7 +32,8 @@ TimeoutStopSec=60s
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 
-# Each peer, reader, and storage buffer holds file descriptors.
+# Each peer, reader, and storage buffer holds file descriptors. Web
+# connections may take a quarter of them.
 LimitNOFILE=65536
 
 # Hardening. The daemon only needs to write its site directory, and the

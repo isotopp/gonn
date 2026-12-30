@@ -170,7 +170,7 @@ Each service has an `enabled` switch and one or more addresses:
 |---|---|---|
 | NNTP, for peers and readers | `nntp.enabled`, `nntp.implicit-tls`, `nntp.starttls` | on, `127.0.0.1:1563`, `127.0.0.1:1119` |
 | Reader mode | `reader.enabled` | off |
-| Management | `web.enabled`, `web.address`, `web.peers`, `web.readers`, `web.admin`, `web.show-version`, `web.trusted-proxies` | off, `127.0.0.1:8443`, on, off, off, on, none |
+| Management | `web.enabled`, `web.address`, `web.peers`, `web.readers`, `web.admin`, `web.show-version`, `web.max-connections-per-address`, `web.trusted-proxies` | off, `127.0.0.1:8443`, on, off, off, on, 100, none |
 | Metrics | `metrics.enabled`, `metrics.address`, `metrics.token-file` | off, `127.0.0.1:9564`, none |
 
 The NNTP service can listen in both TLS modes at once. Set one address to the empty string to offer only the other. An enabled service needs at least one address.
@@ -219,7 +219,7 @@ Then tell gonn the address from which the proxy connects:
 gonn config set --site /var/lib/gonn web.trusted-proxies 127.0.0.1
 ```
 
-From then on `login failed` lines and posts have the address of the client. Check it: log in with a wrong password through the proxy from another computer, and look for the line in the log. The [`site.yaml` reference](../reference/site-yaml.md#behind-a-reverse-proxy) says how gonn reads the header, and whom not to trust.
+From then on `login failed` lines and posts have the address of the client, and the proxy may open [as many connections as it needs](15-security.md#web-connections), within the limit for all. **A proxy on another host that is not named here may have only 100 connections open,** for all its users together (`web.max-connections-per-address`). gonn closes further ones, and the users see an error of the proxy. Check it: log in with a wrong password through the proxy from another computer, and look for the line in the log. The [`site.yaml` reference](../reference/site-yaml.md#behind-a-reverse-proxy) says how gonn reads the header, and whom not to trust.
 
 **To keep the [admin interface](20-admin-interface.md) to known addresses,** let the proxy refuse `/admin` to all others. The example has the lines, commented out, and [chapter 20](20-admin-interface.md#limit-it-to-some-addresses) explains them.
 

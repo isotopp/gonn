@@ -41,6 +41,8 @@ web:
   show-version: true
   # How long a web login waits for a password check slot before it gets 503.
   # login-wait: 20s
+  # Web connections from one address (IPv6 by /64) at once; loopback and trusted proxies have no such limit.
+  # max-connections-per-address: 100
   # Reverse proxies whose X-Forwarded-For gives the client's address, as addresses and networks separated by commas; empty for none.
   # trusted-proxies: ""
 search:
@@ -214,13 +216,14 @@ WARN post limit reached account=5f0c3f0e8d1b4a7c9e2d6b8a1c3e5f70 limit=posts per
 | `web.admin` | boolean | `false` | live | Offer the [admin interface](../handbook/20-admin-interface.md) at `/admin/`, for the [admin accounts](cli.md#admin-accounts). Turning it off ends all its sessions. |
 | `web.show-version` | boolean | `true` | live | Show the version of gonn, as `gonn version` prints it, at the end of the welcome page. The page needs no login, so everybody who reaches the listener can read it. |
 | `web.login-wait` | duration | `20s` | live | How long a login waits for one of the four password check slots before it gets `503`. |
+| `web.max-connections-per-address` | integer | `100` | live | Connections to the web listener that one address (IPv6: one /64) may have open at once; at least 1. A further one is closed at once. Loopback and the addresses in `web.trusted-proxies` have no such limit. See [the limits](management-api.md#limits-for-connections). |
 | `web.trusted-proxies` | addresses and networks | none | live | Reverse proxies whose `X-Forwarded-For` header gives the client's address. See [below](#behind-a-reverse-proxy). |
 
 An app that is off answers `404` for its pages and its API. `/` offers the apps that are on, and the handbooks, which have no setting of their own: they are there while `web.enabled` is on. `/metrics` does not depend on `web.peers`, `web.readers` and `web.admin`. While `web.peers` or `web.admin` is on with `web.enabled`, gonn keeps the [history of its metrics](metrics.md#the-history-of-metrics).
 
 #### Behind a reverse proxy
 
-For gonn, every request through a reverse proxy comes from the proxy's address. Without `web.trusted-proxies`, all its users share one count of failed logins, and one of them can lock out all. [Chapter 5 of the handbook](../handbook/05-configuration.md#behind-a-reverse-proxy) lists what the proxy must do, with an example for Apache. When it does, name it in `web.trusted-proxies`:
+For gonn, every request through a reverse proxy comes from the proxy's address. Without `web.trusted-proxies`, all its users share one count of failed logins, and one of them can lock out all. They also share the connections of one address (`web.max-connections-per-address`), unless the proxy is on gonn's own host. [Chapter 5 of the handbook](../handbook/05-configuration.md#behind-a-reverse-proxy) lists what the proxy must do, with an example for Apache. When it does, name it in `web.trusted-proxies`:
 
 ```yaml
 web:

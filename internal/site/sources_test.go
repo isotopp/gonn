@@ -1,6 +1,7 @@
 package site
 
 import (
+	"strconv"
 	"testing"
 
 	"gonn/internal/submission"
@@ -51,9 +52,9 @@ func TestASiteKeyInSiteYAMLComesFromSiteYAMLEvenAtItsDefault(t *testing.T) {
 	}
 }
 
-// A duration init writes commented out is absent from most files, and its
-// field is then zero; the value in use is the default, so that is shown.
-func TestAnAbsentDurationShowsItsDefaultAsTheValueInUse(t *testing.T) {
+// A duration or a count that init writes commented out is absent from most files,
+// and its field is then zero; the value in use is the default, so that is shown.
+func TestAnAbsentSettingShowsItsDefaultAsTheValueInUse(t *testing.T) {
 	file, keys, err := ReadKeys(writeSite(t, minimalSite))
 	if err != nil {
 		t.Fatal(err)
@@ -65,6 +66,7 @@ func TestAnAbsentDurationShowsItsDefaultAsTheValueInUse(t *testing.T) {
 	origins := SiteSources(cfg, keys, nil, nil)
 	for _, want := range []Origin{
 		{Key: "web.login-wait", Value: cfg.Web.LoginWaitTime().String(), Source: FromDefault},
+		{Key: "web.max-connections-per-address", Value: strconv.Itoa(cfg.Web.ConnectionsPerAddress()), Source: FromDefault},
 		{Key: "login.deadline", Value: cfg.Login.LoginDeadline().String(), Source: FromDefault},
 		{Key: "mail.timeout", Value: submission.DefaultTimeout.String(), Source: FromDefault},
 	} {

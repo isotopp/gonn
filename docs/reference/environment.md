@@ -46,6 +46,7 @@ Commands other than `gonn serve` ignore these variables, except `GONN_SITE`.
 | `GONN_WEB_ADMIN` | `web.admin` | live | Offer the admin interface at `/admin/`. |
 | `GONN_WEB_SHOW_VERSION` | `web.show-version` | live | Show the version of gonn on the welcome page at `/`, which needs no login. |
 | `GONN_WEB_LOGIN_WAIT` | `web.login-wait` | live | How long a web login waits for a password check slot before it gets `503`. |
+| `GONN_WEB_MAX_CONNECTIONS_PER_ADDRESS` | `web.max-connections-per-address` | live | Web connections that one address may have open at once. IPv6 addresses count by their /64. Loopback and trusted proxies have no such limit. |
 | `GONN_WEB_TRUSTED_PROXIES` | `web.trusted-proxies` | live | Reverse proxies whose `X-Forwarded-For` header gives the client's address, as addresses and networks separated by commas. Empty for none. |
 | `GONN_SEARCH_ENABLED` | `search.enabled` | live | Keep a file of all subjects and authors, for searches. `false` deletes it. |
 | `GONN_METRICS_TOKEN_FILE` | `metrics.token-file` | live | File holding the bearer token for `/metrics` on the management listener. |

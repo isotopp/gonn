@@ -172,6 +172,14 @@ func (w WebSettings) LoginWaitTime() time.Duration {
 	return DefaultLoginWait
 }
 
+// ConnectionsPerAddress is the limit in use for the web connections of one address.
+func (w WebSettings) ConnectionsPerAddress() int {
+	if w.MaxConnectionsPerAddress > 0 {
+		return w.MaxConnectionsPerAddress
+	}
+	return DefaultWebConnectionsPerAddress
+}
+
 // NNTPSettings are the listeners of the NNTP service, which peers and
 // readers share.
 type NNTPSettings struct {
@@ -218,6 +226,10 @@ type WebSettings struct {
 	// before it gets 503. Zero selects DefaultLoginWait; LoginWaitTime
 	// returns the value in use.
 	LoginWait time.Duration `yaml:"login-wait,omitempty"`
+	// MaxConnectionsPerAddress is how many connections one address may have
+	// open. Zero selects DefaultWebConnectionsPerAddress;
+	// ConnectionsPerAddress returns the value in use.
+	MaxConnectionsPerAddress int `yaml:"max-connections-per-address,omitempty"`
 	// TrustedProxies are the reverse proxies whose X-Forwarded-For header
 	// gives a client's address, as ParseProxies reads them.
 	TrustedProxies string `yaml:"trusted-proxies,omitempty"`
@@ -654,6 +666,9 @@ func (cfg Config) Validate() error {
 	}
 	if cfg.Login.Deadline < 0 || cfg.Web.LoginWait < 0 {
 		return errors.New("login.deadline and web.login-wait must be positive")
+	}
+	if cfg.Web.MaxConnectionsPerAddress < 0 {
+		return errors.New("web.max-connections-per-address must be positive")
 	}
 	if err := checkProxies("web.trusted-proxies", cfg.Web.TrustedProxies); err != nil {
 		return err

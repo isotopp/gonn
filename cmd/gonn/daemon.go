@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"gonn/internal/admins"
@@ -50,6 +51,7 @@ import (
 	"gonn/internal/syncround"
 	"gonn/internal/unknowngroups"
 	"gonn/internal/userdb"
+	"gonn/internal/webserver"
 	"gonn/web"
 )
 
@@ -552,7 +554,8 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 			return server.metrics.Read(ctx, q)
 		},
 		PeersApp: web.Peers, ReadersApp: web.Readers, AdminApp: web.Admin, Handbooks: handbooks.Published,
-		Version: releaseName(),
+		Version:        releaseName(),
+		MaxConnections: webserver.MaxConnections(openFileLimit(), settings.SessionLimit()),
 	})
 	server.management.SetLoginWait(cfg.Web.LoginWait)
 	// It ends before all that it takes its samples of.
@@ -586,6 +589,15 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	fmt.Fprintln(out, "gonn ready")
 	defer history.StopWaiting() // If serve has ended by itself.
 	return server.serve(ctx)
+}
+
+// openFileLimit is how many files the process may open.
+func openFileLimit() uint64 {
+	var limit syscall.Rlimit
+	if err := syscall.Getrlimit(syscall.RLIMIT_NOFILE, &limit); err != nil {
+		return 1024 // The usual limit of a session on Linux.
+	}
+	return limit.Cur
 }
 
 // lacksSpace returns why gonn takes no articles, if that is for lack of space.

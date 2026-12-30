@@ -285,11 +285,12 @@ If both are there, the newsreader shows an old list: fetch the group list again.
 
 ## The management API or web app
 
-This table is for peers who manage their subscription. [The next section](#the-web-interface-for-readers) is for readers, and [chapter 20](20-admin-interface.md#when-something-does-not-work) has a table for the admin interface; the first three rows hold for all.
+This table is for peers who manage their subscription. [The next section](#the-web-interface-for-readers) is for readers, and [chapter 20](20-admin-interface.md#when-something-does-not-work) has a table for the admin interface; the first four rows hold for all.
 
 | Status | Cause |
 |---|---|
 | Connection refused | `web.enabled` is off, or the address is not reachable. `gonn stats` shows `management HTTPS`. |
+| The connection is closed at once, without a status | Too many connections are open, in all or from that address. The journal has `web connections refused`, and [chapter 15](15-security.md#web-connections) the limits. |
 | `404` | The address is wrong: the subscription app is at `/peers/`, and `/` links to all that is there. Or the app is off; see `web.peers`, `web.readers` and `web.admin`. |
 | `400 HTTPS required` or "Client sent an HTTP request to an HTTPS server" | The client used `http://`. |
 | `401` | Wrong login, the login was removed, or a reader login was used. |

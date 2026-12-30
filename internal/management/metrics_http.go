@@ -82,6 +82,7 @@ func (s *Service) PrepareMetrics(cfg site.MetricsSettings) (*Change, error) {
 	change.next = &managementEndpoint{
 		bind:     cfg.Address,
 		listener: socket,
+		limits:   s.metricsLimits,
 		plain:    true,
 		server:   webserver.New(s.trackManagementRequests(mux)),
 	}
