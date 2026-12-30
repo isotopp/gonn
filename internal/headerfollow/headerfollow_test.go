@@ -757,7 +757,7 @@ func TestItRestsWhileArticlesAreFiled(t *testing.T) {
 		{took, 70000, time.Second, mostRest * took},
 		{time.Minute, 5000, time.Second, longestRest},
 	} {
-		if got := rest(test.took, test.filed, test.since); got != test.want {
+		if got := Rest(test.took, test.filed, test.since); got != test.want {
 			t.Errorf("after %v with %d articles in %v it rests %v; want %v", test.took, test.filed, test.since, got, test.want)
 		}
 	}
