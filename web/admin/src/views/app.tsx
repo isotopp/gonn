@@ -87,7 +87,7 @@ function Inside({ app, pages, state, host }: { app: App; pages: readonly Page[];
     }
   };
   const menu = menuOf(pages, session.access);
-  const entry = entryOf(menu, path);
+  const entry = entryOf(menu, findPage(pages, path)?.page.entry ?? path);
   return (
     <>
       <button class="button skip" onClick={() => document.getElementById("title")?.focus()}>Skip to the page</button>

@@ -49,7 +49,7 @@ export const pages: readonly Page[] = [
   { path: "/spam/hits/:message", title: () => "Article", access: "full", chapter: "19-spam-filter", view: SpamArticlePage },
   { path: "/spam/rules", title: "Spam rules", access: "full", chapter: "19-spam-filter", view: SpamRulesPage },
   { path: "/spam/rules/:rule", title: ({ rule }) => `Rule ${rule}`, access: "full", chapter: "19-spam-filter", view: SpamRulePage },
-  { path: "/spam/new-rule", title: () => "Add a spam rule", access: "full", chapter: "19-spam-filter", view: NewSpamRulePage },
+  { path: "/spam/new-rule", title: () => "Add a spam rule", access: "full", chapter: "19-spam-filter", entry: "/spam/rules", view: NewSpamRulePage },
   { path: "/spam/checks", title: "Checks and limits", access: "full", chapter: "19-spam-filter", view: SpamChecksPage },
 
   // The accounts of readers. Read-only accounts have only their metrics, on /readers.

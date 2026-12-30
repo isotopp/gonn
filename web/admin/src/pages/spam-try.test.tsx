@@ -70,6 +70,7 @@ describe("a try on the stored articles", () => {
   it("is there again for its own form only, and asks before another one drops", async () => {
     const shown = await showApp(isDone, `${form}&name=new&action=drop`);
     expect(shown.all(".is-tried .hit-row")).toHaveLength(2);
+    expect(shown.all(".pages-link[aria-current]").map((each) => each.textContent)).toEqual(["Spam rules"]);
     await shown.type(field(shown, "Pattern"), "casino|roulette");
     expect(shown.all(".job")).toHaveLength(0);
     await send(shown, "The rule");
