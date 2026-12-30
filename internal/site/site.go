@@ -283,7 +283,7 @@ func defaultConfig() Config {
 // Init creates a site in the directory site: the TLS certificate, unless
 // cert and key name existing files, the storage directory with a default
 // cycbuff and one each for the groups junk and spam, storage.yaml, the peers and nnrp directories, the moderators list of INN's
-// sample, the keys that sign the control messages of the Big 8 and of de.*,
+// sample, the keys that come with gonn for signed control messages,
 // and site.yaml last, which shows the settings it leaves out as
 // commented-out defaults. The storage directory is storage, which counts
 // from the current directory and may exist if it is empty, or "storage" in

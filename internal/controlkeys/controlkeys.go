@@ -456,7 +456,7 @@ func (l List) At(now time.Time, states KeyStates) List {
 // is revoked or expired.
 func (l List) Text() string {
 	if len(l.Keys) == 0 {
-		return "no keys; gonn group control key defaults installs those of the Big 8 and of de.*\n"
+		return "no keys; gonn group control key defaults installs those that come with gonn\n"
 	}
 	var out strings.Builder
 	for _, key := range l.Keys {
