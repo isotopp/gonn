@@ -1,7 +1,166 @@
 {
   "peers": [
-    { "name": "both.example", "inbound": { "paused": false }, "outbound": { "paused": true } },
-    { "name": "in.example", "inbound": { "paused": true }, "outbound": null },
-    { "name": "none.example", "inbound": null, "outbound": null }
+    {
+      "mark": "G860NuPnpSQEcKjmutO4-g",
+      "state": {
+        "name": "both.example",
+        "legacy": false,
+        "inbound": {
+          "username": "both-in",
+          "paused": false,
+          "has_password": true
+        },
+        "outbound": {
+          "address": "news.both.example:119",
+          "username": "our-login",
+          "paused": true,
+          "connections": 8,
+          "has_password": true,
+          "tls_mode": "starttls",
+          "tls_name": "feed.both.example",
+          "tls_ca": "peers/both-ca.pem",
+          "queue_window_seconds": 172800
+        },
+        "path_identities": [
+          "news.both.example",
+          "old.both.example"
+        ],
+        "subscription": {
+          "allowed": "*,!alt.binaries.*",
+          "requested": "comp.*,sci.*",
+          "effective": {
+            "allowed": "*,!alt.binaries.*",
+            "requested": "comp.*,sci.*"
+          }
+        },
+        "management_users": [
+          "<b>anna</b>",
+          "zoe"
+        ]
+      },
+      "now": {
+        "waiting": 12,
+        "connections": 0
+      }
+    },
+    {
+      "mark": "2wHY2KZ2Zk9lFL1DcEgVVA",
+      "state": {
+        "name": "down.example",
+        "legacy": false,
+        "inbound": null,
+        "outbound": {
+          "address": "192.0.2.9:563",
+          "username": "gonn",
+          "paused": false,
+          "connections": 4,
+          "has_password": true,
+          "tls_mode": "implicit",
+          "queue_window_seconds": 604800
+        },
+        "path_identities": [
+          "down.example"
+        ],
+        "subscription": {
+          "allowed": "*",
+          "requested": "*",
+          "effective": {
+            "allowed": "*",
+            "requested": "*"
+          }
+        },
+        "management_users": []
+      },
+      "now": {
+        "waiting": null,
+        "connections": 0
+      }
+    },
+    {
+      "mark": "49r0PqG-DGAiGgjNjFg2SQ",
+      "state": {
+        "name": "idle.example",
+        "legacy": false,
+        "inbound": null,
+        "outbound": null,
+        "path_identities": [
+          "idle.example"
+        ],
+        "subscription": {
+          "allowed": "",
+          "requested": "",
+          "effective": {
+            "allowed": "",
+            "requested": ""
+          }
+        },
+        "management_users": []
+      },
+      "now": null
+    },
+    {
+      "mark": "jftFq8loYjYKRUTq4Semfw",
+      "state": {
+        "name": "in.example",
+        "legacy": false,
+        "inbound": {
+          "username": "in-login",
+          "paused": true,
+          "has_password": true
+        },
+        "outbound": null,
+        "path_identities": [
+          "in.example"
+        ],
+        "subscription": {
+          "allowed": "",
+          "requested": "",
+          "effective": {
+            "allowed": "",
+            "requested": ""
+          }
+        },
+        "management_users": []
+      },
+      "now": null
+    },
+    {
+      "mark": "guSwG0WXV3WuJGNQ5fkHEA",
+      "state": {
+        "name": "inn.example",
+        "legacy": true,
+        "inbound": {
+          "from": [
+            "news.inn.example",
+            "192.0.2.0/28"
+          ],
+          "paused": false,
+          "has_password": false
+        },
+        "outbound": {
+          "address": "news.inn.example:119",
+          "paused": false,
+          "connections": 4,
+          "has_password": false,
+          "queue_window_seconds": 604800
+        },
+        "path_identities": [
+          "inn.example"
+        ],
+        "subscription": {
+          "allowed": "*",
+          "requested": "comp.*",
+          "effective": {
+            "allowed": "*",
+            "requested": "comp.*"
+          }
+        },
+        "management_users": []
+      },
+      "now": {
+        "waiting": 0,
+        "connections": 2
+      }
+    }
   ]
 }

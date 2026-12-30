@@ -68,7 +68,11 @@ export function Confirm({ title, action, children, name, onConfirm, onClose }: C
   );
 }
 
-/** What the user pressed may be gone with the thing it was about, and the focus with it. */
+/**
+ * What the user pressed may be gone with the thing it was about, and the focus with it. It
+ * goes to the title, or to what became of it if the page says that (views/outcome.tsx):
+ * that one asks for the focus too, and either may come last.
+ */
 export function focusHeading(): void {
-  setTimeout(() => document.getElementById("title")?.focus());
+  setTimeout(() => (document.querySelector<HTMLElement>(".outcome") ?? document.getElementById("title"))?.focus());
 }

@@ -168,6 +168,15 @@ func refusalOf(err error) (words string, ok bool) {
 	return words, true
 }
 
+// refuseFor returns an error with the words and the cause. If the cause is a fault,
+// the browser still gets the words, for a change that was done in part.
+func refuseFor(words string, cause error) error {
+	if _, ok := refusalOf(cause); ok {
+		return fmt.Errorf("%s: %w", words, cause)
+	}
+	return &control.Refusal{Words: words, Cause: cause}
+}
+
 var refusalTypes = func() map[reflect.Type]bool {
 	inner := errors.New("inner")
 	types := map[reflect.Type]bool{}

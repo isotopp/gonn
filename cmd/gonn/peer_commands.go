@@ -47,7 +47,7 @@ func peerCommand(site *string) *cobra.Command {
 			},
 		}, func(cmd *cobra.Command, args []string) (string, error) {
 			waiting, _, err := peerWork(cmd, *site, args[0])
-			return fmt.Sprintf("Discard the %d articles waiting for peer %s (transfers in progress finish)", waiting, args[0]), err
+			return purgeQuestion(args[0], waiting), err
 		}),
 		asks(&cobra.Command{
 			Use:   "remove <peer>",
@@ -64,8 +64,7 @@ func peerCommand(site *string) *cobra.Command {
 			},
 		}, func(cmd *cobra.Command, args []string) (string, error) {
 			waiting, inTransfer, err := peerWork(cmd, *site, args[0])
-			return fmt.Sprintf("Remove peer %s, discard its %d waiting articles and %d in transfer, and move peers/%s/ to peers/.removed/",
-				args[0], waiting, inTransfer, args[0]), err
+			return removeQuestion(args[0], waiting, inTransfer), err
 		}),
 		peerDirectionCommand(site, "inbound", "set <peer> <username>", 2),
 		peerDirectionCommand(site, "outbound", "set <peer> <host:port> <username>", 3),
@@ -74,6 +73,18 @@ func peerCommand(site *string) *cobra.Command {
 		peerUserCommand(site),
 	)
 	return peer
+}
+
+// The web admin app asks in the same words. Its tests take them from an example that
+// TestTheExampleOfThePeerQuestions compares with these.
+
+func purgeQuestion(peer string, waiting int64) string {
+	return fmt.Sprintf("Discard the %d articles waiting for peer %s (transfers in progress finish)", waiting, peer)
+}
+
+func removeQuestion(peer string, waiting, inTransfer int64) string {
+	return fmt.Sprintf("Remove peer %s, discard its %d waiting articles and %d in transfer, and move peers/%s/ to peers/.removed/",
+		peer, waiting, inTransfer, peer)
 }
 
 func peerFlowCommand(site *string, name, description string) *cobra.Command {

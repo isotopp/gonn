@@ -1,0 +1,10 @@
+{
+  "readers": [
+    { "username": "<img/src=x/onerror=boom()>", "enabled": true, "groups": "*", "moderates": "" },
+    { "username": "alice", "enabled": true, "groups": "comp.*,local.*,!local.staff", "moderates": "" },
+    { "username": "bob", "enabled": false, "groups": "", "moderates": "" },
+    { "username": "mona", "enabled": true, "groups": "local.*", "moderates": "local.review", "posts_per_hour": 300, "moderated_posts_per_hour": 0 }
+  ],
+  "offset": 0, "at_once": 100, "found": 4, "all": 4,
+  "site_limits": { "posts_per_hour": 60, "moderated_posts_per_hour": 10 }
+}

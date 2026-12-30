@@ -17,9 +17,8 @@ func register(s *Service) {
 	handle(s, "GET /site", do(getSite), forReadOnly)
 	handle(s, "GET /attention", do(getAttention), forReadOnly)
 	handle(s, "GET /overview", do(getOverview), forReadOnly)
-	handle(s, "GET /stats", act("stats", noArguments), forReadOnly)
+	handle(s, "GET /stats", do(getStats, "stats"), forReadOnly)
 	handle(s, "GET /metrics/history", do(getHistory), forReadOnly)
-	handle(s, "GET /metrics/peers", do(getPeerDirections, "peer.list"), forReadOnly)
 	handle(s, "GET /journal", act("admin.log", journalArguments))
 
 	handle(s, "POST /patterns/try", act("group.try", triedPatterns))
@@ -33,6 +32,8 @@ func register(s *Service) {
 
 	registerGroups(s)
 	registerControlMessages(s)
+	registerReaders(s)
+	registerPeers(s)
 }
 
 // sessionInfo is the answer to a login and to GET /session.

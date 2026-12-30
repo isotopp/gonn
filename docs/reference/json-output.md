@@ -12,23 +12,47 @@ With `--output json`, the commands on this page print one JSON document, indente
     {
       "name": "both",
       "legacy": false,
-      "inbound": { "username": "both-in", "paused": true },
-      "outbound": { "address": "news.example.net:563", "username": "both-out", "paused": false, "connections": 4 },
-      "path_identities": ["news.example.net", "old.example.net"]
+      "inbound": { "username": "both-in", "paused": true, "has_password": true },
+      "outbound": {
+        "address": "news.example.net:563", "username": "both-out", "paused": false, "connections": 4,
+        "has_password": true, "tls_mode": "implicit", "tls_name": "feed.example.net", "queue_window_seconds": 604800
+      },
+      "path_identities": ["news.example.net", "old.example.net"],
+      "subscription": {
+        "allowed": "*", "requested": "comp.*",
+        "effective": { "allowed": "*", "requested": "comp.*" }
+      },
+      "management_users": ["both-staff"]
     },
-    { "name": "idle", "legacy": false, "inbound": null, "outbound": null, "path_identities": ["idle"] },
     {
       "name": "inn",
       "legacy": true,
-      "inbound": { "from": ["news.example.org", "192.0.2.0/28"], "paused": false },
-      "outbound": { "address": "news.example.org:119", "paused": false, "connections": 4 },
-      "path_identities": ["inn"]
+      "inbound": { "from": ["news.example.org", "192.0.2.0/28"], "paused": false, "has_password": false },
+      "outbound": {
+        "address": "news.example.org:119", "paused": false, "connections": 4,
+        "has_password": false, "queue_window_seconds": 604800
+      },
+      "path_identities": ["inn"],
+      "subscription": { "allowed": "", "requested": "", "effective": { "allowed": "", "requested": "" } },
+      "management_users": []
     }
   ]
 }
 ```
 
-`peers` is sorted by name; a direction without an agreement is `null`. `legacy` is `true` for a peer whose feeds run without TLS and login; its directions have no `username`, and `inbound.from` lists the host names, addresses and networks it connects from. `path_identities` are the names gonn looks for in `Path` before it queues an article for the peer: those set with `--path-identity`, or else the peer's name. `connections` is the largest number of connections to open to the peer, the default included. No password or verifier appears.
+`peers` is sorted by name; a direction without an agreement is `null`. No password or verifier appears.
+
+| Field | Meaning |
+|---|---|
+| `legacy` | `true` for a peer whose feeds run without TLS and login. Its directions have no `username` and no `tls_` fields. |
+| `inbound.from` | The host names, addresses and networks that a legacy peer connects from. |
+| `paused`, `has_password` | Whether the direction is paused, and whether a password is set for its login. |
+| `outbound.connections` | The largest number of connections to open to the peer, the default included. |
+| `outbound.tls_mode`, `tls_name`, `tls_ca` | As set with `gonn peer outbound set`; the mode is `implicit` or `starttls`. The name and the CA file are left out if they are not set. |
+| `outbound.queue_window_seconds` | How long an article waits for the peer at most, the default included. |
+| `path_identities` | The names gonn looks for in `Path` before it queues an article for the peer: those set with `--path-identity`, or else the peer's name. |
+| `subscription` | The patterns that you allow the peer and that it requests, as in `gonn peer subscription show`. `effective` has those in use. |
+| `management_users` | The names of the peer's management logins, sorted. |
 
 ## `gonn peer status`
 
@@ -36,7 +60,7 @@ With `--output json`, the commands on this page print one JSON document, indente
 
 | Field | Meaning |
 |---|---|
-| `name`, `legacy`, `inbound`, `outbound`, `path_identities` | As in `peer list`. |
+| `name`, `legacy`, `inbound`, `outbound`, `path_identities`, `subscription`, `management_users` | As in `peer list`. |
 | `outbound_queue_waiting` | Articles waiting in the peer's queue. |
 | `outbound_in_flight` | Articles being transferred to the peer now. |
 | `outbound_open_connections` | Connections open to the peer now. `outbound.connections` is the most there may be. |
@@ -166,11 +190,12 @@ With `--output json`, the commands on this page print one JSON document, indente
   "readers": [
     { "username": "alice", "enabled": true, "groups": "", "moderates": "" },
     { "username": "bob", "enabled": false, "groups": "local.*,!local.review", "moderates": "", "posts_per_hour": 100, "moderated_posts_per_hour": 0 }
-  ]
+  ],
+  "site_limits": { "posts_per_hour": 60, "moderated_posts_per_hour": 10 }
 }
 ```
 
-`readers` is sorted by username; `groups` is the account's group patterns and `moderates` those of the moderated groups it may approve posts for, as `nnrp/readers.yaml` has them. `posts_per_hour` and `moderated_posts_per_hour` are the account's own [post limits](site-yaml.md#post-limits), 0 for none; each is left out when the site's applies. No verifier, account ID or password appears.
+`readers` is sorted by username; `groups` is the account's group patterns and `moderates` those of the moderated groups it may approve posts for, as `nnrp/readers.yaml` has them. `posts_per_hour` and `moderated_posts_per_hour` are the account's own [post limits](site-yaml.md#post-limits), 0 for none; each is left out when the site's applies. `site_limits` has those of the site. No verifier, account ID or password appears.
 
 ## `gonn group junk list`
 

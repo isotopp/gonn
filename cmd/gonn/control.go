@@ -18,6 +18,7 @@ import (
 	"gonn/internal/control"
 	"gonn/internal/management"
 	"gonn/internal/peers"
+	"gonn/internal/reader"
 )
 
 func checkSocketDir(dir string) error {
@@ -187,7 +188,9 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 	case "user.list":
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		return s.readers.List(), true, nil
+		list := s.readers.List()
+		list.SiteLimits = &reader.SiteLimits{PostsPerHour: s.cfg.Reader.PostsPerHour, ModeratedPostsPerHour: s.cfg.Reader.ModeratedPostsPerHour}
+		return list, true, nil
 	case "controlkey.list":
 		s.mu.Lock()
 		defer s.mu.Unlock()

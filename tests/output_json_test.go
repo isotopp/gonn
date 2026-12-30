@@ -116,20 +116,35 @@ func decodeOne(t *testing.T, output string, v any) {
 	}
 }
 
+type subscriptionJSON struct {
+	Allowed   string `json:"allowed"`
+	Requested string `json:"requested"`
+	Effective struct {
+		Allowed   string `json:"allowed"`
+		Requested string `json:"requested"`
+	} `json:"effective"`
+}
+
 type peerDirectionsJSON struct {
 	Name    string `json:"name"`
 	Legacy  bool   `json:"legacy"`
 	Inbound *struct {
-		Username string `json:"username"`
-		Paused   bool   `json:"paused"`
+		Username    string `json:"username"`
+		Paused      bool   `json:"paused"`
+		HasPassword bool   `json:"has_password"`
 	} `json:"inbound"`
 	Outbound *struct {
 		Address     string `json:"address"`
 		Username    string `json:"username"`
 		Paused      bool   `json:"paused"`
 		Connections int    `json:"connections"`
+		HasPassword bool   `json:"has_password"`
+		TLSMode     string `json:"tls_mode"`
+		QueueWindow int    `json:"queue_window_seconds"`
 	} `json:"outbound"`
-	PathIdentities []string `json:"path_identities"`
+	PathIdentities  []string         `json:"path_identities"`
+	Subscription    subscriptionJSON `json:"subscription"`
+	ManagementUsers []string         `json:"management_users"`
 }
 
 // stats --output json, peer list --output json and peer status --output
@@ -142,11 +157,12 @@ func TestJSONOutput(t *testing.T) {
 		Peers []peerDirectionsJSON `json:"peers"`
 	}
 	decodeOne(t, controlTestCommand(t, binary, site, true, "peer", "list", "--output", "json"), &list)
+	const rest = `,"subscription":{"allowed":"","requested":"","effective":{"allowed":"","requested":""}},"management_users":[]`
 	want := `{"peers":[` +
-		`{"name":"both","legacy":false,"inbound":{"username":"both-in","paused":true},"outbound":{"address":"news.example.net:563","username":"both-out","paused":false,"connections":4},` +
-		`"path_identities":["news.example.net","old.example.net"]},` +
-		`{"name":"down","legacy":false,"inbound":null,"outbound":{"address":"news.example.org:563","username":"down-login","paused":false,"connections":4},"path_identities":["down"]},` +
-		`{"name":"up","legacy":false,"inbound":{"username":"up-login","paused":false},"outbound":null,"path_identities":["up"]}]}`
+		`{"name":"both","legacy":false,"inbound":{"username":"both-in","paused":true,"has_password":true},"outbound":{"address":"news.example.net:563","username":"both-out","paused":false,"connections":4,"has_password":true,"tls_mode":"implicit","queue_window_seconds":604800},` +
+		`"path_identities":["news.example.net","old.example.net"]` + rest + `},` +
+		`{"name":"down","legacy":false,"inbound":null,"outbound":{"address":"news.example.org:563","username":"down-login","paused":false,"connections":4,"has_password":true,"tls_mode":"implicit","queue_window_seconds":604800},"path_identities":["down"]` + rest + `},` +
+		`{"name":"up","legacy":false,"inbound":{"username":"up-login","paused":false,"has_password":true},"outbound":null,"path_identities":["up"]` + rest + `}]}`
 	if got, _ := json.Marshal(list); string(got) != want {
 		t.Errorf("peer list JSON = %s\nwant %s", got, want)
 	}
@@ -269,10 +285,14 @@ func TestListJSONOutput(t *testing.T) {
 			Groups    string `json:"groups"`
 			Moderates string `json:"moderates"`
 		} `json:"readers"`
+		SiteLimits struct {
+			Posts     int `json:"posts_per_hour"`
+			Moderated int `json:"moderated_posts_per_hour"`
+		} `json:"site_limits"`
 	}
 	decodeOne(t, output, &readers)
 	if got, _ := json.Marshal(readers); string(got) != `{"readers":[{"username":"alice","enabled":true,"groups":"","moderates":""},`+
-		`{"username":"bob","enabled":false,"groups":"local.*,!local.review","moderates":""}]}` {
+		`{"username":"bob","enabled":false,"groups":"local.*,!local.review","moderates":""}],"site_limits":{"posts_per_hour":60,"moderated_posts_per_hour":10}}` {
 		t.Errorf("reader list JSON = %s", output)
 	}
 	accounts, err := os.ReadFile(filepath.Join(site, "nnrp", "readers.yaml"))
