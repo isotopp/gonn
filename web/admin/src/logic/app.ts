@@ -4,6 +4,7 @@
 
 import { loginPatience } from "../../../shared/http";
 import { ApiError, errorText, refreshHeader, unreachable, withQuery, type Caller, type Query, type Session, type Site } from "./api";
+import { Jobs } from "./jobs";
 import { hashOf, placeOf, type Params, type Place } from "./place";
 
 export interface State {
@@ -71,6 +72,8 @@ export class App {
     phase: "starting", problem: "", login: noLogin, session: undefined, site: undefined, place: { path: "/", query: {} },
     arrivals: 0, lost: undefined, visible: true, logoutError: undefined,
   };
+  /** The background jobs. The frame starts and stops the watch. */
+  readonly jobs = new Jobs(this);
   /** What was typed into forms when the session ended (edit.ts), until the same account logs in again. */
   readonly kept = new Map<string, unknown>();
   private owner = "";

@@ -1,4 +1,4 @@
-// The words for the actions in the journal, by what they are about. The names are those
+// The words for the actions in the journal and in jobs, by what they are about. The names are those
 // of internal/control/actions.go, and a test finds one that has no words here. The words
 // say what was to be done, since an action can fail.
 
@@ -104,9 +104,27 @@ export const areas: readonly Area[] = [
   } },
 ];
 
-const words = new Map(areas.flatMap(({ actions }) => Object.entries(actions)));
+/** Actions that change nothing, and so are not in the journal, but take long enough to be jobs. */
+export const checks: Readonly<Record<string, string>> = {
+  "mail.check": "Check the mail server",
+  "storage.check": "Check the stores",
+  "spam.rule.try": "Try a spam rule",
+};
+
+/** What a job counts, as one and as many: how far it is, and its results. Without an entry, these are plain numbers. */
+export const counted: Readonly<Record<string, { readonly done: readonly [string, string]; readonly results: readonly [string, string] }>> = {
+  "spam.rule.try": { done: ["article", "articles"], results: ["hit", "hits"] },
+};
+
+const words = new Map([...areas.flatMap(({ actions }) => Object.entries(actions)), ...Object.entries(checks)]);
 
 /** What an action does, or undefined for one that has no words here. */
 export function wordsFor(action: string): string | undefined {
   return words.get(action);
+}
+
+/** What a job does, such as "Drain a buffer: b1". It has names from gonn, so it must be shown as text. */
+export function jobTitle({ kind, about }: { readonly kind: string; readonly about: readonly string[] }): string {
+  const name = wordsFor(kind) ?? kind;
+  return about.length > 0 ? `${name}: ${about.join(", ")}` : name;
 }

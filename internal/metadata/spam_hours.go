@@ -8,11 +8,13 @@ type SpamHour struct {
 	// Hour is counted from the beginning of 1970.
 	Hour int64
 	Hits int64
+	// Dropped is how many of the hits drop the article.
+	Dropped int64
 }
 
 // SpamHours returns the stored hours.
 func (s *Store) SpamHours(ctx context.Context) ([]SpamHour, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT check_name, hour, hits FROM spam_hours ORDER BY check_name, hour")
+	rows, err := s.db.QueryContext(ctx, "SELECT check_name, hour, hits, dropped FROM spam_hours ORDER BY check_name, hour")
 	if err != nil {
 		return nil, err
 	}
@@ -20,7 +22,7 @@ func (s *Store) SpamHours(ctx context.Context) ([]SpamHour, error) {
 	var list []SpamHour
 	for rows.Next() {
 		var hour SpamHour
-		if err := rows.Scan(&hour.Check, &hour.Hour, &hour.Hits); err != nil {
+		if err := rows.Scan(&hour.Check, &hour.Hour, &hour.Hits, &hour.Dropped); err != nil {
 			return nil, err
 		}
 		list = append(list, hour)
@@ -40,8 +42,8 @@ func (s *Store) ChangeSpamHours(ctx context.Context, changed []SpamHour, first, 
 		return err
 	}
 	for _, hour := range changed {
-		if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO spam_hours (check_name, hour, hits) VALUES (?, ?, ?)",
-			hour.Check, hour.Hour, hour.Hits); err != nil {
+		if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO spam_hours (check_name, hour, hits, dropped) VALUES (?, ?, ?, ?)",
+			hour.Check, hour.Hour, hour.Hits, hour.Dropped); err != nil {
 			return err
 		}
 	}

@@ -19,26 +19,26 @@ flowchart TB
   classDef done fill:#2da44e,stroke:#116329,color:#ffffff,stroke-width:1px
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
-  class T01,T02,T03,T04,T05,T06,T07 todo
+  class T01,T02,T03,T04,T05,T06,T07 done
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
 
 | Ticket | Stories | Prerequisites | Merge commit |
 |---|---|---|---|
-| 🟥 [T-01: Background jobs](#t-01) | US-04 | none | |
-| 🟥 [T-02: Overview of the filter](#t-02) | US-01 | none | |
-| 🟥 [T-03: Hits and articles](#t-03) | US-02 | [T-02](#t-02) | |
-| 🟥 [T-04: Checks and limits](#t-04) | US-03 | [T-02](#t-02) | |
-| 🟥 [T-05: Rule editor](#t-05) | US-04 | [T-02](#t-02) | |
-| 🟥 [T-06: Try a rule](#t-06) | US-04 | [T-01](#t-01), [T-05](#t-05) | |
-| 🟥 [T-07: Handbook, load, security review](#t-07) | US-05 | [T-03](#t-03), [T-04](#t-04), [T-06](#t-06) | |
+| 🟢 [T-01: Background jobs](#t-01) | US-04 | none | `b8b3dcb3` |
+| 🟢 [T-02: Overview of the filter](#t-02) | US-01 | none | `b9f1dc1e` |
+| 🟢 [T-03: Hits and articles](#t-03) | US-02 | [T-02](#t-02) | `8d470777` |
+| 🟢 [T-04: Checks and limits](#t-04) | US-03 | [T-02](#t-02) | `3175ef1f` |
+| 🟢 [T-05: Rule editor](#t-05) | US-04 | [T-02](#t-02) | `8271e842` |
+| 🟢 [T-06: Try a rule](#t-06) | US-04 | [T-01](#t-01), [T-05](#t-05) | `1a68ac82` |
+| 🟢 [T-07: Handbook, load, security review](#t-07) | US-05 | [T-03](#t-03), [T-04](#t-04), [T-06](#t-06) | `fce45e92` |
 
-Status: approved by the operator on 2026-12-30. The stories are in [`user-stories.md`](user-stories.md). The epic starts when [stage 1](../2026-12-30-web-admin/tickets.md) of the web admin interface and the [spam filter](../2026-12-29-spam-filter/tickets.md) are in `main`. T-01 needs only the former.
+Status: approved by the operator on 2026-12-30. The stories are in [`user-stories.md`](user-stories.md). The epic starts when [stage 1](../2026-12-30-web-admin/tickets.md) of the web admin interface and the [spam filter](../done/2026-12-29-spam-filter/tickets.md) are in `main`. T-01 needs only the former.
 
 ## Integration
 
-- Branch `epic/web-admin-spam`, started from: *to be recorded*. One worktree and branch for each ticket, merged with `--no-ff`.
+- Branch `epic/web-admin-spam`, started from `epic/web-admin-daily` with T-01 of stage 2 and the calls of stage 1. T-01 runs beside them, the others after the spam filter is in `main`. One worktree and branch for each ticket, merged with `--no-ff`.
 - Code is written test first. A ticket is done when its criteria hold, its tests pass, and `make check` and `make web-test` pass on the merged result. Tests are package tests where possible, and fast.
 - All calls need full access but that of T-02. Paths below are after `/admin/api`.
 - Tickets with a page follow the rules of [stage 2](../2026-12-30-web-admin-daily/tickets.md#integration) for calls, examples and changes. If stage 2 is not in `main` yet, the refusal of stale views and the pattern field (its T-02) are taken from there first.

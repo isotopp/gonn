@@ -103,6 +103,8 @@ gonn spam rule list --site /var/lib/gonn
 - Remove rules that are `(over)`, or that have not hit for months.
 - If all is in `report` and the hits have been right for a while, [switch a check to `drop`](19-spam-filter.md#switch-a-check-to-drop).
 
+In the browser, these are the pages **Spam hits** and **Spam rules**, which are part of [the weekly round](20-admin-interface.md#the-weekly-round).
+
 The list goes back 30 days and has at most 10,000 hits. The copies in `spam` can be gone much sooner.
 
 ## Control messages

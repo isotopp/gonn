@@ -1,0 +1,23 @@
+{
+ "message_id": "<sswil23@news.example.net>",
+ "fate": "refused when a reader posted it; no copy is kept",
+ "hits": [
+  {
+   "time": "2026-12-30T14:03:30Z",
+   "message_id": "<sswil23@news.example.net>",
+   "check": "body",
+   "rule": "",
+   "count": 6,
+   "limit": 5,
+   "action": "drop",
+   "result": "refused",
+   "peer": "",
+   "account": "alice",
+   "earlier": 0
+  }
+ ],
+ "article": null,
+ "unreadable": false,
+ "traits": [],
+ "rule_groups": ""
+}

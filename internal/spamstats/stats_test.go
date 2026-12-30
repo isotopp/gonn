@@ -118,7 +118,7 @@ func TestRecentHits(t *testing.T) {
 	s := open(t, store, noon)
 	expect := func(s *Stats, at time.Time, day, week int64) {
 		t.Helper()
-		if got := s.Recent(at)[spamfilter.Body]; got != (Recent{day, week}) {
+		if got := s.Recent(at)[spamfilter.Body]; got.Day != day || got.Week != week {
 			t.Errorf("at %s: %+v, want %d and %d", at, got, day, week)
 		}
 	}
@@ -150,6 +150,38 @@ func TestRecentHits(t *testing.T) {
 	}
 	expect(open(t, store, later), later, 1, 3)
 	expect(open(t, store, noon), noon, 0, 0) // The clock was wrong.
+}
+
+// What was dropped is counted apart, also over a restart, and an hour that takes the
+// place of an older one begins at zero.
+func TestRecentHitsThatWereDropped(t *testing.T) {
+	store := openStore(t)
+	s := open(t, store, noon)
+	add := func(s *Stats, at time.Time, action spamfilter.Mode) {
+		s.Add(from("a", at), verdict(hit(spamfilter.Body, "k", action), rule("one", action), rule("two", report)))
+	}
+	add(s, noon, report)
+	add(s, noon, drop)
+	later := noon.Add(30 * time.Hour)
+	add(s, later, drop)
+	want := Recent{Day: 1, Week: 3, DroppedDay: 1, DroppedWeek: 2}
+	check := func(s *Stats, at time.Time, want Recent) {
+		t.Helper()
+		for _, name := range []spamfilter.Check{spamfilter.Body, spamfilter.ByRule} {
+			if got := s.Recent(at)[name]; got != want {
+				t.Errorf("%s: %+v, want %+v", name, got, want)
+			}
+		}
+	}
+	check(s, later, want)
+	if err := s.Save(t.Context(), later); err != nil {
+		t.Fatal(err)
+	}
+	s = open(t, store, later)
+	check(s, later, want)
+	next := noon.Add(7 * 24 * time.Hour)
+	add(s, next, report)
+	check(s, next, Recent{Day: 1, Week: 2, DroppedWeek: 1})
 }
 
 type brokenStore struct {
@@ -194,7 +226,7 @@ func TestBrokenStore(t *testing.T) {
 	if err := unread.Save(t.Context(), noon); err != nil {
 		t.Error(err)
 	}
-	if got := open(t, store, noon).Recent(noon)[spamfilter.Body]; got != (Recent{1, 1}) {
+	if got := open(t, store, noon).Recent(noon)[spamfilter.Body]; got != (Recent{Day: 1, Week: 1}) {
 		t.Errorf("stored: %+v", got)
 	}
 }
@@ -289,6 +321,47 @@ func TestFloodsWithoutAKey(t *testing.T) {
 	if !reflect.DeepEqual(lines, want) {
 		t.Errorf("got\n%s", strings.Join(lines, "\n"))
 	}
+}
+
+// A flood that runs can be asked for from its first article over the limit until it was
+// quiet for its time, whether Tick was called or not. The largest is first.
+func TestRunningFloods(t *testing.T) {
+	s := New()
+	expect := func(when string, at time.Time, want ...Flood) {
+		t.Helper()
+		if got := s.Floods(at); len(got) != len(want) || len(want) > 0 && !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %+v; want %+v", when, got, want)
+		}
+	}
+	dropped := from("b", noon.Add(time.Minute))
+	dropped.Result = spamhits.Dropped
+	_ = logged(t, func() {
+		for range plainLimit {
+			s.Add(from("a", noon), verdict(hit(spamfilter.Crosspost, "", report)))
+		}
+		expect("too few without a key", noon)
+		s.Add(from("a", noon), verdict(hit(spamfilter.Sender, "k", report)))
+		sender := Flood{Check: spamfilter.Sender, Source: spamhits.Source{Peer: "a"}, First: noon, Last: noon, Articles: 1, Limit: 20}
+		expect("the first hit", noon, sender)
+
+		// Another check may be the one that drops the article.
+		s.Add(dropped, verdict(hit(spamfilter.Sender, "k", report), rule("one", drop)))
+		sender.Last, sender.Articles, sender.Dropped, sender.DropsNow = dropped.At, 2, 1, true
+		for range plainLimit + 1 {
+			s.Add(post(spamhits.Refused), verdict(hit(spamfilter.Binary, "", drop)))
+		}
+		binary := Flood{Check: spamfilter.Binary, Source: spamhits.Source{Account: "joe"}, First: noon, Last: noon, Articles: 21, Dropped: 21, DropsNow: true, Limit: 20}
+		expect("two", dropped.At, binary, sender)
+		expect("one is over", dropped.At.Add(30*time.Minute), binary, sender)
+		expect("one is over", dropped.At.Add(31*time.Minute), binary)
+
+		s.Add(from("a", dropped.At), verdict(hit(spamfilter.Sender, "k", report)))
+		sender.Articles, sender.DropsNow = 3, false
+		expect("it gets through again", dropped.At, binary, sender)
+		expect("all are over", noon.Add(2*time.Hour))
+		s.Tick(noon.Add(2 * time.Hour))
+		expect("they are gone", noon)
+	})
 }
 
 func BenchmarkAdd(b *testing.B) {

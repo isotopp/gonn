@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"time"
 
@@ -43,9 +44,10 @@ func (s *daemon) roomForBuffer(size int64) error {
 // withOwnBuffer makes the buffer of an own group if there is none, and runs the
 // request that needs it. It holds neither the mutex nor the readers' posts while
 // the disk allocates the buffer. If the request fails, the new buffer goes again.
-// made is the name of the new buffer, or empty.
-func (s *daemon) withOwnBuffer(ctx context.Context, by, group string, size, defaultSize int64, request control.Request) (made, out string, err error) {
-	made, err = s.storage.MakeOwnBuffer(ctx, group, size, defaultSize, s.roomForBuffer)
+// made is the name of the new buffer, or empty. may says whether a buffer of a size may
+// be made, such as roomForBuffer.
+func (s *daemon) withOwnBuffer(ctx context.Context, by, group string, size, defaultSize int64, may func(int64) error, request control.Request) (made, out string, err error) {
+	made, err = s.storage.MakeOwnBuffer(ctx, group, size, defaultSize, may)
 	if err != nil {
 		return "", "", err
 	}
@@ -61,22 +63,25 @@ func (s *daemon) withOwnBuffer(ctx context.Context, by, group string, size, defa
 // runSpamDrop sends a request that sets a check or a rule of the spam filter to
 // drop. If the group spam has no buffer for the copies of dropped articles, it
 // says how much space that takes and asks, unless yes is set. The daemon makes
-// the buffer and carries out the request, or does neither.
+// the buffer and carries out the request, or does neither. It gets what was agreed to,
+// so it makes no buffer that nobody was asked about.
 func runSpamDrop(cmd *cobra.Command, siteDir string, yes bool, request control.Request) error {
+	agreed := anyBuffer // Without a terminal nobody can be asked, as with every command.
 	if !yes {
 		err := confirm(cmd, false, func() (string, error) {
-			plan, err := structuredReply[bufferPlan](cmd, siteDir, control.Request{Action: "spam.drop.plan"})
-			if err != nil || plan.BufferBytes == 0 {
-				return "", err
-			}
-			return "Make a buffer of " + sitefile.FormatCapacity(plan.BufferBytes) + " on the disk for copies of dropped articles", nil
+			plan, err := structuredReply[spamDropPlan](cmd, siteDir, control.Request{Action: "spam.drop.plan"})
+			agreed = strconv.FormatInt(plan.BufferBytes, 10)
+			return spamBufferQuestion(plan.BufferBytes), err
 		})
 		if err != nil {
 			return err
 		}
 	}
-	return runControlCommand(cmd, siteDir, control.Request{Action: "spam.drop", Args: append([]string{request.Action}, request.Args...)})
+	return runControlCommand(cmd, siteDir, control.Request{Action: "spam.drop", Args: append([]string{agreed, request.Action}, request.Args...)})
 }
+
+// anyBuffer is what a request says instead of a size if a buffer of any size may be made.
+const anyBuffer = "any"
 
 // carriesSpam reports whether the site carries an ordinary group called spam. It
 // keeps that, and has no copies of dropped articles.
@@ -85,25 +90,61 @@ func (s *daemon) carriesSpam() bool {
 	return carried
 }
 
+// spamDropPlan says what spamDrop would do besides its request.
+type spamDropPlan struct {
+	bufferPlan
+	// Question is what to ask before the buffer is made, without its question mark. It
+	// is empty if none is to be made.
+	Question string `json:"question"`
+	// NoCopies is set if the site carries a group called spam, so that no copies are
+	// kept.
+	NoCopies bool `json:"no_copies"`
+}
+
+func newSpamDropPlan(bytes int64) spamDropPlan {
+	return spamDropPlan{bufferPlan: bufferPlan{BufferBytes: bytes}, Question: spamBufferQuestion(bytes)}
+}
+
+// spamBufferQuestion is what the command and the web ask before a buffer of this size
+// is made, or "" for none. The command makes it from the size and does not take it from
+// the answer: a gonn from before Question would have none, and the buffer would be made
+// without a yes.
+func spamBufferQuestion(bytes int64) string {
+	if bytes == 0 {
+		return ""
+	}
+	return "Make a buffer of " + sitefile.FormatCapacity(bytes) + " on the disk for copies of dropped articles"
+}
+
 // planSpamDrop says what buffer spamDrop would make, or why it would refuse.
-func (s *daemon) planSpamDrop(args []string) (bufferPlan, error) {
+func (s *daemon) planSpamDrop(args []string) (spamDropPlan, error) {
 	if len(args) != 0 {
-		return bufferPlan{}, errors.New("plan takes no arguments")
+		return spamDropPlan{}, errors.New("plan takes no arguments")
 	}
 	if s.carriesSpam() {
-		return bufferPlan{}, nil
+		return spamDropPlan{NoCopies: true}, nil
 	}
 	bytes, err := s.storage.CheckOwnBuffer(groups.Spam, 0, site.SpamBufferBytes, s.roomForBuffer)
-	return bufferPlan{BufferBytes: bytes}, err
+	return newSpamDropPlan(bytes), err
 }
 
 // spamDrop carries out the action in args, which sets something to drop, and
-// first makes the buffer of the group spam if there is none.
+// first makes the buffer of the group spam if there is none. Before the action, args have
+// what was agreed to: the size of that buffer in bytes, 0 for none, or anyBuffer. If the
+// buffer to make has another size, spamDrop refuses with the question. So it does with
+// the command of v0.8.0, which does not say what it asked.
 func (s *daemon) spamDrop(ctx context.Context, by string, args []string) (string, error) {
-	if len(args) == 0 {
+	agreed, request := control.Carried(args)
+	var bytes int64
+	if agreed != "" && agreed != anyBuffer {
+		var err error
+		if bytes, err = strconv.ParseInt(agreed, 10, 64); err != nil || bytes < 0 {
+			return "", fmt.Errorf("expected the size of the buffer in bytes, or %s, and not %q", anyBuffer, agreed)
+		}
+	}
+	if request.Action == "" {
 		return "", errors.New("expected an action and its arguments")
 	}
-	request := control.Request{Action: args[0], Args: args[1:]}
 	if !setsToDrop(request) {
 		return "", fmt.Errorf("%s does not set a check or a rule of the spam filter", request.Action)
 	}
@@ -114,7 +155,17 @@ func (s *daemon) spamDrop(ctx context.Context, by string, args []string) (string
 		}
 		return out + "the site carries a group called spam, so gonn keeps no copies of dropped articles\n", nil
 	}
-	made, out, err := s.withOwnBuffer(ctx, by, groups.Spam, 0, site.SpamBufferBytes, request)
+	// Storage asks this under its lock, right before it makes the buffer.
+	may := func(size int64) error {
+		if err := s.roomForBuffer(size); err != nil {
+			return err
+		}
+		if agreed != anyBuffer && bytes != size {
+			return fmt.Errorf("nothing was changed, since this has to be asked first: %s?", spamBufferQuestion(size))
+		}
+		return nil
+	}
+	made, out, err := s.withOwnBuffer(ctx, by, groups.Spam, 0, site.SpamBufferBytes, may, request)
 	if err != nil {
 		return "", err
 	}
@@ -146,39 +197,69 @@ func (s *daemon) noSpamCopies() error {
 	return admission.NoRoomFor(groups.Spam, state.Groups, state.Storage)
 }
 
-// warnNoSpamCopies requires the daemon's mutex, or runs before the daemon serves. If a
-// check or a rule drops articles and there is no place for the copies, it logs that,
-// and returns a line for the operator. An edit by hand can lead to that, since only
-// the commands make the buffer.
-func (s *daemon) warnNoSpamCopies() string {
-	command := s.dropCommand()
-	if command == "" {
-		return ""
+// uncopiedDrop says that gonn drops articles and has no place for the copies. An edit by
+// hand can lead to that, since only the commands and the web make the buffer.
+type uncopiedDrop struct {
+	// Check or Rule is what drops, and the other is empty. If more than one does, this is
+	// one of them: to set it to drop once more makes the buffer for all.
+	Check spamfilter.Check `json:"check"`
+	Rule  string           `json:"rule"`
+	// Reason is why there is no place.
+	Reason string `json:"reason"`
+}
+
+func (d uncopiedDrop) command() string {
+	if d.Rule != "" {
+		return "gonn spam rule set " + d.Rule + " --action drop"
+	}
+	return "gonn spam mode " + string(d.Check) + " drop"
+}
+
+func (d uncopiedDrop) warning() string {
+	return fmt.Sprintf("warning: gonn keeps no copies of dropped articles: %s; use %s, which makes the buffer\n", d.Reason, d.command())
+}
+
+// dropsWithoutCopies requires the daemon's mutex, or runs before the daemon serves. It
+// returns nil if nothing drops articles, if there is a place for the copies, or if the
+// site carries a group called spam.
+func (s *daemon) dropsWithoutCopies() *uncopiedDrop {
+	drop := s.dropper()
+	if drop == nil {
+		return nil
 	}
 	err := s.noSpamCopies()
 	if err == nil {
-		return ""
+		return nil
 	}
-	slog.Warn("the spam filter drops articles without keeping copies in the group spam", "reason", err, "command", command)
-	return fmt.Sprintf("warning: gonn keeps no copies of dropped articles: %v; use %s, which makes the buffer\n", err, command)
+	drop.Reason = err.Error()
+	return drop
 }
 
-// dropCommand requires the daemon's mutex, or runs before the daemon serves. It
-// returns the command that sets to drop what drops articles already, or nothing if
-// nothing does. If there is more than one, each makes the buffer.
-func (s *daemon) dropCommand() string {
+// dropper returns the first check or rule that drops articles, or nil.
+func (s *daemon) dropper() *uncopiedDrop {
 	for _, check := range s.cfg.Spam.Checks() {
 		if check.Mode == spamfilter.Drop {
-			return "gonn spam mode " + string(check.Check) + " drop"
+			return &uncopiedDrop{Check: check.Check}
 		}
 	}
 	now := time.Now()
 	for i := range s.spamRules.Len() {
 		if rule := s.spamRules.At(i); rule.Action == spamrules.Drop && !s.spamRules.Over(i, now) {
-			return "gonn spam rule set " + rule.Name + " --action drop"
+			return &uncopiedDrop{Rule: rule.Name}
 		}
 	}
-	return ""
+	return nil
+}
+
+// warnNoSpamCopies requires the daemon's mutex, or runs before the daemon serves. If
+// gonn dropsWithoutCopies, it logs that and returns a line for the operator.
+func (s *daemon) warnNoSpamCopies() string {
+	drop := s.dropsWithoutCopies()
+	if drop == nil {
+		return ""
+	}
+	slog.Warn("the spam filter drops articles without keeping copies in the group spam", "reason", drop.Reason, "command", drop.command())
+	return drop.warning()
 }
 
 // checkDropSetting refuses to set a check to drop with config set while there is

@@ -1,0 +1,34 @@
+{
+  "values": {
+    "spam.binary": "report",
+    "spam.binary-groups": "local.files.*",
+    "spam.body": "report",
+    "spam.body-followup-limit": "10",
+    "spam.body-limit": "8",
+    "spam.crosspost": "report",
+    "spam.crosspost-limit": "14",
+    "spam.exempt-moderated": "true",
+    "spam.host": "off",
+    "spam.host-limit": "20",
+    "spam.sender": "drop",
+    "spam.sender-limit": "20"
+  },
+  "defaults": {
+    "spam.binary": "report",
+    "spam.binary-groups": "",
+    "spam.body": "report",
+    "spam.body-followup-limit": "10",
+    "spam.body-limit": "5",
+    "spam.crosspost": "report",
+    "spam.crosspost-limit": "14",
+    "spam.exempt-moderated": "true",
+    "spam.host": "report",
+    "spam.host-limit": "20",
+    "spam.sender": "report",
+    "spam.sender-limit": "20"
+  },
+  "set_by": {
+    "spam.sender-limit": "GONN_SPAM_SENDER_LIMIT"
+  },
+  "without_copies": { "check": "sender", "rule": "", "reason": "article storage has no metabuf spam with an active buffer" }
+}

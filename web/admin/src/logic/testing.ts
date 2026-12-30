@@ -34,17 +34,20 @@ export async function settled(): Promise<void> {
 /**
  * The app with a gonn that has these answers, by method and path without the query.
  * `answers` can be changed later. `asked` has the requests since it was emptied, with an
- * "r" in front of those that the page made by itself.
+ * "r" in front of those that the page made by itself. The frame asks for the jobs on
+ * every page, which is only noted if the test has an answer for that.
  */
 export function testApp(own: Record<string, Answer> = {}, hash = "") {
-  const answers: Record<string, Answer> = { "GET /session": full, "GET /site": site, "DELETE /session": undefined, ...own };
+  const answers: Record<string, Answer> = { "GET /session": full, "GET /site": site, "DELETE /session": undefined, "GET /jobs": { jobs: [] }, ...own };
   const asked: string[] = [];
   const bodies: unknown[] = [];
   /** The last one of each call. */
   const timeouts: Record<string, number | undefined> = {};
   const api: Caller = async (method, path, { body, headers, signal, timeout } = {}) => {
-    asked.push(`${headers?.["Gonn-Refresh"] ? "r " : ""}${method} ${path}`);
-    bodies.push(body);
+    if (path !== "/jobs" || "GET /jobs" in own) {
+      asked.push(`${headers?.["Gonn-Refresh"] ? "r " : ""}${method} ${path}`);
+      bodies.push(body);
+    }
     const name = `${method} ${path.split("?")[0]}`;
     timeouts[name] = timeout;
     if (!(name in answers)) {

@@ -411,6 +411,9 @@ type SpamHits struct {
 type SpamRuleHits struct {
 	Name string
 	Hits int64
+	// Kept says that the history of metrics has the rule, which has only the first of
+	// spamfilter.Filter.TopRules.
+	Kept bool
 }
 
 // SpamKeys says how many keys a check of the spam filter counts now, and how many

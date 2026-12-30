@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"gonn/internal/admins"
@@ -59,6 +60,9 @@ func getHistory(c *call, in historyInput) (any, error) {
 	}
 	if len(in.Series) > maxSeries {
 		return nil, badRequest(fmt.Sprintf("These are %d series. One request can have %d.", len(in.Series), maxSeries))
+	}
+	if c.Access != admins.Full && slices.ContainsFunc(in.Series, hidden) {
+		return nil, errReadOnly
 	}
 	const kept = int(metrichistory.Kept / time.Second)
 	now := time.Now()

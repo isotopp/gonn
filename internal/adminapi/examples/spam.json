@@ -1,0 +1,145 @@
+{
+  "checks": [
+    {
+      "check": "crosspost",
+      "mode": "report",
+      "limits": [
+        {
+          "setting": "spam.crosspost-limit",
+          "value": 14
+        }
+      ],
+      "hits": {
+        "last_day": 3,
+        "last_week": 41,
+        "dropped_last_day": 0,
+        "dropped_last_week": 0
+      }
+    },
+    {
+      "check": "binary",
+      "mode": "report",
+      "limits": [],
+      "hits": {
+        "last_day": 0,
+        "last_week": 0,
+        "dropped_last_day": 0,
+        "dropped_last_week": 0
+      }
+    },
+    {
+      "check": "body",
+      "mode": "report",
+      "limits": [
+        {
+          "setting": "spam.body-limit",
+          "value": 5
+        },
+        {
+          "setting": "spam.body-followup-limit",
+          "value": 10
+        }
+      ],
+      "hits": {
+        "last_day": 120,
+        "last_week": 310,
+        "dropped_last_day": 0,
+        "dropped_last_week": 0
+      }
+    },
+    {
+      "check": "sender",
+      "mode": "drop",
+      "limits": [
+        {
+          "setting": "spam.sender-limit",
+          "value": 20
+        }
+      ],
+      "hits": {
+        "last_day": 95,
+        "last_week": 95,
+        "dropped_last_day": 90,
+        "dropped_last_week": 90
+      }
+    },
+    {
+      "check": "host",
+      "mode": "off",
+      "limits": [
+        {
+          "setting": "spam.host-limit",
+          "value": 20
+        }
+      ],
+      "hits": {
+        "last_day": 0,
+        "last_week": 0,
+        "dropped_last_day": 0,
+        "dropped_last_week": 0
+      }
+    }
+  ],
+  "rule_hits": {
+    "last_day": 1,
+    "last_week": 7,
+    "dropped_last_day": 0,
+    "dropped_last_week": 6
+  },
+  "exempt_moderated": true,
+  "binary_groups": "local.files.*",
+  "floods": {
+    "running": 2,
+    "largest": [
+      {
+        "check": "sender",
+        "peer": "upstream.example",
+        "account": "",
+        "first": "2026-12-30T13:41:00Z",
+        "last": "2026-12-30T14:05:00Z",
+        "articles": 95,
+        "dropped": 90,
+        "drops_now": true,
+        "limit": 20
+      },
+      {
+        "check": "body",
+        "peer": "",
+        "account": "alice",
+        "first": "2026-12-30T14:01:00Z",
+        "last": "2026-12-30T14:04:00Z",
+        "articles": 6,
+        "dropped": 0,
+        "drops_now": false,
+        "limit": 5
+      }
+    ]
+  },
+  "rules": {
+    "total": 3,
+    "over": 1,
+    "most_hits": [
+      "casino",
+      "alice-bot",
+      "old"
+    ]
+  },
+  "peers": [
+    {
+      "name": "upstream.example",
+      "reported": 101,
+      "dropped": 90
+    },
+    {
+      "name": "both.example",
+      "reported": 12,
+      "dropped": 0
+    },
+    {
+      "name": "quiet.example",
+      "reported": 0,
+      "dropped": 0
+    }
+  ],
+  "without_copies": { "check": "sender", "rule": "", "reason": "article storage has no metabuf spam with an active buffer" }
+}

@@ -38,6 +38,7 @@ var (
 	errOtherSite    = &apiError{status: http.StatusForbidden, code: "other_site", text: "The request came from another site."}
 	errReadOnly     = &apiError{status: http.StatusForbidden, code: "read_only", text: "Your account can only see the statistics."}
 	errNotFound     = &apiError{status: http.StatusNotFound, code: "not_found", text: "Not found."}
+	errNoJob        = &apiError{status: http.StatusNotFound, code: "not_found", text: "There is no such job. gonn forgets a job an hour after its end, and when it stops."}
 	errWrongMethod  = &apiError{status: http.StatusMethodNotAllowed, code: "wrong_method", text: "This address does not take that method."}
 	errReload       = &apiError{status: http.StatusConflict, code: "reload", text: "gonn has another version of this page. Load it again."}
 	errTooLarge     = &apiError{status: http.StatusRequestEntityTooLarge, code: "too_large", text: "The request is too large."}

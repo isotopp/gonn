@@ -100,9 +100,10 @@ type Options struct {
 	Users   *userdb.Set
 	// Admins are the accounts of the admin interface. Without them there is none.
 	Admins *admins.Registry
-	// AdminAct and AdminSite are Act and Site of adminapi.Options, and
-	// AdminAttention is Attention.
-	AdminAct       func(account string, req control.Request) (control.Response, error)
+	// AdminContext, AdminAct, AdminSite and AdminAttention are Context, Act, Site
+	// and Attention of adminapi.Options.
+	AdminContext   context.Context
+	AdminAct       func(ctx context.Context, account string, req control.Request) (control.Response, error)
 	AdminSite      func() any
 	AdminAttention func(context.Context) (attention.List, error)
 	// Metrics reads the history of metrics, for the admin interface (see History of
@@ -235,7 +236,8 @@ func New(options Options) *Service {
 			builds = append(builds, version.Build())
 		}
 		s.adminAPI = adminapi.New(adminapi.Options{
-			Accounts: options.Admins, Logins: s.logins, Builds: builds, Act: options.AdminAct, Site: options.AdminSite,
+			Accounts: options.Admins, Logins: s.logins, Builds: builds,
+			Context: options.AdminContext, Act: options.AdminAct, Site: options.AdminSite,
 			Attention: options.AdminAttention, History: metrics,
 			Overview: func(ctx context.Context) any { return s.overview(ctx, s.metrics) },
 		})

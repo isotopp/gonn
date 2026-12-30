@@ -31,6 +31,8 @@ export class Edit<S> {
   state: Editing<S>;
   /** Sends the last save again. It is there only if gonn was busy, and so changed nothing. */
   retry: (() => void) | undefined;
+  /** What gonn answered to the last change that was done. */
+  answer: unknown;
   private readonly listeners = new Set<() => void>();
   private readonly loader: Loader<Marked<S>> | undefined;
   private readonly key: string;
@@ -139,6 +141,12 @@ export class Edit<S> {
     return Object.keys(this.typed).length > 0;
   }
 
+  /** Shows what gonn has in these fields. */
+  forget(fields: readonly string[]): void {
+    this.typed = Object.fromEntries(Object.entries(this.typed).filter(([name]) => !fields.includes(name)));
+    this.set({});
+  }
+
   /** Shows what gonn has in all fields. */
   discard(): void {
     this.typed = {};
@@ -161,7 +169,7 @@ export class Edit<S> {
     }
     const sent = this.typed;
     try {
-      await this.app.change(method, path, body, { mark: this.base.mark });
+      this.answer = await this.app.change<unknown>(method, path, body, { mark: this.base.mark });
     } catch (error) {
       const present = presentOf<S>(error);
       if (!present) {

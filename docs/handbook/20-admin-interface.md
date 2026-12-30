@@ -1,6 +1,6 @@
 # 20. The admin interface
 
-gonn has web pages for the people who run the site. They show in the browser whether the site is well, how the feed, the peers and the disk did over the last hour, day, week and 90 days, and who changed what. They also do the daily work: decide on control messages and new groups, and set up groups, readers and peers. This chapter says how to switch them on, who gets in, how to use them, and what to do if somebody got in who should not.
+gonn has web pages for the people who run the site. They show in the browser whether the site is well, how the feed, the peers and the disk did over the last hour, day, week and 90 days, and who changed what. They also do the daily work: decide on control messages and new groups, and set up groups, readers, peers and the spam filter. This chapter says how to switch them on, who gets in, how to use them, and what to do if somebody got in who should not.
 
 **Some things need the `gonn` commands,** such as storage and the settings of the site. [The table below](#what-the-pages-can-change) has the limits.
 
@@ -46,12 +46,15 @@ Only admin accounts do. The login of a reader or a peer does not work here, not 
 |---|---|---|
 | Made with | `gonn admin add <name>` | `gonn admin add <name> --read-only` |
 | Overview, feed, peers, storage, readers, searches | yes | yes |
+| Spam filter: its numbers | yes | yes |
 | Settings of the peers, and changes to them | yes | no |
 | Groups, control messages, unknown groups, junk list | yes | no |
 | Reader accounts | yes | no |
+| Spam hits with their articles, spam rules, checks and limits | yes | no |
+| Jobs | yes | no |
 | Journal | yes | no |
 
-**Give read-only access to those who only want to know how the site does,** such as a colleague on call. It covers the statistics, with the names of your peers and buffers and whether a feed is paused. It has no address, login or setting of a peer, no names of readers or groups, and no errors with paths, so it shows less than `gonn stats` prints. It can change nothing. gonn checks the access at every request, not only in the menu.
+**Give read-only access to those who only want to know how the site does,** such as a colleague on call. It covers the statistics, with the names of your peers and buffers and whether a feed is paused. It has no address, login or setting of a peer, no names of readers, groups or spam rules, and no errors with paths, so it shows less than `gonn stats` prints. It can change nothing. gonn checks the access at every request, not only in the menu.
 
 ```console
 $ gonn admin add --site /var/lib/gonn guest --read-only --password-file guest.pw
@@ -133,6 +136,7 @@ After the next login you are back on the same page. An account can have 20 sessi
 | Unknown groups and the junk list | Switching [`junk`](07-groups.md#the-group-junk) on and off |
 | Reader accounts | Admin accounts |
 | Peers, their groups, staff logins, pauses and queues | A peer's [CA file](08-peers.md#options). Its [queue window](08-peers.md#the-queue-window) has no command: edit `identity.yaml` and reload |
+| [Spam rules](19-spam-filter.md#rules-of-your-own), the modes and limits of the checks, and which peers are only reported | [`gonn spam test`](19-spam-filter.md#let-something-through), which says what the whole filter would do with an article |
 | | [Storage](06-storage.md), the [settings of the site](05-configuration.md), the message of the day |
 
 Some of these are left out for good, so that a stolen session cannot do them. [Chapter 15](15-security.md#what-an-admin-session-cannot-do) has the reasons.
@@ -147,12 +151,14 @@ If a file has an edit that is not loaded, gonn refuses the change in the browser
 
 Once a week, somebody has to decide what gonn leaves to you. In the browser this takes a few minutes:
 
-1. **Overview.** Read the list from the top. If all is well and nothing waits, only steps 5 and 6 remain.
+1. **Overview.** Read the list from the top. If all is well and nothing waits, only the spam and the last two steps remain.
 2. **Control messages.** A message waits because gonn does not know whether it is genuine, or leaves it to you. The mark beside it [says why](07-groups.md#the-review-list). Open the message, and compare it with the lists that its hierarchy publishes. **Approve what you found to be right, and ignore the rest.** Never approve an `rmgroup` only because it looks official: anybody can write one.
 3. **Checkgroups** are among these messages. **Choose the changes** shows what would change. Additions are ticked and removals are not: tick a removal only if you know that the group is gone. What you leave out does not come up again before the next `checkgroups`.
 4. **Unknown groups.** For each group gonn proposes an answer and says why. Look at the peers, the authors and the last article. Take what your readers may want, junk what is misspelt or advertising, and leave the rest for later. If the junk list has grown, [send the exclusions to your upstream](09-subscriptions.md#tell-the-upstream-what-you-do-not-want).
-5. **Peers.** Look for a queue that only grows, and for a feed that is paused and should not be.
-6. **Journal.** Set **When** to the last seven days. Is there a change that none of you made? Then go to [After a break-in](#after-a-break-in).
+5. **Spam hits.** Once a check or a rule drops articles, set **Says** to **drop** and go through what was dropped. **Nobody else will tell you of a mistake.** [Chapter 19](19-spam-filter.md#when-a-good-article-was-dropped) says what to do about one. While all is in `report`, look whether the hits are right, and whether a check is [ready to drop](19-spam-filter.md#switch-a-check-to-drop).
+6. **Spam rules.** Set **Which** to **Past their last day**, and then to **Without a hit**. Remove what nobody needs any more.
+7. **Peers.** Look for a queue that only grows, and for a feed that is paused and should not be.
+8. **Journal.** Set **When** to the last seven days. Is there a change that none of you made? Then go to [After a break-in](#after-a-break-in).
 
 By keyboard the unknown groups go fastest: `c` creates, `j` junks, `l` is for later, and Enter takes the proposal. If you speak to your browser, switch the single keys off on that page, since a word may be taken for one.
 
@@ -181,6 +187,9 @@ Below it is the list, the worst first. **What to do** leads to the part of this 
 
 - free space below twice [`disk.min-free`](../reference/environment.md#free-space). Below `disk.min-free` itself, gonn takes no more articles.
 - [control messages](07-groups.md#the-review-list) that wait for review, and [unknown groups](07-groups.md#from-the-list-to-the-decision) that wait for a decision.
+- a [flood of spam](19-spam-filter.md#floods) that runs now, and whether its articles get into the groups. It leaves the list when the flood is over.
+- [rules of the spam filter](19-spam-filter.md#keep-something-out) past their last day. They no longer do anything.
+- a spam filter that drops articles and [keeps no copies](19-spam-filter.md#switch-a-check-to-drop), so that you cannot look for mistakes. The page **Checks and limits** makes the buffer that is missing.
 - what gonn could not read, since then the list may lack something.
 
 **The list cannot say that gonn is down,** nor that the port cannot be reached from outside: gonn cannot see either. For that you need a [check from another machine](11-monitoring.md#external-checks).
@@ -272,6 +281,59 @@ The page has no names. Who posts what is not in the statistics.
 
 If searches are [switched off](12-maintenance.md#the-header-file-for-searches), the page says that it has no values.
 
+### Spam filter: what does it find?
+
+The page has what [`gonn spam status`](19-spam-filter.md#read-the-reports) shows, and the past.
+
+- **Floods** that run now are at the top, the largest first, with who sent the first article. "They get through" means that no check or rule drops them: [decide what to do](19-spam-filter.md#floods).
+- **Checks** has the mode and limit of each check, and its hits of the last day and week, those that were only reported and those that were dropped apart. With full access, its name leads to the hits. If nothing was found, or all checks are off, the page says so.
+
+| Chart | Look for |
+|---|---|
+| Hits by check | A sudden rise is a flood, or a check that is wrong about something new. |
+| Hits by peer | A peer that stands out for long. Tell its operator. |
+| Hits by rule | A rule that hits far more than you meant it to, or one that no longer hits and can go. |
+
+The last two have the five with the most hits in the time that you see. gonn keeps the past of the 50 rules with the most hits.
+
+A read-only account sees all rules together and not their names, since a name can say whom a rule is about. For a flood that a reader sends, it sees "a reader".
+
+[Chapter 19](19-spam-filter.md) says how to work with the filter. The next pages are for that, and for full access only.
+
+### Spam hits: is the filter right?
+
+Each hit has the time, the subject and the sender, the check or rule that found it, what was counted and the limit, and what became of the article. The hits of one flood are one row, which opens.
+
+- **"Says" is the word of one check or rule.** What became of the article stands above it. The two can differ: a check that says `report` does not save an article that a rule drops.
+- **The subject leads to the article,** as [text without anything that loads or runs](19-spam-filter.md#read-the-reports), and from there to a rule for all that are like it.
+- **What became of an article?** takes a Message-ID and says whether gonn accepted the article, dropped it or never saw it. Use it when a peer or a reader asks. It works for articles without a hit too.
+- **"The article is not here any more"** means that it is no longer stored, or was a post that gonn refused. Then there is nothing to show and nothing to make a rule from.
+
+### Spam rules: what do yours do?
+
+The list has the rules in the order of the file, with how often and when each last hit. **Which** finds those without a hit and those past their last day. If you change the field, the pattern or the groups of a rule, it counts from the start.
+
+The form of a rule says what is wrong with a pattern while you type. You can [try the rule](19-spam-filter.md#keep-something-out) on the stored articles and on a single one before you save it.
+
+### Checks and limits: when does a check hit?
+
+For each check there are its mode and its limits, each with a button of its own. Below them are the moderated groups and the peers. All of it takes effect at once.
+
+- **Before a check goes to `drop`,** the page shows its latest hits and asks. If there is no buffer for the copies yet, it says how much space that takes, and makes it if you agree.
+- **Beside a limit** stands how many of the known hits another one would have left. Hits for which "gonn cannot tell" are mostly from before the limit was changed, or no longer in the list.
+- **If a flag or a variable sets a value,** the page names it and has no form, since a change in `site.yaml` would do nothing.
+
+### Jobs: what runs in the background?
+
+What takes long runs as a job, such as the try of a spam rule. A job does not need your browser: close the page, and it goes on.
+
+- **A line at the top of each page** says what runs, and tells when it has ended. The page **Jobs** has all of them with their progress and result, whoever started them. One that has ended stays there for an hour.
+- **To stop a job,** press **Stop** beside it, here or on the page where it began. Every admin with full access can stop the jobs of the others. A job without the button cannot be stopped halfway.
+- **At most four run at once,** and only one of each kind.
+- **When gonn stops, all jobs end.** They do not begin again by themselves.
+
+A job that changes something is in the [journal](#the-journal) when it has ended. A try changes nothing, so it is not there.
+
 ### Groups, control messages, unknown groups and reader accounts
 
 These are pages to change something. The chapters on [groups](07-groups.md) and [readers](10-readers.md) explain them, beside the commands that do the same.
@@ -353,13 +415,19 @@ The first list has every change that was made with this account in the browser. 
 | `peer.inbound.set`, `peer.legacy.inbound.set` | A way to send you articles | `gonn peer remove`, or set the right login again |
 | `peer.user.add`, `peer.user.rotate` | A login for the peers' app | `gonn peer user remove`, or `rotate` |
 | `group.…`, `controlmsg.…` | Nothing, but your groups are not as they were | Add the missing groups again. `group.remove`, `group.apply` and `controlmsg.apply-checkgroups` name them, the removed ones first; if the entry says "and 30 more", take the names from the lines `groups removed` in the log. Articles that are [still stored](07-groups.md#what-removing-a-group-does) come back. Check the junk list. |
+| `spam.drop` | A rule or a check that keeps out whatever they like. No peer notices. | For a rule, `gonn spam rule remove`, or set it right again. For a check, `gonn spam mode <check> report`. |
+| `spam.rule.add`, `spam.rule.set`, `spam.rule.remove` | With `action=accept`, a way past your filter | `gonn spam rule list`. Remove what you do not know, and correct the others. |
+| `config.set` with `spam.…` | A filter that is off, or limits so low that a check that drops takes most articles | `gonn spam status` has the modes and limits. Set them again with `gonn spam mode` and `gonn config set`. |
+| `peer.spam` | With `report`, a peer whose spam gets in | `gonn peer spam <peer> check` |
 | `peer.purge`, `peer.remove`, `user.remove` | Nothing | A queue is lost. A removed peer [can be brought back](08-peers.md#removing-a-peer). A reader needs a new account. |
+
+**What was dropped does not come back.** If you find a rule or a check that dropped articles, set it right first. Then see what is lost with `gonn spam list --limit 0`, or in the group [`spam`](19-spam-filter.md#the-copies-in-spam). The list keeps only the latest 100 hits of one rule, so after a rule that dropped everything, most are not in it. The metric `gonn_articles_total{decision="spam"}` has the number.
 
 **These logins outlive the admin's:** locking the account does not end them. `gonn admin log --about <name>` shows all that happened to one of them.
 
 Look at the second list as well: if you find entries by `command` that nobody of you made, somebody has a shell on the server, or the rights of the daemon user. That is worse, and the web interface is not your problem then. Compare with `site changed` in the log.
 
-**4. Know what they saw.** With read-only access, the statistics with the names of your peers. With full access also the groups, the readers with what each may read, the peers with their addresses and login names, and the journal. No stored password: the interface never shows one, except a new one that it has just made up. A new reader account could read every article.
+**4. Know what they saw.** With read-only access, the statistics with the names of your peers. With full access also the groups, the readers with what each may read, the peers with their addresses and login names, the hits of the spam filter with the names of readers whose posts were hit, and the journal. Also every stored article, since the pages of the spam filter show them. No stored password: the interface never shows one, except a new one that it has just made up. A new reader account could read every article.
 
 **5. Set a new password, and only then unlock the account:**
 

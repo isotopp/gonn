@@ -27,6 +27,10 @@ type SpamFilter interface {
 	Look(spamfilter.Article) spamfilter.Verdict
 	// Try says whether other rules fit the article, and changes nothing.
 	Try(spamrules.Rules, spamfilter.Article) (fits, exempt bool)
+	// Traits returns what a rule could go by to find articles like this one.
+	Traits(spamfilter.Article) []spamfilter.Trait
+	// Explain says why one rule fits the article, or does not, and changes nothing.
+	Explain(spamrules.Rules, spamfilter.Article) (explained spamrules.Explained, exempt bool)
 	// Undo takes the article of a verdict out of the counts.
 	Undo(spamfilter.Verdict)
 }
@@ -174,6 +178,20 @@ func (a *Service) LookForSpam(raw []byte, identity string) (verdict spamfilter.V
 func (a *Service) TrySpamRules(rules spamrules.Rules, raw []byte, identity string, arrived time.Time) (fits, exempt bool, err error) {
 	err = a.inspect(raw, identity, arrived, func(candidate spamfilter.Article) { fits, exempt = a.spam.Try(rules, candidate) })
 	return fits, exempt, err
+}
+
+// SpamTraits returns what a rule could go by to find articles like a stored one. It
+// changes nothing. identity is as in LookForSpam.
+func (a *Service) SpamTraits(raw []byte, identity string) (traits []spamfilter.Trait, err error) {
+	err = a.inspect(raw, identity, a.now(), func(candidate spamfilter.Article) { traits = a.spam.Traits(candidate) })
+	return traits, err
+}
+
+// ExplainSpamRule says why one rule (spamrules.Alone) fits an article, or does not, and
+// whether the filter leaves the article out. It is otherwise as TrySpamRules.
+func (a *Service) ExplainSpamRule(rule spamrules.Rules, raw []byte, identity string) (explained spamrules.Explained, exempt bool, err error) {
+	err = a.inspect(raw, identity, a.now(), func(candidate spamfilter.Article) { explained, exempt = a.spam.Explain(rule, candidate) })
+	return explained, exempt, err
 }
 
 // inspect gives look an article as the filter sees it when a peer sends it. A panic

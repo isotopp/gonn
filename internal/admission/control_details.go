@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"gonn/internal/articletext"
@@ -301,19 +300,12 @@ func writeParts(text *strings.Builder, raw []byte, parts []articletext.Part) {
 func visibleLine(line string) (string, bool) {
 	var shown strings.Builder
 	count := 0
-	for at, r := range line {
+	for at, character := range articletext.Visible(line) {
 		if count++; count > maxShownLine {
 			fmt.Fprintf(&shown, " [%d more characters]", utf8.RuneCountInString(line[at:]))
 			return shown.String(), true
 		}
-		switch {
-		case r == '\t':
-			shown.WriteRune(r)
-		case unicode.IsControl(r), r == '\u2028', r == '\u2029', unicode.Is(unicode.Cf, r) && r != '\u00AD' && r != '\u200C' && r != '\u200D':
-			fmt.Fprintf(&shown, "[U+%04X]", r)
-		default:
-			shown.WriteRune(r)
-		}
+		shown.WriteString(character)
 	}
 	return shown.String(), false
 }

@@ -7,12 +7,18 @@ import { ControlMessagePage } from "./pages/control-message";
 import { ControlMessagesPage } from "./pages/control-messages";
 import { Group } from "./pages/group";
 import { Groups } from "./pages/groups";
+import { JobsPage } from "./pages/jobs";
 import { Journal } from "./pages/journal";
 import { Overview } from "./pages/overview";
 import { FeedPage, ReadersPage, SearchesPage } from "./pages/metrics";
 import { NewPeerPage, PeerSettingsPage } from "./pages/peer-settings";
 import { PeerPage, PeersPage } from "./pages/peers";
 import { NewReaderPage, ReaderAccountPage, ReaderAccountsPage } from "./pages/readers";
+import { SpamPage } from "./pages/spam";
+import { SpamChecksPage } from "./pages/spam-checks";
+import { SpamArticlePage } from "./pages/spam-article";
+import { SpamHitsPage } from "./pages/spam-hits";
+import { NewSpamRulePage, SpamRulePage, SpamRulesPage } from "./pages/spam-rules";
 import { StoragePage } from "./pages/storage";
 import { JunkListPage } from "./pages/junk";
 import { UnknownGroups } from "./pages/unknown";
@@ -37,11 +43,21 @@ export const pages: readonly Page[] = [
   { path: "/unknown", title: "Unknown groups", access: "full", chapter: "07-groups", view: UnknownGroups },
   { path: "/unknown/junk-list", title: () => "The junk list", access: "full", chapter: "07-groups", view: JunkListPage }, // Not in the menu.
 
+  // Read-only accounts see its numbers. What changes something is on pages of its own.
+  { path: "/spam", title: "Spam filter", access: "read-only", chapter: "19-spam-filter", view: SpamPage },
+  { path: "/spam/hits", title: "Spam hits", access: "full", chapter: "19-spam-filter", view: SpamHitsPage },
+  { path: "/spam/hits/:message", title: () => "Article", access: "full", chapter: "19-spam-filter", view: SpamArticlePage },
+  { path: "/spam/rules", title: "Spam rules", access: "full", chapter: "19-spam-filter", view: SpamRulesPage },
+  { path: "/spam/rules/:rule", title: ({ rule }) => `Rule ${rule}`, access: "full", chapter: "19-spam-filter", view: SpamRulePage },
+  { path: "/spam/new-rule", title: () => "Add a spam rule", access: "full", chapter: "19-spam-filter", entry: "/spam/rules", view: NewSpamRulePage },
+  { path: "/spam/checks", title: "Checks and limits", access: "full", chapter: "19-spam-filter", view: SpamChecksPage },
+
   // The accounts of readers. Read-only accounts have only their metrics, on /readers.
   { path: "/reader-accounts", title: "Reader accounts", access: "full", chapter: "10-readers", view: ReaderAccountsPage },
   { path: "/reader-accounts/:reader", title: ({ reader }) => reader!, access: "full", chapter: "10-readers", view: ReaderAccountPage },
   { path: "/new-reader", title: () => "Add a reader", access: "full", chapter: "10-readers", view: NewReaderPage },
 
   { path: "/control-messages/:id/checkgroups", title: () => "Checkgroups", access: "full", chapter: "07-groups", view: CheckgroupsPage },
+  { path: "/jobs", title: "Jobs", access: "full", chapter: "12-maintenance", view: JobsPage },
   { path: "/journal", title: "Journal", access: "full", chapter: "15-security", view: Journal },
 ];

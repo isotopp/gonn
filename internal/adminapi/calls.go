@@ -23,11 +23,19 @@ func register(s *Service) {
 
 	handle(s, "POST /patterns/try", act("group.try", triedPatterns))
 
+	handle(s, "GET /jobs", do(listJobs))
+	handle(s, "GET /jobs/{id}", do(getJob))
+	handle(s, "DELETE /jobs/{id}", do(stopJob))
+
 	registerGroups(s)
 	registerControlMessages(s)
 	registerReaders(s)
 	registerPeers(s)
 	registerUnknownGroups(s)
+	registerSpam(s)
+	registerSpamChecks(s)
+	registerSpamHits(s)
+	registerSpamRules(s)
 }
 
 // sessionInfo is the answer to a login and to GET /session.

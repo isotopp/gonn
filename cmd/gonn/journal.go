@@ -25,11 +25,23 @@ type journal interface {
 // for control.Timeout, and must not miss what its action did.
 const journalWait = 2 * time.Second
 
+// enterResult enters a change that ended with err. If the end of ctx cut it short, the
+// entry says why ctx ended: gonn was told to stop, or an admin stopped the job.
+func (s *daemon) enterResult(ctx context.Context, by string, req control.Request, err error, named ...string) {
+	failure := ""
+	if err != nil {
+		failure = err.Error()
+		if cause := context.Cause(ctx); cause != nil {
+			failure = strings.ReplaceAll(failure, context.Canceled.Error(), cause.Error())
+		}
+	}
+	s.enter(ctx, by, req, failure, named...)
+}
+
 // enter writes a change that by asked for to the log and the journal, whether it
 // worked or failed with the error failure. named are the things that the action
-// named itself. If the journal cannot be written, it
-// logs that, and the change stands. It takes no lock of the daemon, and the
-// caller holds none.
+// named itself. If the journal cannot be written, it logs that, and the change
+// stands. It takes no lock of the daemon, and the caller holds none.
 func (s *daemon) enter(ctx context.Context, by string, req control.Request, failure string, named ...string) {
 	what := control.Describe(req, failure, named...)
 	entry := metadata.JournalEntry{At: time.Now(), By: by, Action: req.Action,
