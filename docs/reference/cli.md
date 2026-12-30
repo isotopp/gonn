@@ -444,7 +444,7 @@ The [spam filter](nntp-responses.md#the-spam-filter) looks at the articles of pe
 | Command | Does |
 |---|---|
 | `spam mode <check> <off\|report\|drop> [--yes]` | Set `spam.<check>`, as `config set` does. The checks are `crosspost`, `binary`, `body`, `sender` and `host`. With `drop`, first make a buffer if [`spam`](#the-group-spam) has none. Says how much space that takes and asks first on a terminal. |
-| `spam status [--output json]` | Show the mode and the limits of each check, how many articles and posts it hit in the last day and the last week, and which groups are left out. |
+| `spam status [--output json]` | Show the mode and the limits of each check, how many articles and posts it hit in the last day and the last week, and which groups are left out. It also shows how many hits dropped the article, floods that run now, and how many rules are past their last day, if there are any. |
 | `spam list [--check <check>] [--rule <name>] [--peer <peer>] [--account <username>] [--limit <n>] [--output json]` | List [what the filter found](#the-list-of-hits), the latest first: 50 hits, or `--limit`, with 0 for all. The other options leave out all other hits. `--check rule` lists those of all your rules. |
 | `spam show <message-id> [--full] [--output json]` | Show what became of an article, its hits, and the article itself, if it is still here. A long one is cut unless `--full` is set. |
 | `spam test <file\|message-id> [--output json]` | Say what the filter would do with an article if a peer sent it now, and [count nothing](#the-list-of-hits). `-` reads standard input. |

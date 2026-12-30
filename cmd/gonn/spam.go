@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -13,9 +15,12 @@ import (
 	"github.com/spf13/cobra"
 
 	"gonn/internal/control"
+	"gonn/internal/management"
+	"gonn/internal/peers"
 	siteconfig "gonn/internal/site"
 	"gonn/internal/sitefile"
 	"gonn/internal/spamfilter"
+	"gonn/internal/spamrules"
 	"gonn/internal/spamstats"
 )
 
@@ -102,6 +107,49 @@ type spamStatus struct {
 	RuleHits        spamstats.Recent `json:"rule_hits"`
 	ExemptModerated bool             `json:"exempt_moderated"`
 	BinaryGroups    string           `json:"binary_groups"`
+	Floods          spamFloods       `json:"floods"`
+	Rules           spamRuleTotals   `json:"rules"`
+	// Peers has all peers that may send articles, those with the most hits first.
+	Peers []peerSpam `json:"peers"`
+}
+
+// spamFloods are the floods that run now.
+type spamFloods struct {
+	Running int `json:"running"`
+	// Largest has at most maxShownFloods of them.
+	Largest []spamFlood `json:"largest"`
+}
+
+const maxShownFloods = 20
+
+type spamFlood struct {
+	Check spamfilter.Check `json:"check"`
+	// Peer or Account sent the first article, and the other one is empty.
+	Peer    string    `json:"peer"`
+	Account string    `json:"account"`
+	First   time.Time `json:"first"`
+	Last    time.Time `json:"last"`
+	// Dropped is how many of Articles did not get in, and DropsNow says that the
+	// latest did not.
+	Articles int  `json:"articles"`
+	Dropped  int  `json:"dropped"`
+	DropsNow bool `json:"drops_now"`
+	Limit    int  `json:"limit"`
+}
+
+type spamRuleTotals struct {
+	Total int `json:"total"`
+	// Over counts those past their last day.
+	Over int `json:"over"`
+	// MostHits has the names of those that the history of metrics has.
+	MostHits []string `json:"most_hits"`
+}
+
+// peerSpam has the hits on the articles of a peer since the start.
+type peerSpam struct {
+	Name     string `json:"name"`
+	Reported int64  `json:"reported"`
+	Dropped  int64  `json:"dropped"`
 }
 
 type checkStatus struct {
@@ -113,17 +161,62 @@ func (s *daemon) spamStatus(args []string) (spamStatus, error) {
 	if len(args) != 0 {
 		return spamStatus{}, errors.New("status takes no arguments")
 	}
-	settings := s.config().Spam
-	recent := s.spamStats.Recent(time.Now())
+	s.mu.Lock()
+	settings, registry, rules := s.cfg.Spam, s.peers, s.spamRules
+	s.mu.Unlock()
+	now := time.Now()
+	recent := s.spamStats.Recent(now)
 	var checks []checkStatus
 	for _, check := range settings.Checks() {
 		checks = append(checks, checkStatus{check, recent[check.Check]})
 	}
-	return spamStatus{Checks: checks, RuleHits: recent[spamfilter.ByRule], ExemptModerated: settings.ExemptModerated, BinaryGroups: settings.BinaryGroups}, nil
+	return spamStatus{
+		Checks: checks, RuleHits: recent[spamfilter.ByRule], ExemptModerated: settings.ExemptModerated, BinaryGroups: settings.BinaryGroups,
+		Floods: floodsOf(s.spamStats.Floods(now)),
+		Rules:  spamRuleTotals{Total: rules.Len(), Over: rulesOver(rules, now), MostHits: s.spam.TopRules(management.SpamRulesKept)},
+		Peers:  s.spamByPeer(registry),
+	}, nil
+}
+
+func floodsOf(running []spamstats.Flood) spamFloods {
+	list := spamFloods{Running: len(running), Largest: []spamFlood{}}
+	for _, flood := range running[:min(len(running), maxShownFloods)] {
+		list.Largest = append(list.Largest, spamFlood{
+			Check: flood.Check, Peer: flood.Peer, Account: flood.Account, First: flood.First.UTC(), Last: flood.Last.UTC(),
+			Articles: flood.Articles, Dropped: flood.Dropped, DropsNow: flood.DropsNow, Limit: flood.Limit,
+		})
+	}
+	return list
+}
+
+func rulesOver(rules spamrules.Rules, now time.Time) (over int) {
+	for i := range rules.Len() {
+		if rules.Over(i, now) {
+			over++
+		}
+	}
+	return over
+}
+
+func (s *daemon) spamByPeer(registry peers.Registry) []peerSpam {
+	var names []string
+	for _, peer := range registry.Entries() {
+		if peer.HasInbound() {
+			names = append(names, peer.Name)
+		}
+	}
+	list := []peerSpam{}
+	for _, peer := range s.spamStats.Counts(names, nil).Peers {
+		list = append(list, peerSpam(peer))
+	}
+	slices.SortFunc(list, func(a, b peerSpam) int {
+		return cmp.Or(cmp.Compare(b.Reported+b.Dropped, a.Reported+a.Dropped), cmp.Compare(a.Name, b.Name))
+	})
+	return list
 }
 
 // Text lists the checks in aligned columns, and then the groups that are left
-// out.
+// out. What was dropped, floods and old rules are there only if there are any.
 func (s spamStatus) Text() string {
 	var out strings.Builder
 	w := tabwriter.NewWriter(&out, 0, 0, 2, ' ', 0)
@@ -133,10 +226,14 @@ func (s spamStatus) Text() string {
 		for i, limit := range check.Limits {
 			limits[i] = fmt.Sprintf("%s %d", limit.Setting, limit.Value)
 		}
-		fmt.Fprintf(w, "%s\t%s\t%d\t%d\t%s\n", check.Check, check.Mode, check.Hits.Day, check.Hits.Week, cmp.Or(strings.Join(limits, ", "), "none"))
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", check.Check, check.Mode, hitsText(check.Hits.Day, check.Hits.DroppedDay), hitsText(check.Hits.Week, check.Hits.DroppedWeek), cmp.Or(strings.Join(limits, ", "), "none"))
 	}
 	_ = w.Flush()
-	fmt.Fprintf(&out, "hits of your rules: %d in the last day, %d in the last week\n", s.RuleHits.Day, s.RuleHits.Week)
+	fmt.Fprintf(&out, "hits of your rules: %s in the last day, %s in the last week\n",
+		hitsText(s.RuleHits.Day, s.RuleHits.DroppedDay), hitsText(s.RuleHits.Week, s.RuleHits.DroppedWeek))
+	if s.Rules.Over > 0 {
+		fmt.Fprintf(&out, "rules past their last day: %d\n", s.Rules.Over)
+	}
 	moderated := "checked"
 	if s.ExemptModerated {
 		moderated = "exempt"
@@ -147,5 +244,24 @@ func (s spamStatus) Text() string {
 		binary += ", and " + s.BinaryGroups
 	}
 	fmt.Fprintf(&out, "groups that take binaries: %s\n", binary)
+	for _, flood := range s.Floods.Largest {
+		from := "peer " + flood.Peer
+		if flood.Account != "" {
+			from = "account " + flood.Account
+		}
+		fmt.Fprintf(&out, "flood since %s: check %s, from %s, %d articles, %d dropped\n",
+			flood.First.Local().Format(time.DateTime), flood.Check, from, flood.Articles, flood.Dropped)
+	}
+	if more := s.Floods.Running - len(s.Floods.Largest); more > 0 {
+		fmt.Fprintf(&out, "%d more floods\n", more)
+	}
 	return out.String()
+}
+
+// hitsText is a number of hits, with how many of them dropped the article.
+func hitsText(hits, dropped int64) string {
+	if dropped == 0 {
+		return strconv.FormatInt(hits, 10)
+	}
+	return fmt.Sprintf("%d (%d dropped)", hits, dropped)
 }

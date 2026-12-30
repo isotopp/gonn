@@ -14,6 +14,7 @@ import { FeedPage, ReadersPage, SearchesPage } from "./pages/metrics";
 import { NewPeerPage, PeerSettingsPage } from "./pages/peer-settings";
 import { PeerPage, PeersPage } from "./pages/peers";
 import { NewReaderPage, ReaderAccountPage, ReaderAccountsPage } from "./pages/readers";
+import { SpamPage } from "./pages/spam";
 import { StoragePage } from "./pages/storage";
 import { JunkListPage } from "./pages/junk";
 import { UnknownGroups } from "./pages/unknown";
@@ -37,6 +38,9 @@ export const pages: readonly Page[] = [
   { path: "/control-messages/:id", title: () => "Control message", access: "full", chapter: "07-groups", view: ControlMessagePage },
   { path: "/unknown", title: "Unknown groups", access: "full", chapter: "07-groups", view: UnknownGroups },
   { path: "/unknown/junk-list", title: () => "The junk list", access: "full", chapter: "07-groups", view: JunkListPage }, // Not in the menu.
+
+  // Read-only accounts see its numbers. What changes something is on pages of its own.
+  { path: "/spam", title: "Spam filter", access: "read-only", chapter: "19-spam-filter", view: SpamPage },
 
   // The accounts of readers. Read-only accounts have only their metrics, on /readers.
   { path: "/reader-accounts", title: "Reader accounts", access: "full", chapter: "10-readers", view: ReaderAccountsPage },

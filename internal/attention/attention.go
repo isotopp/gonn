@@ -11,7 +11,7 @@
 //
 // Everybody with an admin account may see the list, also a read-only one. So it has
 // numbers, and the names of peers and buffers, as the statistics do. It has no names
-// of groups, nothing that strangers wrote, no paths, and no text of an error. The log
+// of groups, readers or rules of the spam filter, nothing that strangers wrote, no paths, and no text of an error. The log
 // has the errors.
 package attention
 
@@ -26,6 +26,7 @@ import (
 	"gonn/internal/counters"
 	"gonn/internal/headerfollow"
 	"gonn/internal/metrichistory"
+	"gonn/internal/spamstats"
 )
 
 // Severity is how bad an item is.
@@ -59,7 +60,7 @@ type Item struct {
 	// Text says what is wrong and what that means, for people.
 	Text string `json:"text"`
 	// Page is the page of the app that shows more: feed, peers, storage, readers or
-	// searches, or one of fullPages. It is empty if there is none.
+	// searches, spam, or one of fullPages. It is empty if there is none.
 	Page string `json:"page,omitempty"`
 	// Chapter is the address of the part of the handbook that helps, on this server.
 	Chapter string `json:"chapter"`
@@ -93,11 +94,14 @@ const (
 	HistoryUnreadable   = "history-unreadable"
 	FreeSpaceUnreadable = "free-space-unreadable"
 	QueueUnreadable     = "queue-unreadable"
+	SpamFilterFails     = "spam-filter-fails"
 	SearchUnreadable    = "search-unreadable"
 	ControlsUnreadable  = "control-messages-unreadable"
 	UnknownUnreadable   = "unknown-groups-unreadable"
 	ControlsWait        = "control-messages-wait"
 	UnknownGroupsWait   = "unknown-groups-wait"
+	SpamFlood           = "spam-flood"
+	SpamRulesOver       = "spam-rules-over"
 )
 
 // handbook is where the handbook for operators is on the web port.
@@ -127,6 +131,7 @@ var kinds = []struct {
 	{ControlChecksOff, Warning, "", "handbook/17-troubleshooting#control-messages-do-not-do-what-you-expect"},
 	{WebReaderFails, Warning, "readers", "handbook/17-troubleshooting#the-web-interface-for-readers"},
 	{SearchBehind, Warning, "searches", "handbook/17-troubleshooting#searches-fail-or-find-too-little"},
+	{SpamFilterFails, Warning, "spam", "handbook/19-spam-filter#memory-restarts-and-failures"},
 	{HistoryUnreadable, Warning, "", "handbook/11-monitoring#logs"},
 	{FreeSpaceUnreadable, Warning, "", "handbook/11-monitoring#logs"},
 	{QueueUnreadable, Warning, "peers", "handbook/17-troubleshooting#a-queue-does-not-take-articles"},
@@ -135,6 +140,8 @@ var kinds = []struct {
 	{UnknownUnreadable, Warning, "", "handbook/11-monitoring#logs"},
 	{ControlsWait, Notice, "control-messages", "handbook/07-groups#the-review-list"},
 	{UnknownGroupsWait, Notice, "unknown", "handbook/07-groups#from-the-list-to-the-decision"},
+	{SpamFlood, Notice, "spam", "handbook/19-spam-filter#floods"},
+	{SpamRulesOver, Notice, "spam", "handbook/19-spam-filter#keep-something-out"},
 }
 
 // fullPages are the pages that only an account with full access can open.
@@ -176,6 +183,7 @@ const (
 	refusesAllWindow, refusesAllFor     = time.Hour, 2 * time.Hour
 	mailWindow                          = time.Hour
 	webReaderWindow                     = time.Hour
+	spamErrorsWindow                    = time.Hour
 	searchLag                           = 600 // seconds
 	searchLagFor                        = 15 * time.Minute
 	certificateDays                     = 14
@@ -205,6 +213,10 @@ type State struct {
 	// Search is about the header file. SearchErr is why its lag is not known.
 	Search    headerfollow.Stats
 	SearchErr error
+	// Floods are the floods of spam that run, the largest first.
+	Floods []spamstats.Flood
+	// SpamRulesOver is how many rules of the spam filter are past their last day.
+	SpamRulesOver int
 }
 
 // Failure is a source that could not be read, so that some items may be missing.
@@ -278,6 +290,7 @@ func Find(state State, history metrichistory.Answer, historyErr error) List {
 	f.feed()
 	f.storage()
 	f.readers()
+	f.spam()
 	for _, peer := range state.Counters.Peers {
 		f.peer(peer)
 	}
@@ -388,6 +401,37 @@ func (f *finder) readers() {
 	if f.Search.Enabled && f.SearchErr == nil && f.Search.State != headerfollow.Rebuilding && f.Search.Lag.Seconds() > searchLag &&
 		held(time.Minute, searchLagFor, mostly, func(at span) bool { return at.mean(lag) > searchLag }, lag) {
 		f.add(SearchBehind, nil, "Searches miss the articles of the last %.0f minutes.", f.Search.Lag.Minutes())
+	}
+}
+
+func (f *finder) spam() {
+	if f.past.gained(spamErrorsWindow, f.past.of(spamErrorsSeries)) {
+		f.add(SpamFilterFails, nil, "In the last hour, the spam filter failed on some articles, and let them through. That is an error in gonn. The log has the reason.")
+	}
+	if n := len(f.Floods); n > 0 {
+		open := 0
+		for _, flood := range f.Floods {
+			if !flood.DropsNow {
+				open++
+			}
+		}
+		runs, all := "A flood of spam runs. It", "its"
+		if n > 1 {
+			runs, all = fmt.Sprintf("%d floods of spam run. The largest", n), "their"
+		}
+		end := fmt.Sprintf("The articles of %d of them get into the groups, and gonn drops the others.", open)
+		switch open {
+		case 0:
+			end = "gonn drops " + all + " articles. Look whether they are spam, since nobody else learns of it."
+		case n:
+			end = strings.ToUpper(all[:1]) + all[1:] + " articles get into the groups."
+		}
+		f.add(SpamFlood, nil, "%s has %s so far, found by the check %s. %s", runs,
+			number(int64(f.Floods[0].Articles), "article", "articles"), f.Floods[0].Check, end)
+	}
+	if f.SpamRulesOver > 0 {
+		f.add(SpamRulesOver, nil, "%s. Remove what you no longer need.", number(int64(f.SpamRulesOver),
+			"rule of the spam filter has passed its last day and no longer works", "rules of the spam filter have passed their last day and no longer work"))
 	}
 }
 

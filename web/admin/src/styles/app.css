@@ -208,7 +208,7 @@
 .group-pager .button { display: inline-flex; align-items: center; }
 .group-uses { margin-bottom: var(--space-5); }
 .group-note { display: block; }
-.group-below { display: none; overflow-wrap: anywhere; }
+.group-below, .spam-below { display: none; overflow-wrap: anywhere; }
 .group-peers { margin: 0; padding: 0; list-style: none; }
 
 /* Control messages. Only a genuine one has a filled badge. */
@@ -331,7 +331,7 @@
   .table-head, .table-cell { padding-inline: var(--space-3); }
   .table-head.is-wide, .table-cell.is-wide { display: none; }
   .groups .table-rows { overflow-wrap: anywhere; }
-  .group-below { display: block; }
+  .group-below, .spam-below { display: block; }
 }
 
 /* Unknown groups and the junk list (pages/unknown.tsx, pages/junk.tsx). */
@@ -361,3 +361,8 @@
 /* A long name breaks, and leaves the button its width. */
 .dialog-title { min-width: 0; overflow-wrap: anywhere; }
 .dialog-header .button { flex: none; }
+
+/* The spam filter (pages/spam.tsx). */
+.spam-text { margin: 0 0 var(--space-3); }
+.spam-quiet { max-width: none; margin: 0 0 var(--space-3); }
+.spam-hits { display: block; white-space: nowrap; }

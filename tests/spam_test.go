@@ -45,12 +45,12 @@ func TestSpamFilterIsSetLive(t *testing.T) {
 	if stats := controlTestCommand(t, binary, site, true, "stats"); !strings.Contains(stats, "articles spam reported: 1\n") {
 		t.Errorf("stats lack the reported article:\n%s", stats)
 	}
-	if out := controlTestCommand(t, binary, site, true, "spam", "status"); out != `CHECK      MODE    LAST DAY  LAST WEEK  LIMITS
-crosspost  drop    2         2          spam.crosspost-limit 2
-binary     report  0         0          none
-body       report  0         0          spam.body-limit 5, spam.body-followup-limit 10
-sender     report  0         0          spam.sender-limit 20
-host       report  0         0          spam.host-limit 20
+	if out := controlTestCommand(t, binary, site, true, "spam", "status"); out != `CHECK      MODE    LAST DAY       LAST WEEK      LIMITS
+crosspost  drop    2 (1 dropped)  2 (1 dropped)  spam.crosspost-limit 2
+binary     report  0              0              none
+body       report  0              0              spam.body-limit 5, spam.body-followup-limit 10
+sender     report  0              0              spam.sender-limit 20
+host       report  0              0              spam.host-limit 20
 hits of your rules: 0 in the last day, 0 in the last week
 moderated groups: exempt
 groups that take binaries: those with binaries as a part of their name

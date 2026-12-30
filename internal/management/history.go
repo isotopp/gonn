@@ -13,6 +13,11 @@ import (
 	"gonn/internal/readerapi"
 )
 
+// SpamRulesKept is how many rules of the spam filter the history has. A site may have
+// 1,000 of them, which is all the room there is. One request of the web admin
+// interface can ask for so many series.
+const SpamRulesKept = 50
+
 // HistoryReadings returns the readings that the history of metrics keeps, as they
 // are now. It costs as much as a scrape, and like that takes the daemon's mutex for a
 // moment.
@@ -137,6 +142,18 @@ func historyReadings(c counters.Snapshot, search *headerfollow.Stats, behindKnow
 		}
 	}
 
+	// The spam filter. That of each peer is below.
+	for _, check := range c.SpamCounts.Checks {
+		rate(check.Reported, `gonn_spam_hits_total{check=%q,action="report"}`, check.Name)
+		rate(check.Dropped, `gonn_spam_hits_total{check=%q,action="drop"}`, check.Name)
+	}
+	rate(c.SpamErrors, "gonn_spam_errors_total")
+	for _, rule := range c.SpamCounts.Rules {
+		if rule.Kept {
+			rate(rule.Hits, "gonn_spam_rule_hits_total{rule=%s}", promLabel(rule.Name))
+		}
+	}
+
 	// The buffers, last of the site's own, since a site may have very many.
 	for _, spool := range c.Spools {
 		rate(spool.Syncs.Syncs, "gonn_spool_syncs_total{buffer=%s}", promLabel(spool.Name))
@@ -163,6 +180,10 @@ func historyReadings(c counters.Snapshot, search *headerfollow.Stats, behindKnow
 		for _, command := range counters.Commands {
 			p99(p.RoundTrips[command], "gonn_outbound_round_trip_seconds{peer=%s,command=%q}", label, command.String())
 		}
+	}
+	for _, p := range c.SpamCounts.Peers {
+		peer = p.Name
+		rate(p.Reported+p.Dropped, "gonn_spam_peer_hits_total{peer=%s}", promLabel(p.Name))
 	}
 	return out
 }

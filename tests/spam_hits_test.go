@@ -198,9 +198,24 @@ func TestSpamHits(t *testing.T) {
 	status := gonn("spam", "status", "--output", "json")
 	if !strings.Contains(status, `"rule_hits": {
     "last_day": 1,
-    "last_week": 1
+    "last_week": 1,
+    "dropped_last_day": 1,
+    "dropped_last_week": 1
   }`) {
 		t.Errorf("status:\n%s", status)
+	}
+	// The browser has the same, and the overview tells of the floods.
+	kris := openAdminApp(t, binary, site)
+	for path, wants := range map[string][]string{
+		"spam":      {`"floods":{"running":4,"largest":[{"check":"`, `"peer":"upstream","account":""`, `"most_hits":["casino"]`, `"peers":[{"name":"upstream","reported":6,"dropped":1}]`},
+		"attention": {`"name":"spam-flood"`, "4 floods of spam run."},
+	} {
+		got := kris.call(200, "GET", "/admin/api/"+path, "")
+		for _, want := range wants {
+			if !strings.Contains(got, want) {
+				t.Errorf("GET /%s lacks %s:\n%s", path, want, got)
+			}
+		}
 	}
 	before := reply("spam", "list")
 	stop()
@@ -208,8 +223,11 @@ func TestSpamHits(t *testing.T) {
 	if after := reply("spam", "list"); fmt.Sprint(after.Found, len(after.Hits), after.Hits[0].MessageID) != fmt.Sprint(before.Found, len(before.Hits), before.Hits[0].MessageID) {
 		t.Errorf("after a restart: %+v; want %+v", after, before)
 	}
-	if after := gonn("spam", "status", "--output", "json"); after != status {
-		t.Errorf("status after a restart:\n%s\nwant\n%s", after, status)
+	// The floods begin again, and so do the numbers for each peer.
+	settings, _, _ := strings.Cut(status, `"floods"`)
+	if after := gonn("spam", "status", "--output", "json"); !strings.HasPrefix(after, settings+`"floods": {
+    "running": 0,`) {
+		t.Errorf("status after a restart:\n%s\nwant no floods and\n%s", after, settings)
 	}
 }
 

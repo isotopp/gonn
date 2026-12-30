@@ -88,6 +88,10 @@ func (s *Service) countSpam(snapshot *counters.Snapshot, registry peers.Registry
 		}
 	}
 	snapshot.SpamCounts = s.spamStats.Counts(inbound, s.spam.RuleNames())
+	kept := s.spam.TopRules(SpamRulesKept)
+	for i := range snapshot.SpamCounts.Rules {
+		snapshot.SpamCounts.Rules[i].Kept = slices.Contains(kept, snapshot.SpamCounts.Rules[i].Name)
+	}
 	for _, table := range s.spam.Tables() {
 		snapshot.SpamKeys = append(snapshot.SpamKeys, counters.SpamKeys{Check: string(table.Check), Keys: table.Keys, Dropped: table.Evicted})
 	}
