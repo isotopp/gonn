@@ -51,7 +51,7 @@ describe("the chart", () => {
     expect(chart.element.getAttribute("aria-labelledby")).toBe(one("h2").id);
     expect(one("h2").textContent).toBe("Articles");
     expect(legend()).toEqual([
-      ["", "Now", "Mean"], [bad, "3/s", "1.33/s"], ["accepted", "6/s", "4/s"], ["Together", "9/s", "5.33/s"],
+      ["Now", "Mean"], [bad, "3/s", "1.33/s"], ["accepted", "6/s", "4/s"], ["Together", "9/s", "5.33/s"],
     ]);
     expect(one("a").getAttribute("href")).toBe("/handbooks/operator/reference/metrics#gonn_articles_total");
   });
@@ -83,7 +83,7 @@ describe("the chart", () => {
     expect(plot.getAttribute("aria-valuetext")).toBe("Tue 29 Dec, 14:04: no values");
     press("Home");
     expect(plot.getAttribute("aria-valuenow")).toBe("0");
-    expect(legend()[0]).toEqual(["", "Tue 29 Dec, 14:00", "Mean"]);
+    expect(legend()[0]).toEqual(["Tue 29 Dec, 14:00", "Mean"]);
     expect(legend()[2]).toEqual(["accepted", "2/s", "4/s"]);
     expect(all(".chart-pointer-line, .chart-dot")).toHaveLength(3);
     press("ArrowLeft");
@@ -91,7 +91,7 @@ describe("the chart", () => {
     press("PageUp");
     expect(plot.getAttribute("aria-valuenow")).toBe("5");
     press("Escape");
-    expect(legend()[0]![1]).toBe("Now");
+    expect(legend()[0]![0]).toBe("Now");
     expect(press("a")).toBe(true);
   });
 
@@ -104,10 +104,10 @@ describe("the chart", () => {
     move("pointermove", 5000);
     expect(plot.getAttribute("aria-valuenow")).toBe("5");
     move("pointerleave", 0);
-    expect(legend()[0]![1]).toBe("Now");
+    expect(legend()[0]![0]).toBe("Now");
     move("pointerdown", 0, "touch");
     move("pointerleave", 0, "touch");
-    expect(legend()[0]![1]).toBe("Tue 29 Dec, 14:00");
+    expect(legend()[0]![0]).toBe("Tue 29 Dec, 14:00");
   });
 
   it("keeps the pointer at its time when new values come", () => {
@@ -117,7 +117,7 @@ describe("the chart", () => {
     chart.show(options, { from: data.from + 60, step: 60, values: [[4, 5], [0, 1]] });
     expect(one(".chart-plot").getAttribute("aria-valuenow")).toBe("0");
     chart.show(options, { from: data.from + 600, step: 60, values: [[4, 5], [0, 1]] });
-    expect(legend()[0]![1]).toBe("Now");
+    expect(legend()[0]![0]).toBe("Now");
   });
 
   it("has a table with all values, the latest first and a gap in one row", () => {
@@ -125,7 +125,7 @@ describe("the chart", () => {
     one(".chart-toggle").click();
     expect(one(".chart-toggle").getAttribute("aria-pressed")).toBe("true");
     expect(one(".chart-plot").hidden).toBe(true);
-    expect(one("caption").textContent).toContain("Europe/Berlin");
+    expect(one(".chart-caption").textContent).toContain("Europe/Berlin");
     expect(all(".chart-row").map((row) => [...row.children].map((cell) => cell.textContent))).toEqual([
       ["Time", "accepted", bad],
       ["Tue 29 Dec, 14:05", "6/s", "3/s"],
@@ -148,8 +148,8 @@ describe("the chart", () => {
 
   it("takes the present values as given, and has no more series than colours", () => {
     chart.show({ ...options, beside: "highest" }, { ...data, now: [7, null] });
-    expect(legend().map((row) => row[1])).toEqual(["Now", "–", "7/s", "7/s"]);
-    expect(legend()[0]![2]).toBe("Highest");
+    expect(legend().slice(1).map((row) => row[1])).toEqual(["–", "7/s", "7/s"]);
+    expect(legend()[0]![1]).toBe("Highest");
     expect(() => chart.show({ ...options, series: Array.from({ length: maxSeries + 1 }, () => ({ label: "x" })) }, data)).toThrow();
   });
 });

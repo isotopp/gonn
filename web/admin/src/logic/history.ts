@@ -17,7 +17,8 @@ export interface History {
 export interface Period {
   readonly name: string;
   readonly title: string;
-  /** How long it is and what a value stands for, in seconds. A chart as wide as a page has room for about 300 values. */
+  /** How long it is and what a value stands for, in seconds. A chart as wide as a page has room for about 300 values.
+   *  In 90 days, more than one a day would only show day and night. */
   readonly length: number;
   readonly step: number;
 }
@@ -26,7 +27,7 @@ export const periods: readonly Period[] = [
   { name: "hour", title: "Hour", length: 3600, step: 60 },
   { name: "day", title: "Day", length: 86_400, step: 300 },
   { name: "week", title: "Week", length: 7 * 86_400, step: 3600 },
-  { name: "quarter", title: "90 days", length: 90 * 86_400, step: 6 * 3600 },
+  { name: "quarter", title: "90 days", length: 90 * 86_400, step: 86_400 },
 ];
 
 /** The period in the address, or a day. */

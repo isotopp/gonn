@@ -54,7 +54,7 @@ describe("the pages of the metrics", () => {
     });
     expect(address.hash).toBe("#/feed?period=quarter");
     expect(one(".period[aria-current]").textContent).toBe("90 days");
-    expect(asked.map((request) => /from=-\d+&step=\d+/.exec(request)?.[0])).toEqual(["from=-7776000&step=21600"]);
+    expect(asked.map((request) => /from=-\d+&step=\d+/.exec(request)?.[0])).toEqual(["from=-7776000&step=86400"]);
     // The charts stayed, and their focus with them.
     expect(all(".chart")).toHaveLength(4);
   });
@@ -101,14 +101,14 @@ describe("the pages of the metrics", () => {
 });
 
 describe("the page of the peers", () => {
-  const rows = (all: (selector: string) => HTMLElement[]) => all(".table-row").map((row) => [...row.children].map((cell) => cell.textContent));
+  const rows = (all: (selector: string) => HTMLElement[]) => all(".table-row").map((row) => [...row.children].map((cell) => cell.textContent!.replaceAll("\u00a0", " ")));
 
   it("has all peers with their feeds, and a link to each that keeps the period", async () => {
     const { all } = await showApp(answers({ "GET /stats": { ...running, outbound: [sent("both.example", 20_431)] } }), "#/peers?period=week");
     expect(rows(all)).toEqual([
-      ["both.example", "to it (paused), from it", "20,431", "up to 3", "2/s", "2"],
-      ["in.example", "from it (paused)", "–", "–", "–", "–"],
-      ["none.example", "none", "–", "–", "–", "–"],
+      ["both.example", "20,431", "up to 3", "2/s", "2", "to it (paused), from it"],
+      ["in.example", "–", "–", "–", "–", "from it (paused)"],
+      ["none.example", "–", "–", "–", "–", "none"],
     ]);
     expect(all(".table-row .link").map((link) => link.getAttribute("href"))[0]).toBe("#/peers/both.example?period=week");
     expect(all(".table-filter")).toHaveLength(0);

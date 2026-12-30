@@ -228,6 +228,17 @@ export class Chart {
     this.places = { x: (at) => x(from + (at + 0.5) * step), y, step: wide / length };
 
     const picture = svg("svg", "chart-picture", { width, height, viewBox: `0 0 ${width} ${height}`, "aria-hidden": "true", focusable: "false" });
+    if (axis.title) {
+      picture.append(svg("text", "chart-axis", { x: 0, y: 12 }, axis.title));
+    }
+    for (const { at, text } of axis.lines) {
+      const line = Math.round(y(at)) + 0.5;
+      picture.append(
+        svg("line", at === 0 ? "chart-ground-line" : "chart-grid", { x1: left, x2: left + wide, y1: line, y2: line }),
+        svg("text", "chart-axis", { x: left - 6, y: line + 4, "text-anchor": "end" }, text),
+      );
+    }
+    // Over the grid, so that no line goes through the words.
     if (!options!.sparse) {
       const has = known(values, length);
       for (const [first, last] of runsOf(has.map((has) => (has ? null : 0)))) {
@@ -240,16 +251,6 @@ export class Chart {
           }
         }
       }
-    }
-    if (axis.title) {
-      picture.append(svg("text", "chart-axis", { x: 0, y: 12 }, axis.title));
-    }
-    for (const { at, text } of axis.lines) {
-      const line = Math.round(y(at)) + 0.5;
-      picture.append(
-        svg("line", at === 0 ? "chart-ground-line" : "chart-grid", { x1: left, x2: left + wide, y1: line, y2: line }),
-        svg("text", "chart-axis", { x: left - 6, y: line + 4, "text-anchor": "end" }, text),
-      );
     }
     for (const { at, text } of timeAxis(from, to, wide / 68)) {
       const [place, half] = [x(at), text.length * digit / 2];
@@ -344,20 +345,19 @@ export class Chart {
     const values = at === undefined ? this.present() : data!.values.map((values) => values[at] ?? null);
     const row = (name: Node, value: number | null, all: readonly number[]) => {
       const row = html("tr", "chart-legend-row");
-      const head = html("th", "chart-legend-name");
+      const head = html("th", series.length > 1 ? "chart-legend-name is-keyed" : "chart-legend-name");
       head.scope = "row";
       head.append(name);
       row.append(head, html("td", "chart-legend-value is-now", this.words(value)), html("td", "chart-legend-value", all.length > 0 ? this.words(besides[beside].of(all)) : "–"));
       return row;
     };
     const head = html("tr", "chart-legend-row");
-    for (const [text, name] of [["", "chart-legend-head"], [at === undefined ? "Now" : spanText(data!.from + at * data!.step, data!.step), "chart-legend-head is-now"], [besides[beside].title, "chart-legend-head"]]) {
-      const cell = html(text ? "th" : "td", name!, text);
-      if (text) {
-        cell.setAttribute("scope", "col");
-      }
-      head.append(cell);
-    }
+    // The time under the pointer is long, so it has the room above the names too.
+    const now = html("th", "chart-legend-head", at === undefined ? "Now" : spanText(data!.from + at * data!.step, data!.step));
+    now.colSpan = 2;
+    const other = html("th", "chart-legend-head", besides[beside].title);
+    now.scope = other.scope = "col";
+    head.append(now, other);
     const rows = series.map(({ label }, at) => {
       const name = document.createDocumentFragment();
       if (series.length > 1) {
@@ -407,10 +407,11 @@ export class Chart {
     const { from, step, values } = data!;
     table.setAttribute("aria-label", `${options!.title}: all values`);
     const all = html("table", "chart-rows");
-    all.append(html("caption", "chart-caption", `A value for each ${stepText(step)}, the latest first. Times are those of ${zoneName()}.`));
+    // Not a <caption>, which is as wide as the table and so cut off on a phone.
+    const caption = html("p", "chart-caption", `A value for each ${stepText(step)}, the latest first. Times are those of ${zoneName()}.`);
     const head = html("tr", "chart-row");
     head.append(...["Time", ...options!.series.map(({ label }) => label)].map((text, at) => {
-      const cell = html("th", at === 0 ? "chart-cell" : "chart-cell is-number");
+      const cell = html("th", at === 0 ? "chart-cell is-time" : "chart-cell is-number");
       cell.scope = "col";
       cell.append(html("bdi", "", text));
       return cell;
@@ -420,7 +421,7 @@ export class Chart {
     const body = html("tbody", "");
     const row = (time: string) => {
       const row = html("tr", "chart-row");
-      const cell = html("th", "chart-cell", time);
+      const cell = html("th", "chart-cell is-time", time);
       cell.scope = "row";
       row.append(cell);
       body.append(row);
@@ -442,7 +443,7 @@ export class Chart {
       row(spanText(from + at * step, (last - at + 1) * step)).append(cell);
     }
     all.append(top, body);
-    table.replaceChildren(all);
+    table.replaceChildren(caption, all);
   }
 }
 

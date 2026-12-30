@@ -71,14 +71,14 @@ function Peers({ app, peers, stats }: { app: App; peers: readonly PeerDirections
       <PastView past={past}>{fed.length > 0 && <Charts plans={plans} past={past} />}</PastView>
       <Table<Row> label="Peers" rows={rows} rowId={({ name }) => name} empty="There are no peers." filter={peers.length > 10 ? filter : undefined} columns={[
         { title: "Peer", text: ({ name }) => name, show: ({ name }) => <a class="link" href={addressOf("/peers/:peer", { peer: name }, periodIn(app))}><bdi>{name}</bdi></a> },
-        { title: "Feeds", text: feedsText },
         { title: "Waiting now", number: true, text: ({ now }) => count(now?.waiting) },
         {
           title: "Waiting in this time", text: ({ waiting }) => (waiting.length > 0 ? `up to ${count(highestOf(waiting))}` : "–"),
           show: ({ waiting }) => (waiting.length > 0 ? <Queue values={waiting} /> : "–"),
         },
-        { title: "Took, on average", number: true, text: ({ taken }) => (taken === null ? "–" : valueText(taken, "per-second", most)) },
+        { title: "Took (mean)", number: true, text: ({ taken }) => (taken === null ? "–" : valueText(taken, "per-second", most)) },
         { title: "Connections", number: true, text: ({ now }) => count(now?.open_connections) },
+        { title: "Feeds", text: feedsText, show: (peer) => feedsText(peer).replace(/(to|from) it( \(|)/g, (feed) => feed.replaceAll(" ", "\u00a0")) },
       ]} />
     </>
   );
@@ -105,10 +105,12 @@ export function PeerPage({ app, params }: PageProps) {
       {peers && !peer && <p class="notice notice-text">gonn has no peer with this name. If it had one, the charts show what is left of its past.</p>}
       {peer && stats && <Present peer={peer} stats={stats} now={stats.outbound.find((one) => one.name === name)} />}
       {peer && !peer.outbound && (
-        <p class="notice notice-text">
-          gonn sends nothing to this peer, so it has no numbers about it. What peers send is only counted for the whole
-          site: <a class="link" href={addressOf("/feed", {}, periodIn(app))}>Feed</a>.
-        </p>
+        <div class="notice">
+          <div class="notice-text">
+            gonn sends nothing to this peer, so it has no numbers about it. What peers send is only counted for the whole
+            site: <a class="link" href={addressOf("/feed", {}, periodIn(app))}>Feed</a>.
+          </div>
+        </div>
       )}
       {peers && (!peer || peer.outbound) && <PeerCharts app={app} name={name} />}
     </>
