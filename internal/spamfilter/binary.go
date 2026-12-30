@@ -19,9 +19,12 @@ const (
 	// minBase64Run is how many lines a run must have to count.
 	minBase64Run = 5
 	// maxSignatureLines is how many lines of signatures an article may have
-	// before they count like any base64. One with its certificates has about
-	// 100.
-	maxSignatureLines = 600
+	// before they count like any base64. Anybody can write the marker of a
+	// signature before a binary, so it is not more than real ones need. A PGP
+	// signature has 12 lines with an RSA key of 4,096 bits, 45 with one of
+	// 16,384, and about 100 with the largest key of ML-DSA. One of S/MIME with
+	// its certificates has about 100.
+	maxSignatureLines = 120
 	// maxDecoded is how many characters of base64 are decoded in one article, to
 	// find out whether they are text.
 	maxDecoded = 256 << 10
