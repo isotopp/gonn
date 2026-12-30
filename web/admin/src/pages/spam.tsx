@@ -7,6 +7,7 @@ import { apart, fateText, findsText, limitText, quietText, senderText, type Floo
 import { clock } from "../logic/time";
 import { numberText, plural } from "../logic/words";
 import { Charts, PastView, Periods, useHistory } from "../views/charts";
+import { PageLink } from "../views/link";
 import { useLoaded } from "../views/load";
 import { Problem } from "../views/problem";
 import { Table } from "../views/table";
@@ -22,7 +23,7 @@ export function SpamPage({ app }: PageProps) {
       <Problem error={error} onRetry={() => void reload()} />
       {filter && <>
         <Floods floods={filter.floods} />
-        <Checks filter={filter} />
+        <Checks filter={filter} full={app.state.session?.access === "full"} />
         <Periods app={app} />
         <Past app={app} filter={filter} />
       </>}
@@ -59,7 +60,7 @@ interface Row {
   readonly hits: Recent;
 }
 
-function Checks({ filter }: { filter: SpamFilter }) {
+function Checks({ filter, full }: { filter: SpamFilter; full: boolean }) {
   const { checks, rules, rule_hits, exempt_moderated } = filter;
   const quiet = quietText(filter);
   const rows: Row[] = [
@@ -82,6 +83,7 @@ function Checks({ filter }: { filter: SpamFilter }) {
       <p class="spam-text quiet">
         “report” only counts, and “drop” keeps the article out of its groups. {exempt_moderated ? "Articles for moderated groups are not checked." : "Articles for moderated groups are checked too."}
       </p>
+      {full && <p class="spam-text"><PageLink to="/spam/checks">Change the modes and limits</PageLink></p>}
     </section>
   );
 }

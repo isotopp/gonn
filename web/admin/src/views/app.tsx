@@ -79,6 +79,9 @@ function Inside({ app, pages, state, host }: { app: App; pages: readonly Page[];
   const button = useRef<HTMLButtonElement>(null);
   const session = state.session!;
   const { path } = state.place;
+  const menu = menuOf(pages, session.access);
+  // The page itself, or the last one on the way to it: /spam/checks is in the menu too, below /spam.
+  const nearest = menu.map((page) => page.path).filter((each) => each === path || (each !== "/" && path.startsWith(`${each}/`))).sort((a, b) => b.length - a.length)[0];
   useLayoutEffect(() => setOpen(false), [state.arrivals]);
   const follow = () => {
     if (open) {
@@ -106,10 +109,10 @@ function Inside({ app, pages, state, host }: { app: App; pages: readonly Page[];
         }}>
           <p class="pages-account quiet">Logged in as <Account session={session} /></p>
           <ul class="pages-list">
-            {menuOf(pages, session.access).map((page) => (
+            {menu.map((page) => (
               <li key={page.path}>
                 <a class="pages-link" href={hashOf({ path: page.path, query: {} })} onClick={follow}
-                  aria-current={page.path === path ? "page" : page.path !== "/" && path.startsWith(`${page.path}/`) ? "true" : undefined}>{page.title}</a>
+                  aria-current={page.path !== nearest ? undefined : page.path === path ? "page" : "true"}>{page.title}</a>
               </li>
             ))}
           </ul>

@@ -366,3 +366,16 @@
 .spam-text { margin: 0 0 var(--space-3); }
 .spam-quiet { max-width: none; margin: 0 0 var(--space-3); }
 .spam-hits { display: block; white-space: nowrap; }
+
+/* The checks of the spam filter (pages/spam-checks.tsx). */
+.part-inside { padding-block: var(--space-4); border-top: var(--border) solid var(--color-line); }
+.part-inside:last-child { padding-bottom: 0; }
+.checks-finds { font-size: var(--text-normal); font-weight: normal; }
+/* It has up to two lines on most screens. What is below must not move with each digit. */
+.checks-trial { min-height: calc(2 * var(--text-normal) * var(--line-normal)); }
+.checks-trial .is-old { opacity: 0.6; }
+.checks-line { margin: 0 0 var(--space-3); }
+.checks-hits { max-height: var(--height-text); margin: 0 0 var(--space-3); padding: 0; overflow-y: auto; list-style: none; overflow-wrap: anywhere; }
+.checks-hits li { padding: var(--space-2) 0; border-top: var(--border) solid var(--color-line); }
+.checks-said { min-height: calc(var(--text-normal) * var(--line-normal)); margin: 0 0 var(--space-2); overflow-wrap: anywhere; }
+.checks-answer { margin: 0; white-space: pre-line; }

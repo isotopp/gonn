@@ -19,6 +19,7 @@ import { Stale } from "../views/edit";
 import { Fact } from "../views/fact";
 import { useLoaded } from "../views/load";
 import { Problem } from "../views/problem";
+import { PeerSpam, peerSpamSaid } from "./spam-checks";
 
 /** How often the pages ask how the peers do, in milliseconds. */
 export const lookEvery = 10_000;
@@ -89,6 +90,22 @@ export function ManagedPeer({ app, name, charts, notFed }: ManagedPeerProps) {
     }
   };
 
+  const setSpam = async (reportOnly: boolean, shown: OnePeer) => {
+    if (busy) {
+      return;
+    }
+    setBusy(true);
+    try {
+      if (await change("POST", "/spam", shown, { report_only: reportOnly }) !== undefined) {
+        setSaid(peerSpamSaid(name, reportOnly));
+      }
+    } catch {
+      // The page shows it.
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (removed !== undefined || (error instanceof ApiError && error.code === "not_found")) {
     return (
       <>
@@ -128,6 +145,7 @@ export function ManagedPeer({ app, name, charts, notFed }: ManagedPeerProps) {
         <dl class="facts">
           <Fact name="Feed to it" value={flow("outbound", "to it", sendingText(peer))} />
           <Fact name="Feed from it" value={flow("inbound", "from it", state.inbound?.paused ? "paused" : "active")} />
+          {state.inbound && <Fact name="Spam filter" value={<PeerSpam state={state} busy={busy} onChange={(on) => void setSpam(on, peer)} />} />}
           {(state.outbound || !now || now.waiting > 0) && (
             <Fact name="Queue" value={
               <span class="peer-control">

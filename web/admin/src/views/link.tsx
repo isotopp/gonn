@@ -7,7 +7,7 @@ import { addressOf, type Params } from "../logic/place";
 export const Pages = createContext<readonly Page[]>([]);
 
 /** A link to a page, such as `/peers/:peer`, or only its text as long as there is no such page. */
-export function PageLink({ to, params, children }: { to: string; params?: Params; children: ComponentChildren }) {
+export function PageLink({ to, params, query, children }: { to: string; params?: Params; query?: Params; children: ComponentChildren }) {
   const text = <bdi>{children}</bdi>;
-  return useContext(Pages).some(({ path }) => path === to) ? <a class="link" href={addressOf(to, params)}>{text}</a> : text;
+  return useContext(Pages).some(({ path }) => path === to) ? <a class="link" href={addressOf(to, params, query)}>{text}</a> : text;
 }

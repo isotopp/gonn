@@ -139,6 +139,12 @@ export class Edit<S> {
     return Object.keys(this.typed).length > 0;
   }
 
+  /** Shows what gonn has in these fields. */
+  forget(fields: readonly string[]): void {
+    this.typed = Object.fromEntries(Object.entries(this.typed).filter(([name]) => !fields.includes(name)));
+    this.set({});
+  }
+
   /** Shows what gonn has in all fields. */
   discard(): void {
     this.typed = {};
@@ -178,6 +184,35 @@ export class Edit<S> {
       await this.reload();
     }
     return true;
+  }
+
+  /**
+   * Starts a job that changes the thing. `start` gets the mark, and returns when the job
+   * runs. The result is as that of change. When the job is done, the page calls `ended`.
+   */
+  async begin(start: (mark: string) => Promise<void>): Promise<boolean> {
+    if (!this.base) {
+      return false;
+    }
+    try {
+      await start(this.base.mark);
+    } catch (error) {
+      const present = presentOf<S>(error);
+      if (!present) {
+        throw error;
+      }
+      this.differs(present);
+      return false;
+    }
+    this.set({ stale: undefined });
+    return true;
+  }
+
+  /** A job has changed these fields. They show what gonn has now, which is no news from somebody else. */
+  async ended(fields: readonly string[]): Promise<void> {
+    this.forget(fields);
+    this.own = true;
+    await this.reload();
   }
 
   /** Changes the thing for a form, with `error` for what goes wrong. The result says whether it was done. */
