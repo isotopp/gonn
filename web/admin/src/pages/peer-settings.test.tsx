@@ -174,6 +174,15 @@ describe("the groups, the names in Path and the logins", () => {
     expect(sent()).toEqual([["POST /peers/both.example/limit", { groups: "comp.*" }], ["POST /peers/both.example/request", { groups: "" }]]);
   });
 
+  it("says once what is wrong with a limit, and sends nothing", async () => {
+    const { fill, submit, form, sent, answers } = await open("both.example");
+    await fill("Groups that you allow", "Limit", "lo..cal");
+    answers["POST /patterns/try"] = patterns[1];
+    await submit("Groups that you allow");
+    expect(form("Groups that you allow").textContent!.split(patterns[1]!.problem!)).toHaveLength(2);
+    expect(sent()).toEqual([]);
+  });
+
   it("takes names in Path with spaces, commas and lines, and none for the name of the peer", async () => {
     const { fill, submit, sent } = await open("both.example");
     await fill("Names in Path", "Names in Path", "a.example, b.example\nc.example\n");
@@ -242,6 +251,23 @@ describe("a legacy peer", () => {
     await fill("Feed to it", "Host", "news.both.example");
     await submit("Feed to it");
     expect(sent().at(-1)).toEqual(["POST /peers/both.example/legacy/outbound", { address: "news.both.example", connections: 4, paused: false }]);
+  });
+
+  it("says why the second feed did not end, and ends the rest at a second try", async () => {
+    const { press, confirm, one, all, sent, answers, form } = await open("both.example", { "DELETE /peers/both.example/inbound": refusal("refused") });
+    await press("Make it a legacy peer…");
+    await confirm("both.example");
+    answers["GET /peers/both.example"] = { mark: "2", state: { ...both.state, outbound: null } };
+    await press("End both feeds");
+    expect(one("dialog .problem").textContent).toBe(refusal("refused").message);
+    expect(one("dialog").textContent).toContain("First, the feed from it ends now");
+    expect(form("Feed to it").textContent).toContain("Password"); // Not legacy yet.
+    answers["DELETE /peers/both.example/inbound"] = undefined;
+    answers["GET /peers/both.example"] = { mark: "3", state: { ...both.state, inbound: null, outbound: null } };
+    await press("End the feed");
+    expect(sent().map(([request]) => request)).toEqual(["DELETE /peers/both.example/outbound", "DELETE /peers/both.example/inbound", "DELETE /peers/both.example/inbound"]);
+    expect(all("dialog")).toHaveLength(0);
+    expect(form("Feed to it").textContent).not.toContain("Password");
   });
 
   it("asks before a peer without a feed gets a legacy one", async () => {
