@@ -59,6 +59,8 @@ func TestDescribe(t *testing.T) {
 		{"group.junk.add", []string{"alt.*", "!alt.good"}, []string{"alt.*", "!alt.good"}, ""},
 		{"group.unknown.create", []string{"", "local.a moderated", "local.b"}, []string{"local.a", "local.b"}, "local.a=moderated"},
 		{"group.unknown.junk", []string{"hierarchy", "local.a"}, []string{"local.a"}, "what=hierarchy"},
+		{"controlmsg.apply-checkgroups", []string{"<cg@example.net>", "9000", "0", "1", "12", "42", "mark", `{"add":{"only":["local.a"]}}`}, []string{"<cg@example.net>"},
+			"add=9000 remove=0 moderate=1 describe=12 left-out=42"},
 		{"motd.set", []string{"hello\n"}, nil, `message="6 bytes"`},
 		{"user.limit", []string{"alice", "", "0"}, []string{"alice"}, "moderated-posts=0"},
 		{"admin.access", []string{"kris", "read-only"}, []string{"kris"}, "access=read-only"},

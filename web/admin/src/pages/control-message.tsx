@@ -14,7 +14,7 @@ import { Confirm } from "../views/confirm";
 import { useLoaded } from "../views/load";
 import { OutcomeNotice } from "../views/outcome";
 import { Problem } from "../views/problem";
-import { SignatureBadge } from "../views/signature";
+import { Proof } from "../views/signature";
 
 /** What became of the last try to decide. */
 interface Tried {
@@ -50,7 +50,7 @@ export function ControlMessagePage({ app, params }: PageProps) {
   const now = tried?.present;
   const message: Waiting = now?.state ? { mark: now.mark, state: now.state } : data;
   const { state } = message;
-  const over = tried?.done || now?.state === null;
+  const over = tried?.done === true || now?.state === null;
   const act = async (decision: Decision) => {
     setBusy(true);
     const { results } = await decide(app, decision, [message]);
@@ -69,8 +69,8 @@ export function ControlMessagePage({ app, params }: PageProps) {
         </OutcomeNotice>
       )}
       <h2 class="message-title"><bdi>{titleOf(state)}</bdi></h2>
-      <Proof state={state} />
-      <Effect message={state} details={data} />
+      <Proof message={state} />
+      <Effect message={state} details={data} over={over} />
       {!over && (
         <p class="decide">
           {canApprove(state) && (
@@ -125,20 +125,7 @@ function Ways({ list, at }: { list: readonly Waiting[]; at: number }) {
   );
 }
 
-function Proof({ state: { signature, signed } }: { state: ControlMessage }) {
-  const { proof, meaning } = signatureWords(signature.state);
-  return (
-    <section class={classes("proof-box", `is-${proof}`)} aria-label="Signature">
-      <p class="proof-line"><SignatureBadge state={signature.state} /></p>
-      <p class="decide-text">{meaning}</p>
-      {signature.reason ? <p class="decide-text quiet">Reason: <bdi>{visible(signature.reason)}</bdi></p>
-        : signature.key && <p class="decide-text quiet">Key: <bdi class="code">{visible(signature.key)}</bdi></p>}
-      {signed && <p class="decide-text quiet">Signed: {timeOf(signed)}</p>}
-    </section>
-  );
-}
-
-function Effect({ message, details }: { message: ControlMessage; details: ControlDetails }) {
+function Effect({ message, details, over }: { message: ControlMessage; details: ControlDetails; over: boolean }) {
   const { effect } = message;
   const counts = details.checkgroups;
   return (
@@ -156,7 +143,7 @@ function Effect({ message, details }: { message: ControlMessage; details: Contro
       {counts && (
         <>
           <p class="decide-text">
-            A <code class="code">checkgroups</code> lists all groups of a hierarchy. This one has {counts.listed.toLocaleString("en")}{counts.skipped > 0 && `, and ${counts.skipped.toLocaleString("en")} lines that gonn cannot use`}.
+            A <code class="code">checkgroups</code> lists all groups of a hierarchy. This one has {counts.listed.toLocaleString("en")}{counts.skipped > 0 && `, and ${counts.skipped.toLocaleString("en")} ${counts.skipped === 1 ? "line" : "lines"} that gonn cannot use`}.
             To bring your groups in line with it, gonn would:
           </p>
           <dl class="facts message-facts">
@@ -166,8 +153,20 @@ function Effect({ message, details }: { message: ControlMessage; details: Contro
             <Fact name="Change descriptions">{counts.describe.toLocaleString("en")}</Fact>
           </dl>
           {message.new_hierarchies && message.new_hierarchies.length > 0 && <p class="decide-text error">You carry no group in <bdi>{visible(message.new_hierarchies.join(", "))}</bdi> yet, so this would add all of it.</p>}
-          <p class="decide-text">You approve it on the server, with a script that you read and edit before you run it. This writes the script, and changes nothing:</p>
-          <pre class="command" tabIndex={0}><code>gonn group control checkgroups {shellQuoted(message.message_id)} &gt; checkgroups.sh</code></pre>
+          {!over && (
+            <>
+              <p class="decide-text">You choose which of these to make. Nothing changes before you apply them.</p>
+              <p class="decide">
+                <a class={classes("button", "way", signatureWords(message.signature.state).proof === "genuine" ? "is-main" : "is-framed")}
+                  href={addressOf("/control-messages/:id/checkgroups", { id: message.message_id })}>Choose the changes</a>
+              </p>
+              <details class="message-headers">
+                <summary>With a script on the server</summary>
+                <p class="decide-text">This writes a script that you read and edit before you run it. It changes nothing by itself:</p>
+                <pre class="command" tabIndex={0}><code>gonn group control checkgroups {shellQuoted(message.message_id)} &gt; checkgroups.sh</code></pre>
+              </details>
+            </>
+          )}
         </>
       )}
     </section>

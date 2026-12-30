@@ -233,6 +233,9 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 	case "controlmsg.find":
 		found, err := s.admission.FindControl(ctx, req.Args)
 		return found, true, err
+	case "controlmsg.compare":
+		comparison, err := s.admission.CompareCheckgroups(ctx, req.Args)
+		return comparison, true, err
 	case "search.status":
 		return s.searchStatus(ctx), true, nil
 	default:
@@ -263,7 +266,7 @@ func (s *daemon) listBuffers(ctx context.Context, args []string) (textReply, err
 func changesReaderPostPolicy(action string) bool {
 	switch action {
 	case "reload", "config.set", "group.add", "group.moderate", "group.remove", "group.apply", "group.describe",
-		"group.unknown.create", "group.unknown.create-like", "controlmsg.approve", "user.add", "user.rotate", "user.groups", "user.moderates",
+		"group.unknown.create", "group.unknown.create-like", "controlmsg.approve", "controlmsg.apply-checkgroups", "user.add", "user.rotate", "user.groups", "user.moderates",
 		"user.limit", "user.enable", "user.disable", "user.remove",
 		"moderators.set", "moderators.clear":
 		return true
@@ -365,6 +368,8 @@ func (s *daemon) handle(ctx context.Context, req control.Request) (string, error
 		return s.disableJunk(ctx, req.Args)
 	case "controlmsg.approve":
 		return s.admission.ReviewControl(ctx, req.Args, true)
+	case "controlmsg.apply-checkgroups":
+		return s.admission.ApplyCheckgroups(ctx, req.Args)
 	case "controlmsg.applied":
 		return s.admission.RecordAppliedCheckgroups(ctx, req.Args)
 	case "controlmsg.forget":

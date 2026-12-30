@@ -24,7 +24,7 @@ import (
 const (
 	// maxAtOnce is how many requests of all accounts gonn works on at once.
 	maxAtOnce = 16
-	// maxBody is the largest request body in bytes, and maxLogin that of a login. A
+	// maxBody is the largest request body in bytes, but for bodyLimit, and maxLogin that of a login. A
 	// password has at most 1,024 bytes, and JSON may write each as six.
 	maxBody  = 1 << 20
 	maxLogin = 16 << 10
@@ -49,6 +49,8 @@ type registration struct {
 	marking int
 	kind    *kind
 	each    bool
+	// maxBody is the largest request body in bytes.
+	maxBody int64
 }
 
 // option changes a registration.
@@ -56,6 +58,11 @@ type option func(*registration)
 
 // forReadOnly opens a call to read-only accounts. It is for statistics only.
 func forReadOnly(r *registration) { r.readOnly = true }
+
+// bodyLimit lets the body of a call have more than maxBody bytes.
+func bodyLimit(bytes int64) option {
+	return func(r *registration) { r.maxBody = bytes }
+}
 
 // none is the input of a call that takes none.
 type none struct{}
@@ -199,7 +206,7 @@ func (p *place) leave() {
 // handle registers a call. pattern is a method and a path below Prefix, in the syntax
 // of http.ServeMux.
 func handle[In any](s *Service, pattern string, w work[In], options ...option) {
-	entry := registration{pattern: pattern, input: reflect.TypeFor[In](), actions: w.actions}
+	entry := registration{pattern: pattern, input: reflect.TypeFor[In](), actions: w.actions, maxBody: maxBody}
 	for _, set := range options {
 		set(&entry)
 	}
@@ -233,7 +240,7 @@ func handle[In any](s *Service, pattern string, w work[In], options ...option) {
 		}
 		defer ours.leave()
 		var in In
-		if err := readInput(rw, r, &in); err != nil {
+		if err := readInput(rw, r, entry.maxBody, &in); err != nil {
 			return nil, err
 		}
 		// A writer without deadlines needs no time. The answer that an action goes
@@ -300,13 +307,13 @@ type credentials struct {
 // begins a session with a new secret. A session that the request came with does not
 // matter.
 func handleLogin(s *Service, pattern string) {
-	entry := registration{pattern: pattern, login: true, readOnly: true, input: reflect.TypeFor[credentials]()}
+	entry := registration{pattern: pattern, login: true, readOnly: true, input: reflect.TypeFor[credentials](), maxBody: maxLogin}
 	s.route(entry, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		if err := checkContentType(r); err != nil {
 			return nil, err
 		}
 		var in credentials
-		if err := readJSON(w, r, maxLogin, &in); err != nil {
+		if err := readJSON(w, r, entry.maxBody, &in); err != nil {
 			return nil, err
 		}
 		var identity admins.Identity
@@ -448,7 +455,7 @@ func checkContentType(r *http.Request) error {
 
 // readInput reads the input of a call: the query of a GET, or the body of any other.
 // Neither may have what the other is for.
-func readInput(w http.ResponseWriter, r *http.Request, in any) error {
+func readInput(w http.ResponseWriter, r *http.Request, limit int64, in any) error {
 	query, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
 		return badRequest("The query of the address is not valid.")
@@ -462,7 +469,7 @@ func readInput(w http.ResponseWriter, r *http.Request, in any) error {
 	if _, empty := in.(*none); empty && (r.Method == http.MethodDelete || r.ContentLength == 0) {
 		return nil
 	}
-	return readJSON(w, r, maxBody, in)
+	return readJSON(w, r, limit, in)
 }
 
 // readQuery puts the query into the fields of in, a pointer to a struct, by their json

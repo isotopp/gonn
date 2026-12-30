@@ -76,6 +76,12 @@ const localCheckgroups = "local.admin\tAdministration\r\n" +
 	"local.bad..name\tSkipped\r\n" +
 	"other.listed\tOutside the scope\r\n"
 
+// localAfterCheckgroups is what group list has after it was applied to local.admin,
+// local.old, a moderated local.mod, and two groups outside the scope, by the script or in
+// the web.
+const localAfterCheckgroups = "local.admin\tunmoderated\tAdministration\nlocal.mod\tunmoderated\tNo longer moderated\n" +
+	"local.new\tmoderated (wrapped)\tA new group\nlocalx.kept\tunmoderated\nother.kept\tunmoderated\n"
+
 // A checkgroups from a feed is listed with its scope and serial; a newer
 // serial replaces it, an older one is ignored; a hierarchy without a
 // carried group is marked new.
@@ -146,10 +152,8 @@ func TestCheckgroupsScriptAppliesTheMessage(t *testing.T) {
 	}
 
 	s.runScript(script)
-	want := "local.admin\tunmoderated\tAdministration\nlocal.mod\tunmoderated\tNo longer moderated\n" +
-		"local.new\tmoderated (wrapped)\tA new group\nlocalx.kept\tunmoderated\nother.kept\tunmoderated\n"
-	if got := s.groups(); got != want {
-		t.Fatalf("catalogue after the script = %q, want %q", got, want)
+	if got := s.groups(); got != localAfterCheckgroups {
+		t.Fatalf("catalogue after the script = %q, want %q", got, localAfterCheckgroups)
 	}
 	if got := s.pending(); got != "pending: 0 of at most 10000\napplied checkgroups local #7\n" {
 		t.Fatalf("after the script, pending = %q", got)

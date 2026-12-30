@@ -60,7 +60,7 @@ func TestEachCallIsGuarded(t *testing.T) {
 					refused(400, "bad_request", path, `{"no-such-field":1}`, full, jsonType)
 				}
 				if entry.input != reflect.TypeFor[none]() {
-					refused(413, "too_large", path, `"`+strings.Repeat("x", maxBody)+`"`, full, jsonType)
+					refused(413, "too_large", path, `"`+strings.Repeat("x", int(entry.maxBody))+`"`, full, jsonType)
 				}
 				if !entry.login {
 					refused(400, "bad_request", path+"?no-such-field=1", "", full, jsonType)

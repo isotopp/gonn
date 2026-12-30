@@ -3,6 +3,8 @@ package adminapi
 import (
 	"encoding/json"
 	"strconv"
+
+	"gonn/internal/control"
 )
 
 const (
@@ -19,6 +21,11 @@ const (
 func registerControlMessages(s *Service) {
 	handle(s, "GET /control-messages", do(listControlMessages, "controlmsg.list"))
 	handle(s, "GET /control-messages/{message}", do(getControlMessage, append(controlMessages.actions, "controlmsg.show")...))
+	handle(s, "GET /control-messages/{message}/checkgroups", do(compareCheckgroups, append(controlMessages.actions, "controlmsg.compare")...))
+	handle(s, "POST /control-messages/{message}/checkgroups", do(applyCheckgroups, "controlmsg.apply-checkgroups"),
+		unmarked("the action compares again and looks at the mark under its own lock, since a command could change a group after a check here"),
+		// The choice can name half of all groups that a site carries.
+		bodyLimit(control.RequestSize))
 	handle(s, "POST /control-messages/approve", decide("controlmsg.approve"), changesEach(controlMessages))
 	handle(s, "POST /control-messages/ignore", decide("controlmsg.ignore"), changesEach(controlMessages))
 }
@@ -154,4 +161,54 @@ func decide(action string) work[decisions] {
 		}
 		return answer, nil
 	}, action)
+}
+
+// compareCheckgroups answers with all that a checkgroups would change. Another message has
+// no such page.
+func compareCheckgroups(c *call, _ none) (any, error) {
+	id := c.PathValue("message")
+	state, err := controlMessages.state(c, id)
+	if err != nil {
+		return nil, err
+	}
+	var message *struct {
+		Command string `json:"command"`
+	}
+	if err := json.Unmarshal(state.(json.RawMessage), &message); err != nil {
+		return nil, err
+	}
+	if message == nil || message.Command != "checkgroups" {
+		return nil, errNotFound
+	}
+	return c.run("controlmsg.compare", id)
+}
+
+// checkgroupsChoice are the changes that somebody chose of a comparison.
+type checkgroupsChoice struct {
+	// Mark is that of the comparison that the page showed.
+	Mark string `json:"mark"`
+	// Choice says for each part which changes, or which ones not (checkgroups.Choice).
+	Choice json.RawMessage `json:"choice"`
+	// Counts are the numbers that the page showed. gonn refuses if the choice has others.
+	Counts struct {
+		Add      int `json:"add"`
+		Remove   int `json:"remove"`
+		Moderate int `json:"moderate"`
+		Describe int `json:"describe"`
+		LeftOut  int `json:"left_out"`
+	} `json:"counts"`
+}
+
+func applyCheckgroups(c *call, in checkgroupsChoice) (any, error) {
+	if in.Mark == "" {
+		return nil, errNoMark
+	}
+	if len(in.Choice) == 0 {
+		return nil, badRequest("The request does not say which changes to make.")
+	}
+	args := []string{c.PathValue("message")}
+	for _, count := range []int{in.Counts.Add, in.Counts.Remove, in.Counts.Moderate, in.Counts.Describe, in.Counts.LeftOut} {
+		args = append(args, strconv.Itoa(count))
+	}
+	return c.run("controlmsg.apply-checkgroups", append(args, in.Mark, string(in.Choice))...)
 }

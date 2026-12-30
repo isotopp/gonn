@@ -187,6 +187,8 @@ func TestNoActionEntersAPassword(t *testing.T) {
 		}
 		s.enter(t.Context(), control.ByCommand, req, fmt.Sprintf("refused: %q", req.Args))
 	}
+	// Only the web sends it. It does what the two commands in the script of a checkgroups do.
+	seen["controlmsg.apply-checkgroups"] = true
 	for _, name := range control.ActionNames() {
 		if action, _ := control.ActionOf(name); action.Effect == control.Changes && !seen[name] {
 			t.Errorf("no command of this test sends %s", name)

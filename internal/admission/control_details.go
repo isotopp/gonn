@@ -167,11 +167,8 @@ type ControlDetails struct {
 type CheckgroupsSummary struct {
 	Listed int `json:"listed"`
 	// Skipped is the number of lines that gonn did not use.
-	Skipped  int `json:"skipped"`
-	Add      int `json:"add"`
-	Remove   int `json:"remove"`
-	Moderate int `json:"moderate"`
-	Describe int `json:"describe"`
+	Skipped int `json:"skipped"`
+	checkgroups.Counts
 }
 
 // ControlArticle is the article of a control message, decoded, as text. Characters
@@ -201,21 +198,8 @@ func (a *Service) ShowControl(ctx context.Context, args []string) (ControlDetail
 		if err != nil {
 			return ControlDetails{}, err
 		}
-		summary := CheckgroupsSummary{Listed: len(cg.Groups), Skipped: cg.Skipped}
-		changes, _ := checkgroups.Applicable(checkgroups.Changes(catalogue, scope, cg.Groups))
-		for _, change := range changes {
-			switch change.Command {
-			case "add":
-				summary.Add++
-			case "remove":
-				summary.Remove++
-			case "moderate":
-				summary.Moderate++
-			case "describe":
-				summary.Describe++
-			}
-		}
-		details.Checkgroups = &summary
+		comparison := checkgroups.Compare(catalogue, scope, cg.Groups)
+		details.Checkgroups = &CheckgroupsSummary{len(cg.Groups), cg.Skipped, checkgroups.CountsOf(comparison.Changes)}
 	}
 	raw, err := a.storedArticle(ctx, control.MessageID)
 	switch {
