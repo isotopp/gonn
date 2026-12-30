@@ -75,6 +75,8 @@ func TestTheHistoryHasTheSeriesOfAScrape(t *testing.T) {
 			metric, value = name+"_count", float64(reading.Times.Count)
 		} else if of, cut := strings.CutSuffix(name, "_count"); cut {
 			name, kind = of, "histogram"
+		} else if of, cut := strings.CutSuffix(name, "_sum"); cut {
+			name, kind = of, "histogram"
 		}
 		if types[name] != kind {
 			t.Errorf("%s is a %q in a scrape, not a %s", reading.Name, types[name], kind)
@@ -98,11 +100,12 @@ func TestTheHistoryHasTheSeriesOfAScrape(t *testing.T) {
 		}
 	}
 	// The queue of the second peer cannot be read. The third one only sends.
-	if peers != 9+8+1 {
-		t.Errorf("%d series are of a peer, want 18", peers)
+	if peers != 12+11+1 {
+		t.Errorf("%d series are of a peer, want 24", peers)
 	}
 	for _, name := range []string{
 		`gonn_spam_hits_total{check="body",action="drop"}`, "gonn_spam_errors_total",
+		`gonn_articles_total{decision="spam"}`,
 		`gonn_spam_rule_hits_total{rule="casino"}`, `gonn_spam_peer_hits_total{peer="sender.example"}`,
 	} {
 		if !seen[name] {
@@ -157,7 +160,7 @@ func TestTheHistoryHasWhatAttentionAsksFor(t *testing.T) {
 	}
 	for _, name := range attention.Query(attention.State{Now: time.Now(), Counters: c, Search: search}).Series {
 		want := metrichistory.Gauge
-		if metric, _ := seriesName(name); strings.HasSuffix(metric, "_total") {
+		if metric, _ := seriesName(name); strings.HasSuffix(metric, "_total") || strings.HasSuffix(metric, "_count") || strings.HasSuffix(metric, "_sum") {
 			want = metrichistory.Rate
 		}
 		if kept[name] != want {

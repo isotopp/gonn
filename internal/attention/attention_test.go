@@ -65,6 +65,16 @@ func lately(minutes int, value, before float64) func(int) float64 {
 	}
 }
 
+// stop is an admission that stopped for some minutes, and has gone on for others.
+func stop(goesOn, stopped int) func(int) float64 {
+	return func(ago int) float64 {
+		if ago >= goesOn && ago < goesOn+stopped {
+			return 0
+		}
+		return 1
+	}
+}
+
 var gap = math.NaN()
 
 // healthy is a site with a peer and a feed, for which there is nothing to do.
@@ -74,12 +84,14 @@ func healthy() *site {
 		Search: headerfollow.Stats{Enabled: true, State: headerfollow.Following, Lag: time.Second},
 		Counters: counters.Snapshot{
 			StorageFree: 100 << 30, ControlChecks: counters.ControlChecks{Ready: true},
+			NNTP:   counters.NNTPConnections{Limit: 100},
 			Spools: []counters.Spool{{Name: buffer}}, Peers: []counters.Peer{{Name: peer, Waiting: 3}},
 		},
 	}, history: map[string]func(int) float64{}}
 	for _, name := range Query(s.State).Series {
 		s.history[name] = always(0)
 	}
+	s.history[admissionSeries] = always(1)
 	s.history[articles("accepted")] = always(10)
 	s.history[spoolSyncs(buffer)] = always(1)
 	s.history[spoolSeconds(buffer)] = always(0.01)
@@ -110,6 +122,40 @@ func TestEachItemOnBothSidesOfItsLimit(t *testing.T) {
 		below, above func(*site)
 	}{
 		{"admission", AdmissionStopped, func(s *site) {}, func(s *site) { s.Counters.Admission.State = admissionstate.LowSpace }},
+		{"admission, by share", AdmissionStopped,
+			func(s *site) { s.history[admissionSeries] = func(ago int) float64 { return min(float64(ago%4), 1) } }, // 3 of 4.
+			func(s *site) { s.history[admissionSeries] = func(ago int) float64 { return float64(ago % 2) } }},
+		{"admission, by time", AdmissionStopped, // The minutes of one stop, which is over.
+			func(s *site) { s.history[admissionSeries] = stop(3, 2) },
+			func(s *site) { s.history[admissionSeries] = stop(3, 6) }},
+		{"rounds", SyncStalled,
+			func(s *site) { s.Counters.SinceSyncRound = 5*time.Minute - time.Second },
+			func(s *site) { s.Counters.SinceSyncRound = 5 * time.Minute }},
+		{"failed buffer", BufferFailed + " " + buffer,
+			func(s *site) { failed(s, "metadata") }, // It stops admission, which says enough.
+			func(s *site) { failed(s, "cycbuff:"+buffer) }},
+		{"failed queue", QueueFailed + " " + peer, func(s *site) {}, func(s *site) { failed(s, "queue:"+peer) }},
+		{"expiry", ExpiryFailed,
+			func(s *site) { s.Counters.Expiries.LastFailed = now.Add(-25 * time.Hour) },
+			func(s *site) { s.Counters.Expiries.LastFailed = now.Add(-25*time.Hour + time.Second) }},
+		{"sessions, by share", SessionsFull,
+			func(s *site) { s.history[sessionsSeries] = always(90) },
+			func(s *site) { s.history[sessionsSeries] = always(91) }},
+		{"sessions, by time", SessionsFull,
+			func(s *site) { s.history[sessionsSeries] = lately(10, 100, 0) },
+			func(s *site) { s.history[sessionsSeries] = lately(11, 100, 0) }},
+		{"accepts of NNTP", AcceptFails,
+			func(s *site) { s.history[nntpAcceptSeries] = lately(15, 0, 1) },
+			func(s *site) { s.history[nntpAcceptSeries] = lately(14, 0, 1) }},
+		{"accepts of the web", AcceptFails,
+			func(s *site) { s.history[webAcceptSeries] = lately(15, 0, 1) },
+			func(s *site) { s.history[webAcceptSeries] = lately(14, 0, 1) }},
+		{"failed logins", ManyFailedLogins,
+			func(s *site) { s.history[failedLoginsSeries] = always(200.0 / 3600) },
+			func(s *site) { s.history[failedLoginsSeries] = always(201.0 / 3600) }},
+		{"busy logins", LoginsFindNoPlace,
+			func(s *site) { s.history[busyLoginsSeries] = lately(10, 0.1, 0) },
+			func(s *site) { s.history[busyLoginsSeries] = lately(11, 0.1, 0) }},
 		{"certificate", CertificateEnds,
 			func(s *site) { s.CertificateEnds = now.Add(14 * 24 * time.Hour) },
 			func(s *site) { s.CertificateEnds = now.Add(14*24*time.Hour - time.Second) }},
@@ -170,6 +216,13 @@ func TestEachItemOnBothSidesOfItsLimit(t *testing.T) {
 			func(s *site) {
 				s.history[spoolSyncs(buffer)], s.history[spoolSeconds(buffer)] = always(0.1), always(0.06)
 			}},
+		{"syncs of a database", SlowSyncs + " articles",
+			func(s *site) {
+				s.history[databaseSyncs("articles")], s.history[databaseSeconds("articles")] = always(1), always(0.5)
+			},
+			func(s *site) {
+				s.history[databaseSyncs("articles")], s.history[databaseSeconds("articles")] = always(1), always(0.51)
+			}},
 		{"mail", ModeratorMailFails,
 			func(s *site) { s.history[mailSeries] = lately(60, 0, 1) },
 			func(s *site) { s.history[mailSeries] = lately(59, 0, 1) }},
@@ -192,6 +245,7 @@ func TestEachItemOnBothSidesOfItsLimit(t *testing.T) {
 			func(s *site) {
 				s.Search.State, s.Search.Lag, s.history[lagSeries] = headerfollow.Failed, time.Hour, always(3600)
 			}},
+		{"search, damaged", SearchDamaged, func(s *site) { s.Search.Enabled, s.Search.File.DamagedBlocks = false, 1 }, func(s *site) { s.Search.File.DamagedBlocks = 1 }},
 		{"stuck, by time", PeerTakesNothing + " " + peer,
 			func(s *site) { s.history[taken] = lately(59, 0, 5) },
 			func(s *site) { s.history[taken] = lately(60, 0, 5) }},
@@ -207,6 +261,12 @@ func TestEachItemOnBothSidesOfItsLimit(t *testing.T) {
 		{"refusals", PeerRefusesAll + " " + peer,
 			func(s *site) { s.history[refused], s.history[taken] = always(5), lately(179, 0, 1) },
 			func(s *site) { s.history[refused], s.history[taken] = always(5), lately(180, 0, 1) }},
+		{"expired", ArticlesLost + " " + peer,
+			func(s *site) { s.history[lossesOf(peer)[0]] = lately(15, 0, 1) },
+			func(s *site) { s.history[lossesOf(peer)[0]] = lately(14, 0, 1) }},
+		{"cannot be forwarded", ArticlesLost + " " + peer,
+			func(s *site) { s.history[lossesOf(peer)[2]] = always(0) },
+			func(s *site) { s.history[lossesOf(peer)[2]] = always(1) }},
 		{"not queued", ArticlesNotQueued + " " + peer,
 			func(s *site) { s.history[notQueued(peer)] = lately(15, 0, 1) },
 			func(s *site) { s.history[notQueued(peer)] = lately(14, 0, 1) }},
@@ -237,6 +297,10 @@ func TestEachItemOnBothSidesOfItsLimit(t *testing.T) {
 	}
 }
 
+func failed(s *site, store string) {
+	s.Counters.Admission.Failed = []admissionstate.FailedStore{{Store: store, Err: errDisk}}
+}
+
 var errDisk = errors.New("read /var/lib/gonn/storage: input/output error")
 
 // A site that was just made has no history, no peer and no article.
@@ -254,6 +318,7 @@ func TestANewSiteNeedsOnlyWhatIsTrue(t *testing.T) {
 	for _, name := range Query(s.State).Series {
 		s.history[name] = always(0)
 	}
+	s.history[admissionSeries] = always(1)
 	if got := names(s.find()); len(got) != 0 {
 		t.Errorf("idle: %q", got)
 	}
@@ -324,13 +389,18 @@ func TestTheTextOfFloods(t *testing.T) {
 func broken() List {
 	bad := healthy()
 	bad.Counters.Admission = admissionstate.Snapshot{State: admissionstate.Failed, Reason: errDisk.Error(),
-		Failed: []admissionstate.FailedStore{{Store: "articles", Err: errDisk}}}
+		Failed: []admissionstate.FailedStore{{Store: "articles", Err: errDisk}, {Store: "cycbuff:" + buffer, Err: errDisk}, {Store: "queue:" + peer, Err: errDisk}}}
+	bad.Counters.SinceSyncRound = 7 * time.Minute
+	bad.Counters.Expiries.LastFailed = now.Add(-9 * time.Hour)
+	bad.history[sessionsSeries], bad.history[nntpAcceptSeries] = always(98), always(1)
+	bad.history[failedLoginsSeries], bad.history[busyLoginsSeries] = always(1), always(1)
 	bad.CertificateEnds = now.Add(-time.Hour)
 	bad.Counters.StorageFree = 1500 << 20
 	bad.Counters.ControlChecks.Reason = errDisk.Error()
 	bad.Counters.ControlChecks.Ready = false
 	bad.Counters.Proposals, bad.Controls = 12, 1
 	bad.Search.Lag = 42 * time.Minute
+	bad.Search.File.DamagedBlocks = 3
 	bad.history[lagSeries] = always(42 * 60)
 	bad.history[articles("accepted")] = always(0)
 	bad.history[articles("rejected")] = always(1)
@@ -350,7 +420,7 @@ func broken() List {
 	bad.history[queued(peer)] = always(20_000)
 	bad.history[replies(peer, "accepted")] = always(0)
 	bad.history[replies(refuses, "accepted")], bad.history[replies(refuses, "refused")] = always(0), always(1)
-	bad.history[notQueued(peer)] = always(1)
+	bad.history[notQueued(peer)], bad.history[lossesOf(peer)[1]] = always(1), always(1)
 
 	blind := healthy()
 	blind.err, blind.SearchErr, blind.ControlsErr = errDisk, errDisk, errDisk

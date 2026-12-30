@@ -76,6 +76,7 @@ func (s *nntpSession) receiveIHAVE(id string, release func()) (counters.Transfer
 		return counters.TransferRejected, read, err
 	}
 	if err != nil {
+		s.brokeOff()
 		return counters.TransferWanted, read, err
 	}
 	disposition, err := admission.File(s.service.ctx, s.transfer(), id, raw)

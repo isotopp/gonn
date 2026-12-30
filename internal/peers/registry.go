@@ -270,6 +270,12 @@ func (r Registry) ManagementCredential(username string) (ManagementCredential, b
 	return credential, found
 }
 
+// HasInbound reports whether a peer feeds with this username.
+func (r Registry) HasInbound(username string) bool {
+	_, found := r.inbound[username]
+	return found
+}
+
 func (r Registry) Lookup(name string) (Peer, bool) {
 	peer, found := r.peers[name]
 	return peer.clone(), found

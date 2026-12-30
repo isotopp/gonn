@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 const entry = (id: number, more: Partial<Entry> = {}): Entry =>
-  ({ id, time: "2026-12-30T14:00:00Z", by: "kris", action: "group.add", about: [`local.${id}`], about_count: 1, details: "", ...more });
+  ({ id, kind: "change", time: "2026-12-30T14:00:00Z", by: "kris", action: "group.add", about: [`local.${id}`], about_count: 1, details: "", ...more });
 const down = (count: number) => Array.from({ length: count }, (_, at) => entry(count - at));
 /** The answer to a request, as gonn pages and limits. */
 const paged = (entries: () => Entry[]) => (_: unknown, path: string) => {
@@ -48,12 +48,36 @@ it("says who did what, when and about what, and whether it worked", async () => 
   expect(one("time").title).toBe("Wednesday 30 December 2026, 15:05:12 UTC+01:00; in UTC 2026-12-30T14:05:12Z");
 });
 
+it("shows what was there before a change and after it, as far as gonn knows", async () => {
+  const { all } = await open({ entries: [entry(3, { old: "400", new: "2 GiB" }), entry(2, { new: "password=changed" }), entry(1)] });
+  expect(all(".journal-entry").map((line) => texts([...line.querySelectorAll<HTMLElement>("dt, dd")]))).toEqual([
+    ["Before", "400", "After", "2 GiB"], ["After", "password=changed"], []]);
+});
+
+it("says who ran a command, and offers that for the filter", async () => {
+  const { all } = await open({ entries: [entry(2, { by: "command", user: "alice" }), entry(1, { by: "command" })] });
+  expect(texts(all(".journal-by"))).toEqual(["by command (alice)", "by command"]);
+  expect(all("datalist option").map((option) => option.getAttribute("value"))).toContain("command (alice)");
+});
+
+it("says where somebody logged in, from where and how often", async () => {
+  const { all } = await open({ entries: [
+    entry(3, { kind: "failed-login", by: "", action: "login.failed", about: ["alice"], error: "wrong name or password", service: "web-reader", address: "2001:db8::/64", count: 3, until: "2026-12-30T14:20:11Z" }),
+    entry(2, { kind: "login", action: "session.end", about: ["alice"], service: "web-reader", count: 1 }),
+    entry(1, { kind: "login", action: "login", about: ["kris"], service: "admin", address: "192.0.2.1" }),
+  ] }, "#/journal?kind=all");
+  expect(texts(all(".journal-action"))).toEqual(["Failed logins: alice", "End the sessions: alice", "Log in: kris"]);
+  expect(texts(all(".journal-details:not(.quiet)"))).toEqual([
+    "to the web newsreader, from 2001:db8::/64, 3 times, the last at 15:20:11", "to the web newsreader, 1 session", "to the admin interface, from 192.0.2.1"]);
+  expect(texts(all(".journal-by"))).toEqual(["", "by kris", "by kris"]);
+});
+
 it("shows the names of strangers as text, each kept apart from the words around it", async () => {
   const bad = "<img src=x onerror=boom()>\u202e";
-  const { root, all } = await open({ entries: [entry(1, { by: bad, action: bad, about: [bad, bad], about_count: 2, details: bad, error: bad })] });
+  const { root, all } = await open({ entries: [entry(1, { by: bad, action: bad, about: [bad, bad], about_count: 2, details: bad, error: bad, old: bad, new: bad })] });
   expect(root.querySelectorAll("img, script")).toHaveLength(0);
   const holders = all(".journal-entry bdi").filter((element) => element.textContent === bad);
-  expect(holders).toHaveLength(6);
+  expect(holders).toHaveLength(8);
   // Nowhere else, so nothing turns the text around it.
   holders.forEach((element) => element.remove());
   expect(all(".journal-list")[0]!.textContent).not.toContain("\u202e");
@@ -68,15 +92,15 @@ it("says so if a time is not as far from UTC as now, such as in summer", async (
 });
 
 it("filters by the address, and keeps the filters there", async () => {
-  const { all, one, address, asked, type, wait, press } = await open(example, "#/journal?by=kris&action=group.add&time=24h&about=local.a");
-  expect(lastAsked(asked)).toBe("GET /journal?by=kris&action=group.add&about=local.a&since=2026-12-29T15%3A00%3A00.000Z&limit=51");
+  const { all, one, address, asked, type, wait, press } = await open(example, "#/journal?kind=change&by=kris&action=group.add&time=24h&about=local.a");
+  expect(lastAsked(asked)).toBe("GET /journal?kind=change&by=kris&action=group.add&about=local.a&since=2026-12-29T15%3A00%3A00.000Z&limit=51");
   const [who, about] = all("input") as HTMLInputElement[];
-  const [what, when] = all("select") as HTMLSelectElement[];
-  expect([who!.value, what!.value, about!.value, when!.value]).toEqual(["kris", "group.add", "local.a", "24h"]);
+  const [kind, what, when] = all("select") as HTMLSelectElement[];
+  expect([kind!.value, who!.value, what!.value, about!.value, when!.value]).toEqual(["change", "kris", "group.add", "local.a", "24h"]);
 
   // A name that was seen counts at once, and another one when it is finished.
   await type("input", "command");
-  expect(address.hash).toBe("#/journal?by=command&action=group.add&time=24h&about=local.a");
+  expect(address.hash).toBe("#/journal?kind=change&by=command&action=group.add&time=24h&about=local.a");
   await type("input", "zo");
   expect(address.hash).toContain("by=command");
   expect(who!.value).toBe("zo");
@@ -88,16 +112,21 @@ it("filters by the address, and keeps the filters there", async () => {
     what!.dispatchEvent(new Event("change", { bubbles: true }));
   });
   expect(lastAsked(asked)).toContain("action=peer.pause");
+  await wait(() => {
+    kind!.value = "login";
+    kind!.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(lastAsked(asked)).toContain("kind=login&");
   await press("Clear filters");
   expect([address.hash, lastAsked(asked), who!.value]).toEqual(["#/journal", "GET /journal?limit=51", ""]);
-  expect(document.activeElement).toBe(one("input"));
+  expect(document.activeElement).toBe(one("select"));
   expect(all(".journal-clear")).toHaveLength(0);
 });
 
 it("takes two times in the browser's zone, and has them in UTC in the address", async () => {
   const { all, address, asked, wait, type, root } = await open(example, "#/journal?time=24h");
   await wait(() => {
-    const when = all("select")[1] as HTMLSelectElement;
+    const when = all("select")[2] as HTMLSelectElement;
     when.value = "between";
     when.dispatchEvent(new Event("change", { bubbles: true }));
   });

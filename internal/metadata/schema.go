@@ -23,7 +23,7 @@ const (
 
 // migrations has the steps from oldestSchema on. Each brings a file to the next
 // version, so a new step goes at the end.
-var migrations = [...]string{addSignatures, addUnknownGroups, addSpam, addJournal, addSpamDropped, addPendingTotals}
+var migrations = [...]string{addSignatures, addUnknownGroups, addSpam, addJournal, addSpamDropped, addPendingTotals, addJournalKinds}
 
 // addSignatures brings a file from version 15 to 16. The entries that it has
 // were never checked, and nobody knows when an applied message was signed,
@@ -165,6 +165,19 @@ END;
 CREATE INDEX pending_checkgroups_by_yields ON pending_controls (yields, id) WHERE groups_size > 0;
 `
 
+// addJournalKinds brings a file from version 21 to 22. All entries that it has are changes.
+const addJournalKinds = `
+ALTER TABLE journal ADD COLUMN kind TEXT NOT NULL DEFAULT 'change';
+ALTER TABLE journal ADD COLUMN user TEXT NOT NULL DEFAULT '';
+ALTER TABLE journal ADD COLUMN service TEXT NOT NULL DEFAULT '';
+ALTER TABLE journal ADD COLUMN address TEXT NOT NULL DEFAULT '';
+ALTER TABLE journal ADD COLUMN old TEXT NOT NULL DEFAULT '';
+ALTER TABLE journal ADD COLUMN new TEXT NOT NULL DEFAULT '';
+ALTER TABLE journal ADD COLUMN count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE journal ADD COLUMN until INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX journal_by_kind ON journal (kind, id);
+`
+
 // schema is the whole database.
 //
 // A pending control is a control message that waits for the operator's
@@ -221,7 +234,9 @@ CREATE INDEX pending_checkgroups_by_yields ON pending_controls (yields, id) WHER
 //
 // journal has who changed what on the site (JournalEntry). at is in Unix
 // nanoseconds, and about a JSON array of names. error is empty if the action
-// worked.
+// worked. Each kind has its own limit (journalLimits). old and new are what a change
+// replaced, and with what. service, address, count and until are for logins; until is a
+// time like at, or 0.
 const schema = `
 CREATE TABLE pending_controls (
 	id          INTEGER PRIMARY KEY,
@@ -257,7 +272,7 @@ CREATE TABLE applied_checkgroups (
 	serial TEXT NOT NULL,
 	signed INTEGER NOT NULL DEFAULT 0
 ) WITHOUT ROWID;
-` + appliedGroupControls + addUnknownGroups + addSpam + addJournal + addSpamDropped + addPendingTotals
+` + appliedGroupControls + addUnknownGroups + addSpam + addJournal + addSpamDropped + addPendingTotals + addJournalKinds
 
 const appliedGroupControls = `
 CREATE TABLE applied_group_controls (

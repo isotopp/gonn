@@ -14,7 +14,9 @@ import (
 	"gonn/internal/articles"
 	"gonn/internal/controlkeys"
 	"gonn/internal/latency"
+	"gonn/internal/loginguard"
 	"gonn/internal/postlimit"
+	"gonn/internal/process"
 	"gonn/internal/spool"
 	"gonn/internal/submission"
 )
@@ -111,6 +113,7 @@ type Inbound struct {
 	offersDeferred [offerDeferrals]atomic.Int64
 	replies        [commands]latency.Histogram
 	posts          latency.Histogram
+	mails          latency.Histogram
 	// postsOverLimit counts reader posts refused by a post limit.
 	postsOverLimit [postlimit.Kinds]atomic.Int64
 	// forwarded counts reader posts mailed to a moderator, forwardFailed
@@ -123,6 +126,19 @@ type Inbound struct {
 	// controlsApplied counts the genuine ones that took effect, and
 	// controlsOlder those that came after a newer one.
 	controlsApplied, controlsOlder atomic.Int64
+	// expiries and expiriesFailed count the daily expiry runs that ended well and that did
+	// not, and expiryFailed is when the last one failed, in Unix seconds, or 0.
+	expiries, expiriesFailed, expiryFailed atomic.Int64
+}
+
+// Expired counts a daily expiry run that ended at now, and err is what went wrong in it.
+func (c *Inbound) Expired(now time.Time, err error) {
+	if err == nil {
+		c.expiries.Add(1)
+		return
+	}
+	c.expiryFailed.Store(now.Unix())
+	c.expiriesFailed.Add(1)
 }
 
 // ControlApplied counts a genuine group control message that took effect.
@@ -190,6 +206,12 @@ func (c *Inbound) Post(took time.Duration) {
 	c.posts.Observe(took)
 }
 
+// Mail records how long the mail server took for a post to a moderator, also if it
+// failed.
+func (c *Inbound) Mail(took time.Duration) {
+	c.mails.Observe(took)
+}
+
 // Record counts one decision. size is the article size, counted for
 // accepted articles only.
 func (c *Inbound) Record(disposition TransferDisposition, size int) {
@@ -224,7 +246,11 @@ func (c *Inbound) Snapshot() Snapshot {
 		Accepted: c.accepted.Load(), Refused: c.refused.Load(), Rejected: c.rejected.Load(),
 		Deferred: c.deferred.Load(), AcceptedBytes: c.acceptedBytes.Load(), Junked: c.junked.Load(),
 		Spam: c.spam.Load(), SpamErrors: c.spamErrors.Load(), SpamChecks: c.spamChecks.Snapshot(),
-		ReaderPosts: c.posts.Snapshot(), Forwarded: c.forwarded.Load(),
+		ReaderPosts: c.posts.Snapshot(), Mails: c.mails.Snapshot(), Forwarded: c.forwarded.Load(),
+	}
+	s.Expiries.OK, s.Expiries.Failed = c.expiries.Load(), c.expiriesFailed.Load()
+	if at := c.expiryFailed.Load(); at != 0 {
+		s.Expiries.LastFailed = time.Unix(at, 0)
 	}
 	for _, command := range Commands {
 		s.Replies[command] = c.replies[command].Snapshot()
@@ -251,10 +277,16 @@ type Delivery struct {
 	accepted, refused, deferred atomic.Int64
 	// notQueued counts the accepted articles the peer's subscription
 	// matched that its queue did not take.
-	notQueued  atomic.Int64
+	notQueued atomic.Int64
+	// aborted counts the offers that the peer accepted, and that this side ended since the
+	// article had gone meanwhile.
+	aborted    atomic.Int64
 	roundTrips [commands]latency.Histogram
 	// connections is how many connections are open now.
 	connections atomic.Int64
+	failures    [deliverySteps]atomic.Int64
+	dropped     [dropReasons]atomic.Int64
+	last        lastFailure
 }
 
 // SetConnections records the number of connections open to the downstream.
@@ -279,7 +311,7 @@ func (c *Delivery) RoundTrip(command Command, took time.Duration) {
 	c.roundTrips[command].Observe(took)
 }
 
-// Record counts one reply. Aborted offers are not counted.
+// Record counts one reply, or an offer that this side ended without one.
 func (c *Delivery) Record(result DeliveryResult) {
 	switch result {
 	case DeliveryAccepted:
@@ -288,16 +320,24 @@ func (c *Delivery) Record(result DeliveryResult) {
 		c.refused.Add(1)
 	case DeliveryDeferred:
 		c.deferred.Add(1)
+	case DeliveryAborted:
+		c.aborted.Add(1)
 	}
 }
 
 // Peer reads the counters as the named peer's snapshot. The caller fills in
 // the waiting deliveries.
 func (c *Delivery) Peer(name string) Peer {
-	p := Peer{Name: name, Accepted: c.accepted.Load(), Refused: c.refused.Load(), Deferred: c.deferred.Load(), NotQueued: c.notQueued.Load(),
+	p := Peer{Name: name, Accepted: c.accepted.Load(), Refused: c.refused.Load(), Deferred: c.deferred.Load(), NotQueued: c.notQueued.Load(), Aborted: c.aborted.Load(),
 		Connections: c.Connections()}
 	for _, command := range Commands {
 		p.RoundTrips[command] = c.roundTrips[command].Snapshot()
+	}
+	for i := range c.failures {
+		p.Failures[i] = c.failures[i].Load()
+	}
+	for i := range c.dropped {
+		p.Dropped[i] = c.dropped[i].Load()
 	}
 	return p
 }
@@ -348,6 +388,15 @@ type Snapshot struct {
 	// article, the sync round a 240 waits for included. Posts that went to
 	// the mail server are not in it.
 	ReaderPosts latency.Snapshot
+	// Mails times the mails to moderators, those that failed included.
+	Mails latency.Snapshot
+	// ControlsWaiting is how many control messages wait for the operator.
+	ControlsWaiting    int
+	ControlsWaitingErr error
+	// Inbound are the peers that feed this site.
+	Inbound []InboundPeer
+	// WebApps counts the requests of the apps, by WebApp and WebResult.
+	WebApps [webApps][webResults]int64
 	// PostsOverLimit counts the reader posts refused by each post limit,
 	// indexed by postlimit.Kind.
 	PostsOverLimit [postlimit.Kinds]int64
@@ -362,8 +411,14 @@ type Snapshot struct {
 	// ProposalsErr is set.
 	Proposals    int
 	ProposalsErr error
-	Filings      articles.FilingStats
-	Spools       []Spool
+	// MinFree is disk.min-free in bytes, or 0 if it is off, and CertificateEnds when the
+	// first certificate of the chain in use ends, if there is one.
+	MinFree         int64
+	CertificateEnds time.Time
+	// Expiries counts the daily expiry runs.
+	Expiries Expiries
+	Filings  articles.FilingStats
+	Spools   []Spool
 	// Metabufs are in the order of the configuration.
 	Metabufs []Metabuf
 	Peers    []Peer
@@ -371,13 +426,22 @@ type Snapshot struct {
 	LegacyPeers []LegacyPeer
 	// SyncRounds counts the finished sync rounds, and SyncRoundDurations
 	// times each whole round. SyncRoundWaiting is the number of reader
-	// posts waiting for a round that has not started yet.
+	// posts waiting for a round that has not started yet. SinceSyncRound is
+	// how long ago the last one finished, or gonn began them.
 	SyncRounds         int64
+	SinceSyncRound     time.Duration
 	SyncRoundDurations latency.Snapshot
 	SyncRoundWaiting   int
 	// Databases holds the syncs of the article store, then of the metadata
 	// database, then of each open peer queue by peer.
 	Databases []Database
+	// NNTP and Web are the open connections, and those that were turned away.
+	NNTP NNTPConnections
+	Web  []WebConnections
+	// Logins are those of all services.
+	Logins loginguard.Stats
+	// Process is what gonn takes of the system.
+	Process process.Stats
 	// WebReader counts the requests of the web newsreader.
 	WebReader WebReaderSnapshot
 	// ArticleStore is the size of the article store and what it wrote.
@@ -388,6 +452,13 @@ type Snapshot struct {
 	StorageFreeErr error
 	// Admission is the admission state, with the stores that failed.
 	Admission admissionstate.Snapshot
+}
+
+// Expiries counts the daily expiry runs since the start, not those that somebody asked
+// for. LastFailed is when the last one failed, and zero if none did.
+type Expiries struct {
+	OK, Failed int64
+	LastFailed time.Time
 }
 
 // SpamCounts counts what the spam filter found.
@@ -467,11 +538,18 @@ type Peer struct {
 	Accepted, Refused, Deferred int64
 	// NotQueued counts the accepted articles for the peer that its queue
 	// did not take.
-	NotQueued  int64
+	NotQueued int64
+	// Aborted counts the offers that the peer accepted, and that this side ended with the
+	// connection, since the article had gone meanwhile.
+	Aborted    int64
 	Waiting    int64
 	WaitingErr error
 	// Connections is the number of connections open now.
 	Connections int
 	// RoundTrips holds the round-trip times, indexed by Command.
 	RoundTrips [commands]latency.Snapshot
+	// Failures counts the connections that failed, indexed by DeliveryStep, and Dropped the
+	// articles that left the queue without a delivery, by DropReason.
+	Failures [deliverySteps]int64
+	Dropped  [dropReasons]int64
 }

@@ -196,6 +196,9 @@ In the browser, enter the Message-ID on the page **Spam hits**, under **What bec
 | `outbound: paused` | Resume with `gonn peer resume <peer> outbound`. |
 | `outbound: disabled` | No outbound agreement. Create one (chapter 8). |
 | `waiting` grows, `accepted` and `refused` do not move | gonn cannot connect, log in, or verify TLS. Look for `outbound connection failed` in the log, which gives the reason; it is repeated once an hour. Test by hand with `openssl s_client` (chapter 8), check the address, TLS mode, `--tls-name`, `--tls-ca`, and the password, and ask the peer what its logs show. |
+| `outbound last failure` with `timeout` or `session` | The peer takes the login and then does not answer, or closes the connection. Look for `outbound session failed` in the log. Its operator has to look: often its disk hangs, or a firewall or proxy between you cuts connections. |
+| `dropped expired` or `overwritten` rises (`GonnArticlesLost`) | Articles left the queue before the peer could get them, and it gets them only from its other feeds. It was away for longer than its [queue window](08-peers.md), or takes less than comes in. `overwritten`: the buffer is too small for the time that the articles wait ([chapter 6](06-storage.md)). |
+| `dropped malformed` rises | An article cannot be forwarded as it is. `cannot forward retained article` in the log has its Message-ID and why. The others go on. |
 | The same with a [legacy peer](08-peers.md#when-a-legacy-feed-does-not-work) | The log has the reason too: the peer wants a login (`480`) or TLS (`483`), or does not know your address (`502`). The articles wait until that is corrected. |
 | `waiting` stays 0, nothing sent | Nothing matches the subscription. `gonn peer subscription show <peer>`: both limit and request must select the groups. A new peer selects nothing. |
 | `refused` rises, `accepted` does not | The peer already has the articles, or does not carry the groups. |
@@ -350,7 +353,7 @@ gonn search status --site /var/lib/gonn
 | `state: paused; reason: there is no room for the header file: ...` | gonn has no complete file, and what is missing would take space that it needs for articles. It goes on taking them. Free as much as the reason says, and gonn begins by itself. |
 | `state: paused; reason: there was no room for the header file, and gonn tries again at ...` | The disk filled up while gonn made the file, so gonn deleted what there was of it. When you have freed space, wait, or run `gonn search rebuild` to begin at once. |
 | `state: failed; reason: ...` | The file could not be read or written. gonn tries again every minute. Correct what the reason names, often an owner, a mode or a failing disk. If that does not help, run `gonn search rebuild`: it makes a new file, whatever is wrong with the old one. |
-| `damaged blocks` or `missing segments` above 0 | Searches skip these parts and find the rest. gonn makes the file again by itself, at most once in 24 hours, and tries again after an hour if there was no room. If it happens twice, check the disk. To repair it at once, run `gonn search rebuild`. |
+| `damaged blocks` or `missing segments` above 0, or `GonnSearchDamaged` fires | Searches skip these parts and find the rest. gonn makes the file again by itself, at most once in 24 hours, and tries again after an hour if there was no room. If it happens twice, check the disk. To repair it at once, run `gonn search rebuild`. |
 | `unreadable articles` above 0 | The disk failed to read these articles from the buffers for a minute, so searches do not find them. Check the disk. When it works again, run `gonn search rebuild`. |
 | `lag` of minutes in the state `following` | Peers send faster than gonn follows. It catches up by itself. |
 | An old article is missing, although the file is complete | Its body has been overwritten, or it was cancelled. |
@@ -370,7 +373,7 @@ The old file stays in use while the new one is made, so there must be room for b
 Peers or readers report `481` with the right password, logins that take seconds, or `400` greetings. Look in the journal:
 
 ```sh
-journalctl -u gonn --since '1 hour ago' | grep -E 'login (failed|lockout)'
+journalctl -u gonn --since '1 hour ago' | grep -E 'logins? (failed|lockout|find)'
 ```
 
 | What you see | Cause and fix |
@@ -379,11 +382,30 @@ journalctl -u gonn --since '1 hour ago' | grep -E 'login (failed|lockout)'
 | Many `login failed` lines for one `user=` from many addresses | Someone is guessing that name. Its logins wait up to `GONN_LOGIN_MAX_DELAY`, but are never refused. The real owner's next success clears the count. |
 | Logins answered after a few seconds | The address or the name has more than `GONN_LOGIN_DELAY_AFTER` recent failures. Then several logins for one name from one address also wait for each other. |
 | `400 Authentication temporarily unavailable` | All four password checks were busy until the session's login deadline. Many logins at once, or a guessing attack. Or the name failed often from this address, and a later login for it took the place of this one in the line: look for `login failed` lines and a device with an old password. After the first login that succeeds, the others get in at once. |
+| `GonnLoginsBusy` fires, or `logins find no free place` in the log | All places for password checks are taken, again and again for more than 10 minutes. Users with the right password are refused. If there are many `login failed` lines too, somebody is guessing: keep their addresses out with the firewall or [fail2ban](15-security.md#fail2ban). |
+| `GonnManyFailedLogins` fires | More than 200 logins failed in an hour. `gonn stats` shows on which service (`logins … failed`), and the `login failed` lines who. Many names, or many addresses for one name: somebody is guessing. The same few names from the same addresses: devices with an old password, whose owners you can tell. |
 | `400 Too many connections of this account` in a newsreader | The account has 16 sessions (`reader.max-sessions-per-account`): one newsreader with many connections, or several programs. Set fewer connections in the newsreader, or raise the limit; it takes effect at once. Sessions of a program that was cut off count for up to three minutes. |
 | `400 Too many connections of readers` | All readers together have three quarters of `GONN_MAX_SESSIONS`. Raise it. |
 | `400 Too many sessions waiting for login from your address` | `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS` connections from that address (IPv6: its /64) have not logged in. Many clients behind one address may need a higher value. |
 
 [Chapter 15](15-security.md#logins) explains the limits. The settings are in the [environment reference](../reference/environment.md#login-failures).
+
+## Connections are refused
+
+`GonnSessionsFull` or `GonnAcceptFailing` fires, or peers and readers cannot connect.
+
+**Nearly all sessions are taken.** `gonn stats` shows who has them:
+
+```sh
+gonn stats | grep -E '^nntp (sessions|connections)'
+```
+
+- Many in `nntp sessions reader` or `peer`: the site has grown. Raise [`GONN_MAX_SESSIONS`](../reference/environment.md#concurrency) and restart gonn.
+- Many in `nntp sessions login`: connections that never log in, by a scanner or a client that is set up wrong. They get at most half of the sessions, and gonn closes them after a while. The `connection refused` lines in the log have addresses.
+
+`nntp connections refused` counts [each reason](../reference/metrics.md#refused-connections).
+
+**gonn cannot accept connections.** The log has `cannot accept connections` with the error. If it is `too many open files`, compare `process_open_fds` with `process_max_fds` in the metrics. The [service unit](../examples/systemd/gonn.service) sets the limit with `LimitNOFILE`; raise it there and restart gonn. If gonn has far more files open than it has sessions, web connections and stores, please report it.
 
 ## Slow filing or syncs
 
@@ -395,11 +417,17 @@ journalctl -u gonn --since '1 hour ago' | grep -E 'login (failed|lockout)'
 4. `article store compaction debt bytes` that grows for hours: the disk cannot keep up with the article store ([chapter 11](11-monitoring.md#the-article-store)).
 5. On macOS, syncs are much slower than on Linux by design (chapter 14).
 
+**`GonnSyncStalled` fires, and `sync rounds` in `gonn stats` stands still.** A sync hangs, and no other store is synced meanwhile. `WARN sync takes long store=<store>` in the log names it. gonn goes on taking articles for a while, up to about `GONN_SPOOL_RESERVE` (64 MiB) for each buffer. Until the round ends, a crash of the system or a power loss can cost them, although the peers believe them delivered. Reader posts wait.
+
+1. Look at the disk, its controller, and the kernel log (`dmesg`, `journalctl -k`). For a network or virtual disk, look at the server behind it.
+2. Once the disk works again, the round ends by itself, and gonn needs no restart. If the sync ends with an error, that store has failed ([below](#admission-paused-or-stopped)).
+3. If you cannot repair the disk soon, stop the feed first, with `gonn peer pause <peer> inbound` for each peer that sends.
+
 ## The certificate is not renewed
 
-`GonnCertificateExpiring` fires, or clients report an expired certificate.
+`GonnCertificateEnding` or `GonnCertificateExpiring` fires, or clients report an expired certificate.
 
-1. `openssl s_client ... | openssl x509 -noout -enddate` shows what gonn serves.
+1. `certificate ends` in `gonn stats` is the first end in the chain that gonn uses, and `openssl s_client ... | openssl x509 -noout -enddate` shows what clients see. They differ if a proxy or stunnel is in between.
 2. Check the files at `tls.certificate` and `tls.key`: are they the renewed ones?
 3. The journal shows `TLS certificate refresh failed` if gonn could not load them. Fix the files, then `gonn reload`.
 4. Check that the renewal hook ran (chapter 4).
@@ -418,7 +446,7 @@ The [metrics reference](../reference/metrics.md#admission-state) explains the st
 
 1. `df -h <dir>` shows what gonn sees.
 2. Free space: `gonn storage buffer cleanup` deletes retired buffers that have emptied, and `drain` empties one at once (chapter 6); clear long queues of peers that will not return (`gonn peer purge`); `gonn storage expire` clears old history and queue entries. Expiry keeps running while paused.
-3. Admission resumes by itself within one sync round of the space returning, and logs `admission state changed state=running reason="enough free space: …"`.
+3. Admission resumes by itself within one sync round of the space returning. It needs a little more than the minimum, 1.1 GiB if that is 1 GiB. It logs `admission state changed state=running reason="enough free space: …"`.
 4. On ZFS or Btrfs, the buffers can be what fills the filesystem ([Copy-on-write filesystems](06-storage.md#copy-on-write-filesystems-zfs-and-btrfs)). Give the storage a reservation or a filesystem of its own.
 
 **`admission: disk_full; reason: out of space: article store: no space left on device`.** The filesystem of the article store has less than 10 MB free, or the store found no space for a write. This happens when the disk filled faster than the free-space check could see, or when that check is off (`GONN_MIN_FREE=0`). No acknowledged article is lost. An article that was being filed waits, so its peer may get no reply, or `400` and a closed connection; it offers the article again later. Reading goes on.
@@ -440,7 +468,7 @@ To avoid this, keep the filesystem below 80 % full ([chapter 6](06-storage.md#di
 2. If the error is `article store is damaged: …` or `database disk image is malformed`, the file itself is damaged, and a restart alone does not help: see chapter 13, [A damaged article store](13-backup-and-recovery.md#a-damaged-article-store) or [A damaged metadata database](13-backup-and-recovery.md#a-damaged-metadata-database).
 3. Fix the cause, then restart gonn. Only a restart ends `failed`. gonn recovers as after a power loss (chapter 13).
 
-**`failed: cycbuff:<name> (<error>)` with `admission: running`.** A sync of that buffer failed, or a write to it failed with an I/O error or on a read-only filesystem. The buffer takes no more writes until a restart, and filings to it are deferred. Its articles stay readable. The journal has `ERROR sync failed store=cycbuff:<name>`; for a failed write the error starts `buffer write failed`. Check the disk as above, then restart. A buffer write that fails for lack of space (`ENOSPC`) only defers that filing and does not fail the buffer.
+**`failed: cycbuff:<name> (<error>)` with `admission: running`.** `GonnStoreFailed` fires. A sync of that buffer failed, or a write to it failed with an I/O error or on a read-only filesystem. The buffer takes no more writes until a restart, and filings to it are deferred. Its articles stay readable. The journal has `ERROR sync failed store=cycbuff:<name>`; for a failed write the error starts `buffer write failed`. Check the disk as above, then restart. A buffer write that fails for lack of space (`ENOSPC`) only defers that filing and does not fail the buffer.
 
 **`failed: queue:<peer> (<error>)` with `admission: running`.** gonn cannot write or sync one peer's queue: see the [next section](#a-queue-does-not-take-articles).
 

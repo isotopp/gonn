@@ -9,8 +9,12 @@ import type { Params } from "./place";
 /** An entry of GET /journal. Strangers choose some of its names. */
 export interface Entry {
   readonly id: number;
+  /** One of `kinds`, but for "all". */
+  readonly kind: string;
   readonly time: string;
   readonly by: string;
+  /** Who ran the command, if `by` is "command" and it is known. Only the command said so. */
+  readonly user?: string;
   readonly action: string;
   /** The first things that the change is about. about_count is the number of all. */
   readonly about: readonly string[];
@@ -20,7 +24,46 @@ export interface Entry {
   readonly error?: string;
   /** Somebody stopped it, or gonn was stopped, as `error` says. */
   readonly stopped?: boolean;
+  /** What the change replaced, and with what, if gonn knows that. Of a password, only that it changed. */
+  readonly old?: string;
+  readonly new?: string;
+  /** Where somebody logged in, and from where. The address of a reader goes after a time. */
+  readonly service?: string;
+  readonly address?: string;
+  /** How many logins or sessions the entry stands for, and the time of the last one. */
+  readonly count?: number;
+  readonly until?: string;
 }
+
+const services: Readonly<Record<string, string>> = {
+  "admin": "to the admin interface",
+  "web-reader": "to the web newsreader",
+  "reader": "to read over NNTP",
+  "transit": "to feed over NNTP",
+  "management": "to the peers' app or API",
+};
+
+/** What an entry about logins says beside its action. timeOf writes a time of the day. */
+export function loginText({ action, service, address, count, until }: Entry, timeOf: (time: Date) => string): string {
+  const parts: string[] = [];
+  if (service !== undefined) {
+    parts.push(services[service] ?? service);
+  }
+  if (address !== undefined) {
+    parts.push(`from ${address}`);
+  }
+  if (count !== undefined) {
+    const what = action === "session.end" ? "session" : "time";
+    parts.push(`${count} ${what}${count === 1 ? "" : "s"}`);
+  }
+  if (until !== undefined) {
+    parts.push(`the last at ${timeOf(new Date(until))}`);
+  }
+  return parts.join(", ");
+}
+
+/** Who did it, as the filter for that takes it. */
+export const whoOf = ({ by, user }: Entry) => (user === undefined ? by : `${by} (${user})`);
 
 /** How it ended. */
 export const endOf = ({ error, stopped }: Entry) => (error === undefined ? "Done" : stopped ? "Stopped" : "Failed");
@@ -32,8 +75,17 @@ interface Answer {
 /** The spans that the filter for the time offers, in hours. */
 export const spans: Readonly<Record<string, number>> = { "1h": 1, "24h": 24, "7d": 7 * 24, "30d": 30 * 24 };
 
+/** The kinds of entries that the filter offers. Without one, there are the changes by somebody and by gonn. */
+export const kinds: Readonly<Record<string, string>> = {
+  "change": "Changes by people",
+  "own": "Changes by gonn itself",
+  "login": "Logins",
+  "failed-login": "Failed logins",
+  "all": "Everything",
+};
+
 /** The filters, as the address has them. `from` and `to` are in UTC, and count only with the time "between". */
-export const filterNames = ["by", "action", "about", "time", "from", "to"] as const;
+export const filterNames = ["kind", "by", "action", "about", "time", "from", "to"] as const;
 export type Filter = Readonly<Partial<Record<(typeof filterNames)[number], string>>>;
 
 export function filterOf(query: Params): Filter {
@@ -43,10 +95,10 @@ export function filterOf(query: Params): Filter {
 /** gonn wants seconds, which the address leaves out. */
 const exact = (time = "") => time.replace(/T(\d\d:\d\d)Z$/, "T$1:00Z");
 
-export function queryOf({ by, action, about, time = "", from, to }: Filter, now: number): Query {
+export function queryOf({ kind, by, action, about, time = "", from, to }: Filter, now: number): Query {
   const hours = Object.hasOwn(spans, time) ? spans[time]! : 0;
   return {
-    by, action, about,
+    kind, by, action, about,
     ...(hours > 0 ? { since: new Date(now - hours * 3_600_000).toISOString() } : {}),
     ...(time === "between" ? { since: exact(from), until: exact(to) } : {}),
   };

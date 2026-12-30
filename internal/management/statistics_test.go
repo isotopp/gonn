@@ -92,8 +92,8 @@ func TestAPeerSeesNothingOfAnother(t *testing.T) {
 		own := 0
 		for at, reading := range readings {
 			want := reading.Peer == peer.Name || slices.Contains(siteSeries, reading.Name)
-			if reading.Peer == peer.Name && strings.HasPrefix(reading.Name, "gonn_outbound_not_queued") {
-				want = false // It is not among what US-09 names.
+			if reading.Peer == peer.Name && (strings.HasPrefix(reading.Name, "gonn_outbound_not_queued") || strings.HasPrefix(reading.Name, "gonn_outbound_dropped")) {
+				want = false // These are for the operator of this site.
 			}
 			if want {
 				own++

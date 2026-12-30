@@ -438,3 +438,18 @@ func TestQueueOutOfSpaceIsLoggedOnceWhileItLasts(t *testing.T) {
 		t.Fatalf("admission: %s; want running without failed stores", line)
 	}
 }
+
+// A command whose entry in the journal cannot be written shows that metadata.sqlite has
+// failed, also if nothing else is written there. The command itself has done its work.
+func TestAFailedJournalStopsAdmission(t *testing.T) {
+	t.Parallel()
+	s := newAdmissionSite(t)
+	setFaults(t, s.site, "write metadata EIO")
+	s.control("reload")
+	if line := waitAdmission(t, s, "failed"); !strings.Contains(line, "metadata database failed") {
+		t.Errorf("admission: %s", line)
+	}
+	if len(waitLogLines(t, s.log, "WARN write the journal of changes action=reload")) != 1 {
+		t.Error("the log does not say that the entry is missing")
+	}
+}

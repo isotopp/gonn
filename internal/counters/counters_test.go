@@ -50,7 +50,7 @@ func TestOutboundCountsEachPeer(t *testing.T) {
 				out.ForPeer("north").Record(counters.DeliveryAccepted)
 				out.ForPeer("north").Record(counters.DeliveryRefused)
 				out.ForPeer("north").Record(counters.DeliveryDeferred)
-				// An aborted offer is not a reply.
+				// An aborted offer is not a reply, and has a number of its own.
 				out.ForPeer("north").Record(counters.DeliveryAborted)
 				out.ForPeer("south").Record(counters.DeliveryDeferred)
 			}
@@ -59,7 +59,7 @@ func TestOutboundCountsEachPeer(t *testing.T) {
 	wg.Wait()
 
 	const n = workers * each
-	if got, want := out.ForPeer("north").Peer("north"), (counters.Peer{Name: "north", Accepted: n, Refused: n, Deferred: n}); got != want {
+	if got, want := out.ForPeer("north").Peer("north"), (counters.Peer{Name: "north", Accepted: n, Refused: n, Deferred: n, Aborted: n}); got != want {
 		t.Fatalf("north = %+v, want %+v", got, want)
 	}
 	if got, want := out.ForPeer("south").Peer("south"), (counters.Peer{Name: "south", Deferred: n}); got != want {

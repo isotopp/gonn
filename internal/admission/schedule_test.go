@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -12,6 +13,8 @@ import (
 
 	"gonn/internal/articles"
 	"gonn/internal/articles/articlestest"
+	"gonn/internal/journal"
+	"gonn/internal/metadata"
 	"gonn/internal/site"
 	"gonn/internal/storage"
 )
@@ -117,35 +120,52 @@ func (failingDelivery) ExpireQueues(time.Time) (int, error) {
 }
 
 // A scheduled run logs that it finished, with what it removed, or that it
-// did not, so an operator can see that expiry runs. A run that the
-// daemon's stop cuts short logs nothing.
-func TestScheduledExpiryLogsHowItEnded(t *testing.T) {
+// did not, so an operator can see that expiry runs, and counts so. A run that the
+// daemon's stop cuts short does neither.
+func TestScheduledExpirySaysHowItEnded(t *testing.T) {
 	var buf bytes.Buffer
 	previous := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
 	t.Cleanup(func() { slog.SetDefault(previous) })
 
 	db := articlestest.Open(t, t.TempDir(), articles.Options{})
+	controls, err := metadata.Open(t.Context(), filepath.Join(t.TempDir(), metadata.Filename))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer controls.Close()
+	entries := journal.New(controls, nil)
 	stopped, stop := context.WithCancel(t.Context())
 	stop()
 	for _, c := range []struct {
-		name     string
-		ctx      context.Context
-		delivery Delivery
-		want     string
+		name       string
+		ctx        context.Context
+		delivery   Delivery
+		ok, failed int64
+		want       string
 	}{
-		{"finished", t.Context(), noDelivery{}, `level=INFO msg="scheduled expiry finished" result="cleared 0 body references, 0 weeks of history, 0 queued deliveries, and 0 ownership records"`},
-		{"failed", t.Context(), failingDelivery{}, `level=WARN msg="scheduled expiry incomplete" error="queue fixture fails" progress=`},
-		{"stopped", stopped, noDelivery{}, ""},
+		{"finished", t.Context(), noDelivery{}, 1, 0, `level=INFO msg="scheduled expiry finished" result="cleared 0 body references, 0 weeks of history, 0 queued deliveries, and 0 ownership records"`},
+		{"failed", t.Context(), failingDelivery{}, 0, 1, `level=WARN msg="scheduled expiry incomplete" error="queue fixture fails" progress=`},
+		{"stopped", stopped, noDelivery{}, 0, 0, ""},
 	} {
 		buf.Reset()
 		a := New(Options{
 			Articles: site.DefaultArticleSettings(), History: db, Delivery: c.delivery,
-			Storage: storage.Fixed(storage.Configuration{}, nil, db),
+			Storage: storage.Fixed(storage.Configuration{}, nil, db), Controls: controls, Journal: entries,
 		})
 		a.scheduledExpiry(c.ctx, time.Now())
 		if got := buf.String(); !strings.Contains(got, c.want) || c.want == "" && got != "" {
 			t.Errorf("%s: logged %q, want %q", c.name, got, c.want)
 		}
+		if got := a.Counters().Expiries; got.OK != c.ok || got.Failed != c.failed || got.LastFailed.IsZero() != (c.failed == 0) {
+			t.Errorf("%s: counted %+v", c.name, got)
+		}
+	}
+	// Only the one that failed is in the journal.
+	entries.Start()()
+	got, err := controls.Journal(t.Context(), metadata.JournalFilter{Limit: 5})
+	if err != nil || len(got) != 1 || got[0].Kind != metadata.OwnEntry || got[0].By != "gonn" || got[0].Action != "operator.expire" ||
+		got[0].Error != "queue fixture fails" {
+		t.Errorf("entered %+v, %v", got, err)
 	}
 }

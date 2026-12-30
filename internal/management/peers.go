@@ -14,6 +14,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"gonn/internal/article"
+	"gonn/internal/counters"
 	"gonn/internal/disksync"
 	"gonn/internal/password"
 	"gonn/internal/peers"
@@ -231,10 +232,31 @@ type PeerStatus struct {
 	// OutboundOpenConnections is the number of connections open now;
 	// Outbound.Connections is the most there may be.
 	OutboundOpenConnections int `json:"outbound_open_connections"`
+	// OutboundLastFailure is why the latest connection to the peer failed. It is missing if
+	// none has since gonn started.
+	OutboundLastFailure *DeliveryFailure `json:"outbound_last_failure,omitempty"`
+}
+
+// DeliveryFailure is a connection to a peer that failed. Step is a label of
+// counters.DeliverySteps, and Over is whether the peer has answered offers since.
+type DeliveryFailure struct {
+	At    time.Time `json:"at"`
+	Step  string    `json:"step"`
+	Error string    `json:"error"`
+	Over  bool      `json:"over"`
+}
+
+// DeliveryFailureOf returns the failure as gonn peer status has it, or nil for nil.
+func DeliveryFailureOf(failure *counters.DeliveryFailure) *DeliveryFailure {
+	if failure == nil {
+		return nil
+	}
+	return &DeliveryFailure{At: failure.At.UTC().Truncate(time.Second), Step: failure.Step.String(), Error: failure.Text, Over: failure.Over}
 }
 
 // Text describes the peer on seven lines, and on one more the connections
-// of its outbound agreement when it has one.
+// of its outbound agreement when it has one. The latest failure comes last, if there is
+// one.
 func (s PeerStatus) Text() string {
 	inbound, outbound, connections := "disabled", "disabled", ""
 	if s.Inbound != nil {
@@ -256,8 +278,16 @@ func (s PeerStatus) Text() string {
 	if s.SpamReportOnly {
 		spam = "report"
 	}
-	return fmt.Sprintf("%s\npath identities: %s\nspam filter: %s\ninbound: %s\noutbound: %s\n%soutbound queue: %d waiting\noutbound in flight: %d\n",
-		s.Name, strings.Join(s.PathIdentities, ", "), spam, inbound, outbound, connections, s.OutboundQueueWaiting, s.OutboundInFlight)
+	failure := ""
+	if last := s.OutboundLastFailure; last != nil {
+		state := "the peer has answered no offer since"
+		if last.Over {
+			state = "over, the peer has answered offers since"
+		}
+		failure = fmt.Sprintf("outbound last failure: %s, %s: %s\noutbound last failure state: %s\n", last.At.Format(time.RFC3339), last.Step, oneLine(last.Error), state)
+	}
+	return fmt.Sprintf("%s\npath identities: %s\nspam filter: %s\ninbound: %s\noutbound: %s\n%soutbound queue: %d waiting\noutbound in flight: %d\n%s",
+		s.Name, strings.Join(s.PathIdentities, ", "), spam, inbound, outbound, connections, s.OutboundQueueWaiting, s.OutboundInFlight, failure)
 }
 
 func directionState(paused bool) string {

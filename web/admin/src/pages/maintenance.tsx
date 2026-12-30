@@ -3,7 +3,7 @@ import { useId } from "preact/hooks";
 import { classes } from "../../../shared/views/classes";
 import type { App } from "../logic/app";
 import { isRunning } from "../logic/jobs";
-import { endOf, type Entry } from "../logic/journal";
+import { endOf, whoOf, type Entry } from "../logic/journal";
 import { refreshOf, stateText, type HeaderFile, type Maintenance } from "../logic/maintenance";
 import { handbookOf, type PageProps } from "../logic/pages";
 import { addressOf } from "../logic/place";
@@ -106,7 +106,7 @@ function Last({ name, action, entry, note }: { name: string; action: string; ent
     <div class="maintenance-last">
       {entry ? (
         <p class="job-text">
-          {name}: <strong class={classes(end === "Failed" && "error")}>{end}</strong>, {when(entry.time)}, by <bdi>{entry.by}</bdi>
+          {name}: <strong class={classes(end === "Failed" && "error")}>{end}</strong>, {when(entry.time)}, by <bdi>{whoOf(entry)}</bdi>
           {" · "}<a class="link" href={addressOf("/journal", {}, { action })}>All in the journal</a>
         </p>
       ) : <p class="job-text quiet">Nobody has started this yet, as far as the journal goes back.</p>}

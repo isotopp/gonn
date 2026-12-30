@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"gonn/internal/articles"
+	"gonn/internal/counters"
 	"gonn/internal/reader"
 	"gonn/internal/searchlimit"
 )
@@ -180,5 +181,5 @@ func (s *nntpSession) writeArticles(ctx context.Context, turns *turns, group rea
 
 // tooManyLarge answers a long command that got no turn.
 func (s *nntpSession) tooManyLarge() error {
-	return s.reply(403, "Too many large requests at once; try again later")
+	return s.unable(counters.ReaderBusy, 403, "Too many large requests at once; try again later")
 }

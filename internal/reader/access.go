@@ -126,6 +126,9 @@ func (s *Service) Resume(accountID, passwordMark string) (Identity, bool) {
 	return Identity{}, false
 }
 
+// PasswordMark is that of the identities of the account.
+func (a Account) PasswordMark() string { return a.identity().PasswordMark() }
+
 func (a Account) identity() Identity {
 	return Identity{username: a.Username, verifier: a.Verifier, accountID: a.AccountID, loginMark: a.LoginMark}
 }

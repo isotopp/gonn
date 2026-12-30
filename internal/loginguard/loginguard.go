@@ -177,6 +177,21 @@ type Counter struct {
 	addresses table
 	names     table
 	lines     map[lineKey]*line
+
+	tally tally
+
+	failed func(service, name string, addr netip.Addr)
+}
+
+// OnFailure makes Failed call do. Call it before the Counter is used.
+func (c *Counter) OnFailure(do func(service, name string, addr netip.Addr)) { c.failed = do }
+
+// Failed tells of a failed login beside its line in the log (LogFailure), with the same
+// values. Call it before Fail, which can report a lockout.
+func (c *Counter) Failed(service, name string, addr netip.Addr) {
+	if c.failed != nil {
+		c.failed(service, name, addr)
+	}
 }
 
 // New returns a counter with the given thresholds. now is its clock, and
@@ -381,8 +396,10 @@ func (c *Counter) succeed(addr netip.Addr, name Account, admin bool) {
 // for each that goes on how many attempts it refused since the last call, if
 // there were any. Without it, an entry goes only when it is next looked up or when
 // a full table drops it, and a lockout's end is reported only at the next
-// attempt from that address; the daemon calls it periodically.
+// attempt from that address; the daemon calls it periodically. It also logs the logins
+// that found no free slot and are not in the log yet.
 func (c *Counter) Sweep() {
+	c.tally.sweepBusy(c.now())
 	var events []Event
 	defer func() { c.emit(events) }()
 	c.mu.Lock()

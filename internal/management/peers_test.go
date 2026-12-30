@@ -7,7 +7,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"gonn/internal/counters"
 	"gonn/internal/management"
 	"gonn/internal/peers"
 )
@@ -261,6 +263,31 @@ func TestOutboundConnectionsInThePeerFile(t *testing.T) {
 		_, err := management.LoadPeerRegistry(root, false)
 		if err == nil || !strings.Contains(err.Error(), "range 1–16") || !strings.Contains(err.Error(), path) {
 			t.Errorf("connections: %s gave the error %v; want one that names the file and the range", value, err)
+		}
+	}
+}
+
+// The latest failure is in both forms, and missing without one.
+func TestPeerStatusShowsTheLastFailure(t *testing.T) {
+	at := time.Date(2026, 12, 30, 12, 45, 0, 99, time.FixedZone("", 3600))
+	for _, c := range []struct {
+		failure    *counters.DeliveryFailure
+		text, json string
+	}{
+		{nil, "\noutbound in flight: 0\n", ""},
+		{&counters.DeliveryFailure{At: at, Step: counters.StepLogin, Text: "status 481"},
+			"\noutbound last failure: 2026-12-30T11:45:00Z, login: status 481\noutbound last failure state: the peer has answered no offer since\n",
+			`"outbound_last_failure":{"at":"2026-12-30T11:45:00Z","step":"login","error":"status 481","over":false}`},
+		{&counters.DeliveryFailure{At: at, Step: counters.StepTimeout, Text: "no\nanswer", Over: true},
+			"11:45:00Z, timeout: no answer\noutbound last failure state: over, the peer has answered offers since\n", `"over":true`},
+	} {
+		status := management.PeerStatus{PeerDirections: management.DirectionsOf(peers.Peer{Name: "feed"}), OutboundLastFailure: management.DeliveryFailureOf(c.failure)}
+		data, err := json.Marshal(status)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if text := status.Text(); !strings.HasSuffix(text, c.text) || !strings.Contains(string(data), c.json) || c.failure == nil && strings.Contains(string(data), "failure") {
+			t.Errorf("%+v is\n%s%s", c.failure, text, data)
 		}
 	}
 }

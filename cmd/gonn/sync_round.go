@@ -20,6 +20,9 @@ import (
 	"gonn/internal/walsync"
 )
 
+// slowSync is how long the sync of a store may take before the log names it.
+const slowSync = 10 * time.Second
+
 // siteRound is the daemon's sync round (ADR 0001 of the durability epic).
 // Each round syncs, in this order, every changed cycbuff, active or
 // retired, then the article store, then the metadata database with the
@@ -108,6 +111,8 @@ func (r *siteRound) start(interval time.Duration, buffers *storage.Manager, hist
 				failed(name, err)
 			}
 		},
+		SlowAfter: slowSync,
+		OnSlow:    func(name string) { slog.Warn("sync takes long", "store", name) },
 		AfterRound: func() {
 			for name := range waiting {
 				if !waited[name] {

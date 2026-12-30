@@ -118,11 +118,11 @@ describe("the filters", () => {
   const now = () => Date.now();
 
   it("come from the address, which may have others", () => {
-    expect(filterOf({ by: "kris", time: "24h", other: "x", about: "" })).toEqual({ by: "kris", time: "24h" });
+    expect(filterOf({ kind: "login", by: "kris", time: "24h", other: "x", about: "" })).toEqual({ kind: "login", by: "kris", time: "24h" });
   });
 
   it("become the query, with a time before now or between two", () => {
-    expect(queryOf({ by: "kris", action: "reload", about: "a" }, now())).toEqual({ by: "kris", action: "reload", about: "a" });
+    expect(queryOf({ kind: "own", by: "kris", action: "reload", about: "a" }, now())).toEqual({ kind: "own", by: "kris", action: "reload", about: "a" });
     expect(queryOf({ time: "24h", from: "2026-01-01T00:00Z" }, now())).toEqual({ since: "2026-12-29T14:00:00.000Z" });
     expect(queryOf({ time: "between", from: "2026-12-01T00:00Z", to: "2026-12-02T00:00Z" }, now())).toEqual({ since: "2026-12-01T00:00:00Z", until: "2026-12-02T00:00:00Z" });
     expect(queryOf({ time: "constructor", from: "x" }, now())).toEqual({});

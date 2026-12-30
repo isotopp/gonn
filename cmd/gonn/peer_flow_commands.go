@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"gonn/internal/control"
 	"gonn/internal/management"
 )
 
@@ -30,6 +31,7 @@ func (s *daemon) peerStatus(args []string) (management.PeerStatus, error) {
 		OutboundQueueWaiting:    int64(waiting),
 		OutboundInFlight:        int64(len(inFlight)),
 		OutboundOpenConnections: s.outbound.OpenConnections(peer.Name),
+		OutboundLastFailure:     management.DeliveryFailureOf(s.outbound.LastFailure(peer.Name)),
 	}, nil
 }
 
@@ -74,7 +76,8 @@ func (s *daemon) removePeer(ctx context.Context, args []string) (string, error) 
 	name := args[0]
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, found := s.peers.Lookup(name); !found {
+	peer, found := s.peers.Lookup(name)
+	if !found {
 		return "", fmt.Errorf("unknown peer %q", name)
 	}
 	waiting, inTransfer, err := s.outboundWork(name)
@@ -109,6 +112,7 @@ func (s *daemon) removePeer(ctx context.Context, args []string) (string, error) 
 		}
 		return restore(refuseFor("the peer stays registered, but its sessions have ended", err))
 	}
+	control.NoteChange(ctx, "peer.remove", valuesOfPeer(peer), nil)
 	if discardErr != nil {
 		return "", refuseFor(fmt.Sprintf("removed peer %q to %s, but deleting its outbound queue failed", name, moved), discardErr)
 	}

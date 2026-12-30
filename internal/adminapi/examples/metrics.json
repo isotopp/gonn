@@ -17,6 +17,12 @@
       ]
     },
     "storage_free_bytes": 123456789012,
+    "storage_min_free_bytes": 1073741824,
+    "certificate_ends": "2027-03-01T10:00:00Z",
+    "expiry_runs": {
+      "ok": 6,
+      "failed": 2
+    },
     "articles": {
       "accepted": 12,
       "accepted_bytes": 34567,
@@ -24,7 +30,7 @@
       "rejected": 2,
       "deferred": 1,
       "junk": 0,
-      "spam": 0,
+      "spam": 11,
       "spam_reported": 8,
       "spam_filter_failures": 0
     },
@@ -100,6 +106,190 @@
       "older": 1
     },
     "group_proposals": 7,
+    "control_messages_waiting": 14,
+    "moderator_mail": {
+      "count": 2,
+      "p50_seconds": 1,
+      "p99_seconds": 9.9
+    },
+    "reader_commands": [
+      {
+        "command": "article",
+        "ok": 70,
+        "busy": 71,
+        "failed": 72,
+        "aborted": 80,
+        "time": {
+          "count": 0,
+          "p50_seconds": null,
+          "p99_seconds": null
+        }
+      },
+      {
+        "command": "overview",
+        "ok": 70,
+        "busy": 71,
+        "failed": 72,
+        "aborted": 81,
+        "time": {
+          "count": 2,
+          "p50_seconds": 0.035,
+          "p99_seconds": 0.0497
+        }
+      },
+      {
+        "command": "search",
+        "ok": 70,
+        "busy": 71,
+        "failed": 72,
+        "aborted": 82,
+        "time": {
+          "count": 0,
+          "p50_seconds": null,
+          "p99_seconds": null
+        }
+      },
+      {
+        "command": "list",
+        "ok": 70,
+        "busy": 71,
+        "failed": 72,
+        "aborted": 83,
+        "time": {
+          "count": 0,
+          "p50_seconds": null,
+          "p99_seconds": null
+        }
+      },
+      {
+        "command": "group",
+        "ok": 70,
+        "busy": 71,
+        "failed": 72,
+        "aborted": 84
+      },
+      {
+        "command": "news",
+        "ok": 70,
+        "busy": 71,
+        "failed": 72,
+        "aborted": 85
+      },
+      {
+        "command": "post",
+        "ok": 70,
+        "busy": 71,
+        "failed": 72,
+        "aborted": 86
+      },
+      {
+        "command": "other",
+        "ok": 70,
+        "busy": 71,
+        "failed": 72,
+        "aborted": 87
+      }
+    ],
+    "web_apps": [
+      {
+        "app": "admin",
+        "ok": 51,
+        "refused": 52,
+        "failed": 53,
+        "aborted": 54
+      },
+      {
+        "app": "peers",
+        "ok": 55,
+        "refused": 56,
+        "failed": 57,
+        "aborted": 58
+      }
+    ],
+    "inbound": [
+      {
+        "name": "sender.example",
+        "aborted": 61
+      }
+    ],
+    "nntp_connections": {
+      "sessions": {
+        "login": 4,
+        "peer": 2,
+        "reader": 5
+      },
+      "sessions_limit": 12,
+      "refused": {
+        "accept_failed": 8,
+        "account": 5,
+        "address": 3,
+        "displaced": 7,
+        "full": 1,
+        "login_full": 2,
+        "peer": 4,
+        "readers": 6
+      }
+    },
+    "web_connections": [
+      {
+        "service": "management",
+        "open": 9,
+        "limit": 256,
+        "refused": {
+          "full": 1,
+          "address": 2,
+          "accept_failed": 3
+        }
+      },
+      {
+        "service": "metrics",
+        "open": 1,
+        "limit": 0,
+        "refused": {
+          "full": 0,
+          "address": 0,
+          "accept_failed": 0
+        }
+      }
+    ],
+    "logins": [
+      {
+        "service": "transit",
+        "ok": 31,
+        "failed": 32,
+        "locked_out": 33,
+        "busy": 34
+      },
+      {
+        "service": "reader",
+        "ok": 35,
+        "failed": 36,
+        "locked_out": 37,
+        "busy": 38
+      },
+      {
+        "service": "web_reader",
+        "ok": 39,
+        "failed": 40,
+        "locked_out": 41,
+        "busy": 42
+      },
+      {
+        "service": "admin",
+        "ok": 43,
+        "failed": 44,
+        "locked_out": 45,
+        "busy": 46
+      },
+      {
+        "service": "peer",
+        "ok": 47,
+        "failed": 48,
+        "locked_out": 49,
+        "busy": 50
+      }
+    ],
+    "login_addresses_locked": 2,
     "web_reader": {
       "requests": {
         "ok": 2,
@@ -257,6 +447,20 @@
         "refused": 1,
         "deferred": 2,
         "not_queued": 0,
+        "aborted": 62,
+        "failures": {
+          "connect": 11,
+          "login": 12,
+          "negotiate": 13,
+          "session": 14,
+          "timeout": 15
+        },
+        "dropped": {
+          "expired": 21,
+          "malformed": 23,
+          "overwritten": 22,
+          "withdrawn": 24
+        },
         "waiting": 5,
         "open_connections": 3,
         "round_trips": {
@@ -283,6 +487,20 @@
         "refused": 0,
         "deferred": 0,
         "not_queued": 0,
+        "aborted": 0,
+        "failures": {
+          "connect": 0,
+          "login": 0,
+          "negotiate": 0,
+          "session": 0,
+          "timeout": 0
+        },
+        "dropped": {
+          "expired": 0,
+          "malformed": 0,
+          "overwritten": 0,
+          "withdrawn": 0
+        },
         "waiting": 0,
         "open_connections": 0,
         "round_trips": {
@@ -312,6 +530,7 @@
     "gonn_articles_total{decision=\"rejected\"}",
     "gonn_articles_total{decision=\"deferred\"}",
     "gonn_articles_total{decision=\"junk\"}",
+    "gonn_articles_total{decision=\"spam\"}",
     "gonn_offers_deferred_total{reason=\"in_transfer\"}",
     "gonn_offers_deferred_total{reason=\"admission_stopped\"}",
     "gonn_offers_deferred_total{reason=\"store_error\"}",
@@ -331,13 +550,24 @@
     "gonn_sync_round_waiting",
     "gonn_sync_round_duration_seconds",
     "gonn_database_sync_duration_seconds{database=\"articles\"}",
+    "gonn_database_sync_duration_seconds_count{database=\"articles\"}",
+    "gonn_database_sync_duration_seconds_sum{database=\"articles\"}",
     "gonn_database_sync_duration_seconds{database=\"metadata\"}",
+    "gonn_database_sync_duration_seconds_count{database=\"metadata\"}",
+    "gonn_database_sync_duration_seconds_sum{database=\"metadata\"}",
     "gonn_reader_post_duration_seconds_count",
     "gonn_reader_post_duration_seconds",
     "gonn_posts_over_limit_total{limit=\"posts\"}",
     "gonn_posts_over_limit_total{limit=\"moderated\"}",
     "gonn_posts_forwarded_total",
     "gonn_posts_forward_failed_total",
+    "gonn_nntp_sessions",
+    "gonn_nntp_connections_refused_total{reason=\"accept_failed\"}",
+    "gonn_web_connections_refused_total{reason=\"accept_failed\"}",
+    "gonn_logins_total{result=\"ok\"}",
+    "gonn_logins_total{result=\"failed\"}",
+    "gonn_logins_total{result=\"locked_out\"}",
+    "gonn_logins_total{result=\"busy\"}",
     "gonn_web_reader_request_duration_seconds{call=\"GET /groups/{group}/menu\"}",
     "gonn_web_reader_requests_total{result=\"ok\"}",
     "gonn_web_reader_requests_total{result=\"refused\"}",
@@ -375,6 +605,9 @@
     "gonn_outbound_replies_total{peer=\"down.example\",result=\"refused\"}",
     "gonn_outbound_replies_total{peer=\"down.example\",result=\"deferred\"}",
     "gonn_outbound_not_queued_total{peer=\"down.example\"}",
+    "gonn_outbound_dropped_total{peer=\"down.example\",reason=\"expired\"}",
+    "gonn_outbound_dropped_total{peer=\"down.example\",reason=\"overwritten\"}",
+    "gonn_outbound_dropped_total{peer=\"down.example\",reason=\"malformed\"}",
     "gonn_outbound_waiting{peer=\"down.example\"}",
     "gonn_outbound_connections{peer=\"down.example\"}",
     "gonn_outbound_round_trip_seconds{peer=\"down.example\",command=\"ihave\"}",
@@ -384,6 +617,9 @@
     "gonn_outbound_replies_total{peer=\"stuck.example\",result=\"refused\"}",
     "gonn_outbound_replies_total{peer=\"stuck.example\",result=\"deferred\"}",
     "gonn_outbound_not_queued_total{peer=\"stuck.example\"}",
+    "gonn_outbound_dropped_total{peer=\"stuck.example\",reason=\"expired\"}",
+    "gonn_outbound_dropped_total{peer=\"stuck.example\",reason=\"overwritten\"}",
+    "gonn_outbound_dropped_total{peer=\"stuck.example\",reason=\"malformed\"}",
     "gonn_outbound_waiting{peer=\"stuck.example\"}",
     "gonn_outbound_connections{peer=\"stuck.example\"}",
     "gonn_outbound_round_trip_seconds{peer=\"stuck.example\",command=\"ihave\"}",

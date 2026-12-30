@@ -8,6 +8,7 @@ import (
 	"gonn/internal/counters"
 	"gonn/internal/headerfollow"
 	"gonn/internal/latency"
+	"gonn/internal/loginguard"
 	"gonn/internal/metrichistory"
 	"gonn/internal/postlimit"
 	"gonn/internal/readerapi"
@@ -63,6 +64,7 @@ func historyReadings(c counters.Snapshot, search *headerfollow.Stats, behindKnow
 	rate(c.Rejected, `gonn_articles_total{decision="rejected"}`)
 	rate(c.Deferred, `gonn_articles_total{decision="deferred"}`)
 	rate(c.Junked, `gonn_articles_total{decision="junk"}`)
+	rate(c.Spam, `gonn_articles_total{decision="spam"}`)
 	for _, reason := range counters.OfferDeferrals {
 		rate(c.OffersDeferred[reason], "gonn_offers_deferred_total{reason=%q}", reason.String())
 	}
@@ -91,7 +93,10 @@ func historyReadings(c counters.Snapshot, search *headerfollow.Stats, behindKnow
 	p99(c.SyncRoundDurations, "gonn_sync_round_duration_seconds")
 	for _, database := range c.Databases {
 		if database.Peer == "" {
-			p99(database.Durations, "gonn_database_sync_duration_seconds{database=%s}", promLabel(database.Database))
+			label := promLabel(database.Database)
+			p99(database.Durations, "gonn_database_sync_duration_seconds{database=%s}", label)
+			rate(database.Durations.Count, "gonn_database_sync_duration_seconds_count{database=%s}", label)
+			add(metrichistory.Rate, database.Durations.Sum.Seconds(), "gonn_database_sync_duration_seconds_sum{database=%s}", label)
 		}
 	}
 
@@ -107,6 +112,23 @@ func historyReadings(c counters.Snapshot, search *headerfollow.Stats, behindKnow
 		failed += n
 	}
 	rate(failed, "gonn_posts_forward_failed_total")
+	open, failedAccepts := 0, int64(0)
+	for _, n := range c.NNTP.Sessions {
+		open += n
+	}
+	for _, web := range c.Web {
+		failedAccepts += web.AcceptFailed
+	}
+	gauge(float64(open), "gonn_nntp_sessions")
+	rate(c.NNTP.AcceptFailed, "gonn_nntp_connections_refused_total{reason=%q}", counters.AcceptFailed)
+	rate(failedAccepts, "gonn_web_connections_refused_total{reason=%q}", counters.AcceptFailed)
+	for _, result := range loginguard.Results {
+		logins := int64(0)
+		for _, service := range loginguard.Services {
+			logins += c.Logins.Logins[service][result]
+		}
+		rate(logins, "gonn_logins_total{result=%q}", result.String())
+	}
 	web := c.WebReader
 	var requests [len(counters.WebResults)]int64
 	for _, call := range web.Calls {
@@ -179,6 +201,11 @@ func historyReadings(c counters.Snapshot, search *headerfollow.Stats, behindKnow
 		rate(p.Deferred, `gonn_outbound_replies_total{peer=%s,result="deferred"}`, label)
 		needed = true
 		rate(p.NotQueued, "gonn_outbound_not_queued_total{peer=%s}", label)
+		for _, reason := range counters.DropReasons {
+			if reason.Lost() {
+				rate(p.Dropped[reason], "gonn_outbound_dropped_total{peer=%s,reason=%q}", label, reason.String())
+			}
+		}
 		if p.WaitingErr == nil {
 			gauge(float64(p.Waiting), "gonn_outbound_waiting{peer=%s}", label)
 		}

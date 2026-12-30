@@ -392,16 +392,18 @@ func TestExpire(t *testing.T) {
 		cutoff   time.Time
 		gone     func(spool.Token) bool
 		expected int
+		dropped  [2]int // Too old, and gone.
 	}{
-		{"all old", start.Add(time.Minute), none, 3},
-		{"some old", start, none, 0},
-		{"all gone", time.Time{}, isA, 3},
-		{"old or gone", start, func(token spool.Token) bool { return token.Position == 3 }, 3},
-		{"everything", start.Add(time.Hour), none, 4},
+		{"all old", start.Add(time.Minute), none, 3, [2]int{3, 0}},
+		{"some old", start, none, 0, [2]int{}},
+		{"all gone", time.Time{}, isA, 3, [2]int{0, 3}},
+		{"old or gone", start, func(token spool.Token) bool { return token.Position == 3 }, 3, [2]int{2, 1}},
+		{"everything", start.Add(time.Hour), none, 4, [2]int{4, 0}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			dir := filepath.Join(t.TempDir(), "peer")
-			q := open(t, dir, peerqueue.Options{})
+			var dropped [2]int
+			q := open(t, dir, peerqueue.Options{Dropped: func(expired, gone int) { dropped[0] += expired; dropped[1] += gone }})
 			for i, after := range []time.Duration{0, 0, time.Minute, time.Hour} {
 				e := entry([]string{"a1", "a2", "a3", "later1"}[i], after)
 				e.Token.Position = int64(i + 1)
@@ -417,6 +419,9 @@ func TestExpire(t *testing.T) {
 			q.Defer(taken, start.Add(time.Hour))
 			if n, err := q.Expire(test.cutoff, test.gone); n != test.expected || err != nil {
 				t.Fatalf("Expire = %d, %v; want %d", n, err, test.expected)
+			}
+			if dropped != test.dropped {
+				t.Errorf("dropped %v, too old and gone; want %v", dropped, test.dropped)
 			}
 			wantWaiting(t, q, 4-test.expected)
 			wantSegments(t, dir, []int{2, 0, 0, 1, 0}[test.expected])

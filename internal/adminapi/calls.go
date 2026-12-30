@@ -55,6 +55,7 @@ func getSession(c *call, _ none) (any, error) { return sessionInfo{c.Name, c.Acc
 
 func logOut(c *call, _ none) (any, error) {
 	c.service.sessions.remove(c.session)
+	c.service.options.Journal.AdminLogout(c.Name, loginService, c.service.options.Logins.ClientAddress(c.Request))
 	return loggedOut{}, nil
 }
 
@@ -82,6 +83,7 @@ func noArguments(*call, none) []string { return nil }
 
 // journalFilter is that of gonn admin log.
 type journalFilter struct {
+	Kind   string `json:"kind"`
 	By     string `json:"by"`
 	About  string `json:"about"`
 	Action string `json:"action"`
@@ -97,7 +99,7 @@ func journalArguments(_ *call, in journalFilter) []string {
 		limit = *in.Limit
 	}
 	args := []string{in.By, in.About, strconv.Itoa(limit)}
-	for _, option := range [][]string{{"action", in.Action}, {"since", in.Since}, {"until", in.Until}, {"before", in.Before}} {
+	for _, option := range [][]string{{"kind", in.Kind}, {"action", in.Action}, {"since", in.Since}, {"until", in.Until}, {"before", in.Before}} {
 		if option[1] != "" {
 			args = append(args, option...)
 		}

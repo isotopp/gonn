@@ -8,7 +8,8 @@ import type { App } from "../logic/app";
 import { ApiError } from "../logic/api";
 import { isAway } from "../logic/overview";
 import { handbookOf } from "../logic/pages";
-import { purgeWords, queueText, removalWords, settingNames, type OnePeer, type PeerState } from "../logic/peers";
+import { failureText, purgeWords, queueText, removalWords, settingNames, type OnePeer, type PeerState } from "../logic/peers";
+import { visible } from "../logic/control";
 import { addressOf } from "../logic/place";
 import type { OutboundStats, Stats } from "../logic/stats";
 import { duration } from "../logic/time";
@@ -154,6 +155,7 @@ export function ManagedPeer({ app, name, charts, notFed }: ManagedPeerProps) {
               </span>
             } />
           )}
+          {now?.last_failure && <Fact name="Latest failure" value={failureText(now.last_failure, Date.now())} note={<bdi>{visible(now.last_failure.error)}</bdi>} />}
           {stats.data && answers && <Answers stats={stats.data} now={answers} />}
         </dl>
       </section>

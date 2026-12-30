@@ -10,7 +10,7 @@
 // What needs more past than there is waits until there is enough.
 //
 // Everybody with an admin account may see the list, also a read-only one. So it has
-// numbers, and the names of peers and buffers, as the statistics do. It has no names
+// numbers, and the names of peers, buffers and databases, as the statistics do. It has no names
 // of groups, readers or rules of the spam filter, nothing that strangers wrote, no paths, and no text of an error. The log
 // has the errors.
 package attention
@@ -69,17 +69,26 @@ type Item struct {
 
 // About is the thing that an item is about.
 type About struct {
-	Kind string `json:"kind"` // peer or buffer
+	Kind string `json:"kind"` // peer, buffer or database
 	Name string `json:"name"`
 }
 
 // The names of the items.
 const (
 	AdmissionStopped    = "admission-stopped"
+	SyncStalled         = "sync-stalled"
+	BufferFailed        = "buffer-failed"
 	CertificateEnds     = "certificate-ends"
 	NoArticles          = "no-articles"
 	FreeSpaceLow        = "free-space-low"
+	QueueFailed         = "queue-failed"
+	ExpiryFailed        = "expiry-failed"
+	SessionsFull        = "sessions-full"
+	AcceptFails         = "accept-fails"
+	ManyFailedLogins    = "many-failed-logins"
+	LoginsFindNoPlace   = "logins-find-no-place"
 	ArticlesNotQueued   = "articles-not-queued"
+	ArticlesLost        = "articles-lost"
 	ArticlesDeferred    = "articles-deferred"
 	MostlyRejected      = "mostly-rejected"
 	PeerTakesNothing    = "peer-takes-nothing"
@@ -92,6 +101,7 @@ const (
 	ControlChecksOff    = "control-checks-off"
 	WebReaderFails      = "web-reader-fails"
 	SearchBehind        = "search-behind"
+	SearchDamaged       = "search-damaged"
 	HistoryUnreadable   = "history-unreadable"
 	FreeSpaceUnreadable = "free-space-unreadable"
 	QueueUnreadable     = "queue-unreadable"
@@ -116,11 +126,20 @@ var kinds = []struct {
 	page, chapter string
 }{
 	{AdmissionStopped, Urgent, "storage", "handbook/17-troubleshooting#admission-paused-or-stopped"},
+	{SyncStalled, Urgent, "storage", "handbook/17-troubleshooting#slow-filing-or-syncs"},
+	{BufferFailed, Urgent, "storage", "handbook/17-troubleshooting#admission-paused-or-stopped"},
 	// Urgent once it has ended.
 	{CertificateEnds, Warning, "", "handbook/17-troubleshooting#the-certificate-is-not-renewed"},
 	{NoArticles, Urgent, "feed", "handbook/17-troubleshooting#the-incoming-feed-stops"},
 	{FreeSpaceLow, Warning, "storage", "handbook/06-storage#disk-space"},
+	{QueueFailed, Warning, "peers", "handbook/17-troubleshooting#a-queue-does-not-take-articles"},
+	{ExpiryFailed, Warning, "storage", "handbook/12-maintenance#expiry"},
+	{SessionsFull, Warning, "", "handbook/17-troubleshooting#connections-are-refused"},
+	{AcceptFails, Warning, "", "handbook/17-troubleshooting#connections-are-refused"},
+	{LoginsFindNoPlace, Warning, "", "handbook/17-troubleshooting#logins-are-refused-or-slow"},
+	{ManyFailedLogins, Warning, "", "handbook/17-troubleshooting#logins-are-refused-or-slow"},
 	{ArticlesNotQueued, Warning, "peers", "handbook/17-troubleshooting#a-queue-does-not-take-articles"},
+	{ArticlesLost, Warning, "peers", "handbook/17-troubleshooting#a-downstream-does-not-receive-articles"},
 	{ArticlesDeferred, Warning, "feed", "handbook/17-troubleshooting#articles-arrive-but-are-not-accepted"},
 	{MostlyRejected, Warning, "feed", "handbook/17-troubleshooting#articles-arrive-but-are-not-accepted"},
 	{PeerTakesNothing, Warning, "peers", "handbook/17-troubleshooting#a-downstream-does-not-receive-articles"},
@@ -133,6 +152,7 @@ var kinds = []struct {
 	{ControlChecksOff, Warning, "", "handbook/17-troubleshooting#control-messages-do-not-do-what-you-expect"},
 	{WebReaderFails, Warning, "readers", "handbook/17-troubleshooting#the-web-interface-for-readers"},
 	{SearchBehind, Warning, "searches", "handbook/17-troubleshooting#searches-fail-or-find-too-little"},
+	{SearchDamaged, Warning, "searches", "handbook/17-troubleshooting#searches-fail-or-find-too-little"},
 	{SpamFilterFails, Warning, "spam", "handbook/19-spam-filter#memory-restarts-and-failures"},
 	{SpamWithoutCopies, Warning, "spam/checks", "handbook/19-spam-filter#the-copies-in-spam"},
 	{HistoryUnreadable, Warning, "", "handbook/11-monitoring#logs"},
@@ -167,6 +187,21 @@ func (l List) ForReadOnly() List {
 // lasted, and one with Window the time over which a rate is taken.
 const (
 	noArticlesWindow, noArticlesFor = 30 * time.Minute, 30 * time.Minute
+	// A stop of two minutes is too short for it, and one that comes and goes is not.
+	runningShare              = 0.75 // of the time
+	runningWindow, runningFor = 10 * time.Minute, 5 * time.Minute
+	syncStalled               = 5 * time.Minute
+	// A daily run and a little more, so that it lasts until the next one has ended.
+	expiryWindow = 25 * time.Hour
+
+	sessionsShare = 0.9 // of the limit
+	sessionsFor   = 10 * time.Minute
+	acceptWindow  = 15 * time.Minute
+
+	failedLoginsWindow = time.Hour
+	manyFailedLogins   = 200 // in the window
+	busyLoginsWindow   = 5 * time.Minute
+	busyLoginsFor      = 10 * time.Minute
 
 	rejectedShare                       = 0.5 // of the accepted ones
 	rejectedRate                        = 0.1 // in a second
@@ -184,6 +219,7 @@ const (
 	longQueueFor                        = 30 * time.Minute
 	takesNothingWindow, takesNothingFor = 30 * time.Minute, 30 * time.Minute
 	notQueuedWindow                     = 15 * time.Minute
+	lostWindow                          = 15 * time.Minute
 	refusesAllWindow, refusesAllFor     = time.Hour, 2 * time.Hour
 	mailWindow                          = time.Hour
 	webReaderWindow                     = time.Hour
@@ -338,6 +374,26 @@ func (f *finder) site() {
 			why = "A database failed or is damaged. Look at the disk first. Only a restart ends this state."
 		}
 		f.add(AdmissionStopped, nil, "gonn takes no articles and no posts. %s", why)
+	} else if running := f.past.of(admissionSeries); held(runningWindow, runningFor, mostly, func(at span) bool { return at.mean(running) < runningShare }, running) {
+		f.add(AdmissionStopped, nil, "gonn takes articles now, but it did not for a good part of the last quarter of an hour. The disk may be nearly full. The log has each stop with its reason.")
+	}
+	// Not from the history: if its disk hangs too, it has nothing of that time.
+	if since := f.Counters.SinceSyncRound; since >= syncStalled {
+		f.add(SyncStalled, nil, "For %d minutes, gonn could not finish writing to disk what it has taken. A disk hangs, or is far too slow. A crash now would lose those articles. The log says which sync takes long.", int(since.Minutes()))
+	}
+	for _, failed := range f.Counters.Admission.Failed {
+		// The others stop admission.
+		switch kind, name := admissionstate.ParseStore(failed.Store); kind {
+		case admissionstate.StoreCycbuff:
+			f.add(BufferFailed, &About{"buffer", name}, "The buffer %s has failed, and takes no articles until gonn is started again. Peers send its articles again for a while, and then they are lost. Look at the disk first.", name)
+		case admissionstate.StoreQueue:
+			f.add(QueueFailed, &About{"peer", name}, "The queue for %s has failed, and takes no articles until gonn is started again. So %s does not get new ones from here. Look at the disk first.", name, name)
+		}
+	}
+	// Not from the history, which has the minutes of a few hours for this list. So a
+	// restart forgets it.
+	if failed := f.Counters.Expiries.LastFailed; !failed.IsZero() && f.Now.Sub(failed) < expiryWindow {
+		f.add(ExpiryFailed, nil, "The daily expiry stopped early on %s. The history of articles and the queues keep what is too old, and need more and more space. Run it again. The log has the reason.", failed.UTC().Format("2006-01-02 15:04 UTC"))
 	}
 	if left := f.CertificateEnds.Sub(f.Now); left < certificateDays*24*time.Hour {
 		date := f.CertificateEnds.UTC().Format("2006-01-02 15:04 UTC")
@@ -350,6 +406,20 @@ func (f *finder) site() {
 	minimum := uint64(max(f.MinFree, leastMinimum))
 	if free := f.Counters.StorageFree; f.Counters.StorageFreeErr == nil && free < 2*minimum {
 		f.add(FreeSpaceLow, nil, "The storage directory has %s left. Below %s, gonn takes no more articles.", size(free), size(minimum))
+	}
+	sessions, limit := f.past.of(sessionsSeries), float64(f.Counters.NNTP.Limit)
+	if held(time.Minute, sessionsFor, mostly, func(at span) bool { return at.mean(sessions) > sessionsShare*limit }, sessions) {
+		f.add(SessionsFull, nil, "For %d minutes, more than %.0f %% of the NNTP sessions that gonn allows have been open. When all are, it refuses peers and readers. The metrics say who has them.", int(sessionsFor.Minutes()), sessionsShare*100)
+	}
+	if f.past.gained(acceptWindow, f.past.of(nntpAcceptSeries)) || f.past.gained(acceptWindow, f.past.of(webAcceptSeries)) {
+		f.add(AcceptFails, nil, "In the last quarter of an hour, gonn could not accept connections. Too many files may be open. Peers, readers and browsers then wait in vain. The log has the reason.")
+	}
+	busyLogins, failedLogins := f.past.of(busyLoginsSeries), f.past.of(failedLoginsSeries)
+	if held(busyLoginsWindow, busyLoginsFor, mostly, func(at span) bool { return at.highest(busyLogins) > 0 }, busyLogins) {
+		f.add(LoginsFindNoPlace, nil, "For %d minutes, logins with the right password too have been refused, since gonn was busy with the passwords of others. Either very many log in at once, or somebody guesses passwords.", int(busyLoginsFor.Minutes()))
+	}
+	if held(failedLoginsWindow, 0, half, func(at span) bool { return at.mean(failedLogins)*failedLoginsWindow.Seconds() > manyFailedLogins }, failedLogins) {
+		f.add(ManyFailedLogins, nil, "More than %d logins failed in an hour. Somebody may be guessing passwords, or several devices have an old one. The log has names and addresses.", manyFailedLogins)
 	}
 	if !f.Counters.ControlChecks.Ready && !f.ControlChecksOff {
 		f.add(ControlChecksOff, nil, "gonn cannot check the signatures of control messages. So signed messages that create or remove groups have no effect.")
@@ -388,12 +458,28 @@ func (f *finder) storage() {
 		f.add(CompactionBehind, nil, "The article store has more than %.0f GB still to rewrite, and it grows. The disk is too slow for the feed, or nearly full.", compactionDebt/1e9)
 	}
 	for _, spool := range f.Counters.Spools {
-		syncs, seconds := f.past.of(spoolSyncs(spool.Name)), f.past.of(spoolSeconds(spool.Name))
-		if held(slowSyncWindow, slowSyncFor, mostly, func(at span) bool {
-			return at.mean(seconds) > slowSync*at.mean(syncs)
-		}, syncs, seconds) {
-			f.add(SlowSyncs, &About{"buffer", spool.Name}, "Writing the buffer %s to disk takes more than %g s each time. The disk is slow, or it fails.", spool.Name, slowSync)
-		}
+		f.syncs(&About{"buffer", spool.Name}, "the buffer "+spool.Name, spoolSyncs(spool.Name), spoolSeconds(spool.Name))
+	}
+	for _, database := range databases {
+		f.syncs(&About{"database", database.name}, database.text, databaseSyncs(database.name), databaseSeconds(database.name))
+	}
+}
+
+// databases are those whose syncs a rule looks at. The sync of a queue is left out: it
+// is that of several files, and there is one for each peer.
+var databases = []struct{ name, text string }{
+	{admissionstate.ArticlesStore, "the article store"},
+	{admissionstate.MetadataStore, "the metadata database"},
+}
+
+// syncs looks at how long each sync of a store takes, by the series for their number
+// and their time.
+func (f *finder) syncs(about *About, text, count, sum string) {
+	syncs, seconds := f.past.of(count), f.past.of(sum)
+	if held(slowSyncWindow, slowSyncFor, mostly, func(at span) bool {
+		return at.mean(seconds) > slowSync*at.mean(syncs)
+	}, syncs, seconds) {
+		f.add(SlowSyncs, about, "Writing %s to disk takes more than %g s each time. The disk is slow, or it fails.", text, slowSync)
 	}
 }
 
@@ -408,6 +494,9 @@ func (f *finder) readers() {
 	if f.Search.Enabled && f.SearchErr == nil && f.Search.State != headerfollow.Rebuilding && f.Search.Lag.Seconds() > searchLag &&
 		held(time.Minute, searchLagFor, mostly, func(at span) bool { return at.mean(lag) > searchLag }, lag) {
 		f.add(SearchBehind, nil, "Searches miss the articles of the last %.0f minutes.", f.Search.Lag.Minutes())
+	}
+	if f.Search.Enabled && f.Search.File.DamagedBlocks > 0 {
+		f.add(SearchDamaged, nil, "Parts of the header file are damaged, and searches find nothing in them. gonn makes it again by itself, but at most once a day. If this stays or comes back, check the disk.")
 	}
 }
 
@@ -475,6 +564,9 @@ func (f *finder) peer(peer counters.Peer) {
 		return at.mean(refused) > 0 && at.mean(accepted) == 0
 	}, accepted, refused) {
 		f.add(PeerRefusesAll, about, "%s has refused every article for hours. It gets them all from others, or its subscription and yours do not match.", peer.Name)
+	}
+	if slices.ContainsFunc(lossesOf(peer.Name), func(name string) bool { return f.past.gained(lostWindow, f.past.of(name)) }) {
+		f.add(ArticlesLost, about, "In the last quarter of an hour, articles left the queue for %s before it could get them. They were too old, their text was overwritten, or they cannot be forwarded. The metrics say which.", peer.Name)
 	}
 	if f.past.gained(notQueuedWindow, f.past.of(notQueued(peer.Name))) {
 		f.add(ArticlesNotQueued, about, "Some articles of the last quarter of an hour were not put in the queue for %s, so it will not get them from here.", peer.Name)

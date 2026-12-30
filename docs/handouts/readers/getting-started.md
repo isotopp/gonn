@@ -59,8 +59,9 @@ We run the server, so we can see some of what you do here. The chapter on writin
 
 - **Which account made which post:** for `<30 days>`, so that you can take it back. Your posts themselves, with the internet address they came from, are public.
 - **What our spam filter found:** for 30 days at most, the account, the Message-ID and the reason of a post that it noticed or refused.
+- **Failed logins:** the internet address for 30 days, and for 90 days how often it was tried, and your name if it was the right one.
 - **In our log**, for `<14 days>`: failed logins, with the name and the internet address; the account and Message-ID of each post to a moderated group; and the account when a post was over the limit of the hour.
 
 *Operator: keep the next paragraph only if you offer the newsreader in the browser.*
 
-If you use the **newsreader in the browser**, the server keeps your groups, what you have read, selected or kept for later, your rules and your settings, so that all your devices show the same; when each of your devices logged in and was last used; and the Message-IDs of your newest 2,000 posts, also those from a program, to find the answers to them. We look at it only when we have to repair something. It is deleted with your account, and from our backups after `<30 days>`. `<Our web server also writes down which address asked for which page, and keeps that for 7 days.>`
+If you use the **newsreader in the browser**, the server keeps your groups, what you have read, selected or kept for later, your rules and your settings, so that all your devices show the same; when each of your devices logged in and was last used; your logins and logouts for 90 days, with the internet address for 30 days; and the Message-IDs of your newest 2,000 posts, also those from a program, to find the answers to them. We look at it only when we have to repair something. It is deleted with your account, and from our backups after `<30 days>`. `<Our web server also writes down which address asked for which page, and keeps that for 7 days.>`

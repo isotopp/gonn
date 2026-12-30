@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"gonn/internal/counters"
 	"gonn/internal/peerflow"
 	"gonn/internal/peers"
 )
@@ -89,5 +90,5 @@ func explainRefusal(err error) error {
 	default:
 		return nil
 	}
-	return &connectFailure{fmt.Errorf("%w: %s", status, meaning)}
+	return &connectFailure{&stepError{counters.StepLogin, fmt.Errorf("%w: %s", status, meaning)}}
 }

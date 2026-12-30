@@ -61,16 +61,20 @@ These fields mean the same in every message:
 | `metrics token unavailable` | `WARN` | `file`, `error` | Somebody asked for `/metrics` over HTTPS, and the token file is missing, is empty, or can be read by group or others. Correct the [file](metrics.md#endpoints); it needs no reload. |
 | `management listener stopped` | `WARN` | `address`, `error` | The HTTPS listener or the plain metrics listener failed and takes no more requests. Restart gonn: `reload` does not open it again. |
 | `control socket cannot take a connection` | `WARN` | `error` | A `gonn` command could not reach gonn, mostly because too many files are open. gonn goes on, and commands work again when files are free. If it comes back, raise the limit of open files (`LimitNOFILE`). At most one line in a minute. |
+| `peer changed its subscription` | `INFO` | `peer`, `username`, `old`, `new` | A peer asked for other groups, with this login. `old` and `new` are what it asked for before and what it asks for now; of a long list, what was removed and added. [`gonn admin log`](cli.md#the-journal-of-changes) has it too, but at most 20 of a peer in a day. Nothing to do: it gets no group that you do not allow. |
+| `entries of the journal are lost, too many came at once` | `WARN` | `count` | gonn itself did so much at once that the journal of changes could not keep up, and lacks `count` entries. The log has each of these changes. If it comes again, look whether the disk is slow. |
 | `manage peer subscription` | `WARN` | `peer`, `error` | A peer's change of its subscription, or its question for it or for its statistics, failed at this site, and the peer got an error. Correct what the error names, often the owner or mode of a [peer file](peer-files.md), an edit of one that is not loaded, or a full disk. |
 
 ## Changes of the site
 
 | Message | Level | Fields | Meaning, and what to do |
 |---|---|---|---|
-| `site changed` | `INFO` | `by`, `action`, `about`, `result` | Somebody changed the site, or tried to. `by` is `command` for a `gonn` command, `about` the thing, and `result` is `done`, the error, or `stopped by` with the name of who stopped it. [`gonn admin log`](cli.md#gonn-admin) lists the same changes with more details. Nothing to do if you know of it. |
+| `site changed` | `INFO` | `by`, `action`, `about`, `result` | Somebody changed the site, or tried to. `by` is `command` for a `gonn` command, with [who ran it](cli.md#the-journal-of-changes) if that is known, as in `command (alice)`, `about` the thing, and `result` is `done`, the error, or `stopped by` with the name of who stopped it. [`gonn admin log`](cli.md#gonn-admin) lists the same changes with more details. Nothing to do if you know of it. |
 | `site checked` | `INFO` | `by`, `action`, `result` | Somebody ran `gonn storage check` or `gonn mail check`, or the same in the web admin interface. `result` is `done`, the error if it found something or could not be finished, or `stopped by` with the name of who stopped it. |
 | `groups removed` | `INFO` | `groups`, `count`, `of` | `gonn group apply`, or a `checkgroups` applied in the browser, removed these groups. `groups` has their names, `count` their number, and `of` the number of all that the change removed: many come in several lines. The line `site changed` after them says who did it. If that was wrong, add them again soon ([chapter 7](../handbook/07-groups.md#what-removing-a-group-does)). |
-| `write the journal of changes` | `WARN` | `action`, `error` | The change was made, or failed, as the line before says, but `gonn admin log` will not show it. Look at the disk. |
+| `write the failed logins to the journal` | `WARN` | `error` | `gonn admin log` lacks the failed logins of the last minute. gonn tries again each minute. Look at the disk. The log has each as `login failed`. |
+| `delete the logins of a removed reader from the journal` | `WARN` | `error` | A reader was removed, but the journal still has the logins. gonn tries again each minute, until it is restarted. After that, the address goes when it is 30 days old. Look at the disk. |
+| `write the journal of changes` | `WARN` | `action`, `error` | The change was made, or failed, as the line before says, but `gonn admin log` will not show it. Look at the disk. If it failed, `admission state changed` comes with this line, and gonn takes no articles until a restart. |
 
 ## Stores, syncs and free space
 
@@ -82,6 +86,7 @@ These fields mean the same in every message:
 | `sync waits for space` | `WARN` | `store`, `error` | The disk is full. Nothing is lost, but reader posts are refused meanwhile. Free some space; each round tries again. |
 | `sync waits, too many files are open` | `WARN` | `store`, `error` | The same, but for want of open files. Raise `LimitNOFILE` or the limit of the system. |
 | `sync succeeded again` | `INFO` | `store` | The end of either wait. Nothing to do. |
+| `sync takes long` | `WARN` | `store` | The sync of this store has run for 10 seconds and has not ended. No store is synced meanwhile, and a crash would lose what gonn took since. Look at the disk ([chapter 17](../handbook/17-troubleshooting.md#slow-filing-or-syncs)). Logged once for each such sync. |
 | `article store: …` | `ERROR` | | An error in the article store, in the words of its database, Pebble. If `admission state changed` follows, go by that. If not, the store goes on; check the disk if it comes again. |
 
 ## The history of metrics
@@ -141,9 +146,10 @@ These are about [the file with the past of the metrics](site-directory.md#the-hi
 
 | Message | Level | Fields | Meaning, and what to do |
 |---|---|---|---|
-| `outbound connection failed` | `WARN` | `peer`, `address`, `error` | gonn cannot connect to the peer, verify its certificate or log in. Articles wait in the queue. The same failure is logged once an hour ([chapter 17](../handbook/17-troubleshooting.md#a-downstream-does-not-receive-articles)). |
-| `outbound connection restored` | `INFO` | `peer`, `address` | The connection works again. Nothing to do. |
-| `additional outbound connection failed` | `WARN` | `peer`, `address`, `open`, `error` | A further connection failed while `open` others work. Delivery goes on. If the peer refuses it, set `--connections` to what the peer allows ([chapter 8](../handbook/08-peers.md#choosing-the-number-of-connections)). |
+| `outbound connection failed` | `WARN` | `peer`, `address`, `step`, `error` | gonn cannot connect to the peer, verify its certificate or log in. Articles wait in the queue. The same failure is logged once an hour ([chapter 17](../handbook/17-troubleshooting.md#a-downstream-does-not-receive-articles)). |
+| `outbound session failed` | `WARN` | `peer`, `address`, `step`, `error` | The peer took the login, and then hung or closed the connection while it had offers or articles without an answer. `step` is `timeout` if it hung, `session` if it broke off, both [as in the metrics](metrics.md#failed-connections-to-a-peer). gonn tries again every two seconds and logs the same failure once an hour. Ask the operator of the peer what its log says ([chapter 8](../handbook/08-peers.md#log-messages)). |
+| `outbound connection restored` | `INFO` | `peer`, `address` | The peer answers offers again. Nothing to do. |
+| `additional outbound connection failed` | `WARN` | `peer`, `address`, `open`, `step`, `error` | A further connection failed while `open` others work. Delivery goes on. If the peer refuses it, set `--connections` to what the peer allows ([chapter 8](../handbook/08-peers.md#choosing-the-number-of-connections)). |
 | `append outbound queue after article acceptance` | `WARN` | `peer`, `message-id`, `error` | gonn has the article, but could not queue it for the peer, who will not get it from here ([chapter 17](../handbook/17-troubleshooting.md#a-queue-does-not-take-articles)). |
 | `outbound queue appends resumed` | `INFO` | `peer` | The queue takes articles again after a full disk. Those from meanwhile are not in it; `not queued` in `gonn stats` has their number. |
 | `outbound queue failed, queuing stopped until a restart` | `ERROR` | `peer`, `error` | An I/O error in the queue. Check the disk, then restart gonn ([chapter 17](../handbook/17-troubleshooting.md#a-queue-does-not-take-articles)). |
@@ -240,7 +246,7 @@ A flood is logged when it begins and when it ends, and not for each article. For
 
 ## Logins and connections
 
-gonn logs successful logins only for admins, and not those of peers and readers. [Chapter 15](../handbook/15-security.md#the-log-lines) explains these lines, and how fail2ban uses them.
+gonn logs successful logins only for admins, and not those of peers and readers. The [journal](cli.md#logins-in-the-journal) has those of readers in the browser too. [Chapter 15](../handbook/15-security.md#the-log-lines) explains these lines, and how fail2ban uses them.
 
 | Message | Level | Fields | Meaning, and what to do |
 |---|---|---|---|
@@ -249,8 +255,11 @@ gonn logs successful logins only for admins, and not those of peers and readers.
 | `login lockout started` | `WARN` | `addr`, `until` | Too many failed logins from this address. All its logins are refused until then, also right ones. If it is one of your users, find the program with the wrong password. |
 | `login lockout refused attempts` | `WARN` | `addr`, `count` | So many logins from a locked-out address were refused since the last such line. At most one line for each address in a minute, and one at the end of the lockout. With high numbers, somebody goes on guessing: block the address in the firewall. |
 | `login lockout ended` | `INFO` | `addr` | The end of that. Nothing to do. |
+| `logins find no free place` | `WARN` | `service`, `count`, `addr` | So many logins since the last such line were refused, since all places for password checks were taken for as long as a login waits. `addr` is the address of the latest, and `service` is named as in [the metrics](metrics.md#logins). At most one line for each service in a minute. Look for many `login failed` lines: somebody may be guessing. |
 | `connection refused` | `INFO` | `service`, `addr`, `reason` | gonn refused a connection or a login, since too many are open or have not logged in. The other side usually got the reason too. `Closed before login to make room for another network` is a connection that had not logged in when gonn needed its place. At most one line for each address and service in a minute. If it happens to peers or readers you know, see [the limits](environment.md#concurrency). |
 | `web connections refused` | `WARN` | `service`, `count`, `over-total`, `over-address`, `addr` | gonn closed `count` new connections to the web listener (`service=management`) or to the plain metrics listener (`service=metrics`), since too many were open: `over-total` in all, `over-address` from one address. `addr` is the address of the latest. At most one line for each service in a minute. If `addr` is your reverse proxy, name it in `web.trusted-proxies`. If many readers share it, raise `web.max-connections-per-address`. See [the limits](management-api.md#limits-for-connections). |
+| `cannot accept connections` | `WARN` | `service`, `address`, `error` | The system does not hand over new connections to this listener (`service=nntp`, `management` or `metrics`). gonn tries again ten times a second, and logs only the first failure. With `too many open files`, see [the handbook](../handbook/17-troubleshooting.md#connections-are-refused). |
+| `connections are accepted again` | `INFO` | `service`, `address` | The end of that. Nothing to do. |
 
 ## The web interface for readers
 

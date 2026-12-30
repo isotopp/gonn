@@ -1,6 +1,7 @@
 package tests
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -37,10 +38,10 @@ func goldenOutput(t *testing.T, name, got string) {
 }
 
 // volatileStats names the stats lines whose values change from run to run:
-// listener ports, the uptime, latencies, sync counts and times, and the
+// listener ports, the uptime, the end of the certificate, latencies, sync counts and times, and the
 // reference count, which the counting pass fills in later. The article store's
 // size and writes depend on how its log is laid out.
-var volatileStats = regexp.MustCompile(`(?m)^(NNTP (?:implicit TLS|STARTTLS)|management HTTPS|metrics HTTP|uptime|.* p50|.* p99|.* syncs|.* sync time|sync rounds|filing busy|filing batches|filing batch items|article store .*|storage free bytes|storage .*articles): .*$`)
+var volatileStats = regexp.MustCompile(`(?m)^(NNTP (?:implicit TLS|STARTTLS)|management HTTPS|metrics HTTP|uptime|certificate ends|.* p50|.* p99|.* syncs|.* sync time|sync rounds|filing busy|filing batches|filing batch items|article store .*|storage free bytes|storage .*articles): .*$`)
 
 // maskStats replaces the values of the volatile stats lines with "*".
 func maskStats(stats string) string {
@@ -204,6 +205,12 @@ func TestJSONOutput(t *testing.T) {
 	if stats.StorageFree == nil || *stats.StorageFree == 0 {
 		t.Errorf("stats JSON has no free space:\n%s", output)
 	}
+	if stats.MinFree == nil || *stats.MinFree == 0 || stats.Certificate == nil || !stats.Certificate.After(time.Now()) || stats.Waiting == nil || *stats.Waiting != 0 {
+		t.Errorf("stats JSON lacks the least free space, the end of the certificate or the control messages that wait:\n%s", output)
+	}
+	if want := `[{"name":"both","aborted":0},{"name":"up","aborted":0}]`; string(compactJSON(t, stats.Inbound)) != want {
+		t.Errorf("stats JSON has the inbound peers %s, want %s", stats.Inbound, want)
+	}
 	var outbound []string
 	for _, peer := range stats.Outbound {
 		outbound = append(outbound, peer.Name)
@@ -344,16 +351,28 @@ type statsJSON struct {
 		Failed []json.RawMessage `json:"failed"`
 	} `json:"admission"`
 	StorageFree   *uint64         `json:"storage_free_bytes"`
+	MinFree       *int64          `json:"storage_min_free_bytes"`
+	Certificate   *time.Time      `json:"certificate_ends"`
+	Expiries      json.RawMessage `json:"expiry_runs"`
 	Articles      json.RawMessage `json:"articles"`
 	SpamFilter    json.RawMessage `json:"spam_filter"`
 	Offers        json.RawMessage `json:"offers_deferred"`
 	Transit       json.RawMessage `json:"transit_replies"`
 	ReaderPosts   json.RawMessage `json:"reader_posts"`
+	NNTP          json.RawMessage `json:"nntp_connections"`
+	Web           json.RawMessage `json:"web_connections"`
 	OverLimit     json.RawMessage `json:"posts_over_limit"`
 	Forwarded     json.RawMessage `json:"posts_forwarded"`
 	ForwardFailed json.RawMessage `json:"posts_forward_failed"`
 	ControlChecks json.RawMessage `json:"control_checks"`
+	Logins        json.RawMessage `json:"logins"`
+	LoginsLocked  int             `json:"login_addresses_locked"`
 	Proposals     *int            `json:"group_proposals"`
+	Waiting       *int            `json:"control_messages_waiting"`
+	Mail          json.RawMessage `json:"moderator_mail"`
+	Commands      json.RawMessage `json:"reader_commands"`
+	WebApps       json.RawMessage `json:"web_apps"`
+	Inbound       json.RawMessage `json:"inbound"`
 	WebReader     json.RawMessage `json:"web_reader"`
 	Filing        json.RawMessage `json:"filing"`
 	Spools        json.RawMessage `json:"spools"`
@@ -370,6 +389,9 @@ type statsJSON struct {
 		Refused    int64           `json:"refused"`
 		Deferred   int64           `json:"deferred"`
 		NotQueued  int64           `json:"not_queued"`
+		Aborted    int64           `json:"aborted"`
+		Failures   json.RawMessage `json:"failures"`
+		Dropped    json.RawMessage `json:"dropped"`
 		Waiting    *int64          `json:"waiting"`
 		Open       int             `json:"open_connections"`
 		RoundTrips json.RawMessage `json:"round_trips"`
@@ -425,4 +447,13 @@ func TestOutputJSONIsRefusedByOtherCommands(t *testing.T) {
 	if code, output := exitCodeOf(t, binary, site, "storage", "rule", "list", "--output", "text"); code != 3 {
 		t.Errorf("storage rule list --output text: exit %d, output %q; want it to look for the site", code, output)
 	}
+}
+
+func compactJSON(t *testing.T, data []byte) []byte {
+	t.Helper()
+	var out bytes.Buffer
+	if err := json.Compact(&out, data); err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes()
 }

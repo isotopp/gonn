@@ -44,6 +44,22 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_admission_state` | gauge | `state` | One series for each admission state, `running`, `disk_full`, `low_space` and `failed`; the current one is 1, the others 0. See [Admission state](#admission-state) |
 | `gonn_store_failed` | gauge | `store` | 1 for each store that failed permanently since the start (`articles`, `metadata`, `cycbuff:<name>`, `queue:<peer>`); absent for the others |
 | `gonn_storage_free_bytes` | gauge | | Bytes that gonn can still write on the filesystem of the storage directory (`paths.storage`), without what the filesystem reserves for root. Absent from a scrape if they cannot be read. Buffers and stores that you put on other filesystems are not in it |
+| `gonn_storage_min_free_bytes` | gauge | | [`disk.min-free`](environment.md#free-space), below which gonn takes no articles. 0 if it is off. |
+| `gonn_certificate_expiry_timestamp_seconds` | gauge | | When the TLS certificate that gonn uses ends, Unix seconds. With a chain, it is the first end of all in it. It changes when gonn loads a renewed one, at a reload or by itself. |
+| `gonn_expiry_runs_total` | counter | `result` | Runs of the daily [expiry](../handbook/12-maintenance.md#expiry): `ok`, and `failed` for one that stopped early. `gonn storage expire` and a run that ends because gonn stops are not counted |
+| `gonn_nntp_sessions` | gauge | `state` | Open NNTP sessions: `login` has not logged in, `reader` is one of a reader, `peer` of a peer |
+| `gonn_nntp_sessions_limit` | gauge | | How many there may be in all, [`GONN_MAX_SESSIONS`](environment.md#concurrency) |
+| `gonn_nntp_connections_refused_total` | counter | `reason` | NNTP connections and logins turned away; see [Refused connections](#refused-connections) |
+| `gonn_web_connections` | gauge | `service` | Open connections of the web listener (`management`) and of the plain metrics listener (`metrics`) |
+| `gonn_web_connections_limit` | gauge | `service` | How many [each may have](management-api.md#limits-for-connections) in all |
+| `gonn_web_connections_refused_total` | counter | `service`, `reason` | Those closed at once; see [Refused connections](#refused-connections) |
+| `process_open_fds` | gauge | | Open files of gonn, sockets included. Absent if the system does not tell. |
+| `process_max_fds` | gauge | | How many files gonn may have open. Absent if the system does not tell. |
+| `gonn_logins_total` | counter | `service`, `result` | [Logins](#logins) that had their answer |
+| `gonn_login_addresses_locked` | gauge | | Addresses that are [locked out](../handbook/15-security.md#failed-logins-and-the-lockout) now, an IPv6 /64 as one |
+| `process_resident_memory_bytes` | gauge | | Memory of gonn that is in RAM. Absent if the system does not tell, as on macOS. |
+| `process_cpu_seconds_total` | counter | | Time that gonn has used the processors, also in the system |
+| `go_goroutines` | gauge | | Goroutines that exist. They follow the sessions; a number that only rises is a fault of gonn. |
 | `gonn_articles_total` | counter | `decision` | Transit articles by decision: `accepted`, `refused`, `rejected`, `deferred`, `junk`, `spam` |
 | `gonn_spam_errors_total` | counter | | Articles that went past the [spam filter](nntp-responses.md#the-spam-filter) because it failed. See [the log](log-messages.md) |
 | `gonn_spam_hits_total` | counter | `check`, `action` | [Hits of the spam filter](#hits-of-the-spam-filter) on articles of peers and posts of readers |
@@ -60,9 +76,14 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_posts_forwarded_total` | counter | | Reader posts [mailed to the moderator](nntp-responses.md#posts-to-moderated-groups) of a moderated group |
 | `gonn_posts_forward_failed_total` | counter | `step` | Reader posts that could not be mailed to the moderator, by the step that failed: `prepare` (mail is off, or no address for the group), `wait`, `connect`, `tls`, `login`, `sender`, `recipient` or `message`, as [`gonn mail check`](cli.md#gonn-mail) names them |
 | `gonn_control_check_ready` | gauge | | 1 if gonn can check the signatures of group control messages, else 0; see [Control messages](#control-messages) |
+| `gonn_mail_duration_seconds` | histogram | | Time that the mail server took for each post to a moderator, also if it failed; see [Latency histograms](#latency-histograms) |
 | `gonn_control_messages_checked_total` | counter | `state` | Group control messages checked, by the [state](#control-messages) found |
 | `gonn_control_messages_genuine_total` | counter | `result` | Those with a good signature that took effect (`applied`), and those that did not because a newer message had (`older`), without a `checkgroups` with an [older serial](checkgroups.md#applied-serials), which is not checked; see [genuine messages](cli.md#genuine-messages) |
 | `gonn_group_proposals` | gauge | | [Unknown groups](cli.md#unknown-groups) that gonn proposes. Absent from a scrape if they cannot be counted |
+| `gonn_control_messages_waiting` | gauge | | Control messages that wait for [your decision](../handbook/07-groups.md#the-review-list). Absent if they cannot be counted. |
+| `gonn_reader_commands_total` | counter | `command`, `result` | Commands of newsreaders that have logged in, by [group and result](#commands-of-newsreaders) |
+| `gonn_reader_command_duration_seconds` | histogram | `command` | Time of those with the result `ok`, for `article`, `overview`, `search` and `list`; see [Latency histograms](#latency-histograms) |
+| `gonn_web_requests_total` | counter | `app`, `result` | Requests to the [admin interface and the interface for peers](#requests-to-the-other-apps), `admin` and `peers`, by result |
 | `gonn_web_reader_requests_total` | counter | `call`, `result` | Requests of the [web newsreader](reader-api.md), by call and [result](#web-reader-results) |
 | `gonn_web_reader_request_duration_seconds` | histogram | `call` | Time to answer those with the result `ok`; see [Latency histograms](#latency-histograms). A call has no series before its first answer. |
 | `gonn_web_reader_requests_running` | gauge | | Requests that gonn works on now, at most 64. Logins, and requests whose body is still arriving or whose reply is being sent, are not in it. |
@@ -101,8 +122,12 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_searches_total` | counter | `kind`, `result` | Searches (`kind="search"`) and thread lookups (`kind="thread"`) in the header file, by [result](#searches) |
 | `gonn_search_duration_seconds` | histogram | `kind` | Time of those with the result `ok`; see [Latency histograms](#latency-histograms) |
 | `gonn_legacy_peer` | gauge | `peer`, `direction` | 1 for each feed that runs without TLS and login (`inbound`, `outbound`), whether it is paused or not. Absent for other peers. See [legacy peers](cli.md#legacy-peers) |
+| `gonn_inbound_aborted_total` | counter | `peer` | Articles that the peer began to send and did not end, as the connection broke or it sent nothing for too long. A few are normal; many mean a bad line. |
 | `gonn_outbound_replies_total` | counter | `peer`, `result` | Replies from each outbound peer: `accepted`, `refused`, `deferred` |
+| `gonn_outbound_failures_total` | counter | `peer`, `step` | Connections to the peer that failed, by the [step](#failed-connections-to-a-peer) |
 | `gonn_outbound_not_queued_total` | counter | `peer` | Accepted articles for the peer that its queue did not take: the queue could not be opened, had failed, or the append failed. The peer does not get them from gonn. |
+| `gonn_outbound_aborted_total` | counter | `peer` | Offers with `IHAVE` that the peer accepted, and that gonn ended with the connection, since the article had been cancelled or overwritten meanwhile. No fault, if there are few. |
+| `gonn_outbound_dropped_total` | counter | `peer`, `reason` | Articles that left the peer's queue before it could get them: `expired` were older than the queue window, the text of `overwritten` was gone, and `malformed` cannot be forwarded. `withdrawn` were cancelled, which is no loss. `gonn peer purge` counts nothing here. |
 | `gonn_outbound_waiting` | gauge | `peer` | Articles waiting in the peer's queue, not counting transfers in progress. It can include [some that will not be sent](peer-files.md#the-queue) |
 | `gonn_outbound_connections` | gauge | `peer` | Connections to the peer that are open and logged in, or for a [legacy peer](cli.md#legacy-peers) open and greeted; 0 for a peer with none |
 | `gonn_outbound_round_trip_seconds` | histogram | `peer`, `command` | Time from sending `ihave`, `check` or `takethis` to a downstream to its reply |
@@ -163,6 +188,32 @@ gonn checks the signature of each `newgroup`, `rmgroup` and `checkgroups` that w
 
 `gonn_control_check_ready` is 0 if no message can have a good signature: `controls.check-signatures` is `false`, or no key is on. `control message check` in `gonn stats` gives the reason.
 
+### Commands of newsreaders
+
+`gonn_reader_commands_total` counts what a session in reader mode sends after its login. `command` is a group:
+
+| `command` | Commands |
+|---|---|
+| `article` | `ARTICLE`, `HEAD`, `BODY`, `STAT` |
+| `overview` | `OVER`, `XOVER`, `HDR`, `XHDR` |
+| `search` | `XPAT` |
+| `list` | `LIST` with all its keywords |
+| `group` | `GROUP`, `LISTGROUP`, `NEXT`, `LAST` |
+| `news` | `NEWNEWS`, `NEWGROUPS` |
+| `post` | `POST` |
+| `other` | All others, also words that are no command |
+
+| `result` | Meaning |
+|---|---|
+| `ok` | Answered, also with "no such article" or "wrong command" |
+| `busy` | A search or a [long range](nntp-responses.md#long-ranges) that waited 10 seconds for others, and got `403 Too many …` |
+| `failed` | gonn could not answer: `403 … temporarily unavailable`, `441 Posting temporarily unavailable`, an error in the middle of an answer, or one that took too long |
+| `aborted` | The connection ended before the whole answer: the newsreader went, or took nothing for too long |
+
+### Requests to the other apps
+
+`gonn_web_requests_total` counts all requests to paths below `/admin/` and `/peers/`: the pages and files of the app, and its calls. It goes by the status of the answer, with the results of the web newsreader below: `ok`, `refused`, `failed` and `aborted`. A `503` is always `refused`, also when the server is busy. While an app is off, a request to it is `refused` with `404`.
+
 ### Web reader results
 
 `call` is the method and path of a call as the [reader API reference](reader-api.md#calls) lists them, such as `GET /groups/{group}/menu`, never the path that a client sent. `other` stands for requests to an address that is no call, and for changing requests from another site. A `HEAD` counts as its `GET`.
@@ -194,6 +245,8 @@ Each histogram has the usual `_bucket`, `_sum` and `_count` series. The buckets 
 | `…{command="check"}` | Reading the `CHECK` line | Its reply. A reply waits behind earlier `TAKETHIS` replies on the same session, so this includes that wait. |
 | `…{command="takethis"}` | The end of the article | Its reply, including the wait for a free ingest worker and behind earlier replies |
 | `gonn_reader_post_duration_seconds` | The end of the article | The `240` or `441` reply. A `240` waits for a sync round, so this includes the round, and the reverse lookup of the reader's address (at most 1 s). The `340` reply to `POST` itself is not timed, and neither are posts to moderated groups that go to the moderator, mailed or not, since the time is the mail server's. |
+| `gonn_reader_command_duration_seconds` | Reading the command line | The end of the answer. The newsreader has to take it, so a slow line makes it longer. A search and a long range include the wait for others. |
+| `gonn_mail_duration_seconds` | The first connection to the mail server | Its last reply, or the failure. Posts for which gonn did not ask the mail server are not timed. |
 | `gonn_web_reader_request_duration_seconds` | The end of the request, its body included | The beginning of the reply. The time to send it depends on the client's line and is not included. The time of a login includes the wait after failed logins, and for a password check slot. |
 | `gonn_spam_check_seconds` | | All checks and rules on one article of a peer or post of a reader. It is a few microseconds for most, so nearly all are in the first bucket, and the average (`_sum` by `_count`) tells more than the p50. |
 | `gonn_search_duration_seconds` | | One look through the header file. Looking up the hits in the article store is not included. |
@@ -274,7 +327,7 @@ The admission state says whether gonn takes new articles. Filing, posting and ex
 |---|---|---|---|---|---|
 | `running` | start | taken | taken | runs | |
 | `disk_full` | an article store without space: less than 10 MB free on its filesystem, or a write that finds no space and is held, or a file that it cannot open because too many are open, which the reason then says instead of `out of space`. `GONN_MIN_FREE=0` does not turn it off | deferred without an attempt to file: `436`, `431`, and `400` to `TAKETHIS`, which closes the connection. An article that is being filed when its write is held gets no reply until it is stored | `441 Posting temporarily unavailable` | runs, so it can free space; while a write is held, it returns an error if it has something to write | by itself, once no write is held and, after a fall below 10 MB, at least 20 MB are free. gonn looks twice a second |
-| `low_space` | a sync round that finds less than `GONN_MIN_FREE` free on a filesystem holding the article store, `metadata.sqlite` or a peer queue ([free space](environment.md#free-space)); the reason names each such filesystem and its free space | deferred: `436`, `431`, and `400` to `TAKETHIS`, which closes the connection | `441 Posting temporarily unavailable` | runs, so it can free space | the first round that finds enough space on all of them |
+| `low_space` | a sync round that finds less than `GONN_MIN_FREE` free on a filesystem holding the article store, `metadata.sqlite` or a peer queue ([free space](environment.md#free-space)); the reason names each such filesystem and its free space | deferred: `436`, `431`, and `400` to `TAKETHIS`, which closes the connection | `441 Posting temporarily unavailable` | runs, so it can free space | the first round that finds enough space on all of them. A filesystem that had too little needs 5 % more than `GONN_MIN_FREE`, or 100 MiB more if that is more; until then the reason says at which size gonn goes on |
 | `failed` | a permanent failure of the article store or of `metadata.sqlite` | deferred, as for `low_space` | `441 Posting temporarily unavailable` | skips every write to the article store; expires the peer queues only, and `gonn storage expire` reports the skip | a restart |
 
 Readers, posts mailed to moderators, and `gonn stats` keep working in every state. So does the delivery of queued articles; see the peer queue below for a queue that cannot be written. If more than one applies, the state is the most severe: `failed` before `disk_full` before `low_space`. Each change of state is logged once, as `admission state changed state=<state> reason=… from=<state>`: at error level for `failed`, with the store and the error, at warning level for `disk_full` and `low_space`, and at info level for the return to `running`. A change that nobody asks about is logged after the next sync round. For `low_space`, the reason names each filesystem by the directory of a store on it:
@@ -307,6 +360,58 @@ Each article a peer's queue did not take, in all these cases, counts in `gonn_ou
 
 A failed sync is also logged once per store as `sync failed store=<store>`. A buffer whose write failed permanently asks for a sync round at once; the round syncs what the buffer wrote before, and reports the write failure the same way, as `sync failed store=cycbuff:<name> error="buffer write failed: …"`, so it reaches `gonn_store_failed` within one round. A failed sync of a cursor reservation, which a filing runs outside the round, asks for a round in the same way and is reported as `sync failed store=cycbuff:<name> error="buffer sync failed: …"`, also on a site with no other writes. Every permanently failed store appears in `gonn_store_failed` and in the `admission` line of `gonn stats`, with its first error, until a restart.
 
+## Refused connections
+
+`gonn_nntp_connections_refused_total` and `gonn_web_connections_refused_total` count connections that gonn turned away, by `reason`:
+
+| Reason | NNTP | Web |
+|---|---|---|
+| `full` | All sessions are taken. | The listener has as many connections as it may have. |
+| `login_full` | Too many sessions have not logged in. | |
+| `address` | Too many of them are from this address. | The address has too many connections. |
+| `peer`, `account`, `readers` | The peer, the reader's account, or all readers together have their share. | |
+| `displaced` | The session had not logged in, and gonn needed its place for another network. | |
+| `accept_failed` | The system did not hand over a connection, mostly because too many files are open. gonn tries again ten times a second, and each time counts. | The same |
+
+All but `accept_failed` are limits that hold, and no fault by themselves. The [handbook](../handbook/17-troubleshooting.md#connections-are-refused) says what to do about both.
+
+## Failed connections to a peer
+
+`gonn_outbound_failures_total` counts by `step`:
+
+| Step | What failed |
+|---|---|
+| `connect` | All that comes before the login: the name in the DNS, the connection, the certificate, the greeting. |
+| `login` | The login. For a [legacy peer](../handbook/08-peers.md#legacy-peers), it wants a login or TLS, or takes nothing from the address of this site. |
+| `negotiate` | The question whether the peer streams, after the login. |
+| `session` | The peer closed the connection, or sent something wrong, while it had offers or articles without an answer. |
+| `timeout` | The peer did not answer an offer or an article within 30 seconds. |
+
+A peer that defers everything (`431`, `436`) has no failures: `gonn_outbound_replies_total{result="deferred"}` rises. A further connection that the peer refuses counts too, though the feed goes on. `gonn peer status` shows the latest failure with its reason.
+
+## Logins
+
+`gonn_logins_total` has the logins of these services:
+
+| Service | Logins |
+|---|---|
+| `transit` | NNTP before `MODE READER`: peers |
+| `reader` | NNTP after it: newsreaders |
+| `web_reader` | The web newsreader |
+| `admin` | The admin interface |
+| `peer` | The peers' app and API. Each request to the API is a login of its own. |
+
+and with these results:
+
+| Result | Meaning |
+|---|---|
+| `ok` | The password was right. Over NNTP, a [limit for sessions](#refused-connections) can still refuse the login. |
+| `failed` | The name is unknown, or the password is wrong. |
+| `locked_out` | The address is locked out. The password was not checked. |
+| `busy` | All places for password checks were taken for as long as a login waits. The password was not checked, and may be right. |
+
+A login that ends before it has its result is not counted: the client gave up, gonn stopped, or a later attempt for the same name from the same address took its turn. No name and no address is in the metrics. The [log](log-messages.md#logins-and-connections) has them.
+
 ## The history of metrics
 
 gonn keeps a short past of its metrics by itself, for the charts of its web interfaces. It does so while `web.enabled` is on with `web.peers` or `web.admin`, and needs nothing from Prometheus. It does not replace Prometheus: nothing raises an alert from it. A peer sees [its own part and some sums](management-api.md#get-peersapiv1peerstatistics) in the peers' app.
@@ -322,14 +427,16 @@ Once a minute gonn takes a sample. It keeps a value for each minute for 48 hours
 The names are those of the series above. Where a label is left out, the value is the sum over it. The history has these:
 
 - **The feed:** `gonn_admission_state` for `running`, `gonn_articles_total`, `gonn_offers_deferred_total`, `gonn_accepted_bytes_total`, `gonn_transit_reply_duration_seconds`.
-- **Storage:** `gonn_storage_free_bytes`, the three `gonn_article_store_…` series, all of `gonn_filing_…`, `gonn_sync_round…` and `gonn_spool_sync_duration_seconds`, `gonn_spool_syncs_total`, `gonn_spool_sync_seconds_total`, both `gonn_metabuf_…` series, and `gonn_database_sync_duration_seconds` for `articles` and `metadata`.
+- **Connections:** `gonn_nntp_sessions`, and of `gonn_nntp_connections_refused_total` and `gonn_web_connections_refused_total` those with the reason `accept_failed`.
+- **Logins:** `gonn_logins_total` by result.
+- **Storage:** `gonn_storage_free_bytes`, the three `gonn_article_store_…` series, all of `gonn_filing_…`, `gonn_sync_round…` and `gonn_spool_sync_duration_seconds`, `gonn_spool_syncs_total`, `gonn_spool_sync_seconds_total`, both `gonn_metabuf_…` series, and `gonn_database_sync_duration_seconds` with its count and sum for `articles` and `metadata`.
 - **Readers:** `gonn_reader_post_duration_seconds` and its count, the `gonn_posts_…` series, and `gonn_web_reader_…` without the open databases, with the time for menus only.
 - **Searches:** `gonn_searches_total`, `gonn_search_duration_seconds`, `gonn_search_size_bytes`, `gonn_search_behind_articles`, `gonn_search_lag_seconds`.
 - **The spam filter:** `gonn_spam_hits_total`, `gonn_spam_errors_total`, and `gonn_spam_rule_hits_total` for the 50 rules with the most hits. If a rule is no longer among them, its line ends.
-- **Each outbound peer:** all `gonn_outbound_…` series.
+- **Each outbound peer:** all `gonn_outbound_…` series but `gonn_outbound_failures_total`, and `gonn_outbound_dropped_total` without `withdrawn`.
 - **Each peer that may send articles:** `gonn_spam_peer_hits_total`, with `report` and `drop` together.
 
-After a restart there is a gap of a minute or two, and also where gonn did not run. A sample has at most 1,000 series. On a site with more, which takes about ninety outbound peers, the peers with the fewest replies since the start have only the four series that the warnings of the admin interface need: what they accept and refuse, their queue, and what was not queued. The hits on the articles of a peer that only sends count as such replies here.
+After a restart there is a gap of a minute or two, and also where gonn did not run. A sample has at most 1,000 series. On a site with more, which takes about sixty outbound peers, the peers with the fewest replies since the start have only the seven series that the warnings of the admin interface need: what they accept and refuse, their queue, what was not queued, and what was lost from it. The hits on the articles of a peer that only sends count as such replies here.
 
 ## `gonn stats`
 
@@ -344,6 +451,10 @@ metrics HTTP:
 uptime: 7m11s
 admission: running
 storage free bytes: 412316860416
+storage minimum free bytes: 1073741824
+certificate ends: 2027-03-01T10:00:00Z
+expiry runs ok: 0
+expiry runs failed: 0
 articles accepted: 2
 articles accepted bytes: 578
 articles refused: 1
@@ -383,6 +494,8 @@ reader posts forward failed login: 0
 reader posts forward failed sender: 0
 reader posts forward failed recipient: 0
 reader posts forward failed message: 0
+moderator mail p50: none
+moderator mail p99: none
 control message check: ready
 control messages good signature: 0
 control messages key switched off: 0
@@ -394,6 +507,27 @@ control messages bad signature: 0
 genuine control messages applied: 0
 genuine control messages older than the last one applied: 0
 group proposals: 0
+control messages waiting: 0
+reader commands ok: 5321
+reader commands busy: 0
+reader commands failed: 0
+reader commands aborted: 3
+reader command article p50: 350µs
+reader command article p99: 4.6ms
+reader command overview p50: 7.5ms
+reader command overview p99: 96ms
+reader command search p50: none
+reader command search p99: none
+reader command list p50: 1.5ms
+reader command list p99: 9.8ms
+web app admin requests ok: 97
+web app admin requests refused: 2
+web app admin requests failed: 0
+web app admin requests aborted: 0
+web app peers requests ok: 31
+web app peers requests refused: 0
+web app peers requests failed: 0
+web app peers requests aborted: 0
 web reader requests ok: 214
 web reader requests refused: 3
 web reader requests failed: 0
@@ -438,6 +572,16 @@ outbound downstream.example.com accepted: 2
 outbound downstream.example.com refused: 0
 outbound downstream.example.com deferred: 0
 outbound downstream.example.com not queued: 0
+outbound downstream.example.com aborted: 0
+outbound downstream.example.com failures connect: 0
+outbound downstream.example.com failures login: 0
+outbound downstream.example.com failures negotiate: 0
+outbound downstream.example.com failures session: 0
+outbound downstream.example.com failures timeout: 0
+outbound downstream.example.com dropped expired: 0
+outbound downstream.example.com dropped overwritten: 0
+outbound downstream.example.com dropped malformed: 0
+outbound downstream.example.com dropped withdrawn: 0
 outbound downstream.example.com waiting: 0
 outbound downstream.example.com open connections: 1
 outbound downstream.example.com ihave round trip p50: none
@@ -461,6 +605,21 @@ storage default capacity bytes: 1073741824
 | `uptime` | now − `gonn_start_time_seconds` |
 | `admission` | `gonn_admission_state`, `gonn_store_failed`. The state, then `; reason: <reason>` unless running, then `; failed: <store> (<error>), …` for each failed store. For example `admission: failed; reason: article store failed; failed: articles (write …: input/output error)`. The reason is `metadata database failed` for `metadata.sqlite`. |
 | `storage free bytes` | `gonn_storage_free_bytes`; `unknown` and the reason if they cannot be read |
+| `storage minimum free bytes` | `gonn_storage_min_free_bytes` |
+| `certificate ends` | `gonn_certificate_expiry_timestamp_seconds`, as a date in UTC |
+| `expiry runs ok`, `failed` | `gonn_expiry_runs_total` |
+| `nntp sessions login`, `reader`, `peer` | `gonn_nntp_sessions` |
+| `nntp sessions limit` | `gonn_nntp_sessions_limit` |
+| `nntp connections refused full`, `login full`, `address`, `peer`, `account`, `readers`, `displaced`, `accept failed` | `gonn_nntp_connections_refused_total` |
+| `web <service> connections` | `gonn_web_connections` |
+| `web <service> connections limit` | `gonn_web_connections_limit` |
+| `web <service> connections refused full`, `address`, `accept failed` | `gonn_web_connections_refused_total` |
+| `logins transit ok`, `failed`, `locked out`, `busy` | `gonn_logins_total` |
+| `logins reader ok`, `failed`, `locked out`, `busy` | `gonn_logins_total` |
+| `logins web reader ok`, `failed`, `locked out`, `busy` | `gonn_logins_total` |
+| `logins admin ok`, `failed`, `locked out`, `busy` | `gonn_logins_total` |
+| `logins peer ok`, `failed`, `locked out`, `busy` | `gonn_logins_total` |
+| `login addresses locked` | `gonn_login_addresses_locked` |
 | `articles accepted`, `refused`, `rejected`, `deferred`, `junk`, `spam` | `gonn_articles_total` |
 | `articles spam reported` | Articles of peers with a hit that were not dropped. `gonn_spam_hits_total`, `gonn_spam_peer_hits_total` and `gonn_spam_rule_hits_total` count the hits; [`gonn spam status`](cli.md#gonn-spam) shows those of the last day and week. |
 | `spam filter failures` | `gonn_spam_errors_total` |
@@ -474,10 +633,15 @@ storage default capacity bytes: 1073741824
 | `reader posts over limit`, `reader moderated posts over limit` | `gonn_posts_over_limit_total` |
 | `reader posts forwarded` | `gonn_posts_forwarded_total` |
 | `reader posts forward failed <step>` | `gonn_posts_forward_failed_total` |
+| `moderator mail p50`, `p99` | `gonn_mail_duration_seconds` |
 | `control message check` | `gonn_control_check_ready`. `ready`, or `not ready` and the reason. |
 | `control messages good signature`, `key switched off`, `wrong hierarchy`, `unknown key`, `cannot be checked`, `unsigned`, `bad signature` | `gonn_control_messages_checked_total` |
 | `genuine control messages applied`, `older than the last one applied` | `gonn_control_messages_genuine_total` |
 | `group proposals` | `gonn_group_proposals`; `unknown` and the reason if they cannot be counted |
+| `control messages waiting` | `gonn_control_messages_waiting`; `unknown` and the reason if they cannot be counted |
+| `reader commands ok`, `busy`, `failed`, `aborted` | `gonn_reader_commands_total`, over all groups. The JSON form has each. |
+| `reader command <command> p50`, `p99` | `gonn_reader_command_duration_seconds` |
+| `web app <app> requests ok`, `refused`, `failed`, `aborted` | `gonn_web_requests_total` |
 | `web reader requests ok`, `refused`, `failed`, `aborted` | `gonn_web_reader_requests_total`, over all calls |
 | `web reader requests running` | `gonn_web_reader_requests_running` |
 | `web reader requests over user limit`, `over site limit` | `gonn_web_reader_over_limit_total` |
@@ -500,8 +664,12 @@ storage default capacity bytes: 1073741824
 | `article store log written bytes`, `flush written bytes`, `compaction written bytes` | `gonn_article_store_written_bytes_total` |
 | `article store compaction debt bytes` | `gonn_article_store_compaction_debt_bytes` |
 | `legacy peer <peer> inbound`, `legacy peer <peer> outbound` | `gonn_legacy_peer`. The line also has where the peer connects from (`from …`), or the address where gonn feeds it. Only for [legacy peers](cli.md#legacy-peers). |
+| `inbound <peer> aborted` | `gonn_inbound_aborted_total` |
 | `outbound <peer> accepted`, `refused`, `deferred` | `gonn_outbound_replies_total` |
 | `outbound <peer> not queued` | `gonn_outbound_not_queued_total` |
+| `outbound <peer> aborted` | `gonn_outbound_aborted_total` |
+| `outbound <peer> failures <step>` | `gonn_outbound_failures_total` |
+| `outbound <peer> dropped <reason>` | `gonn_outbound_dropped_total` |
 | `outbound <peer> waiting` | `gonn_outbound_waiting` |
 | `outbound <peer> open connections` | `gonn_outbound_connections` |
 | `outbound <peer> <command> round trip p50`, `p99` | `gonn_outbound_round_trip_seconds` |

@@ -12,9 +12,12 @@ import (
 	"gonn/internal/controlkeys"
 	"gonn/internal/counters"
 	"gonn/internal/latency"
+	"gonn/internal/loginguard"
 	"gonn/internal/peers"
 	"gonn/internal/postlimit"
+	"gonn/internal/process"
 	"gonn/internal/submission"
+	"gonn/internal/webserver"
 )
 
 // proposalsWait is how long counters waits for the number of proposals.
@@ -31,6 +34,7 @@ func (s *Service) counters() counters.Snapshot {
 	ctx, cancel := context.WithTimeout(context.Background(), proposalsWait)
 	defer cancel()
 	snapshot.Proposals, snapshot.ProposalsErr = s.admission.CountProposals(ctx)
+	snapshot.ControlsWaiting, snapshot.ControlsWaitingErr = s.controls.CountPendingControls(ctx)
 	return snapshot
 }
 
@@ -53,7 +57,11 @@ func (s *Service) countersInMemory() counters.Snapshot {
 	}
 	snapshot.LegacyPeers = LegacyPeers(registry)
 	s.countSpam(&snapshot, registry)
+	snapshot.WebApps = s.webApps.Snapshot()
 	for _, peer := range registry.Entries() {
+		if peer.HasInbound() && s.brokenOff != nil {
+			snapshot.Inbound = append(snapshot.Inbound, counters.InboundPeer{Name: peer.Name, Aborted: s.brokenOff(peer.Name)})
+		}
 		if !peer.HasOutbound() {
 			continue
 		}
@@ -62,6 +70,7 @@ func (s *Service) countersInMemory() counters.Snapshot {
 	if s.syncRounds != nil {
 		rounds := s.syncRounds.Stats()
 		snapshot.SyncRounds, snapshot.SyncRoundDurations, snapshot.SyncRoundWaiting = rounds.Rounds, rounds.Durations, rounds.Waiting
+		snapshot.SinceSyncRound = rounds.SinceRound
 	}
 	filed, controls := s.history.SyncStats(), s.controls.SyncStats()
 	snapshot.Databases = append(snapshot.Databases,
@@ -71,6 +80,23 @@ func (s *Service) countersInMemory() counters.Snapshot {
 		durations := open.Queue.SyncDurations()
 		snapshot.Databases = append(snapshot.Databases, counters.Database{Database: "queue", Peer: open.Peer, Syncs: durations.Count, Durations: durations})
 	}
+	if s.nntp != nil {
+		snapshot.NNTP = s.nntp()
+	}
+	for _, limits := range []*webserver.Limits{s.webLimits, s.metricsLimits} {
+		if limits == nil {
+			continue
+		}
+		stats := limits.Stats()
+		snapshot.Web = append(snapshot.Web, counters.WebConnections{Service: stats.Service, Open: stats.Open, Limit: stats.Total,
+			OverTotal: int64(stats.OverTotal), OverAddress: int64(stats.OverAddress), AcceptFailed: stats.AcceptFailed})
+	}
+	snapshot.MinFree = s.minFree
+	if s.certificateEnds != nil {
+		snapshot.CertificateEnds = s.certificateEnds()
+	}
+	snapshot.Logins = s.failures.Stats()
+	snapshot.Process = process.Read()
 	snapshot.WebReader = s.webReader.Snapshot()
 	if s.users != nil {
 		snapshot.WebReader.Databases = s.users.Count()
@@ -150,6 +176,14 @@ func prometheusText(c counters.Snapshot) string {
 	if c.StorageFreeErr == nil {
 		fmt.Fprintf(&out, "gonn_storage_free_bytes %d\n", c.StorageFree)
 	}
+	metric("gonn_storage_min_free_bytes", "gauge", "Free space in bytes below which gonn takes no articles (disk.min-free), or 0 if it is off.")
+	fmt.Fprintf(&out, "gonn_storage_min_free_bytes %d\n", c.MinFree)
+	metric("gonn_certificate_expiry_timestamp_seconds", "gauge", "When the first certificate of the chain in use ends, in Unix seconds.")
+	if !c.CertificateEnds.IsZero() {
+		fmt.Fprintf(&out, "gonn_certificate_expiry_timestamp_seconds %d\n", c.CertificateEnds.Unix())
+	}
+	metric("gonn_expiry_runs_total", "counter", "Daily expiry runs, by result. Those that somebody asked for are not counted.")
+	fmt.Fprintf(&out, "gonn_expiry_runs_total{result=\"ok\"} %d\ngonn_expiry_runs_total{result=\"failed\"} %d\n", c.Expiries.OK, c.Expiries.Failed)
 	metric("gonn_articles_total", "counter", "Articles offered by peers, by the decision made for them. Reader posts are not counted, except one refused as a duplicate.")
 	for _, d := range []struct {
 		name  string
@@ -211,6 +245,8 @@ func prometheusText(c counters.Snapshot) string {
 		ready = 1
 	}
 	fmt.Fprintf(&out, "gonn_control_check_ready %d\n", ready)
+	metric("gonn_mail_duration_seconds", "histogram", "Time that the mail server took for each post to a moderator, also if it failed.")
+	histogram("gonn_mail_duration_seconds", "", c.Mails)
 	metric("gonn_control_messages_checked_total", "counter", "Group control messages whose signature was checked, by the state found.")
 	for i, state := range controlkeys.States {
 		fmt.Fprintf(&out, "gonn_control_messages_checked_total{state=%q} %d\n", state.Label(), c.ControlChecks.States[i])
@@ -221,6 +257,28 @@ func prometheusText(c counters.Snapshot) string {
 	metric("gonn_group_proposals", "gauge", "Groups that the site does not carry and gonn proposes. Absent if they cannot be counted.")
 	if c.ProposalsErr == nil {
 		fmt.Fprintf(&out, "gonn_group_proposals %d\n", c.Proposals)
+	}
+	metric("gonn_control_messages_waiting", "gauge", "Control messages that wait for a decision. Absent if they cannot be counted.")
+	if c.ControlsWaitingErr == nil {
+		fmt.Fprintf(&out, "gonn_control_messages_waiting %d\n", c.ControlsWaiting)
+	}
+	metric("gonn_reader_commands_total", "counter", "Commands of newsreaders that have logged in, by group of commands and result.")
+	for _, command := range counters.ReaderCommands {
+		for _, result := range counters.ReaderResults {
+			fmt.Fprintf(&out, "gonn_reader_commands_total{command=%q,result=%q} %d\n", command.String(), result.String(), c.NNTP.Commands[command].Results[result])
+		}
+	}
+	metric("gonn_reader_command_duration_seconds", "histogram", "Time from an answered command of a newsreader to the end of its answer, which the newsreader has to take, by group of commands.")
+	for _, command := range counters.ReaderCommands {
+		if command.Timed() {
+			histogram("gonn_reader_command_duration_seconds", fmt.Sprintf("command=%q", command.String()), c.NNTP.Commands[command].Duration)
+		}
+	}
+	metric("gonn_web_requests_total", "counter", "Requests to the admin interface and to the interface for peers, by app and result. Files of the app count too.")
+	for _, app := range counters.WebApps {
+		for _, result := range counters.WebResults {
+			fmt.Fprintf(&out, "gonn_web_requests_total{app=%q,result=%q} %d\n", app.String(), result.String(), c.WebApps[app][result])
+		}
 	}
 	web := c.WebReader
 	metric("gonn_web_reader_requests_total", "counter", "Requests of the web newsreader, by call and result.")
@@ -243,6 +301,41 @@ func prometheusText(c counters.Snapshot) string {
 	fmt.Fprintf(&out, "gonn_web_reader_sessions_active %d\n", web.Sessions)
 	metric("gonn_web_reader_databases_open", "gauge", "Databases of web reader accounts that are open.")
 	fmt.Fprintf(&out, "gonn_web_reader_databases_open %d\n", web.Databases)
+	metric("gonn_nntp_sessions", "gauge", "Open NNTP sessions, by what they are for.")
+	for _, state := range counters.SessionStates {
+		fmt.Fprintf(&out, "gonn_nntp_sessions{state=%q} %d\n", state.String(), c.NNTP.Sessions[state])
+	}
+	metric("gonn_nntp_sessions_limit", "gauge", "NNTP sessions that may be open in all.")
+	fmt.Fprintf(&out, "gonn_nntp_sessions_limit %d\n", c.NNTP.Limit)
+	metric("gonn_nntp_connections_refused_total", "counter", "NNTP connections turned away, by reason, and accepts that failed.")
+	for _, reason := range counters.Refusals {
+		fmt.Fprintf(&out, "gonn_nntp_connections_refused_total{reason=%q} %d\n", reason.String(), c.NNTP.Refused[reason])
+	}
+	fmt.Fprintf(&out, "gonn_nntp_connections_refused_total{reason=%q} %d\n", counters.AcceptFailed, c.NNTP.AcceptFailed)
+	metric("gonn_web_connections", "gauge", "Open connections of each web listener.")
+	for _, web := range c.Web {
+		fmt.Fprintf(&out, "gonn_web_connections{service=%q} %d\n", web.Service, web.Open)
+	}
+	metric("gonn_web_connections_limit", "gauge", "Connections that each web listener may have open in all.")
+	for _, web := range c.Web {
+		if web.Limit > 0 {
+			fmt.Fprintf(&out, "gonn_web_connections_limit{service=%q} %d\n", web.Service, web.Limit)
+		}
+	}
+	metric("gonn_web_connections_refused_total", "counter", "Web connections closed at once, by listener and reason, and accepts that failed.")
+	for _, web := range c.Web {
+		fmt.Fprintf(&out, "gonn_web_connections_refused_total{service=%[1]q,reason=\"full\"} %[2]d\ngonn_web_connections_refused_total{service=%[1]q,reason=\"address\"} %[3]d\n",
+			web.Service, web.OverTotal, web.OverAddress)
+		fmt.Fprintf(&out, "gonn_web_connections_refused_total{service=%q,reason=%q} %d\n", web.Service, counters.AcceptFailed, web.AcceptFailed)
+	}
+	metric("gonn_logins_total", "counter", "Logins of all services, by result.")
+	for _, service := range loginguard.Services {
+		for _, result := range loginguard.Results {
+			fmt.Fprintf(&out, "gonn_logins_total{service=%q,result=%q} %d\n", service.String(), result.String(), c.Logins.Logins[service][result])
+		}
+	}
+	metric("gonn_login_addresses_locked", "gauge", "Addresses that are locked out after too many failed logins.")
+	fmt.Fprintf(&out, "gonn_login_addresses_locked %d\n", c.Logins.Locked)
 	metric("gonn_filing_batches_total", "counter", "Transactions run by the batched filing writer.")
 	fmt.Fprintf(&out, "gonn_filing_batches_total %d\n", c.Filings.Batches)
 	metric("gonn_filing_items_total", "counter", "Filings committed through the batched writer.")
@@ -295,6 +388,10 @@ func prometheusText(c counters.Snapshot) string {
 			fmt.Fprintf(&out, "gonn_legacy_peer{peer=%s,direction=\"outbound\"} 1\n", promLabel(peer.Name))
 		}
 	}
+	metric("gonn_inbound_aborted_total", "counter", "Articles that each peer began to send and did not end.")
+	for _, peer := range c.Inbound {
+		fmt.Fprintf(&out, "gonn_inbound_aborted_total{peer=%s} %d\n", promLabel(peer.Name), peer.Aborted)
+	}
 	metric("gonn_outbound_replies_total", "counter", "Downstream replies to offered articles, by peer and result.")
 	for _, peer := range c.Peers {
 		for _, r := range []struct {
@@ -314,6 +411,22 @@ func prometheusText(c counters.Snapshot) string {
 	for _, peer := range c.Peers {
 		fmt.Fprintf(&out, "gonn_outbound_not_queued_total{peer=%s} %d\n", promLabel(peer.Name), peer.NotQueued)
 	}
+	metric("gonn_outbound_aborted_total", "counter", "Offers that each peer accepted, and that gonn ended with the connection since the article had gone meanwhile.")
+	for _, peer := range c.Peers {
+		fmt.Fprintf(&out, "gonn_outbound_aborted_total{peer=%s} %d\n", promLabel(peer.Name), peer.Aborted)
+	}
+	metric("gonn_outbound_failures_total", "counter", "Connections to each peer that failed, by the step.")
+	for _, peer := range c.Peers {
+		for _, step := range counters.DeliverySteps {
+			fmt.Fprintf(&out, "gonn_outbound_failures_total{peer=%s,step=%q} %d\n", promLabel(peer.Name), step.String(), peer.Failures[step])
+		}
+	}
+	metric("gonn_outbound_dropped_total", "counter", "Articles that left each peer's queue without a delivery, by reason.")
+	for _, peer := range c.Peers {
+		for _, reason := range counters.DropReasons {
+			fmt.Fprintf(&out, "gonn_outbound_dropped_total{peer=%s,reason=%q} %d\n", promLabel(peer.Name), reason.String(), peer.Dropped[reason])
+		}
+	}
 	metric("gonn_outbound_waiting", "gauge", "Deliveries waiting in each peer's queue.")
 	for _, peer := range c.Peers {
 		if peer.WaitingErr == nil {
@@ -324,6 +437,21 @@ func prometheusText(c counters.Snapshot) string {
 	for _, peer := range c.Peers {
 		fmt.Fprintf(&out, "gonn_outbound_connections{peer=%s} %d\n", promLabel(peer.Name), peer.Connections)
 	}
+	optional := func(name, help string, value *uint64) {
+		metric(name, "gauge", help)
+		if value != nil {
+			fmt.Fprintf(&out, "%s %d\n", name, *value)
+		}
+	}
+	optional("process_open_fds", "Open files of gonn, sockets included. Absent if the system does not tell.", c.Process.OpenFiles)
+	optional("process_max_fds", "Files that gonn may have open. Absent if the system does not tell.", c.Process.MaxFiles)
+	optional("process_resident_memory_bytes", "Memory of gonn that is in RAM. Absent if the system does not tell.", c.Process.Memory)
+	metric("process_cpu_seconds_total", "counter", "Time that gonn has used the processors, also in the system. Absent if the system does not tell.")
+	if c.Process.CPU != nil {
+		fmt.Fprintf(&out, "process_cpu_seconds_total %s\n", strconv.FormatFloat(c.Process.CPU.Seconds(), 'f', -1, 64))
+	}
+	metric("go_goroutines", "gauge", "Goroutines that exist.")
+	fmt.Fprintf(&out, "go_goroutines %d\n", c.Process.Goroutines)
 	return out.String()
 }
 

@@ -2,9 +2,9 @@ import type { ComponentChildren } from "preact";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { classes } from "../../../shared/views/classes";
 import { useApp } from "../../../shared/views/use";
-import { areas, wordsFor } from "../logic/actions";
+import { areas, logins, wordsFor } from "../logic/actions";
 import type { App } from "../logic/app";
-import { endOf, filterNames, filterOf, Journal as Entries, pageSize, spans, type Entry, type Filter } from "../logic/journal";
+import { endOf, filterNames, filterOf, Journal as Entries, kinds, loginText, pageSize, spans, whoOf, type Entry, type Filter } from "../logic/journal";
 import { dayOf, fromField, offsetAt, timeOf, toField, zone } from "../logic/local";
 import type { PageProps } from "../logic/pages";
 import { Field, type FieldInput } from "../views/field";
@@ -55,7 +55,7 @@ export function Journal({ app, query }: PageProps) {
       <Problem error={olderError} />
       <div ref={end} class="journal-end" tabIndex={-1}>
         {!stale && more && <button class="button is-framed" aria-busy={loadingOlder} onClick={() => void showOlder()}>{loadingOlder ? "Loading…" : "Show older entries"}</button>}
-        {!stale && !more && entries.length > pageSize && <p class="quiet">These are all. gonn keeps the last 10,000 entries.</p>}
+        {!stale && !more && entries.length > pageSize && <p class="quiet">These are all. gonn keeps the last 10,000 changes, and logins for 90 days.</p>}
       </div>
     </>
   );
@@ -105,10 +105,11 @@ function Line({ entry }: { entry: Entry }) {
   const time = new Date(entry.time);
   const words = wordsFor(action);
   const others = count - about.length;
+  const login = loginText(entry, timeOf);
   return (
     <li class={classes("journal-entry", end === "Failed" && "is-failed")}>
       <time class="journal-time" dateTime={entry.time} title={`${dayOf(time)}, ${timeOf(time)} ${offsetAt(time)}; in UTC ${entry.time}`}>{timeOf(time)}</time>
-      <span class="journal-by"><span class="spoken">by </span><bdi>{entry.by}</bdi></span>
+      <span class="journal-by">{entry.by !== "" && <span class="spoken">by </span>}<bdi title={entry.user === undefined ? undefined : "The command said who ran it. gonn cannot check that."}>{whoOf(entry)}</bdi></span>
       <div class="journal-what">
         <p class="journal-action">
           <strong><bdi>{words ?? action}</bdi></strong>
@@ -120,6 +121,13 @@ function Line({ entry }: { entry: Entry }) {
           {words && <bdi>{action}</bdi>}
           {details && <bdi>{details}</bdi>}
         </p>
+        {login && <p class="journal-details"><bdi>{login}</bdi></p>}
+        {(entry.old !== undefined || entry.new !== undefined) && (
+          <dl class="journal-values">
+            {entry.old !== undefined && <><dt class="quiet">Before</dt><dd class="journal-value code"><bdi>{entry.old}</bdi></dd></>}
+            {entry.new !== undefined && <><dt class="quiet">After</dt><dd class="journal-value code"><bdi>{entry.new}</bdi></dd></>}
+          </dl>
+        )}
         {error !== undefined && <p class={classes("journal-reason", end === "Failed" && "error")}><bdi>{error}</bdi></p>}
       </div>
       <span class="journal-result">{end}</span>
@@ -132,14 +140,24 @@ const spanTexts: Record<keyof typeof spans, string> = { "1h": "Last hour", "24h"
 function Filters({ app, filter, entries }: { app: App; filter: Filter; entries: readonly Entry[] }) {
   // The names that were seen here help with typing.
   const seen = useRef({ by: new Set(["command", app.state.session?.name ?? "command"]), about: new Set<string>() });
-  for (const { by, about } of entries) {
-    seen.current.by.add(by);
-    about.forEach((name) => seen.current.about.add(name));
+  for (const entry of entries) {
+    if (entry.by !== "") {
+      seen.current.by.add(whoOf(entry));
+    }
+    entry.about.forEach((name) => seen.current.about.add(name));
   }
-  const { action = "", time = "", from = "", to = "" } = filter;
+  const { kind = "", action = "", time = "", from = "", to = "" } = filter;
   const wrongOrder = time === "between" && from !== "" && to !== "" && from >= to;
   return (
     <section class="journal-filters" aria-label="Filters">
+      <Field label="Show">
+        {(input) => (
+          <Choice input={input} value={kind} onChange={(kind) => app.setQuery({ kind })}>
+            <option value="">All changes</option>
+            {Object.entries(kinds).map(([name, text]) => <option key={name} value={name}>{text}</option>)}
+          </Choice>
+        )}
+      </Field>
       <Field label="Who">
         {(input) => <Exact input={input} value={filter.by} seen={seen.current.by} placeholder="Anyone" onChange={(by) => app.setQuery({ by })} />}
       </Field>
@@ -149,7 +167,7 @@ function Filters({ app, filter, entries }: { app: App; filter: Filter; entries: 
             <Choice input={input} value={action} onChange={(action) => app.setQuery({ action })}>
               <option value="">Everything</option>
               {action && !wordsFor(action) && <option value={action}>{action}</option>}
-              {areas.map(({ title, actions }) => (
+              {[...areas, { title: "Logins", actions: logins }].map(({ title, actions }) => (
                 <optgroup key={title} label={title}>
                   {Object.entries(actions).map(([name, words]) => <option key={name} value={name}>{words}</option>)}
                 </optgroup>
@@ -185,7 +203,7 @@ function Filters({ app, filter, entries }: { app: App; filter: Filter; entries: 
       {Object.keys(filter).length > 0 && (
         <button class="button is-framed journal-clear" onClick={(event) => {
           // It goes away with the filters.
-          event.currentTarget.closest("section")?.querySelector("input")?.focus();
+          event.currentTarget.closest("section")?.querySelector("select")?.focus();
           app.setQuery(Object.fromEntries(filterNames.map((name) => [name, ""])));
         }}>Clear filters</button>
       )}

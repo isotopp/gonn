@@ -9,8 +9,10 @@ const commands = ["check", "takethis", "ihave"].map((command) => ({ label: comma
 export const feedPlans: readonly ChartPlan[] = [
   {
     title: "Articles by decision", unit: "per-second", form: "areas",
-    note: "What gonn did with what peers offered and sent. Refused are mostly articles that it had already.",
-    series: ["accepted", "refused", "rejected", "deferred", "junk"].map((decision) => ({ label: decision, of: [`gonn_articles_total{decision="${decision}"}`] })),
+    note: "What gonn did with what peers offered and sent. Refused are mostly articles that it had already. Junk and spam got into none of their groups; the page Spam has the spam alone.",
+    // Junk and spam are one, since a chart has five colours.
+    series: [["accepted"], ["refused"], ["rejected"], ["deferred"], ["junk", "spam"]]
+      .map((decisions) => ({ label: decisions.join(" and "), of: decisions.map((decision) => `gonn_articles_total{decision="${decision}"}`) })),
   },
   {
     title: "Size of accepted articles", unit: "bytes-per-second", form: "areas",

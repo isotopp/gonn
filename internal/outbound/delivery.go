@@ -292,7 +292,7 @@ func negotiateOutbound(ctx context.Context, site string, agreement agreement) (*
 	}
 	if err != nil {
 		client.close()
-		return nil, false, err
+		return nil, false, &stepError{counters.StepNegotiate, err}
 	}
 	return client, streaming, nil
 }
@@ -329,6 +329,7 @@ func (a *outboundAttempt) deliverIHAVEBatch(ctx context.Context, connection *out
 			return wire, nil
 		})
 		if result == counters.DeliveryAborted {
+			a.counters.Record(result)
 			connection.close()
 		} else if err == nil {
 			a.counters.Record(result)
@@ -380,6 +381,12 @@ func (a *outboundAttempt) settle(entry peerqueue.Entry) {
 	a.queue.Settle([]peerqueue.Entry{entry})
 }
 
+// drop settles an entry that the peer does not get.
+func (a *outboundAttempt) drop(entry peerqueue.Entry, reason counters.DropReason) {
+	a.counters.Dropped(reason, 1)
+	a.settle(entry)
+}
+
 func (a *outboundAttempt) withinWindow(entry peerqueue.Entry) bool {
 	return entry.QueuedAt.After(a.now().Add(-a.window))
 }
@@ -389,7 +396,7 @@ func (a *outboundAttempt) withinWindow(entry peerqueue.Entry) bool {
 // cannot be read, which has to wait.
 func (a *outboundAttempt) eligibleArticle(entry peerqueue.Entry) []byte {
 	if !a.withinWindow(entry) {
-		a.settle(entry)
+		a.drop(entry, counters.DroppedExpired)
 		return nil
 	}
 	raw, err := a.server.storage.ReadArticle(entry.Token)
@@ -399,7 +406,7 @@ func (a *outboundAttempt) eligibleArticle(entry peerqueue.Entry) []byte {
 		return nil
 	}
 	if raw == nil {
-		a.settle(entry)
+		a.drop(entry, counters.DroppedOverwritten)
 	}
 	return raw
 }
@@ -410,7 +417,7 @@ func (a *outboundAttempt) wireArticle(entry peerqueue.Entry, raw []byte) []byte 
 	wire, err := outboundArticleBytes(raw)
 	if err != nil {
 		slog.Warn("cannot forward retained article", "message-id", entry.MessageID, "error", err)
-		a.settle(entry)
+		a.drop(entry, counters.DroppedMalformed)
 		return nil
 	}
 	return wire
@@ -422,12 +429,12 @@ func (a *outboundAttempt) wireArticle(entry peerqueue.Entry, raw []byte) []byte 
 // only error is that ctx has ended.
 func (a *outboundAttempt) stillOffered(ctx context.Context, entry peerqueue.Entry) (bool, error) {
 	if !a.withinWindow(entry) {
-		a.settle(entry)
+		a.drop(entry, counters.DroppedExpired)
 		return false, nil
 	}
 	_, err := a.server.history.Token(ctx, entry.MessageID)
 	if errors.Is(err, spool.ErrUnavailable) {
-		a.settle(entry)
+		a.drop(entry, counters.DroppedWithdrawn)
 		return false, nil
 	}
 	if err != nil {
@@ -457,7 +464,7 @@ func (a *outboundAttempt) deliverStreamingBatch(ctx context.Context, client *out
 	transfers := make(map[string]transfer)
 	next, offering := 0, true
 	window := a.server.streamWindow
-	timer := time.NewTimer(outboundOfferTimeout)
+	timer := time.NewTimer(client.offerTimeout)
 	defer timer.Stop()
 
 	handle := func(reply streamReply) error {
@@ -468,7 +475,6 @@ func (a *outboundAttempt) deliverStreamingBatch(ctx context.Context, client *out
 				return fmt.Errorf("uncorrelated downstream CHECK response (status %d)", reply.code)
 			}
 			delete(checks, reply.id)
-			client.answered = true
 			a.counters.RoundTrip(counters.CommandCHECK, reply.at.Sub(o.sent))
 			switch reply.code {
 			case 431:
@@ -517,7 +523,7 @@ func (a *outboundAttempt) deliverStreamingBatch(ctx context.Context, client *out
 	}
 
 	for {
-		if err := client.conn.SetWriteDeadline(time.Now().Add(outboundOfferTimeout)); err != nil {
+		if err := client.conn.SetWriteDeadline(time.Now().Add(client.offerTimeout)); err != nil {
 			return err
 		}
 		for offering && next < len(entries) && len(checks) < window {
@@ -549,7 +555,7 @@ func (a *outboundAttempt) deliverStreamingBatch(ctx context.Context, client *out
 		if err := client.writer.Flush(); err != nil {
 			return err
 		}
-		timer.Reset(outboundOfferTimeout)
+		timer.Reset(client.offerTimeout)
 		reply, err := client.nextReply(ctx, timer.C)
 		if err != nil {
 			return err

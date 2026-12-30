@@ -143,6 +143,7 @@ outbound theirside.example.com accepted: 1
 outbound theirside.example.com refused: 0
 outbound theirside.example.com deferred: 0
 outbound theirside.example.com not queued: 0
+...
 outbound theirside.example.com waiting: 0
 outbound theirside.example.com open connections: 1
 ```
@@ -640,19 +641,29 @@ A peer login works in transit mode, and on the management service to manage the 
 **gonn logs an outbound connection that fails**, whether the peer is unreachable, fails TLS verification, or refuses the login, and the first one that works again:
 
 ```text
-WARN outbound connection failed peer=theirside.example.com address=theirside.example.com:563 error="downstream authentication rejected (status 481)"
+WARN outbound connection failed peer=theirside.example.com address=theirside.example.com:563 step=login error="downstream authentication rejected (status 481)"
 INFO outbound connection restored peer=theirside.example.com address=theirside.example.com:563
 ```
+
+The second line comes when the peer has answered an offer, not already when it takes the login.
+
+A peer that takes the login and then hangs, or closes the connection in the middle, has a message of its own:
+
+```text
+WARN outbound session failed peer=theirside.example.com address=theirside.example.com:563 step=timeout error="downstream streaming replies timed out"
+```
+
+`step` says [where it failed](../reference/metrics.md#failed-connections-to-a-peer). `gonn peer status` and the page of the peer in the admin interface show the latest failure, also those that are not in the log.
 
 A further connection that fails while others are open has a message of its own, with the number of open ones:
 
 ```text
-WARN additional outbound connection failed peer=theirside.example.com address=theirside.example.com:563 open=2 error="downstream greeting refused (status 400)"
+WARN additional outbound connection failed peer=theirside.example.com address=theirside.example.com:563 open=2 step=connect error="downstream greeting refused (status 400)"
 ```
 
 [Choosing the number of connections](#choosing-the-number-of-connections) says what to do about it.
 
-gonn retries every two seconds, but logs the same failure only once an hour, and a different one at most once a minute. The limits hold for each of the two messages. After you change the outbound agreement, the next failure is logged at once. A peer that takes the login but then breaks off or defers every article is not logged; it shows as a waiting count that grows while `accepted` stays still.
+gonn retries every two seconds, but logs the same failure only once an hour, and a different one at most once a minute. The limits hold for the failures of the peer and for those of further connections apart. After you change the outbound agreement, the next failure is logged at once. A peer that takes some articles each time before it breaks off is logged at most once an hour. One that defers every article is not logged: `deferred` in `gonn stats` grows, while `accepted` stays still.
 
 To find the cause of a stuck feed, test the connection by hand from the gonn host. For a legacy peer, see [its own table](#when-a-legacy-feed-does-not-work).
 

@@ -116,6 +116,7 @@ func TestARefusedChangeSavesNothing(t *testing.T) {
 	}{
 		{"admin.add", []string{"kris", "full", "a-password"}, `admin "kris" already exists`},
 		{"admin.add", []string{"command", "full", "a-password"}, `no admin may be called "command"`},
+		{"admin.add", []string{"gonn", "full", "a-password"}, `no admin may be called "gonn"`},
 		{"admin.add", []string{"a b", "full", "a-password"}, "invalid admin name"},
 		{"admin.add", []string{"anna", "some", "a-password"}, "the access must be full or read-only"},
 		{"admin.add", []string{"anna", "full", ""}, "password must be"},

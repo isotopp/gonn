@@ -115,13 +115,16 @@ func (c *outboundClient) startStreamReader() error {
 	return nil
 }
 
+// errNoReply is the end of a session whose downstream left offers without an answer.
+var errNoReply = errors.New("downstream streaming replies timed out")
+
 // nextReply waits for the next streaming reply.
 func (c *outboundClient) nextReply(ctx context.Context, timeout <-chan time.Time) (streamReply, error) {
 	select {
 	case reply := <-c.replies:
 		return reply, reply.err
 	case <-timeout:
-		return streamReply{}, errors.New("downstream streaming replies timed out")
+		return streamReply{}, errNoReply
 	case <-ctx.Done():
 		return streamReply{}, ctx.Err()
 	}

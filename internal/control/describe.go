@@ -62,13 +62,8 @@ type Description struct {
 // named itself (NameThings). They come after those in the arguments. isSetting says
 // whether gonn has a setting of a name.
 func Describe(req Request, failure string, isSetting func(name string) bool, named ...string) Description {
+	req = described(req)
 	action := actions[req.Action]
-	if action.Carries {
-		_, inner := Carried(req.Args)
-		if carried, found := actions[inner.Action]; found && !carried.Carries {
-			action, req = carried, inner
-		}
-	}
 	d := description{isSetting: isSetting}
 	args, options, fits := action.match(req.Args)
 	if !fits {
@@ -93,6 +88,18 @@ func Describe(req Request, failure string, isSetting func(name string) bool, nam
 		failure = HiddenError
 	}
 	return Description{About: d.about, Count: d.count, Details: cut(strings.Join(d.details, " "), MaxText), Error: cut(failure, MaxText)}
+}
+
+// described returns the request that the description of req is about: the one that it
+// carries, if it does.
+func described(req Request) Request {
+	if actions[req.Action].Carries {
+		_, inner := Carried(req.Args)
+		if carried, found := actions[inner.Action]; found && !carried.Carries {
+			return inner
+		}
+	}
+	return req
 }
 
 // WithResult returns d with the output of the action, if the journal gets that.
@@ -175,7 +182,7 @@ func (d *description) add(arg Arg, value string, all []string) {
 		}
 	case Setting:
 		// The value for a mistyped name can be a secret too.
-		if !d.isSetting(all[0]) || soundsSecret(all[0]) {
+		if !d.isSetting(all[0]) || SoundsSecret(all[0]) {
 			d.secrets = append(d.secrets, value)
 			return
 		}
@@ -219,7 +226,7 @@ func (d *description) thing(name string) {
 
 // detail adds an argument. Text that is cut off anyway is not kept.
 func (d *description) detail(name, value string) {
-	d.details = append(d.details, name+"="+quoted(cut(value, MaxText)))
+	d.details = append(d.details, name+"="+Quoted(cut(value, MaxText)))
 }
 
 // lines adds the input of group apply: how many changes it has, and which groups
@@ -253,9 +260,9 @@ func (d *description) lines(name, text string) {
 	d.detail(name, strconv.Itoa(changes))
 }
 
-// soundsSecret reports whether a setting could hold a secret. gonn has none that
+// SoundsSecret reports whether a setting could hold a secret. gonn has none that
 // does, only files with one. But an operator can take one for the other.
-func soundsSecret(setting string) bool {
+func SoundsSecret(setting string) bool {
 	setting = strings.ToLower(setting)
 	return strings.Contains(setting, "password") || strings.Contains(setting, "secret") || strings.Contains(setting, "token")
 }
@@ -282,9 +289,9 @@ func (d *description) quotesSecret(text string) bool {
 	return false
 }
 
-// quoted puts a value in quotes if its end would not be clear without them, as
+// Quoted puts a value in quotes if its end would not be clear without them, as
 // in the log.
-func quoted(value string) string {
+func Quoted(value string) string {
 	plain := func(r rune) bool { return r != ' ' && r != '"' && r != '=' && strconv.IsPrint(r) }
 	if value != "" && !strings.ContainsFunc(value, func(r rune) bool { return !plain(r) }) {
 		return value

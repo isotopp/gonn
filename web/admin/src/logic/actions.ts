@@ -113,12 +113,20 @@ export const checks: Readonly<Record<string, string>> = {
   "spam.rule.try": "Try a spam rule",
 };
 
+/** What entries about logins say. These are no actions of gonn. */
+export const logins: Readonly<Record<string, string>> = {
+  "login": "Log in",
+  "logout": "Log out",
+  "login.failed": "Failed logins",
+  "session.end": "End the sessions",
+};
+
 /** What a job counts, as one and as many: how far it is, and its results. Without an entry, these are plain numbers. */
 export const counted: Readonly<Record<string, { readonly done: readonly [string, string]; readonly results: readonly [string, string] }>> = {
   "spam.rule.try": { done: ["article", "articles"], results: ["hit", "hits"] },
 };
 
-const words = new Map([...areas.flatMap(({ actions }) => Object.entries(actions)), ...Object.entries(checks)]);
+const words = new Map([...areas.flatMap(({ actions }) => Object.entries(actions)), ...Object.entries(checks), ...Object.entries(logins)]);
 
 /** What an action does, or undefined for one that has no words here. */
 export function wordsFor(action: string): string | undefined {

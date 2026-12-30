@@ -28,6 +28,8 @@ type queues struct {
 	root string
 	// options, if set, returns the options of a peer's queue.
 	options func(peer string) peerqueue.Options
+	// dropped counts entries that the queue settled by itself.
+	dropped func(peer string, expired, gone int)
 	// registered reports whether the published registry has the peer. Only
 	// then is a queue made.
 	registered func(peer string) bool
@@ -103,6 +105,7 @@ func (q *queues) open(peer string, create bool) (*peerqueue.Queue, error) {
 	if q.options != nil {
 		options = q.options(peer)
 	}
+	options.Dropped = func(expired, gone int) { q.dropped(peer, expired, gone) }
 	queue, err := peerqueue.Open(q.dir(peer), options)
 	if err != nil {
 		return nil, err

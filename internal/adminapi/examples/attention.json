@@ -8,6 +8,24 @@
       "chapter": "/handbooks/operator/handbook/17-troubleshooting#admission-paused-or-stopped"
     },
     {
+      "name": "sync-stalled",
+      "severity": "urgent",
+      "text": "For 7 minutes, gonn could not finish writing to disk what it has taken. A disk hangs, or is far too slow. A crash now would lose those articles. The log says which sync takes long.",
+      "page": "storage",
+      "chapter": "/handbooks/operator/handbook/17-troubleshooting#slow-filing-or-syncs"
+    },
+    {
+      "name": "buffer-failed",
+      "severity": "urgent",
+      "about": {
+        "kind": "buffer",
+        "name": "main"
+      },
+      "text": "The buffer main has failed, and takes no articles until gonn is started again. Peers send its articles again for a while, and then they are lost. Look at the disk first.",
+      "page": "storage",
+      "chapter": "/handbooks/operator/handbook/17-troubleshooting#admission-paused-or-stopped"
+    },
+    {
       "name": "certificate-ends",
       "severity": "urgent",
       "text": "The TLS certificate, or one in its chain, ended on 2026-12-30 11:00 UTC. Peers and readers refuse to connect.",
@@ -28,6 +46,48 @@
       "chapter": "/handbooks/operator/handbook/06-storage#disk-space"
     },
     {
+      "name": "queue-failed",
+      "severity": "warning",
+      "about": {
+        "kind": "peer",
+        "name": "down.example"
+      },
+      "text": "The queue for down.example has failed, and takes no articles until gonn is started again. So down.example does not get new ones from here. Look at the disk first.",
+      "page": "peers",
+      "chapter": "/handbooks/operator/handbook/17-troubleshooting#a-queue-does-not-take-articles"
+    },
+    {
+      "name": "expiry-failed",
+      "severity": "warning",
+      "text": "The daily expiry stopped early on 2026-12-30 03:00 UTC. The history of articles and the queues keep what is too old, and need more and more space. Run it again. The log has the reason.",
+      "page": "storage",
+      "chapter": "/handbooks/operator/handbook/12-maintenance#expiry"
+    },
+    {
+      "name": "sessions-full",
+      "severity": "warning",
+      "text": "For 10 minutes, more than 90 % of the NNTP sessions that gonn allows have been open. When all are, it refuses peers and readers. The metrics say who has them.",
+      "chapter": "/handbooks/operator/handbook/17-troubleshooting#connections-are-refused"
+    },
+    {
+      "name": "accept-fails",
+      "severity": "warning",
+      "text": "In the last quarter of an hour, gonn could not accept connections. Too many files may be open. Peers, readers and browsers then wait in vain. The log has the reason.",
+      "chapter": "/handbooks/operator/handbook/17-troubleshooting#connections-are-refused"
+    },
+    {
+      "name": "logins-find-no-place",
+      "severity": "warning",
+      "text": "For 10 minutes, logins with the right password too have been refused, since gonn was busy with the passwords of others. Either very many log in at once, or somebody guesses passwords.",
+      "chapter": "/handbooks/operator/handbook/17-troubleshooting#logins-are-refused-or-slow"
+    },
+    {
+      "name": "many-failed-logins",
+      "severity": "warning",
+      "text": "More than 200 logins failed in an hour. Somebody may be guessing passwords, or several devices have an old one. The log has names and addresses.",
+      "chapter": "/handbooks/operator/handbook/17-troubleshooting#logins-are-refused-or-slow"
+    },
+    {
       "name": "articles-not-queued",
       "severity": "warning",
       "about": {
@@ -37,6 +97,17 @@
       "text": "Some articles of the last quarter of an hour were not put in the queue for down.example, so it will not get them from here.",
       "page": "peers",
       "chapter": "/handbooks/operator/handbook/17-troubleshooting#a-queue-does-not-take-articles"
+    },
+    {
+      "name": "articles-lost",
+      "severity": "warning",
+      "about": {
+        "kind": "peer",
+        "name": "down.example"
+      },
+      "text": "In the last quarter of an hour, articles left the queue for down.example before it could get them. They were too old, their text was overwritten, or they cannot be forwarded. The metrics say which.",
+      "page": "peers",
+      "chapter": "/handbooks/operator/handbook/17-troubleshooting#a-downstream-does-not-receive-articles"
     },
     {
       "name": "articles-deferred",
@@ -134,6 +205,13 @@
       "name": "search-behind",
       "severity": "warning",
       "text": "Searches miss the articles of the last 42 minutes.",
+      "page": "searches",
+      "chapter": "/handbooks/operator/handbook/17-troubleshooting#searches-fail-or-find-too-little"
+    },
+    {
+      "name": "search-damaged",
+      "severity": "warning",
+      "text": "Parts of the header file are damaged, and searches find nothing in them. gonn makes it again by itself, but at most once a day. If this stays or comes back, check the disk.",
       "page": "searches",
       "chapter": "/handbooks/operator/handbook/17-troubleshooting#searches-fail-or-find-too-little"
     },

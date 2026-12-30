@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"gonn/internal/counters"
 	"gonn/internal/nntpwire"
 	"gonn/internal/reader"
 )
@@ -49,7 +50,7 @@ func (s *nntpSession) readerPost(args string) error {
 	switch {
 	case err != nil:
 		if refused, ok := errors.AsType[*reader.PostError](err); ok && refused.Temporary {
-			return s.reply(441, "Posting temporarily unavailable")
+			return s.unable(counters.ReaderFailed, 441, "Posting temporarily unavailable")
 		}
 		return s.reply(441, "Posting failed: "+err.Error())
 	case posted.ToModerator:

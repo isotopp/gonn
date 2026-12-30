@@ -38,9 +38,8 @@ type outboundClient struct {
 	reader     *bufio.Reader
 	writer     *bufio.Writer
 	stopCancel func() bool
-	// answered is whether the downstream has answered an offer, so takes the
-	// feed. It belongs to the goroutine that offers.
-	answered bool
+	// offerTimeout is how long an offer waits for its answer.
+	offerTimeout time.Duration
 
 	// A streaming session reads replies on its own goroutine, so commands
 	// can be written while earlier replies are still arriving.
@@ -97,11 +96,12 @@ func connectOutbound(ctx context.Context, address string) (*outboundClient, erro
 		return nil, err
 	}
 	return &outboundClient{
-		closed:     make(chan struct{}),
-		conn:       rawConn,
-		reader:     bufio.NewReaderSize(rawConn, nntpwire.BufferSize),
-		writer:     bufio.NewWriter(rawConn),
-		stopCancel: context.AfterFunc(ctx, func() { _ = rawConn.Close() }),
+		closed:       make(chan struct{}),
+		offerTimeout: outboundOfferTimeout,
+		conn:         rawConn,
+		reader:       bufio.NewReaderSize(rawConn, nntpwire.BufferSize),
+		writer:       bufio.NewWriter(rawConn),
+		stopCancel:   context.AfterFunc(ctx, func() { _ = rawConn.Close() }),
 	}, nil
 }
 
@@ -160,7 +160,10 @@ func (c *outboundClient) login(ctx context.Context, cfg *tls.Config, agreement p
 			return err
 		}
 	}
-	return c.authenticate(agreement)
+	if err := c.authenticate(agreement); err != nil {
+		return &stepError{counters.StepLogin, err}
+	}
+	return nil
 }
 
 func (c *outboundClient) greeting() error {
@@ -203,7 +206,7 @@ func (c *outboundClient) authenticate(agreement peers.Outbound) error {
 }
 
 func (c *outboundClient) offerIHAVE(id string, prepare func() ([]byte, error)) (counters.DeliveryResult, error) {
-	if err := c.conn.SetDeadline(time.Now().Add(outboundOfferTimeout)); err != nil {
+	if err := c.conn.SetDeadline(time.Now().Add(c.offerTimeout)); err != nil {
 		return counters.DeliveryDeferred, err
 	}
 	if err := c.command("IHAVE " + id); err != nil {
@@ -213,7 +216,6 @@ func (c *outboundClient) offerIHAVE(id string, prepare func() ([]byte, error)) (
 	if err != nil {
 		return counters.DeliveryDeferred, err
 	}
-	c.answered = c.answered || code == 335 || code == 435 || code == 436
 	switch code {
 	case 435:
 		return counters.DeliveryRefused, nil

@@ -14,6 +14,11 @@ func (s *Service) Serve(conn net.Conn, implicit bool) {
 	s.admit(s.ctx, conn, implicit)
 }
 
+// Accept serves the connections of listener until it is closed.
+func (s *Service) Accept(listener net.Listener) {
+	s.accept(&nntpListener{ctx: s.ctx, listener: listener})
+}
+
 // CommandWords returns the command words of the command table of transit
 // mode, or of reader mode, in any session state.
 func CommandWords(reader bool) []string {

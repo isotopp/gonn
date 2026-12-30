@@ -59,11 +59,21 @@ describe("the list of the peers", () => {
 });
 
 describe("the page of a peer", () => {
+  it("says when a failure is over, and nothing without one", async () => {
+    const now = { waiting: 0, in_transfer: 0, connections: 1 };
+    const failure = { at: "2026-12-30T11:45:00Z", step: "session", error: "EOF", over: true };
+    const over = await look({ "GET /peers/both.example": { ...both, now: { ...now, last_failure: failure } } });
+    expect(Object.fromEntries(over.facts())["Latest failure"]).toMatch(/: broke off\. It has answered offers since\.EOF$/);
+    const none = await look({ "GET /peers/both.example": { ...both, now } });
+    expect(Object.keys(Object.fromEntries(none.facts()))).not.toContain("Latest failure");
+  });
+
   it("has its state and its settings", async () => {
     const { facts, root } = await look();
     expect(Object.fromEntries(facts())).toEqual({
       "Feed to it": "pausedResume", "Feed from it": "activePause", "Spam filter": "checkedOnly report", "Queue": "12 articles waiting, 2 in transferEmpty…",
       "In the 3 days 4 hours since gonn started": "took 7, refused 1, deferred 2",
+      "Latest failure": expect.stringMatching(/^.+: no answer to an offer\. It has answered no offer since\.downstream streaming replies timed out$/) as string,
       "Feed to it: address": "news.both.example:119",
       "Feed to it: TLS": "STARTTLSName in the certificate: feed.both.exampleCA file: peers/both-ca.pem",
       "Feed to it: login": "our-loginIts password is set.",
