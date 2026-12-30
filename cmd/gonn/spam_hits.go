@@ -283,20 +283,34 @@ func (s *daemon) listSpamHits(ctx context.Context, args []string) (spamHitList, 
 
 // checkSpamCheck refuses what is neither a check nor the word for all rules.
 func checkSpamCheck(name string) error {
-	names := []string{string(spamfilter.ByRule)}
-	for _, check := range spamfilter.DefaultSettings().Checks() {
-		names = append(names, string(check.Check))
-	}
-	if !slices.Contains(names, name) {
-		return fmt.Errorf("%q is not a check; the checks are %s, and rule for your own rules", name, strings.Join(names[1:], ", "))
+	names := spamCheckNames()
+	if name != string(spamfilter.ByRule) && !slices.Contains(names, name) {
+		return fmt.Errorf("%q is not a check; the checks are %s, and rule for your own rules", name, strings.Join(names, ", "))
 	}
 	return nil
 }
 
+func spamCheckNames() (names []string) {
+	for _, check := range spamfilter.DefaultSettings().Checks() {
+		names = append(names, string(check.Check))
+	}
+	return names
+}
+
 // hitField returns a header field that is safe to show.
 func hitField(name string, value []byte, size int) *string {
-	text := articletext.SafeLine(articletext.DecodeField(name, value[:min(len(value), maxRawHitField)]), size)
+	text := articletext.SafeLine(articletext.DecodeField(name, beginningOfField(value)), size)
 	return &text
+}
+
+// beginningOfField returns as much of a header field as is decoded. It does not end
+// within a character, or the field would no longer count as UTF-8.
+func beginningOfField(value []byte) []byte {
+	end := min(len(value), maxRawHitField)
+	for i := 0; i < utf8.UTFMax && end > 0 && end < len(value) && !utf8.RuneStart(value[end]); i++ {
+		end--
+	}
+	return value[:end]
 }
 
 // errUnreadable is for one article that the disk does not give. The others may be
@@ -395,10 +409,20 @@ type attachment struct {
 }
 
 func (s *daemon) showSpam(ctx context.Context, args []string) (shownArticle, error) {
-	if len(args) != 1 || !article.ValidMessageID(args[0]) {
-		return shownArticle{}, errors.New("expected a Message-ID, such as '<a1@example.net>'")
+	shown, raw, err := s.lookUpSpam(ctx, args)
+	if raw != nil {
+		shown.Article = contentOf(raw)
 	}
-	shown := shownArticle{MessageID: args[0], Groups: []string{}, Hits: []spamHit{}}
+	return shown, err
+}
+
+// lookUpSpam returns what became of an article, without its content, and the article
+// if it is here.
+func (s *daemon) lookUpSpam(ctx context.Context, args []string) (shown shownArticle, raw []byte, err error) {
+	if len(args) != 1 || !article.ValidMessageID(args[0]) {
+		return shownArticle{}, nil, errors.New("expected a Message-ID, such as '<a1@example.net>'")
+	}
+	shown = shownArticle{MessageID: args[0], Groups: []string{}, Hits: []spamHit{}}
 	for _, hit := range s.spamHits.Latest(time.Now()) {
 		if hit.MessageID == shown.MessageID {
 			shown.Hits = append(shown.Hits, newSpamHit(hit))
@@ -413,9 +437,9 @@ func (s *daemon) showSpam(ctx context.Context, args []string) (shownArticle, err
 	case shown.Unreadable:
 		shown.Groups = filed
 	case err != nil:
-		return shownArticle{}, err
+		return shownArticle{}, nil, err
 	case raw != nil:
-		shown.Groups, shown.Article = filed, contentOf(raw)
+		shown.Groups = filed
 	}
 	catalogue := s.admission.Groups()
 	isIn := func(own string) bool {
@@ -432,7 +456,7 @@ func (s *daemon) showSpam(ctx context.Context, args []string) (shownArticle, err
 		shown.Result = spamhits.Accepted
 	}
 	shown.Known, err = s.articles.Known(ctx, shown.MessageID)
-	return shown, err
+	return shown, raw, err
 }
 
 func contentOf(raw []byte) *articleContent {

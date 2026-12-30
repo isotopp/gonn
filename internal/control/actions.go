@@ -192,10 +192,13 @@ var actions = map[string]Action{
 	"peer.subscription.limit":     changes(thing("peer"), patterns),
 	"peer.subscription.request":   changes(thing("peer"), patterns),
 
-	"spam.status":    reads,
-	"spam.list":      {Effect: Reads, Long: true},
-	"spam.show":      reads,
-	"spam.test":      reads,
+	"spam.status": reads,
+	"spam.list":   {Effect: Reads, Long: true},
+	"spam.show":   reads,
+	"spam.test":   reads,
+	// These two are spam.list and spam.show for the browser.
+	"spam.find":      {Effect: Reads, Long: true},
+	"spam.view":      reads,
 	"spam.rule.list": reads,
 	"spam.rule.try":  {Effect: Reads, Long: true},
 	"spam.drop.plan": reads,

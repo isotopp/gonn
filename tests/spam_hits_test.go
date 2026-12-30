@@ -217,7 +217,9 @@ func TestSpamHits(t *testing.T) {
 			}
 		}
 	}
+	checkSpamOnTheWeb(t, kris, gonn, send, func(id, raw string) { offerArticle(t, in, reader, id, raw, 235) })
 	before := reply("spam", "list")
+	status = gonn("spam", "status", "--output", "json")
 	stop()
 	stop = sync.OnceFunc(startControlTestDaemon(t, binary, site))
 	if after := reply("spam", "list"); fmt.Sprint(after.Found, len(after.Hits), after.Hits[0].MessageID) != fmt.Sprint(before.Found, len(before.Hits), before.Hits[0].MessageID) {
@@ -289,6 +291,11 @@ func TestSpamHitsOfPosts(t *testing.T) {
 	if err := json.Unmarshal([]byte(gonn("spam", "list", "--output", "json")), &reply); err != nil || len(reply.Hits) != 2 || reply.Hits[0].Unreadable || !reply.Hits[1].Unreadable || reply.Hits[1].Subject != nil {
 		t.Errorf("the list in JSON: %+v, %v", reply, err)
 	}
+	kris := openAdminApp(t, binary, site)
+	if article := sameFate(t, kris, gonn, "<out@gonn>", "accepted, and is in local.carried, but cannot be read"); !article.Unreadable || article.Article != nil || article.Hits[0].Account != "alice" {
+		t.Errorf("an unreadable article in the browser: %+v", article)
+	}
+	sameFate(t, kris, gonn, "<refused@gonn>", "refused when a reader posted it; no copy is kept")
 	reply = spamReply{}
 	if err := json.Unmarshal([]byte(gonn("spam", "show", "<out@gonn>", "--output", "json")), &reply); err != nil || !reply.Unreadable || reply.Article != nil {
 		t.Errorf("show in JSON: %+v, %v", reply, err)

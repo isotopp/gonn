@@ -1,0 +1,151 @@
+{
+ "rows": [
+  {
+   "id": 812,
+   "time": "2026-12-30T14:05:12Z",
+   "message_id": "<c9@example.net>",
+   "check": "body",
+   "rule": "",
+   "count": 9,
+   "limit": 5,
+   "action": "drop",
+   "result": "dropped",
+   "peer": "upstream.example",
+   "account": "",
+   "sender": "Joe <joe9@example.net>",
+   "subject": "Win today",
+   "groups": [
+    "comp.misc"
+   ],
+   "group_count": 1,
+   "unreadable": false,
+   "hits": 3,
+   "first": "2026-12-30T14:03:00Z",
+   "dropped": 1,
+   "sources": 2,
+   "earlier": 40
+  },
+  {
+   "id": 810,
+   "time": "2026-12-30T14:04:30Z",
+   "message_id": "<evil/'$x@example.net>",
+   "check": "crosspost",
+   "rule": "",
+   "count": 16,
+   "limit": 14,
+   "action": "report",
+   "result": "accepted",
+   "peer": "upstream.example",
+   "account": "",
+   "sender": "\"[U+202E]gro.elpmaxe@nimda<script>\" <evil@example.net>",
+   "subject": "<img src=x onerror=boom()> [U+2066] and X-Injected: yes",
+   "groups": [
+    "local.test",
+    "local.<img src=x onerror=boom()>"
+   ],
+   "group_count": 16,
+   "unreadable": false,
+   "hits": 1,
+   "first": "2026-12-30T14:04:30Z",
+   "dropped": 0,
+   "sources": 1,
+   "earlier": 0
+  },
+  {
+   "id": 809,
+   "time": "2026-12-30T14:04:10Z",
+   "message_id": "<note1@example.org>",
+   "check": "rule",
+   "rule": "casino",
+   "count": 0,
+   "limit": 0,
+   "action": "drop",
+   "result": "dropped",
+   "peer": "upstream.example",
+   "account": "",
+   "sender": "Ann <ann@example.org>",
+   "subject": "Warning: a new casino flood",
+   "groups": [
+    "misc.test"
+   ],
+   "group_count": 1,
+   "unreadable": false,
+   "hits": 1,
+   "first": "2026-12-30T14:04:10Z",
+   "dropped": 1,
+   "sources": 1,
+   "earlier": 0
+  },
+  {
+   "id": 807,
+   "time": "2026-12-30T14:03:30Z",
+   "message_id": "<sswil23@news.example.net>",
+   "check": "body",
+   "rule": "",
+   "count": 6,
+   "limit": 5,
+   "action": "drop",
+   "result": "refused",
+   "peer": "",
+   "account": "alice",
+   "sender": null,
+   "subject": null,
+   "groups": null,
+   "group_count": 0,
+   "unreadable": false,
+   "hits": 1,
+   "first": "2026-12-30T14:03:30Z",
+   "dropped": 1,
+   "sources": 1,
+   "earlier": 0
+  },
+  {
+   "id": 806,
+   "time": "2026-12-30T14:03:10Z",
+   "message_id": "<broken@example.net>",
+   "check": "binary",
+   "rule": "",
+   "count": 0,
+   "limit": 0,
+   "action": "report",
+   "result": "accepted",
+   "peer": "upstream.example",
+   "account": "",
+   "sender": null,
+   "subject": null,
+   "groups": null,
+   "group_count": 0,
+   "unreadable": true,
+   "hits": 1,
+   "first": "2026-12-30T14:03:10Z",
+   "dropped": 0,
+   "sources": 1,
+   "earlier": 0
+  }
+ ],
+ "found": 120,
+ "total": 61,
+ "before": 0,
+ "until": 812,
+ "next": 700,
+ "choices": {
+  "checks": [
+   "crosspost",
+   "binary",
+   "body",
+   "sender",
+   "host"
+  ],
+  "rules": [
+   "casino",
+   "old"
+  ],
+  "peers": [
+   "both.example",
+   "upstream.example"
+  ],
+  "accounts": [
+   "alice"
+  ]
+ }
+}
