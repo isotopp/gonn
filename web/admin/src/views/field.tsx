@@ -34,3 +34,18 @@ export function Field({ label, hint, error, below, children }: { label: Componen
     </div>
   );
 }
+
+/** One of a few, each of which is shown. */
+export function Choice<T extends string>({ legend, value, options, onChange }: {
+  legend: string; value: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void;
+}) {
+  const name = useId();
+  return (
+    <fieldset class="secret-choice">
+      <legend class="form-label secret-title">{legend}</legend>
+      {options.map(([option, label]) => (
+        <label key={option} class="secret-option"><input type="radio" name={name} checked={value === option} onChange={() => onChange(option)} /> {label}</label>
+      ))}
+    </fieldset>
+  );
+}

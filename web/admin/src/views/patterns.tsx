@@ -8,18 +8,33 @@ import { Field } from "./field";
 /** How many groups are named before "Show more". */
 const named = 5;
 
-/** A field for group patterns. While one types, it says how many carried groups they give, and which come first. */
-export function PatternField({ app, label, hint = "Such as comp.*,!comp.test. A ! excludes groups.", value, onInput }: {
-  app: App; label: string; hint?: string; value: string; onInput: (value: string) => void;
-}) {
+function useTrial(app: App, patterns: string, also?: string) {
   const trial = useMemo(() => new PatternTrial(app), [app]);
-  const { answer, current, problem } = useApp(trial);
-  const [typing, setTyping] = useState(false);
   useLayoutEffect(() => {
     trial.start();
     return () => trial.stop();
   }, [trial]);
-  useLayoutEffect(() => trial.look(value), [trial, value]);
+  useLayoutEffect(() => trial.look(patterns, also), [trial, patterns, also]);
+  return useApp(trial);
+}
+
+/** Says how many carried groups match both patterns, and which come first. */
+export function BothPatterns({ app, patterns, also }: { app: App; patterns: string; also: string }) {
+  const { answer, current, problem } = useTrial(app, patterns, also);
+  return (
+    <div class={classes("trial", !current && "is-old")}>
+      <p class="trial-count" role="status">{problem || (answer && countText(answer))}</p>
+      {answer?.valid && answer.count > 0 && <Groups answer={answer} />}
+    </div>
+  );
+}
+
+/** A field for group patterns. While one types, it says how many carried groups they give, and which come first. */
+export function PatternField({ app, label, hint = "Such as comp.*,!comp.test. A ! excludes groups.", value, onInput }: {
+  app: App; label: string; hint?: string; value: string; onInput: (value: string) => void;
+}) {
+  const { answer, current, problem } = useTrial(app, value);
+  const [typing, setTyping] = useState(false);
   // What is wrong is an error only when the field is left: half a pattern is no mistake.
   const wrong = current && !typing && answer?.valid === false ? answer.problem : undefined;
   return (

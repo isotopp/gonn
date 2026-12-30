@@ -1,13 +1,11 @@
 // The accounts of readers: the list, one account, and a new one. They need full access.
 // The metrics of the readers have a page of their own (metrics.tsx), for all accounts.
 
-import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
-import { classes } from "../../../shared/views/classes";
-import { ApiError, unreachable } from "../logic/api";
+import { ApiError } from "../logic/api";
 import type { Edit } from "../logic/edit";
 import type { PageProps } from "../logic/pages";
-import { makePassword, passwordProblem } from "../logic/password";
+import { passwordProblem } from "../logic/password";
 import { addressOf } from "../logic/place";
 import {
   limitProblem, limitToSend, nameProblem, ownLimitsText, pathOf, removed, sessionsEnd, siteLimitsText,
@@ -18,7 +16,8 @@ import { EditNotes, useEdit, type FieldNames } from "../views/edit";
 import { Fact } from "../views/fact";
 import { Field } from "../views/field";
 import { useLoaded } from "../views/load";
-import { PasswordChoice, ShownPassword, type ChosenPassword } from "../views/password";
+import { Part } from "../views/part";
+import { PasswordChoice, sendPassword, ShownPassword, type ChosenPassword } from "../views/password";
 import { PatternField } from "../views/patterns";
 import { Problem } from "../views/problem";
 import { useQuery } from "../views/query";
@@ -157,47 +156,6 @@ interface PartProps {
   onBusy(busy: boolean): void;
 }
 
-/**
- * A form of its own for a part of the account, as each has its own command. `onSave`
- * returns what to say, or false if nothing was done and the page says why.
- */
-function Part({ title, action, main, busy, onBusy, onSave, onCancel, children }: {
-  title: string; action: string; main?: boolean; busy: boolean; onBusy(busy: boolean): void; onSave: () => Promise<string | false>; onCancel?: () => void; children: ComponentChildren;
-}) {
-  const [note, setNote] = useState("");
-  const [error, setError] = useState<unknown>();
-  const save = async () => {
-    if (busy) {
-      return;
-    }
-    onBusy(true);
-    setNote("");
-    setError(undefined);
-    try {
-      setNote((await onSave()) || "");
-    } catch (reason) {
-      setError(reason);
-    } finally {
-      onBusy(false);
-    }
-  };
-  return (
-    <form class="account-part" aria-label={title} noValidate onInput={() => setNote("")} onSubmit={(event) => {
-      event.preventDefault();
-      void save();
-    }}>
-      <h2 class="account-title">{title}</h2>
-      {children}
-      <Problem error={error} />
-      <p class="account-actions">
-        <button class={classes("button", main ? "is-main" : "is-framed")} aria-disabled={busy}>{action}</button>
-        {onCancel && <button type="button" class="button" disabled={busy} onClick={onCancel}>Cancel</button>}
-        <span class="quiet" role="status">{note}</span>
-      </p>
-    </form>
-  );
-}
-
 function StatePart({ name, edit, reader, busy, onBusy }: PartProps & { reader: ReaderState }) {
   const [asked, setAsked] = useState(false);
   const path = pathOf(name);
@@ -230,21 +188,6 @@ function StatePart({ name, edit, reader, busy, onBusy }: PartProps & { reader: R
       )}
     </>
   );
-}
-
-/** Sends a password, typed or made up now. A made-up one goes to gonn once, and is returned to be shown only when gonn has taken it. */
-async function sendPassword(chosen: ChosenPassword, send: (password: string) => Promise<boolean>): Promise<{ done: boolean; made?: string }> {
-  const password = chosen ?? makePassword();
-  try {
-    const done = await send(password);
-    return done && chosen === undefined ? { done, made: password } : { done };
-  } catch (error) {
-    if (chosen === undefined && unreachable(error)) {
-      const { status, code, message } = error as ApiError;
-      throw new ApiError(status, code, `${message} The password that was made up is lost. If gonn has it already, set another one.`);
-    }
-    throw error;
-  }
 }
 
 function PasswordPart({ name, edit, busy, onBusy }: PartProps) {

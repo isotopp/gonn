@@ -9,6 +9,7 @@ import { Groups } from "./pages/groups";
 import { Journal } from "./pages/journal";
 import { Overview } from "./pages/overview";
 import { FeedPage, ReadersPage, SearchesPage } from "./pages/metrics";
+import { NewPeerPage, PeerSettingsPage } from "./pages/peer-settings";
 import { PeerPage, PeersPage } from "./pages/peers";
 import { NewReaderPage, ReaderAccountPage, ReaderAccountsPage } from "./pages/readers";
 import { StoragePage } from "./pages/storage";
@@ -20,6 +21,8 @@ export const pages: readonly Page[] = [
   { path: "/feed", title: "Feed", access: "read-only", chapter: "11-monitoring", view: FeedPage },
   { path: "/peers", title: "Peers", access: "read-only", chapter: "08-peers", view: PeersPage },
   { path: "/peers/:peer", title: ({ peer }) => peer!, access: "read-only", chapter: "08-peers", view: PeerPage },
+  { path: "/peers/:peer/settings", title: ({ peer }) => `Settings of ${peer}`, access: "full", chapter: "08-peers", view: PeerSettingsPage },
+  { path: "/new-peer", title: () => "Add a peer", access: "full", chapter: "08-peers", view: NewPeerPage },
   { path: "/storage", title: "Storage", access: "read-only", chapter: "06-storage", view: StoragePage },
   { path: "/readers", title: "Readers", access: "read-only", chapter: "10-readers", view: ReadersPage },
   { path: "/searches", title: "Searches", access: "read-only", chapter: "12-maintenance", view: SearchesPage },
