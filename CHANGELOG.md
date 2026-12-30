@@ -7,6 +7,9 @@ What changed in each release of gonn, newest first, for the people who run a sit
 ### Security
 
 - **Open web connections cannot stop gonn any more.** They could use up the files that gonn may open, and then the next `gonn` command ended the daemon. Now gonn goes on in any case, and [web connections are limited](docs/handbook/15-security.md#web-connections): in all to at most a quarter of these files, and to 100 from one address.
+- **Guessing passwords is harder for somebody with an account.** A login now clears only the [failures of its own name](docs/handbook/15-security.md#failed-logins-and-the-lockout). Of the failures of one name, 5 count towards the lockout of an address, so one device with an old password no longer locks out the others behind it.
+- **Many logins at once no longer hold up others.** Those who wait for a password check are served in turn by network, on the web and over NNTP.
+- **The log stays short.** Values from articles are cut to 200 bytes. Logins refused by a lockout have one line a minute with their number, `login lockout refused attempts`, and no longer a line each.
 - **Large articles no longer hold up your peers.** An article with very many groups, or a `checkgroups` for very many hierarchies, could take seconds to file. A `checkgroups` for more than 1,000 hierarchies is not read now, and the log says so. The same holds for posts to moderators and for answers in the newsreader.
 - **A post with very many quotation marks no longer takes much memory.**
 - **The review list opens quickly, whatever strangers send.** It shows the first 20 hierarchies of a `checkgroups` and how many more there are; `gonn group control show` has all. When the list is full, there is [always room](docs/handbook/07-groups.md#the-review-list) for messages with a good signature and for those about single groups that you carry.
@@ -26,6 +29,7 @@ What changed in each release of gonn, newest first, for the people who run a sit
 - **If a reverse proxy on another host serves the web port, name it in [`web.trusted-proxies`](docs/handbook/05-configuration.md#behind-a-reverse-proxy).** Otherwise all its users together have 100 connections. If many readers share one address, as behind the NAT of a school, raise `web.max-connections-per-address`.
 - **If a hook of certbot or Apache copies your certificate to gonn, replace it,** and give `/etc/gonn/tls` to `gonn` once ([chapter 4](docs/handbook/04-tls.md#who-owns-the-directory), for containers [chapter 18](docs/handbook/18-containers.md#the-certificate)).
 - **In a container, add `NoNewPrivileges=true` and `DropCapability=all`** to your unit ([chapter 16](docs/handbook/16-upgrading.md#the-hooks-for-the-certificate-and-the-containers-unit-2026-12-30)).
+- **If you use fail2ban, keep `maxretry` below `login.lockout-after`,** which is 20 by default. The logins that a lockout refuses no longer have a line that the filter reads.
 
 ### Features
 
