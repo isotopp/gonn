@@ -31,9 +31,8 @@ flowchart TB
   classDef done fill:#2da44e,stroke:#116329,color:#ffffff,stroke-width:1px
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
-  class T01,T02,T03,T04,T05,T06,T07,T08,T09,T11 done
-  class T12 inflight
-  class T10 todo
+  class T01,T02,T03,T04,T05,T06,T07,T08,T09,T11,T12 done
+  class T10 inflight
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
@@ -49,9 +48,9 @@ flowchart TB
 | 🟢 [T-07: Overview page](#t-07) | US-04 | [T-05](#t-05), [T-06](#t-06) | `c3679112` |
 | 🟢 [T-08: Metrics pages](#t-08) | US-05 | [T-04](#t-04), [T-06](#t-06) | `e1b07993` |
 | 🟢 [T-09: Journal page](#t-09) | US-03 | [T-06](#t-06) | `d1a7dd3b` |
-| 🟥 [T-10: Handbook, load, security review](#t-10) | US-07 | [T-07](#t-07), [T-08](#t-08), [T-09](#t-09), [T-11](#t-11), [T-12](#t-12) | |
+| 🔶 [T-10: Handbook, load, security review](#t-10) | US-07 | [T-07](#t-07), [T-08](#t-08), [T-09](#t-09), [T-11](#t-11), [T-12](#t-12) | |
 | 🟢 [T-11: Welcome page in two parts](#t-11) | US-08 | none | `95232ee9` |
-| 🔶 [T-12: Statistics for peers](#t-12) | US-09 | [T-08](#t-08) | |
+| 🟢 [T-12: Statistics for peers](#t-12) | US-09 | [T-08](#t-08) | `517de90c` |
 
 Status: approved by the operator on 2026-12-30. The stories are in [`user-stories.md`](user-stories.md), the decisions in [`adr/`](adr/).
 
