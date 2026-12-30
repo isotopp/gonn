@@ -2,13 +2,15 @@
 //
 //   - peers/ is the peers' subscription app, served below /peers/.
 //   - readers/ is the newsreader, served below /readers/.
-//   - The admin app, served below /admin/, is not there yet. dist/admin/ has a
-//     page that says so.
+//   - admin/ is the admin app, served below /admin/.
+//   - shared/ has what the newsreader and the admin app both need: colours,
+//     controls, the login, dialogs, and the way to a JSON interface.
 //   - start/ is the page at /, which leads to the apps and to the handbooks. It
 //     is a Go template and needs no build. Its stylesheet, style.css, is also
 //     that of the handbooks.
 //
-// Each app has its own index.html and src/, and is built on its own into
+// The addresses of the pages in the admin app are in web/admin/src/pages.ts. Each
+// app has its own index.html and src/, and is built on its own into
 // the directory of its version, such as dist/peers/v1/ for /peers/v1/. Run
 // npm run build here, or make web, to refresh dist/.
 //

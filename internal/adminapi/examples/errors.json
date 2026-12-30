@@ -1,0 +1,14 @@
+[
+  { "status": 401, "error": { "code": "no_session", "text": "Log in first." } },
+  { "status": 401, "error": { "code": "no_accounts", "text": "There is no admin account yet. Make one on the server with: gonn admin add <name>" } },
+  { "status": 401, "error": { "code": "login_failed", "text": "Wrong name or password." } },
+  { "status": 403, "error": { "code": "read_only", "text": "Your account can only see the statistics." } },
+  { "status": 403, "error": { "code": "other_site", "text": "The request came from another site." } },
+  { "status": 404, "error": { "code": "not_found", "text": "Not found." } },
+  { "status": 409, "error": { "code": "reload", "text": "gonn has another version of this page. Load it again." } },
+  { "status": 422, "error": { "code": "refused", "text": "the group local.test does not exist" } },
+  { "status": 500, "error": { "code": "internal", "text": "Something went wrong on the server. Its log has the reason." } },
+  { "status": 503, "error": { "code": "busy", "text": "The server is busy. Try again." } },
+  { "status": 503, "error": { "code": "unavailable", "text": "Temporarily unavailable. Try again." } },
+  { "status": 503, "error": { "code": "still_running", "text": "This takes longer, and goes on. The journal shows when it is done." } }
+]

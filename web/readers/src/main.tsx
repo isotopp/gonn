@@ -2,6 +2,10 @@ import { render } from "preact";
 import { createApi } from "./logic/api";
 import { App, type Focus } from "./logic/app";
 import { AppView } from "./views/app";
+// In this order: each comes before those that build on it.
+import "../../shared/styles/theme.css";
+import "../../shared/styles/controls.css";
+import "./styles/app.css";
 
 // Space leaves two lines of the last screen on top.
 const scroller = () => document.getElementById("main")!;

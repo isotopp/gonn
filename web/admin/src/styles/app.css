@@ -1,0 +1,92 @@
+/* What only the admin app has. It comes after theme.css and controls.css in web/shared,
+   and keeps to the same rules. */
+
+.skip { position: absolute; z-index: 1; background: var(--color-panel); clip-path: inset(50%); }
+.skip:focus { clip-path: none; }
+
+.site { font-weight: var(--weight-strong); }
+.account { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.logout { flex: none; }
+.pages-button { display: none; }
+
+.body { flex: 1; min-height: 0; display: flex; }
+
+.pages {
+  flex: none;
+  width: var(--width-pages);
+  padding: var(--space-3) var(--space-2);
+  overflow-y: auto;
+  border-inline-end: var(--border) solid var(--color-line);
+}
+.pages-account { display: none; }
+.pages-list { margin: 0; padding: 0; list-style: none; }
+.pages-link {
+  display: flex;
+  align-items: center;
+  min-height: var(--button-height);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius);
+  color: var(--color-text);
+  text-decoration: none;
+}
+.pages-link:hover { background: var(--color-hover); }
+.pages-link[aria-current] { background: var(--color-selected); color: var(--color-accent); font-weight: var(--weight-strong); }
+.pages-link:focus-visible { outline: var(--focus) solid var(--color-accent); }
+
+.page { max-width: var(--width-list); padding: var(--space-4) var(--space-5) var(--space-6); overflow-wrap: anywhere; }
+.page-header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-4); margin-bottom: var(--space-4); }
+.page-title { margin: 0; font-size: var(--text-heading); line-height: var(--line-tight); }
+.page-title:focus { outline: none; }
+
+.link { color: var(--color-accent); }
+.link:focus-visible { outline: var(--focus) solid var(--color-accent); outline-offset: var(--focus); border-radius: var(--radius-small); }
+.code { font-family: var(--font-code); }
+
+.problem { align-items: center; max-width: none; margin: 0 0 var(--space-4); }
+.problem-text { margin: 0; }
+
+/* The lines between the facts are the ground, which shows in the gaps. */
+.facts { display: grid; gap: var(--border); margin: 0; overflow: hidden; border: var(--border) solid var(--color-line); border-radius: var(--radius-large); background: var(--color-line); }
+.fact { display: grid; grid-template-columns: var(--width-pages) 1fr; gap: var(--space-4); padding: var(--space-2) var(--space-4); background: var(--color-panel); }
+.fact-name { color: var(--color-text-quiet); }
+.fact-value { min-width: 0; margin: 0; }
+
+.form-field { max-width: var(--width-dialog); margin-bottom: var(--space-4); }
+.form-label { display: block; margin-bottom: var(--space-1); font-weight: var(--weight-strong); }
+.form-input { width: 100%; }
+.form-input[aria-invalid] { border-color: var(--color-error); }
+.form-hint, .form-error { margin: var(--space-1) 0 0; }
+.form-error:empty { display: none; }
+
+.table { margin-bottom: var(--space-4); }
+.table-filter { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-3); }
+.table-filter-label { font-weight: var(--weight-strong); }
+.table-filter-field { flex: 1; min-width: 0; max-width: var(--width-form); }
+.table-count { font-variant-numeric: tabular-nums; }
+.table-empty { margin: 0; padding: var(--space-5) 0; }
+.table-scroll { overflow-x: auto; border: var(--border) solid var(--color-line); border-radius: var(--radius-large); background: var(--color-panel); }
+.table-scroll:focus-visible { outline: var(--focus) solid var(--color-accent); outline-offset: var(--focus); }
+.table-rows { width: 100%; border-collapse: collapse; overflow-wrap: normal; }
+.table-head { padding: var(--space-2) var(--space-4); color: var(--color-text-quiet); font-size: var(--text-small); text-align: start; white-space: nowrap; }
+.table-row { border-top: var(--border) solid var(--color-line); }
+.table-row:hover { background: var(--color-hover); }
+.table-cell { padding: var(--space-2) var(--space-4); font-weight: inherit; text-align: start; vertical-align: top; }
+.table-head.is-number, .table-cell.is-number { text-align: end; font-variant-numeric: tabular-nums; }
+.table-more { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+
+.confirm-text { margin-bottom: var(--space-4); white-space: pre-wrap; overflow-wrap: anywhere; }
+.button.is-danger { border-color: var(--color-error); color: var(--color-error); }
+
+/* As narrow as a phone. */
+@media (max-width: 40em) {
+  .app-header { gap: var(--space-2); padding: var(--space-2); }
+  .pages-button { display: block; flex: none; }
+  .account { display: none; }
+  .body { flex-direction: column; }
+  .pages { display: none; width: auto; border-inline-end: 0; border-bottom: var(--border) solid var(--color-line); }
+  .pages.is-open { display: block; }
+  .pages-account { display: block; margin: 0; padding: var(--space-1) var(--space-3); }
+  .page { padding: var(--space-4) var(--space-3) var(--space-5); }
+  .fact { grid-template-columns: 1fr 1fr; padding-inline: var(--space-3); }
+  .table-head, .table-cell { padding-inline: var(--space-3); }
+}

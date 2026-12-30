@@ -1,0 +1,11 @@
+{
+  "name": "news.example.net",
+  "version": "v0.8.0",
+  "uptime_seconds": 273900,
+  "listeners": {
+    "nntp_implicit_tls": "[::]:563",
+    "nntp_starttls": "[::]:119",
+    "management_https": "[::]:8443",
+    "metrics_http": ""
+  }
+}

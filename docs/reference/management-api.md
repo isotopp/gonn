@@ -39,7 +39,7 @@ The listener serves HTTPS only, with the site's TLS certificate (TLS 1.2 or late
 | `GET /readers/v1/assets/{name}` | none | Its scripts and styles |
 | `/readers/api/v1/…` | reader session | The newsreader's calls; see the [reader API reference](reader-api.md) |
 | `GET /admin/` | none | Redirects to the current version of the admin app, `/admin/v1/` |
-| `GET /admin/v1/` | none | The admin app, version 1 (HTML). So far, only a page that says that it is still to come |
+| `GET /admin/v1/` | none | The admin app, version 1 (HTML) |
 | `GET /admin/v1/assets/{name}` | none | Its scripts and styles |
 | `/admin/api/…` | admin session | The calls of the admin app, [private to it](#the-admin-interface) |
 | `GET /metrics` | metrics token | Prometheus metrics. Exists only when `metrics.token-file` is set; otherwise `404`. See [metrics](metrics.md). |

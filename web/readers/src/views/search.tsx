@@ -7,7 +7,7 @@ import type { Query } from "../logic/query";
 import { changeForm, cursorOf, openRow, openThread, rowsOf, setCursor, showFields, submit, tryAgain, typeInForm, type SearchPlace, type Searching } from "../logic/search";
 import { texts } from "../logic/texts";
 import { age, ageInWords, fullDate } from "../logic/time";
-import { classes } from "./classes";
+import { classes } from "../../../shared/views/classes";
 import { CommandButton } from "./command";
 import { openPopup, PopupButton } from "./popup";
 

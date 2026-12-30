@@ -88,7 +88,7 @@ export class SubscriptionQueue {
         if (!(error instanceof ApiError) || error.code !== "changed" || !error.present || attempt >= 5) {
           throw error;
         }
-        present = error.present;
+        present = error.present as Subscriptions;
       }
     }
   }

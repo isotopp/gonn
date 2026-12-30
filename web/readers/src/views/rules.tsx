@@ -4,8 +4,8 @@ import type { App, State } from "../logic/app";
 import { authorOf, loadRules, type Draft } from "../logic/rules";
 import { texts } from "../logic/texts";
 import { dayOf } from "../logic/time";
-import { classes } from "./classes";
-import { Dialog } from "./dialogs";
+import { classes } from "../../../shared/views/classes";
+import { Dialog } from "../../../shared/views/dialog";
 import { useCursor } from "./groups";
 
 /** The dialogue behind K. Enter takes what it offers, from each of its fields. */
