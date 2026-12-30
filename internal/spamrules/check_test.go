@@ -12,7 +12,7 @@ import (
 
 func TestThePlaceOfAnError(t *testing.T) {
 	for _, marked := range []string{
-		`casino«(»a|b`, `(a)(b|«(»c(d)`, `a(b)«)»c)`, `[(]«(»[)]`, `\(«(»\)`, `\Q(\E«)»`, `[a]b«[a»`, `[[:alpha:](]«)»`, `(?i)«(»`,
+		`casino«(»a|b`, `(a)(b|«(»c(d)`, `a(b)«)»c)`, `[(]«(»[)]`, `\(«(»\)`, `\Q(\E«)»`, `[a]b«[a»`, `[[:alpha:](]«)»`, `(?i)«(»`, `[*-[:alpha:]«(»]`, `[\d-[:alpha:](]«(»`, `[a-b-[:alpha:](]«(»`,
 		`\*«**»`, `a«**»b**`, `«*»a`, `«*»*a`, `x{2}«{1001}»`, `b-a[«b-a»]`, `é[«é-z»]`, `«\p{Nope}»`, `\\«\y»`, `(?i)«(?=»a)`,
 		`(?P<a>b)«(?P<a b>»c)(?P<a b>`, `abc«\»`,
 	} {
@@ -105,6 +105,22 @@ func TestCheckHasAllProblems(t *testing.T) {
 	if checked := Check(good, now); len(checked.Problems) == 0 || checked.Over || checked.OnEveryArticle {
 		// As many letters have more instructions than are allowed.
 		t.Errorf("%+v", checked)
+	}
+}
+
+// The place of an error takes a few tries of the parser, whatever is in the pattern.
+func TestTheWorkForThePlaceOfAnError(t *testing.T) {
+	for _, pattern := range []string{
+		strings.Repeat("(?i)", 480) + "(?i",
+		strings.Repeat("(?P<n", 390) + "(?P<n",
+		strings.Repeat("(a", 400) + strings.Repeat("**", 500),
+		strings.Repeat(`\\y`, 600) + `\y`,
+	} {
+		used := testing.AllocsPerRun(1, func() { placeOf(pattern) })
+		once := testing.AllocsPerRun(1, func() { _, _ = syntax.Parse(flags+pattern, syntax.Perl) })
+		if used > 20*once+100 {
+			t.Errorf("%.20q: %v allocations, and %v for a try", pattern, used, once)
+		}
 	}
 }
 

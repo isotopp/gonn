@@ -23,7 +23,7 @@ func registerSpamRules(s *Service) {
 	// of the check away from a rule with that name.
 	handle(s, "PUT /spam/rules/{rule}", do(putSpamRule, "spam.rule.add", "spam.rule.set", "spam.drop"), changes(spamRules))
 	handle(s, "DELETE /spam/rules/{rule}", act("spam.rule.remove", func(c *call, _ none) []string { return []string{c.PathValue("rule")} }), changes(spamRules))
-	handle(s, "POST /spam/rules/check", act("spam.rule.check", checkedRule))
+	handle(s, "POST /spam/rules/check", do(checkSpamRule, "spam.rule.check"))
 }
 
 // spamRuleState is a rule without its hits.
@@ -182,7 +182,23 @@ type checkInput struct {
 	Article   *string `json:"article"`
 }
 
-func checkedRule(_ *call, in checkInput) []string {
+// maxRuleChecks is how many checks run at once. One can take a core for a while, with a
+// large pattern and a large article, and the page asks at each pause in typing.
+const maxRuleChecks = 2
+
+// checkSpamRule waits for its place as a change waits for its turn. A browser that asks
+// for something newer gives up, and then a check that still waits never begins.
+func checkSpamRule(c *call, in checkInput) (any, error) {
+	ours, err := take(c.Context(), c.service.ruleChecks, errBusy)
+	if err != nil {
+		return nil, err
+	}
+	defer ours.leave()
+	c.places = append(c.places, ours)
+	return c.run("spam.rule.check", in.arguments()...)
+}
+
+func (in checkInput) arguments() []string {
 	args := append([]string{"name=" + in.Name}, in.args(ruleParts{})...)
 	switch {
 	case in.Article != nil:

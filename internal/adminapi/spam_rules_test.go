@@ -1,10 +1,13 @@
 package adminapi
 
 import (
+	"context"
 	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"gonn/internal/control"
 )
@@ -99,6 +102,54 @@ func TestTheCallsForSpamRules(t *testing.T) {
 		} {
 			a.expect(200, "", "POST", "spam/rules/check", body, cookie, jsonType)
 			last(append([]string{"spam.rule.check"}, want...)...)
+		}
+	})
+}
+
+// Two checks of rules run at once, and the others wait for a while. One whose browser gave
+// up meanwhile never runs.
+func TestFewChecksOfRulesAtOnce(t *testing.T) {
+	test(t, func(t *testing.T, a *api) {
+		cookie := a.session(a.identity("kris"))
+		release := make(chan struct{})
+		a.act = func(control.Request) (control.Response, error) {
+			<-release
+			return control.Response{Output: "done\n"}, nil
+		}
+		send := func(ctx context.Context, codes chan<- string) {
+			got, err := a.try(ctx, "POST", "spam/rules/check", strings.NewReader(`{"pattern":"x"}`), jsonType, cookie)
+			if err != nil {
+				codes <- "gone"
+				return
+			}
+			codes <- got.code()
+		}
+		running, left := make(chan string, 2), make(chan string, 1)
+		ctx, leave := context.WithCancel(t.Context())
+		// The browsers of the first two leave, and their checks go on.
+		go send(ctx, running)
+		go send(ctx, running)
+		synctest.Wait()
+		go send(ctx, left)
+		synctest.Wait()
+		leave()
+		synctest.Wait()
+		if got := []string{<-running, <-running, <-left}; !slices.Equal(got, []string{"gone", "gone", "gone"}) {
+			t.Errorf("those that left: %q", got)
+		}
+		began := time.Now()
+		a.expect(503, "busy", "POST", "spam/rules/check", `{"pattern":"x"}`, cookie, jsonType)
+		if waited := time.Since(began); waited != turnWait {
+			t.Errorf("busy after %s", waited)
+		}
+		go send(t.Context(), left)
+		synctest.Wait()
+		close(release)
+		if code := <-left; code != "" {
+			t.Errorf("the one that waited: %q", code)
+		}
+		if n := len(a.ran()); n != 3 {
+			t.Errorf("%d checks ran", n)
 		}
 	})
 }

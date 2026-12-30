@@ -14,7 +14,7 @@ import (
 // checksDaemon has settings that differ from the defaults, one of them from a variable.
 func checksDaemon(t *testing.T) *daemon {
 	s := checkingDaemon(t)
-	s.spamHits, s.env = spamhits.New(),  func(name string) (string, bool) { return "20", name == "GONN_SPAM_SENDER_LIMIT" }
+	s.spamHits, s.env = spamhits.New(), func(name string) (string, bool) { return "20", name == "GONN_SPAM_SENDER_LIMIT" }
 	s.cfg.Spam = spamfilter.DefaultSettings()
 	s.cfg.Spam.BodyLimit, s.cfg.Spam.Sender, s.cfg.Spam.Host, s.cfg.Spam.BinaryGroups = 8, spamfilter.Drop, spamfilter.Off, "local.files.*"
 	return s
