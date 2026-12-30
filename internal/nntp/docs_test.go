@@ -139,6 +139,8 @@ func TestTheReferenceDocHasEveryReply(t *testing.T) {
 		"newReply", "(nntpReply).write", "(*refusalLog).refused",
 		// These write to a connection.
 		"(*nntpSession).send", "(*nntpSession).block", "(*nntpSession).pipeline", "(*Service).refuse",
+		// This writes nothing.
+		"(*nntpSession).lingeringClose",
 		// These only hand it on.
 		"(*Service).accept", "(*Service).admit", "(*Service).serveSession", "(*nntpSession).secure")
 	if err != nil {

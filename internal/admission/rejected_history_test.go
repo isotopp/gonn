@@ -170,18 +170,30 @@ func TestFileForgetsArticlesAnotherBufferCouldHold(t *testing.T) {
 	}
 }
 
-// An article rejected while it was read is remembered if it was too large,
-// and not if it was framed badly: that was not the article offered.
+// An article rejected while it was read is remembered if it was too large and its
+// header has the offered Message-ID. Otherwise, and if it was framed badly, it was
+// not the article offered.
 func TestRejectTransferRemembersOversizedArticles(t *testing.T) {
 	s := newTransferSite(t)
-	const large, framing = "<large@example.net>", "<framing@example.net>"
-	s.service.RejectTransfer(t.Context(), large, nntpwire.ErrArticleTooLarge)
-	s.service.RejectTransfer(t.Context(), framing, nntpwire.ErrArticleFraming)
-	if got := s.offer(large); got != counters.TransferRefused {
-		t.Errorf("offer after too large = %v, want refused", got)
+	header := func(id, path string) error {
+		raw := strings.Replace(transferArticle(transferGroup, id, s.date("Date", 0)), "Path: ", path, 1)
+		return &nntpwire.TooLargeError{Header: []byte(raw[:strings.Index(raw, "\r\n\r\n")+4])}
 	}
-	if got := s.offer(framing); got != counters.TransferWanted {
-		t.Errorf("offer after bad framing = %v, want wanted", got)
+	for id, c := range map[string]struct {
+		err  error
+		want counters.TransferDisposition
+	}{
+		"<large@example.net>":     {header("<large@example.net>", "Path: "), counters.TransferRefused},
+		"<other@example.net>":     {header("<large@example.net>", "Path: "), counters.TransferWanted},
+		"<path@example.net>":      {header("<path@example.net>", "X-Path: "), counters.TransferWanted},
+		"<no-header@example.net>": {&nntpwire.TooLargeError{}, counters.TransferWanted},
+		"<framing@example.net>":   {nntpwire.ErrArticleFraming, counters.TransferWanted},
+		"<end@example.net>":       {nntpwire.ErrArticleEnd, counters.TransferWanted},
+	} {
+		s.service.RejectTransfer(t.Context(), id, c.err)
+		if got := s.offer(id); got != c.want {
+			t.Errorf("offer of %s after %v = %v, want %v", id, c.err, got, c.want)
+		}
 	}
 }
 

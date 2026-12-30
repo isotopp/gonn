@@ -67,9 +67,9 @@ func TestReadArticleTooLargeAndBadlyFramedIsAFramingError(t *testing.T) {
 	const long = "0123456789012345678901234567890123456789\r\n"
 	for name, input := range map[string]string{
 		"framing first":            "Subject: x\n" + long,
-		"size first":               long + "Subject: x\n",
+		"size first":               long + "Subject: x\nmore\r\n",
 		"size first, unstuffed":    long + ".body\r\n",
-		"same line":                strings.TrimSuffix(long, "\r\n") + "\n",
+		"same line":                strings.TrimSuffix(long, "\r\n") + "\nmore\r\n",
 		"same line, unstuffed":     "." + long,
 		"split CR after the limit": long + "0123456789abcde\rx\r\n",
 	} {
@@ -86,6 +86,63 @@ func TestReadArticleTooLargeAndBadlyFramedIsAFramingError(t *testing.T) {
 	}
 }
 
+// The final dot belongs to a line of its own, and a bare LF ends no line in NNTP.
+// So after one it is not clear whether the article ends at a lone dot, or whether
+// what follows still belongs to it.
+func TestReadArticleEndAfterABareLFIsUnclear(t *testing.T) {
+	const long = "0123456789012345678901234567890123456789"
+	for name, input := range map[string]string{
+		"line":           "Subject: x\r\n\r\nbody\n",
+		"only line":      "\n",
+		"dot":            "Subject: x\r\n\r\n.\n",
+		"over the limit": "Subject: x\r\n\r\n" + long + "\n",
+		"long before":    long + "\r\nbody\n",
+		"other fault":    "Sub\rject: x\r\n\r\nbody\n",
+		"at the buffer":  "0123456789abcdef\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			raw, err, rest := readArticle(t, input+".\r\nNEXT\r\n", 30, 16)
+			if !errors.Is(err, nntpwire.ErrArticleEnd) || !errors.Is(err, nntpwire.ErrArticleFraming) || raw != "" || rest != "NEXT\r\n" {
+				t.Fatalf("ReadArticle = %q, %v, rest %q; want ErrArticleEnd", raw, err, rest)
+			}
+		})
+	}
+	for name, input := range map[string]string{
+		"bare LF earlier":  "Subject: x\n\r\nbody\r\n",
+		"CR at the buffer": "Subject: x\n0123456789abcde\r\n",
+		"CR alone":         "Subject: x\n\r\n",
+	} {
+		_, err, _ := readArticle(t, input+".\r\n", 1<<10, 16)
+		if !errors.Is(err, nntpwire.ErrArticleFraming) || errors.Is(err, nntpwire.ErrArticleEnd) {
+			t.Errorf("%s: error = %v, want ErrArticleFraming with a clear end", name, err)
+		}
+	}
+}
+
+// The error for an article over the limit has its header, if that was read
+// before the limit.
+func TestReadArticleTooLargeKeepsTheHeader(t *testing.T) {
+	const header = "Subject: x\r\nX: y\r\n\r\n"
+	for _, c := range []struct {
+		input string
+		limit int
+		want  string
+	}{
+		{header + "0123456789012345678901234567890123456789\r\n", 30, header},
+		{header + "\r\n\r\n0123456789\r\n", 30, header},
+		{header + "body\r\n", len(header), header},
+		{header + "body\r\n", len(header) - 1, ""},
+		{header + "body\r\n", 0, ""},
+		{"X: 0123456789012345678901234567890123456789\r\n" + header, 40, ""},
+	} {
+		_, err, _ := readArticle(t, c.input+".\r\n", c.limit, 16)
+		large, ok := errors.AsType[*nntpwire.TooLargeError](err)
+		if !ok || !errors.Is(err, nntpwire.ErrArticleTooLarge) || string(large.Header) != c.want {
+			t.Errorf("limit %d: error = %#v, want the header %q", c.limit, err, c.want)
+		}
+	}
+}
+
 func TestReadArticleExactLimitIsAccepted(t *testing.T) {
 	raw, err, _ := readArticle(t, "12345678\r\n.\r\n", 10, nntpwire.BufferSize)
 	if err != nil || raw != "12345678\r\n" {
@@ -99,7 +156,7 @@ func TestReadArticleFramingErrors(t *testing.T) {
 		"bare CR":         "Subject: x\rmore\r\n\r\nbody\r\n.\r\nNEXT\r\n",
 		"NUL":             "Subject: x\x00\r\n\r\nbody\r\n.\r\nNEXT\r\n",
 		"unstuffed dot":   "Subject: x\r\n\r\n.body\r\n.\r\nNEXT\r\n",
-		"dot without CR":  "Subject: x\r\n\r\n.\n.\r\nNEXT\r\n",
+		"dot without CR":  "Subject: x\r\n\r\n.\nmore\r\n.\r\nNEXT\r\n",
 		"split CR then x": "0123456789abcde\rx\r\n.\r\nNEXT\r\n",
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -83,7 +83,7 @@ Compare `articles accepted`, `refused`, `rejected`, and `deferred`.
 
 **Mostly `refused`.** gonn already has these articles from another feed, or has rejected them before. Normal with several upstreams.
 
-**Mostly `rejected`.** A peer that uses `IHAVE` sees `437 Article rejected: <reason>`; a streaming peer sees only `439`. Each such article costs one transfer. After that gonn [remembers its Message-ID](../reference/nntp-responses.md#rejected-articles), except for a bad `Path`, Message-ID or framing, and counts further offers as `refused`. So a fix from the table helps new articles only: those rejected before stay refused until one history window after they arrived.
+**Mostly `rejected`.** A peer that uses `IHAVE` sees `437 Article rejected: <reason>`; a streaming peer sees only `439`. Each such article costs one transfer. After that gonn [remembers its Message-ID](../reference/nntp-responses.md#rejected-articles), except for a bad `Path`, Message-ID or framing, and for some that are [too large](../reference/nntp-responses.md#rejected-articles), and counts further offers as `refused`. So a fix from the table helps new articles only: those rejected before stay refused until one history window after they arrived.
 
 | Reason | Fix |
 |---|---|
@@ -92,6 +92,7 @@ Compare `articles accepted`, `refused`, `rejected`, and `deferred`.
 | `article is older than the posting cutoff` | The article is older than `articles.history-window`. Usually a backlog; nothing to do. |
 | `article date is more than 24 hours in the future` | Its `Injection-Date`, or `Date` without it, is more than a day ahead of your clock. If many articles are rejected, check your server's clock at once: what a wrong clock rejects stays refused after you correct it. Otherwise the clock where the article was posted is wrong; nothing to do. |
 | `article exceeds the size limit` | Larger than `articles.max-bytes`. Raise it if you want large articles. |
+| `invalid article framing`, `invalid article framing, and its end is unclear` | The peer sent broken line ends. After the second, gonn also [closes the connection](../reference/nntp-responses.md#an-unclear-end-of-an-article). Tell its administrator. |
 | `invalid Path tail` | The last entry of `Path` has a dot or another character that is not allowed there, usually from old posting software ([chapter 8](08-peers.md#what-the-two-do-differently)). Nothing to do. |
 | `invalid ... header`, `malformed article headers`, `malformed article header name`, `article Message-ID differs from offer` | Malformed article from the peer, for example a control byte in a header, or a blank before a field's colon (`Path : x`) ([malformed headers](../reference/nntp-responses.md#malformed-headers)). Tell its administrator. |
 
@@ -234,7 +235,7 @@ The reader sees `441 Posting failed: <reason>`:
 | `post has no retaining storage destination` | The storage rules send these groups to `trash` |
 | `article exceeds the size limit` | Larger than `articles.max-bytes` |
 | `article does not fit in buffer` | Larger than a buffer its storage rule writes to; use larger buffers ([chapter 6](06-storage.md)) |
-| `invalid article framing`, `missing header and body separator` | The newsreader sent broken line ends, or no empty line after the header |
+| `invalid article framing`, `invalid article framing, and its end is unclear`, `missing header and body separator` | The newsreader sent broken line ends, or no empty line after the header |
 | `Message-ID exceeds 250 octets with the configured path-identity` | `path-identity` is too long for gonn to generate a Message-ID |
 | `article is older than the posting cutoff`, `post date is too far in the future` | The first: the post came with a `Message-ID` and a `Date` older than `articles.history-window`, usually because a moderator approved a very old post. gonn takes other posts with an old `Date`. The second: `Date` is more than a day ahead, so the reader's clock is wrong. |
 | `the same text was posted too often`, `binaries are not accepted in one or more of the groups`, `this site does not accept the post` | The [spam filter](19-spam-filter.md#posts-of-your-own-readers) refused the post: `spam.body`, `spam.binary`, or one of your rules is set to `drop`. `gonn spam list --account <name>` says which. For a bot that posts the same text again and again, add a [rule](19-spam-filter.md#let-something-through) with the action `accept`. |

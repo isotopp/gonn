@@ -59,6 +59,7 @@ func TestTransitSecondOfferOfARejectedArticle(t *testing.T) {
 		"too old":                  {dated(-site.DefaultArticleSettings().HistoryWindow - time.Hour), remembered},
 		"future":                   {dated(48 * time.Hour), remembered},
 		"too large":                {change("body\r\n", large), remembered},
+		"too large, other ID":      {change("Message-ID: <", "X-Pad: "+large+"Message-ID: <x"), wanted},
 		"Path names the site":      {change("Path: ", "Path: "+pathIdentity+"!"), remembered},
 		"invalid From":             {change("poster@example.net", "poster"), remembered},
 		"bad framing":              {change("body\r\n", "bo\rdy\r\n"), wanted},

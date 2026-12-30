@@ -98,7 +98,7 @@ Turning `reader.enabled` off ends the sessions in reader mode; those in transit 
 | `412` | `No newsgroup selected` | `HEAD` or `STAT` with an article number or no argument: transit has no current group |
 | `501` | `Expected an article number or Message-ID` | `HEAD` or `STAT` with an argument that is neither |
 | `501` | `MODE STREAM takes no arguments` | `MODE STREAM` with an argument |
-| `501` | `Expected a Message-ID` | `CHECK`, `TAKETHIS` or `IHAVE` with a malformed argument ([Message-IDs](#message-ids)); the article after `TAKETHIS` is read and dropped, and the session goes on |
+| `501` | `Expected a Message-ID` | `CHECK`, `TAKETHIS` or `IHAVE` with a malformed argument ([Message-IDs](#message-ids)); the article after `TAKETHIS` is read and dropped, and the session goes on unless [the end of the article is unclear](#an-unclear-end-of-an-article) |
 | `403` | `Article temporarily unavailable` | `HEAD` or `STAT`: a local error while reading; try again |
 | `400` | `Inbound feed temporarily unavailable` | After login, or at the first command for feeding from a [legacy peer](#legacy-peers), the peer's inbound direction is paused or removed. The connection closes. When that happens during a session, gonn ends it after the transfers in progress; only a command sent during them gets this reply, and an idle session is closed without one. |
 | `335` | `Send article` | `IHAVE` for an unknown article |
@@ -106,12 +106,12 @@ Turning `reader.enabled` off ends the sessions in reader mode; those in transit 
 | `435` | `<message-id> Article not wanted` | `IHAVE` with a [Message-ID no article may have](#message-ids) |
 | `436` | `Article transfer deferred` | `IHAVE` while the same article is in transfer from another peer, while admission is stopped ([admission state](metrics.md#admission-state)), or after the transfer when it could not be filed |
 | `235` | `Article transferred` | Stored, perhaps only in [`junk`](#articles-for-unknown-groups), or dropped by [the spam filter](#the-spam-filter) |
-| `437` | `Article rejected: <reason>` | Not stored: `Path already names this site` (see [Path](#path)), `article has no carried newsgroup`, `article is older than the posting cutoff`, `article date is more than 24 hours in the future` (see [Dates](#dates)), `no Approved header for moderated group <name>` (see [Approval](#approval)), `article exceeds the size limit`, `article does not fit in buffer: length <n>`, `invalid article framing`, a missing, repeated or [malformed](#malformed-headers) header, or `article Message-ID differs from offer` |
+| `437` | `Article rejected: <reason>` | Not stored: `Path already names this site` (see [Path](#path)), `article has no carried newsgroup`, `article is older than the posting cutoff`, `article date is more than 24 hours in the future` (see [Dates](#dates)), `no Approved header for moderated group <name>` (see [Approval](#approval)), `article exceeds the size limit`, `article does not fit in buffer: length <n>`, `invalid article framing`, `invalid article framing, and its end is unclear` ([the connection closes](#an-unclear-end-of-an-article)), a missing, repeated or [malformed](#malformed-headers) header, or `article Message-ID differs from offer` |
 | `238` | `<message-id>` | `CHECK`: send it |
 | `438` | `<message-id>` | `CHECK`: already have it, have [rejected it](#rejected-articles) before, or a [Message-ID no article may have](#message-ids) |
 | `431` | `<message-id>` | `CHECK`: in transfer from another peer, admission is stopped ([admission state](metrics.md#admission-state)), or history lookup failed; try later |
 | `239` | `<message-id>` | `TAKETHIS`: stored, perhaps only in [`junk`](#articles-for-unknown-groups), or dropped by [the spam filter](#the-spam-filter) |
-| `439` | `<message-id>` | `TAKETHIS`: not stored (already known, a [Message-ID no article may have](#message-ids), its `Path` already names this site, rejected for a `437` reason such as a [malformed header](#malformed-headers) or a [date](#dates) more than 24 hours ahead, not [approved](#approval) for a moderated group, or in transfer from another peer at that moment) |
+| `439` | `<message-id>` | `TAKETHIS`: not stored (already known, a [Message-ID no article may have](#message-ids), its `Path` already names this site, rejected for a `437` reason such as a [malformed header](#malformed-headers) or a [date](#dates) more than 24 hours ahead, not [approved](#approval) for a moderated group, or in transfer from another peer at that moment). The connection closes after it if [the end of the article is unclear](#an-unclear-end-of-an-article). |
 | `400` | `Article transfer temporarily unavailable` | `TAKETHIS` while admission is stopped ([admission state](metrics.md#admission-state)), or whose article could not be filed because of a local error, or whose [signature](#control-messages-for-groups-not-carried) could not be checked now; the connection closes and the peer retries |
 
 Before login, `MODE STREAM` and the reader commands transit does not offer (`ARTICLE`, `BODY`, `GROUP`, `HDR`, `LAST`, `LISTGROUP`, `NEWNEWS`, `NEXT`, `OVER`, `POST`) get `480`, so a client learns nothing before it logs in; after login they and other commands get `500`. Transit's `CAPABILITIES` does not list `HEAD` and `STAT`: every server has them.
@@ -127,6 +127,12 @@ On a STARTTLS listener, a session from the address of a [legacy peer](cli.md#leg
 - While the peer is paused, the commands for feeding answer `400` and the connection closes. `STARTTLS` and `MODE READER` work. Its sessions then count among those waiting for a login, and have the login deadline from the start.
 - A pause, the removal of the peer, or new addresses for it that leave out this one end the session after the transfers in progress. A change in the DNS does not.
 
+### An unclear end of an article
+
+An article ends with a line that is only a dot, and every line ends with CRLF. If the line before that dot ends with a bare LF, gonn cannot know whether the sender meant the dot as the end or as a part of the article. What follows could be commands, or more of the article.
+
+gonn then rejects the article as badly framed (`439`, `437`, or `441` for a post; `501` after `TAKETHIS` with a malformed argument), sends the replies that are due before that, and closes the connection. It runs nothing that follows. The article does not enter history. A peer takes `439` and `437` as final and goes on with its next articles over a new connection. An article with a bare LF elsewhere is rejected too, but the session goes on.
+
 ### Rejected articles
 
 An offer has only the Message-ID, so gonn can judge an article only after it has been transferred once. When it then decides against the article, it enters the Message-ID in history, without a body, and refuses the next offer, from any peer, with `435` or `438`. The entry expires with the [week](site-yaml.md#articles) in which the article arrived, one history window later, whatever the article's own date is.
@@ -136,7 +142,9 @@ An offer has only the Message-ID, so gonn can judge an article only after it has
 | No carried group, and no [genuine control message](#control-messages-for-groups-not-carried), while [`junk`](#articles-for-unknown-groups) is off or cannot take the article, or the [junk list](cli.md#the-junk-list) has its groups | yes |
 | Not [approved](#approval) for a moderated group | yes |
 | Too old, or [dated](#dates) more than 24 hours ahead | yes |
-| Larger than `articles.max-bytes`, or than every active buffer of the metabuf it would go to | yes |
+| Larger than `articles.max-bytes`, if the header is within that size, has the offered `Message-ID` and has no fault that says "no" below | yes |
+| Larger than `articles.max-bytes` otherwise: what arrived need not be the offered article | no |
+| Larger than every active buffer of the metabuf it would go to | yes |
 | Larger than the buffer whose turn it is, but not than another of the metabuf: it fits on that one's turn | no |
 | [`Path`](#path) already names this site | yes |
 | A header line or field other than `Path` and `Message-ID` is missing, repeated or [malformed](#malformed-headers) | yes |
@@ -275,6 +283,7 @@ The reason reads `malformed article headers`, or `malformed article header name`
 | Reason | Fault |
 |---|---|
 | `invalid article framing` | A NUL, a bare CR or a bare LF anywhere in the article, the body included |
+| `invalid article framing, and its end is unclear` | A bare LF right before the final dot; [the connection closes](#an-unclear-end-of-an-article) |
 | `missing header and body separator` | No empty line after the header |
 | `expected one <field> header` | `From`, `Newsgroups`, `Subject`, `Date`, `Message-Id` or `Path` is missing or repeated; a post may lack `Date`, `Message-ID` and `Path` |
 | `duplicate <field> header` | `Approved`, `Archive`, `Control`, `Distribution`, `Expires`, `Followup-To`, `Injection-Date`, `Injection-Info`, `Lines`, `Organization`, `Summary`, `Supersedes`, `User-Agent` or `Xref` is repeated |

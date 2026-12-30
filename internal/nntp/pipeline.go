@@ -165,11 +165,12 @@ func (s *nntpSession) pipelineCheck(args string) (bool, error) {
 func (s *nntpSession) pipelineTake(args string) (bool, error) {
 	id := strings.Trim(args, " \t")
 	if !nntpwire.ValidMessageID(id) {
-		if err := s.discardArticle(); err != nil {
+		_, err := nntpwire.ReadArticle(s.reader, 0)
+		if err != nil && !errors.Is(err, nntpwire.ErrArticleTooLarge) && !errors.Is(err, nntpwire.ErrArticleFraming) {
 			return true, err
 		}
 		s.queueReply(newReply(501, "Expected a Message-ID"))
-		return false, nil
+		return false, sessionEnd(err)
 	}
 	flow := s.service.flow
 	if !flow.BeginInbound(s.inbound, true) {
@@ -227,7 +228,7 @@ func (s *nntpSession) pipelineTake(args string) (bool, error) {
 		reply.command, reply.since = counters.CommandTAKETHIS, read
 		future <- reply
 	}()
-	return false, nil
+	return false, sessionEnd(unread)
 }
 
 // errOfferPutOff is the logged cause when gonn defers a TAKETHIS without looking

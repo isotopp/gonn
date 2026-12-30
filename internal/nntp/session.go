@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"io"
 	"net"
 	"strings"
 	"time"
@@ -33,6 +34,9 @@ const (
 	// nntpLateLoginTime is how long a login waits for a hashing slot if its
 	// deadline passed while it waited for its turn and its delay.
 	nntpLateLoginTime = 10 * time.Second
+	// nntpLingerTime bounds lingeringClose. The client only has to read the
+	// reply, one round trip away.
+	nntpLingerTime = 2 * time.Second
 )
 
 type nntpSession struct {
@@ -203,10 +207,26 @@ func (s *nntpSession) run() {
 			continue
 		}
 		stop, err := s.command(command, strings.TrimLeft(args, " \t"))
+		if errors.Is(err, nntpwire.ErrArticleEnd) {
+			s.lingeringClose()
+		}
 		if stop || err != nil {
 			return
 		}
 	}
+}
+
+// lingeringClose ends the session after the replies still to be written, and drops
+// what the client sends for a short time. Closing a connection with data unread
+// resets it, and the client could lose the reply that keeps it from sending an
+// article again.
+func (s *nntpSession) lingeringClose() {
+	s.drainPipeline()
+	conn, ok := s.conn.(interface{ CloseWrite() error })
+	if !ok || s.conn.SetDeadline(time.Now().Add(nntpLingerTime)) != nil || conn.CloseWrite() != nil {
+		return
+	}
+	_, _ = io.Copy(io.Discard, s.reader)
 }
 
 func (s *nntpSession) authInfo(args string) (bool, error) {
