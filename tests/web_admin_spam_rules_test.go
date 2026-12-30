@@ -166,7 +166,7 @@ func TestWebAdminSpamRules(t *testing.T) {
 		entered = append(entered, entry.Action+" "+strings.Join(entry.About, ",")+" "+entry.Details+result)
 	}
 	if got, want := strings.Join(entered, "\n"), strings.Join([]string{
-		"spam.rule.remove casino ", `spam.rule.set casino pattern=a(b action=report comment="" failed`, "spam.drop casino action=drop",
+		"spam.rule.remove casino ", `spam.rule.set casino pattern=a(b action=report comment="" failed`, "spam.drop casino action=drop", "spam.drop casino action=drop failed",
 		"spam.rule.remove casino  failed", "spam.rule.set casino action=accept failed",
 		`spam.rule.add ours field=body pattern="our own" action=accept`,
 		`spam.rule.add casino field=body pattern=casino action=report comment="the casino people"`,

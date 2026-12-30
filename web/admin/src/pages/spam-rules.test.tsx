@@ -69,6 +69,18 @@ describe("the list of rules", () => {
   });
 });
 
+describe("the hits of a rule", () => {
+  const link = (shown: Shown) => shown.all(".fact-value a").filter((each) => each.getAttribute("href")!.startsWith("#/spam/hits"));
+
+  it("lead to the list, but not for one that accepts, which has none there", async () => {
+    expect(link(await showApp(calls, "#/spam/rules/casino"))).toHaveLength(1);
+    cleanUp();
+    const shown = await showApp({ ...calls, "GET /spam/rules/casino": { ...rule, state: { ...rule.state, action: "accept" } } }, "#/spam/rules/casino");
+    expect(link(shown)).toEqual([]);
+    expect(shown.root.textContent).toContain("gonn does not list what a rule accepts.");
+  });
+});
+
 describe("a pattern while somebody types", () => {
   it("shows the error, marks its place, and leads there", async () => {
     const shown = await showApp({ ...calls, "POST /spam/rules/check": ({ pattern }: RuleQuestion) => (pattern === "" ? good : checks.wrong) }, "#/spam/new-rule");
@@ -150,10 +162,26 @@ describe("saving a rule", () => {
     const dialog = shown.one("dialog").textContent;
     expect(dialog).toContain("was not tried on the stored articles in this form");
     expect(dialog).toContain(`${drop.question}?`);
+    expect(dialog).toContain("The peers and the authors of dropped articles are not told.");
     expect(shown.asked).not.toContain("PUT /spam/rules/casino");
     await shown.wait(() => shown.one("dialog .is-danger").click());
     expect(sent(shown, "PUT /spam/rules/casino")).toMatchObject({ action: "drop", buffer_bytes: drop.buffer_bytes, comment: "since December" });
     expect(shown.one(".outcome").textContent).toContain("changed rule casino: drop");
+  });
+
+  it("says before a drop that a site with a group spam keeps no copies", async () => {
+    const shown = await showApp({ ...calls, "GET /spam/drop": { buffer_bytes: 0, question: "", no_copies: true } }, "#/spam/rules/casino");
+    await pick(shown, "Drop");
+    await submit(shown);
+    expect(shown.one("dialog").textContent).toContain("gonn keeps no copies of dropped articles");
+  });
+
+  it("asks before an accept without a word of drops", async () => {
+    const shown = await showApp(calls, "#/spam/rules/casino");
+    await pick(shown, "Accept");
+    await submit(shown);
+    expect(shown.one("dialog").textContent).toContain("past all checks");
+    expect(shown.one("dialog").textContent).not.toMatch(/not told|copies/);
   });
 
   it("does not ask for a rule that drops already, unless it finds others now", async () => {

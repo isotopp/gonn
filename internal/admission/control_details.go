@@ -300,12 +300,12 @@ func writeParts(text *strings.Builder, raw []byte, parts []articletext.Part) {
 func visibleLine(line string) (string, bool) {
 	var shown strings.Builder
 	count := 0
-	for at, r := range line {
+	for at, character := range articletext.Visible(line) {
 		if count++; count > maxShownLine {
 			fmt.Fprintf(&shown, " [%d more characters]", utf8.RuneCountInString(line[at:]))
 			return shown.String(), true
 		}
-		articletext.WriteVisible(&shown, r)
+		shown.WriteString(character)
 	}
 	return shown.String(), false
 }

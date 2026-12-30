@@ -1,0 +1,37 @@
+[
+  {
+    "about": "what turns the text around",
+    "text": "a\u202eb\u2066c\u200b\u001b[1m\u0007\udb40\udc41\u061c",
+    "shown": "a[U+202E]b[U+2066]c[U+200B][U+001B][1m[U+0007][U+E0041][U+061C]"
+  },
+  {
+    "about": "blank letters",
+    "text": "win\u3164\u115f\u1160\uffa0\u034f\u2800\u17b4\u2065money",
+    "shown": "win[U+3164][U+115F][U+1160][U+FFA0][U+034F][U+2800][U+17B4][U+2065]money"
+  },
+  {
+    "about": "line ends that are none, and notes between the lines",
+    "text": "a\u2028b\u2029c\ufff9d\ufeff\u180e",
+    "shown": "a[U+2028]b[U+2029]c[U+FFF9]d[U+FEFF][U+180E]"
+  },
+  {
+    "about": "scripts and emoji as people write them",
+    "text": "Gr\u00fc\u00dfe, \u05e9\u05dc\u05d5\u05dd, \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645, \u65e5\u672c\u8a9e, \ud83d\udc69\u200d\ud83d\udc69\u200d\ud83d\udc67 co\u00adoperate\u00a0\t.",
+    "shown": "Gr\u00fc\u00dfe, \u05e9\u05dc\u05d5\u05dd, \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645, \u65e5\u672c\u8a9e, \ud83d\udc69\u200d\ud83d\udc69\u200d\ud83d\udc67 co\u00adoperate\u00a0\t."
+  },
+  {
+    "about": "a selector after what takes one",
+    "text": "\u2764\ufe0f \u00a9\ufe0e \ud83d\udc4d\ud83c\udffd\ufe0f \u203c\ufe0f 1\ufe0f\u20e3 #\ufe0f\u20e3 \u845b\udb40\udd00 \u1820\u180b",
+    "shown": "\u2764\ufe0f \u00a9\ufe0e \ud83d\udc4d\ud83c\udffd\ufe0f \u203c\ufe0f 1\ufe0f\u20e3 #\ufe0f\u20e3 \u845b\udb40\udd00 \u1820\u180b"
+  },
+  {
+    "about": "a selector after anything else",
+    "text": "\ufe0fca\ufe0fsi\ufe01no 1\ufe0f2 \udb40\udd00x\udb40\udd00 $\ufe0f a\u180b \u2764\ufe0f\ufe0f \u1820\ufe0f",
+    "shown": "[U+FE0F]ca[U+FE0F]si[U+FE01]no 1[U+FE0F]2 [U+E0100]x[U+E0100] $[U+FE0F] a[U+180B] \u2764\ufe0f[U+FE0F] \u1820[U+FE0F]"
+  },
+  {
+    "about": "signs of Arabic that are seen",
+    "text": "\u06dd\u0661 \u0600",
+    "shown": "\u06dd\u0661 \u0600"
+  }
+]

@@ -32,6 +32,7 @@ func exampleSpamStatus(t *testing.T) spamStatus {
 	for _, check := range settings.Checks() {
 		status.Checks = append(status.Checks, checkStatus{check, recent[check.Check]})
 	}
+	status.WithoutCopies = &uncopiedDrop{Check: spamfilter.Sender, Reason: "article storage has no metabuf spam with an active buffer"}
 	at := func(hour, minute int) time.Time { return time.Date(2026, 12, 30, hour, minute, 0, 0, time.UTC) }
 	status.Floods = floodsOf([]spamstats.Flood{
 		{Check: spamfilter.Sender, Source: spamhits.Source{Peer: "upstream.example"}, First: at(13, 41), Last: at(14, 5), Articles: 95, Dropped: 90, DropsNow: true, Limit: 20},
@@ -62,6 +63,7 @@ groups that take binaries: those with binaries as a part of their name, and loca
 flood since DATE: check sender, from peer upstream.example, 95 articles, 90 dropped
 flood since DATE: check body, from account alice, 6 articles, 0 dropped
 21 more floods
+warning: gonn keeps no copies of dropped articles: article storage has no metabuf spam with an active buffer; use gonn spam mode sender drop, which makes the buffer
 `
 	got := status.Text()
 	for _, flood := range status.Floods.Largest {

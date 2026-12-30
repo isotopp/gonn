@@ -10,7 +10,6 @@ import (
 
 func registerSpam(s *Service) {
 	handle(s, "GET /spam", do(getSpam, "spam.status"), forReadOnly)
-	registerSpamChecks(s)
 }
 
 // ruleHits begins the names of the series that have the name of a rule in them.

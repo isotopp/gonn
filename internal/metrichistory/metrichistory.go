@@ -356,7 +356,14 @@ type value struct {
 // values compares the readings with those before, which are passed older. A counter
 // or histogram that was not there before has no value, and neither has one that
 // is lower now: it begins anew. So a restart is a gap and never a spike.
+//
+// A value stands for a whole minute, whoever adds up the values. The first one after a
+// start comes after 30 to 90 seconds (untilNext), so its rate is by the minute too:
+// then the sum is right.
 func values(before map[string]Reading, readings []Reading, passed time.Duration) []value {
+	if passed >= 30*time.Second && passed <= 90*time.Second {
+		passed = time.Minute
+	}
 	var out []value
 	for _, reading := range readings {
 		old, compared := before[reading.Name]

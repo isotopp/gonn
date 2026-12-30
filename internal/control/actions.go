@@ -21,8 +21,8 @@ type Action struct {
 	Repeats bool
 	// Options are the names that may follow Args, each with a value.
 	Options []string
-	// Carries is set if the first argument is another action, and the others are its
-	// arguments. The journal describes that one.
+	// Carries is set if the arguments have another action and its arguments, as Carried
+	// reads them. The journal describes that one.
 	Carries bool
 }
 
@@ -208,7 +208,8 @@ var actions = map[string]Action{
 	"spam.settings": reads,
 	"spam.limit":    reads,
 	// It makes a buffer for the copies, and then carries out the action in its arguments.
-	"spam.drop":        {Effect: Changes, Long: true, Carries: true, Args: []Arg{{Name: "action"}, optional(Arg{Name: "argument", Kind: Unshown})}, Repeats: true},
+	// What was agreed to comes first: the bytes of the buffer, 0 for none, or any.
+	"spam.drop":        {Effect: Changes, Long: true, Carries: true, Args: []Arg{{Name: "agreed"}, {Name: "action"}, optional(Arg{Name: "argument", Kind: Unshown})}, Repeats: true},
 	"spam.rule.add":    changes(thing("rule"), optional(Arg{Name: "change", Kind: NamedValue})).repeats(),
 	"spam.rule.set":    changes(thing("rule"), optional(Arg{Name: "change", Kind: NamedValue})).repeats(),
 	"spam.rule.remove": changes(thing("rule")).repeats(),

@@ -74,11 +74,9 @@ func CountAbove(all []Hit, check spamfilter.Check, limit, other, value int) (sum
 }
 
 // earlierAbove says how many of the hits before the oldest one in the list were above
-// value, and how many more may have been.
+// value, and how many more may have been. The limit of the oldest one says nothing about
+// them: they can be from a time with a lower one.
 func earlierAbove(oldest Hit, value int) (above, unsure int64) {
-	if value <= oldest.Limit {
-		return oldest.Earlier, 0
-	}
 	if oldest.Key == "" {
 		return 0, oldest.Earlier // Each has a number of its own, such as that of its groups.
 	}

@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import spam from "../../../../internal/adminapi/examples/spam.json";
 import spamReadOnly from "../../../../internal/adminapi/examples/spam-read-only.json";
 import type { History } from "../logic/history";
-import { quietText, type SpamFilter } from "../logic/spam";
+import { findsText, hitsOfFlood, quietText, type SpamFilter } from "../logic/spam";
+import { spamChecksPlan } from "../logic/plans";
+import { checkForms } from "../logic/spam-checks";
 import { readOnly, type Answer } from "../logic/testing";
 import { cleanUp, showApp } from "../views/testing";
 
@@ -28,6 +30,17 @@ const off = with_({ ...quiet, checks: quiet.checks.map((check) => ({ ...check, m
 /** The text of each cell, row by row. A phone shows some of it below the first one. */
 const cells = (all: (selector: string) => HTMLElement[], table: string) => all(`[aria-label="${table}"] tbody .table-row`).map((row) => [...row.children].map((cell) => [...cell.childNodes].filter((part) => !(part as Element).classList?.contains("spam-below")).map((part) => part.textContent).join(" / ")));
 
+// gonn makes the example from the checks that it has.
+it("has a chart, a form and words for each check of gonn", () => {
+  const checks = spam.checks.map(({ check }) => check).sort();
+  expect(spamChecksPlan.series.map(({ label }) => label).sort()).toEqual(checks);
+  expect(checkForms.map(({ check }) => check).sort()).toEqual(checks);
+  expect(checks.filter((check) => findsText(check) === "")).toEqual([]);
+  for (const { check, limits } of spam.checks) {
+    expect(checkForms.find((form) => form.check === check)!.limits.map(({ setting }) => setting)).toEqual(limits.map(({ setting }) => setting));
+  }
+});
+
 describe("the page of the spam filter", () => {
   it("has the floods on top, with who sends them and whether they get in", async () => {
     const { all, one } = await showApp(answers(), "#/spam");
@@ -50,6 +63,20 @@ describe("the page of the spam filter", () => {
       ["host / the same author again: more than 20 articles", "off", "none", "none"],
       ["rules / 3 in all, 1 past its last day", "–", "1 reported", "1 reported / 6 dropped"],
     ]);
+  });
+
+  it("links a flood to its hits, whoever sent them", () => {
+    const links = [["body", "a", ""], ["host", "", "alice"], ["crosspost", "a", ""], ["binary", "", "alice"], ["rule", "a", ""]].map(([check, peer, account]) => hitsOfFlood({ ...spam.floods.largest[0]!, check: check!, peer: peer!, account: account! }));
+    expect(links).toEqual([{ check: "body" }, { check: "host" }, { check: "crosspost", peer: "a", account: "" }, { check: "binary", peer: "", account: "alice" }, { check: "rule", peer: "a", account: "" }]);
+  });
+
+  it("says to full access only that no copies are kept", async () => {
+    const { one } = await showApp(answers(), "#/spam");
+    expect(one(".spam-copies a").getAttribute("href")).toBe("#/spam/checks");
+    cleanUp();
+    expect((await showApp(answers({ ...spam, without_copies: null }), "#/spam")).all(".spam-copies")).toEqual([]);
+    cleanUp();
+    expect((await showApp(answers(spamReadOnly, { "GET /session": readOnly }), "#/spam")).all(".spam-copies")).toEqual([]);
   });
 
   it("has charts by check, and by the peers and rules with the most hits", async () => {

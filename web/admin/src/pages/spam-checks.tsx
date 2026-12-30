@@ -3,22 +3,23 @@
 import { useEffect, useState } from "preact/hooks";
 import { classes } from "../../../shared/views/classes";
 import type { App } from "../logic/app";
+import { visible } from "../logic/control";
 import type { Edit } from "../logic/edit";
-import type { JobRun } from "../logic/jobs";
 import type { PageProps } from "../logic/pages";
-import { typingPause } from "../logic/patterns";
 import { pathOf, type PeerList, type PeerState } from "../logic/peers";
 import { addressOf } from "../logic/place";
+import type { DropPlan, UncopiedDrop } from "../logic/spam";
 import {
-  checkForms, hitSource, limitProblem, modeOf, modes, settingPath, spamSettingNames, trialText,
-  type CheckForm, type DropPlan, type LatestHits, type LimitTrial, type Mode, type SpamSettings,
+  checkForms, limitProblem, modeOf, modes, settingPath, spamSettingNames, trialText, type CheckForm, type LimitTrial, type Mode, type SpamSettings,
 } from "../logic/spam-checks";
+import { countText, floodText, subjectText, type HitPage } from "../logic/spam-hits";
 import { clock } from "../logic/time";
-import { numberText, seeAbove, unchanged } from "../logic/words";
+import { Trial } from "../logic/trial";
+import { numberText, plural, seeAbove, sourceText, unchanged } from "../logic/words";
 import { Confirm } from "../views/confirm";
+import { BufferQuestion, DropNotes } from "../views/drop";
 import { EditNotes, useEdit } from "../views/edit";
 import { Choice, Field } from "../views/field";
-import { JobPanel, useJob } from "../views/jobs";
 import { PageLink } from "../views/link";
 import { useLoaded } from "../views/load";
 import { OutcomeNotice } from "../views/outcome";
@@ -26,6 +27,7 @@ import { Part } from "../views/part";
 import { PatternField, usePatternCheck } from "../views/patterns";
 import { Problem } from "../views/problem";
 import { Table } from "../views/table";
+import { useTrial } from "../views/trial";
 
 const saved = "Saved. It holds from the next article on.";
 
@@ -43,59 +45,101 @@ interface PartProps {
 interface Asked {
   readonly form: CheckForm;
   readonly plan: DropPlan;
-  readonly latest: LatestHits;
+  readonly latest: HitPage;
 }
-
-type MakingBuffer = JobRun<unknown, { readonly text: string }>;
 
 export function SpamChecksPage({ app }: PageProps) {
   const edit = useEdit<SpamSettings>(app, "/spam/settings");
   const [busy, setBusy] = useState(false);
   const [asked, setAsked] = useState<Asked>();
-  /** The check that was just set to drop. */
-  const [dropping, setDropping] = useState<Asked>();
-  const making = useJob<unknown, { readonly text: string }>(app, "spam.drop");
-  const { job } = making.state;
-  useEffect(() => {
-    if (job?.state === "done") {
-      void edit.ended(job.about);
-    }
-  }, [job?.state, job?.started, edit]);
+  /** What was just done, and what gonn said of it. */
+  const [done, setDone] = useState<{ readonly title: string; readonly text: string; readonly said: string }>();
   const settings = edit.state.data;
-  // A rule that is set to drop is a job of the same kind.
-  const ours = settings && job?.about.every((name) => name in settings.values);
   const part = settings && { app, edit, settings, busy, onBusy: (busy: boolean) => {
     setBusy(busy);
     if (busy) {
-      setDropping(undefined);
+      setDone(undefined);
     }
   } };
   return (
     <>
       <EditNotes edit={edit} names={spamSettingNames} />
       {!settings && !edit.state.loadError && <p class="quiet">Loading…</p>}
-      {ours && <JobPanel app={app} run={making}>{({ answer }) => answer && <p class="checks-answer"><bdi>{answer.text}</bdi></p>}</JobPanel>}
-      {dropping && (
-        <OutcomeNotice title={`${dropping.form.check} drops articles now`} about={dropping}>
-          <p class="notice-text">Look at its hits again in a day. The way back is “report”, but what was dropped until then stays away.</p>
+      {done && (
+        <OutcomeNotice title={done.title} about={done}>
+          {done.said && <p class="checks-answer"><bdi>{done.said}</bdi></p>}
+          <p class="notice-text">{done.text}</p>
         </OutcomeNotice>
       )}
+      {settings && <WithoutCopies app={app} edit={edit} settings={settings} onDone={(said) => setDone({ title: "gonn keeps copies now", said, text: "The group spam has a copy of each article that is dropped from now on. Of those before, there is none." })} />}
       {part && <>
         {checkForms.map((form) => <Check key={form.check} {...part} form={form} onDrop={setAsked} />)}
         <Moderated {...part} />
       </>}
       <Peers app={app} />
-      {asked && <Dropping edit={edit} asked={asked} making={making} onClose={(done) => {
+      {asked && <Dropping edit={edit} asked={asked} onClose={(dropped) => {
+        const { form: { check }, plan } = asked;
         setAsked(undefined);
-        if (!done) {
-          edit.forget([modeOf(asked.form.check)]); // The form must not look as if it drops.
-        }
-        // A job says itself what becomes of it.
-        if (done && asked.plan.question === "") {
-          setDropping(asked);
+        if (dropped) {
+          setDone({
+            title: `${check} drops articles now`, said: plan.question ? saidOf(edit) : "",
+            text: "Look at its hits again in a day. The way back is “report”, but what was dropped until then stays away.",
+          });
+        } else {
+          edit.forget([modeOf(check)]); // The form must not look as if it drops.
         }
       }} />}
     </>
+  );
+}
+
+/** What gonn said to the last change. */
+const saidOf = (edit: Edit<SpamSettings>) => (edit.answer as { readonly text?: string } | undefined)?.text?.trim() ?? "";
+
+/** Says that something drops articles and gonn has no place for the copies, as after an edit by hand, and makes the buffer. */
+function WithoutCopies({ app, edit, settings, onDone }: { app: App; edit: Edit<SpamSettings>; settings: SpamSettings; onDone(said: string): void }) {
+  const { data, reload } = useLoaded<{ readonly without_copies: UncopiedDrop | null }>(app, "/spam/settings");
+  const [plan, setPlan] = useState<DropPlan>();
+  const [asking, setAsking] = useState(false);
+  const [error, setError] = useState<unknown>();
+  useEffect(() => void reload(), [settings]);
+  const without = data?.without_copies;
+  if (!without) {
+    return null;
+  }
+  const ask = async () => {
+    if (asking) {
+      return;
+    }
+    setAsking(true);
+    setError(undefined);
+    try {
+      setPlan(await app.get<DropPlan>("/spam/drop"));
+    } catch (reason) {
+      setError(reason);
+    }
+    setAsking(false);
+  };
+  return (
+    <section class="notice outcome" aria-labelledby="without-copies">
+      <h2 id="without-copies" class="notice-title">gonn drops articles and keeps no copies</h2>
+      <p class="notice-text">
+        {without.rule ? <>The rule <bdi>{without.rule}</bdi></> : <>The check {without.check}</>} drops articles, but gonn has no place for the copies: <bdi>{without.reason}</bdi>.
+        So nobody can look for mistakes among them.
+      </p>
+      <Problem error={error} />
+      <p class="account-actions"><button type="button" class="button is-framed" aria-disabled={asking} onClick={() => void ask()}>Make the buffer…</button></p>
+      {plan && (
+        <Confirm title="Make the buffer for dropped articles?" action="Make the buffer" onConfirm={() => edit.change("POST", "/spam/buffer", { buffer_bytes: plan.buffer_bytes }, [])} onClose={(done) => {
+          setPlan(undefined);
+          if (done) {
+            onDone(saidOf(edit));
+          }
+        }}>
+          {plan.question ? <BufferQuestion question={plan.question} /> : "There is a buffer already."}
+        </Confirm>
+      )}
+    </section>
   );
 }
 
@@ -141,7 +185,7 @@ function ModePart({ app, edit, settings, busy, onBusy, form, onDrop }: PartProps
       return unchanged;
     }
     if (mode === "drop") {
-      const [plan, latest] = await Promise.all([app.get<DropPlan>("/spam/drop"), app.get<LatestHits>(`/spam/checks/${check}/latest`)]);
+      const [plan, latest] = await Promise.all([app.get<DropPlan>("/spam/drop"), app.get<HitPage>("/spam/hits", { query: { check } })]);
       onDrop({ form, plan, latest });
       return false;
     }
@@ -184,7 +228,7 @@ function LimitPart({ app, edit, settings, busy, onBusy, form, setting, label, hi
       <Field label={`${label}, at most`} hint={hint} error={wrong} below={
         // Its place stays while there is no number, so that nothing below it moves.
         <div class="trial checks-trial">
-          {value !== undefined && <Trial key={present} app={app} setting={setting} value={value}
+          {value !== undefined && <WhatItMeans key={present} app={app} setting={setting} value={value}
             off={settings.values[modeOf(form.check)] === "off"} together={both.length === 2 && both[0] === both[1]} />}
         </div>
       }>
@@ -194,20 +238,11 @@ function LimitPart({ app, edit, settings, busy, onBusy, form, setting, label, hi
   );
 }
 
-/** What the limit in the field would have meant. It is asked for after a pause in typing. */
-function Trial({ app, setting, value, off, together }: { app: App; setting: string; value: number; off: boolean; together: boolean }) {
-  const [asked, setAsked] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setAsked(value), typingPause);
-    return () => clearTimeout(timer);
-  }, [value]);
-  const { data, error } = useLoaded<LimitTrial>(app, `${settingPath(setting)}/limit`, { query: { value: String(asked) } });
-  return (
-    <>
-      <Problem error={error} />
-      <p class={classes("trial-count", data?.value !== value && "is-old")} role="status">{data && !error && trialText(data, { off, together }).join(" ")}</p>
-    </>
-  );
+/** What the limit in the field would have meant. */
+function WhatItMeans({ app, setting, value, off, together }: { app: App; setting: string; value: number; off: boolean; together: boolean }) {
+  const { answer, current, problem } = useTrial(() => new Trial<{ readonly value: string }, LimitTrial>(app, `${settingPath(setting)}/limit`, (path, query, signal) => app.get(path, { query: { ...query }, signal })),
+    [app, setting], (trial) => trial.ask({ value: String(value) }));
+  return <p class={classes("trial-count", !current && "is-old")} role="status">{problem || (answer && trialText(answer, { off, together }).join(" "))}</p>;
 }
 
 function BinaryGroups({ app, edit, settings, busy, onBusy }: PartProps) {
@@ -258,34 +293,31 @@ function Moderated({ edit, settings, busy, onBusy }: PartProps) {
   );
 }
 
+/** How many rows of the list of hits the question shows. */
+const latestRows = 5;
+
 /** Asks before a check drops articles. */
-function Dropping({ edit, making, asked: { form: { check, posts }, plan: { question, no_copies }, latest: { found, hits } }, onClose }: {
-  edit: Edit<SpamSettings>; making: MakingBuffer; asked: Asked; onClose(done: boolean): void;
-}) {
-  const setting = modeOf(check);
+function Dropping({ edit, asked: { form: { check, posts }, plan, latest: { found, total, rows } }, onClose }: { edit: Edit<SpamSettings>; asked: Asked; onClose(done: boolean): void }) {
   const now = Date.now();
+  const shown = rows.slice(0, latestRows);
   return (
-    <Confirm title={`Set ${check} to drop?`} action={question ? "Make the buffer and set to drop" : "Set to drop"} onClose={onClose}
-      onConfirm={() => (question
-        ? edit.begin((mark) => making.start(`/spam/checks/${check}/drop`, undefined, { mark }))
-        : edit.change("POST", settingPath(setting), { value: "drop" }, [setting]))}>
-      <p class="checks-line">
-        <strong>The peers and the authors of dropped articles are not told.</strong> Nobody but you can notice a mistake, and what was dropped does not come back.
-        {posts && " A reader of yours whose post is hit gets an error and keeps the text."}
-      </p>
-      {hits.length === 0 ? <p class="checks-line">gonn remembers no hits of this check, so there is nothing yet to judge it by.</p> : <>
-        <p class="checks-line">{found > hits.length ? `The latest ${hits.length} of its ${numberText(found)} hits in the list. ` : "Its hits so far. "}With “drop”, such articles would not have got in:</p>
-        <ul class="checks-hits">
-          {hits.map((hit) => (
-            <li class="checks-hit" key={`${hit.time} ${hit.message_id}`}>
-              <bdi>{hit.subject ?? "(The article is gone.)"}</bdi>
-              <span class="fact-hint quiet">{hit.sender !== null && <><bdi>{hit.sender}</bdi> · </>}{clock(Date.parse(hit.time), now)} · from <bdi>{hitSource(hit)}</bdi>{hit.limit > 0 && ` · ${numberText(hit.count)}, over ${numberText(hit.limit)}`}</span>
-            </li>
-          ))}
-        </ul>
-      </>}
-      {question ? <p class="checks-line"><strong>{question}?</strong> If you cancel, nothing changes.</p>
-        : <p class="checks-line">{no_copies ? "This site carries a group called spam, so gonn keeps no copies of dropped articles." : "The group spam keeps a copy of each for a while, which only you see."}</p>}
+    <Confirm title={`Set ${check} to drop?`} action={plan.question ? "Make the buffer and set to drop" : "Set to drop"} onClose={onClose}
+      onConfirm={() => edit.change("POST", `/spam/checks/${check}/drop`, { buffer_bytes: plan.buffer_bytes }, [modeOf(check)])}>
+      <DropNotes plan={plan} posts={posts}>
+        {shown.length === 0 ? <p class="checks-line">gonn remembers no hits of this check, so there is nothing yet to judge it by.</p> : <>
+          <p class="checks-line">{total > shown.length ? `The latest of its ${numberText(found)} hits in the list, with a flood as one. ` : `Its ${plural(found, "hit")} so far. `}With “drop”, such articles would not have got in:</p>
+          <ul class="checks-hits">
+            {shown.map((hit) => (
+              <li class="checks-hit" key={hit.id}>
+                <bdi>{subjectText(hit)}</bdi>
+                <span class="fact-hint quiet">{[
+                  hit.sender !== null && <bdi>{visible(hit.sender)}</bdi>, clock(Date.parse(hit.time), now), <>from <bdi>{sourceText(hit)}</bdi></>, countText(hit), hit.hits > 1 && floodText(hit, now),
+                ].filter(Boolean).map((part, at) => <>{at > 0 && " · "}{part}</>)}</span>
+              </li>
+            ))}
+          </ul>
+        </>}
+      </DropNotes>
     </Confirm>
   );
 }

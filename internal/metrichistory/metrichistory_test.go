@@ -122,6 +122,21 @@ func TestAMinuteHasTheRateTheValueAndTheP99(t *testing.T) {
 	b.want(replies, 0, time.Hour, time.Minute, "2m:50")
 }
 
+// The first value after a start is for more or less than a minute. Whoever adds up the
+// values by the minute has all that came.
+func TestTheFirstMinuteOfARun(t *testing.T) {
+	for _, passed := range []time.Duration{30 * time.Second, 47 * time.Second, 90 * time.Second} {
+		got := values(map[string]Reading{taken: rate(100)}, []Reading{rate(700)}, passed)
+		if len(got) != 1 || got[0].value != 10 {
+			t.Errorf("600 more in %v give %+v; want 10 a second", passed, got)
+		}
+	}
+	// A timer that is far too late is no such minute.
+	if got := values(map[string]Reading{taken: rate(100)}, []Reading{rate(700)}, 10*time.Minute); got[0].value != 1 {
+		t.Errorf("600 more in ten minutes give %+v; want 1 a second", got)
+	}
+}
+
 func TestARestartBeginsAgainAtZero(t *testing.T) {
 	b := newBench(t)
 	b.minute(rate(0))

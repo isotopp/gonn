@@ -140,5 +140,6 @@
       "reported": 0,
       "dropped": 0
     }
-  ]
+  ],
+  "without_copies": { "check": "sender", "rule": "", "reason": "article storage has no metabuf spam with an active buffer" }
 }

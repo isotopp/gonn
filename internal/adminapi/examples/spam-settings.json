@@ -29,5 +29,6 @@
   },
   "set_by": {
     "spam.sender-limit": "GONN_SPAM_SENDER_LIMIT"
-  }
+  },
+  "without_copies": { "check": "sender", "rule": "", "reason": "article storage has no metabuf spam with an active buffer" }
 }

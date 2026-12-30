@@ -3,6 +3,7 @@ package spamrules
 import (
 	"errors"
 	"regexp/syntax"
+	"sort"
 	"strings"
 	"time"
 )
@@ -71,20 +72,19 @@ func placeOf(pattern string) (start, end int) {
 	case syntax.ErrLarge, syntax.ErrNestingDepth:
 		return 0, 0
 	}
-	// The parser goes from left to right, and stops at the first error. So the wrong part
-	// is the last one with this text before which the pattern does not have the error. If
-	// others with this text overlap it, as in (?(?(, it is the first of them.
-	size := len(invalid.Expr)
-	found := -1
-	for at := len(pattern) - size; at >= 0 && (found < 0 || at > found-size); at-- {
-		if strings.HasPrefix(pattern[at:], invalid.Expr) && parse(pattern[:at]) != invalid && parse(pattern[:at+size]) == invalid {
-			found = at
-		}
+	// The parser goes from left to right, and stops at the first error. So each beginning
+	// of the pattern that has the wrong part has this error, and no shorter one does. That
+	// takes about eleven tries, however often the text of the wrong part is in the pattern.
+	// Only a part that lacks its end, such as (?i, can be alone at the end of a beginning
+	// too. Then it is the end of the pattern.
+	size, last := len(invalid.Expr), len(pattern)
+	if end = last; last > size && parse(pattern[:last-1]) == invalid {
+		end = size + sort.Search(last-1-size, func(more int) bool { return parse(pattern[:size+more]) == invalid })
 	}
-	if found < 0 {
+	if pattern[end-size:end] != invalid.Expr {
 		return 0, 0
 	}
-	return found, found + size
+	return end - size, end
 }
 
 // unpaired returns the place of the first ) without a (, or else of the last ( without
@@ -124,19 +124,32 @@ func classEnd(pattern string, start int) int {
 	if i < len(pattern) && pattern[i] == '^' {
 		i++
 	}
-	for first := i; i < len(pattern); i++ {
-		switch {
-		case pattern[i] == '\\':
-			i++
-		case pattern[i] == ']' && i > first:
+	for first := i; i < len(pattern); {
+		if pattern[i] == ']' && i > first {
 			return i
-		case strings.HasPrefix(pattern[i:], "[:"):
+		}
+		if strings.HasPrefix(pattern[i:], "[:") {
 			if end := strings.Index(pattern[i+2:], ":]"); end >= 0 {
-				i += end + 3
+				i += end + 4
+				continue
 			}
+		}
+		isSet := i+1 < len(pattern) && pattern[i] == '\\' && strings.IndexByte("dDsSwWpP", pattern[i+1]) >= 0
+		i = afterCharacter(pattern, i)
+		// The end of a range is a character, also if it is a [.
+		if !isSet && i+1 < len(pattern) && pattern[i] == '-' && pattern[i+1] != ']' {
+			i = afterCharacter(pattern, i+1)
 		}
 	}
 	return i
+}
+
+// afterCharacter returns the place after the character at i, which may be escaped.
+func afterCharacter(pattern string, i int) int {
+	if pattern[i] == '\\' {
+		return i + 2
+	}
+	return i + 1
 }
 
 // Explained is why a rule alone fits an article, or does not.

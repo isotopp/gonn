@@ -1,26 +1,18 @@
-import { useLayoutEffect, useMemo, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
 import { classes } from "../../../shared/views/classes";
-import { useApp } from "../../../shared/views/use";
 import type { App } from "../logic/app";
 import { patternProblem, PatternTrial, type PatternAnswer } from "../logic/patterns";
 import { Field } from "./field";
+import { useTrial } from "./trial";
 
 /** How many groups are named before "Show more". */
 const named = 5;
 
-function useTrial(app: App, patterns: string, also?: string) {
-  const trial = useMemo(() => new PatternTrial(app), [app]);
-  useLayoutEffect(() => {
-    trial.start();
-    return () => trial.stop();
-  }, [trial]);
-  useLayoutEffect(() => trial.look(patterns, also), [trial, patterns, also]);
-  return useApp(trial);
-}
+const usePatterns = (app: App, patterns: string, also?: string) => useTrial(() => new PatternTrial(app), [app], (trial) => trial.look(patterns, also));
 
 /** Says how many carried groups match both patterns, and which come first. */
 export function BothPatterns({ app, patterns, also }: { app: App; patterns: string; also: string }) {
-  const { answer, current, problem } = useTrial(app, patterns, also);
+  const { answer, current, problem } = usePatterns(app, patterns, also);
   return (
     <div class={classes("trial", !current && "is-old")}>
       <p class="trial-count" role="status">{problem || (answer && countText(answer))}</p>
@@ -54,7 +46,7 @@ export function usePatternCheck(app: App): PatternCheck {
 export function PatternField({ app, check, label, hint = "Such as comp.*,!comp.test. A ! excludes groups.", empty, value, onInput }: {
   app: App; check?: PatternCheck; label: string; hint?: string; /** What no pattern means, if not no group. */ empty?: string; value: string; onInput: (value: string) => void;
 }) {
-  const { answer, current, problem } = useTrial(app, value);
+  const { answer, current, problem } = usePatterns(app, value);
   const [typing, setTyping] = useState(false);
   // What is wrong is an error only when the field is left: half a pattern is no mistake.
   const wrong = check?.problem || (current && !typing && answer?.valid === false ? answer.problem : undefined);

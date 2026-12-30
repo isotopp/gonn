@@ -156,15 +156,21 @@ func (c *call) check(key, mark string) error {
 // takeTurn waits until no other change through the web is at work. The turn is held
 // from the check to the end of the action, also when the browser has gone.
 func (s *Service) takeTurn(ctx context.Context) (*place, error) {
+	return take(ctx, s.turn, errTurnTaken)
+}
+
+// take waits at most turnWait for a place among all, and returns the error full if there
+// is none.
+func take(ctx context.Context, all chan struct{}, full error) (*place, error) {
 	wait, cancel := context.WithTimeout(ctx, turnWait)
 	defer cancel()
 	select {
-	case s.turn <- struct{}{}:
-		return newPlace(s.turn), nil
+	case all <- struct{}{}:
+		return newPlace(all), nil
 	case <-wait.Done():
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		return nil, errTurnTaken
+		return nil, full
 	}
 }

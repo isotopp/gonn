@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
 import list from "../../../../internal/adminapi/examples/control-messages.json";
 import answer from "../../../../internal/adminapi/examples/control-results.json";
-import { canApprove, decide, effectText, goneText, groupChanges, shellQuoted, signatureWords, visible, type ControlMessages, type Waiting } from "./control";
+import { canApprove, decide, effectText, goneText, groupChanges, shellQuoted, signatureWords, visible, visiblePattern, type ControlMessages, type Waiting } from "./control";
+import characters from "../../../../internal/articletext/testdata/visible.json";
 import { offline, testApp } from "./testing";
 
 const { messages } = list as ControlMessages;
@@ -37,6 +38,14 @@ it("shows what acts without being seen, and leaves the scripts of the world alon
   expect(visible("a\u202eb\u2066c\u200b\u001b[1m\u0007\u{e0041}")).toBe("a[U+202E]b[U+2066]c[U+200B][U+001B][1m[U+0007][U+E0041]");
   const fine = "Grüße, שלום, می‌خواهم, 日本語, 👩‍👩‍👧\n\tand more";
   expect(visible(fine)).toBe(fine);
+});
+
+it.each(characters)("marks $about as gonn does", ({ text, shown }) => {
+  expect(visible(text)).toBe(shown);
+});
+
+it("marks all of them in a pattern", () => {
+  expect(visiblePattern("a\u00adb\u200dc❤\ufe0f\t\u3164")).toBe("a[U+00AD]b[U+200D]c❤[U+FE0F][U+0009][U+3164]");
 });
 
 it("quotes a Message-ID for a shell", () => {

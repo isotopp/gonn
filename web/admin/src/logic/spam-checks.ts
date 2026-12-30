@@ -29,32 +29,6 @@ export interface LimitTrial {
   readonly higher_limit: boolean;
 }
 
-/** The answer of GET /spam/drop. */
-export interface DropPlan {
-  readonly buffer_bytes: number;
-  /** What the command asks before it makes the buffer, or "" if there is one. */
-  readonly question: string;
-  /** The site carries a group called spam, so there are no copies. */
-  readonly no_copies: boolean;
-}
-
-/** What the page reads of GET /spam/checks/{check}/latest. All texts are from strangers. */
-export interface LatestHits {
-  readonly found: number;
-  readonly hits: readonly {
-    readonly time: string;
-    readonly message_id: string;
-    readonly count: number;
-    readonly limit: number;
-    readonly result: string;
-    readonly peer: string;
-    readonly account: string;
-    /** null if the article is gone, or cannot be read. */
-    readonly sender: string | null;
-    readonly subject: string | null;
-  }[];
-}
-
 export interface CheckForm {
   readonly check: string;
   readonly finds: string;
@@ -136,6 +110,3 @@ export function trialText({ value, limit, hits, above, unsure, higher_limit }: L
     ...notes,
   ];
 }
-
-/** Who sent the article of a hit. */
-export const hitSource = ({ peer, account }: { readonly peer: string; readonly account: string }) => (account !== "" ? `${account}, a reader` : peer);
