@@ -18,6 +18,13 @@ source_dir=/etc/apache2/md/domains/news.example.net
 tls_dir=/etc/gonn/tls
 site_dir=/var/lib/gonn
 
+for file in "$source_dir/pubcert.pem" "$source_dir/privkey.pem"; do
+    if [ ! -r "$file" ]; then
+        printf '%s\n' "the certificate was not copied: cannot read $file" >&2
+        exit 1
+    fi
+done
+
 # Root only opens the two files, and the user gonn writes the copies. So $tls_dir
 # must belong to gonn. If gonn may write to the directory above, it is made here.
 # pubcert.pem holds the certificate followed by its intermediates.
@@ -29,8 +36,8 @@ if ! /usr/sbin/runuser -u gonn -- /bin/sh -c '
     trap "rm -rf \"\$tmp_dir\"" 0
     cat <&3 > "$tmp_dir/cert.pem"
     cat <&4 > "$tmp_dir/key.pem"
-    mv -f "$tmp_dir/cert.pem" "$1/cert.pem"
-    mv -f "$tmp_dir/key.pem" "$1/key.pem"
+    mv -fT "$tmp_dir/cert.pem" "$1/cert.pem"
+    mv -fT "$tmp_dir/key.pem" "$1/key.pem"
 ' sh "$tls_dir" 3< "$source_dir/pubcert.pem" 4< "$source_dir/privkey.pem"; then
     printf '%s\n' "the certificate was not copied: $tls_dir must be a directory of the user gonn" >&2
     exit 1
