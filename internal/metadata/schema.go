@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"strings"
 )
 
 // schemaVersion is the version of schema. Open migrates a file with an older
@@ -16,9 +17,13 @@ import (
 // which package articles keeps now. There is no migration from those versions,
 // so Open refuses them.
 const (
-	schemaVersion = 17
+	schemaVersion = oldestSchema + len(migrations)
 	oldestSchema  = 15
 )
+
+// migrations has the steps from oldestSchema on. Each brings a file to the next
+// version, so a new step goes at the end.
+var migrations = [...]string{addSignatures, addUnknownGroups, addJournal}
 
 // addSignatures brings a file from version 15 to 16. The entries that it has
 // were never checked, and nobody knows when an applied message was signed,
@@ -54,6 +59,20 @@ CREATE TABLE unknown_groups (
 CREATE TABLE unknown_groups_key (
 	id  INTEGER PRIMARY KEY CHECK (id = 1),
 	key BLOB NOT NULL
+);
+`
+
+// addJournal brings a file from version 17 to 18.
+const addJournal = `
+CREATE TABLE journal (
+	id          INTEGER PRIMARY KEY,
+	at          INTEGER NOT NULL,
+	by          TEXT NOT NULL,
+	action      TEXT NOT NULL,
+	about       TEXT NOT NULL,
+	about_count INTEGER NOT NULL,
+	details     TEXT NOT NULL,
+	error       TEXT NOT NULL
 );
 `
 
@@ -101,6 +120,10 @@ CREATE TABLE unknown_groups_key (
 // key in unknown_groups_key, and never a name or an address. The key is here so
 // that a backup has it with the hashes: with another key, every author would
 // count again. peers is a JSON array of names.
+//
+// journal has who changed what on the site (JournalEntry). at is in Unix
+// nanoseconds, and about a JSON array of names. error is empty if the action
+// worked.
 const schema = `
 CREATE TABLE pending_controls (
 	id          INTEGER PRIMARY KEY,
@@ -136,7 +159,7 @@ CREATE TABLE applied_checkgroups (
 	serial TEXT NOT NULL,
 	signed INTEGER NOT NULL DEFAULT 0
 ) WITHOUT ROWID;
-` + appliedGroupControls + addUnknownGroups
+` + appliedGroupControls + addUnknownGroups + addJournal
 
 const appliedGroupControls = `
 CREATE TABLE applied_group_controls (
@@ -205,12 +228,10 @@ func openSchema(ctx context.Context, db *sql.DB, path string) error {
 	switch {
 	case version == schemaVersion:
 		return nil
-	case version == 15:
-		statements = addSignatures + addUnknownGroups
-	case version == 16:
-		statements = addUnknownGroups
 	case version > 0 && version < oldestSchema:
 		return &OldSchemaError{Path: path, Version: version}
+	case version >= oldestSchema && version < schemaVersion:
+		statements = strings.Join(migrations[version-oldestSchema:], "")
 	case version != 0:
 		return fmt.Errorf("unsupported metadata schema version %d", version)
 	}
