@@ -4,7 +4,7 @@ What changed in each release of gonn, newest first, for the people who run a sit
 
 ## Next release
 
-Epic: [web admin interface](developer/2026-12-30-web-admin/) ([demo](developer/2026-12-30-web-admin/demo.md)).
+Epics: [web admin interface](developer/2026-12-30-web-admin/) ([demo](developer/2026-12-30-web-admin/demo.md)), [its daily work](developer/2026-12-30-web-admin-daily/) ([demo](developer/2026-12-30-web-admin-daily/demo.md)).
 
 gonn can be run in the browser.
 
@@ -26,13 +26,23 @@ After the upgrade, if you use the admin interface:
 3. Take the new [filter for fail2ban](docs/handbook/15-security.md#fail2ban), which knows the lines with `service=admin`.
 4. Add `admins.yaml` to your backup if that names files one by one.
 
+If it concerns you:
+
+5. **Commands refuse to save over a file that you edited and did not load,** such as `groups.yaml` or `nnrp/readers.yaml`. Before, they overwrote your edit. Run `gonn reload` first, or undo the edit.
+6. `gonn peer outbound set --paused=false` now fails and names `gonn peer resume`. Before, it did nothing and reported success.
+
 ### Features
 
 - **[A web interface for the people who run the site](docs/handbook/19-admin-interface.md),** at `/admin/` on the port of the other web interfaces. The overview says what needs your attention, by the rules of the example alerts, so also without Prometheus. Charts show the feed, peers, storage, readers and searches over an hour, a day, a week or 90 days.
+- **The daily work in the browser:** [control messages, `checkgroups`](docs/handbook/07-groups.md), groups, unknown groups and the junk list; [peers](docs/handbook/08-peers.md) with their subscriptions, limits, logins and feeds; and [reader accounts](docs/handbook/10-readers.md). A page shows what a change does before you make it, and refuses to overwrite what somebody else has changed meanwhile. [Chapter 19](docs/handbook/19-admin-interface.md) has a weekly round.
 - **`gonn admin`** makes and manages the accounts. An account can do everything, or with `--read-only` only see the statistics.
 - **[A journal](docs/reference/cli.md#gonn-admin) has every change of the site,** with who made it, when, and whether it worked. That holds for the commands too. `gonn admin log` prints it, and the log has each as `site changed`.
 - **Peers see how their feed does** when they log in at `/peers/`, beside some sums of the whole site. That needs no setting. To keep it from them, switch `web.peers` off.
 - The welcome page has the web interfaces at the top and the documentation below.
+- `gonn group show` and `gonn group control show` print all about one group or one control message. `gonn group remove` says what it will do before it asks.
+- `--paused` for `gonn peer outbound set` and `gonn peer legacy outbound set` sets up a feed that does not start yet.
+- More [JSON output](docs/reference/cli.md): the limits of the site in the list of readers, and the settings of peers.
+- The log has every group that a script or a `checkgroups` in the browser removed, as [`groups removed`](docs/reference/log-messages.md).
 - `gonn stats` and the metrics have the free space of the storage directory, as `gonn_storage_free_bytes`.
 
 ## v0.7.0 (2026-12-29)

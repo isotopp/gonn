@@ -1,4 +1,15 @@
 {
+  "applied_checkgroups": [
+    {
+      "scope": "comp",
+      "serial": "",
+      "signed": "2026-12-01T20:00:02Z"
+    },
+    {
+      "scope": "!de.alt de",
+      "serial": "2026120101"
+    }
+  ],
   "count": 14,
   "messages": [
     {

@@ -64,8 +64,8 @@ func legacySetCommand(site *string, direction string, set *cobra.Command, settin
 		if connections := cmd.Flags().Lookup("connections"); connections != nil && connections.Changed {
 			request.Args = append(request.Args, "connections", connections.Value.String())
 		}
-		if paused := cmd.Flags().Lookup("paused"); paused != nil && paused.Value.String() == "true" {
-			request.Args = append(request.Args, "paused", "true")
+		if paused := cmd.Flags().Lookup("paused"); paused != nil && paused.Changed {
+			request.Args = append(request.Args, "paused", paused.Value.String())
 		}
 		for _, identity := range pathIdentities {
 			request.Args = append(request.Args, "path-identity", identity)

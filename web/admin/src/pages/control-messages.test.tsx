@@ -4,6 +4,7 @@ import checkgroups from "../../../../internal/adminapi/examples/control-checkgro
 import one from "../../../../internal/adminapi/examples/control-message.json";
 import list from "../../../../internal/adminapi/examples/control-messages.json";
 import type { ControlMessages, Waiting } from "../logic/control";
+import { removalText } from "../logic/groups";
 import { readOnly, refusal } from "../logic/testing";
 import { cleanUp, showApp, type Shown } from "../views/testing";
 
@@ -22,7 +23,12 @@ describe("the list", () => {
     const page = await open();
     expect(page.all(".table-row")).toHaveLength(7);
     expect(page.all(".proof.is-genuine").map((badge) => badge.textContent)).toEqual(["✓ Genuine"]);
-    expect(page.all(".table-row")[3]!.textContent).toMatch(/newgroup comp\.lang\.zig\? Unknown keyAdds comp\.lang\.zigGroup Admin <admin@example\.org>/);
+    expect(page.all(".table-row")[3]!.textContent).toMatch(/newgroup comp\.lang\.zig\? Unknown keyno key C25D3AD3B88DA9C1Adds comp\.lang\.zig“The Zig programming language\.”Group Admin <admin@example\.org>/);
+    expect(page.all(".table-row")[2]!.textContent).toContain("checkgroups de #2026121401New to this site: de");
+    expect(page.one("section[aria-labelledby=applied]").textContent).toMatch(/compno serial, signed .*2026.*!de\.alt de#2026120101$/);
+    await page.type(".table-filter-field", "new to this site");
+    expect(page.all(".table-row")).toHaveLength(1);
+    await page.type(".table-filter-field", "");
     expect(page.root.textContent).toContain("The first 7 of 14 are here");
     expect(page.all(".pick-name")[3]!.getAttribute("href")).toBe("#/control-messages/%3Cunknown%2Fkey%3F%40example.org%3E");
   });
@@ -32,7 +38,7 @@ describe("the list", () => {
     const page = await open({
       "GET /control-messages": () => waits,
       "POST /control-messages/approve": (body: { messages: { message_id: string }[] }) => {
-        waits = { count: 6, messages: messages.filter(({ state }) => state.scope !== "comp.lang.zig") };
+        waits = { count: 6, applied_checkgroups: [], messages: messages.filter(({ state }) => state.scope !== "comp.lang.zig") };
         return { results: body.messages.map(({ message_id }, index) => (index === 0 ? { message_id, result: "refused", text: "groups.yaml has changes" } : { message_id, result: "done" })) };
       },
     });
@@ -69,7 +75,8 @@ describe("the list", () => {
   });
 
   it("is not for a read-only account, and says that nothing waits", async () => {
-    const none = await open({ "GET /control-messages": { count: 0, messages: [] } });
+    const none = await open({ "GET /control-messages": { count: 0, messages: [], applied_checkgroups: [] } });
+    expect(none.all("section[aria-labelledby=applied]")).toEqual([]);
     expect(none.one(".content, .page").textContent).toContain("No control message waits for a decision.");
     cleanUp();
     const page = await open({ "GET /session": readOnly });
@@ -115,7 +122,7 @@ describe("one message", () => {
     const page = await open(remove as Waiting, { "POST /control-messages/approve": done });
     await page.press("Approve…");
     expect(page.bodies.filter(Boolean)).toEqual([]);
-    expect(page.one("#confirm").textContent).toContain("This message is not proven to be genuine.");
+    expect(page.one("#confirm").textContent).toContain(`This message is not proven to be genuine.\n\n${removalText}`);
     await page.press("Remove the group");
     expect(page.one(".outcome").textContent).toContain("You no longer carry alt.old.");
     expect(page.root.textContent).toContain("There is no text to show: gonn does not have the article.");
@@ -171,7 +178,7 @@ describe("one message", () => {
     expect(page.root.textContent!.split("[U+202E]<img").length - 1).toBe(6);
     expect(page.one(".proof-box").classList.contains("is-genuine")).toBe(false);
     cleanUp();
-    const all = await showApp({ "GET /control-messages": { count: 1, messages: [hostile] } }, "#/control-messages");
+    const all = await showApp({ "GET /control-messages": { count: 1, messages: [hostile], applied_checkgroups: [{ scope: bad, serial: bad }] } }, "#/control-messages");
     expect(all.root.querySelectorAll("img, script")).toHaveLength(0);
     expect(all.root.textContent).not.toMatch(/[\u202e\u0007]/);
   });

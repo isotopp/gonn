@@ -8,6 +8,7 @@ import type { PageProps } from "../logic/pages";
 import { addressOf } from "../logic/place";
 import { Confirm } from "../views/confirm";
 import { EditNotes, SaveButton, useEdit } from "../views/edit";
+import { Fact } from "../views/fact";
 import { Field } from "../views/field";
 import { PageLink } from "../views/link";
 import { useLoaded } from "../views/load";
@@ -101,33 +102,22 @@ function Save({ edit, done, children }: { edit: Edit<GroupState>; done: boolean;
 function Uses({ uses: { storage, moderator, peers } }: { uses: GroupUses }) {
   return (
     <dl class="facts group-uses">
-      <Fact name="Articles">
+      <Fact name="Articles" value={<>
         {storage.to === "trash" ? <>Not stored: rule <bdi>{storage.rule}</bdi> sends them to trash</> : <>In metabuf <bdi>{storage.to}</bdi>, by rule <bdi>{storage.rule}</bdi></>}
         <span class="group-note quiet">A crosspost goes by the first rule that takes one of its groups.</span>
-      </Fact>
+      </>} />
       {moderator && (
-        <Fact name="Moderator address">
+        <Fact name="Moderator address" value={<>
           {moderator.address ? <bdi>{moderator.address}</bdi> : "None"}
           {moderator.problem && <span class="group-note error"><bdi>{moderator.problem}</bdi></span>}
-        </Fact>
+        </>} />
       )}
-      <Fact name="Peers that get it">
-        {peers.length === 0 ? "None" : (
-          <ul class="group-peers">
-            {peers.map((peer) => <li key={peer.name}><PageLink to="/peers/:peer" params={{ peer: peer.name }}>{peer.name}</PageLink>{peer.paused && ", paused"}</li>)}
-          </ul>
-        )}
-      </Fact>
+      <Fact name="Peers that get it" value={peers.length === 0 ? "None" : (
+        <ul class="group-peers">
+          {peers.map((peer) => <li key={peer.name}><PageLink to="/peers/:peer" params={{ peer: peer.name }}>{peer.name}</PageLink>{peer.paused && ", paused"}</li>)}
+        </ul>
+      )} />
     </dl>
-  );
-}
-
-function Fact({ name, children }: { name: string; children: ComponentChildren }) {
-  return (
-    <div class="fact">
-      <dt class="fact-name">{name}</dt>
-      <dd class="fact-value">{children}</dd>
-    </div>
   );
 }
 

@@ -6,6 +6,7 @@ import { full, offline, readOnly, refusal, settled, site } from "../logic/testin
 import { Confirm } from "./confirm";
 import { Field } from "./field";
 import { useLoaded } from "./load";
+import { ShownPassword } from "./password";
 import { useQuery } from "./query";
 import { shownRows, Table } from "./table";
 import { cleanUp, show, showApp } from "./testing";
@@ -280,5 +281,21 @@ describe("the question before a loss", () => {
     expect(one<HTMLButtonElement>(".is-danger").disabled).toBe(false);
     expect(closed).not.toHaveBeenCalled();
     await settled();
+  });
+});
+
+describe("a password that was made up", () => {
+  afterEach(() => void vi.unstubAllGlobals());
+
+  it("is copied, or selected if the browser refuses that", async () => {
+    vi.stubGlobal("navigator", { clipboard: { writeText: () => Promise.reject(new Error("no")) } });
+    document.execCommand = vi.fn(() => false);
+    const shown = await show(<ShownPassword name="alice" password="abc-def" onHide={() => undefined} />);
+    await shown.press("Copy");
+    expect(getSelection()!.toString()).toBe("abc-def");
+    expect(shown.one("[role=status]").textContent).toContain("copy it with Ctrl+C or Cmd+C");
+    document.execCommand = vi.fn(() => true);
+    await shown.press("Copy");
+    expect(shown.one("[role=status]").textContent).toBe("Copied.");
   });
 });

@@ -2,7 +2,8 @@
 // pages say about them. internal/adminapi/peers.go has the calls.
 
 import type { Marked } from "./app";
-import { isAway, numberText, type Peer } from "./overview";
+import { isAway, type Peer } from "./overview";
+import { numberText, plural } from "./words";
 
 /** The settings of a peer. They are what its mark is about. A direction without an agreement is null. */
 export interface PeerState {
@@ -83,24 +84,22 @@ export function feedsOf(peer: Peer): string[] {
   ];
 }
 
-const articles = (count: number, what: string) => `${numberText(count)} ${what}${count === 1 ? "" : "s"}`;
-
 /** The queue in words. */
 export function queueText(now: PeerNow | null): string {
   if (!now) {
     return "Unknown: the queue cannot be read";
   }
-  return `${articles(now.waiting, "article")} waiting${now.in_transfer > 0 ? `, ${numberText(now.in_transfer)} in transfer` : ""}`;
+  return `${plural(now.waiting, "article")} waiting${now.in_transfer > 0 ? `, ${numberText(now.in_transfer)} in transfer` : ""}`;
 }
 
 /** What `gonn peer purge` asks, before the name of the peer and after it. */
 export function purgeWords({ waiting }: PeerNow): [string, string] {
-  return [`Discard the ${articles(waiting, "article")} waiting for peer `, " (transfers in progress finish)"];
+  return [`Discard the ${plural(waiting, "article")} waiting for peer `, " (transfers in progress finish)"];
 }
 
 /** What `gonn peer remove` says of the queue. */
 export function removalWords(now: PeerNow | null): string {
-  return now ? `discard its ${articles(now.waiting, "waiting article")} and ${numberText(now.in_transfer)} in transfer` : "discard its waiting articles, which gonn cannot count now";
+  return now ? `discard its ${plural(now.waiting, "waiting article")} and ${numberText(now.in_transfer)} in transfer` : "discard its waiting articles, which gonn cannot count now";
 }
 
 /** The names of the settings, for what somebody else has changed. */

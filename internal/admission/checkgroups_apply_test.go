@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -312,5 +314,67 @@ func TestAMessageThatCouldNotBeRecordedIsAppliedAgain(t *testing.T) {
 	s.apply(chosen(left, nil))
 	if s.groupFile() != file || s.list() != "pending: 0 of at most 100\napplied checkgroups !comp.sys comp de #42\n" {
 		t.Errorf("after the second try, the groups are\n%s\nand the list\n%s", s.groupFile(), s.list())
+	}
+}
+
+// The journal gets the chosen groups, removed ones first, and nothing if the change was
+// refused.
+func TestApplyingNamesTheChosenGroups(t *testing.T) {
+	const id = "<cg@example.net>"
+	s := differingSite(t)
+	comparison := s.compare(id)
+	args := chosen(comparison, everything)
+	ctx, named := control.CollectThings(t.Context())
+	if _, err := s.service.ApplyCheckgroups(ctx, append(slices.Clone(args[:6]), "another mark", args[7])); err == nil || len(*named) != 0 {
+		t.Fatalf("a refused change: %v, about %q", err, *named)
+	}
+	if _, err := s.service.ApplyCheckgroups(ctx, args); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{}
+	for i, group := range comparison.Remove {
+		if i >= len(*named) || (*named)[i] != group.Name {
+			t.Fatalf("the journal names %q; want the removed groups first", *named)
+		}
+		want[group.Name] = true
+	}
+	for _, group := range slices.Concat(comparison.Add, comparison.Moderate) {
+		want[group.Name] = true
+	}
+	for _, group := range comparison.Describe {
+		want[group.Name] = true
+	}
+	if got := slices.Sorted(slices.Values(*named)); !slices.Equal(got, slices.Sorted(maps.Keys(want))) {
+		t.Errorf("the journal names %q; want %v", got, want)
+	}
+}
+
+// The journal has room for few names, so the log has every group that a batch or a
+// checkgroups removed, in lines that journald does not split.
+func TestTheLogHasEveryRemovedGroup(t *testing.T) {
+	logged := captureLog(t)
+	s := newReviewSite(t, 100)
+	var add, remove strings.Builder
+	for i := range 1000 {
+		fmt.Fprintf(&add, "add local.group-with-a-long-name.%04d\n", i)
+		fmt.Fprintf(&remove, "remove local.group-with-a-long-name.%04d\n", i)
+	}
+	for _, batch := range []string{add.String(), remove.String()} {
+		if _, err := s.service.ApplyGroups([]string{batch}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seen := 0
+	for line := range strings.Lines(logged.data.String()) {
+		if !strings.Contains(line, "groups removed") {
+			continue
+		}
+		if len(line) > 10<<10 || !strings.Contains(line, " of=1000") {
+			t.Errorf("a line of %d bytes: %.100s", len(line), line)
+		}
+		seen += strings.Count(line, "local.group-with-a-long-name.")
+	}
+	if seen != 1000 {
+		t.Errorf("the log has %d of 1000 removed groups", seen)
 	}
 }

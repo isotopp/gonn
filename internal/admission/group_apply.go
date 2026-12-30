@@ -3,6 +3,7 @@ package admission
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 
@@ -51,6 +52,7 @@ func (a *Service) ApplyGroups(args []string) (string, error) {
 	if err := a.saveGroups(change.next); err != nil {
 		return "", err
 	}
+	logRemoved(change.removed)
 	a.recordGroupChanges(change.added, change.removed, metadata.CreatorOperator)
 	return fmt.Sprintf("applied %d changes: %d added, %d removed, %d moderation set, %d descriptions set\n",
 		change.lines, len(change.added), len(change.removed), len(change.moderated), len(change.described)), nil
@@ -63,6 +65,30 @@ type catalogueChange struct {
 	// lines is the number of lines of a group apply batch.
 	lines                                int
 	added, removed, moderated, described []string
+}
+
+// names returns all the groups, removed ones first, each once.
+func (c catalogueChange) names() []string {
+	return slices.Concat(c.removed, c.added, c.changed())
+}
+
+// maxNamesLine is about how many bytes of names a line of the log has. journald
+// splits a line at 48 KiB, in the middle of a name.
+const maxNamesLine = 8 << 10
+
+// logRemoved writes the names of all groups that a batch removed to the log. The
+// journal of changes has only the first ones, and nothing else tells which groups to
+// add again if the removal was wrong.
+func logRemoved(names []string) {
+	for rest := names; len(rest) > 0; {
+		end, size := 0, 0
+		for end < len(rest) && (end == 0 || size+len(rest[end]) <= maxNamesLine) {
+			size += len(rest[end]) + 1
+			end++
+		}
+		slog.Info("groups removed", "groups", strings.Join(rest[:end], " "), "count", end, "of", len(names))
+		rest = rest[end:]
+	}
 }
 
 // changed returns the groups that stay with another moderation state or

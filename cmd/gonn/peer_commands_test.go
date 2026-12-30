@@ -24,6 +24,9 @@ func TestPeerOutboundSetSendsWhatItIsGiven(t *testing.T) {
 			[]string{"feed", "news.example.net:563", "login", "sample-secret", "connections", "8"}},
 		{[]string{"feed", "--connections", "8"}, []string{"feed", "", "", "", "connections", "8"}},
 		{[]string{"feed", "--connections", "0", "--tls-name", ""}, []string{"feed", "", "", "", "tls-name", "", "connections", "0"}},
+		{[]string{"feed", "--paused"}, []string{"feed", "", "", "", "paused", "true"}},
+		// The daemon refuses it. Without it, the command would say that all went well.
+		{[]string{"feed", "--paused=false"}, []string{"feed", "", "", "", "paused", "false"}},
 	} {
 		data, _ := runSample(t, site, requests, append([]string{"peer", "outbound", "set"}, c.args...))
 		var req control.Request
@@ -70,6 +73,8 @@ func TestPeerLegacySetSendsWhatItIsGiven(t *testing.T) {
 		{[]string{"outbound", "set", "inn", "news.example.com:433", "--connections", "8"},
 			[]string{"inn", "address", "news.example.com:433", "connections", "8"}},
 		{[]string{"outbound", "set", "inn", "--path-identity", ""}, []string{"inn", "path-identity", ""}},
+		{[]string{"outbound", "set", "inn", "--paused"}, []string{"inn", "paused", "true"}},
+		{[]string{"outbound", "set", "inn", "--paused=false"}, []string{"inn", "paused", "false"}},
 	} {
 		data, _ := runSample(t, site, requests, append([]string{"peer", "legacy"}, c.args...))
 		var req control.Request

@@ -43,7 +43,9 @@ func (w *waitingMessages) act(req control.Request) (control.Response, error) {
 	}
 	switch req.Action {
 	case "controlmsg.list":
-		return answer(admission.ControlList{Count: len(w.messages) + 7, Limit: 10000, Pending: w.messages, Applied: []admission.ListedSerial{}})
+		return answer(admission.ControlList{Count: len(w.messages) + 7, Limit: 10000, Pending: w.messages, Applied: []admission.ListedSerial{
+			{Scope: "comp", Signed: new(time.Date(2026, 12, 1, 20, 0, 2, 0, time.UTC))}, {Scope: "!de.alt de", Serial: "2026120101"},
+		}})
 	case "controlmsg.find":
 		if at < 0 {
 			return answer(admission.FoundControl{})

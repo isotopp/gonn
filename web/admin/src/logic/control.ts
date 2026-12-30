@@ -39,6 +39,8 @@ export interface Waiting extends Marked<ControlMessage> {
 export interface ControlMessages {
   readonly count: number;
   readonly messages: readonly Waiting[];
+  /** The last checkgroups applied for each scope. `serial` is "" without one, and `signed` is left out if it is not known. */
+  readonly applied_checkgroups: readonly { readonly scope: string; readonly serial: string; readonly signed?: string }[];
 }
 
 /** The answer of GET /control-messages/:id. */
@@ -48,8 +50,12 @@ export interface ControlDetails extends Waiting {
   readonly article_error?: string;
 }
 
-/** `genuine` is for one state only. `rejected` has a good signature that does not count, and nobody knows who wrote an `unproven` one. */
-export type Proof = "genuine" | "rejected" | "unproven";
+/**
+ * `genuine` is for one state only. `rejected` has a good signature that does not count.
+ * Nobody knows who wrote the others: an `unproven` one has a signature that says nothing
+ * here, and an `unsigned` one has none.
+ */
+export type Proof = "genuine" | "rejected" | "unproven" | "unsigned";
 
 export interface SignatureWords {
   readonly proof: Proof;
@@ -74,7 +80,7 @@ const signatures: Readonly<Record<string, SignatureWords>> = {
     meaning: `It has a signature, but this site does not have the key. Anybody could have written it. ${byOtherMeans}` },
   "cannot be checked": { proof: "unproven", mark: "?", label: "Cannot be checked",
     meaning: `It has a signature that could not be judged. Anybody could have written it. ${byOtherMeans}` },
-  unsigned: { proof: "unproven", mark: "?", label: "Unsigned",
+  unsigned: { proof: "unsigned", mark: "–", label: "Unsigned",
     meaning: `It has no signature. Anybody could have written it, under any name. ${byOtherMeans}` },
   "not checked": { proof: "unproven", mark: "?", label: "Not checked",
     meaning: `It was listed by a gonn that did not check signatures. Anybody could have written it. ${byOtherMeans}` },
@@ -97,6 +103,11 @@ export function visible(text: string): string {
 /** The command and what it is about, such as "newgroup comp.lang.zig". */
 export function titleOf({ command, scope, serial }: ControlMessage): string {
   return visible(`${command} ${scope}${serial ? ` #${serial}` : ""}`);
+}
+
+/** Why the signature is as it is, or else the key of a good one. It is "" if there is nothing to say. */
+export function signatureDetail({ signature: { reason, key } }: ControlMessage): string {
+  return visible(reason || (key ? `key ${key}` : ""));
 }
 
 /** What approving it does, in a few words. */

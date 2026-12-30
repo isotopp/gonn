@@ -44,3 +44,9 @@ export function wrongName(name: string): string | undefined {
   return /^[a-z0-9+_-]+(\.[a-z0-9+_-]+)*$/i.test(name) ? undefined
     : "A group name has parts of letters, digits, +, - and _, with a dot between two parts.";
 }
+
+/** What removing a group does, in the words of gonn (removalText in internal/admission/group_find.go). A test compares them. */
+export const removalText = `New articles in the group go to the group junk or are rejected, unless they are also in another carried group.
+Readers no longer see the group or its articles.
+Articles that are stored stay until they are overwritten or expire. If you carry the group again before then, readers see them again.
+`;

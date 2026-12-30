@@ -138,9 +138,10 @@ func (s *daemon) carryOut(ctx context.Context, by string, req control.Request) (
 	if !found {
 		return control.Response{}, fmt.Errorf("unknown control action %q", req.Action)
 	}
+	ctx, named := control.CollectThings(ctx)
 	resp, err := s.run(ctx, by, req)
 	if action.Effect != control.Reads {
-		s.enterResult(ctx, by, req, err)
+		s.enterResult(ctx, by, req, err, *named...)
 	}
 	return resp, err
 }
