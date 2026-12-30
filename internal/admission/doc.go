@@ -188,9 +188,7 @@
 // a warning is logged at most once a minute;
 // the article is filed and relayed all the same. A write error is logged
 // and leaves the article accepted. It changes the admission state only if it
-// is permanent: then the metadata database has failed. An older group file
-// lists pending messages itself: MovePendingControls moves them to the store
-// at start, and a groups reload moves any it finds again.
+// is permanent: then the metadata database has failed.
 //
 // # Locks
 //

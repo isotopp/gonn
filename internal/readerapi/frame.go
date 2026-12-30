@@ -4,9 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
-	"mime"
 	"net/http"
 	"net/netip"
 	"reflect"
@@ -17,6 +15,7 @@ import (
 	"gonn/internal/counters"
 	"gonn/internal/reader"
 	"gonn/internal/userdb"
+	"gonn/internal/webapi"
 )
 
 // maxBody is the largest request body of a call, in bytes, unless the call
@@ -78,7 +77,7 @@ func handleUpTo[In, Out any](s *service, pattern string, limit func() int64, run
 			// The body may arrive slowly. It is read only now, so that
 			// nobody sends one without a session.
 			db.Return()
-			if err := readJSON(x, r, limit(), &in); err != nil {
+			if err := bodies.Read(x, r, limit(), &in); err != nil {
 				return out, err
 			}
 		}
@@ -108,7 +107,7 @@ func handleUpTo[In, Out any](s *service, pattern string, limit func() int64, run
 func handleLogin[In, Out any](s *service, pattern string, limit int64, run func(*service, *exchange, *http.Request, In) (Out, error)) {
 	route[In](s, pattern, func(x *exchange, r *http.Request) (out Out, err error) {
 		var in In
-		if err := readJSON(x, r, limit, &in); err != nil {
+		if err := bodies.Read(x, r, limit, &in); err != nil {
 			return out, err
 		}
 		x.began = time.Now()
@@ -136,7 +135,7 @@ func route[In, Out any](s *service, pattern string, run func(*exchange, *http.Re
 		}()
 
 		var reply http.Handler
-		err := checkContentType(r)
+		err := bodies.CheckType(r)
 		if err == nil {
 			var value any
 			if value, err = run(x, r); err == nil {
@@ -177,80 +176,26 @@ func replyWith(result any) (http.Handler, error) {
 		return replyWith(result.subscribed)
 	}
 	body, err := json.Marshal(result)
-	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { sendJSON(w, http.StatusOK, body) }), err
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { webapi.Send(w, http.StatusOK, body) }), err
 }
 
 func (s *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
+	webapi.SetHeaders(w.Header())
 	if err := s.origins.Check(r); err != nil {
 		s.unrouted.Record(counters.WebRefused, 0)
 		writeError(w, r, errOtherSite)
 		return
 	}
-	if handler, pattern := s.mux.Handler(r); pattern == "" {
+	switch webapi.Untaken(s.mux, w, r) {
+	case 0:
+		s.mux.ServeHTTP(w, r)
+	case http.StatusMethodNotAllowed:
 		s.unrouted.Record(counters.WebRefused, 0)
-		// The mux answers in plain text. Keep only what it found.
-		probe := probe{header: make(http.Header)}
-		handler.ServeHTTP(&probe, r)
-		if probe.status == http.StatusMethodNotAllowed {
-			w.Header().Set("Allow", probe.header.Get("Allow"))
-			writeError(w, r, errWrongMethod)
-			return
-		}
+		writeError(w, r, errWrongMethod)
+	default:
+		s.unrouted.Record(counters.WebRefused, 0)
 		writeError(w, r, errNotFound)
-		return
 	}
-	s.mux.ServeHTTP(w, r)
-}
-
-// probe takes a reply and keeps its status and headers.
-type probe struct {
-	header http.Header
-	status int
-}
-
-func (p *probe) Header() http.Header            { return p.header }
-func (p *probe) Write(data []byte) (int, error) { return len(data), nil }
-func (p *probe) WriteHeader(status int)         { p.status = status }
-
-// checkContentType refuses a changing request that is not declared as JSON.
-// A page of another site can send one of those only after it asked gonn for
-// permission, which gonn does not give. The same holds for any DELETE.
-func checkContentType(r *http.Request) error {
-	switch r.Method {
-	case http.MethodGet, http.MethodHead, http.MethodDelete:
-		return nil
-	}
-	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {
-		return errNotJSON
-	}
-	return nil
-}
-
-// readJSON reads a body of at most limit bytes into value. It refuses fields
-// that value does not have, so that a misspelled or newer one is noticed.
-func readJSON(w http.ResponseWriter, r *http.Request, limit int64, value any) error {
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
-	decoder.DisallowUnknownFields()
-	err := decoder.Decode(value)
-	if err == nil {
-		if _, err = decoder.Token(); err == io.EOF {
-			return nil
-		} else if err == nil {
-			return badRequest("The body has more than one JSON value.")
-		}
-	}
-	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-		return errTooLarge
-	}
-	if wrong, ok := errors.AsType[*json.UnmarshalTypeError](err); ok {
-		return badRequest("The field " + strconv.Quote(wrong.Field) + " has the wrong type.")
-	}
-	if unknown, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
-		return badRequest("The body has the unknown field " + unknown + ".")
-	}
-	return badRequest("The body is not valid JSON.")
 }
 
 // apiError is an error as the client gets it.
@@ -287,6 +232,12 @@ var (
 	errUnavailable = &apiError{code: codeUnavailable, text: "Temporarily unavailable. Try again.", retryAfter: 1}
 )
 
+// bodies reads the bodies of the calls.
+var bodies = webapi.Bodies{
+	NotJSON: errNotJSON, TooLarge: errTooLarge,
+	Malformed: func(text string) error { return badRequest(text) },
+}
+
 // RefuseUnavailable answers a request that the listener gets while gonn stops,
 // in the form that clients of this interface expect.
 func RefuseUnavailable(w http.ResponseWriter, r *http.Request) { writeError(w, r, errUnavailable) }
@@ -322,11 +273,5 @@ func writeJSON(w http.ResponseWriter, r *http.Request, status int, value any) {
 		writeError(w, r, err)
 		return
 	}
-	sendJSON(w, status, body)
-}
-
-func sendJSON(w http.ResponseWriter, status int, body []byte) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_, _ = w.Write(append(body, '\n'))
+	webapi.Send(w, status, body)
 }

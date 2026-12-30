@@ -55,7 +55,7 @@ Any other change, such as another name, type or meaning of a field, gets a new v
 - `POST` and `PUT` need `Content-Type: application/json`. A body has at most 1 MiB, unless the call says otherwise, and holds one JSON value. Unknown fields are refused.
 - A request that changes something is refused when it comes from another site. gonn looks at `Sec-Fetch-Site`, or compares `Origin` with `Host`. Requests without these headers, such as from `curl`, are not from a browser and are accepted.
 - `HEAD` works wherever `GET` does.
-- Every reply has `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`, unless the call says otherwise.
+- Every reply has these headers, unless the call says otherwise: `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` and `Cross-Origin-Resource-Policy: same-origin`. Opened as a page, a reply runs and loads nothing, and pages of other origins cannot embed it.
 
 **Text from strangers.** Subjects, names, header fields and the text of articles are whatever their senders wrote. gonn decodes them and removes control characters, but a `<` in them is only a character. Show them as text and never as HTML. They can also have characters that change the direction of writing: keep each inside its own element with the direction isolated (`<bdi>`).
 
@@ -812,7 +812,7 @@ gonn uses only `post-identity` itself, for the `From` header of posts. The other
 | Field | Rule |
 |---|---|
 | `name` | At most 128 characters, without line breaks and control characters. May be empty or missing. |
-| `address` | A plain address in ASCII, such as `alice@example.net`: at most 254 characters, 64 of them before the `@`. Quoted local parts and IP addresses as the domain are refused, and a domain with other letters needs its `xn--` form. gonn does not check that the address exists. |
+| `address` | A plain address in ASCII, such as `alice@example.net`: at most 254 characters, 64 of them before the `@`. The domain may be a short host name, as in `joe@intranet`. A dot cannot be first, last or next to another, on either side of the `@`, and no part of the domain begins or ends with a hyphen or has more than 63 characters. Quoted local parts and IP addresses as the domain are refused, and a domain with other letters needs its `xn--` form. gonn does not check that the address exists. |
 
 | Status | `code` | Cause |
 |---|---|---|

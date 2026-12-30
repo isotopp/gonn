@@ -64,11 +64,8 @@ func openReviewSite(t *testing.T, dir string) *reviewSite {
 // start makes a new service from the site's group file, as the daemon does.
 func (s *reviewSite) start(limit int) {
 	s.t.Helper()
-	catalogue, pending, err := admission.ReadGroups(s.dir)
+	catalogue, err := admission.ReadGroups(s.dir)
 	if err != nil {
-		s.t.Fatal(err)
-	}
-	if err := admission.MovePendingControls(s.t.Context(), s.dir, s.controls, catalogue, pending); err != nil {
 		s.t.Fatal(err)
 	}
 	if err := admission.TimeCarriedGroups(s.t.Context(), s.controls, catalogue, s.clock()); err != nil {
@@ -257,90 +254,39 @@ func TestFullControlListWarnsOncePerMinute(t *testing.T) {
 	}
 }
 
-const legacyGroupFile = `groups:
-    - name: local.admin
-    - name: local.old
-pending:
-    - message-id: <create@example.net>
-      command: newgroup
-      group: local.review
-      moderated: true
-    - message-id: <ignore@example.net>
-      command: newgroup
-      group: local.ignored
-    - message-id: <remove@example.net>
-      command: rmgroup
-      group: local.old
-`
-
-// Entries pending in an old group file move to the metadata store on
-// start, in their order, and the file is rewritten once without them.
-// Approve and ignore work on them.
-func TestPendingControlsMoveOutOfTheGroupFile(t *testing.T) {
-	logged := captureLog(t)
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "groups.yaml"), []byte(legacyGroupFile), 0600); err != nil {
-		t.Fatal(err)
-	}
-	s := openReviewSite(t, dir)
-	s.start(1)
-
-	const want = "pending: 3 of at most 1\n" +
-		"<create@example.net>\tnewgroup local.review moderated\tnot checked\n" +
-		"<ignore@example.net>\tnewgroup local.ignored\tnot checked\n" +
-		"<remove@example.net>\trmgroup local.old\tnot checked\n"
-	if listed := s.list(); listed != want {
-		t.Fatalf("listed after the move:\n%s", listed)
-	}
-	moved := s.groupFile()
-	if strings.Contains(moved, "pending") || !strings.Contains(moved, "local.old") {
-		t.Fatalf("group file after the move:\n%s", moved)
-	}
-	if n := logged.count("moved pending control messages"); n != 1 {
-		t.Fatalf("%d move messages logged, want 1", n)
-	}
-	// A second start moves nothing and leaves the file alone.
-	s.start(1)
-	if after := s.groupFile(); after != moved || s.list() != want {
-		t.Fatalf("second start changed the group file or the list:\n%s", after)
-	}
-	if n := logged.count("moved pending control messages"); n != 1 {
-		t.Fatalf("%d move messages logged, want 1", n)
-	}
-
-	for _, review := range []struct {
-		id      string
-		approve bool
-	}{{"<create@example.net>", true}, {"<ignore@example.net>", false}, {"<remove@example.net>", true}} {
-		if _, err := s.service.ReviewControl(t.Context(), []string{review.id}, review.approve); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := s.service.ReviewControl(t.Context(), []string{"<create@example.net>"}, true); err == nil {
-		t.Fatal("approved a reviewed control again")
-	}
-	if listed := s.list(); listed != "pending: 0 of at most 1\n" {
-		t.Fatalf("listed after review:\n%s", listed)
-	}
-	if listed := s.listGroups().Text(); listed != "local.admin\tunmoderated\nlocal.review\tmoderated (wrapped)\n" {
-		t.Fatalf("catalogue after review:\n%s", listed)
-	}
-
-	// A group file that has a pending list again is moved again on a
-	// reload, not refused.
-	if err := os.WriteFile(filepath.Join(dir, "groups.yaml"), []byte(legacyGroupFile), 0600); err != nil {
-		t.Fatal(err)
-	}
-	reload, err := s.service.PrepareGroupsReload()
-	if err != nil {
-		t.Fatal(err)
-	}
-	reload.Commit()
-	if listed := s.list(); listed != want {
-		t.Fatalf("listed after a reload of a pending list:\n%s", listed)
-	}
-	if after := s.groupFile(); strings.Contains(after, "pending") {
-		t.Fatalf("group file after the reload:\n%s", after)
+// Before the first release, control messages waited for review in the group
+// file. gonn refuses such a file at start and on reload, says what to do, and
+// leaves the file and the catalogue as they are.
+func TestGroupFileWithPendingControlsIsRefused(t *testing.T) {
+	const message = "\n    - message-id: <create@example.net>\n      command: newgroup\n      group: local.review\n"
+	for name, pending := range map[string]string{
+		"a message": "pending:" + message, "no message": "pending: []\n", "nothing": "pending:\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newReviewSite(t, 1)
+			s.carry("local.admin")
+			file := "groups:\n    - name: local.other\n" + pending
+			if err := os.WriteFile(filepath.Join(s.dir, "groups.yaml"), []byte(file), 0600); err != nil {
+				t.Fatal(err)
+			}
+			_, readErr := admission.ReadGroups(s.dir)
+			reload, reloadErr := s.service.PrepareGroupsReload()
+			if reloadErr == nil {
+				reload.Discard()
+			}
+			for what, err := range map[string]error{"start": readErr, "reload": reloadErr} {
+				if err == nil || !strings.Contains(err.Error(), "groups.yaml: ") || !strings.Contains(err.Error(), "under pending:") ||
+					!strings.Contains(err.Error(), "metadata.sqlite") {
+					t.Errorf("%s: %v", what, err)
+				}
+			}
+			if after := s.groupFile(); after != file {
+				t.Errorf("groups.yaml is now\n%s", after)
+			}
+			if listed := s.listGroups().Text(); listed != "local.admin\tunmoderated\n" {
+				t.Errorf("catalogue:\n%s", listed)
+			}
+		})
 	}
 }
 

@@ -2,14 +2,13 @@ package management
 
 import (
 	"encoding/json"
-	"errors"
 	"io"
 	"log/slog"
-	"mime"
 	"net/http"
 
 	"gonn/internal/groups"
 	"gonn/internal/peers"
+	"gonn/internal/webapi"
 )
 
 const maxSubscriptionRequest = 64 << 10
@@ -205,8 +204,10 @@ func (s *Service) storeSubscriptionReply(
 	return document, accepted, nil
 }
 
+// readSubscriptionUpdate reads the body piece by piece, and not with webapi.Bodies, which
+// would take another spelling of the field, or the field twice.
 func readSubscriptionUpdate(w http.ResponseWriter, r *http.Request) (subscriptionUpdate, refusal) {
-	if contentType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || contentType != "application/json" {
+	if !webapi.IsJSON(r) {
 		return subscriptionUpdate{}, wrongMediaType
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxSubscriptionRequest))
@@ -241,7 +242,7 @@ func readSubscriptionUpdate(w http.ResponseWriter, r *http.Request) (subscriptio
 
 // refusedBody tells why a body could not be read.
 func refusedBody(err error) refusal {
-	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+	if webapi.IsTooLarge(err) {
 		return tooLarge
 	}
 	return badBody

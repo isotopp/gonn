@@ -15,6 +15,7 @@ export class RequestError extends Error {
 
 /** Returns what sends requests for a peer. It asks nothing yet. */
 export function connect(peer: string, username: string, password: string, request: typeof fetch = fetch): Send {
+  // The rule of gonn: internal/peers/testdata/names.json is for both.
   if (!/^[a-z0-9][a-z0-9._-]{0,127}$/.test(peer)) {
     throw new RequestError(400, "Enter a valid peer name.");
   }

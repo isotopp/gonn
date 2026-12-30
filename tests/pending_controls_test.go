@@ -15,7 +15,7 @@ import (
 // Pending newgroup and rmgroup control messages live in metadata.sqlite
 // (T-05 of the security review): many of them leave groups.yaml alone, a
 // newer one for the same group replaces the older, the list is bounded,
-// and an old groups.yaml with a pending list moves it on start.
+// and an old groups.yaml with a pending list is refused.
 
 // controlSite is a running daemon with an inbound feed and a downstream
 // peer that wants local.admin, whose log the test reads.
@@ -228,58 +228,29 @@ pending:
       group: local.old
 `
 
-func TestOldGroupFileMovesItsPendingListOnStart(t *testing.T) {
+// gonn refuses an old groups.yaml at start and on reload, and neither drops what
+// it lists nor changes the review list.
+func TestOldGroupFileWithAPendingListIsRefused(t *testing.T) {
 	t.Parallel()
-	s := startControlSite(t, func(site string) {
-		if err := os.WriteFile(filepath.Join(site, "groups.yaml"), []byte(oldGroupFile), 0600); err != nil {
-			t.Fatal(err)
-		}
-	})
-	const want = "pending: 3 of at most 10000\n" +
-		"<create@example.net>\tnewgroup local.review moderated\tnot checked\n" +
-		"<ignore@example.net>\tnewgroup local.ignored\tnot checked\n" +
-		"<remove@example.net>\trmgroup local.old\tnot checked\n"
-	if listed := s.pending(); listed != want {
-		t.Fatalf("listed after the upgrade:\n%s", listed)
-	}
-	moved, _ := s.groupFile()
-	if strings.Contains(moved, "pending") || !strings.Contains(moved, "local.old") {
-		t.Fatalf("groups.yaml after the upgrade:\n%s", moved)
-	}
-	if n := len(waitLogLines(t, s.log, "moved pending control messages")); n != 1 {
-		t.Fatalf("%d move messages logged, want 1", n)
-	}
-
-	// A restart moves nothing again.
-	s.stopDaemon()
-	s.start()
-	if listed := s.pending(); listed != want {
-		t.Fatalf("listed after a restart:\n%s", listed)
-	}
-	if again, _ := s.groupFile(); again != moved || s.log.count("moved pending control messages") != 1 {
-		t.Fatalf("restart moved again:\n%s", again)
-	}
-
-	s.command("group", "control", "approve", "<create@example.net>")
-	s.command("group", "control", "ignore", "<ignore@example.net>")
-	s.command("group", "control", "approve", "<remove@example.net>")
-	if listed := s.pending(); listed != "pending: 0 of at most 10000\n" {
-		t.Fatalf("listed after review:\n%s", listed)
-	}
-	if groups := s.command("group", "list"); groups != "local.admin\tunmoderated\nlocal.review\tmoderated (wrapped)\n" {
-		t.Fatalf("catalogue after review:\n%s", groups)
-	}
-
-	// A groups.yaml given a pending list again is moved again on reload,
-	// not refused.
+	s := startControlSite(t, nil)
 	if err := os.WriteFile(filepath.Join(s.site, "groups.yaml"), []byte(oldGroupFile), 0600); err != nil {
 		t.Fatal(err)
 	}
-	s.command("reload")
-	if listed := s.pending(); listed != want {
-		t.Fatalf("listed after a reload:\n%s", listed)
+	refused := func(args ...string) {
+		t.Helper()
+		output := controlTestCommand(t, s.binary, s.site, false, args...)
+		if !strings.Contains(output, "groups.yaml: ") || !strings.Contains(output, "under pending:") {
+			t.Errorf("gonn %s:\n%s", strings.Join(args, " "), output)
+		}
+		if file, _ := s.groupFile(); file != oldGroupFile {
+			t.Fatalf("groups.yaml after gonn %s:\n%s", strings.Join(args, " "), file)
+		}
 	}
-	if reloaded, _ := s.groupFile(); strings.Contains(reloaded, "pending") {
-		t.Fatalf("groups.yaml after the reload:\n%s", reloaded)
+	refused("reload")
+	refused("group", "add", "local.new")
+	if listed := s.pending(); listed != "pending: 0 of at most 10000\n" {
+		t.Errorf("listed:\n%s", listed)
 	}
+	s.stopDaemon()
+	refused("serve")
 }

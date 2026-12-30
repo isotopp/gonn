@@ -94,6 +94,7 @@ var layers = []layer{
 		"internal/unknowngroups",
 		"internal/userdb",
 		"internal/walsync",
+		"internal/webapi",
 		"internal/weblogin",
 		"internal/webserver",
 		"internal/withdrawal",

@@ -346,7 +346,7 @@ func (s *Store) RenewYields(ctx context.Context, yields func(PendingControl) int
 
 // ImportPendingControls makes every control pending in one transaction,
 // without a limit, as PutPendingControl would one after another. Importing
-// the same list again changes nothing.
+// the same list again changes nothing. Only tests use it, to fill a list.
 func (s *Store) ImportPendingControls(ctx context.Context, controls []PendingControl) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {

@@ -374,3 +374,9 @@ func TestKeyImportIsRefusedBeforeTheQuestion(t *testing.T) {
 		}
 	}
 }
+
+// withTerminal makes the commands run with ctx ask on the terminals open
+// returns, in place of the real ones.
+func withTerminal(ctx context.Context, open terminalOpener) context.Context {
+	return context.WithValue(ctx, terminalKey{}, open)
+}

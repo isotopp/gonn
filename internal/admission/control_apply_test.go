@@ -74,7 +74,7 @@ func (s *signedSite) wantNames(want string) {
 	if got := s.names(); got != want {
 		s.t.Fatalf("carried %q, want %q", got, want)
 	}
-	catalogue, _, err := admission.ReadGroups(s.dir)
+	catalogue, err := admission.ReadGroups(s.dir)
 	if err != nil || !catalogue.Equal(s.service.Groups()) {
 		s.t.Fatalf("groups.yaml has another catalogue, %v:\n%s", err, s.groupFile())
 	}

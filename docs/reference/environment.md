@@ -228,4 +228,4 @@ WARN pending checkgroups exceed their size cap, checkgroups are not listed cap-b
 
 If others go for the message, the line has `one that anybody can have made up went for another` after the comma.
 
-`gonn group control list` shows the number pending and the limit ([CLI reference](cli.md)). Entries moved from an older `groups.yaml` at the upgrade are kept even beyond the limit.
+`gonn group control list` shows the number pending and the limit ([CLI reference](cli.md)).
