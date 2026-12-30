@@ -83,6 +83,41 @@ func TestInterfacesHaveTheirOwnPlaces(t *testing.T) {
 	})
 }
 
+// A search that yields lets others of its account run, and takes turns with them.
+func TestSearchYields(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		limit := New()
+		first, err := limit.Begin(t.Context(), Ranges, "a")
+		if err != nil {
+			t.Fatal(err)
+		}
+		first.Yield()
+		first.Yield()
+		second, err := limit.Begin(t.Context(), XPAT, "a")
+		if err != nil {
+			t.Fatalf("another search of the account: %v", err)
+		}
+		resumed := make(chan error, 1)
+		go func() { resumed <- first.Resume(t.Context()) }()
+		synctest.Wait()
+		if len(resumed) != 0 {
+			t.Error("the first goes on beside the second")
+		}
+		second.End()
+		if err := <-resumed; err != nil {
+			t.Fatal(err)
+		}
+		if _, err := limit.Begin(t.Context(), Web, "a"); !errors.Is(err, ErrTooMany) {
+			t.Errorf("another search beside the first: %v", err)
+		}
+		first.Yield() // It ends without a turn.
+		first.End()
+		if limit.Searches() != 0 || len(limit.running[Ranges]) != 0 {
+			t.Error("something is left")
+		}
+	})
+}
+
 // A search that waits for its client leaves its place to other accounts.
 func TestSearchPauses(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

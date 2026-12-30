@@ -67,7 +67,7 @@ Any other change, such as another name, type or meaning of a field, gets a new v
 | Requests of a user at once, with those whose replies are still being sent | 32 | `429` `too_many_requests` |
 | Requests of all users at once | 64 | `503` `busy` |
 | The same, for a user who has a request running | 32 | `503` `busy` |
-| [Searches](#search) of a user at once, together with `XPAT` over NNTP | 1 | It waits up to 10 s, then `503` `busy` |
+| [Searches](#search) of a user at once, together with `XPAT` and [long ranges](nntp-responses.md#long-ranges) over NNTP | 1 | It waits up to 10 s, then `503` `busy` |
 | Searches of all users at once, together with `XPAT` | 4 | The same |
 | Size of a body | 1 MiB, unless the call says otherwise | `413` `too_large` |
 | Time to send a request | 15 s | The connection ends, or the reply is an error |

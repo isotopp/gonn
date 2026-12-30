@@ -102,7 +102,7 @@ type Service struct {
 	ingest     chan struct{} // Limits concurrent article filings.
 	searches   *searchlimit.Limit
 	// searchReading has a place for each goroutine that reads articles at this
-	// moment for any XPAT command. The places leave half of the processors to
+	// moment for any XPAT command or long range. The places leave half of the processors to
 	// everything else.
 	searchReading chan struct{}
 	workers       sync.WaitGroup

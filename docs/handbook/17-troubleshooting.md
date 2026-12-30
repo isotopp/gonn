@@ -339,6 +339,7 @@ gonn search status --site /var/lib/gonn
 | What you see | Cause and fix |
 |---|---|
 | `403 Too many searches at once; try again later` in a newsreader, `503` `busy` for a search on the web | The search waited 10 seconds for others. An account has one at a time, and the site four in the web newsreader and four with `XPAT`. Try again. If it stays, an account may be sending `XPAT` all the time, or its program takes the results very slowly: that blocks only the other searches of the same account. |
+| `403 Too many large requests at once; try again later` in a newsreader | It asked for more than 1,000 headers, and waited 10 seconds for [its turn](../reference/nntp-responses.md#long-ranges). Several accounts load large groups, or the same account searches with `XPAT`. Try again. |
 | The web newsreader says "The server can search only one group at a time now", or a program gets `409` `group_needed` | There is no complete header file: `complete: no`. Search is off, or gonn is making the file. The reader can name one group meanwhile. |
 | `state: rebuilding` | gonn is making the file, and there is no other. A reason says why the last one was deleted, for instance that it was from another version of gonn, which is no damage. Wait; `behind articles` goes down. |
 | `state: paused; reason: low free space: ...` | The disk is too full. With `complete: yes`, searches still work, but miss the newest articles. [Free space](#admission-paused-or-stopped); gonn goes on by itself. |

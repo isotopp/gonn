@@ -316,6 +316,7 @@ Names in `From` and `Approved` may be encoded in any character set (RFC 2047). I
 | `430` | `No article with that Message-ID` | Unknown, unavailable, or not in a visible group |
 | `403` | `Article temporarily unavailable`, `Article list temporarily unavailable`, `Group temporarily unavailable`, `Group list temporarily unavailable`, `Overview temporarily unavailable`, `Headers temporarily unavailable` | A local error while reading, also in `NEXT`, `LAST`, `NEWGROUPS`, `NEWNEWS` and `LIST ACTIVE.TIMES`; try again. The current article stays. |
 | `403` | `Too many searches at once; try again later` | `XPAT` waited 10 seconds for [other searches](#patterns-of-xpat). The session goes on. |
+| `403` | `Too many large requests at once; try again later` | `HDR`, `XHDR`, `OVER`, `XOVER` or `NEWNEWS` waited 10 seconds for its [first turn](#long-ranges). The session goes on. |
 | `340` | `Send article` | `POST` |
 | `240` | `Article received <message-id>` | Post accepted; the ID is the one published |
 | `240` | `Article sent to the moderator for approval <message-id>` | The mail server took the post for the moderator. It is not published yet; see [posts to moderated groups](#posts-to-moderated-groups) |
@@ -328,7 +329,7 @@ Names in `From` and `Approved` may be encoded in any character set (RFC 2047). I
 
 `NEWNEWS wildmat date time [GMT]` lists the Message-IDs of the articles that arrived here at or after the date and time, one per line. Date and time are those of `NEWGROUPS`. What counts is the arrival, not the article's `Date`. An article is listed if a group it is filed in matches the wildmat and is visible to the account, once however many groups match, and only while it can be retrieved. The article filed last comes first. An empty list is a valid answer. A missing or wrong wildmat gets `501 Invalid wildmat`.
 
-The whole list must reach the client within 30 seconds, as for the other commands that read groups. Otherwise gonn closes the connection, and the list lacks its final `.`; ask again for a later time.
+A list that takes more than 1,000 entries of the history takes [turns](#long-ranges) with others. The whole list must reach the client within 30 seconds, as for the other commands that read groups. Otherwise gonn closes the connection, and the list lacks its final `.`; ask again for a later time.
 
 `LIST MOTD` gives the message of the day that the operator set with `gonn motd set` or in `nnrp/motd.txt` ([site directory](site-directory.md#the-message-of-the-day)), one line per line, dot-stuffed. An empty message is a `215` with no lines; without a message the answer is `503`, and with any argument `501`.
 
@@ -339,6 +340,15 @@ The whole list must reach the client within 30 seconds, as for the other command
 `LIST COUNTS [wildmat]` (RFC 6048 §2.2) gives, for each group the account may see, its name, its high and low water marks and its article count as `GROUP` reports them, and its `LIST ACTIVE` status, separated by single spaces. An empty group has a low water mark one above its high water mark and a count of `0`.
 
 The four [control groups](../handbook/07-groups.md#the-control-groups) are in these lists for an account whose pattern selects them, with status `n`. So are [`junk`](#articles-for-unknown-groups), if it is on, and [`spam`](#the-group-spam), if it has a buffer, for a pattern that names them. `LIST ACTIVE.TIMES` and `NEWGROUPS` leave them out. `NEWNEWS` lists cancels and group control messages under them, and not under the groups they name.
+
+### Long ranges
+
+`HDR`, `XHDR`, `OVER` and `XOVER` over more than 1,000 articles, and `NEWNEWS` over more than 1,000 entries of the history, take turns, so that they do not slow the feeds. Up to 1,000, they never wait. What counts are the articles that are there, not the numbers in the range.
+
+- In a turn, gonn reads up to 512 articles or a page of the history. Then others have the turn, while it sends the lines. So a client gets all it asked for, only later if others ask for much at the same time.
+- One session of an account reads at a time, and four of all accounts together. A newsreader can load several large groups over several connections; they take turns.
+- A search of the same account, with [`XPAT`](#patterns-of-xpat) or in the web newsreader, is a turn as well. The searches of other accounts have places of their own.
+- A command that has not had its first turn after 10 seconds gets `403`. One that takes longer than 30 seconds, the wait included, ends with the connection, as any command that reads. Ask for fewer articles at a time then.
 
 ### Patterns of `XPAT`
 
