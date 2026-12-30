@@ -6,9 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"log/slog"
 	"net"
 	"path/filepath"
@@ -41,44 +38,25 @@ func captureLog(t *testing.T) *bytes.Buffer {
 	return &buf
 }
 
-// The table of actions has those that the daemon carries out, and no others.
+// Each action is described in internal/control, and carried out here.
 func TestTheTableHasTheActionsOfTheDaemon(t *testing.T) {
 	t.Parallel()
-	file, err := parser.ParseFile(token.NewFileSet(), "control.go", nil, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	inCode := map[string]bool{}
-	for _, decl := range file.Decls {
-		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || !slices.Contains([]string{"handleStructured", "handle", "handleLocked"}, fn.Name.Name) {
-			continue
+	for name, carriedOut := range daemonActions {
+		action, found := control.ActionOf(name)
+		if !found {
+			t.Errorf("the daemon has %s, which is not in the table of internal/control, so it is refused", name)
 		}
-		ast.Inspect(fn, func(node ast.Node) bool {
-			if clause, ok := node.(*ast.CaseClause); ok {
-				for _, expr := range clause.List {
-					name, err := strconv.Unquote(expr.(*ast.BasicLit).Value)
-					if err != nil {
-						t.Fatal(err)
-					}
-					inCode[name] = true
-				}
-			}
-			return true
-		})
-	}
-	names := control.ActionNames()
-	for name := range inCode {
-		if !slices.Contains(names, name) {
-			t.Errorf("the daemon has %s, which is not in the table, so it is refused", name)
-		}
-	}
-	for _, name := range names {
-		if !inCode[name] {
-			t.Errorf("the table has %s, which the daemon does not carry out", name)
-		}
-		if action, _ := control.ActionOf(name); changesReaderPostPolicy(name) && action.Effect != control.Changes {
+		if carriedOut.holdsPosts && action.Effect != control.Changes {
 			t.Errorf("%s changes what posts are authorized under, but the table says that it only reads", name)
+		}
+		// TestTheLocksOfEachAction sees what an action waits for, but not who takes the mutex.
+		if want := slices.Contains(underTheMutex, name); carriedOut.locked != want {
+			t.Errorf("%s runs under the mutex: %v; want %v", name, carriedOut.locked, want)
+		}
+	}
+	for _, name := range control.ActionNames() {
+		if daemonActions[name].run == nil {
+			t.Errorf("internal/control has %s, which the daemon does not carry out", name)
 		}
 	}
 }
