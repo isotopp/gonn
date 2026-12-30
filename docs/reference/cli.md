@@ -11,7 +11,7 @@ gonn [command] [--site <dir>] [--output text|json]
 | Flag | Default | Meaning |
 |---|---|---|
 | `--site <dir>` | `$GONN_SITE`, else `.` | The site directory. Every command takes it. |
-| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list`, `peer status`, `storage buffer list`, `search status`, `spam status`, `spam rule list`, `reader list`, `group list`, `group junk list`, `group unknown list`, `group control list` and `group control key list`; see [JSON output](json-output.md). Every other command refuses it with exit 2 before it does anything. |
+| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list`, `peer status`, `storage buffer list`, `search status`, `spam status`, `spam list`, `spam show`, `spam test`, `spam rule list`, `reader list`, `group list`, `group junk list`, `group unknown list`, `group control list` and `group control key list`; see [JSON output](json-output.md). Every other command refuses it with exit 2 before it does anything. |
 
 The site directory comes from `--site`, else the `GONN_SITE` environment variable, else the current directory. An empty `GONN_SITE` counts as unset.
 
@@ -443,6 +443,9 @@ The [spam filter](nntp-responses.md#the-spam-filter) looks at the articles of pe
 |---|---|
 | `spam mode <check> <off\|report\|drop> [--yes]` | Set `spam.<check>`, as `config set` does. The checks are `crosspost`, `binary`, `body`, `sender` and `host`. With `drop`, first make a buffer if [`spam`](#the-group-spam) has none. Says how much space that takes and asks first on a terminal. |
 | `spam status [--output json]` | Show the mode and the limits of each check, and which groups are left out. |
+| `spam list [--check <check>] [--rule <name>] [--peer <peer>] [--account <username>] [--limit <n>] [--output json]` | List [what the filter found](#the-list-of-hits), the latest first: 50 hits, or `--limit`, with 0 for all. The other options leave out all other hits. `--check rule` lists those of all your rules. |
+| `spam show <message-id> [--full] [--output json]` | Show what became of an article, its hits, and the article itself, if it is still here. A long one is cut unless `--full` is set. |
+| `spam test <file\|message-id> [--output json]` | Say what the filter would do with an article if a peer sent it now, and [count nothing](#the-list-of-hits). `-` reads standard input. |
 | `spam rule add <name> --field <field> --pattern <pattern> [--action <action>] [--groups <pattern>] [--comment <text>] [--until <day>] [--yes]` | Add [a rule of your own](#spam-rules). Without `--action` it only reports. With `--action drop`, first make a buffer if [`spam`](#the-group-spam) has none, as `spam mode` does. |
 | `spam rule set <name> [--field <field>] [--pattern <pattern>] [--action <action>] [--groups <pattern>] [--comment <text>] [--until <day>] [--yes]` | Change what the flags name, and keep the rest. An empty value takes `--groups`, `--comment` or `--until` away. `--action drop` makes the buffer, as with `add`. |
 | `spam rule remove <name>...` | Remove rules, all or none. |
@@ -480,6 +483,34 @@ A command that sets `drop` changes nothing, and says why, if
 A site that carries an ordinary group `spam` keeps it and gets no buffer. gonn then drops articles without keeping copies, and the command says so.
 
 An edit of `site.yaml` or `spam-rules.yaml` by hand makes no buffer. gonn then drops articles without copies, and [logs it](log-messages.md#spam-filter).
+
+### The list of hits
+
+A hit is what a check or a rule found in an article. gonn remembers the last 10,000 hits, for 30 days at most:
+
+```console
+$ gonn spam list --limit 3
+TIME                 CHECK        COUNT    ACTION  ARTICLE   FROM           MESSAGE-ID          SENDER                 SUBJECT
+2026-12-30 09:14:07  rule casino  -        drop    dropped   peer upstream  <c7@example.net>    Joe <joe@example.net>  Our casino
+2026-12-30 09:14:07  body         31 > 5   report  dropped   peer upstream  <c7@example.net>    Joe <joe@example.net>  Our casino
+2026-12-30 08:02:51  crosspost    16 > 14  report  accepted  peer upstream  <many@example.org>  (gone)                 (gone)
+212 more hits; --limit 0 lists all
+$ gonn spam test article.txt
+would pass, and be reported
+CHECK      COUNT    ACTION
+crosspost  16 > 14  report
+```
+
+- **`ACTION`** is what the check or rule says, and **`ARTICLE`** what became of the article: `accepted`, `dropped`, `junk` for [the group `junk`](#the-group-junk), or `rejected` if it was turned down after the filter had seen it. A post of your own readers can be `refused`.
+- **`COUNT`** is the count and the limit. `binary` and the rules have none.
+- **The sender and the subject** come from the article, so they are `(gone)` when it is.
+- **Of a flood** the list keeps the latest 100 hits of each kind. Hits are of the same kind if they have the same rule, the same text for `body`, the same sender, subject and length for `sender`, or the same author and length for `host`. For `crosspost` and `binary` they are of the same kind if they come from the same peer or account. A line below the oldest of them says how many came before.
+- **An article that an `accept` rule let through** has no hits. `spam rule list` counts it, and `spam test` names the rule.
+- The list survives a restart; a crash loses the hits of the last minute.
+
+`spam show` also answers a peer who asks where an article went. It shows the text decoded, and without the characters that a terminal would obey.
+
+`spam test` changes no count and no list. An article that the site has got is in the counts already, so the test counts one more. The test does not look at the [reasons to reject an article](nntp-responses.md#rejected-articles), at [`peer spam`](#gonn-peer), nor at the signature of a control message.
 
 ### Spam rules
 

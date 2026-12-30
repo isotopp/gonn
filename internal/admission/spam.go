@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"gonn/internal/article"
 	"gonn/internal/controlkeys"
@@ -12,6 +13,7 @@ import (
 	"gonn/internal/groups"
 	"gonn/internal/pgpcontrol"
 	"gonn/internal/spamfilter"
+	"gonn/internal/spamhits"
 )
 
 // SpamFilter is what admission needs from the spam filter: *spamfilter.Filter
@@ -20,6 +22,8 @@ import (
 type SpamFilter interface {
 	// Check looks at an article and counts it.
 	Check(spamfilter.Article) spamfilter.Verdict
+	// Look says what Check would say, and changes nothing.
+	Look(spamfilter.Article) spamfilter.Verdict
 	// Undo takes the article of a verdict out of the counts.
 	Undo(spamfilter.Verdict)
 }
@@ -68,13 +72,55 @@ func (a *Service) checkSpam(candidate spamfilter.Article) (verdict spamfilter.Ve
 	return verdict
 }
 
-// spamSettled ends the work of the spam filter on an article once it is known
-// what became of it. One that may come again leaves no trace: it is checked and
-// counted when it does.
-func (a *Service) spamSettled(id string, verdict spamfilter.Verdict, decided decision) {
-	if a.spam != nil && !decided.settled() {
-		a.guardSpam(id, func() { a.spam.Undo(verdict) })
+// spamSettled ends the work of the spam filter on an article of a peer once it is
+// known what became of it. One that may come again leaves no trace: it is checked
+// and counted when it does.
+func (a *Service) spamSettled(id string, arrived time.Time, peer string, verdict spamfilter.Verdict, decided decision) {
+	if a.spam == nil {
+		return
 	}
+	if !decided.settled() {
+		a.guardSpam(id, func() { a.spam.Undo(verdict) })
+		return
+	}
+	result := spamhits.Rejected
+	switch decided.disposition {
+	case counters.TransferAccepted:
+		result = spamhits.Accepted
+	case counters.TransferJunked:
+		result = spamhits.Junk
+	}
+	a.recordHits(id, arrived, spamhits.Source{Peer: peer}, verdict, result)
+}
+
+// recordHits enters what the spam filter found in an article into the list of
+// hits, once it is known what became of it. source is a peer or an account, and
+// result one of the constants of spamhits.
+func (a *Service) recordHits(id string, arrived time.Time, source spamhits.Source, verdict spamfilter.Verdict, result string) {
+	if a.spamHits != nil {
+		a.spamHits.Add(spamhits.Article{MessageID: id, At: arrived, Source: source, Result: result}, verdict.Hits)
+	}
+}
+
+// LookForSpam says what the spam filter would do with an article if a peer sent it
+// now, and changes nothing. The checks that come before the filter are not made,
+// nor that of a signature. identity is the Path identity of the site, with which
+// the copy of the site begins its Path.
+func (a *Service) LookForSpam(raw []byte, identity string) (verdict spamfilter.Verdict, err error) {
+	parsed, err := article.Parse(raw)
+	if err != nil {
+		return spamfilter.Verdict{}, err
+	}
+	parsed = article.BeforeRelay(parsed, identity)
+	defer func() {
+		if failure := recover(); failure != nil {
+			err = fmt.Errorf("the spam filter failed: %v", failure)
+		}
+	}()
+	_, moderated, unmoderated := a.State().carried(parsed)
+	return a.spam.Look(spamfilter.Article{
+		Parsed: parsed, Raw: raw, Arrived: a.now(), Moderated: moderated != "" && !unmoderated,
+	}), nil
 }
 
 // guardSpam runs a part of the spam filter, and recovers from a panic in it: an

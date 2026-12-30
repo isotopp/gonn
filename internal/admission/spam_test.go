@@ -182,6 +182,8 @@ type filterFunc func(spamfilter.Article) spamfilter.Verdict
 
 func (f filterFunc) Undo(spamfilter.Verdict) { f(spamfilter.Article{}) }
 
+func (f filterFunc) Look(candidate spamfilter.Article) spamfilter.Verdict { return f(candidate) }
+
 func (f filterFunc) Check(candidate spamfilter.Article) spamfilter.Verdict { return f(candidate) }
 
 // If the filter fails, the article is accepted. Each failure counts, and the log
