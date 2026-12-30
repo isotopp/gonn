@@ -1,5 +1,5 @@
 // Package webapi is what the JSON interfaces have in common around a call: reading a
-// body, sending an answer, and finding out why no call takes a request.
+// body, sending an answer and its headers, and finding out why no call takes a request.
 //
 // Each interface keeps its calls, its sessions, its limits, its rule for requests from
 // other sites and its errors.
@@ -75,6 +75,16 @@ func IsJSON(r *http.Request) bool {
 func IsTooLarge(err error) bool {
 	_, ok := errors.AsType[*http.MaxBytesError](err)
 	return ok
+}
+
+// SetHeaders sets the headers of every answer. Nobody keeps it, and a browser takes it
+// for no other type, runs and loads nothing if it is opened as a page, and shows it on
+// no page of another origin. An answer that needs others replaces them.
+func SetHeaders(header http.Header) {
+	header.Set("Cache-Control", "no-store")
+	header.Set("X-Content-Type-Options", "nosniff")
+	header.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+	header.Set("Cross-Origin-Resource-Policy", "same-origin")
 }
 
 // Send sends a JSON value, and ends it with a newline.

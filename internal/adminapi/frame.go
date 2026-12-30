@@ -405,11 +405,7 @@ func (s *Service) route(entry registration, run func(http.ResponseWriter, *http.
 }
 
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	header := w.Header()
-	header.Set("Cache-Control", "no-store")
-	header.Set("X-Content-Type-Options", "nosniff")
-	header.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
-	header.Set("Cross-Origin-Resource-Policy", "same-origin")
+	webapi.SetHeaders(w.Header())
 	if !s.sessions.offered() {
 		writeError(w, r, errNotFound)
 		return

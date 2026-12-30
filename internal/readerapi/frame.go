@@ -180,8 +180,7 @@ func replyWith(result any) (http.Handler, error) {
 }
 
 func (s *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
+	webapi.SetHeaders(w.Header())
 	if err := s.origins.Check(r); err != nil {
 		s.unrouted.Record(counters.WebRefused, 0)
 		writeError(w, r, errOtherSite)
