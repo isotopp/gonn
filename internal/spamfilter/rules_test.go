@@ -1,8 +1,10 @@
 package spamfilter
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -181,6 +183,34 @@ func TestLongBodiesAreNotDecoded(t *testing.T) {
 			t.Errorf("%s: %d bytes decoded", contentType, len(texts))
 		}
 	}
+}
+
+// Articles that are checked at the same time do not see each other's texts, although
+// their memory is used again.
+func TestRulesOnManyArticlesAtOnce(t *testing.T) {
+	const kinds = 8
+	var rules []spamrules.Rule
+	for _, field := range []spamrules.Field{spamrules.Subject, spamrules.Body, spamrules.URL} {
+		for i := range kinds {
+			rules = append(rules, spamrules.Rule{Name: fmt.Sprint(field, i), Field: field, Pattern: fmt.Sprintf("word%d.*end", i)})
+		}
+	}
+	f := ruled(t, rules...)
+	f.Publish(countless())
+	var wait sync.WaitGroup
+	for i := range kinds {
+		text := fmt.Sprintf("https://word%d.example/end\n", i)
+		candidate := written(t, "Subject: "+text, strings.Repeat("some line\n", i*50)+text)
+		wait.Go(func() {
+			for range 300 {
+				if got := f.Check(candidate); len(got.Hits) != 3 || got.Hits[1].Rule != fmt.Sprint("body", i) {
+					t.Errorf("article %d: %+v", i, got.Hits)
+					return
+				}
+			}
+		})
+	}
+	wait.Wait()
 }
 
 func BenchmarkRulesOnNoise(b *testing.B) {

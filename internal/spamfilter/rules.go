@@ -1,6 +1,7 @@
 package spamfilter
 
 import (
+	"bytes"
 	"cmp"
 	"net/textproto"
 	"slices"
@@ -128,7 +129,8 @@ func (f *Filter) Try(rules spamrules.Rules, candidate Article) (fits, exempt boo
 	if settings.exempts(candidate) {
 		return false, true
 	}
-	s := subject{Article: candidate, filter: f, settings: settings, looking: true}
+	s := newSubject(f, settings, candidate, true)
+	defer s.release()
 	return len(s.search(rules).Rules) > 0, false
 }
 
@@ -137,26 +139,28 @@ func (s *subject) search(rules spamrules.Rules) spamrules.Found {
 	return rules.Search(spamrules.Article{Groups: s.Parsed.Newsgroups, Arrived: s.Arrived, Text: s.ruleText})
 }
 
-// ruleText returns a field of the article for the rules.
-func (s *subject) ruleText(field spamrules.Field) string {
+// ruleText returns a field of the article for the rules. It stays as it is until the
+// subject is released.
+func (s *subject) ruleText(field spamrules.Field) []byte {
+	start := len(s.fields)
 	switch field {
 	case spamrules.From, spamrules.Subject, spamrules.Path:
-		return headerText(s.Parsed.Headers, string(field))
+		s.fields = append(s.fields, headerText(s.Parsed.Headers, string(field))...)
 	case spamrules.Host:
 		_, account, host := injectionInfo(s.Parsed.Headers)
 		if account == "" && host == "" {
 			host = s.Parsed.Headers.Get("Nntp-Posting-Host")
 			host = strings.TrimSpace(host[:min(len(host), maxField)])
 		}
-		return strings.ToValidUTF8(strings.Trim(account+"\n"+host, "\n"), "")
+		s.fields = append(s.fields, strings.ToValidUTF8(strings.Trim(account+"\n"+host, "\n"), "")...)
 	case spamrules.Body:
 		texts, _ := s.text()
-		return string(texts)
+		return texts
 	case spamrules.URL:
 		texts, _ := s.text()
-		return links(string(texts))
+		s.fields = appendLinks(s.fields, texts)
 	}
-	return ""
+	return s.fields[start:]
 }
 
 // headerText returns the decoded value of a header field.
@@ -169,30 +173,30 @@ func headerText(headers textproto.MIMEHeader, name string) string {
 	return articletext.DecodeField(name, []byte(value))
 }
 
-// links returns the addresses of pages in a text, one on a line. An address begins
-// with http://, https:// or www., and ends at a blank, a quote or an angle
+// appendLinks appends the addresses of pages in a text, one on a line. An address
+// begins with http://, https:// or www., and ends at a blank, a quote or an angle
 // bracket. A link in HTML is in the decoded text too.
-func links(text string) string {
-	var out strings.Builder
-	for word := range strings.FieldsFuncSeq(text, func(r rune) bool {
+func appendLinks(out, text []byte) []byte {
+	first := len(out)
+	for word := range bytes.FieldsFuncSeq(text, func(r rune) bool {
 		return r <= ' ' || r == '<' || r == '>' || r == '"' || r == '\u00A0' || r == '\u3000'
 	}) {
 		start := linkStart(word)
 		if start < 0 {
 			continue
 		}
-		if word = strings.TrimRight(word[start:], ".,;:!?)]}'*_"); out.Len() > 0 {
-			out.WriteByte('\n')
+		if len(out) > first {
+			out = append(out, '\n')
 		}
-		out.WriteString(word)
+		out = append(out, bytes.TrimRight(word[start:], ".,;:!?)]}'*_")...)
 	}
-	return out.String()
+	return out
 }
 
 // linkStart returns where an address begins in a word, or -1.
-func linkStart(word string) int {
-	for i := range len(word) {
-		switch word[i] {
+func linkStart(word []byte) int {
+	for i, c := range word {
+		switch c {
 		case 'h', 'H':
 			if hasPrefix(word[i:], "http://") || hasPrefix(word[i:], "https://") {
 				return i
@@ -206,7 +210,7 @@ func linkStart(word string) int {
 	return -1
 }
 
-// hasPrefix is strings.HasPrefix for ASCII without case.
-func hasPrefix(text, prefix string) bool {
-	return len(text) >= len(prefix) && strings.EqualFold(text[:len(prefix)], prefix)
+// hasPrefix is bytes.HasPrefix for ASCII without case.
+func hasPrefix(text []byte, prefix string) bool {
+	return len(text) >= len(prefix) && strings.EqualFold(string(text[:len(prefix)]), prefix)
 }

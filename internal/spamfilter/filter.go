@@ -190,7 +190,8 @@ var checks = []check{
 	{Host, findHost},
 }
 
-// subject is an article on its way through the checks.
+// subject is an article on its way through the checks. Each one uses the memory of an
+// earlier one, or the texts would be most of the garbage of the daemon.
 type subject struct {
 	Article
 	filter   *Filter
@@ -204,6 +205,8 @@ type subject struct {
 	texts      []byte
 	otherTexts int
 	decoded    bool
+	// fields has the other texts that the rules search.
+	fields []byte
 	// scan is what binary returns, once scanned is true.
 	scan struct {
 		count, limit int
@@ -213,6 +216,20 @@ type subject struct {
 	// bodyLines is what lines returns, once counted is true.
 	bodyLines int
 	counted   bool
+}
+
+var subjects = sync.Pool{New: func() any { return new(subject) }}
+
+func newSubject(f *Filter, settings *compiled, candidate Article, looking bool) *subject {
+	s := subjects.Get().(*subject)
+	s.Article, s.filter, s.settings, s.looking = candidate, f, settings, looking
+	return s
+}
+
+// release ends the use of a subject and of its texts.
+func (s *subject) release() {
+	*s = subject{texts: s.texts[:0], fields: s.fields[:0]}
+	subjects.Put(s)
 }
 
 // onUndo has Undo call undo for this article.
@@ -236,8 +253,9 @@ func (f *Filter) check(candidate Article, looking bool) Verdict {
 	if settings.exempts(candidate) {
 		return Verdict{Exempt: true}
 	}
-	s := subject{Article: candidate, filter: f, settings: settings, looking: looking}
-	ruled, accepted := f.findRules(&s)
+	s := newSubject(f, settings, candidate, looking)
+	defer s.release()
+	ruled, accepted := f.findRules(s)
 	if accepted != "" {
 		return Verdict{AcceptedBy: accepted, undo: s.undo}
 	}
@@ -249,7 +267,7 @@ func (f *Filter) check(candidate Article, looking bool) Verdict {
 			continue
 		}
 		s.repeated = key{}
-		if count, limit, found := check.find(&s); found {
+		if count, limit, found := check.find(s); found {
 			hit := Hit{Check: check.name, Count: count, Limit: limit, Action: mode}
 			if s.repeated != (key{}) {
 				hit.Key = string(s.repeated[:])

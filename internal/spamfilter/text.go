@@ -24,7 +24,7 @@ const maxCompared = 8 << 10
 // such as HTML behind a plain text. It is worked out once for each article.
 func (s *subject) text() (texts []byte, others int) {
 	if !s.decoded {
-		s.texts, s.otherTexts = articletext.AppendTexts(nil, s.Raw, maxText)
+		s.texts, s.otherTexts = articletext.AppendTexts(s.texts[:0], s.Raw, maxText)
 		s.decoded = true
 	}
 	return s.texts, s.otherTexts

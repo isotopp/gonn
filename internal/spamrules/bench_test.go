@@ -73,16 +73,17 @@ func BenchmarkSearch(b *testing.B) {
 	} {
 		b.Run(c.name, func(b *testing.B) {
 			b.ReportAllocs()
+			body, url, other := []byte(c.body), []byte("https://www.example.org/a/page"), []byte("Re: some words of a header field")
 			var found Found
 			for b.Loop() {
-				found = c.rules.Search(Article{Text: func(field Field) string {
+				found = c.rules.Search(Article{Text: func(field Field) []byte {
 					switch field {
 					case Body:
-						return c.body
+						return body
 					case URL:
-						return "https://www.example.org/a/page"
+						return url
 					}
-					return "Re: some words of a header field"
+					return other
 				}})
 			}
 			b.ReportMetric(float64(len(found.Rules)), "hits")
@@ -99,7 +100,7 @@ func BenchmarkSearch(b *testing.B) {
 	worst, long := benchmarkRules(b, vocabulary, 1000, hostile...), strings.Repeat("a", MaxText)
 	b.Run("1000 rules that all have to be tried, 64 kB", func(b *testing.B) {
 		for b.Loop() {
-			worst.Search(Article{Text: func(Field) string { return long }})
+			worst.Search(Article{Text: always(long)})
 		}
 	})
 	// An ordinary article, one regular expression after the other.
@@ -130,7 +131,7 @@ func BenchmarkGroupsOfRules(b *testing.B) {
 		}
 		b.Run(fmt.Sprintf("%d groups", n), func(b *testing.B) {
 			for b.Loop() {
-				rules.Search(Article{Groups: names, Text: func(Field) string { return "abc" }})
+				rules.Search(Article{Groups: names, Text: always("abc")})
 			}
 		})
 	}

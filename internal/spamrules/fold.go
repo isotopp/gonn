@@ -1,6 +1,7 @@
 package spamrules
 
 import (
+	"slices"
 	"sync"
 	"unicode"
 	"unicode/utf8"
@@ -29,10 +30,10 @@ var folded = sync.OnceValue(func() *[1 << 16]uint16 {
 	return table
 })
 
-// fold returns a valid text with each character folded.
-func fold(text string) []byte {
+// appendFolded appends a valid text to out with each character folded.
+func appendFolded(out, text []byte) []byte {
 	table := folded()
-	out := make([]byte, 0, len(text)+len(text)/16)
+	out = slices.Grow(out, len(text)+len(text)/16)
 	for i := 0; i < len(text); {
 		if c := text[i]; c < utf8.RuneSelf {
 			if c >= 'A' && c <= 'Z' {
@@ -42,7 +43,7 @@ func fold(text string) []byte {
 			i++
 			continue
 		}
-		r, size := utf8.DecodeRuneInString(text[i:])
+		r, size := utf8.DecodeRune(text[i:])
 		i += size
 		if int(r) < len(table) {
 			r = rune(table[r])

@@ -132,7 +132,7 @@ func TestUntil(t *testing.T) {
 	rules := parse(t, file)
 	last := time.Date(2027, 1, 31, 23, 59, 59, 0, time.Local)
 	for at, over := range map[time.Time]bool{last: false, last.Add(time.Second): true} {
-		found := rules.Search(Article{Groups: []string{"local.a"}, Arrived: at, Text: func(Field) string { return "bot@example.net" }})
+		found := rules.Search(Article{Groups: []string{"local.a"}, Arrived: at, Text: always("bot@example.net")})
 		if rules.Over(1, at) != over || len(found.Rules) == 0 != over {
 			t.Errorf("at %s: over %t, found %v", at, rules.Over(1, at), found)
 		}

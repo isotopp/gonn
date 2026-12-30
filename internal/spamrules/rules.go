@@ -65,7 +65,9 @@ const (
 )
 
 // fields are all fields, those first that take the least time to get.
-var fields = []Field{Path, Host, From, Subject, Body, URL}
+var fields = [maxFields]Field{Path, Host, From, Subject, Body, URL}
+
+const maxFields = 6
 
 // Action is what a rule does with an article that it fits.
 type Action string
@@ -296,8 +298,9 @@ type rule struct {
 	exact    bool
 	// groups counts only if Groups is not empty.
 	groups groups.Policy
-	// scope is the place of groups among those of all rules.
-	scope int
+	// scope is the place of groups among those of all rules, and fieldAt that of
+	// the field among those that the rules look at.
+	scope, fieldAt int
 	// end is when the last day is over, or zero.
 	end time.Time
 }
@@ -309,7 +312,7 @@ func compile(entry Rule) (*rule, error) {
 	if err := checkName(entry.Name); err != nil {
 		return nil, err
 	}
-	if !slices.Contains(fields, entry.Field) {
+	if !slices.Contains(fields[:], entry.Field) {
 		return nil, fmt.Errorf("the field must be from, subject, body, url, host or path, not %q", string(entry.Field))
 	}
 	if entry.Action == "" {

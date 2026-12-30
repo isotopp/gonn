@@ -3,6 +3,7 @@ package spamrules
 import (
 	"math/bits"
 	"strings"
+	"sync"
 	"time"
 
 	"gonn/internal/groups"
@@ -29,8 +30,9 @@ type Article struct {
 	Arrived time.Time
 	// Text returns a field: decoded, valid UTF-8, at most MaxText bytes, and
 	// empty if the article does not have it. It is called at most once for each
-	// field, and only if a rule needs that.
-	Text func(Field) string
+	// field, and only if a rule needs that. The texts have to stay as they are
+	// until the search ends.
+	Text func(Field) []byte
 }
 
 // Found are the rules that an article fits.
@@ -87,6 +89,7 @@ func newSearch(rules []*rule) search {
 				continue
 			}
 			of.rules = append(of.rules, place)
+			rule.fieldAt = len(s.fields)
 			if rule.Action == Accept {
 				s.accept.add(place)
 			}
@@ -104,11 +107,17 @@ func newSearch(rules []*rule) search {
 	return s
 }
 
+// foldBuffers has the memory for folded texts. The search runs for each article that
+// comes in, and would leave a copy of each text to the garbage collector.
+var foldBuffers = sync.Pool{New: func() any { return new([]byte) }}
+
 // Search finds the rules that an article fits. It can be called from many
 // goroutines.
 func (r Rules) Search(article Article) Found {
 	var candidates ruleSet
-	var texts map[Field]string
+	// texts are at the places of their fields in r.fields.
+	var texts [maxFields][]byte
+	some := false
 	isFor := scoping{article: article, scopes: r.scopes, left: maxGroupWork}
 	for i := range r.fields {
 		of := &r.fields[i]
@@ -116,20 +125,20 @@ func (r Rules) Search(article Article) Found {
 			continue
 		}
 		text := article.Text(of.field)
-		if text == "" {
+		if len(text) == 0 {
 			continue
 		}
-		if texts == nil {
-			texts = make(map[Field]string, len(fields))
-		}
-		texts[of.field] = text
+		texts[i], some = text, true
 		candidates.join(&of.always)
 		if len(of.index.table) > 0 {
-			of.index.scan(fold(text), &candidates)
+			buffer := foldBuffers.Get().(*[]byte)
+			*buffer = appendFolded((*buffer)[:0], text)
+			of.index.scan(*buffer, &candidates)
+			foldBuffers.Put(buffer)
 		}
 	}
 	var found Found
-	if texts == nil {
+	if !some {
 		found.Cut = isFor.cut
 		return found
 	}
@@ -142,12 +151,12 @@ func (r Rules) Search(article Article) Found {
 		if rule.exact {
 			return true
 		}
-		text := texts[rule.Field]
+		text := texts[rule.fieldAt]
 		if left -= len(text) * rule.size; left < 0 {
 			found.Cut = true
 			return false
 		}
-		return rule.pattern.MatchString(text)
+		return rule.pattern.Match(text)
 	}
 	for place := range candidates.places() {
 		if r.accept.has(place) && fits(place) {
