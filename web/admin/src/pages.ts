@@ -9,6 +9,8 @@ import { Group } from "./pages/group";
 import { Groups } from "./pages/groups";
 import { JobsPage } from "./pages/jobs";
 import { Journal } from "./pages/journal";
+import { ModeratorsPage } from "./pages/moderators";
+import { MotdPage } from "./pages/motd";
 import { Overview } from "./pages/overview";
 import { FeedPage, ReadersPage, SearchesPage } from "./pages/metrics";
 import { PeerPage, PeersPage } from "./pages/peers";
@@ -32,6 +34,8 @@ export const pages: readonly Page[] = [
   { path: "/control-messages", title: "Control messages", access: "full", chapter: "07-groups", view: ControlMessagesPage },
   { path: "/control-messages/:id", title: () => "Control message", access: "full", chapter: "07-groups", view: ControlMessagePage },
   { path: "/control-keys", title: "Control keys", access: "full", chapter: "07-groups", view: ControlKeys },
+  { path: "/moderators", title: "Moderators", access: "full", chapter: "07-groups", view: ModeratorsPage },
+  { path: "/message", title: "Message of the day", access: "full", chapter: "10-readers", view: MotdPage },
 
   // The accounts of readers. Read-only accounts have only their metrics, on /readers.
   { path: "/reader-accounts", title: "Reader accounts", access: "full", chapter: "10-readers", view: ReaderAccountsPage },

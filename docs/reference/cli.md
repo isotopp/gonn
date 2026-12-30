@@ -11,7 +11,7 @@ gonn [command] [--site <dir>] [--output text|json]
 | Flag | Default | Meaning |
 |---|---|---|
 | `--site <dir>` | `$GONN_SITE`, else `.` | The site directory. Every command takes it. |
-| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list`, `peer status`, `storage buffer list`, `search status`, `reader list`, `group list`, `group show`, `group junk list`, `group unknown list`, `group control list`, `group control show`, `group control key list`, `admin list` and `admin log`; see [JSON output](json-output.md). Every other command refuses it with exit 2 before it does anything. |
+| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list`, `peer status`, `storage buffer list`, `search status`, `reader list`, `group list`, `group show`, `group junk list`, `group unknown list`, `group control list`, `group control show`, `group control key list`, `moderators show`, `motd show`, `admin list` and `admin log`; see [JSON output](json-output.md). Every other command refuses it with exit 2 before it does anything. |
 
 The site directory comes from `--site`, else the `GONN_SITE` environment variable, else the current directory. An empty `GONN_SITE` counts as unset.
 
@@ -503,7 +503,7 @@ The moderators list says to which address a post to a moderated group goes. It i
 
 | Command | Does |
 |---|---|
-| `moderators show` | Print the list with its comments, or `no moderators list is set`. |
+| `moderators show [--output json]` | Print the list with its comments, or `no moderators list is set`. |
 | `moderators set` | Replace the list with standard input, save it and apply it at once. An empty input sets an empty list. Refuses a list with an invalid line, with the line's number and the reason, and keeps the running one. Prints nothing on success. |
 | `moderators clear` | Remove the list and its file; `LIST MODERATORS` then answers `503`. Prints nothing; clearing no list is no error. |
 | `moderators address <group>` | Print the address the running list gives for a group. The group need not be carried or moderated, so you can check the list first. Fails if there is no list, if no line matches, or if the group's name makes the address too long. |
@@ -514,7 +514,7 @@ The message of the day, which readers get from `LIST MOTD` (RFC 6048 §2.5). It 
 
 | Command | Does |
 |---|---|
-| `motd show` | Print the message, or `no message of the day is set`. |
+| `motd show [--output json]` | Print the message, or `no message of the day is set`. |
 | `motd set [--file <file>]` | Replace the message with the contents of the file, or of standard input without `--file`. Saves `nnrp/motd.txt` and applies it at once; new reader sessions see it. An empty input sets an empty message. Refuses, with the reason and line, a message that is not UTF-8, has a control character other than TAB and line ends, or is over 64 KiB, and keeps the running one. Prints nothing on success. |
 | `motd clear` | Remove the message and `nnrp/motd.txt`; `LIST MOTD` then answers `503`. Prints nothing; clearing no message is no error. |
 

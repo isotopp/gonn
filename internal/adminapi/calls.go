@@ -32,6 +32,8 @@ func register(s *Service) {
 
 	registerGroups(s)
 	registerControlMessages(s)
+	registerModerators(s)
+	registerMotd(s)
 	registerReaders(s)
 	registerPeers(s)
 }

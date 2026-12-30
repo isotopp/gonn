@@ -214,4 +214,9 @@ it("two states differ in their fields, also inside others", () => {
     { field: "extra", before: "", now: '{"x":1}' },
   ]);
   expect(differences(null, { groups: "a.*" })).toEqual([{ field: "groups", before: "", now: "a.*" }]);
+  // Of a long text, only what is different.
+  const text = (now: string) => differences({ text: "a\nb\nb\nc\n" }, { text: now }).map(({ before, now }) => [before, now]);
+  expect(text("a\nx\ny\nb\nc\n")).toEqual([["b", "x\ny"]]);
+  expect(text("a\nb\nb\nb\nc\n")).toEqual([["", "b"]]);
+  expect(text("a\nb\nb\n")).toEqual([["c", ""]]);
 });

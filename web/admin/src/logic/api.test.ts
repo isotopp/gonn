@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import page from "../../../dist/admin/v1/index.html?raw";
 import errors from "../../../../internal/adminapi/examples/errors.json";
+import refused from "../../../../internal/adminapi/examples/moderators-refused.json";
 import { ApiError, buildOf, createApi, errorText, refreshHeader, unreachable, withQuery } from "./api";
 import { offline, refusal } from "./testing";
 
@@ -28,6 +29,11 @@ it("a query leaves out what is not set, and escapes the rest", () => {
 });
 
 describe("an error", () => {
+  it("about a text has the line that is wrong", async () => {
+    const api = createApi("b", async () => new Response(JSON.stringify(refused), { status: 422 }));
+    await expect(api("PUT", "/moderators", { body: { text: "x" } })).rejects.toMatchObject({ code: "refused", message: refused.error.text, line: 2 });
+  });
+
   it("has gonn's words, unless the frame shows what to do", () => {
     for (const { error: { code, text } } of errors) {
       expect(errorText(refusal(code))).toBe(["no_session", "no_accounts", "reload"].includes(code) ? "" : text);

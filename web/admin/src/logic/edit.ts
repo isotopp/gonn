@@ -212,12 +212,32 @@ export interface Difference {
   readonly now: string;
 }
 
-/** The fields in which two states differ, as texts. */
+/** The fields in which two states differ, as texts. Of a text with several lines, only the part that differs. */
 export function differences(before: unknown, now: unknown): Difference[] {
   const [old, present] = [textsOf(before), textsOf(now)];
   return [...new Set([...old.keys(), ...present.keys()])]
     .map((field) => ({ field, before: old.get(field) ?? "", now: present.get(field) ?? "" }))
-    .filter((each) => each.before !== each.now);
+    .filter((each) => each.before !== each.now)
+    .map((each) => ({ ...each, ...withoutSame(each.before, each.now) }));
+}
+
+/** Leaves out the lines that two texts have in common at their beginning and end. */
+function withoutSame(before: string, now: string): { readonly before: string; readonly now: string } {
+  const [old, present] = [before.split("\n"), now.split("\n")];
+  const shorter = Math.min(old.length, present.length);
+  if (shorter < 2) {
+    return { before, now };
+  }
+  let start = 0;
+  while (start < shorter && old[start] === present[start]) {
+    start++;
+  }
+  let end = 0;
+  while (end < shorter - start && old[old.length - 1 - end] === present[present.length - 1 - end]) {
+    end++;
+  }
+  const part = (lines: readonly string[]) => lines.slice(start, lines.length - end).join("\n");
+  return { before: part(old), now: part(present) };
 }
 
 function textsOf(state: unknown, name = "", texts = new Map<string, string>()): Map<string, string> {
