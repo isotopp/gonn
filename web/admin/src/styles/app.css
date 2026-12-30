@@ -386,6 +386,8 @@
 .hit-dropped { font-weight: var(--weight-strong); }
 .hit-flood { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); margin: 0; padding: 0 var(--space-4) var(--space-3); }
 .spam-fate { margin-bottom: var(--space-4); }
+.message-facts .fact, .spam-attachments, .spam-header { overflow: hidden; }
+.spam-header { display: block; }
 .spam-attachments { margin: 0 0 var(--space-4); padding-inline-start: var(--space-5); }
 .spam-trait { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-1) 0; accent-color: var(--color-accent); }
 .spam-trait-text { min-width: 0; overflow: hidden; }

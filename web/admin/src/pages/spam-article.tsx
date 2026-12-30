@@ -32,11 +32,13 @@ export function FoundArticle({ app, id }: { app: App; id: string }) {
     return error === undefined ? <p class="quiet" role="status">Loading…</p> : <Problem error={error} onRetry={() => void reload()} />;
   }
   const fate = visible(found.fate);
+  // The name of the program stays small.
+  const title = fate.startsWith("gonn ") ? fate : fate.charAt(0).toUpperCase() + fate.slice(1);
   return (
     <>
       <Problem error={error} onRetry={() => void reload()} />
       <div class="verdict spam-fate" role="status">
-        <p class="verdict-title"><bdi>{fate.charAt(0).toUpperCase() + fate.slice(1)}.</bdi></p>
+        <p class="verdict-title"><bdi>{title}.</bdi></p>
         <p class="verdict-text code"><bdi>{visible(found.message_id)}</bdi></p>
       </div>
       <Findings hits={found.hits} />
@@ -70,9 +72,10 @@ function Findings({ hits }: { hits: readonly Finding[] }) {
 const timeOf = ({ time }: Finding) => clock(Date.parse(time), Date.now());
 
 /** The article, as text alone. The daemon has decoded it and made it safe to show, and here nothing is read as markup. */
-function Content({ found: { article, unreadable } }: { found: SpamArticle }) {
+function Content({ found: { article, hits, unreadable } }: { found: SpamArticle }) {
   if (!article) {
-    return unreadable ? <p class="spam-text error">The disk does not give the article. The storage page and the log have more.</p> : null;
+    return unreadable ? <p class="spam-text error">The disk does not give the article. The storage page and the log have more.</p>
+      : hits.length > 0 ? <p class="spam-text quiet">Without the article there is nothing to show, and nothing to make a rule from.</p> : null;
   }
   const { attachments, headers, headers_cut, text, text_cut } = article;
   return (
@@ -91,7 +94,7 @@ function Content({ found: { article, unreadable } }: { found: SpamArticle }) {
       )}
       <details class="message-headers">
         <summary>Header ({plural(headers.length, "line")}{headers_cut && ", and more"})</summary>
-        <pre class="message-text" tabIndex={0} aria-label="Header of the article"><bdi>{headers.map(({ name, value }) => visible(`${name}: ${value}`)).join("\n")}</bdi></pre>
+        <pre class="message-text" tabIndex={0} aria-label="Header of the article">{headers.map(({ name, value }, at) => <bdi key={at} class="spam-header">{visible(`${name}: ${value}`)}{"\n"}</bdi>)}</pre>
         {headers_cut && <p class="spam-text">There is more than this.</p>}
       </details>
     </section>

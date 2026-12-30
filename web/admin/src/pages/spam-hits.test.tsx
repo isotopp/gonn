@@ -138,10 +138,11 @@ describe("an article", () => {
     const { one, all, root, answers, app, wait } = await showApp({ "GET /spam/article": gone }, `#/spam/hits/${encodeURIComponent(gone.message_id)}`);
     expect(one(".spam-fate").textContent).toContain("Refused when a reader posted it; no copy is kept.");
     expect(all("[aria-label='Hits of this article'] tbody tr")).toHaveLength(1);
+    expect(root.textContent).toContain("nothing to make a rule from");
     expect(root.textContent).not.toContain("Make a rule");
     answers["GET /spam/article"] = unknown;
     await wait(() => app.go("#/spam/hits?about=%3Cnever%40example.net%3E"));
-    expect(one(".spam-fate").textContent).toContain("Gonn does not know this Message-ID.");
+    expect(one(".spam-fate").textContent).toContain("gonn does not know this Message-ID.");
     expect(root.textContent).toContain("The spam filter has no hits for it in its list.");
   });
 
