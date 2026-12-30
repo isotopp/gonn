@@ -118,7 +118,7 @@ func TestBinaryForms(t *testing.T) {
 }
 
 func TestBinaryGroups(t *testing.T) {
-	settings := DefaultSettings()
+	settings := countless()
 	settings.BinaryGroups = "local.files.*,!local.files.talk"
 	f := New(settings)
 	for groups, hit := range map[string]bool{
@@ -156,6 +156,11 @@ func FuzzScanBinary(f *testing.F) {
 	})
 }
 
+// eightBit is noise in lines, as in the body of a yEnc article.
+func eightBit(n int) string {
+	return strings.NewReplacer("\r", "", "\n", "\r\n", "\x00", "").Replace(string(noise(n)))
+}
+
 func BenchmarkCheck(b *testing.B) {
 	text := func(size int) string {
 		return strings.Repeat("An ordinary line of text, as people write them in a newsgroup.\r\n", size/64)
@@ -169,6 +174,8 @@ func BenchmarkCheck(b *testing.B) {
 		{"text in base64 100kB", strings.Repeat(encoded, 1282)},
 		{"binary in base64 100kB", base64Lines(noise(75_000), 1282)},
 		{"yEnc headers 100kB", strings.Repeat("=ybegin line=9 size=1\r\n", 4500)},
+		{"8-bit noise 100kB", eightBit(100_000)},
+		{"Cyrillic 100kB", strings.Repeat("Обычная строка текста, как их пишут люди в группе новостей.\r\n", 900)},
 	} {
 		b.Run(fmt.Sprint(c.name), func(b *testing.B) {
 			filter, candidate := New(settings), posted(b, "local.test", c.body)

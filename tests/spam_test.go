@@ -35,6 +35,9 @@ func TestSpamFilterIsSetLive(t *testing.T) {
 	if out := controlTestCommand(t, binary, site, true, "spam", "status"); out != `CHECK      MODE    LIMITS
 crosspost  drop    spam.crosspost-limit 2
 binary     report  none
+body       report  spam.body-limit 5, spam.body-followup-limit 10
+sender     report  spam.sender-limit 20
+host       report  spam.host-limit 20
 moderated groups: exempt
 groups that take binaries: those with binaries as a part of their name
 ` {

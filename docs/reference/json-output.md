@@ -127,7 +127,10 @@ With `--output json`, the commands on this page print one JSON document, indente
 {
   "checks": [
     { "check": "crosspost", "mode": "report", "limits": [{ "setting": "spam.crosspost-limit", "value": 14 }] },
-    { "check": "binary", "mode": "report", "limits": [] }
+    { "check": "binary", "mode": "report", "limits": [] },
+    { "check": "body", "mode": "report", "limits": [{ "setting": "spam.body-limit", "value": 5 }, { "setting": "spam.body-followup-limit", "value": 10 }] },
+    { "check": "sender", "mode": "report", "limits": [{ "setting": "spam.sender-limit", "value": 20 }] },
+    { "check": "host", "mode": "report", "limits": [{ "setting": "spam.host-limit", "value": 20 }] }
   ],
   "exempt_moderated": true,
   "binary_groups": ""

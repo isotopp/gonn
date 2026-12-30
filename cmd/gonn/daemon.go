@@ -100,7 +100,8 @@ import (
 //     lock of the web readers' databases (userdb.Set), readerapi's counts
 //     of running requests, the lock of their sessions' counter
 //     (counters.WebReader), the lock of the table of unknown groups
-//     (unknowngroups.Table), the lock of the legacy peers' addresses
+//     (unknowngroups.Table), those of the spam filter's tables
+//     (spamfilter.Filter), the lock of the legacy peers' addresses
 //     (legacyaddr.Book), and the admission state's lock
 //     (admissionstate.Tracker), which is taken last of all.
 //
@@ -190,6 +191,8 @@ type daemon struct {
 	admission *admission.Service
 	// spam is the filter that admission asks.
 	spam *spamfilter.Filter
+	// spamUnsaved says that the last saveSpamCounts failed.
+	spamUnsaved atomic.Bool
 	// nntp serves peers and readers on one listener pair: a session
 	// starts in transit mode, and MODE READER switches it to reader mode.
 	nntp       *nntp.Service
@@ -407,7 +410,12 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		// As with the creation times, that does not stop the start.
 		slog.Warn("read the counts of unknown groups, new ones are not saved until a restart", "error", err)
 	}
-	server.spam = spamfilter.New(cfg.Spam)
+	if server.spam, err = spamfilter.Open(ctx, cfg.Spam, controls, time.Now()); err != nil {
+		if ctx.Err() != nil {
+			return unlessStopped(err)
+		}
+		slog.Warn("read the counts of the spam filter, new ones are not saved until a restart", "error", err)
+	}
 	server.admission = admission.New(admission.Options{
 		Site: siteDir, History: history, Controls: controls, Storage: storageManager, Delivery: server.outbound,
 		Articles: cfg.Articles, Groups: catalogue, MaxPendingControls: settings.PendingControlLimit(), State: state,
@@ -418,9 +426,12 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	server.useJunkList(junkList)
 	// The last time is after the sessions have ended, and before the final
 	// sync round.
-	saveUnknown := func() { server.admission.SaveUnknownGroups(context.WithoutCancel(ctx)) }
-	defer saveUnknown()
-	defer every(ctx, unknownSaveInterval, saveUnknown)()
+	saveCounts := func() {
+		server.admission.SaveUnknownGroups(context.WithoutCancel(ctx))
+		server.saveSpamCounts(context.WithoutCancel(ctx))
+	}
+	defer saveCounts()
+	defer every(ctx, countSaveInterval, saveCounts)()
 	server.warnJunkOff()
 	server.renewControlChecks()
 	server.askGnuPG(ctx)
@@ -533,8 +544,8 @@ func closeArticleStore(store *articles.Store) {
 }
 
 // openControlStore opens metadata.sqlite, which holds the pending control
-// messages, the group creations, the applied checkgroups and the unknown
-// groups. The daemon owns it and passes it to the subsystems that use it.
+// messages, the group creations, the applied checkgroups, the unknown groups
+// and the counts of the spam filter. The daemon owns it and passes it to the subsystems that use it.
 func openControlStore(ctx context.Context, siteDir string, cfg site.Config, options metadata.Options) (*metadata.Store, error) {
 	return metadata.OpenWithOptions(ctx, filepath.Join(sitefile.Path(siteDir, cfg.Paths.Storage), metadata.Filename), options)
 }
@@ -566,9 +577,9 @@ func (s *daemon) newNNTPService(ctx context.Context) *nntp.Service {
 // back, and expired counts are freed.
 const loginSweepInterval = time.Minute
 
-// unknownSaveInterval is how often the counts of unknown groups are written. A
-// crash loses what was counted since.
-const unknownSaveInterval = time.Minute
+// countSaveInterval is how often the counts of unknown groups and of the spam
+// filter are written. A crash loses what was counted since.
+const countSaveInterval = time.Minute
 
 // every calls do at each interval until ctx ends or the returned function is
 // called, which waits for a call that runs.

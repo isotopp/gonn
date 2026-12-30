@@ -197,6 +197,9 @@ These fields mean the same in every message:
 | Message | Level | Fields | Meaning, and what to do |
 |---|---|---|---|
 | `the spam filter failed, the article goes past it` | `ERROR` | `message-id`, `error` | An error in gonn. The article is treated as if the filter had found nothing. At most one line in a minute; [`gonn_spam_errors_total`](metrics.md) counts all. Report it. |
+| `read the counts of the spam filter, new ones are not saved until a restart` | `WARN` | `error` | At the start, `metadata.sqlite` did not give what the [checks that count](nntp-responses.md#the-spam-filter) had counted. They count from zero, and forget it at the stop. Look at the disk, then restart gonn. |
+| `write the counts of the spam filter` | `WARN` | `error` | The counts are not saved. gonn keeps them in memory and tries again every minute. Look at the disk. If `admission state changed` with `failed` comes too, gonn tries no more, and you have to restart it. Logged once until it works again. |
+| `the counts of the spam filter are written again` | `INFO` | | The end of that. Nothing to do. |
 
 ## Logins and connections
 

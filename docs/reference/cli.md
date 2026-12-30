@@ -441,7 +441,7 @@ The [spam filter](nntp-responses.md#the-spam-filter) looks at the articles of pe
 
 | Command | Does |
 |---|---|
-| `spam mode <check> <off\|report\|drop>` | Set `spam.<check>`, as `config set` does. The checks are `crosspost` and `binary`. |
+| `spam mode <check> <off\|report\|drop>` | Set `spam.<check>`, as `config set` does. The checks are `crosspost`, `binary`, `body`, `sender` and `host`. |
 | `spam status [--output json]` | Show the mode and the limits of each check, and which groups are left out. |
 
 ```console
@@ -451,6 +451,9 @@ $ gonn spam status
 CHECK      MODE    LIMITS
 crosspost  drop    spam.crosspost-limit 14
 binary     report  none
+body       report  spam.body-limit 5, spam.body-followup-limit 10
+sender     report  spam.sender-limit 20
+host       report  spam.host-limit 20
 moderated groups: exempt
 groups that take binaries: those with binaries as a part of their name
 ```

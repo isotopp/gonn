@@ -156,6 +156,26 @@ func TestGenuineControlMessagesAreNotDropped(t *testing.T) {
 	}
 }
 
+// An article that is deferred counts once when it comes again, a dropped one counts
+// too, and a second offer of the same article does not.
+func TestCountsOfDeferredArticles(t *testing.T) {
+	settings := spamfilter.DefaultSettings()
+	settings.Sender, settings.SenderLimit = spamfilter.Drop, 2
+	full := true
+	s := spamSite(t, spamfilter.New(settings), func(o *admission.Options) { o.History = failingFiling{o.History, &full} })
+	for range 5 {
+		s.send(transferGroup, "<1@x.example>", "", counters.TransferDeferred)
+	}
+	full = false
+	s.send(transferGroup, "<1@x.example>", "", counters.TransferAccepted, transferGroup)
+	if got, _, _ := s.service.OfferTransfer(t.Context(), "<1@x.example>", false); got != counters.TransferRefused {
+		t.Errorf("a second offer: %v", got)
+	}
+	s.send(transferGroup, "<2@x.example>", "", counters.TransferAccepted, transferGroup)
+	s.send(transferGroup, "<3@x.example>", "", counters.TransferSpam)
+	s.send(transferGroup, "<4@x.example>", "", counters.TransferSpam)
+}
+
 // filterFunc is a filter for a test. It asks itself about the zero Article for an
 // undo.
 type filterFunc func(spamfilter.Article) spamfilter.Verdict
