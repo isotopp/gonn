@@ -64,6 +64,17 @@ func TestAdminLog(t *testing.T) {
 	if !strings.HasSuffix(text, "\tcommand\tgroup.add\tlocal.test\tmoderated=false\tdone\n") || strings.Count(text, "\n") != 1 {
 		t.Errorf("the entry of the group is %q", text)
 	}
+	for args, want := range map[string]string{
+		"--before 3 --limit 1":                      "\tpeer.outbound.set\t",
+		"--action group.add --since 1h":             "\tgroup.add\t",
+		"--until 2020-01-01":                        "no entries\n",
+		"--since 2020-01-01 --before 2 --limit 100": "\tgroup.add\t",
+	} {
+		text := controlTestCommand(t, binary, site, true, append([]string{"admin", "log"}, strings.Fields(args)...)...)
+		if !strings.Contains(text, want) || strings.Count(text, "\n") != 1 {
+			t.Errorf("admin log %s is %q; want one line with %q", args, text, want)
+		}
+	}
 	for _, name := range []string{"metadata.sqlite", "metadata.sqlite-wal"} {
 		data, err := os.ReadFile(filepath.Join(site, "storage", name))
 		if err != nil && !os.IsNotExist(err) {

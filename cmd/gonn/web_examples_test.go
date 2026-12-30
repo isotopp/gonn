@@ -6,20 +6,41 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 )
 
 // The tests of the web admin app use this answer of GET /site. See
 // internal/adminapi/examples_test.go.
 func TestTheExampleOfTheSite(t *testing.T) {
 	t.Parallel()
-	example, err := os.ReadFile(filepath.Join("..", "..", "internal", "adminapi", "examples", "site.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	answer, err := json.Marshal(webSite{
+	checkWebExample(t, "site.json", webSite{
 		Name: "news.example.net", Version: "v0.8.0", UptimeSeconds: 273900,
 		Listeners: listenerAddresses{NNTPImplicitTLS: "[::]:563", NNTPStartTLS: "[::]:119", ManagementHTTPS: "[::]:8443"},
 	})
+}
+
+// The answer of GET /journal. Some names in it are hostile.
+func TestTheExampleOfTheJournal(t *testing.T) {
+	t.Parallel()
+	at := func(day, hour, minute, second int) time.Time {
+		return time.Date(2026, 12, day, hour, minute, second, 0, time.UTC)
+	}
+	checkWebExample(t, "journal.json", changeLog{Entries: []loggedChange{
+		{ID: 812, Time: at(30, 14, 5, 12), By: "kris", Action: "group.apply", About: []string{"local.a", "local.b"}, AboutCount: 5, Details: "changes=5"},
+		{ID: 811, Time: at(30, 14, 3, 5), By: "command", Action: "group.remove", About: []string{"<img src=x onerror=boom()>"}, AboutCount: 1,
+			Error: `group "<img src=x onerror=boom()>" is not carried`},
+		{ID: 810, Time: at(29, 9, 0, 0), By: "<script>boom()</script>", Action: "user.rotate", About: []string{"\u202egnp.\u2066<b>alice</b>"}, AboutCount: 1},
+		{ID: 809, Time: at(29, 8, 59, 58), By: "command", Action: "reload", About: []string{}},
+	}})
+}
+
+func checkWebExample(t *testing.T, name string, value any) {
+	t.Helper()
+	example, err := os.ReadFile(filepath.Join("..", "..", "internal", "adminapi", "examples", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer, err := json.Marshal(value)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,6 +52,6 @@ func TestTheExampleOfTheSite(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("the answer is not the example:\n%s", answer)
+		t.Errorf("the answer is not the example %s:\n%s", name, answer)
 	}
 }

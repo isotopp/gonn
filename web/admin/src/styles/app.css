@@ -89,6 +89,55 @@
 .trial-groups { max-height: var(--height-text); margin: var(--space-1) 0 var(--space-2); padding: 0; overflow-y: auto; list-style: none; }
 .confirm-name { font-family: var(--font-code); overflow-wrap: anywhere; }
 
+/* The journal. An entry has columns, and on a phone what was done comes below the rest. */
+.journal-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--width-author), 1fr)); align-items: start; gap: var(--space-3); margin-bottom: var(--space-3); }
+.journal-filters .form-field { min-width: 0; margin: 0; }
+.journal-moment { grid-column: span 2; }
+.journal-clear { grid-column: 1 / -1; justify-self: start; }
+/* It has the height of its button, so that nothing moves when that comes. */
+.journal-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-4);
+  min-height: calc(var(--button-height) + 2 * var(--space-2));
+  background: var(--color-page);
+}
+.journal-count { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); min-height: var(--button-height); }
+.journal-list { scroll-margin-top: calc(var(--button-height) + 2 * var(--space-2)); }
+.journal-list:focus, .journal-end:focus { outline: none; }
+.journal-day { margin: var(--space-3) 0 var(--space-2); font-size: var(--text-normal); }
+.journal-entries { display: grid; gap: var(--border); margin: 0 0 var(--space-4); padding: 0; overflow: hidden; border: var(--border) solid var(--color-line); border-radius: var(--radius-large); background: var(--color-line); list-style: none; }
+.journal-entry {
+  display: grid;
+  grid-template-columns: calc(2 * var(--space-6)) 1fr var(--width-author) calc(2 * var(--space-5));
+  gap: 0 var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border-inline-start: var(--border-strong) solid transparent;
+  background: var(--color-panel);
+}
+.journal-entry.is-failed { border-inline-start-color: var(--color-error); }
+.journal-time { font-variant-numeric: tabular-nums; }
+/* Holds its spoken word, which would make the whole page longer. */
+.journal-by { position: relative; grid-row: 1; grid-column: 3; min-width: 0; }
+.journal-what { grid-row: 1; grid-column: 2; min-width: 0; }
+.journal-action, .journal-details, .journal-reason { margin: 0; }
+.journal-details { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
+.journal-result { color: var(--color-text-quiet); text-align: end; }
+.is-failed .journal-result { color: var(--color-error); font-weight: var(--weight-strong); }
+.journal-end { margin-bottom: var(--space-4); }
+
+@media (max-width: 40em) {
+  .journal-entry { grid-template-columns: auto 1fr auto; padding-inline: var(--space-3); }
+  .journal-by { grid-column: 2; }
+  .journal-what { grid-row: 2; grid-column: 1 / -1; }
+  .journal-bar { padding-block: var(--space-2); }
+}
+
 /* As narrow as a phone. */
 @media (max-width: 40em) {
   .app-header { gap: var(--space-2); padding: var(--space-2); }
