@@ -69,14 +69,18 @@ func TestSchema15IsMigrated(t *testing.T) {
 }
 
 // A file from version 16, which was never released, but which the operator's sites
-// have, and those from versions 17 (v0.7.0) and 18 (v0.8.0) get what they lack.
-func TestSchemas16To18AreMigrated(t *testing.T) {
+// have, and those from versions 17 (v0.7.0), 18 (v0.8.0) and 19 (never released) get
+// what they lack.
+func TestSchemas16To19AreMigrated(t *testing.T) {
 	fresh, err := Open(t.Context(), filepath.Join(t.TempDir(), Filename))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer fresh.Close()
-	for version, later := range map[int]string{16: addUnknownGroups + addSpam + addJournal, 17: addSpam + addJournal, 18: addJournal} {
+	for version, later := range map[int]string{
+		16: addUnknownGroups + addSpam + addJournal + addSpamDropped, 17: addSpam + addJournal + addSpamDropped,
+		18: addJournal + addSpamDropped, 19: addSpamDropped,
+	} {
 		path := filepath.Join(t.TempDir(), Filename)
 		db, err := sql.Open("sqlite", path)
 		if err != nil {

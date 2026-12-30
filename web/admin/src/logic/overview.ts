@@ -14,7 +14,7 @@ export interface Item {
   /** Missing for an item about the whole site. */
   readonly about?: { readonly kind: string; readonly name: string };
   readonly text: string;
-  /** The name of a page: feed, peers, storage, readers, searches or unknown. */
+  /** The name of a page: feed, peers, storage, readers, searches, spam, spam/rules, spam/checks or unknown. */
   readonly page?: string;
   /** The address of the part of the handbook that helps. */
   readonly chapter: string;

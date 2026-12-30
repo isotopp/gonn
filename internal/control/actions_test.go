@@ -75,7 +75,12 @@ func TestDescribe(t *testing.T) {
 		{"spam.rule.set", []string{"casino", "pattern=a=b c", "until="}, []string{"casino"}, `pattern="a=b c" until=""`},
 		{"spam.drop", []string{"config.set", "spam.body", "drop"}, []string{"spam.body"}, "value=drop"},
 		{"spam.drop", []string{"spam.rule.add", "casino", "action=drop"}, []string{"casino"}, "action=drop"},
-		{"spam.drop", []string{"spam.drop", "admin.add", "kris", "full", "hunter2"}, nil, "action=spam.drop"},
+		{"spam.drop", []string{"67108864", "config.set", "spam.body", "drop"}, []string{"spam.body"}, "value=drop"},
+		{"spam.drop", []string{"any", "spam.rule.set", "casino", "action=drop"}, []string{"casino"}, "action=drop"},
+		{"spam.drop", []string{"spam.drop", "admin.add", "kris", "full", "hunter2"}, nil, "agreed=spam.drop action=admin.add"},
+		{"spam.drop", []string{"0", "spam.drop", "admin.add", "kris", "full", "hunter2"}, nil, "agreed=0 action=spam.drop"},
+		{"spam.drop", []string{"0", "nothing", "hunter2"}, nil, "agreed=0 action=nothing"},
+		{"spam.drop", []string{"0"}, nil, `arguments="1 that do not fit"`},
 		{"group.remove", []string{"a", "b"}, nil, `arguments="2 that do not fit"`},
 	} {
 		got := control.Describe(control.Request{Action: test.action, Args: test.args}, "")

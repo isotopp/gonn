@@ -138,6 +138,20 @@
       "chapter": "/handbooks/operator/handbook/17-troubleshooting#searches-fail-or-find-too-little"
     },
     {
+      "name": "spam-filter-fails",
+      "severity": "warning",
+      "text": "In the last hour, the spam filter failed on some articles, and let them through. That is an error in gonn. The log has the reason.",
+      "page": "spam",
+      "chapter": "/handbooks/operator/handbook/19-spam-filter#memory-restarts-and-failures"
+    },
+    {
+      "name": "spam-without-copies",
+      "severity": "warning",
+      "text": "The spam filter drops articles, and gonn keeps no copies of them. So nobody can look for mistakes. The buffer for the copies is missing.",
+      "page": "spam/checks",
+      "chapter": "/handbooks/operator/handbook/19-spam-filter#the-copies-in-spam"
+    },
+    {
       "name": "history-unreadable",
       "severity": "warning",
       "text": "The history of the metrics cannot be read. So this list may lack what shows only over time, such as a feed that has stopped or a long queue. The log has the reason.",
@@ -191,6 +205,20 @@
       "text": "12 groups that the site does not carry wait for your decision.",
       "page": "unknown",
       "chapter": "/handbooks/operator/handbook/07-groups#from-the-list-to-the-decision"
+    },
+    {
+      "name": "spam-flood",
+      "severity": "notice",
+      "text": "2 floods of spam run. The largest has 1240 articles so far, found by the check sender. The articles of 1 of them get into the groups, and gonn drops the others.",
+      "page": "spam",
+      "chapter": "/handbooks/operator/handbook/19-spam-filter#floods"
+    },
+    {
+      "name": "spam-rules-over",
+      "severity": "notice",
+      "text": "2 rules of the spam filter have passed their last day and no longer work. Remove what you no longer need.",
+      "page": "spam/rules",
+      "chapter": "/handbooks/operator/handbook/19-spam-filter#keep-something-out"
     }
   ]
 }

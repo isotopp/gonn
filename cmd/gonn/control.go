@@ -258,6 +258,12 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 	case "spam.drop.plan":
 		plan, err := s.planSpamDrop(req.Args)
 		return plan, true, err
+	case "spam.settings":
+		settings, err := s.spamSettings(req.Args)
+		return settings, true, err
+	case "spam.limit":
+		answer, err := s.trySpamLimit(req.Args)
+		return answer, true, err
 	case "spam.status":
 		status, err := s.spamStatus(req.Args)
 		return status, true, err
@@ -267,12 +273,21 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 	case "spam.show":
 		shown, err := s.showSpam(ctx, req.Args)
 		return shown, true, err
+	case "spam.find":
+		page, err := s.findSpamHits(ctx, req.Args)
+		return page, true, err
+	case "spam.view":
+		viewed, err := s.viewSpamArticle(ctx, req.Args)
+		return viewed, true, err
 	case "spam.test":
 		test, err := s.testSpam(ctx, req.Args)
 		return test, true, err
 	case "spam.rule.list":
 		list, err := s.listSpamRules(req.Args)
 		return list, true, err
+	case "spam.rule.check":
+		checked, err := s.checkSpamRule(ctx, req.Args)
+		return checked, true, err
 	case "spam.rule.try":
 		try, err := s.trySpamRule(ctx, req.Args)
 		return try, true, err

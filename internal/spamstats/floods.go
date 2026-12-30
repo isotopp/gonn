@@ -30,6 +30,24 @@ type floodID struct {
 	source spamhits.Source
 }
 
+// Flood is a flood that runs now.
+type Flood struct {
+	Check spamfilter.Check
+	// Source sent the article with which the flood began. Others may send the same.
+	spamhits.Source
+	// First and Last are when the first and the latest article came, and Articles is
+	// how many did. Those before the limit was passed are not among them, unless the
+	// check counts nothing.
+	First, Last time.Time
+	Articles    int
+	// Dropped is how many of them did not get in, whatever check or rule decided that,
+	// and DropsNow says that the latest did not.
+	Dropped  int
+	DropsNow bool
+	// Limit is the one that was passed.
+	Limit int
+}
+
 type flood struct {
 	id floodID
 	// source sent the article with which the flood began.
@@ -38,6 +56,9 @@ type flood struct {
 	// how many did.
 	first, last time.Time
 	articles    int
+	// dropped and dropsNow are those of Flood.
+	dropped  int
+	dropsNow bool
 	// count and limit are those with which it began.
 	count, limit int
 	// begun says that it is a flood, and logged that the log says so.
@@ -69,8 +90,22 @@ func newFloods() floods {
 	return floods{byID: map[floodID]*list.Element{}, order: list.New()}
 }
 
+// running returns the floods that have begun and not ended.
+func (f *floods) running(now time.Time) (list []Flood) {
+	for place := f.order.Front(); place != nil; place = place.Next() {
+		if one := place.Value.(*flood); one.begun && now.Sub(one.last) <= one.quiet() {
+			list = append(list, Flood{
+				Check: one.id.check, Source: one.source, First: one.first, Last: one.last, Articles: one.articles,
+				Dropped: one.dropped, DropsNow: one.dropsNow, Limit: one.limit,
+			})
+		}
+	}
+	return list
+}
+
 // add counts a hit, and returns its flood if that begins and is to be logged.
-func (f *floods) add(hit spamfilter.Hit, source spamhits.Source, at time.Time) *flood {
+func (f *floods) add(hit spamfilter.Hit, article spamhits.Article) *flood {
+	source, at := article.Source, article.At
 	id := floodID{check: hit.Check, key: hit.Key}
 	if hit.Key == "" {
 		id.source = source
@@ -86,10 +121,13 @@ func (f *floods) add(hit spamfilter.Hit, source spamhits.Source, at time.Time) *
 	f.order.MoveToFront(place)
 	one := place.Value.(*flood)
 	if !one.begun && at.Sub(one.first) > one.quiet() {
-		one.first, one.articles = at, 0 // Too few came in that time.
+		one.first, one.articles, one.dropped = at, 0, 0 // Too few came in that time.
 	}
 	one.last = at
 	one.articles++
+	if one.dropsNow = article.Result == spamhits.Dropped || article.Result == spamhits.Refused; one.dropsNow {
+		one.dropped++
+	}
 	if one.begun {
 		return nil
 	}

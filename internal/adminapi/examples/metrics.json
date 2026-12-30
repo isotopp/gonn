@@ -364,6 +364,12 @@
     "gonn_metabuf_written_bytes_total{metabuf=\"default\"}",
     "gonn_metabuf_size_bytes{metabuf=\"junk\"}",
     "gonn_metabuf_written_bytes_total{metabuf=\"junk\"}",
+    "gonn_spam_hits_total{check=\"body\",action=\"report\"}",
+    "gonn_spam_hits_total{check=\"body\",action=\"drop\"}",
+    "gonn_spam_hits_total{check=\"rule\",action=\"report\"}",
+    "gonn_spam_hits_total{check=\"rule\",action=\"drop\"}",
+    "gonn_spam_errors_total",
+    "gonn_spam_rule_hits_total{rule=\"casino\"}",
     "gonn_spool_syncs_total{buffer=\"default\"}",
     "gonn_spool_sync_seconds_total{buffer=\"default\"}",
     "gonn_spool_sync_duration_seconds{buffer=\"default\"}",
@@ -384,6 +390,7 @@
     "gonn_outbound_connections{peer=\"stuck.example\"}",
     "gonn_outbound_round_trip_seconds{peer=\"stuck.example\",command=\"ihave\"}",
     "gonn_outbound_round_trip_seconds{peer=\"stuck.example\",command=\"check\"}",
-    "gonn_outbound_round_trip_seconds{peer=\"stuck.example\",command=\"takethis\"}"
+    "gonn_outbound_round_trip_seconds{peer=\"stuck.example\",command=\"takethis\"}",
+    "gonn_spam_peer_hits_total{peer=\"sender.example\"}"
   ]
 }

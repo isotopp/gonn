@@ -107,7 +107,17 @@ export const areas: readonly Area[] = [
   } },
 ];
 
-const words = new Map(areas.flatMap(({ actions }) => Object.entries(actions)));
+/** Actions that change nothing, and so are not in the journal, but take long enough to be jobs. */
+export const checks: Readonly<Record<string, string>> = {
+  "spam.rule.try": "Try a spam rule",
+};
+
+/** What a job counts, as one and as many: how far it is, and its results. Without an entry, these are plain numbers. */
+export const counted: Readonly<Record<string, { readonly done: readonly [string, string]; readonly results: readonly [string, string] }>> = {
+  "spam.rule.try": { done: ["article", "articles"], results: ["hit", "hits"] },
+};
+
+const words = new Map([...areas.flatMap(({ actions }) => Object.entries(actions)), ...Object.entries(checks)]);
 
 /** What an action does, or undefined for one that has no words here. */
 export function wordsFor(action: string): string | undefined {

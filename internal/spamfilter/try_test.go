@@ -23,6 +23,13 @@ func TestTryIsWhatTheFilterDoes(t *testing.T) {
 		if fits, exempt := f.Try(rules, article); fits != wantFits || exempt != wantExempt {
 			t.Errorf("%s: fits %v, exempt %v; want %v, %v", when, fits, exempt, wantFits, wantExempt)
 		}
+		explained, exempt := f.Explain(rules, article)
+		if exempt != wantExempt || !exempt && (explained.Found && explained.InGroups) != wantFits {
+			t.Errorf("%s: explained as %+v, exempt %v", when, explained, exempt)
+		}
+		if explained.Found && string(explained.Text[explained.Start:explained.End]) != "casino" {
+			t.Errorf("%s: %+v is at another place", when, explained)
+		}
 	}
 	try("a hit, although an accept rule is in use", hit, true, false)
 	try("another article", other, false, false)

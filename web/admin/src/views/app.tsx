@@ -4,7 +4,7 @@ import { LoginForm } from "../../../shared/views/login";
 import { useApp } from "../../../shared/views/use";
 import type { Session } from "../logic/api";
 import type { App, State } from "../logic/app";
-import { findPage, handbookOf, mayOpen, menuOf, type Page } from "../logic/pages";
+import { entryOf, findPage, handbookOf, mayOpen, menuOf, type Page } from "../logic/pages";
 import { hashOf } from "../logic/place";
 import { clock } from "../logic/time";
 import { JobsBar } from "./jobs";
@@ -86,6 +86,8 @@ function Inside({ app, pages, state, host }: { app: App; pages: readonly Page[];
       document.getElementById("title")?.focus(); // The link goes with the menu, and to the page that is there already nobody arrives.
     }
   };
+  const menu = menuOf(pages, session.access);
+  const entry = entryOf(menu, findPage(pages, path)?.page.entry ?? path);
   return (
     <>
       <button class="button skip" onClick={() => document.getElementById("title")?.focus()}>Skip to the page</button>
@@ -106,10 +108,10 @@ function Inside({ app, pages, state, host }: { app: App; pages: readonly Page[];
         }}>
           <p class="pages-account quiet">Logged in as <Account session={session} /></p>
           <ul class="pages-list">
-            {menuOf(pages, session.access).map((page) => (
+            {menu.map((page) => (
               <li key={page.path}>
                 <a class="pages-link" href={hashOf({ path: page.path, query: {} })} onClick={follow}
-                  aria-current={page.path === path ? "page" : page.path !== "/" && path.startsWith(`${page.path}/`) ? "true" : undefined}>{page.title}</a>
+                  aria-current={page !== entry ? undefined : page.path === path ? "page" : "true"}>{page.title}</a>
               </li>
             ))}
           </ul>

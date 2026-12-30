@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"gonn/internal/control"
 	"gonn/internal/groups"
 	"gonn/internal/metadata"
 	"gonn/internal/proposals"
@@ -100,6 +101,8 @@ type choice struct {
 	moderated map[string]bool
 	// hierarchy is set if the groups are to be all proposals in it.
 	hierarchy string
+	// like is the group that stood for its hierarchy.
+	like string
 	// settled names the groups that need not be created.
 	settled string
 }
@@ -179,7 +182,7 @@ func (v unknownView) chooseLike(args []string) (choice, error) {
 	if args[0] != "" && args[0] != ChoiceOf(list.Groups) {
 		return choice{}, ErrChoiceChanged
 	}
-	chosen := choice{groups: list.Groups, moderated: map[string]bool{}, hierarchy: proposals.Hierarchy(args[1])}
+	chosen := choice{groups: list.Groups, moderated: map[string]bool{}, hierarchy: proposals.Hierarchy(args[1]), like: args[1]}
 	for _, group := range list.Groups {
 		chosen.moderated[group.Name] = group.Moderated || group.MaybeModerated
 	}
@@ -308,6 +311,9 @@ func (a *Service) createChosen(ctx context.Context, view unknownView, chosen cho
 	}
 	if err := a.saveGroups(next); err != nil {
 		return "", err
+	}
+	if chosen.hierarchy != "" { // The arguments have only one of them.
+		control.NameThings(ctx, slices.DeleteFunc(slices.Clone(names), func(name string) bool { return name == chosen.like }))
 	}
 	a.recordGroupChanges(names, nil, metadata.CreatorOperator)
 	if err := a.resolveNewgroups(context.WithoutCancel(ctx), resolved); err != nil {

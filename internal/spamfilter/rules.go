@@ -74,6 +74,20 @@ func (f *Filter) RuleNames() []string {
 	return list
 }
 
+// TopRules returns the names of at most n rules in use: those with the most hits, and
+// after them others by name.
+func (f *Filter) TopRules(n int) []string {
+	rules := f.rules.Load()
+	hits := make(map[string]int64, rules.Len())
+	list := make([]string, rules.Len())
+	for i := range list {
+		list[i] = rules.At(i).Name
+		hits[list[i]] = rules.hits[i].count.Load()
+	}
+	slices.SortFunc(list, func(a, b string) int { return cmp.Or(cmp.Compare(hits[b], hits[a]), cmp.Compare(a, b)) })
+	return list[:min(n, len(list))]
+}
+
 // RestoreRuleHits sets the hits of the rules to those of an earlier run. Those of
 // a rule that is gone, or finds other articles now, are left out.
 func (f *Filter) RestoreRuleHits(list []metadata.SpamRuleHits) {
@@ -134,9 +148,24 @@ func (f *Filter) Try(rules spamrules.Rules, candidate Article) (fits, exempt boo
 	return len(s.search(rules).Rules) > 0, false
 }
 
+// Explain says why one rule (spamrules.Alone) fits the article, or does not. The text is
+// a copy. Try would say that it fits if explained is Found and InGroups, and not exempt.
+func (f *Filter) Explain(rules spamrules.Rules, candidate Article) (explained spamrules.Explained, exempt bool) {
+	settings := f.current.Load()
+	s := newSubject(f, settings, candidate, true)
+	defer s.release()
+	explained = rules.Explain(s.forRules())
+	explained.Text = bytes.Clone(explained.Text)
+	return explained, settings.exempts(candidate)
+}
+
 // search finds the rules that the article fits.
 func (s *subject) search(rules spamrules.Rules) spamrules.Found {
-	return rules.Search(spamrules.Article{Groups: s.Parsed.Newsgroups, Arrived: s.Arrived, Text: s.ruleText})
+	return rules.Search(s.forRules())
+}
+
+func (s *subject) forRules() spamrules.Article {
+	return spamrules.Article{Groups: s.Parsed.Newsgroups, Arrived: s.Arrived, Text: s.ruleText}
 }
 
 // ruleText returns a field of the article for the rules. It stays as it is until the

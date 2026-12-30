@@ -1,0 +1,56 @@
+{
+  "rules": [
+    {
+      "mark": "HD9AFhupma8a4Y3q-FOTXg",
+      "state": {
+        "name": "faq",
+        "field": "from",
+        "pattern": "faq@example\\.org",
+        "action": "accept",
+        "groups": "local.*",
+        "comment": "monthly FAQ",
+        "until": ""
+      },
+      "now": {
+        "over": false,
+        "hits": 0,
+        "last_hit": null
+      }
+    },
+    {
+      "mark": "ULT8rCjrXTVjSjUSFyJzRg",
+      "state": {
+        "name": "casino",
+        "field": "url",
+        "pattern": "casino\\.example",
+        "action": "report",
+        "groups": "",
+        "comment": "since December",
+        "until": "2027-03-31"
+      },
+      "now": {
+        "over": false,
+        "hits": 1204,
+        "last_hit": "2026-12-30T11:25:01Z"
+      }
+    },
+    {
+      "mark": "9f1yDbYl7NcW9QzqeMtSRw",
+      "state": {
+        "name": "check",
+        "field": "body",
+        "pattern": "\\d{30}",
+        "action": "drop",
+        "groups": "",
+        "comment": "<img src=x onerror=boom()>\u202egnp",
+        "until": "2026-01-31"
+      },
+      "now": {
+        "over": true,
+        "hits": 3,
+        "last_hit": "2026-01-02T08:00:00Z"
+      }
+    }
+  ],
+  "articles_cut": 7
+}

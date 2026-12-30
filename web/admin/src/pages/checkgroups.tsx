@@ -74,7 +74,7 @@ export function CheckgroupsPage({ app, params }: PageProps) {
         {ways}
         <OutcomeNotice title={chosenOf(done) > 0 ? `${plural(chosenOf(done), "change")} made` : "Recorded, and no group was changed"} about={done}>
           <Summary counts={done} />
-          {done.left_out > 0 && <p class="decide-text">{plural(done.left_out, "change was", "changes were")} left out. Those groups are as they were.</p>}
+          {done.left_out > 0 && <p class="decide-text">{plural(done.left_out, "change was", "changes were")} left out. {done.left_out === 1 ? "That group is as it was." : "Those groups are as they were."}</p>}
           <p class="decide-text">The message is off the list.</p>
         </OutcomeNotice>
       </>

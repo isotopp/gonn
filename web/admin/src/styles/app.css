@@ -231,7 +231,7 @@
 .group-pager .button { display: inline-flex; align-items: center; }
 .group-uses { margin-bottom: var(--space-5); }
 .group-note { display: block; }
-.group-below { display: none; overflow-wrap: anywhere; }
+.group-below, .spam-below { display: none; overflow-wrap: anywhere; }
 .group-peers { margin: 0; padding: 0; list-style: none; }
 
 /* Control messages. Only a genuine one has a filled badge. */
@@ -475,7 +475,7 @@
   .table-head, .table-cell { padding-inline: var(--space-3); }
   .table-head.is-wide, .table-cell.is-wide { display: none; }
   .groups .table-rows { overflow-wrap: anywhere; }
-  .group-below { display: block; }
+  .group-below, .spam-below { display: block; }
 }
 
 /* Unknown groups and the junk list (pages/unknown.tsx, pages/junk.tsx). */
@@ -505,3 +505,70 @@
 /* A long name breaks, and leaves the button its width. */
 .dialog-title { min-width: 0; overflow-wrap: anywhere; }
 .dialog-header .button { flex: none; }
+
+/* The spam filter (pages/spam.tsx). */
+.spam-text { margin: 0 0 var(--space-3); }
+.spam-quiet { max-width: none; margin: 0 0 var(--space-3); }
+.spam-hits { display: block; white-space: nowrap; }
+
+/* The checks of the spam filter (pages/spam-checks.tsx). */
+.part-inside { padding-block: var(--space-4); border-top: var(--border) solid var(--color-line); }
+.checks-finds { font-size: var(--text-normal); font-weight: normal; }
+/* It has up to two lines on most screens. What is below must not move with each digit. */
+.checks-trial { min-height: calc(2 * var(--text-normal) * var(--line-normal)); }
+.checks-trial .is-old { opacity: 0.6; }
+.checks-line { margin: 0 0 var(--space-3); }
+.checks-hits { max-height: var(--height-text); margin: 0 0 var(--space-3); padding: 0; overflow-y: auto; list-style: none; overflow-wrap: anywhere; }
+.checks-hit { padding: var(--space-2) 0; border-top: var(--border) solid var(--color-line); }
+.checks-said { min-height: calc(var(--text-normal) * var(--line-normal)); margin: 0 0 var(--space-2); overflow-wrap: anywhere; }
+.checks-answer { margin: 0; white-space: pre-line; }
+
+/* The hits and an article (pages/spam-hits.tsx, pages/spam-article.tsx). Marks above and below letters, of which a stranger can write any number, stay in the row. */
+.spam-search { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); margin-bottom: var(--space-3); }
+.spam-search .form-field { flex: 1 1 var(--width-form); max-width: var(--width-dialog); min-width: 0; margin: 0; }
+.spam-range { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); margin: var(--space-3) 0; }
+.spam-range .group-range { margin: 0; }
+.hits { margin: 0 0 var(--space-4); padding: 0; border: var(--border) solid var(--color-line); border-radius: var(--radius-large); background: var(--color-panel); list-style: none; }
+.hits.is-old { opacity: 0.6; }
+.hits.is-inner { margin: 0 var(--space-3) var(--space-3) var(--space-5); background: var(--color-page); }
+.hit-row { border-bottom: var(--border) solid var(--color-line); }
+.hit { display: grid; grid-template-columns: var(--width-author) 1fr var(--width-author) var(--width-author); gap: 0 var(--space-3); padding: var(--space-2) var(--space-4); }
+.hit-what, .hit-found, .hit-result { min-width: 0; overflow-wrap: anywhere; }
+.hit-time { font-variant-numeric: tabular-nums; }
+.hit-subject { overflow-wrap: anywhere; }
+.hit-subject.is-gone { font-style: italic; }
+.hit-line { display: block; overflow: hidden; }
+.hit-what { overflow: hidden; padding: var(--focus); margin: calc(-1 * var(--focus)); }
+.hit-dropped { font-weight: var(--weight-strong); }
+.hit-flood { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); margin: 0; padding: 0 var(--space-4) var(--space-3); }
+.spam-fate { margin-bottom: var(--space-4); }
+.message-facts .fact, .spam-attachments, .spam-header { overflow: hidden; }
+.spam-header { display: block; }
+.spam-attachments { margin: 0 0 var(--space-4); padding-inline-start: var(--space-5); }
+.spam-trait { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-1) 0; accent-color: var(--color-accent); }
+.spam-trait-text { min-width: 0; overflow: hidden; }
+@media (max-width: 40em) {
+  .hit { grid-template-columns: 1fr 1fr; padding-inline: var(--space-3); }
+  .hit-time { grid-column: 1 / -1; color: var(--color-text-quiet); font-size: var(--text-small); }
+  .hit-what { grid-column: 1 / -1; }
+  .hits.is-inner { margin-inline: var(--space-2); }
+}
+
+/* The rules of the spam filter (pages/spam-rules.tsx). */
+.rules .spam-text { margin-top: var(--space-3); }
+.rule-code { overflow-wrap: anywhere; }
+.rule-line { display: block; }
+.rule-until { white-space: nowrap; }
+.rule-said { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.rule-place { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: var(--space-2) 0; }
+.rule-mark { border-bottom: var(--border-strong) solid var(--color-accent); background: var(--color-selected); color: inherit; }
+.rule-place .rule-mark { border-color: var(--color-error); }
+/* A place without a text, as that of \b. */
+.rule-mark.is-empty { border-bottom: 0; border-inline-start: var(--border-strong) solid var(--color-accent); }
+/* The try on the stored articles (pages/spam-try.tsx). */
+.try-days { max-width: var(--width-author); }
+.try-other .problem { margin-top: var(--space-3); }
+.try-other .job-text { margin-bottom: var(--space-3); }
+.is-tried.hits { margin: var(--space-3) 0 0; background: var(--color-page); }
+.is-tried .hit { grid-template-columns: var(--width-author) 1fr; }
+.rule-found { position: relative; margin-top: var(--space-2); }

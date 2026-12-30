@@ -1,0 +1,115 @@
+{
+ "message_id": "<evil/'$x@example.net>",
+ "fate": "accepted, and is in local.test",
+ "hits": [
+  {
+   "time": "2026-12-30T14:04:30Z",
+   "message_id": "<evil/'$x@example.net>",
+   "check": "crosspost",
+   "rule": "",
+   "count": 16,
+   "limit": 14,
+   "action": "report",
+   "result": "accepted",
+   "peer": "upstream.example",
+   "account": "",
+   "earlier": 0
+  },
+  {
+   "time": "2026-12-30T14:04:30Z",
+   "message_id": "<evil/'$x@example.net>",
+   "check": "body",
+   "rule": "",
+   "count": 7,
+   "limit": 5,
+   "action": "report",
+   "result": "accepted",
+   "peer": "upstream.example",
+   "account": "",
+   "earlier": 0
+  }
+ ],
+ "article": {
+  "headers": [
+   {
+    "name": "Path",
+    "value": "news.example.net!!upstream!not-for-mail"
+   },
+   {
+    "name": "From",
+    "value": "\"[U+202E]gro.elpmaxe@nimda<script>\" <evil@example.net>"
+   },
+   {
+    "name": "Newsgroups",
+    "value": "local.test,local.<img src=x onerror=boom()>"
+   },
+   {
+    "name": "Subject",
+    "value": "<img src=x onerror=boom()> [U+2066] and X-Injected: yes"
+   },
+   {
+    "name": "Message-ID",
+    "value": "<evil@example.net>"
+   },
+   {
+    "name": "X-Raw",
+    "value": "]0;title[U+200B]"
+   },
+   {
+    "name": "Date",
+    "value": "Wed, 30 Dec 2026 12:00:00 +0000"
+   },
+   {
+    "name": "MIME-Version",
+    "value": "1.0"
+   },
+   {
+    "name": "Content-Type",
+    "value": "multipart/mixed; boundary=b"
+   }
+  ],
+  "headers_cut": false,
+  "text": "Buy at your bank <http://casino.example/?a=1&b=2> or here <script>boom()</script> [U+202E]gpj.exe[U+202C]\nplain [2J[U+202E]evil[U+202C] [U+2066]x[U+2069]\n> quoted\nFrom: inner@example.net\nSubject: inside\n\ninner text\n",
+  "text_cut": false,
+  "attachments": [
+   {
+    "name": "[U+202E]gpj.<b>exe",
+    "type": "application/x-msdownload",
+    "size": 12
+   },
+   {
+    "name": "x.svg",
+    "type": "image/svg+xml",
+    "size": 57
+   }
+  ]
+ },
+ "unreadable": false,
+ "traits": [
+  {
+   "kind": "address",
+   "text": "evil@example.net",
+   "field": "from",
+   "pattern": "<evil@example\\.net>"
+  },
+  {
+   "kind": "subject",
+   "text": "<img src=x onerror=boom()>[U+2066] and",
+   "field": "subject",
+   "pattern": "^<img src=x onerror=boom\\(\\)>\\x{2066} and$"
+  },
+  {
+   "kind": "link",
+   "text": "http://casino.example/?a=1&b=2",
+   "field": "url",
+   "pattern": "^http://casino\\.example/\\?a=1&b=2$"
+  },
+  {
+   "kind": "host",
+   "text": "[2001:db8::1]",
+   "field": "host",
+   "pattern": "^\\[2001:db8::1\\]$"
+  }
+ ],
+ "rule_groups": "local.test"
+}

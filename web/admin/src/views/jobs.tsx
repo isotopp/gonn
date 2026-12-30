@@ -2,7 +2,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { classes } from "../../../shared/views/classes";
 import { useApp } from "../../../shared/views/use";
-import { jobTitle } from "../logic/actions";
+import { counted, jobTitle } from "../logic/actions";
 import type { App } from "../logic/app";
 import { isRunning, jobKey, JobRun, type Job, type JobDetails } from "../logic/jobs";
 import { addressOf } from "../logic/place";
@@ -21,12 +21,17 @@ function stateOf({ state, stopped_by }: Job): string {
   }
 }
 
-function progressOf({ progress }: Job): string {
+/** A number with what it counts, or alone. */
+function countOf(number: number, words: readonly [string, string] | undefined): string {
+  return words ? `${count(number)} ${words[number === 1 ? 0 : 1]}` : count(number);
+}
+
+function progressOf({ kind, progress }: Job): string {
   if (!progress) {
     return "";
   }
   const { done, total } = progress;
-  return total > 0 ? `${Math.min(Math.floor((100 * done) / total), 100)} %` : `${count(done)} so far`;
+  return total > 0 ? `${Math.min(Math.floor((100 * done) / total), 100)} %` : `${countOf(done, counted[kind]?.done)} so far`;
 }
 
 /** The line that every page has while a job runs or after one has ended. It is only for accounts with full access. */
@@ -102,7 +107,7 @@ export function JobView({ app, job, children }: { app: App; job: Job; children?:
       <p class="job-text">
         <strong class={classes(job.state === "failed" && "error")}><bdi>{stopping ? "Stopping" : stateOf(job)}</bdi></strong>
         {running && progress && <> · {progress.total > 0 ? `${count(progress.done)} of ${count(progress.total)}, ` : ""}{progressOf(job)}</>}
-        {job.result_count > 0 && <> · {job.result_count === 1 ? "1 result" : `${count(job.result_count)} results`}</>}
+        {job.result_count > 0 && <> · {countOf(job.result_count, counted[job.kind]?.results ?? ["result", "results"])}</>}
       </p>
       {running && progress && progress.total > 0 && (
         <progress class="job-progress" aria-label="Progress" max={progress.total} value={Math.min(progress.done, progress.total)} />
@@ -130,9 +135,14 @@ export function JobView({ app, job, children }: { app: App; job: Job; children?:
  * Confirm. If one of the kind runs already, whoever started it, it is there from the
  * beginning. JobPanel shows it. `onEnd` is called when one ends that the page has seen
  * run, for what the page has to load again.
+ *
+ * With `about`, it is only about jobs for which `aboutOf` gives the same, and one of those
+ * that has ended is there too. `aboutOf` must always be the same function.
  */
-export function useJob<Result = unknown, Answer = unknown>(app: App, kind: string, onEnd?: () => void): JobRun<Result, Answer> {
-  const run = useMemo(() => new JobRun<Result, Answer>(app, kind), [app, kind]);
+export function useJob<Result = unknown, Answer = unknown>(app: App, kind: string, { onEnd, about, aboutOf }: {
+  onEnd?: () => void; about?: string; aboutOf?: (job: Job) => string | undefined;
+} = {}): JobRun<Result, Answer> {
+  const run = useMemo(() => new JobRun<Result, Answer>(app, kind, aboutOf && ((job) => aboutOf(job) === about)), [app, kind, about, aboutOf]);
   useApp(run);
   useLayoutEffect(() => {
     run.attach();

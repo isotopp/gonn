@@ -81,13 +81,15 @@ The calls below `/admin/api/` belong to the admin app, which is part of the prog
 
 An [admin account](cli.md#admin-accounts) logs in with its name and password. Its session ends after an hour without use, after 12 hours in any case, when gonn stops, when `web.admin` is turned off, and at once when the account is disabled, removed or gets another password. An account has at most 20 sessions; one more ends its oldest. A read-only account sees only the statistics: of the peers, their names, which feeds they have, whether these are paused, and the numbers, but no address, login or other setting. No account sees a stored password. Failed logins count together with those of [all other logins](#authentication-for-the-peers-calls), and are in the log with `service=admin`.
 
-The app lists what needs attention, by the rules of the [example alerts](../handbook/11-monitoring.md#alerts) and with the same limits. It adds free space below twice `disk.min-free`, control messages that wait for review, and unknown groups that wait for a decision. A rule about a time, such as an hour without articles, needs the [history of metrics](metrics.md#the-history-of-metrics) for that time first. A read-only account sees this list too. It has names of peers and buffers, but none of groups, and no text of an error.
+The app lists what needs attention, by the rules of the [example alerts](../handbook/11-monitoring.md#alerts) and with the same limits. It adds free space below twice `disk.min-free`, control messages that wait for review, unknown groups that wait for a decision, and a spam filter that drops articles and keeps no copies. A rule about a time, such as an hour without articles, needs the [history of metrics](metrics.md#the-history-of-metrics) for that time first. A read-only account sees this list too. It has names of peers and buffers, but none of groups, and no text of an error.
 
 The interface does not change every setting. Those that name a file or a program, `mail.server`, `mail.username`, `mail.from` and `web.trusted-proxies` stay with `gonn config set` and `site.yaml`, so that a stolen session gets no further than the news site; gonn refuses them whatever the browser sends. Settings that need a restart stay there too. [`gonn config show --sources --output json`](json-output.md#gonn-config-show) says for each setting whether the web may change it.
 
 Each change that an account makes is in the [journal](cli.md#gonn-admin) under its name. A change that has begun goes on if the browser goes away.
 
 What takes long runs as a job in the background: at most 4 at once, and only one of each kind. A job goes on if the browser goes away, and everybody with full access sees it, and for an hour what became of it. It is in the journal when it ends, under the name of whoever started it, also if somebody stopped it. Expiry and the check of the stores can be stopped. When gonn stops, all jobs end.
+
+The try of a spam rule is such a job, and does what [`gonn spam rule try`](cli.md#trying-a-rule) does. It keeps the latest 1,000 hits and counts the others. Everybody with full access sees which rule it tries. It changes nothing, so it is not in the journal.
 
 ## Authentication for the peers' calls
 

@@ -20,6 +20,7 @@ import (
 	"gonn/internal/article"
 	"gonn/internal/articletext"
 	"gonn/internal/checkgroups"
+	"gonn/internal/control"
 	"gonn/internal/controlkeys"
 	"gonn/internal/groups"
 	"gonn/internal/metadata"
@@ -949,7 +950,7 @@ func (a *Service) ReviewControl(ctx context.Context, args []string, approve bool
 	a.groupsMu.Lock()
 	defer a.groupsMu.Unlock()
 	id := args[0]
-	control, found, err := a.controls.PendingControl(ctx, id)
+	message, found, err := a.controls.PendingControl(ctx, id)
 	if err != nil {
 		return "", err
 	}
@@ -958,22 +959,23 @@ func (a *Service) ReviewControl(ctx context.Context, args []string, approve bool
 	}
 
 	if approve {
-		if err := checkApprovable(control); err != nil {
+		if err := checkApprovable(message); err != nil {
 			return "", err
 		}
-		if control.Checkgroups != nil {
+		if message.Checkgroups != nil {
 			return "", fmt.Errorf("approving a checkgroups changes no group; print its script with "+
 				"gonn group control checkgroups %s, review it and run it", id)
 		}
-		change, err := controlChange(a.groups, control)
+		change, err := controlChange(a.groups, message)
 		if err != nil {
 			return "", err
 		}
 		if err := a.saveGroups(change.next); err != nil {
 			return "", err
 		}
-		a.recordGroupChanges(change.added, change.removed, controlCreator(control))
-		if err := a.recordAppliedControl(ctx, control, []string{id}); err != nil {
+		control.NameThings(ctx, change.names())
+		a.recordGroupChanges(change.added, change.removed, controlCreator(message))
+		if err := a.recordAppliedControl(ctx, message, []string{id}); err != nil {
 			return "", err
 		}
 		return id + "\n", nil

@@ -280,6 +280,25 @@ tests:
               description: "Look for 'user database failed', 'reader request failed', 'local post' and 'post not sent to the moderator' in the log."
       - {eval_time: 100m, alertname: GonnWebReaderFailing}
 
+  # The spam filter fails on one article. Spam that it finds is no reason for an alert.
+  - interval: 1m
+    input_series:
+      - series: 'gonn_spam_errors_total{job="gonn",instance="h"}'
+        values: '0x10 1x110'
+      - series: 'gonn_spam_errors_total{job="gonn",instance="ok"}'
+        values: '0x120'
+      - series: 'gonn_spam_hits_total{job="gonn",instance="ok",check="body",action="drop"}'
+        values: '0+100x120'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: GonnSpamFilterFailing
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: gonn, instance: h}
+            exp_annotations:
+              summary: "the spam filter of gonn on h fails"
+              description: "Articles went past it unchecked. This is an error in gonn: report it, with 'the spam filter failed, the article goes past it' from the log."
+      - {eval_time: 100m, alertname: GonnSpamFilterFailing}
+
   # The header file stops on one site. On the others it is made again, catches up
   # after a burst, or is switched off, which has no lag.
   - interval: 1m

@@ -23,7 +23,7 @@ const (
 
 // migrations has the steps from oldestSchema on. Each brings a file to the next
 // version, so a new step goes at the end.
-var migrations = [...]string{addSignatures, addUnknownGroups, addSpam, addJournal}
+var migrations = [...]string{addSignatures, addUnknownGroups, addSpam, addJournal, addSpamDropped}
 
 // addSignatures brings a file from version 15 to 16. The entries that it has
 // were never checked, and nobody knows when an applied message was signed,
@@ -132,6 +132,12 @@ CREATE TABLE journal (
 );
 `
 
+// addSpamDropped brings a file from version 19 to 20. It is not known which of the hits
+// that are there dropped an article, so for a week they count as reported.
+const addSpamDropped = `
+ALTER TABLE spam_hours ADD COLUMN dropped INTEGER NOT NULL DEFAULT 0;
+`
+
 // schema is the whole database.
 //
 // A pending control is a control message that waits for the operator's
@@ -223,7 +229,7 @@ CREATE TABLE applied_checkgroups (
 	serial TEXT NOT NULL,
 	signed INTEGER NOT NULL DEFAULT 0
 ) WITHOUT ROWID;
-` + appliedGroupControls + addUnknownGroups + addSpam + addJournal
+` + appliedGroupControls + addUnknownGroups + addSpam + addJournal + addSpamDropped
 
 const appliedGroupControls = `
 CREATE TABLE applied_group_controls (

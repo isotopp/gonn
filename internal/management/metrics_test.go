@@ -65,7 +65,7 @@ func latencyFixture() counters.Snapshot {
 	c.SpamChecks = observed(4*time.Microsecond, 30*time.Microsecond)
 	c.SpamCounts = counters.SpamCounts{
 		Reported: 8, Checks: []counters.SpamHits{{Name: "body", Reported: 7, Dropped: 2}, {Name: "rule", Reported: 3}},
-		Peers: []counters.SpamHits{{Name: "sender.example", Reported: 9, Dropped: 1}}, Rules: []counters.SpamRuleHits{{Name: "casino", Hits: 5}},
+		Peers: []counters.SpamHits{{Name: "sender.example", Reported: 9, Dropped: 1}}, Rules: []counters.SpamRuleHits{{Name: "casino", Hits: 5, Kept: true}},
 	}
 	c.SpamKeys = []counters.SpamKeys{{Check: "body", Keys: 1234, Dropped: 6}}
 	c.SyncRounds = 3
@@ -389,6 +389,9 @@ func TestSpamMetrics(t *testing.T) {
 	}
 	var snapshot counters.Snapshot
 	(&Service{spam: filter, spamStats: stats}).countSpam(&snapshot, registry)
+	if rules := snapshot.SpamCounts.Rules; len(rules) != 1 || !rules[0].Kept {
+		t.Errorf("the history does not have the rule: %+v", rules)
+	}
 	var got []string
 	for _, line := range strings.Split(prometheusText(snapshot), "\n") {
 		if strings.HasPrefix(line, "gonn_spam_") && !strings.HasPrefix(line, "gonn_spam_check_seconds") && !strings.HasSuffix(line, " 0") {

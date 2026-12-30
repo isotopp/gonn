@@ -74,7 +74,7 @@ interface PartProps {
 
 function Part({ app, data, title, action, path, button, does, takes, wrong, lastName = "Last run", note, blocked, hidden, children, onEnd }: PartProps) {
   const id = useId();
-  const run = useJob<never, { text: string }>(app, action, onEnd); // Its end is in the journal by then.
+  const run = useJob<never, { text: string }>(app, action, { onEnd }); // Its end is in the journal by then.
   const { job, starting } = run.state;
   const busy = starting || (job !== undefined && isRunning(job));
   const off = busy || blocked !== undefined;

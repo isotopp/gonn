@@ -445,7 +445,7 @@ The [spam filter](nntp-responses.md#the-spam-filter) looks at the articles of pe
 | Command | Does |
 |---|---|
 | `spam mode <check> <off\|report\|drop> [--yes]` | Set `spam.<check>`, as `config set` does. The checks are `crosspost`, `binary`, `body`, `sender` and `host`. With `drop`, first make a buffer if [`spam`](#the-group-spam) has none. Says how much space that takes and asks first on a terminal. |
-| `spam status [--output json]` | Show the mode and the limits of each check, how many articles and posts it hit in the last day and the last week, and which groups are left out. |
+| `spam status [--output json]` | Show the mode and the limits of each check, how many articles and posts it hit in the last day and the last week, and which groups are left out. It also shows how many hits dropped the article, floods that run now, and how many rules are past their last day, if there are any. If gonn drops articles [without copies](#the-group-spam), it says so. |
 | `spam list [--check <check>] [--rule <name>] [--peer <peer>] [--account <username>] [--limit <n>] [--output json]` | List [what the filter found](#the-list-of-hits), the latest first: 50 hits, or `--limit`, with 0 for all. The other options leave out all other hits. `--check rule` lists those of all your rules. |
 | `spam show <message-id> [--full] [--output json]` | Show what became of an article, its hits, and the article itself, if it is still here. A long one is cut unless `--full` is set. |
 | `spam test <file\|message-id> [--output json]` | Say what the filter would do with an article if a peer sent it now, and [count nothing](#the-list-of-hits). `-` reads standard input. |
@@ -483,11 +483,12 @@ A command that sets `drop` changes nothing, and says why, if
 - a storage rule uses the metabuf `spam`,
 - it has to make a buffer, and other storage changes are staged,
 - it has to make a buffer, and the disk has too little room for it above [`disk.min-free`](site-yaml.md#runtime-settings),
+- it has to make a buffer of another size than it asked about, or found one when it asked that is gone now. `--yes` agrees to any size,
 - the setting or the rule cannot be saved. The new buffer is removed again.
 
 A site that carries an ordinary group `spam` keeps it and gets no buffer. gonn then drops articles without keeping copies, and the command says so.
 
-An edit of `site.yaml` or `spam-rules.yaml` by hand makes no buffer. gonn then drops articles without copies. `gonn reload` takes the edit and prints a warning with the command that makes the buffer:
+An edit of `site.yaml` or `spam-rules.yaml` by hand makes no buffer. gonn then drops articles without copies. `gonn spam status` says so, and so do the admin interface, which can make the buffer too, and the log at each start. `gonn reload` takes the edit and prints a warning with the command that makes the buffer:
 
 ```console
 $ gonn reload

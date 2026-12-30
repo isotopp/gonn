@@ -34,7 +34,8 @@
 //	handle(s, "POST /storage/buffers/{buffer}/drain", stoppableJob("storage.buffer.drain", bufferArgument), changes(buffers))
 //
 // Any action can be one. If it reports to control.ReporterOf(ctx), the job has its
-// progress and its results. A function of do can start a job too, with call.start.
+// progress and its results. A function of do can start a job too, with call.start,
+// or with call.startShowing if the job is to say what it was started with.
 // Everybody with full access sees all jobs, and may stop those that are registered with
 // stoppableJob.
 //
@@ -179,8 +180,10 @@ type Service struct {
 	// places has an entry for each request that is worked on, and each action.
 	places chan struct{}
 	// turn has an entry while a change is at work, from its check to its end.
-	turn    chan struct{}
-	actions sync.WaitGroup
+	turn chan struct{}
+	// ruleChecks has an entry for each check of a rule at work.
+	ruleChecks chan struct{}
+	actions    sync.WaitGroup
 }
 
 // New returns the interface, which expects requests with their whole path, Prefix
@@ -188,7 +191,8 @@ type Service struct {
 func New(options Options) *Service {
 	s := &Service{
 		options: options, mux: http.NewServeMux(), places: make(chan struct{}, maxAtOnce), turn: make(chan struct{}, 1),
-		sessions: sessions{accounts: options.Accounts},
+		ruleChecks: make(chan struct{}, maxRuleChecks),
+		sessions:   sessions{accounts: options.Accounts},
 	}
 	register(s)
 	return s

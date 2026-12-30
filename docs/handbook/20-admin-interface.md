@@ -224,6 +224,8 @@ Below it is the list, the worst first. **What to do** leads to the part of this 
 
 - free space below twice [`disk.min-free`](../reference/environment.md#free-space). Below `disk.min-free` itself, gonn takes no more articles.
 - [control messages](07-groups.md#the-review-list) that wait for review, and [unknown groups](07-groups.md#from-the-list-to-the-decision) that wait for a decision.
+- a [flood of spam](19-spam-filter.md#floods) that runs now, and whether its articles get into the groups. It leaves the list when the flood is over.
+- [rules of the spam filter](19-spam-filter.md#keep-something-out) past their last day. They no longer do anything.
 - what gonn could not read, since then the list may lack something.
 
 **The list cannot say that gonn is down,** nor that the port cannot be reached from outside: gonn cannot see either. For that you need a [check from another machine](11-monitoring.md#external-checks).
@@ -328,6 +330,23 @@ The page has no names. Who posts what is not in the statistics.
 
 If searches are [switched off](12-maintenance.md#the-header-file-for-searches), the page says that it has no values.
 
+### Spam filter: what does it find?
+
+The page has what [`gonn spam status`](19-spam-filter.md#read-the-reports) shows, and the past.
+
+- **Floods** that run now are at the top, the largest first, with who sent the first article. "They get through" means that no check or rule drops them: [decide what to do](19-spam-filter.md#floods).
+- **Checks** has the mode and limit of each check, and its hits of the last day and week, those that were only reported and those that were dropped apart. If nothing was found, or all checks are off, the page says so.
+
+| Chart | Look for |
+|---|---|
+| Hits by check | A sudden rise is a flood, or a check that is wrong about something new. |
+| Hits by peer | A peer that stands out for long. Tell its operator. |
+| Hits by rule | A rule that hits far more than you meant it to, or one that no longer hits and can go. |
+
+The last two have the five with the most hits in the time that you see. gonn keeps the past of the 50 rules with the most hits.
+
+A read-only account sees all rules together and not their names, since a name can say whom a rule is about. For a flood that a reader sends, it sees "a reader".
+
 ### Groups, readers and what belongs to them
 
 These are pages to change something. Other chapters explain them, beside the commands that do the same:
@@ -394,7 +413,7 @@ $ gonn admin log --site /var/lib/gonn --limit 4
 | The last day | `gonn admin log --since 24h` |
 | Only one kind of change | `gonn admin log --action config.set` |
 
-**An entry has at most 20 names.** A list of groups or a `checkgroups` can change thousands. Then the entry names the removed groups first and says how many more there are, and `--about` finds only those that it names. The log has every removed group.
+**An entry has at most 20 names.** A list of groups, a `checkgroups` or an approval of a whole hierarchy can change more. Then the entry names the removed groups first and says how many more there are, and `--about` finds only those that it names. The log has every removed group.
 
 **What is not in it:** passwords, commands that only show something, what gonn does by itself, such as the daily expiry or a signed control message that takes effect, and what a peer changes in its own subscription. An edit of a file by hand is not in it either, only the `gonn reload` after it. The [command reference](../reference/cli.md#the-journal-of-changes) has the details.
 

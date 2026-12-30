@@ -239,21 +239,46 @@ With `--output json`, the commands on this page print one JSON document, indente
 ```json
 {
   "checks": [
-    { "check": "crosspost", "mode": "report", "limits": [{ "setting": "spam.crosspost-limit", "value": 14 }], "hits": { "last_day": 3, "last_week": 41 } },
-    { "check": "binary", "mode": "report", "limits": [], "hits": { "last_day": 0, "last_week": 2 } },
-    { "check": "body", "mode": "report", "limits": [{ "setting": "spam.body-limit", "value": 5 }, { "setting": "spam.body-followup-limit", "value": 10 }], "hits": { "last_day": 120, "last_week": 310 } },
-    { "check": "sender", "mode": "report", "limits": [{ "setting": "spam.sender-limit", "value": 20 }], "hits": { "last_day": 95, "last_week": 95 } },
-    { "check": "host", "mode": "report", "limits": [{ "setting": "spam.host-limit", "value": 20 }], "hits": { "last_day": 0, "last_week": 0 } }
+    { "check": "crosspost", "mode": "drop", "limits": [{ "setting": "spam.crosspost-limit", "value": 14 }], "hits": { "last_day": 3, "last_week": 41, "dropped_last_day": 3, "dropped_last_week": 3 } },
+    { "check": "binary", "mode": "report", "limits": [], "hits": { "last_day": 0, "last_week": 2, "dropped_last_day": 0, "dropped_last_week": 0 } },
+    { "check": "body", "mode": "report", "limits": [{ "setting": "spam.body-limit", "value": 5 }, { "setting": "spam.body-followup-limit", "value": 10 }], "hits": { "last_day": 120, "last_week": 310, "dropped_last_day": 0, "dropped_last_week": 0 } },
+    { "check": "sender", "mode": "report", "limits": [{ "setting": "spam.sender-limit", "value": 20 }], "hits": { "last_day": 95, "last_week": 95, "dropped_last_day": 0, "dropped_last_week": 0 } },
+    { "check": "host", "mode": "report", "limits": [{ "setting": "spam.host-limit", "value": 20 }], "hits": { "last_day": 0, "last_week": 0, "dropped_last_day": 0, "dropped_last_week": 0 } }
   ],
-  "rule_hits": { "last_day": 1, "last_week": 7 },
+  "rule_hits": { "last_day": 1, "last_week": 7, "dropped_last_day": 0, "dropped_last_week": 6 },
   "exempt_moderated": true,
-  "binary_groups": ""
+  "binary_groups": "",
+  "floods": {
+    "running": 1,
+    "largest": [
+      {
+        "check": "body", "peer": "upstream", "account": "",
+        "first": "2026-12-30T13:41:07.2Z", "last": "2026-12-30T14:05:51.9Z",
+        "articles": 95, "dropped": 0, "drops_now": false, "limit": 5
+      }
+    ]
+  },
+  "rules": { "total": 3, "over": 1, "most_hits": ["casino", "poker", "old"] },
+  "peers": [{ "name": "upstream", "reported": 214, "dropped": 9 }],
+  "without_copies": null
 }
 ```
 
 `checks` has every check of [the spam filter](nntp-responses.md#the-spam-filter), with its mode (`off`, `report` or `drop`) and the limits that you can set. `exempt_moderated` and `binary_groups` are [the settings](site-yaml.md#spam) of these names. These are the values in use, also if a flag or variable sets them.
 
-`hits` has the articles and posts that the check hit in the last day and the last week, and `rule_hits` those that your rules hit. An article counts once for each check. Both times are counted in full hours, with the one that runs now. The numbers survive a restart.
+`hits` has the articles and posts that the check hit in the last day and the last week, and `rule_hits` those that your rules hit. An article counts once for each check. Both times are counted in full hours, with the one that runs now. `dropped_last_day` and `dropped_last_week` are those among them that the check or rule wanted to drop; the others were only reported. The numbers survive a restart.
+
+| Field | Meaning |
+|---|---|
+| `floods.running` | How many [floods](../handbook/19-spam-filter.md#floods) run now. After a restart, one that goes on begins again. |
+| `floods.largest` | At most 20 of them, the largest first. |
+| … `peer`, `account` | Who sent the first article. The other one is empty. |
+| … `articles`, `dropped` | The articles over the limit since the flood began, and how many of them did not get in, whatever check or rule decided that. |
+| … `drops_now` | `true` if the latest article did not get in. |
+| `rules.total`, `rules.over` | Your [rules](cli.md#spam-rules), and those past their last day. |
+| `rules.most_hits` | The 50 rules with the most hits, which the [history of metrics](metrics.md#the-history-of-metrics) has. |
+| `peers` | Hits on the articles of each peer that may send any, since the start. An article counts once for each check. |
+| `without_copies` | `null`, unless gonn drops articles and has [no place for the copies](cli.md#the-group-spam). Then `check` or `rule` is what drops them, with the other one empty, and `reason` says why there is no place. |
 
 ## `gonn spam list`
 

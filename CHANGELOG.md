@@ -20,7 +20,7 @@ gonn can be run in the browser.
 
 Before you upgrade:
 
-1. **Take a backup.** `metadata.sqlite` goes to schema 19, which an older gonn refuses. An older gonn also refuses a `site.yaml` that has `web.admin`, and gonn writes that with the next setting you change.
+1. **Take a backup.** `metadata.sqlite` goes to schema 20, which an older gonn refuses. An older gonn also refuses a `site.yaml` that has `web.admin`, and gonn writes that with the next setting you change.
 2. **Have 50 MB free** in the storage directory if `web.enabled` is on. gonn keeps a [history of its metrics](docs/reference/metrics.md#the-history-of-metrics) there.
 
 After the upgrade, if you use the admin interface:

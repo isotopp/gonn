@@ -44,8 +44,10 @@ func TestTheWebMayNotChangeSomeSettings(t *testing.T) {
 		t.Errorf("%d tried; entered %+v", tried, entered)
 	}
 	// Carried by another action, it is the same change.
-	if err := refuseToWeb("kris", control.Request{Action: "spam.drop", Args: []string{"config.set", "tls.key", "x"}}); err == nil {
-		t.Error("spam.drop got past it")
+	for _, agreed := range [][]string{nil, {"0"}, {"any"}} {
+		if err := refuseToWeb("kris", control.Request{Action: "spam.drop", Args: append(agreed, "config.set", "tls.key", "x")}); err == nil {
+			t.Errorf("spam.drop %q got past it", agreed)
+		}
 	}
 	// A command may, so it gets as far as the missing site.yaml.
 	if err := refuseToWeb(control.ByCommand, control.Request{Action: "config.set", Args: []string{"tls.key", "x"}}); err != nil {

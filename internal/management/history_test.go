@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"gonn/internal/attention"
+	"gonn/internal/counters"
 	"gonn/internal/metrichistory"
 )
 
@@ -96,9 +97,29 @@ func TestTheHistoryHasTheSeriesOfAScrape(t *testing.T) {
 			t.Errorf("%s has %g, and %g in a scrape", reading.Name, value, sum)
 		}
 	}
-	// The queue of the second peer cannot be read.
-	if peers != 9+8 {
-		t.Errorf("%d series are of a peer, want 17", peers)
+	// The queue of the second peer cannot be read. The third one only sends.
+	if peers != 9+8+1 {
+		t.Errorf("%d series are of a peer, want 18", peers)
+	}
+	for _, name := range []string{
+		`gonn_spam_hits_total{check="body",action="drop"}`, "gonn_spam_errors_total",
+		`gonn_spam_rule_hits_total{rule="casino"}`, `gonn_spam_peer_hits_total{peer="sender.example"}`,
+	} {
+		if !seen[name] {
+			t.Errorf("%s is missing", name)
+		}
+	}
+}
+
+// Of very many rules, the history has only some.
+func TestTheHistoryHasNotEveryRule(t *testing.T) {
+	t.Parallel()
+	c := goldenCountersFixture()
+	c.SpamCounts.Rules = append(slices.Clone(c.SpamCounts.Rules), counters.SpamRuleHits{Name: "rare", Hits: 1})
+	for _, reading := range historyReadings(c, nil, false) {
+		if strings.Contains(reading.Name, "rare") {
+			t.Errorf("%s is there", reading.Name)
+		}
 	}
 }
 

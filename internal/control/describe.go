@@ -62,9 +62,10 @@ type Description struct {
 // named itself (NameThings). They come after those in the arguments.
 func Describe(req Request, failure string, named ...string) Description {
 	action := actions[req.Action]
-	if action.Carries && len(req.Args) > 0 {
-		if carried, found := actions[req.Args[0]]; found && !carried.Carries {
-			action, req = carried, Request{Action: req.Args[0], Args: req.Args[1:]}
+	if action.Carries {
+		_, inner := Carried(req.Args)
+		if carried, found := actions[inner.Action]; found && !carried.Carries {
+			action, req = carried, inner
 		}
 	}
 	d := description{}
@@ -102,6 +103,21 @@ func (d Description) WithResult(action, output string) Description {
 		d.Details = cut(strings.TrimSpace(d.Details+" "+text), MaxText)
 	}
 	return d
+}
+
+// Carried returns the request in the arguments of an action that Carries, and what was
+// agreed to, which stands before it. agreed is empty if the request comes first, as from
+// the command of v0.8.0.
+func Carried(args []string) (agreed string, request Request) {
+	if len(args) > 0 {
+		if _, found := actions[args[0]]; !found {
+			agreed, args = args[0], args[1:]
+		}
+	}
+	if len(args) == 0 {
+		return agreed, Request{}
+	}
+	return agreed, Request{Action: args[0], Args: args[1:]}
 }
 
 // match says which argument each value is. The values of options follow, as

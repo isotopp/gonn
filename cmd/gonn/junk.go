@@ -109,7 +109,7 @@ func (s *daemon) enableJunk(ctx context.Context, by string, args []string) (stri
 	if err != nil {
 		return "", err
 	}
-	made, set, err := s.withOwnBuffer(ctx, by, groups.Junk, size, site.JunkBufferBytes,
+	made, set, err := s.withOwnBuffer(ctx, by, groups.Junk, size, site.JunkBufferBytes, s.roomForBuffer,
 		control.Request{Action: "config.set", Args: []string{junkSetting, "true"}})
 	if err != nil {
 		return "", err

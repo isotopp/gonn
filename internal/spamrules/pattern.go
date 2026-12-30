@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"regexp/syntax"
+	"strings"
 )
 
 // flags go before each pattern. Case makes no difference, and ^ and $ are the
@@ -23,7 +24,11 @@ func (r *rule) compilePattern() error {
 	if err != nil {
 		var invalid *syntax.Error
 		if errors.As(err, &invalid) {
-			return fmt.Errorf("the pattern is not a regular expression: %s: %s", invalid.Code, invalid.Expr)
+			text := "the pattern is not a regular expression: " + invalid.Code.String()
+			if part := strings.TrimPrefix(invalid.Expr, flags); part != "" { // Nobody wrote the flags.
+				text += ": " + part
+			}
+			return errors.New(text)
 		}
 		return fmt.Errorf("the pattern is not a regular expression: %w", err)
 	}

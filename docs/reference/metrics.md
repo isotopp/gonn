@@ -332,9 +332,11 @@ The names are those of the series above. Where a label is left out, the value is
 - **Storage:** `gonn_storage_free_bytes`, the three `gonn_article_store_…` series, all of `gonn_filing_…`, `gonn_sync_round…` and `gonn_spool_sync_duration_seconds`, `gonn_spool_syncs_total`, `gonn_spool_sync_seconds_total`, both `gonn_metabuf_…` series, and `gonn_database_sync_duration_seconds` for `articles` and `metadata`.
 - **Readers:** `gonn_reader_post_duration_seconds` and its count, the `gonn_posts_…` series, and `gonn_web_reader_…` without the open databases, with the time for menus only.
 - **Searches:** `gonn_searches_total`, `gonn_search_duration_seconds`, `gonn_search_size_bytes`, `gonn_search_behind_articles`, `gonn_search_lag_seconds`.
+- **The spam filter:** `gonn_spam_hits_total`, `gonn_spam_errors_total`, and `gonn_spam_rule_hits_total` for the 50 rules with the most hits. If a rule is no longer among them, its line ends.
 - **Each outbound peer:** all `gonn_outbound_…` series.
+- **Each peer that may send articles:** `gonn_spam_peer_hits_total`, with `report` and `drop` together.
 
-After a restart there is a gap of a minute or two, and also where gonn did not run. A sample has at most 1,000 series. On a site with more, which takes about a hundred outbound peers, the peers with the fewest replies since the start have only the four series that the warnings of the admin interface need: what they accept and refuse, their queue, and what was not queued.
+After a restart there is a gap of a minute or two, and also where gonn did not run. A sample has at most 1,000 series. On a site with more, which takes about ninety outbound peers, the peers with the fewest replies since the start have only the four series that the warnings of the admin interface need: what they accept and refuse, their queue, and what was not queued. The hits on the articles of a peer that only sends count as such replies here.
 
 ## `gonn stats`
 
