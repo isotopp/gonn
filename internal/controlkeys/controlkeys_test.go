@@ -775,11 +775,12 @@ func twin(t *testing.T, key pgpcontrol.Key) pgpcontrol.Key {
 	e := key.Data[start+2+modulus+2 : 3+packet]
 	body := slices.Concat(key.Data[3:start], number(n[:modulus-1]), number(append([]byte{n[modulus-1]}, e...)))
 	data := slices.Concat([]byte{key.Data[0], byte(len(body) >> 8), byte(len(body))}, body, key.Data[3+packet:])
-	other, err := pgpcontrol.ParseKeyFile(data)
-	if err != nil || other.Fingerprint != key.Fingerprint || other.Type == key.Type {
-		t.Fatalf("no twin: %s, %s, %v", other.Fingerprint, other.Type, err)
+	// It is too small for ParseKeyFile.
+	others, err := pgpcontrol.ParseKeyring(data)
+	if err != nil || len(others) != 1 || others[0].Fingerprint != key.Fingerprint || others[0].Type == key.Type {
+		t.Fatalf("no twin: %+v, %v", others, err)
 	}
-	return other
+	return others[0]
 }
 
 // What was shown is what is imported, or nothing.
