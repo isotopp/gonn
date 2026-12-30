@@ -58,15 +58,21 @@ const longestRun = 4000;
 /** WebKit does not stop at U+FEFF, though it counts as a blank in a pattern. */
 const runs = /[\S\uFEFF]+/g;
 
+/** Where a run that is too long is cut: before a character that would be cut in two. Older browsers know only the two halves of a pair, and not what else belongs together. */
+function endOfCut(run: string): number {
+  if ("Segmenter" in Intl) {
+    return new Intl.Segmenter().segment(run.slice(0, longestRun + 2)).containing(longestRun)!.index;
+  }
+  return /[\uDC00-\uDFFF]/.test(run.charAt(longestRun)) ? longestRun - 1 : longestRun;
+}
+
 /** A line without the rest of each run that is too long. It ends before a character that would be cut in two. */
 function withoutLongRuns(line: string): string {
   return line.length <= longestRun ? line : line.replace(runs, (run) => {
     if (run.length <= longestRun) {
       return run;
     }
-    // Made only here, since older browsers do not have it.
-    const end = new Intl.Segmenter().segment(run.slice(0, longestRun + 2)).containing(longestRun)!.index;
-    return `${run.slice(0, end)} ${leftOut}`;
+    return `${run.slice(0, endOfCut(run))} ${leftOut}`;
   });
 }
 

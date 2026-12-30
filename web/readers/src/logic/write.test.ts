@@ -89,6 +89,16 @@ describe("an answer", () => {
       expect(quoted(text)).toBe(`> x${sign.repeat(whole)} […]\n\n`);
     });
 
+    it("is cut in a browser that cannot split a text into characters", () => {
+      vi.stubGlobal("Intl", {});
+      try {
+        expect(quoted(")".repeat(5000))).toBe(`> ${")".repeat(4000)} […]\n\n`);
+        expect(quoted(`x${"😀".repeat(4000)}`)).toBe(`> x${"😀".repeat(1999)} […]\n\n`);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
     it("cuts the name of its author the same way", () => {
       expect(quoteOf(article({ From: `${"A".repeat(5000)} <anna@example.net>` }, { parts: [] }))).toBe(`${"A".repeat(4000)} […] wrote:\n\n\n`);
     });
