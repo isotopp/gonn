@@ -229,6 +229,32 @@ With `--output json`, the commands on this page print one JSON document, indente
 
 `rules` has the [rules](cli.md#spam-rules) in the order of the file, with the keys that they have [there](site-directory.md#the-spam-rules). What a rule does not have is empty. `over` is `true` after its last day. `last_hit` is `null` without a hit. `articles_cut` counts the articles since the start that were not tried against all rules.
 
+## `gonn spam rule try`
+
+```json
+{
+  "rule": { "name": "casino", "field": "subject", "pattern": "casino|roulette", "action": "drop", "groups": "", "comment": "since October", "until": "" },
+  "since": "2026-12-23T09:02:55.104Z",
+  "articles": 48211,
+  "exempt": 310,
+  "unreadable": 0,
+  "back_to": "2026-12-29T20:40:12.7Z",
+  "complete": false,
+  "found": 1,
+  "hits": [
+    {
+      "time": "2026-12-30T08:14:07.318Z",
+      "message_id": "<c7@example.net>",
+      "groups": ["local.test"],
+      "sender": "Joe <joe@example.net>",
+      "subject": "Our casino"
+    }
+  ]
+}
+```
+
+`rule` is the rule that was [tried](cli.md#trying-a-rule); without a name, the command described it. `since` is how far back the try was to go. `articles` is how many articles gonn looked at. The filter leaves `exempt` of them out, since all carried groups that they name are moderated. `unreadable` more could not be read. `back_to` is when the last of all these arrived, or `null` without any. `complete` is `false` if the try stopped there, at the limit or because it was interrupted. `hits` has the hits, the latest first, and `found` is their number.
+
 ## `gonn reader list`
 
 ```json

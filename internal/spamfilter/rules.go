@@ -97,7 +97,7 @@ func (f *Filter) findRules(s *subject) (hits []Hit, accepted string) {
 	if rules.Len() == 0 {
 		return nil, ""
 	}
-	found := rules.Search(spamrules.Article{Groups: s.Parsed.Newsgroups, Arrived: s.Arrived, Text: s.ruleText})
+	found := s.search(rules.Rules)
 	if found.Cut && !s.looking {
 		f.rulesCut.Add(1)
 	}
@@ -119,6 +119,23 @@ func (f *Filter) findRules(s *subject) (hits []Hit, accepted string) {
 		hits = append(hits, Hit{Check: ByRule, Rule: rule.Name, Action: action})
 	}
 	return hits, ""
+}
+
+// Try reports whether one of these rules, in place of those in use, fits the
+// article, whatever its action. It changes nothing. exempt says that Check leaves
+// the article out, and so does Try.
+func (f *Filter) Try(rules spamrules.Rules, candidate Article) (fits, exempt bool) {
+	settings := f.current.Load()
+	if settings.exempts(candidate) {
+		return false, true
+	}
+	s := subject{Article: candidate, filter: f, settings: settings, looking: true}
+	return len(s.search(rules).Rules) > 0, false
+}
+
+// search finds the rules that the article fits.
+func (s *subject) search(rules spamrules.Rules) spamrules.Found {
+	return rules.Search(spamrules.Article{Groups: s.Parsed.Newsgroups, Arrived: s.Arrived, Text: s.ruleText})
 }
 
 // ruleText returns a field of the article for the rules.

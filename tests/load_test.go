@@ -51,6 +51,9 @@ import (
 // GONN_LOAD_JUNK=1 switches junk on for articles of carried groups, as it is on
 // a new site. The sites here come without it.
 //
+// GONN_LOAD_TRIES=1 keeps one gonn spam rule try after the other running beside the
+// load, over all stored articles. Only TestTransitLoad has it.
+//
 // GONN_LOAD_SECONDS ends the feed after that time, also if not all articles
 // were sent.
 //
@@ -90,12 +93,19 @@ func transitLoad(t *testing.T, articles int, beside webLoad) loadResult {
 	prepareLoadStorage(t, binary, site)
 	readers := newWebReaders(t, binary, site, beside)
 	var watch func() processUse
+	stopTries := func() int { return 0 }
 	_, rate := feedLoad(t, binary, site, articles, beside.threads, func() {
 		watch = watchProcess(t, pid)
 		readers.start()
+		if loadSetting(t, "GONN_LOAD_TRIES", 0) != 0 {
+			stopTries = startTries(t, binary, site)
+		}
 	})
 	result := loadResult{rate: rate, use: watch()}
 	result.report(t)
+	if looked := stopTries(); looked > 0 {
+		t.Logf("the tries of a rule looked at %d articles", looked)
+	}
 	result.calls = readers.stop()
 	return result
 }

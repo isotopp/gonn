@@ -79,8 +79,10 @@ type FilingStats struct {
 // tells, with the groups it is filed in, in Newsgroups order. The spool
 // may have overwritten its record since.
 type Arrival struct {
+	HistoryID int64
 	MessageID string
 	Token     spool.Token
+	ArrivedAt time.Time
 	Groups    []string
 }
 

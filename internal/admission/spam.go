@@ -14,6 +14,7 @@ import (
 	"gonn/internal/pgpcontrol"
 	"gonn/internal/spamfilter"
 	"gonn/internal/spamhits"
+	"gonn/internal/spamrules"
 )
 
 // SpamFilter is what admission needs from the spam filter: *spamfilter.Filter
@@ -24,6 +25,8 @@ type SpamFilter interface {
 	Check(spamfilter.Article) spamfilter.Verdict
 	// Look says what Check would say, and changes nothing.
 	Look(spamfilter.Article) spamfilter.Verdict
+	// Try says whether other rules fit the article, and changes nothing.
+	Try(spamrules.Rules, spamfilter.Article) (fits, exempt bool)
 	// Undo takes the article of a verdict out of the counts.
 	Undo(spamfilter.Verdict)
 }
@@ -162,9 +165,23 @@ func (a *Service) recordHits(id string, arrived time.Time, source spamhits.Sourc
 // nor that of a signature. identity is the Path identity of the site, with which
 // the copy of the site begins its Path.
 func (a *Service) LookForSpam(raw []byte, identity string) (verdict spamfilter.Verdict, err error) {
+	err = a.inspect(raw, identity, a.now(), func(candidate spamfilter.Article) { verdict = a.spam.Look(candidate) })
+	return verdict, err
+}
+
+// TrySpamRules says whether one of these rules fits a stored article, or whether the
+// filter leaves the article out. It changes nothing. identity is as in LookForSpam.
+func (a *Service) TrySpamRules(rules spamrules.Rules, raw []byte, identity string, arrived time.Time) (fits, exempt bool, err error) {
+	err = a.inspect(raw, identity, arrived, func(candidate spamfilter.Article) { fits, exempt = a.spam.Try(rules, candidate) })
+	return fits, exempt, err
+}
+
+// inspect gives look an article as the filter sees it when a peer sends it. A panic
+// is an error.
+func (a *Service) inspect(raw []byte, identity string, arrived time.Time, look func(spamfilter.Article)) (err error) {
 	parsed, err := article.Parse(raw)
 	if err != nil {
-		return spamfilter.Verdict{}, err
+		return err
 	}
 	parsed = article.BeforeRelay(parsed, identity)
 	defer func() {
@@ -173,9 +190,10 @@ func (a *Service) LookForSpam(raw []byte, identity string) (verdict spamfilter.V
 		}
 	}()
 	_, moderated, unmoderated := a.State().carried(parsed)
-	return a.spam.Look(spamfilter.Article{
-		Parsed: parsed, Raw: raw, Arrived: a.now(), Moderated: moderated != "" && !unmoderated,
-	}), nil
+	look(spamfilter.Article{
+		Parsed: parsed, Raw: raw, Arrived: arrived, Moderated: moderated != "" && !unmoderated,
+	})
+	return nil
 }
 
 // guardSpam runs a part of the spam filter, and recovers from a panic in it: an

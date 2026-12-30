@@ -16,6 +16,7 @@ import (
 	"gonn/internal/pgpcontrol"
 	"gonn/internal/spamfilter"
 	"gonn/internal/spamhits"
+	"gonn/internal/spamrules"
 	"gonn/internal/unknowngroups"
 )
 
@@ -184,6 +185,9 @@ type filterFunc func(spamfilter.Article) spamfilter.Verdict
 func (f filterFunc) Undo(spamfilter.Verdict) { f(spamfilter.Article{}) }
 
 func (f filterFunc) Look(candidate spamfilter.Article) spamfilter.Verdict { return f(candidate) }
+func (f filterFunc) Try(_ spamrules.Rules, candidate spamfilter.Article) (fits, exempt bool) {
+	return len(f(candidate).Hits) > 0, false
+}
 
 func (f filterFunc) Check(candidate spamfilter.Article) spamfilter.Verdict { return f(candidate) }
 

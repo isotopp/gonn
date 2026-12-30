@@ -65,6 +65,7 @@ it first makes a buffer if the group spam has none, as gonn spam mode does.`,
 				return runStructuredCommand[spamRuleList](cmd, *site, control.Request{Action: "spam.rule.list"})
 			},
 		}),
+		spamRuleTryCommand(site),
 	)
 	return rule
 }

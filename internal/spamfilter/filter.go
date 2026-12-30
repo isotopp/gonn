@@ -26,7 +26,8 @@
 // that arrive together see each other. If the article is not decided on after all,
 // because it is deferred and will come again, the caller says so with Undo.
 //
-// Look says what Check would say, and counts nothing.
+// Look says what Check would say, and counts nothing. Try says whether
+// other rules would find anything.
 //
 // # Counts
 //
@@ -169,6 +170,11 @@ func (f *Filter) Publish(settings Settings) {
 	f.current.Store(next)
 }
 
+// exempts reports whether the settings leave an article out.
+func (c *compiled) exempts(candidate Article) bool {
+	return c.ExemptModerated && candidate.Moderated
+}
+
 // check is one check. find returns what it found, with the count and the limit.
 type check struct {
 	name Check
@@ -226,7 +232,7 @@ func (f *Filter) Look(candidate Article) Verdict {
 
 func (f *Filter) check(candidate Article, looking bool) Verdict {
 	settings := f.current.Load()
-	if settings.ExemptModerated && candidate.Moderated {
+	if settings.exempts(candidate) {
 		return Verdict{Exempt: true}
 	}
 	s := subject{Article: candidate, filter: f, settings: settings, looking: looking}
