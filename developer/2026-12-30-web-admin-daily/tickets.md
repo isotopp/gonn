@@ -26,9 +26,8 @@ flowchart TB
   classDef done fill:#2da44e,stroke:#116329,color:#ffffff,stroke-width:1px
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
-  class T01,T02,T03,T04,T05,T06,T07,T08 done
-  class T09 inflight
-  class T10 todo
+  class T01,T02,T03,T04,T05,T06,T07,T08,T09 done
+  class T10 inflight
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
@@ -43,8 +42,8 @@ flowchart TB
 | 🟢 [T-06: Unknown groups](#t-06) | US-03 | [T-03](#t-03) | `f291d1ba` |
 | 🟢 [T-07: Readers](#t-07) | US-05 | [T-02](#t-02) | `480dc93b` |
 | 🟢 [T-08: Peers, look and control](#t-08) | US-06 | [T-02](#t-02) | `3da03a52` |
-| 🔶 [T-09: Peers, set up and change](#t-09) | US-06 | [T-08](#t-08) | |
-| 🟥 [T-10: Handbook and round](#t-10) | US-07 | [T-05](#t-05), [T-06](#t-06), [T-07](#t-07), [T-09](#t-09) | |
+| 🟢 [T-09: Peers, set up and change](#t-09) | US-06 | [T-08](#t-08) | `c6c4096a` |
+| 🔶 [T-10: Handbook and round](#t-10) | US-07 | [T-05](#t-05), [T-06](#t-06), [T-07](#t-07), [T-09](#t-09) | |
 
 Status: approved by the operator on 2026-12-30. The stories are in [`user-stories.md`](user-stories.md). The epic starts when [stage 1](../2026-12-30-web-admin/tickets.md) is in `main`.
 
