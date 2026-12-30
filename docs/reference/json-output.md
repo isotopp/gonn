@@ -127,11 +127,12 @@ With `--output json`, the commands on this page print one JSON document, indente
   "readers": [
     { "username": "alice", "enabled": true, "groups": "", "moderates": "" },
     { "username": "bob", "enabled": false, "groups": "local.*,!local.review", "moderates": "", "posts_per_hour": 100, "moderated_posts_per_hour": 0 }
-  ]
+  ],
+  "site_limits": { "posts_per_hour": 60, "moderated_posts_per_hour": 10 }
 }
 ```
 
-`readers` is sorted by username; `groups` is the account's group patterns and `moderates` those of the moderated groups it may approve posts for, as `nnrp/readers.yaml` has them. `posts_per_hour` and `moderated_posts_per_hour` are the account's own [post limits](site-yaml.md#post-limits), 0 for none; each is left out when the site's applies. No verifier, account ID or password appears.
+`readers` is sorted by username; `groups` is the account's group patterns and `moderates` those of the moderated groups it may approve posts for, as `nnrp/readers.yaml` has them. `posts_per_hour` and `moderated_posts_per_hour` are the account's own [post limits](site-yaml.md#post-limits), 0 for none; each is left out when the site's applies. `site_limits` has those of the site. No verifier, account ID or password appears.
 
 ## `gonn group junk list`
 

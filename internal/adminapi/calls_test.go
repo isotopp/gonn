@@ -19,7 +19,6 @@ var statistics = []string{"POST /session", "GET /session", "DELETE /session", "G
 // None runs an action, or says anything about the site, unless all is right.
 func TestEachCallIsGuarded(t *testing.T) {
 	test(t, func(t *testing.T, a *api) {
-		a.registerReaders() // Until the interface has a call that changes something.
 		full, readOnly := a.login("kris"), a.login("zoe")
 		placeholder := regexp.MustCompile(`\{[^}]*\}`)
 		for _, entry := range a.service.calls {

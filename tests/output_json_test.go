@@ -269,10 +269,14 @@ func TestListJSONOutput(t *testing.T) {
 			Groups    string `json:"groups"`
 			Moderates string `json:"moderates"`
 		} `json:"readers"`
+		SiteLimits struct {
+			Posts     int `json:"posts_per_hour"`
+			Moderated int `json:"moderated_posts_per_hour"`
+		} `json:"site_limits"`
 	}
 	decodeOne(t, output, &readers)
 	if got, _ := json.Marshal(readers); string(got) != `{"readers":[{"username":"alice","enabled":true,"groups":"","moderates":""},`+
-		`{"username":"bob","enabled":false,"groups":"local.*,!local.review","moderates":""}]}` {
+		`{"username":"bob","enabled":false,"groups":"local.*,!local.review","moderates":""}],"site_limits":{"posts_per_hour":60,"moderated_posts_per_hour":10}}` {
 		t.Errorf("reader list JSON = %s", output)
 	}
 	accounts, err := os.ReadFile(filepath.Join(site, "nnrp", "readers.yaml"))

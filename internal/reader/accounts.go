@@ -167,6 +167,14 @@ func readAccountsFile(dir string, current Accounts) (accounts Accounts, newIDs b
 // username, without their verifiers or account IDs.
 type AccountList struct {
 	Readers []ListedAccount `json:"readers"`
+	// SiteLimits apply to an account without its own. Only the JSON has them.
+	SiteLimits *SiteLimits `json:"site_limits,omitempty"`
+}
+
+// SiteLimits are the post limits of the site in reader list, 0 for none.
+type SiteLimits struct {
+	PostsPerHour          int `json:"posts_per_hour"`
+	ModeratedPostsPerHour int `json:"moderated_posts_per_hour"`
 }
 
 // ListedAccount is a reader account in reader list: its username, whether

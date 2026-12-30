@@ -23,6 +23,8 @@ func register(s *Service) {
 	handle(s, "GET /journal", act("admin.log", journalArguments))
 
 	handle(s, "POST /patterns/try", act("group.try", triedPatterns))
+
+	registerReaders(s)
 }
 
 // sessionInfo is the answer to a login and to GET /session.
