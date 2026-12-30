@@ -1,0 +1,7 @@
+{
+  "mark": "fYLmQaYfUNM5H5WlrfnDlQ",
+  "state": {
+    "username": "mona", "enabled": true, "groups": "local.*", "moderates": "local.review", "posts_per_hour": 300, "moderated_posts_per_hour": 0,
+    "site_limits": { "posts_per_hour": 60, "moderated_posts_per_hour": 10 }
+  }
+}

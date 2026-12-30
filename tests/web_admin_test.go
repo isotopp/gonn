@@ -47,6 +47,9 @@ func (b *adminBrowser) try(method, path, body string) (int, string) {
 	if b.cookie != "" {
 		r.Header.Set("Cookie", b.cookie)
 	}
+	if b.mark != "" {
+		r.Header.Set("Gonn-Mark", b.mark)
+	}
 	resp, err := b.client.Do(r)
 	if err != nil {
 		b.t.Fatal(err)

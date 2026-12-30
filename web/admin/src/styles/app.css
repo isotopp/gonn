@@ -216,6 +216,29 @@
 .message-text:focus-visible, .command:focus-visible { outline: var(--focus) solid var(--color-accent); }
 .message-headers { margin-bottom: var(--space-4); }
 
+/* The accounts of readers, and passwords that are shown once. */
+.accounts-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); margin-bottom: var(--space-3); }
+.accounts-bar .form-field { flex: 1 1 var(--width-author); min-width: 0; max-width: calc(1.5 * var(--width-author)); margin: 0; }
+.accounts-add { display: inline-flex; align-items: center; margin: 0 0 var(--space-1) auto; }
+.accounts-add:hover { background: var(--color-accent); color: var(--color-on-accent); }
+.accounts-list:focus { outline: none; }
+.accounts-count { margin: 0 0 var(--space-2); font-variant-numeric: tabular-nums; }
+.accounts-turn { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.account-part { margin-bottom: var(--space-4); padding: var(--space-4); border: var(--border) solid var(--color-line); border-radius: var(--radius-large); background: var(--color-panel); }
+.account-title { margin: 0 0 var(--space-3); font-size: var(--text-title); line-height: var(--line-tight); }
+.account-text { max-width: var(--width-dialog); margin: 0 0 var(--space-3); }
+.account-facts { margin-bottom: var(--space-3); }
+.account-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: 0; }
+.account-state { margin-bottom: var(--space-4); }
+.secret { display: block; max-width: none; margin: 0 0 var(--space-4); border-color: var(--color-accent); }
+.secret:focus { outline: none; }
+.secret-text { margin: var(--space-2) 0; }
+.secret-value { font-family: var(--font-code); font-size: var(--text-heading); overflow-wrap: anywhere; user-select: all; }
+.secret-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: var(--space-3) 0 0; }
+.secret-choice { margin: 0 0 var(--space-4); padding: 0; border: 0; }
+.secret-title { padding: 0; }
+.secret-option { display: flex; align-items: center; gap: var(--space-2); min-height: var(--button-height); accent-color: var(--color-accent); }
+
 /* As narrow as a phone. */
 @media (max-width: 40em) {
   .pick-box { width: var(--symbol-size); height: var(--symbol-size); margin: 0; }

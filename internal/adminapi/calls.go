@@ -26,6 +26,7 @@ func register(s *Service) {
 
 	registerGroups(s)
 	registerControlMessages(s)
+	registerReaders(s)
 }
 
 // sessionInfo is the answer to a login and to GET /session.
