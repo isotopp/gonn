@@ -160,7 +160,15 @@ func groupControlCommand(site *string) *cobra.Command {
 		},
 	})
 	list.Flags().IntVar(&limit, "limit", 0, "list at most this many, the first")
-	command.AddCommand(list, controlKeyCommand(site))
+	show := withJSONOutput(&cobra.Command{
+		Use:   "show <message-id>",
+		Short: "Show a pending group control message, its text, and what approving it changes",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runStructuredCommand[admission.ControlDetails](cmd, *site, control.Request{Action: "controlmsg.show", Args: args})
+		},
+	})
+	command.AddCommand(list, show, controlKeyCommand(site))
 	var applied bool
 	approve := &cobra.Command{
 		Use:   "approve <message-id>",

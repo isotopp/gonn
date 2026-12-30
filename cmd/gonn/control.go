@@ -217,6 +217,12 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 	case "controlmsg.list":
 		list, err := s.admission.ListControls(ctx, req.Args)
 		return list, true, err
+	case "controlmsg.show":
+		details, err := s.admission.ShowControl(ctx, req.Args)
+		return details, true, err
+	case "controlmsg.find":
+		found, err := s.admission.FindControl(ctx, req.Args)
+		return found, true, err
 	case "search.status":
 		return s.searchStatus(ctx), true, nil
 	default:

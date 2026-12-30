@@ -187,6 +187,7 @@ These are about [the file with the past of the metrics](site-directory.md#the-hi
 | `save pending group control after article acceptance` | `WARN` | `message-id`, `error` | The article is filed, but the message is not on the review list. Look at the disk. If you want the change, make it by hand. |
 | `remember an applied group control message` | `WARN` | `message-id`, `error` | The message took effect, but gonn could not note its date, so an older one could take effect after it. Look at the disk, and later at the groups. |
 | `look for overtaken pending control messages` | `WARN` | `message-id`, `error` | The message took effect. Older ones that it replaces may still be on the review list: ignore them. Look at the disk. |
+| `the article of a pending control message cannot be read` | `WARN` | `message-id`, `error` | Somebody looked at the message, and saw all but its text. Look at the disk. |
 | `checkgroups older than the applied one, not listed` | `INFO` | `message-id`, `scope`, `serial`, `applied-serial` | An old `checkgroups` came again. Nothing to do, unless the [applied serial](checkgroups.md#applied-serials) is wrong. |
 | `a checkgroups may be older than the applied one` | `WARN` | `message-id`, `error` | gonn could not read the applied serial, so it lists the message in any case. Compare the serials before you apply it, and look at the disk. |
 | `checkgroups not read, not listed` | `INFO` | `message-id`, `reason` | The message is malformed. Nothing to do. |

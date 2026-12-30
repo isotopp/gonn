@@ -17,7 +17,7 @@ import (
 // jsonCommands are the commands with --output json, written out here as
 // the source the command tree is checked against (US-09).
 var jsonCommands = []string{
-	"gonn admin list", "gonn admin log", "gonn group control key list", "gonn group control list", "gonn group junk list", "gonn group list", "gonn group unknown list", "gonn peer list", "gonn peer status",
+	"gonn admin list", "gonn admin log", "gonn group control key list", "gonn group control list", "gonn group control show", "gonn group junk list", "gonn group list", "gonn group unknown list", "gonn peer list", "gonn peer status",
 	"gonn reader list", "gonn search status", "gonn stats", "gonn storage buffer list",
 }
 

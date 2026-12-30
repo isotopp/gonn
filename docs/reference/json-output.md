@@ -181,8 +181,11 @@ With `--output json`, the commands on this page print one JSON document, indente
   "pending_count": 2,
   "pending_limit": 10000,
   "pending": [
-    { "message_id": "<ng@example.org>", "command": "newgroup", "scope": "local.review", "moderated": true, "description": "Reviewed posts", "signature": { "state": "unsigned" } },
-    { "message_id": "<cg@example.org>", "command": "checkgroups", "scope": "de.comp", "moderated": false, "serial": "2026121401", "new_hierarchies": ["de.comp"], "signature": { "state": "unknown key", "reason": "no key C25D3AD3B88DA9C1" } }
+    { "message_id": "<ng@example.org>", "command": "newgroup", "scope": "local.review", "moderated": true, "description": "Reviewed posts", "signature": { "state": "unsigned" },
+      "sender": "Jo Doe <jo@example.org>", "posted": "2026-12-20T09:14:02Z", "received": "2026-12-20T09:15:40Z",
+      "effect": { "kind": "change", "before": { "name": "local.review", "moderated": false }, "after": { "name": "local.review", "moderated": true, "submission": "wrapped", "description": "Reviewed posts" } } },
+    { "message_id": "<cg@example.org>", "command": "checkgroups", "scope": "de.comp", "moderated": false, "serial": "2026121401", "new_hierarchies": ["de.comp"], "signature": { "state": "unknown key", "reason": "no key C25D3AD3B88DA9C1" },
+      "sender": "de.admin <moderator@example.org>", "posted": "2026-12-14T06:00:00Z", "received": "2026-12-14T06:02:11Z" }
   ],
   "applied_checkgroups": [
     { "scope": "comp", "serial": "", "signed": "2026-12-01T20:00:02Z" },
@@ -191,7 +194,23 @@ With `--output json`, the commands on this page print one JSON document, indente
 }
 ```
 
-`pending_count` counts every pending message, also those `--limit` leaves out of `pending`. `scope` is the group of a `newgroup` or `rmgroup`. `description`, `serial` and `new_hierarchies` are left out when the message has none. `signature` has the [state](cli.md#signatures), the fingerprint of the `key` if the signature is good, and a `reason` if there is more to say. Serials are strings, since they may have any number of digits. `applied_checkgroups` is sorted by scope and holds the last [applied](checkgroups.md#applied-serials) `checkgroups` of each: its serial, `""` without one, and `signed`, when it was signed, left out if that is not known.
+`pending_count` counts every pending message, also those `--limit` leaves out of `pending`. `scope` is the group of a `newgroup` or `rmgroup`. `description`, `serial` and `new_hierarchies` are left out when the message has none. `signature` has the [state](cli.md#signatures), the fingerprint of the `key` if the signature is good, and a `reason` if there is more to say. `sender` is the `Sender` of the article, else its `From`, decoded. `posted` is its date, `received` when gonn listed it, and `signed` when it was signed, if the signature is good. What is not known is left out. `effect` is what approving the message would do now, and left out for a `checkgroups`. Its `kind` is `add`, `change`, `remove`, `none` if the group is already as the message wants it, or `refused`, with the reason in `refused`. `before` and `after` are the group, as in [`group list`](#gonn-group-list), and left out if it is not carried then. Serials are strings, since they may have any number of digits. `applied_checkgroups` is sorted by scope and holds the last [applied](checkgroups.md#applied-serials) `checkgroups` of each: its serial, `""` without one, and `signed`, when it was signed, left out if that is not known.
+
+## `gonn group control show`
+
+```json
+{
+  "message": { "message_id": "<cg@example.org>", "command": "checkgroups", "scope": "de.comp", "moderated": false, "serial": "2026121401", "signature": { "state": "unsigned" }, "sender": "de.admin <moderator@example.org>", "posted": "2026-12-14T06:00:00Z", "received": "2026-12-14T06:02:11Z" },
+  "checkgroups": { "listed": 4, "skipped": 2, "add": 2, "remove": 1, "moderate": 1, "describe": 2 },
+  "article": {
+    "headers": [ { "name": "From", "value": "de.admin <moderator@example.org>" }, { "name": "Control", "value": "checkgroups de.comp #2026121401" } ],
+    "text": "de.comp.lang.c\t\tDie Programmiersprache C. (Moderated)\nde.comp.lang.go\t\tDie Programmiersprache Go.",
+    "cut": false
+  }
+}
+```
+
+`message` is the entry of `group control list`. `checkgroups` is there for a `checkgroups` only: how many groups it lists, how many of its lines gonn skipped, and the number of changes of each kind in its [script](../handbook/07-groups.md#the-checkgroups-script). `article` is the decoded article. Characters that act without being seen are written as `[U+202E]`. `cut` is `true` if a line, the header or the text was too long and is not shown whole. If gonn does not have the article, `article` is `null`, and `article_error` says why.
 
 ## `gonn group control key list`
 
