@@ -307,7 +307,7 @@ Each hit has the time, the subject and the sender, the check or rule that found 
 - **"Says" is the word of one check or rule.** What became of the article stands above it. The two can differ: a check that says `report` does not save an article that a rule drops.
 - **The subject leads to the article,** as [text without anything that loads or runs](19-spam-filter.md#read-the-reports), and from there to a rule for all that are like it.
 - **What became of an article?** takes a Message-ID and says whether gonn accepted the article, dropped it or never saw it. Use it when a peer or a reader asks. It works for articles without a hit too.
-- **"(gone)"** means that the article is no longer stored, or was a post that gonn refused. Then there is nothing to show and nothing to make a rule from.
+- **"The article is not here any more"** means that it is no longer stored, or was a post that gonn refused. Then there is nothing to show and nothing to make a rule from.
 
 ### Spam rules: what do yours do?
 
