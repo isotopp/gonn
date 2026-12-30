@@ -673,8 +673,15 @@ func (a *Service) putPendingControl(ctx context.Context, control metadata.Pendin
 }
 
 // saveGroups publishes the catalogue in a single atomic replacement of the
-// group file. The caller holds groupsMu.
+// group file, unless the file has changes that are not loaded. The caller holds
+// groupsMu.
 func (a *Service) saveGroups(catalogue groups.Catalogue) error {
+	if err := sitefile.CheckLoaded(sitefile.Path(a.site, groupFile), func() (bool, error) {
+		file, pending, err := ReadGroups(a.site)
+		return len(pending) == 0 && file.Equal(a.groups), err
+	}); err != nil {
+		return err
+	}
 	if err := writeGroups(a.site, catalogue); err != nil {
 		return err
 	}

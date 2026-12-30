@@ -106,9 +106,6 @@ func (a *Service) applyGenuine(ctx context.Context, control metadata.PendingCont
 	before := a.groups
 	changed := !change.next.Equal(before)
 	if changed {
-		if err := a.checkGroupFileLoaded(); err != nil {
-			return err
-		}
 		if err := a.saveGroups(change.next); err != nil {
 			return err
 		}
@@ -236,20 +233,6 @@ func (a *Service) appliedNotBefore(ctx context.Context, signed time.Time) (appli
 // has reports whether one of them is about the group.
 func (c appliedControls) has(group string) bool {
 	return c.groups[group] || slices.ContainsFunc(c.parsed, func(scope checkgroups.Scope) bool { return scope.Contains(group) })
-}
-
-// checkGroupFileLoaded returns an error if the group file is not what the
-// daemon has loaded. Someone edits it then, and saving the catalogue would
-// undo that without anybody there to notice.
-func (a *Service) checkGroupFileLoaded() error {
-	catalogue, pending, err := ReadGroups(a.site)
-	if err != nil {
-		return err
-	}
-	if len(pending) > 0 || !catalogue.Equal(a.groups) {
-		return errors.New("groups.yaml has changes that are not loaded yet; run gonn reload")
-	}
-	return nil
 }
 
 // overtakenControls returns the Message-IDs of the pending controls that an
