@@ -36,7 +36,7 @@ func TestInventedKeys(t *testing.T) {
 		// begin one after the other.
 		turn := i / 100
 		number, round := turn%floods, turn/floods
-		if got := f.add(keyOf(number), at, at); got != int(round)+1 {
+		if got, _ := f.add(keyOf(number), at, at); got != int(round)+1 {
 			t.Fatalf("flood %d has the count %d; want %d", number, got, round+1)
 		}
 	}

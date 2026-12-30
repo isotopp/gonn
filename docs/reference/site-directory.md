@@ -208,8 +208,8 @@ rules:
 | `field` | Text |
 |---|---|
 | `from`, `subject` | The header field, decoded, at most the first 4 KiB of it. `from` has the name and the address. |
-| `path` | The `Path` of the article as the peer sent it, at most the first 4 KiB. |
-| `host` | What the injecting site says of the author in `Injection-Info`: `posting-account` and `posting-host`, one on a line. Without either, `NNTP-Posting-Host`. |
+| `path` | The `Path` of the article as the peer sent it, at most the first 4 KiB. For a post of a reader, it is the one that gonn makes. |
+| `host` | What the injecting site says of the author in `Injection-Info`: `posting-account` and `posting-host`, one on a line. Without either, `NNTP-Posting-Host`. For a post of a reader, it is the name and the address of the client, also if the post goes to a moderator. |
 | `body` | The first 64 KiB of the texts of the body, decoded, as a reader sees them. Of a text in several forms it is the plain one, and HTML is turned into text. Files that are attached are left out. |
 | `url` | The addresses in the text of `body`, one on a line, also those behind links in HTML: what begins with `http://`, `https://` or `www.`. |
 
