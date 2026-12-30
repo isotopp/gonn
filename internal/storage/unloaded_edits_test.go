@@ -114,6 +114,45 @@ func TestAnEditDuringASyncIsKept(t *testing.T) {
 	}
 }
 
+// Who undoes an edit runs no reload. The next edit is another one, so the log says again
+// that a removal waits for it.
+func TestAnUndoneEditIsForgotten(t *testing.T) {
+	site, manager := newRingSite(t)
+	for _, name := range []string{"second", "third"} {
+		if _, err := manager.RetireBuffer(t.Context(), []string{name}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := manager.markAutoRemove("second"); err != nil {
+		t.Fatal(err)
+	}
+	var log bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	defer slog.SetDefault(previous)
+	path := filepath.Join(site.dir, rulesFilename)
+	loaded, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	site.edit()
+	manager.RemoveMarkedBuffers(t.Context())
+	if err := os.WriteFile(path, loaded, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if removed := manager.RemoveMarkedBuffers(t.Context()); len(removed) != 1 {
+		t.Fatalf("removed %q after the undo", removed)
+	}
+	if err := manager.markAutoRemove("third"); err != nil {
+		t.Fatal(err)
+	}
+	site.edit()
+	manager.RemoveMarkedBuffers(t.Context())
+	if lines := strings.Count(log.String(), notLoaded); lines != 2 {
+		t.Errorf("%d lines about two edits:\n%s", lines, log.String())
+	}
+}
+
 // gonn removes a marked buffer by itself. While storage.yaml has an edit that is
 // not loaded, the buffer stays, and goes after the reload.
 func TestAutomaticRemovalWaitsForTheReload(t *testing.T) {
