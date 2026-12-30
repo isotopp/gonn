@@ -42,14 +42,24 @@ func (a *Service) readCheckgroups(log *slog.Logger, parsed article.Parsed, raw [
 	if !article.ValidMessageID(parsed.MessageID) {
 		return none, controlkeys.Names{}, false
 	}
-	body, found, err := article.Entity(parsed.Headers, articleBody(raw), "application/news-checkgroups")
+	whole := articleBody(raw)
+	if signed(parsed) { // The signature does not cover them.
+		whole = trimLineEnds(whole)
+	}
+	body, found, err := article.Entity(parsed.Headers, whole, checkgroupsType)
 	if err != nil {
 		logUnreadCheckgroups(log, parsed.MessageID, err)
 		return none, controlkeys.Names{}, false
 	}
 	if !found {
-		body = articleBody(raw)
+		body = whole
 	}
+	return a.readGroupList(log, parsed, body)
+}
+
+// readGroupList is readCheckgroups for the list alone, out of any MIME structure.
+func (a *Service) readGroupList(log *slog.Logger, parsed article.Parsed, body []byte) (metadata.PendingControl, controlkeys.Names, bool) {
+	none := metadata.PendingControl{}
 	message, err := checkgroups.Parse(parsed.Headers.Get("Control"), body, a.checkgroupsLimits)
 	if err != nil {
 		// A body over the limits is left out on purpose, without a log line.

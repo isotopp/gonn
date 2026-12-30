@@ -6,11 +6,15 @@ What changed in each release of gonn, newest first, for the people who run a sit
 
 ### Security
 
+Thanks to [go-while](https://github.com/go-while), who examined v0.10.0 and reported several of these.
+
+- **A signed `checkgroups` that was changed on its way waits for you.** The headers that say how its text is encoded are often not signed. Without them, or with others, gonn could read another list, and remove groups or their moderation. Now such a message goes to the [review list](docs/handbook/07-groups.md#the-review-list), with the reason and the list of its author. All 2,976 signed messages from the archive of the ISC that we tried still take effect by themselves.
+- **A very long size cannot end gonn.** An admin with full access could stop it with a size of a million digits.
 - **Open web connections cannot stop gonn any more.** They could use up the files that gonn may open, and then the next `gonn` command ended the daemon. Now gonn goes on in any case, and [web connections are limited](docs/handbook/15-security.md#web-connections): in all to at most a quarter of these files, and to 100 from one address.
 - **Guessing passwords is harder for somebody with an account.** A login now clears only the [failures of its own name](docs/handbook/15-security.md#failed-logins-and-the-lockout). Of the failures of one name, 5 count towards the lockout of an address (of an admin, all count), so one device with an old password no longer locks out the others behind it. A reader, a peer and an admin with the same name are counted apart.
 - **Many logins at once no longer hold up others.** Those who wait for a password check are served in turn by network, on the web and over NNTP.
 - **Nobody can take all NNTP sessions.** A peer has at most a quarter of `GONN_MAX_SESSIONS`, all readers together three quarters, and one reader account 16 ([`reader.max-sessions-per-account`](docs/reference/site-yaml.md)). A network that connects and never logs in no longer keeps others out ([chapter 15](docs/handbook/15-security.md)).
-- **Long header requests of readers slow the feeds much less.** `HDR`, `XHDR`, `OVER` and `XOVER` over more than 1,000 articles, and a long `NEWNEWS`, take turns. If a turn does not come within 10 seconds, the command gets `403`.
+- **Long header requests of readers slow the feeds much less.** `HDR`, `XHDR`, `OVER` and `XOVER` over more than 1,000 articles, and a long `NEWNEWS`, take turns. If the first turn does not come within 10 seconds, the command gets `403`.
 - **What follows an article with an unclear end is not run as commands.** If a bare line feed comes just before the final dot, gonn rejects the article and closes the connection.
 - **An article that is too large blocks its Message-ID only if its header has that ID.**
 - **The log stays short.** Values from articles are cut to 200 bytes. Logins refused by a lockout have one line a minute with their number, `login lockout refused attempts`, and no longer a line each.

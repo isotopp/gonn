@@ -401,7 +401,7 @@ All are required. Unlike the runtime settings, a changed path makes `reload` fai
 | boolean | `true` or `false`. `config set`, variables and flags also accept `1`, `0`, `t`, `f`. |
 | address | `host:port` with a numeric port. IPv6 hosts in brackets: `[::]:563`. Empty for none where the key allows it. |
 | integer | A whole number such as `256`. |
-| size | A number and a unit: `KiB`, `MiB` or `GiB`, such as `64MiB`. `K`, `KB`, `M`, `MB`, `G` and `GB` mean the same binary units. |
+| size | A number and a unit: `KiB`, `MiB` or `GiB`, such as `64MiB`. `K`, `KB`, `M`, `MB`, `G` and `GB` mean the same binary units. At most 64 bytes long. |
 | duration | Go duration with units `h`, `m`, `s`, `ms`. No days: 90 days is `2160h`. |
 | path | Relative to the site directory, or absolute. |
 | mailbox | An RFC 5322 address in printable ASCII, such as `abuse@example.net`. |
