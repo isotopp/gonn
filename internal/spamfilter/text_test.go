@@ -37,8 +37,8 @@ func FuzzPlainBody(f *testing.F) {
 			return // NNTP takes no bare CR.
 		}
 		s := subject{Article: Article{Parsed: parsed, Raw: raw}}
-		plain, ok := s.plainBody()
-		if !ok {
+		plain := s.rawBody()
+		if len(plain) > maxCompared || !s.isPlain(plain) {
 			return
 		}
 		var a, b keyBuffer

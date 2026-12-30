@@ -175,6 +175,12 @@ type subject struct {
 	// decodedBody is what text returns, once decoded is true.
 	decodedBody string
 	decoded     bool
+	// scan is what binary returns, once scanned is true.
+	scan struct {
+		count, limit int
+		hit          bool
+	}
+	scanned bool
 	// bodyLines is what lines returns, once counted is true.
 	bodyLines int
 	counted   bool

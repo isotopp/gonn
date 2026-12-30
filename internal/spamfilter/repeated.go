@@ -33,13 +33,16 @@ func findBody(s *subject) (count, limit int, hit bool) {
 	if s.isControl() {
 		return 0, limit, false
 	}
+	// A binary is no text, and would be dear to compare.
+	if _, _, binary := s.binary(); binary {
+		return 0, limit, false
+	}
 	b := newKeyBuffer(s.filter.key, Body)
 	defer b.release()
-	body, plain := s.plainBody()
-	if !plain {
-		body = []byte(s.text())
+	if size := len(s.rawBody()); size > maxCompared {
+		b.add(strconv.Itoa(size))
 	}
-	if letters := b.addLetters(body); letters < minLetters {
+	if letters := b.addLetters(s.compared()); letters < minLetters {
 		return 0, limit, false
 	}
 	count = s.count(s.filter.body, b.sum(), s.Arrived)
@@ -97,8 +100,7 @@ func (s *subject) isControl() bool {
 // Lines may say anything.
 func (s *subject) lines() int {
 	if !s.counted {
-		_, body, _ := bytes.Cut(s.Raw, []byte("\r\n\r\n"))
-		s.bodyLines, s.counted = bytes.Count(body, []byte("\n")), true
+		s.bodyLines, s.counted = bytes.Count(s.rawBody(), []byte("\n")), true
 	}
 	return s.bodyLines
 }

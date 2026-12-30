@@ -424,3 +424,48 @@ func BenchmarkCheckOrdinary(b *testing.B) {
 		}
 	})
 }
+
+// A binary does not count for body, in whatever group, and whether or not the
+// check binary is on.
+func TestBinariesHaveNoText(t *testing.T) {
+	for _, mode := range []Mode{Off, Report} {
+		settings := only(Body)
+		settings.Binary, settings.BinaryGroups, settings.BodyLimit = mode, "local.*", 1
+		f := New(settings)
+		for range 3 {
+			if got := f.send(t, post{body: words + yEnc, date: noon}); got != 0 {
+				t.Errorf("binary %s: a count of %d", mode, got)
+			}
+		}
+		if keys := f.Tables()[0].Keys; keys != 0 {
+			t.Errorf("binary %s: %d keys", mode, keys)
+		}
+	}
+}
+
+// Of a long text, the beginning and the length tell.
+func TestLongTexts(t *testing.T) {
+	long := strings.Repeat("Привет, some words. ", 2000)
+	const latin1 = "Content-Type: text/plain; charset=iso-8859-1\r\n"
+	for name, c := range map[string]struct {
+		a, b post
+		same bool
+	}{
+		"the same":             {post{body: long}, post{body: long}, true},
+		"the same, decoded":    {post{body: long, headers: latin1}, post{body: long, headers: latin1}, true},
+		"another length":       {post{body: long}, post{body: long + "more"}, false},
+		"another beginning":    {post{body: long}, post{body: "x" + long[:len(long)-1]}, false},
+		"another far behind":   {post{body: long + "a"}, post{body: long + "b"}, true},
+		"only as far as read":  {post{body: long}, post{body: long[:maxCompared]}, false},
+		"shorter than the cut": {post{body: long[:maxCompared-1] + "a"}, post{body: long[:maxCompared-1] + "b"}, false},
+	} {
+		settings := only(Body)
+		settings.BodyLimit = 1
+		f := New(settings)
+		c.a.date, c.b.date = noon, noon
+		f.send(t, c.a)
+		if got := f.send(t, c.b); got != 2 == c.same {
+			t.Errorf("%s: the count is %d; want the same: %t", name, got, c.same)
+		}
+	}
+}
