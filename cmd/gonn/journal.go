@@ -31,6 +31,18 @@ func (j reportingJournal) AddJournalEntry(ctx context.Context, entry metadata.Jo
 	return err
 }
 
+func (j reportingJournal) PutFailedLogins(ctx context.Context, entries []*metadata.JournalEntry) error {
+	err := j.Store.PutFailedLogins(ctx, entries)
+	j.state.ControlWrite(err)
+	return err
+}
+
+func (j reportingJournal) ForgetReaderLogins(ctx context.Context, name string) error {
+	err := j.Store.ForgetReaderLogins(ctx, name)
+	j.state.ControlWrite(err)
+	return err
+}
+
 // journalWait is how long a reply waits for its journal entry. The command waits
 // for control.Timeout, and must not miss what its action did.
 const journalWait = 2 * time.Second

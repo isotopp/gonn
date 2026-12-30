@@ -207,6 +207,35 @@ func TestTheJournalForgetsOldLogins(t *testing.T) {
 	}
 }
 
+// Where readers log in from is forgotten sooner than the login, and that of admins is not.
+func TestTheJournalForgetsAddressesOfReaders(t *testing.T) {
+	t.Parallel()
+	store := openJournal(t)
+	now := time.Unix(1_800_000_000, 0)
+	for _, at := range []time.Time{now.Add(-ReaderAddressAge - time.Second), now.Add(-ReaderAddressAge)} {
+		for _, entry := range []JournalEntry{
+			{Kind: LoginEntry, Service: WebReaderService}, {Kind: FailedLoginEntry, Service: ReaderService}, {Kind: LoginEntry, Service: "admin"},
+		} {
+			entry.At, entry.Address = at, "192.0.2.1"
+			if err := store.AddJournalEntry(t.Context(), entry); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := store.ExpireJournal(t.Context(), now); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := store.Journal(t.Context(), JournalFilter{Limit: 50})
+	if err != nil || len(entries) != 6 {
+		t.Fatalf("%d entries, %v", len(entries), err)
+	}
+	for _, entry := range entries {
+		if gone := entry.ID == 1 || entry.ID == 2; gone != (entry.Address == "") {
+			t.Errorf("%+v", entry)
+		}
+	}
+}
+
 // The journal of a file from v0.10.0 shows the same as before, all of it as changes.
 func TestTheJournalFromVersion20StaysAsItIs(t *testing.T) {
 	t.Parallel()

@@ -60,6 +60,18 @@ it("says who ran a command, and offers that for the filter", async () => {
   expect(all("datalist option").map((option) => option.getAttribute("value"))).toContain("command (alice)");
 });
 
+it("says where somebody logged in, from where and how often", async () => {
+  const { all } = await open({ entries: [
+    entry(3, { kind: "failed-login", by: "", action: "login.failed", about: ["alice"], error: "wrong name or password", service: "web-reader", address: "2001:db8::/64", count: 3, until: "2026-12-30T14:20:11Z" }),
+    entry(2, { kind: "login", action: "session.end", about: ["alice"], service: "web-reader", count: 1 }),
+    entry(1, { kind: "login", action: "login", about: ["kris"], service: "admin", address: "192.0.2.1" }),
+  ] }, "#/journal?kind=all");
+  expect(texts(all(".journal-action"))).toEqual(["Failed logins: alice", "End the sessions: alice", "Log in: kris"]);
+  expect(texts(all(".journal-details:not(.quiet)"))).toEqual([
+    "to the web newsreader, from 2001:db8::/64, 3 times, the last at 15:20:11", "to the web newsreader, 1 session", "to the admin interface, from 192.0.2.1"]);
+  expect(texts(all(".journal-by"))).toEqual(["", "by kris", "by kris"]);
+});
+
 it("shows the names of strangers as text, each kept apart from the words around it", async () => {
   const bad = "<img src=x onerror=boom()>\u202e";
   const { root, all } = await open({ entries: [entry(1, { by: bad, action: bad, about: [bad, bad], about_count: 2, details: bad, error: bad, old: bad, new: bad })] });

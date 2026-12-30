@@ -22,7 +22,7 @@ func TestAPeersChangeIsInTheJournal(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	entries := journal.New(store)
+	entries := journal.New(store, nil)
 	h := newHarness(t, func(o *management.Options) { o.Journal = entries })
 	var log bytes.Buffer
 	previous := slog.Default()
@@ -41,10 +41,20 @@ func TestAPeersChangeIsInTheJournal(t *testing.T) {
 		put(fmt.Sprintf("local.g%d", i))
 	}
 	entries.Start()()
-	got, err := store.Journal(t.Context(), metadata.JournalFilter{Limit: 100})
-	if err != nil {
-		t.Fatal(err)
+	list := func(kind metadata.JournalKind) []metadata.JournalEntry {
+		t.Helper()
+		got, err := store.Journal(t.Context(), metadata.JournalFilter{Kinds: []metadata.JournalKind{kind}, Limit: 100})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
 	}
+	// Each request has the password, and only the first of the day is entered.
+	if logins := list(metadata.LoginEntry); len(logins) != 1 || logins[0].By != "peer upstream" || logins[0].Service != "management" ||
+		logins[0].Address != "127.0.0.1" || !strings.HasSuffix(logins[0].Details, " username=feed-login") {
+		t.Errorf("the logins are %+v", logins)
+	}
+	got := list(metadata.ChangeEntry)
 	if len(got) != 20 {
 		t.Errorf("%d entries; want 20", len(got))
 	}

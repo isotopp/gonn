@@ -466,7 +466,7 @@ Of a long list, such as the groups of a reader, the entry has what was removed a
 
 **An entry has at most 20 names.** A list of groups, a `checkgroups` or an approval of a whole hierarchy can change more. Then the entry names the removed groups first and says how many more there are, and `--about` finds only those that it names. The log has every removed group.
 
-**What is not in it:** passwords, commands that only show something, a daily expiry that went well, and what readers do. An edit of a file by hand is not in it either, only the `gonn reload` after it. The [command reference](../reference/cli.md#the-journal-of-changes) has the details.
+**What is not in it:** passwords, commands that only show something, a daily expiry that went well, and what readers do. Good logins over NNTP are not there. An edit of a file by hand is not in it either, only the `gonn reload` after it. The [command reference](../reference/cli.md#the-journal-of-changes) has the details.
 
 **How long it lasts:** the last 10,000 changes, and [logins for 90 days](../reference/cli.md#the-kinds-of-entries), in `storage/metadata.sqlite`. So it is in the [backup of that file](13-backup-and-recovery.md#the-metadata-database-while-running), and goes back with it when you restore one. Each entry is also a line `site changed` in the log:
 
@@ -475,6 +475,26 @@ Of a long list, such as the groups of a reader, the entry has what was removed a
 ```
 
 **The log is the better witness.** Nobody can delete an entry of the journal in the browser. But who has a shell as the daemon user can change `metadata.sqlite`. They cannot change the journal of systemd, and still less a log that you send to another machine.
+
+### Logins
+
+The journal also has who logged in, but does not mix that with the changes. On the page, choose **Logins** or **Failed logins** under **Show**. Or run:
+
+```console
+$ gonn admin log --site /var/lib/gonn --kind all --about alice
+2026-12-30T14:20:00Z	kris	session.end	alice	service=web-reader count=2	done
+2026-12-30T14:02:11Z	-	login.failed	alice	unknown-names=1 lockout=yes service=web-reader address=2001:db8:1:2::/64 count=20 until=2026-12-30T14:09:40Z	failed: wrong name or password
+2026-12-30T09:12:44Z	reader alice	login	alice	session=720h0m0s service=web-reader address=192.0.2.7	done
+```
+
+Here somebody tried 19 passwords for alice within seven minutes, until gonn locked the address out, and an admin then ended both sessions of alice with a new password.
+
+| To see | Run |
+|---|---|
+| From where an admin logged in | `gonn admin log --kind login --by kris` |
+| Which accounts somebody tries passwords for | `gonn admin log --kind failed-login --since 24h` |
+
+An admin who was not there at the time of a login, or an address that nobody of you knows, is a reason to go to [After a break-in](#after-a-break-in). Many failed logins for names that you do not have are usual on the Internet. Readers have a right to know what is kept of them: [chapter 15](15-security.md#what-you-can-see-of-a-reader) has the list, and [the reference](../reference/cli.md#logins-in-the-journal) says what exactly is entered.
 
 ## After a break-in
 
@@ -488,7 +508,7 @@ gonn admin disable --site /var/lib/gonn kris
 
 If you do not know which account it is, close the interface for all: `gonn config set --site /var/lib/gonn web.admin false`. The commands go on working in either case, since nobody can lock them from the browser.
 
-**2. Find out when and from where.** The log of gonn has each login to the interface, with the address. A failed one is `login failed`, and one that got in is `login succeeded`. The log of your proxy, if you have one, has every request after that:
+**2. Find out when and from where.** `gonn admin log --kind login --by kris` has the logins of the last 90 days, with the address. The log of gonn has each login to the interface, with the address. A failed one is `login failed`, and one that got in is `login succeeded`. The log of your proxy, if you have one, has every request after that:
 
 ```sh
 journalctl -u gonn | grep -E 'login (failed|succeeded) service=admin'
@@ -515,7 +535,7 @@ The first list has every change that was made with this account in the browser. 
 | `controlkey.refresh` | What the owner of a key has published, such as a revocation. The new keys that it finds are imported with `controlkey.import`. | Nothing; what is published counts |
 | `controlkey.disable`, `controlkey.remove` | Nothing, but true messages now wait for you | `gonn group control key enable`, `defaults`, or `import` |
 | `moderators.set`, `moderators.clear` | The posts of your readers to moderated groups, sent by mail to an address of their choice | Set the right list again, from your backup |
-| `config.set`, `reload` | A listener on another address, readers or the metrics open that were not, lower limits, or articles that are forgotten sooner | Each entry has the new value. The old one is in the entry before, or in your backup. Look at `gonn config show --sources`. |
+| `config.set`, `reload` | A listener on another address, readers or the metrics open that were not, lower limits, or articles that are forgotten sooner | Each entry has the new value, and the old one as `old`. Look at `gonn config show --sources`. |
 | `storage.rule.set`, `storage.buffer.add`, `storage.sync` | Nothing, but articles go elsewhere, are thrown away (`trash`), or the disk is fuller | Set the rules again. A new buffer can be retired and removed. |
 | `storage.buffer.drain`, `storage.buffer.remove`, `storage.buffer.retire` | Nothing | The articles are lost, unless an upstream or a [backup](13-backup-and-recovery.md) still has them. Add a buffer for a retired one. |
 | `motd.set`, `mail.check` | A word to your readers, or a test mail to an address of their choice | Set the message again |
@@ -531,7 +551,7 @@ The first list has every change that was made with this account in the browser. 
 
 Look at the second list as well: if you find entries by `command` that nobody of you made, somebody has a shell on the server, or the rights of the daemon user. That is worse, and the web interface is not your problem then. Compare with `site changed` in the log.
 
-**If the journal begins only shortly before the break-in, look in the log.** Somebody with a script can fill the 10,000 entries of the journal in seconds, so that the older ones go. The log has the same changes as `site changed`.
+**If the journal begins only shortly before the break-in, look in the log.** Somebody who is logged in as an admin can fill the 10,000 changes of the journal in seconds with a script, so that the older ones go. The log has the same changes as `site changed`.
 
 **4. Know what they saw.** With read-only access, the statistics with the names of your peers. With full access also the groups, the readers with what each may read, the peers with their addresses and login names, the settings with the names of files, the storage, the addresses of the moderators, the hits of the spam filter with the names of readers whose posts were hit, and the journal. Also every stored article, since the pages of the spam filter show them. No stored password: the interface never shows one, except a new one that it has just made up. A new reader account could read every article.
 

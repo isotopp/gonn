@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"gonn/internal/metadata"
 	"gonn/internal/reader"
 	"gonn/internal/userdb"
 )
@@ -27,7 +28,7 @@ const (
 	// bytes, and JSON may write each as six.
 	maxLogin = 16 << 10
 	// loginService names this interface in the lines of failed logins.
-	loginService = "web-reader"
+	loginService = metadata.WebReaderService
 )
 
 var errLoginFailed = &apiError{code: codeLoginFailed, text: "Wrong user name or password."}
@@ -91,6 +92,7 @@ func (s *service) logIn(w *exchange, r *http.Request, in credentials) (sessionIn
 	if err != nil {
 		return sessionInfo{}, err
 	}
+	s.journal.ReaderLogin(identity.Username(), s.logins.ClientAddress(r), "session="+userdb.SessionLifetime.String())
 	setCookie(w, identity.AccountID()+"."+base64.RawURLEncoding.EncodeToString(secret), userdb.SessionLifetime)
 	return info, nil
 }
@@ -132,6 +134,7 @@ func (s *service) logOut(c *call, _ none) (loggedOut, error) {
 	if err := c.DB.RemoveSession(c.Context(), c.session); err != nil {
 		return loggedOut{}, err
 	}
+	s.journal.ReaderLogout(c.Identity.Username(), s.logins.ClientAddress(c.Request))
 	return loggedOut{}, nil
 }
 

@@ -73,7 +73,7 @@ func (s *reviewSite) start(limit int) {
 	if err := admission.TimeCarriedGroups(s.t.Context(), s.controls, catalogue, s.clock()); err != nil {
 		s.t.Fatal(err)
 	}
-	s.journal = journal.New(s.controls)
+	s.journal = journal.New(s.controls, nil)
 	s.service = admission.New(admission.Options{
 		Journal: s.journal,
 		Site:    s.dir, History: s.history, Controls: s.controls, Groups: catalogue, MaxPendingControls: limit, Now: s.clock,

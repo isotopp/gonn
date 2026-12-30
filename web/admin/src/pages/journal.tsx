@@ -2,9 +2,9 @@ import type { ComponentChildren } from "preact";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { classes } from "../../../shared/views/classes";
 import { useApp } from "../../../shared/views/use";
-import { areas, wordsFor } from "../logic/actions";
+import { areas, logins, wordsFor } from "../logic/actions";
 import type { App } from "../logic/app";
-import { endOf, filterNames, filterOf, Journal as Entries, kinds, pageSize, spans, whoOf, type Entry, type Filter } from "../logic/journal";
+import { endOf, filterNames, filterOf, Journal as Entries, kinds, loginText, pageSize, spans, whoOf, type Entry, type Filter } from "../logic/journal";
 import { dayOf, fromField, offsetAt, timeOf, toField, zone } from "../logic/local";
 import type { PageProps } from "../logic/pages";
 import { Field, type FieldInput } from "../views/field";
@@ -105,10 +105,11 @@ function Line({ entry }: { entry: Entry }) {
   const time = new Date(entry.time);
   const words = wordsFor(action);
   const others = count - about.length;
+  const login = loginText(entry, timeOf);
   return (
     <li class={classes("journal-entry", end === "Failed" && "is-failed")}>
       <time class="journal-time" dateTime={entry.time} title={`${dayOf(time)}, ${timeOf(time)} ${offsetAt(time)}; in UTC ${entry.time}`}>{timeOf(time)}</time>
-      <span class="journal-by"><span class="spoken">by </span><bdi title={entry.user === undefined ? undefined : "The command said who ran it. gonn cannot check that."}>{whoOf(entry)}</bdi></span>
+      <span class="journal-by">{entry.by !== "" && <span class="spoken">by </span>}<bdi title={entry.user === undefined ? undefined : "The command said who ran it. gonn cannot check that."}>{whoOf(entry)}</bdi></span>
       <div class="journal-what">
         <p class="journal-action">
           <strong><bdi>{words ?? action}</bdi></strong>
@@ -120,6 +121,7 @@ function Line({ entry }: { entry: Entry }) {
           {words && <bdi>{action}</bdi>}
           {details && <bdi>{details}</bdi>}
         </p>
+        {login && <p class="journal-details"><bdi>{login}</bdi></p>}
         {(entry.old !== undefined || entry.new !== undefined) && (
           <dl class="journal-values">
             {entry.old !== undefined && <><dt class="quiet">Before</dt><dd class="code"><bdi>{entry.old}</bdi></dd></>}
@@ -139,7 +141,9 @@ function Filters({ app, filter, entries }: { app: App; filter: Filter; entries: 
   // The names that were seen here help with typing.
   const seen = useRef({ by: new Set(["command", app.state.session?.name ?? "command"]), about: new Set<string>() });
   for (const entry of entries) {
-    seen.current.by.add(whoOf(entry));
+    if (entry.by !== "") {
+      seen.current.by.add(whoOf(entry));
+    }
     entry.about.forEach((name) => seen.current.about.add(name));
   }
   const { kind = "", action = "", time = "", from = "", to = "" } = filter;
@@ -163,7 +167,7 @@ function Filters({ app, filter, entries }: { app: App; filter: Filter; entries: 
             <Choice input={input} value={action} onChange={(action) => app.setQuery({ action })}>
               <option value="">Everything</option>
               {action && !wordsFor(action) && <option value={action}>{action}</option>}
-              {areas.map(({ title, actions }) => (
+              {[...areas, { title: "Logins", actions: logins }].map(({ title, actions }) => (
                 <optgroup key={title} label={title}>
                   {Object.entries(actions).map(([name, words]) => <option key={name} value={name}>{words}</option>)}
                 </optgroup>

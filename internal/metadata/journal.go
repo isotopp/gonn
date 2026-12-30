@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -41,6 +42,16 @@ var journalLimits = map[JournalKind]struct {
 	LoginEntry:       {entries: 20_000, age: JournalAge},
 	FailedLoginEntry: {entries: 10_000, age: JournalAge},
 }
+
+// ReaderAddressAge is how long the journal keeps where a reader logged in from.
+const ReaderAddressAge = 30 * 24 * time.Hour
+
+// The services where readers log in, as an entry names them. An address of any of them can be
+// that of a reader.
+const (
+	ReaderService    = "reader" // NNTP
+	WebReaderService = "web-reader"
+)
 
 // JournalEntry is something that happened to the site, such as a change or an attempt at
 // one.
@@ -112,36 +123,121 @@ func (s *Store) AddJournalEntry(ctx context.Context, entry JournalEntry) error {
 	if !known {
 		return fmt.Errorf("the journal has no entries of the kind %q", entry.Kind)
 	}
-	about, err := jsonNames(entry.About)
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	until := int64(0)
-	if !entry.Until.IsZero() {
-		until = entry.Until.UnixNano()
+	defer tx.Rollback()
+	if _, err := insertJournalEntry(ctx, tx, entry); err != nil {
+		return err
 	}
+	if err := trimJournal(ctx, tx, entry.Kind, limits.entries); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func insertJournalEntry(ctx context.Context, tx *sql.Tx, entry JournalEntry) (id int64, err error) {
+	about, err := jsonNames(entry.About)
+	if err != nil {
+		return 0, err
+	}
+	result, err := tx.ExecContext(ctx, `
+INSERT INTO journal (kind, at, by, user, action, about, about_count, details, error, old, new, service, address, count, until)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		entry.Kind, entry.At.UnixNano(), entry.By, entry.User, entry.Action, about, entry.AboutCount, entry.Details, entry.Error,
+		entry.Old, entry.New, entry.Service, entry.Address, entry.Count, untilOf(entry))
+	if err != nil {
+		return 0, err
+	}
+	return result.LastInsertId()
+}
+
+func untilOf(entry JournalEntry) int64 {
+	if entry.Until.IsZero() {
+		return 0
+	}
+	return entry.Until.UnixNano()
+}
+
+// trimJournal drops the oldest entries of a kind if there are too many. The index has all
+// that it reads.
+func trimJournal(ctx context.Context, tx *sql.Tx, kind JournalKind, entries int) error {
+	_, err := tx.ExecContext(ctx, `
+DELETE FROM journal WHERE kind = ?1 AND id <= (SELECT id FROM journal WHERE kind = ?1 ORDER BY id DESC LIMIT 1 OFFSET ?2)`, kind, entries)
+	return err
+}
+
+// PutFailedLogins writes entries about failed logins, all or none. One with an ID replaces
+// what it said before. The others are new, and get their ID.
+func (s *Store) PutFailedLogins(ctx context.Context, entries []*JournalEntry) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	ids := make([]int64, len(entries))
+	for i, entry := range entries {
+		entry.Kind = FailedLoginEntry
+		if ids[i] = entry.ID; entry.ID != 0 {
+			about, err := jsonNames(entry.About)
+			if err != nil {
+				return err
+			}
+			result, err := tx.ExecContext(ctx, `
+UPDATE journal SET about = ?, about_count = ?, details = ?, address = ?, count = ?, until = ? WHERE id = ? AND kind = ?`,
+				about, entry.AboutCount, entry.Details, entry.Address, entry.Count, untilOf(*entry), entry.ID, entry.Kind)
+			if err != nil {
+				return err
+			}
+			if changed, err := result.RowsAffected(); err != nil || changed != 0 {
+				if err != nil {
+					return err
+				}
+				continue
+			}
+			// It was among the oldest, and went.
+		}
+		if ids[i], err = insertJournalEntry(ctx, tx, *entry); err != nil {
+			return err
+		}
+	}
+	if err := trimJournal(ctx, tx, FailedLoginEntry, journalLimits[FailedLoginEntry].entries); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	for i, entry := range entries {
+		entry.ID = ids[i]
+	}
+	return nil
+}
+
+// ForgetReaderLogins deletes the logins of a reader whose account is gone. From the failed
+// logins for the name, it takes the name and the address: they stand for others too.
+func (s *Store) ForgetReaderLogins(ctx context.Context, name string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 	if _, err := tx.ExecContext(ctx, `
-INSERT INTO journal (kind, at, by, user, action, about, about_count, details, error, old, new, service, address, count, until)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		entry.Kind, entry.At.UnixNano(), entry.By, entry.User, entry.Action, about, entry.AboutCount, entry.Details, entry.Error,
-		entry.Old, entry.New, entry.Service, entry.Address, entry.Count, until); err != nil {
+DELETE FROM journal WHERE kind = ? AND service = ? AND EXISTS (SELECT 1 FROM json_each(about) WHERE value = ?)`,
+		LoginEntry, WebReaderService, name); err != nil {
 		return err
 	}
-	// The index has all that this reads.
 	if _, err := tx.ExecContext(ctx, `
-DELETE FROM journal WHERE kind = ?1 AND id <= (SELECT id FROM journal WHERE kind = ?1 ORDER BY id DESC LIMIT 1 OFFSET ?2)`,
-		entry.Kind, limits.entries); err != nil {
+UPDATE journal SET address = '', about_count = about_count - 1, about = (SELECT json_group_array(value) FROM json_each(about) WHERE value <> ?1)
+WHERE kind = ?2 AND service IN (?3, ?4) AND EXISTS (SELECT 1 FROM json_each(about) WHERE value = ?1)`,
+		name, FailedLoginEntry, ReaderService, WebReaderService); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
-// ExpireJournal deletes the entries that are too old for their kind.
+// ExpireJournal deletes the entries that are too old for their kind, and before that the
+// addresses of readers.
 func (s *Store) ExpireJournal(ctx context.Context, now time.Time) error {
 	for kind, limits := range journalLimits {
 		if limits.age == 0 {
@@ -151,7 +247,10 @@ func (s *Store) ExpireJournal(ctx context.Context, now time.Time) error {
 			return err
 		}
 	}
-	return nil
+	_, err := s.db.ExecContext(ctx, `
+UPDATE journal SET address = '' WHERE kind IN (?, ?) AND service IN (?, ?) AND address <> '' AND max(at, until) < ?`,
+		LoginEntry, FailedLoginEntry, ReaderService, WebReaderService, now.Add(-ReaderAddressAge).UnixNano())
+	return err
 }
 
 // Journal lists the entries that filter chooses, the latest first.

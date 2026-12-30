@@ -739,6 +739,23 @@ The columns are separated by tabs: the time in UTC, who, the action, what it is 
 
 Without `--kind`, the list has `change` and `own`: a stranger who tries passwords cannot fill it. Each kind drops only its own oldest entries. The daily expiry deletes those that are older than 90 days.
 
+#### Logins in the journal
+
+The logins have these actions. `service` is as in the [log](log-messages.md): `admin` for the admin interface, `web-reader` for the web newsreader, `management` for the peers' app and API, and `reader` and `transit` for the two modes of NNTP.
+
+| Action | By | What happened |
+|---|---|---|
+| `login` | The admin, `reader` or `peer` with the name | Somebody logged in on the web. `session` is how long that lasts at most, for a reader without use. A peer sends its password with each request, so there is only the first use in a day (in UTC) of each login from each address, with `first-of-the-day=yes`. |
+| `logout` | The same | Somebody logged out. A session that ended by its time has no entry. |
+| `session.end` | Who did it | A new password, or an account that was disabled or removed, ended `count` sessions. |
+| `login.failed` | Nobody | The name or the password was wrong. One entry is for a service, an address and an hour, with `count` tries and the time of the last one in `until`. |
+
+- **Not entered:** good logins over NNTP, and tries from an address that is locked out, which gonn does not check.
+- **Failed logins** are collected in memory, and written once a minute and when gonn stops. An IPv6 address counts as its network of 64 bits. Each service has at most 20 addresses in an hour. The others together have one entry, with `other addresses` as the address and their number as `addresses`. `lockout=yes` says that the address was locked out. After a restart, new entries begin in the same hour.
+- **Names:** an entry of a failed login names only accounts of that service. How many tries had another name is in `unknown-names`, but not which: people type their password there by mistake.
+- **Readers:** the daily expiry deletes the addresses of the services `web-reader` and `reader` when they are 30 days old. When you remove a reader, the logins go too, and from failed logins the name and the address.
+- **At most 50** logins and logouts of a reader or peer are entered in a day, so that nobody can drive out those of others. Those of admins are all entered.
+
 ## Not provided
 
 There is no command to import readers, to cancel a reader's post, to back up a site, or to set a log level. The [documentation index](../README.md#what-gonn-does-not-have) lists what else is missing, with what to do instead.

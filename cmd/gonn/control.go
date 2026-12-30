@@ -186,7 +186,13 @@ func (s *daemon) carryOut(ctx context.Context, by string, req control.Request) (
 	var resp control.Response
 	err := refuseToWeb(by, req)
 	if err == nil {
-		resp, err = s.run(ctx, by, req)
+		ended := s.endedSessions(ctx, by, req)
+		if resp, err = s.run(ctx, by, req); err == nil && ended != nil {
+			ended()
+		}
+	}
+	if req.Action == "user.remove" && len(req.Args) > 0 {
+		s.forgetRemovedReader(req.Args[0]) // Also if only the database is left.
 	}
 	if action.Effect != control.Reads {
 		s.enterResult(ctx, by, req, resp.Output, err, *named...)

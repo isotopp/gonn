@@ -1,6 +1,6 @@
 // Package journal enters in the journal of the site what is not a command or a request of
-// an admin: what gonn does by itself, and what peers change. Whoever does it may hold any
-// lock, and never waits for the store.
+// an admin: what gonn does by itself, what peers change, and who logs in, or tries to.
+// Whoever has something to enter may hold any lock, and never waits for the store.
 package journal
 
 import (
@@ -18,8 +18,10 @@ const (
 	waiting = 1000
 	// writeTime is how long the store may take for one entry.
 	writeTime = 10 * time.Second
-	// stopTime is how long the entries that wait at the end may take together.
+	// stopTime is how long what waits at the end may take together.
 	stopTime = 5 * time.Second
+	// failuresInterval is how often the failed logins are written.
+	failuresInterval = time.Minute
 )
 
 // Store keeps the journal.
@@ -27,17 +29,31 @@ type Store interface {
 	AddJournalEntry(ctx context.Context, entry metadata.JournalEntry) error
 }
 
-// Writer enters things one after the other, in a goroutine of its own. A nil Writer enters
-// nothing.
-type Writer struct {
-	store   Store
-	entries chan metadata.JournalEntry
-	lost    atomic.Int64
+// LoginStore also keeps the logins.
+type LoginStore interface {
+	Store
+	PutFailedLogins(ctx context.Context, entries []*metadata.JournalEntry) error
+	ForgetReaderLogins(ctx context.Context, name string) error
 }
 
-// New returns a Writer that keeps entries until Start.
-func New(store Store) *Writer {
-	return &Writer{store: store, entries: make(chan metadata.JournalEntry, waiting)}
+// Writer writes to the store, one thing after the other, in a goroutine of its own. A nil
+// Writer enters nothing.
+type Writer struct {
+	store   LoginStore
+	entries chan metadata.JournalEntry
+	lost    atomic.Int64
+
+	failures failures
+	logins   Daily
+	// gone wakes the goroutine for the readers that failures.gone has.
+	gone chan struct{}
+}
+
+// New returns a Writer that keeps what it gets until Start. accounts returns those of names
+// that are accounts of a service, as the log names it. It is called without a lock.
+func New(store LoginStore, accounts func(service string, names []string) []string) *Writer {
+	return &Writer{store: store, entries: make(chan metadata.JournalEntry, waiting), gone: make(chan struct{}, 1),
+		failures: failures{now: time.Now, accounts: accounts}, logins: Daily{Max: maxLogins}}
 }
 
 // Enter hands an entry to the Writer. It never waits: if too many wait already, the entry
@@ -59,21 +75,28 @@ func (w *Writer) Enter(entry metadata.JournalEntry) {
 }
 
 // Start begins to write. The function that it returns writes what still waits, and ends.
-// Nobody may call Enter after that.
+// Nobody may enter anything after that.
 func (w *Writer) Start() (stop func()) {
 	end, done := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(done)
+		ticker := time.NewTicker(failuresInterval)
+		defer ticker.Stop()
 		for {
 			select {
 			case entry := <-w.entries:
 				w.write(context.Background(), entry)
+			case <-w.gone:
+				w.forgetReaders(context.Background())
+			case <-ticker.C:
+				w.writeFailures(context.Background())
+				w.forgetReaders(context.Background()) // Those that failed before.
 			case <-end:
 				ctx, cancel := context.WithTimeout(context.Background(), stopTime)
 				defer cancel()
-				for len(w.entries) > 0 {
-					w.write(ctx, <-w.entries)
-				}
+				w.writeWaiting(ctx)
+				w.writeFailures(ctx)
+				w.forgetReaders(ctx)
 				return
 			}
 		}
@@ -81,6 +104,12 @@ func (w *Writer) Start() (stop func()) {
 	return func() {
 		close(end)
 		<-done
+	}
+}
+
+func (w *Writer) writeWaiting(ctx context.Context) {
+	for len(w.entries) > 0 {
+		w.write(ctx, <-w.entries)
 	}
 }
 

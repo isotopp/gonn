@@ -134,7 +134,7 @@ func TestScheduledExpiryLogsHowItEnded(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer controls.Close()
-	entries := journal.New(controls)
+	entries := journal.New(controls, nil)
 	stopped, stop := context.WithCancel(t.Context())
 	stop()
 	for _, c := range []struct {

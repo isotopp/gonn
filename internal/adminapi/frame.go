@@ -363,6 +363,7 @@ func handleLogin(s *Service, pattern string) {
 			return nil, err
 		}
 		loginguard.LogSuccess(loginService, identity.Name(), string(access), s.options.Logins.ClientAddress(r))
+		s.options.Journal.AdminLogin(identity.Name(), loginService, s.options.Logins.ClientAddress(r), "access="+string(access)+" session="+maxAge.String())
 		setCookie(w, secret)
 		return sessionInfo{identity.Name(), access}, nil
 	})

@@ -15,6 +15,9 @@ func (f storeFunc) AddJournalEntry(_ context.Context, entry metadata.JournalEntr
 	return nil
 }
 
+func (storeFunc) PutFailedLogins(context.Context, []*metadata.JournalEntry) error { return nil }
+func (storeFunc) ForgetReaderLogins(context.Context, string) error                { return nil }
+
 func TestTheWriterNeverWaitsAndWritesTheRestAtTheEnd(t *testing.T) {
 	t.Parallel()
 	var got []metadata.JournalEntry
@@ -23,7 +26,7 @@ func TestTheWriterNeverWaitsAndWritesTheRestAtTheEnd(t *testing.T) {
 		begun <- struct{}{}
 		<-goOn
 		got = append(got, entry)
-	}))
+	}), nil)
 	stop := w.Start()
 	w.Enter(metadata.JournalEntry{Action: "first"})
 	<-begun

@@ -29,6 +29,8 @@ const (
 	// peer has ByPeer before the name of the peer. No account can have a name with a space.
 	ByGonn = "gonn"
 	ByPeer = "peer "
+	// ByReader is the same for a reader.
+	ByReader = "reader "
 )
 
 // Request is one control action and its arguments.

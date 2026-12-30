@@ -221,7 +221,9 @@ type daemon struct {
 	controls *metadata.Store
 	// journal is where changes are entered, which is in controls.
 	journal journal.Store
-	storage *storage.Manager
+	// ownEntries writes to it what no command or admin asked for, and the logins.
+	ownEntries *journal.Writer
+	storage    *storage.Manager
 	// storageRoom is how many bytes fit on the disk of the storage directory
 	// before gonn takes no more articles.
 	storageRoom func() (int64, error)
@@ -441,7 +443,8 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	server.admins.Publish(adminAccounts)
 	server.storageRoom = func() (int64, error) { return roomFor(hooks, storageDir, settings.MinFree) }
 	// What gonn does by itself, and what peers change, waits in it for the store.
-	ownEntries := journal.New(server.journal)
+	ownEntries := journal.New(reportingJournal{controls, state}, server.accountsOf)
+	server.ownEntries = ownEntries
 	storageManager.OnRemoval(func(buffer string) {
 		ownEntries.Enter(metadata.JournalEntry{Kind: metadata.OwnEntry, By: control.ByGonn, Action: "storage.buffer.remove", About: []string{buffer}, AboutCount: 1})
 	})
@@ -543,7 +546,11 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		SyncNow: postSync(server.rounds), Submitter: server.submitter, Headers: server.headers,
 	}, server.readerSettings())
 	defer server.groupsChanged.each(ctx, server.publishSessionSettings)()
-	server.logins = loginguard.New(settings.Login, time.Now, loginguard.LogEvent)
+	server.logins = loginguard.New(settings.Login, time.Now, func(event loginguard.Event) {
+		loginguard.LogEvent(event)
+		ownEntries.LockedOut(event)
+	})
+	server.logins.OnFailure(ownEntries.FailedLogin)
 	defer every(ctx, loginSweepInterval, server.logins.Sweep)()
 	server.addresses = legacyaddr.Start(ctx, registry, net.DefaultResolver)
 	defer server.addresses.Stop()

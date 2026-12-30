@@ -55,6 +55,7 @@ func getSession(c *call, _ none) (any, error) { return sessionInfo{c.Name, c.Acc
 
 func logOut(c *call, _ none) (any, error) {
 	c.service.sessions.remove(c.session)
+	c.service.options.Journal.AdminLogout(c.Name, loginService, c.service.options.Logins.ClientAddress(c.Request))
 	return loggedOut{}, nil
 }
 

@@ -164,7 +164,8 @@ type Service struct {
 	spamStats   *spamstats.Stats
 
 	journal     *journal.Writer
-	peerEntries peerEntries
+	peerEntries journal.Daily
+	peerLogins  journal.Daily
 
 	management *managementEndpoint
 	// webLimits and metricsLimits bound the open connections of the two
@@ -241,10 +242,10 @@ func New(options Options) *Service {
 		spamStats:  options.SpamStats,
 		stopping:   stopping,
 		logins:     weblogin.New(failures, stopping),
-		journal:    options.Journal,
-		verify:     verify,
-		users:      options.Users,
-		peersApp:   options.PeersApp, readersApp: options.ReadersApp, adminApp: options.AdminApp,
+		journal:    options.Journal, peerEntries: journal.Daily{Max: maxPerDay}, peerLogins: journal.Daily{Max: 1},
+		verify:   verify,
+		users:    options.Users,
+		peersApp: options.PeersApp, readersApp: options.ReadersApp, adminApp: options.AdminApp,
 		handbooks: options.Handbooks, version: options.Version,
 		webLimits:     webserver.NewLimits(managementService, options.MaxConnections),
 		metricsLimits: webserver.NewLimits("metrics", metricsConnections),
@@ -254,7 +255,7 @@ func New(options Options) *Service {
 	}
 	s.SetLoginWait(0)
 	if options.Readers != nil {
-		s.readerAPI = readerapi.New(readerapi.Options{Readers: options.Readers, Users: options.Users, Logins: s.logins, Counters: &s.webReader, Stopping: stopping})
+		s.readerAPI = readerapi.New(readerapi.Options{Readers: options.Readers, Users: options.Users, Logins: s.logins, Journal: s.journal, Counters: &s.webReader, Stopping: stopping})
 	}
 	if options.Admins != nil {
 		var builds []string
@@ -262,13 +263,21 @@ func New(options Options) *Service {
 			builds = append(builds, version.Build())
 		}
 		s.adminAPI = adminapi.New(adminapi.Options{
-			Accounts: options.Admins, Logins: s.logins, Builds: builds,
+			Accounts: options.Admins, Logins: s.logins, Journal: s.journal, Builds: builds,
 			Context: options.AdminContext, Act: options.AdminAct, Site: options.AdminSite,
 			Attention: options.AdminAttention, History: metrics, Connected: options.AdminConnected,
 			Overview: func(ctx context.Context) any { return s.overview(ctx, s.metrics) },
 		})
 	}
 	return s
+}
+
+// AdminSessions is how many sessions an admin has open.
+func (s *Service) AdminSessions(name string) int {
+	if s == nil || s.adminAPI == nil {
+		return 0
+	}
+	return s.adminAPI.Sessions(name)
 }
 
 type managementRequests struct {
@@ -509,6 +518,7 @@ func (s *Service) authenticateManagement(w http.ResponseWriter, r *http.Request,
 		refuse(w, wrongPeer)
 		return peers.ManagementCredential{}, false
 	}
+	s.enterPeerLogin(credential, s.logins.ClientAddress(r))
 	return credential, true
 }
 

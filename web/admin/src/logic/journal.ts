@@ -27,6 +27,39 @@ export interface Entry {
   /** What the change replaced, and with what, if gonn knows that. Of a password, only that it changed. */
   readonly old?: string;
   readonly new?: string;
+  /** Where somebody logged in, and from where. The address of a reader goes after a time. */
+  readonly service?: string;
+  readonly address?: string;
+  /** How many logins or sessions the entry stands for, and the time of the last one. */
+  readonly count?: number;
+  readonly until?: string;
+}
+
+const services: Readonly<Record<string, string>> = {
+  "admin": "to the admin interface",
+  "web-reader": "to the web newsreader",
+  "reader": "to read over NNTP",
+  "transit": "to feed over NNTP",
+  "management": "to the peers' app or API",
+};
+
+/** What an entry about logins says beside its action. timeOf writes a time of the day. */
+export function loginText({ action, service, address, count, until }: Entry, timeOf: (time: Date) => string): string {
+  const parts: string[] = [];
+  if (service !== undefined) {
+    parts.push(services[service] ?? service);
+  }
+  if (address !== undefined) {
+    parts.push(`from ${address}`);
+  }
+  if (count !== undefined) {
+    const what = action === "session.end" ? "session" : "time";
+    parts.push(`${count} ${what}${count === 1 ? "" : "s"}`);
+  }
+  if (until !== undefined) {
+    parts.push(`the last at ${timeOf(new Date(until))}`);
+  }
+  return parts.join(", ");
 }
 
 /** Who did it, as the filter for that takes it. */
