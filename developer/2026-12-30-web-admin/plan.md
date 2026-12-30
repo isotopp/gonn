@@ -18,7 +18,7 @@ flowchart LR
 ```
 
 - **Stages 2 and 3 can run side by side.** They share only the menu of the app.
-- **Stage 3 needs the [spam filter](../2026-12-29-spam-filter/tickets.md) in `main`**, since it shows what the filter's commands show.
+- **Stage 3 needs the [spam filter](../done/2026-12-29-spam-filter/tickets.md) in `main`**, since it shows what the filter's commands show.
 - **Stage 4 needs the background jobs that stage 3 builds** for trying a rule. If stage 4 is to come first, that ticket (T-01 of stage 3) moves with it. It needs nothing of the spam filter.
 
 ## What holds for all stages
