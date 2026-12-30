@@ -27,7 +27,8 @@ flowchart TB
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
   class T01,T02,T03,T04 done
-  class T05,T06,T07,T08,T09 todo
+  class T05,T06 inflight
+  class T07,T08,T09 todo
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
@@ -38,8 +39,8 @@ flowchart TB
 | 🟢 [T-02: The group spam](#t-02) | US-06 | [T-01](#t-01) | `f167e445` |
 | 🟢 [T-03: Counters](#t-03) | US-01 | [T-01](#t-01) | `3ee8b198` |
 | 🟢 [T-04: Rules](#t-04) | US-03 | [T-01](#t-01) | `0b94693e` |
-| 🟥 [T-05: The list of hits](#t-05) | US-06 | [T-02](#t-02), [T-03](#t-03), [T-04](#t-04) | |
-| 🟥 [T-06: Posts of our readers](#t-06) | US-05 | [T-03](#t-03), [T-04](#t-04) | |
+| 🔶 [T-05: The list of hits](#t-05) | US-06 | [T-02](#t-02), [T-03](#t-03), [T-04](#t-04) | |
+| 🔶 [T-06: Posts of our readers](#t-06) | US-05 | [T-03](#t-03), [T-04](#t-04) | |
 | 🟥 [T-07: Try a rule](#t-07) | US-03 | [T-05](#t-05) | |
 | 🟥 [T-08: Floods, metrics, stats](#t-08) | US-07 | [T-05](#t-05) | |
 | 🟥 [T-09: Handbook and load](#t-09) | US-08 | [T-06](#t-06), [T-07](#t-07), [T-08](#t-08) | |
