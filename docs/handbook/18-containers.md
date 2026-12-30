@@ -189,7 +189,7 @@ ls /var/spool/news/gonn
 grep '^  storage:' /etc/gonn/site/site.yaml
 ```
 
-This must print `default.cycbuff`, and `  storage: /var/spool/news/gonn`.
+This must print `default.cycbuff`, `junk.cycbuff` and `spam.cycbuff`, and `  storage: /var/spool/news/gonn`.
 
 ## The unit
 
@@ -394,6 +394,8 @@ gonn version
 ```
 
 Pull the image first: gonn is then down for a second or so, and not for the time of the download. To go back, put the old number into the file in the same way. The limits of [chapter 16](16-upgrading.md#going-back) hold. When you no longer need the old image, remove it with `podman image rm ghcr.io/isotopp/gonn:0.5.1`.
+
+**On a site from before the spam filter,** the first check or rule that you set to `drop` makes a buffer of 64 MiB in `/var/spool/news/gonn`. Do it with `gonn spam mode` through [the script](#run-gonns-commands), and see that there is room. A variable such as `GONN_SPAM_BODY=drop` in the unit makes no buffer ([chapter 19](19-spam-filter.md#switch-a-check-to-drop)).
 
 ## Backup
 

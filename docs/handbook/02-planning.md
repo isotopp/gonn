@@ -69,7 +69,7 @@ Use SSD or NVMe. gonn syncs the buffers, the article store and the peer queues a
 
 ### CPU and memory
 
-gonn is light. On a recent 18-core laptop it filed over 50,000 small articles per second from one connection, and relayed over 24,000 per second to another gonn over loopback ([chapter 14](14-performance.md#reference-figures)). A few cores and a few GB of RAM carry a full text feed. The article store takes 256 MiB to 1 GiB of memory for its cache, depending on the number of cores, and up to 128 MiB more ([chapter 6](06-storage.md#the-article-store)). Memory also grows with the number of sessions and the outbound window: each outbound connection, of which a peer has up to 4 by default, can hold up to `GONN_OUTBOUND_WINDOW` (256) articles in memory. Chapter 14 covers tuning.
+gonn is light. On a recent 18-core laptop it filed over 50,000 small articles per second from one connection, and relayed over 24,000 per second to another gonn over loopback ([chapter 14](14-performance.md#reference-figures)). A few cores and a few GB of RAM carry a full text feed. The article store takes 256 MiB to 1 GiB of memory for its cache, depending on the number of cores, and up to 128 MiB more ([chapter 6](06-storage.md#the-article-store)). The spam filter takes about 30 MB. Memory also grows with the number of sessions and the outbound window: each outbound connection, of which a peer has up to 4 by default, can hold up to `GONN_OUTBOUND_WINDOW` (256) articles in memory. Chapter 14 covers tuning.
 
 ### Operating system
 
@@ -90,7 +90,8 @@ Write these down before you turn on reader mode:
 - who can have an account, and how you hand out passwords;
 - acceptable use, and what you do about abuse (chapter 10);
 - what your readers' posts reveal (their IP address), and whether that is acceptable for your users;
-- how long you keep logs.
+- how long you keep logs;
+- whether you drop spam, and who looks at what was dropped ([chapter 19](19-spam-filter.md)).
 
 ## Checklist
 

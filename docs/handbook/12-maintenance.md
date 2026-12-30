@@ -11,6 +11,7 @@ A gonn site needs little routine work: storage is circular, expiry runs by itsel
 | Daily | Look at the alerts or the daily report | Chapter 11; the report timer below |
 | Weekly | Review control messages | `gonn group control list` |
 | Weekly | [Decide on new groups](#unknown-groups) | `gonn group unknown review` |
+| Weekly; daily after a change to `drop` | [Look through what the spam filter dropped](#the-spam-filter) | `gonn spam status`, `gonn spam list` |
 | Weekly | Look for failed logins and lockouts | `journalctl -u gonn \| grep 'login '` |
 | Weekly | Check peer queues and refusals | `gonn peer status`, `gonn stats` |
 | Monthly | Check retention per metabuf; plan growth; clean up retired buffers | `gonn stats`, `gonn storage buffer list`, `gonn storage buffer cleanup` |
@@ -84,6 +85,22 @@ gonn group unknown review --site /var/lib/gonn
 ```
 
 [Chapter 7](07-groups.md#from-the-list-to-the-decision) explains the answers. An article from before a group was created does not come into it, so do not wait too long with those that you want. If you have put groups on the junk list, [send your upstream the new exclusions](09-subscriptions.md#tell-the-upstream-what-you-do-not-want).
+
+## The spam filter
+
+Nobody but you learns of an article that the [spam filter](19-spam-filter.md) dropped by mistake. Once a week:
+
+```sh
+gonn spam status --site /var/lib/gonn
+gonn spam list --site /var/lib/gonn
+gonn spam rule list --site /var/lib/gonn
+```
+
+- Look for articles that are no spam. [Chapter 19](19-spam-filter.md#when-a-good-article-was-dropped) says what to do about one, and how to list only what was dropped.
+- Remove rules that are `(over)`, or that have not hit for months.
+- If all is in `report` and the hits have been right for a while, [switch a check to `drop`](19-spam-filter.md#switch-a-check-to-drop).
+
+The list goes back 30 days and has at most 10,000 hits. The copies in `spam` can be gone much sooner.
 
 ## Control messages
 
