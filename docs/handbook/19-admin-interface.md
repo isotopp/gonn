@@ -48,7 +48,7 @@ Only admin accounts do. The login of a reader or a peer does not work here, not 
 | Overview, feed, peers, storage, readers, searches | yes | yes |
 | Journal | yes | no |
 
-**Give read-only access to those who only want to know how the site does,** such as a colleague on call. It covers all statistics: the names of your peers and buffers, and everything that `gonn stats` prints. It has no names of readers or groups. gonn checks the access at every request, not only in the menu.
+**Give read-only access to those who only want to know how the site does,** such as a colleague on call. It covers the statistics: the numbers of the site and its searches, and the names of your peers and buffers with theirs. It has no names of readers or groups, no addresses, and no errors with paths, so it shows less than `gonn stats` prints. gonn checks the access at every request, not only in the menu.
 
 ```console
 $ gonn admin add --site /var/lib/gonn guest --read-only --password-file guest.pw
@@ -182,7 +182,7 @@ The charts come from a [short history](../reference/metrics.md#the-history-of-me
 | Time to answer peers | How long a peer waits for gonn. If it grows, the disk or the writer cannot keep up: look at Storage. |
 | Offers put off | *In transfer* is normal. The other two should be zero. |
 
-If gonn takes no articles, the page says so at the top, with the reason ([chapter 17](17-troubleshooting.md#admission-paused-or-stopped)).
+If gonn takes no articles, the page says so at the top, and with full access also the reason ([chapter 17](17-troubleshooting.md#admission-paused-or-stopped)).
 
 ### Peers: who falls behind?
 
@@ -330,7 +330,7 @@ Use the `gonn` commands, some of which have [`--output json`](../reference/json-
 | "The request came from another site" | The proxy does not pass on `Host` (`ProxyPreserveHost On`). |
 | You are logged out all the time | A new password, a restart of gonn, or an hour without use. If it happens right after each login, the proxy or the browser drops the cookie. |
 | Charts are empty | The history began less than two minutes ago, or cannot be read. The log has the reason ([messages](../reference/log-messages.md)). |
-| A peer has no past, and others do | The agreement is new. With more than about a hundred peers, those with the least traffic have none. |
+| A peer has no past, and others do | The agreement is new. With more than about a hundred peers, those with the least traffic have only their queue and what they accept and refuse, which the warnings need. |
 
 ## Checklist
 

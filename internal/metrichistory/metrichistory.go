@@ -76,6 +76,9 @@ type Reading struct {
 	Name string
 	Peer string
 	Kind Kind
+	// Needed is set for the readings of a peer that a warning looks at. The limit takes
+	// the others first.
+	Needed bool
 	// Value is the total of a counter since the daemon started, for a Rate, or the
 	// value of a Gauge.
 	Value float64
@@ -291,16 +294,18 @@ func (h *History) due(logged *time.Duration) bool {
 	return true
 }
 
-// within returns at most limit readings. The site's own come first, and then all of
-// a peer or none, those of the peers with the most traffic since the start.
+// within returns at most limit readings. The site's own come first, then those of all
+// peers that are needed, since a peer that takes nothing is one to warn of, and then the
+// rest of a peer or nothing of it. The peers with the most traffic since the start come
+// first.
 func within(readings []Reading, limit int) []Reading {
 	if len(readings) <= limit {
 		return readings
 	}
 	type peer struct {
-		name     string
-		traffic  float64
-		readings []Reading
+		name         string
+		traffic      float64
+		needed, rest []Reading
 	}
 	var kept []Reading
 	var all []*peer
@@ -316,7 +321,11 @@ func within(readings []Reading, limit int) []Reading {
 			byName[p.name] = p
 			all = append(all, p)
 		}
-		p.readings = append(p.readings, reading)
+		if reading.Needed {
+			p.needed = append(p.needed, reading)
+		} else {
+			p.rest = append(p.rest, reading)
+		}
 		if reading.Kind == Rate {
 			p.traffic += reading.Value
 		}
@@ -324,11 +333,16 @@ func within(readings []Reading, limit int) []Reading {
 	slices.SortFunc(all, func(a, b *peer) int {
 		return cmp.Or(cmp.Compare(b.traffic, a.traffic), cmp.Compare(a.name, b.name))
 	})
-	for _, p := range all {
-		if len(kept)+len(p.readings) > limit {
-			break
+	for _, part := range []func(*peer) []Reading{
+		func(p *peer) []Reading { return p.needed },
+		func(p *peer) []Reading { return p.rest },
+	} {
+		for _, p := range all {
+			if len(kept)+len(part(p)) > limit {
+				break
+			}
+			kept = append(kept, part(p)...)
 		}
-		kept = append(kept, p.readings...)
 	}
 	return kept[:min(len(kept), limit)]
 }

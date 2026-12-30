@@ -309,7 +309,7 @@ The names are those of the series above. Where a label is left out, the value is
 - **Searches:** `gonn_searches_total`, `gonn_search_duration_seconds`, `gonn_search_size_bytes`, `gonn_search_behind_articles`, `gonn_search_lag_seconds`.
 - **Each outbound peer:** all `gonn_outbound_…` series.
 
-After a restart there is a gap of a minute or two, and also where gonn did not run. A sample has at most 1,000 series. On a site with more, which takes about a hundred outbound peers, the peers with the fewest replies since the start have no history.
+After a restart there is a gap of a minute or two, and also where gonn did not run. A sample has at most 1,000 series. On a site with more, which takes about a hundred outbound peers, the peers with the fewest replies since the start have only the four series that the warnings of the admin interface need: what they accept and refuse, their queue, and what was not queued.
 
 ## `gonn stats`
 
