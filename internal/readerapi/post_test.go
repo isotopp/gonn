@@ -171,6 +171,12 @@ func TestTextsComeBack(t *testing.T) {
 		{name: "quotations", text: "> > " + words + "\n>> b\n> a\n>\n> -- \n> Bob\nText\n-- \nAlice\n" + words, encoding: "8bit",
 			want:  "{quote 2 " + words + "\nb} {quote 1 a\n\n-- \nBob} {text 0 Text} {signature 0 Alice\n" + words + "}",
 			lines: []string{">> b", "> a", ">", "> -- ", "-- "}},
+		{name: "signature", text: words + "\n-- \n" + words[:78] + "é\n  /\\_/\\\n" + strings.Repeat("a b ", 20) + "c", encoding: "8bit",
+			want:  "{text 0 " + words + "} {signature 0 " + words[:78] + "é\n  /\\_/\\\n" + strings.Repeat("a b ", 20) + "c}",
+			lines: []string{"-- ", words[:78] + "é", "   /\\_/\\", strings.Repeat("a b ", 18), "a b a b c"}},
+		{name: "two separators", text: "-- \n" + words[:80] + "\n-- \nAlice", encoding: "7bit",
+			want:  "{text 0 -- \n" + words[:79] + "} {signature 0 Alice}",
+			lines: []string{words[:72], words[72:79]}},
 		{name: "bidi", text: "a\u202Eb\u2066", encoding: "8bit"},
 		{name: "markup", text: "<script>alert(1)</script> =?utf-8?Q?x?= =41", encoding: "7bit"},
 	}
