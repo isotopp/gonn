@@ -83,7 +83,8 @@ export interface StoragePlan {
   readonly deletes_metabufs: readonly string[];
   /** Why gonn would refuse it. */
   readonly refusal?: string;
-  readonly free_bytes: number;
+  /** null if gonn cannot read it. */
+  readonly free_bytes: number | null;
   /** With less free than this, gonn takes no more articles. */
   readonly keep_free_bytes: number;
 }

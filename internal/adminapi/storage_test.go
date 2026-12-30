@@ -12,6 +12,37 @@ import (
 	"gonn/internal/storage"
 )
 
+const (
+	gib = 1 << 30
+	// step is that of storage.KeepsQuery.
+	step = 10 * time.Minute
+)
+
+// past is what the history has of a metabuf: for each time between two hours ago, the
+// bytes in a day and the size.
+type past struct {
+	from, to     float64 // Hours ago.
+	perDay, size float64
+}
+
+func historyOf(now time.Time, metabufs ...[]past) metrichistory.Answer {
+	answer := metrichistory.Answer{Step: step}
+	for _, parts := range metabufs {
+		var written, size metrichistory.Line
+		for _, part := range parts {
+			ago := func(hours float64) time.Time {
+				return now.Add(-time.Duration(hours * float64(time.Hour))).Truncate(step)
+			}
+			for at := ago(part.from); at.Before(ago(part.to)); at = at.Add(step) {
+				written.Points = append(written.Points, metrichistory.Point{Time: at, Value: part.perDay / 86400})
+				size.Points = append(size.Points, metrichistory.Point{Time: at, Value: part.size})
+			}
+		}
+		answer.Lines = append(answer.Lines, written, size)
+	}
+	return answer
+}
+
 // storageSite is a site with everything that the page of the storage can show.
 func storageSite(now time.Time) (stats, rules json.RawMessage, history metrichistory.Answer) {
 	const size = 100 * gib
@@ -122,14 +153,14 @@ func TestTheAnswerForTheStorage(t *testing.T) {
 		rulesErr = &control.Refusal{Words: "storage-proposed.yaml must contain one storage document"}
 		a.history = nil
 		var answer struct {
-			Metabufs   []struct{ Keeps keeps }
+			Metabufs   []struct{ Keeps storage.Keeps }
 			Rules      *struct{}
 			RulesError string `json:"rules_error"`
 		}
 		if err := json.Unmarshal([]byte(a.expect(200, "", "GET", "storage", "", cookie).body), &answer); err != nil {
 			t.Fatal(err)
 		}
-		if len(answer.Metabufs) != 7 || answer.Metabufs[0].Keeps.Why != whyNoHistory || answer.Rules != nil || !strings.Contains(answer.RulesError, "one storage document") {
+		if len(answer.Metabufs) != 7 || answer.Metabufs[0].Keeps.Why != storage.KeepsNoHistory || answer.Rules != nil || !strings.Contains(answer.RulesError, "one storage document") {
 			t.Errorf("without rules and history: %+v", answer)
 		}
 		rulesErr = errors.New("open /srv/news/storage-proposed.yaml: input/output error")

@@ -130,7 +130,7 @@ function Plan({ plan }: { plan: StoragePlan }) {
       </ul>
       <dl class="facts plan-facts">
         <Fact name="Space it takes" value={sizeText(bytes)} />
-        <Fact name="Free now" value={sizeText(free)} />
+        <Fact name="Free now" value={free === null ? "Not known" : sizeText(free)} />
         <Fact name="Has to stay free" value={sizeText(keep)} />
       </dl>
     </>

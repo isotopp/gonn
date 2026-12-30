@@ -228,7 +228,11 @@ func (m *Manager) draft() (Configuration, error) {
 }
 
 func (m *Manager) saveDraft(cfg Configuration) error {
-	return sitefile.UpdateYAML(sitefile.Path(m.site, draftFilename), withImplicitMetabufs(cfg))
+	err := sitefile.UpdateYAML(sitefile.Path(m.site, draftFilename), withImplicitMetabufs(cfg))
+	if errors.Is(err, sitefile.ErrNotSynced) {
+		return notConfirmed("the change is staged", err)
+	}
+	return err
 }
 
 func (m *Manager) bufferPath(name string) string {
@@ -350,6 +354,9 @@ func removePublishedBufferLink(path string) {
 }
 
 func (m *Manager) prepareBuffer(name string, size int64) (pendingBuffer, error) {
+	if err := m.finishRemoval(name); err != nil {
+		return pendingBuffer{}, err
+	}
 	path := m.bufferPath(name)
 	staged := stagedBufferPath(path)
 	finalInfo, err := existingRegularFile(path)

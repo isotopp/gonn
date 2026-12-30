@@ -199,10 +199,13 @@ func TestPublishReturnsAFailedDirectorySync(t *testing.T) {
 	injected := errors.New("injected directory sync failure")
 	syncDirectory = func(string) error { return injected }
 	err := ReplaceFile(path, []byte("new\n"))
-	if !errors.Is(err, injected) || !strings.Contains(err.Error(), dir) {
+	if !errors.Is(err, injected) || !errors.Is(err, ErrNotSynced) || !strings.Contains(err.Error(), dir) {
 		t.Fatalf("ReplaceFile = %v; want the sync failure naming the directory", err)
 	}
 	assertOnlyEntries(t, dir, "site.yaml")
+	if err := ReplaceFile(filepath.Join(dir, "missing", "site.yaml"), nil); err == nil || errors.Is(err, ErrNotSynced) {
+		t.Errorf("a save that made no file = %v; it must not say that it did", err)
+	}
 }
 
 func TestCheckPrivateRefusesFilesOthersMayRead(t *testing.T) {

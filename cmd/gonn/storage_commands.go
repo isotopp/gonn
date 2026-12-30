@@ -247,26 +247,31 @@ func bufferRemoveCommand(site *string) *cobra.Command {
 type syncPlan struct {
 	storage.SyncPlan
 	// FreeBytes are free on the disk now. KeepFreeBytes of them have to stay free, or gonn
-	// takes no more articles.
-	FreeBytes     int64 `json:"free_bytes"`
-	KeepFreeBytes int64 `json:"keep_free_bytes"`
+	// takes no more articles. FreeBytes is null if gonn cannot read it.
+	FreeBytes     *int64 `json:"free_bytes"`
+	KeepFreeBytes int64  `json:"keep_free_bytes"`
 }
 
 func (s *daemon) planSync(args []string) (syncPlan, error) {
 	if len(args) != 0 {
 		return syncPlan{}, errors.New("the plan takes no arguments")
 	}
-	room, err := s.storageRoom()
-	if err != nil {
-		return syncPlan{}, fmt.Errorf("free space of the storage directory: %w", err)
+	room, roomErr := s.storageRoom()
+	staged, err := s.storage.PlanSync(func(need int64) error { return checkRoom(need, room, roomErr) })
+	plan := syncPlan{SyncPlan: staged, KeepFreeBytes: keptFree(s.runtime.MinFree)}
+	if roomErr == nil {
+		plan.FreeBytes = new(room + plan.KeepFreeBytes)
 	}
-	plan, err := s.storage.PlanSync(func(need int64) error { return checkRoom(need, room) })
-	keep := keptFree(s.runtime.MinFree)
-	return syncPlan{SyncPlan: plan, FreeBytes: room + keep, KeepFreeBytes: keep}, err
+	return plan, err
 }
 
-// checkRoom refuses new buffers that take need bytes if the disk has room for less.
-func checkRoom(need, room int64) error {
+// checkRoom refuses new buffers that take need bytes if the disk has room for less, or
+// if err says that nobody knows for how much.
+func checkRoom(need, room int64, err error) error {
+	if err != nil {
+		return &storage.Fault{Words: "gonn cannot read how much space is free on the disk, so it makes no new buffers; the changes stay staged",
+			Err: fmt.Errorf("free space of the storage directory: %w", err)}
+	}
 	if need <= room {
 		return nil
 	}
@@ -293,10 +298,7 @@ func (s *daemon) syncStorage(ctx context.Context, args []string) (string, error)
 	}
 	if err := s.storage.Sync(ctx, shown, func(need int64) error {
 		room, err := s.storageRoom()
-		if err != nil {
-			return fmt.Errorf("free space of the storage directory: %w", err)
-		}
-		return checkRoom(need, room)
+		return checkRoom(need, room, err)
 	}); err != nil {
 		return "", err
 	}

@@ -194,6 +194,8 @@ Retiring and removing buffers, and draining them, are not staged: they act at on
 
 **The order is: metabuf, buffer, rule, sync.** Each needs the one before it, at least staged.
 
+**`a power failure may undo it`:** the change is done and saved, but the disk did not confirm the save. gonn goes on with the new state, also after a restart. Look for a failing disk, and after a power failure compare `storage rule list` and `storage buffer list` with what you expect.
+
 ### Look at the current layout
 
 ```console

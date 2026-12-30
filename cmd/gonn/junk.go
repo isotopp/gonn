@@ -124,7 +124,8 @@ func (s *daemon) roomForBuffer(size int64) error {
 
 // enableJunk makes the buffer of the group junk if there is none, and switches
 // junk on. It holds neither the mutex nor the readers' posts while the disk
-// allocates the buffer. If junk cannot be switched on, the new buffer goes again.
+// allocates the buffer. If junk cannot be switched on, the new buffer goes again,
+// unless site.yaml has it switched on all the same.
 func (s *daemon) enableJunk(ctx context.Context, by string, args []string) (string, error) {
 	size, err := s.junkSize(args)
 	if err != nil {
@@ -135,6 +136,10 @@ func (s *daemon) enableJunk(ctx context.Context, by string, args []string) (stri
 		return "", err
 	}
 	set, err := s.handle(ctx, by, control.Request{Action: "config.set", Args: []string{junkSetting, "true"}})
+	if errors.Is(err, sitefile.ErrNotSynced) {
+		// site.yaml says that junk is on, so the buffer has to stay.
+		return "", refuseFor("the group junk has a buffer, and site.yaml switches it on, but the disk did not confirm that; run gonn reload to use it", err)
+	}
 	if err != nil {
 		if made != "" {
 			if undo := s.storage.UndoJunkBuffer(context.WithoutCancel(ctx), made); undo != nil {

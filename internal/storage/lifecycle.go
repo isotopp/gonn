@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
@@ -24,17 +25,18 @@ func (m *Manager) retire(ctx context.Context, name string, buffer *Buffer) error
 	if err := m.Active().Config.checkRetirement(name); err != nil {
 		return err
 	}
-	if err := m.markRetired(name, buffer); err != nil {
+	unsynced, err := m.markRetired(name, buffer)
+	if err != nil {
 		return err
 	}
 	active := m.Active()
 	if metabuf := active.metabufOf(name); metabuf != "" {
 		if err := m.rotation.leave(ctx, active, metabuf, name); err != nil {
 			done := fmt.Sprintf("retired buffer %s, but could not switch metabuf %s to its next member", name, metabuf)
-			return &Fault{done, fmt.Errorf("%s: %w", done, err)}
+			return &Fault{done, fmt.Errorf("%s: %w", done, errors.Join(err, unsynced))}
 		}
 	}
-	return nil
+	return notConfirmed(fmt.Sprintf("retired buffer %s", name), unsynced)
 }
 
 // markAutoRemove marks a retired cycbuff for automatic removal, in the
@@ -43,30 +45,32 @@ func (m *Manager) retire(ctx context.Context, name string, buffer *Buffer) error
 func (m *Manager) markAutoRemove(name string) error {
 	active := m.Active()
 	cfg := markBufferAutoRemove(active.Config, name)
-	if err := m.publishBufferChange(cfg, markBufferAutoRemove, name); err != nil {
+	unsynced, err := m.publishBufferChange(cfg, markBufferAutoRemove, name)
+	if err != nil {
 		return err
 	}
 	active.Config = cfg
 	m.activate(active)
-	return nil
+	return notConfirmed(fmt.Sprintf("buffer %s will be removed when empty", name), unsynced)
 }
 
 // markRetired publishes the retirement. The caller has shut the buffer's gate,
 // so no filing appends to the cycbuff any more. A filing that then finds it
-// retired reads the new configuration.
-func (m *Manager) markRetired(name string, buffer *Buffer) error {
+// retired reads the new configuration. The errors are those of saveRules.
+func (m *Manager) markRetired(name string, buffer *Buffer) (unsynced, err error) {
 	if buffer.retired {
-		return fmt.Errorf("buffer %q is already retired", name)
+		return nil, fmt.Errorf("buffer %q is already retired", name)
 	}
 	active := m.Active()
 	cfg := markBufferRetired(active.Config, name)
-	if err := m.publishBufferChange(cfg, markBufferRetired, name); err != nil {
-		return err
+	unsynced, err = m.publishBufferChange(cfg, markBufferRetired, name)
+	if err != nil {
+		return nil, err
 	}
 	active.Config = cfg
 	m.activate(active)
 	buffer.retired = true
-	return nil
+	return unsynced, nil
 }
 
 // deleteBuffer removes a cycbuff that is ready for removal through the
@@ -82,15 +86,19 @@ func (m *Manager) deleteBuffer(name string, buffer *Buffer) error {
 	}
 	path := m.bufferPath(name)
 	marker := bufferRemovalPath(path)
-	if info, err := existingRegularFile(marker); err != nil || info != nil {
-		if err == nil {
-			err = &Fault{fmt.Sprintf("the storage directory has a file from an earlier removal of buffer %s, so nothing was deleted; the next start of gonn deals with it", name),
-				fmt.Errorf("buffer removal path %s already exists", marker)}
-		}
+	markerInfo, err := existingRegularFile(marker)
+	if err != nil {
 		return err
 	}
-	removePublishedBufferLink(path)
-	if err := os.Rename(path, marker); err != nil {
+	if markerInfo == nil {
+		removePublishedBufferLink(path)
+		err = os.Rename(path, marker)
+	} else if _, missing := os.Lstat(path); !errors.Is(missing, fs.ErrNotExist) {
+		// Neither this gonn nor its start leaves both, see finishRemoval.
+		err = &Fault{fmt.Sprintf("the storage directory has a file %s beside that of buffer %s, so nothing was deleted; delete that file if you do not need it, and try again", filepath.Base(marker), name),
+			fmt.Errorf("buffer removal path %s already exists", marker)}
+	} // Or an earlier removal failed, and could not give the file its name back.
+	if err != nil {
 		return err
 	}
 	if err := syncDirectory(m.dir); err != nil {
@@ -99,7 +107,8 @@ func (m *Manager) deleteBuffer(name string, buffer *Buffer) error {
 
 	active := m.Active()
 	cfg := removeNamedBuffer(active.Config, name)
-	if err := m.publishBufferChange(cfg, removeNamedBuffer, name); err != nil {
+	unsynced, err := m.publishBufferChange(cfg, removeNamedBuffer, name)
+	if err != nil {
 		return errors.Join(err, os.Rename(marker, path))
 	}
 	active.Buffers, active.Config = maps.Clone(active.Buffers), cfg
@@ -107,11 +116,11 @@ func (m *Manager) deleteBuffer(name string, buffer *Buffer) error {
 	m.activate(active)
 	buffer.reading.Lock() // Until the file is closed.
 	defer buffer.reading.Unlock()
-	left := fmt.Sprintf("gonn does not use buffer %s any more, but could not delete its file; the next start of gonn does that", name)
-	// Keep the data file recoverable until the manifest change is durable.
-	if err := syncDirectory(m.site); err != nil {
-		return &Fault{left, errors.Join(fmt.Errorf("confirm buffer removal in the active manifest: %w", err), buffer.Close())}
+	if unsynced != nil {
+		// The old storage.yaml may come back, and then the next start needs the file.
+		return notConfirmed(fmt.Sprintf("gonn does not use buffer %s any more, and its next start deletes the file", name), errors.Join(unsynced, buffer.Close()))
 	}
+	left := fmt.Sprintf("gonn does not use buffer %s any more, but could not delete its file; the next start of gonn does that", name)
 	if err := errors.Join(buffer.Close(), os.Remove(marker)); err != nil {
 		return &Fault{left, fmt.Errorf("removed buffer %q from configuration but could not finish deleting its file: %w", name, err)}
 	}
@@ -191,35 +200,57 @@ func removeNamedBuffer(cfg Configuration, name string) Configuration {
 // publishBufferChange requires mu. It saves cfg, which is the active
 // configuration with change made to the named cycbuff, and makes the same change
 // in a pending proposal. It refuses if storage.yaml has changes that are not
-// loaded.
-func (m *Manager) publishBufferChange(cfg Configuration, change func(Configuration, string) Configuration, name string) error {
+// loaded. The errors are those of saveRules.
+func (m *Manager) publishBufferChange(cfg Configuration, change func(Configuration, string) Configuration, name string) (unsynced, err error) {
 	if err := m.checkRulesLoaded(); err != nil {
-		return err
+		return nil, err
 	}
 	draftPath := sitefile.Path(m.site, draftFilename)
 	draft, err := ReadConfiguration(draftPath)
 	haveDraft := err == nil
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
+		return nil, err
 	}
 	if haveDraft {
-		if err := m.saveDraft(change(withImplicitMetabufs(draft), name)); err != nil {
-			return err
+		// Both files are in one directory, so the sync of the second counts for the first.
+		if err := m.saveDraft(change(withImplicitMetabufs(draft), name)); err != nil && !errors.Is(err, sitefile.ErrNotSynced) {
+			return nil, err
 		}
 	}
-	if err := sitefile.UpdateYAML(sitefile.Path(m.site, rulesFilename), cfg); err != nil {
-		if haveDraft {
-			return errors.Join(err, m.saveDraft(draft))
+	unsynced, err = m.saveRules(cfg)
+	if err != nil && haveDraft {
+		// Whoever looks for ErrNotSynced asks about storage.yaml, which is as before.
+		if restore := m.saveDraft(draft); !errors.Is(restore, sitefile.ErrNotSynced) {
+			err = errors.Join(err, restore)
 		}
-		return err
 	}
-	return nil
+	return unsynced, err
 }
 
 const removalSuffix = ".cycbuff.removing"
 
 func bufferRemovalPath(path string) string {
 	return filepath.Join(filepath.Dir(path), "."+filepath.Base(path)+".removing")
+}
+
+// finishRemoval deletes what a removal has left of an earlier buffer of this name,
+// which gonn does not use, before a new one is made. If the new one came first, a start
+// would find two files for the name. storage.yaml is synced before, since one that
+// still names the earlier buffer needs its file.
+func (m *Manager) finishRemoval(name string) error {
+	marker := bufferRemovalPath(m.bufferPath(name))
+	info, err := existingRegularFile(marker)
+	if err != nil || info == nil {
+		return err
+	}
+	if err = syncDirectory(m.site); err == nil {
+		err = os.Remove(marker)
+	}
+	if err != nil {
+		return &Fault{fmt.Sprintf("gonn could not delete the file of the earlier buffer %s, so it makes no new one of that name; nothing was changed", name),
+			fmt.Errorf("finish the removal of the earlier buffer %q: %w", name, err)}
+	}
+	return nil
 }
 
 // recoverBufferRemovals uses the active manifest as the commit record for a
@@ -250,7 +281,10 @@ func (m *Manager) recoverBufferRemovals(active map[string]bufferDefinition) erro
 			if err != nil {
 				return err
 			}
-			return fmt.Errorf("buffer %q has both a published file and a removal marker", name)
+			// finishRemoval keeps gonn from making this. The file with the name of the buffer
+			// is the one that was in use; nobody knows what the other is, so it stays.
+			slog.Warn("a file from an earlier removal lies beside the buffer in use", "buffer", name, "path", marker)
+			continue
 		}
 		if err := os.Rename(marker, path); err != nil {
 			return err
