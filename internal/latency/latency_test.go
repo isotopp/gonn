@@ -116,3 +116,29 @@ func TestObserveDoesNotAllocate(t *testing.T) {
 		t.Fatalf("Observe allocates %v times", allocs)
 	}
 }
+
+// The difference of two readings has the quantiles of what came between them.
+func TestSince(t *testing.T) {
+	var h latency.Histogram
+	for range 1000 {
+		h.Observe(time.Second)
+	}
+	before := h.Snapshot()
+	h.Observe(time.Millisecond)
+	h.Observe(time.Minute)
+	after := h.Snapshot()
+
+	gained, ok := after.Since(before)
+	if !ok || gained.Count != 2 || gained.Sum != time.Minute+time.Millisecond {
+		t.Errorf("gained %d in %s, %v; want 2 in 1m0.001s", gained.Count, gained.Sum, ok)
+	}
+	if median, _ := gained.Quantile(0.5); median != time.Millisecond {
+		t.Errorf("the median is %s, want 1ms", median)
+	}
+	if nothing, ok := after.Since(after); !ok || nothing.Count != 0 {
+		t.Errorf("nothing came, but Since has %d, %v", nothing.Count, ok)
+	}
+	if _, ok := before.Since(after); ok {
+		t.Error("Since takes a later reading for an earlier one")
+	}
+}
