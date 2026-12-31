@@ -34,8 +34,12 @@ const (
 	searchPart    = 16
 	// searchOutput is how many bytes of lines are collected before they are
 	// written. The search gives its place back while it writes, so it does
-	// that rarely.
+	// that rarely. But it reads no further with as many, since a header can be
+	// as long as an article.
 	searchOutput = 64 << 10
+	// longLine is how long a line is that ends the reading of a part if there
+	// are enough bytes. After one, the search reads single articles.
+	longLine = searchOutput / searchPart
 )
 
 // errSearchPanic is the error of a search that an article made panic.
@@ -113,7 +117,7 @@ func (s *nntpSession) searchByMessageID(ctx context.Context, view *reader.View, 
 	return finishReaderBlock(output)
 }
 
-// searchRange reads a range in batches, and writes the lines whenever there are
+// searchRange reads a range in batches, and writes the lines as soon as there are
 // searchOutput bytes of them. While it writes, the client decides how long that
 // takes, so other accounts can have the place meanwhile.
 func (s *nntpSession) searchRange(ctx context.Context, running *searchlimit.Search, group reader.Group, numbers readerRange, search fieldSearch) error {
@@ -139,28 +143,37 @@ func (s *nntpSession) searchRange(ctx context.Context, running *searchlimit.Sear
 		return lines.Flush()
 	}
 	batch := make([]articles.GroupArticle, 0, searchBatch)
+	part := searchPart
 	readBatch := func() error {
-		if err := running.Resume(ctx); err != nil {
-			return err
-		}
-		lines, err := s.service.readBatch(ctx, group, batch, search)
-		if err != nil {
-			return err
+		for rest := batch; len(rest) > 0; {
+			if err := running.Resume(ctx); err != nil {
+				return err
+			}
+			lines, err := s.service.readBatch(ctx, group, rest, part, searchOutput-output.Len(), search)
+			if err != nil {
+				return err
+			}
+			rest = rest[len(lines):]
+			for _, line := range lines {
+				output.WriteString(line)
+				if len(line) > longLine {
+					part = 1
+				}
+			}
+			if output.Len() >= searchOutput {
+				if err := write(); err != nil {
+					return err
+				}
+			}
 		}
 		batch = batch[:0]
-		for _, line := range lines {
-			output.WriteString(line)
-		}
 		return nil
 	}
 	err = group.Walk(ctx, numbers.first, min(numbers.last, stats.High), func(entry articles.GroupArticle) error {
 		if batch = append(batch, entry); len(batch) < searchBatch {
 			return nil
 		}
-		if err := readBatch(); err != nil || output.Len() < searchOutput {
-			return err
-		}
-		return write()
+		return readBatch()
 	})
 	if err == nil {
 		err = readBatch()
@@ -176,10 +189,17 @@ func (s *nntpSession) searchRange(ctx context.Context, running *searchlimit.Sear
 	}
 }
 
-// readBatch returns the lines of the entries, empty for one that does not match
-// or has gone. It reads the articles with searchReaders goroutines.
-func (s *Service) readBatch(ctx context.Context, group reader.Group, entries []articles.GroupArticle, search fieldSearch) ([]string, error) {
+// readBatch returns the lines of the first entries, empty for one that does not
+// match or has gone. These are all entries, unless their lines come to size bytes
+// before. It reads the articles with searchReaders goroutines, part of them at a
+// time each.
+func (s *Service) readBatch(ctx context.Context, group reader.Group, entries []articles.GroupArticle, part, size int, search fieldSearch) ([]string, error) {
 	lines := make([]string, len(entries))
+	var next, found atomic.Int64
+	// A part that ends early leaves a gap. The lines after the first are dropped,
+	// and their articles read again: there are few, since single articles leave none.
+	var gaps sync.Mutex
+	end := len(entries)
 	ctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
 	readPart := func(first int) error {
@@ -187,29 +207,36 @@ func (s *Service) readBatch(ctx context.Context, group reader.Group, entries []a
 			return err
 		}
 		defer func() { <-s.searchReading }()
-		for i := first; i < min(first+searchPart, len(entries)); i++ {
+		last := min(first+part, len(entries)) - 1
+		for i := first; i <= last; i++ {
 			if ctx.Err() != nil {
 				return context.Cause(ctx)
 			}
-			found, err := group.Read(ctx, entries[i])
+			article, err := group.Read(ctx, entries[i])
 			if errors.Is(err, reader.ErrNoArticle) {
 				continue // It has gone since the scan.
 			}
 			if err != nil {
 				return err
 			}
-			if lines[i], err = search.line(ctx, strconv.FormatInt(entries[i].Number, 10), found); err != nil {
+			if lines[i], err = search.line(ctx, strconv.FormatInt(entries[i].Number, 10), article); err != nil {
 				return err
+			}
+			length := len(lines[i])
+			if enough := found.Add(int64(length)) >= int64(size); enough && length > longLine && i < last {
+				gaps.Lock()
+				end = min(end, i+1)
+				gaps.Unlock()
+				return nil
 			}
 		}
 		return nil
 	}
-	var next atomic.Int64
 	var running sync.WaitGroup
 	for range searchReaders {
 		running.Go(func() {
-			for {
-				first := int(next.Add(searchPart)) - searchPart
+			for found.Load() < int64(size) {
+				first := int(next.Add(int64(part))) - part
 				if first >= len(entries) {
 					return
 				}
@@ -226,7 +253,7 @@ func (s *Service) readBatch(ctx context.Context, group reader.Group, entries []a
 	if errors.Is(err, errSearchPanic) {
 		slog.Error("a search failed", "command", "XPAT", "group", group.Name, "error", err)
 	}
-	return lines, err
+	return lines[:min(int(next.Load()), end)], err
 }
 
 // withoutPanic returns a panic of do as errSearchPanic.

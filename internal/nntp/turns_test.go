@@ -29,20 +29,27 @@ func longID(i int) string { return fmt.Sprintf("<%d@example.net>", i) }
 // a group at first.
 var (
 	longCommands = map[string]string{
-		"OVER 1-":                       "224 Overview information follows",
-		"XOVER 1-1001":                  "224 Overview information follows",
-		"HDR Subject 2-":                "225 Headers follow",
-		"XHDR Subject 1-":               "221 Headers follow",
-		"NEWNEWS * 19700101 000000 GMT": newnewsReply,
+		"OVER 1-":                               "224 Overview information follows",
+		"XOVER 1-1001":                          "224 Overview information follows",
+		"HDR Subject 2-":                        "225 Headers follow",
+		"XHDR Subject 1-":                       "221 Headers follow",
+		"NEWNEWS * 19700101 000000 GMT":         newnewsReply,
+		"LISTGROUP":                             longGroup,
+		"LISTGROUP " + carriedGroup + " 1-1001": longGroup,
 	}
 	shortCommands = map[string]string{
-		"OVER 1-1000":         "224 Overview information follows",
-		"XOVER 3-":            "224 Overview information follows",
-		"HDR Subject 1-1000":  "225 Headers follow",
-		"XHDR Subject 3-":     "221 Headers follow",
-		"HDR Subject 3-90000": "225 Headers follow",
+		"OVER 1-1000":                            "224 Overview information follows",
+		"XOVER 3-":                               "224 Overview information follows",
+		"HDR Subject 1-1000":                     "225 Headers follow",
+		"XHDR Subject 3-":                        "221 Headers follow",
+		"HDR Subject 3-90000":                    "225 Headers follow",
+		"LISTGROUP " + carriedGroup + " 1-1000":  longGroup,
+		"LISTGROUP " + carriedGroup + " 3-90000": longGroup,
 	}
 )
+
+// longGroup is the reply to LISTGROUP for the carried group of longSite.
+const longGroup = "211 1002 1 1002 " + carriedGroup
 
 const tooMany = "403 Too many large requests at once; try again later"
 
@@ -70,6 +77,11 @@ func TestLongRangesWaitForTheirTurn(t *testing.T) {
 	for command := range longCommands {
 		c.exchange(command, tooMany)
 	}
+	// A LISTGROUP that gets no turn does not change the current group.
+	c.do("GROUP "+emptyGroup, 211)
+	c.exchange("LISTGROUP "+carriedGroup, tooMany)
+	expectLines(t, c.doBlock("LISTGROUP", "211 0 1 0 "+emptyGroup))
+	c.do("GROUP "+carriedGroup, 211)
 
 	// A client that has gone looks like one that only ends its side, so its command
 	// waits as long as others, and no longer.
@@ -101,6 +113,7 @@ func TestLongRangesGiveAllLinesInOrder(t *testing.T) {
 		"HDR Message-ID 1-":             func(i int) string { return fmt.Sprintf("%d %s", i, longID(i)) },
 		"XHDR Message-ID 1-":            func(i int) string { return fmt.Sprintf("%d %s", i, longID(i)) },
 		"NEWNEWS * 19700101 000000 GMT": func(i int) string { return longID(shortRange + 3 - i) },
+		"LISTGROUP " + carriedGroup:     func(i int) string { return fmt.Sprint(i) },
 	} {
 		wait := c.writeAsync(command + "\r\nSTAT 1\r\n")
 		c.line()

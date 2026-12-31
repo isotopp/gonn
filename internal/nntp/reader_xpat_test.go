@@ -3,6 +3,7 @@ package nntp_test
 import (
 	"context"
 	"fmt"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -248,6 +249,45 @@ func TestReaderXPATLeavesItsPlaceToOthersWhileItWrites(t *testing.T) {
 	if lines := c.block(); len(lines) != count-1 {
 		t.Errorf("%d more lines", len(lines))
 	}
+	s.waitForSearches(0)
+}
+
+// Headers can be as long as an article. While the client takes the first lines, a
+// search holds only a few of the others, and still gives all of them in order.
+func TestReaderXPATHoldsFewLongLines(t *testing.T) {
+	s := newTestSite(t, siteOptions{maxBytes: 1 << 20})
+	const count, size = 40, 100 << 10
+	long := strings.Repeat("\r\n "+strings.Repeat("x", 70), size/73)
+	for i := 1; i <= count; i++ {
+		id := fmt.Sprintf("<%d@example.net>", i)
+		value := fmt.Sprint("short", i)
+		if i%4 != 0 {
+			value += long
+		}
+		s.fileRaw(id, strings.Replace(feedArticle(id, carriedGroup, "x\r\n"), "Subject: ", "X-Long: "+value+"\r\nSubject: ", 1))
+	}
+	c := s.reader()
+	c.do("GROUP "+carriedGroup, 211)
+	inUse := func() int64 {
+		runtime.GC()
+		var memory runtime.MemStats
+		runtime.ReadMemStats(&memory)
+		return int64(memory.HeapAlloc)
+	}
+	before := inUse()
+	c.write("XPAT X-Long 1- *\r\n")
+	// The connections buffer nothing, so the search now waits for the client.
+	c.expectLine(xpatFollows)
+	if held := inUse() - before; held > count*size/4 {
+		t.Errorf("the search holds %d kB while its client reads", held>>10)
+	}
+	for i := 1; i <= count; i++ {
+		line := c.line()
+		if !strings.HasPrefix(line, fmt.Sprintf("%d short%d", i, i)) || (len(line) > size/2) != (i%4 != 0) {
+			t.Fatalf("line %d is %.40q, with %d bytes", i, line, len(line))
+		}
+	}
+	c.expectLine(".")
 	s.waitForSearches(0)
 }
 
