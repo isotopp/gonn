@@ -222,6 +222,9 @@ func TestHashesAndVersions(t *testing.T) {
 		if _, good := goodHashes[hash]; good {
 			want = Good
 		}
+		if hash == 1 { // The key has version 4, and MD5 is for older ones.
+			want = Unchecked
+		}
 		for name, raw := range map[string][]byte{
 			"4, binary": m.message(func(text []byte) []byte { return m.sign(classBinary, hash, nil, nil, text) }),
 			"4, text":   m.message(func(text []byte) []byte { return m.sign(classText, hash, nil, nil, withCRLF(text)) }),
@@ -550,6 +553,7 @@ func TestRevocationsThatAreEasyToMiss(t *testing.T) {
 	names := packed(tagSignature, m.sign(classDirect, 8, part(partRevoker, append([]byte{0x80, algorithmRSA}, fingerprint...)...), nil, key)...)
 	byOther := packed(tagSignature, other.sign(classRevocation, 8, nil, nil, key)...)
 	byOtherAlgorithm := bytes.Replace(byOther, []byte{4, classRevocation, algorithmRSA}, []byte{4, classRevocation, 19}, 1)
+	onlyFingerprint := withoutID(other, other.sign(classRevocation, 8, part(33, append([]byte{4}, fingerprint...)...), nil, key))
 	subkey := slices.Concat(packed(tagPublicSubkey, sub.part.packet...))
 	back := sub.sign(classBack, 8, nil, nil, pair...)
 	bound := packed(tagSignature, m.sign(classBinding, 8, part(partKeyFlags, 2),
@@ -563,10 +567,12 @@ func TestRevocationsThatAreEasyToMiss(t *testing.T) {
 	}{
 		{"behind a photo", m, [][]byte{aName, photo, packed(tagSignature, revocation...)}, Bad, "revoked"},
 		{"with RIPEMD-160", m, [][]byte{packed(tagSignature, m.sign(classRevocation, 3, nil, nil, key)...)}, Unchecked, "may be revoked: gonn does not know the hash 3"},
+		{"with MD5", m, [][]byte{packed(tagSignature, m.sign(classRevocation, 1, nil, nil, key)...)}, Bad, "revoked"},
 		{"with RIPEMD-160 and with another hash", m, [][]byte{packed(tagSignature, m.sign(classRevocation, 3, nil, nil, key)...), packed(tagSignature, revocation...)}, Bad, "revoked"},
 		{"without a key ID", m, [][]byte{withoutID(m, revocation)}, Bad, "revoked"},
 		{"without a key ID, by another key", m, [][]byte{withoutID(other, other.sign(classRevocation, 8, nil, nil, key))}, Good, ""},
 		{"by a key that may revoke it", m, [][]byte{byOther, names}, Unchecked, "may be revoked by the key " + other.part.keyID},
+		{"by such a key that is named by its fingerprint alone", m, [][]byte{names, onlyFingerprint}, Unchecked, "may be revoked by the key " + other.part.keyID},
 		{"by such a key with another algorithm", m, [][]byte{names, byOtherAlgorithm}, Unchecked, "may be revoked by the key " + other.part.keyID},
 		{"another key may revoke it and has not", m, [][]byte{names}, Good, ""},
 		{"by a key that may not", m, [][]byte{byOther}, Good, ""},

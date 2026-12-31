@@ -34,10 +34,14 @@ const (
 	maxBack = 4
 )
 
-// hashes are the hashes of signatures (RFC 4880 §9.4). de.* signs with MD5.
+// hashes are the hashes of signatures (RFC 4880 §9.4). de.* signs with MD5, and
+// check takes that for a message only from a key as old.
 var hashes = map[byte]crypto.Hash{
 	1: crypto.MD5, 2: crypto.SHA1, 8: crypto.SHA256, 9: crypto.SHA384, 10: crypto.SHA512, 11: crypto.SHA224,
 }
+
+// ErrMayBeRevoked says that a key has a revocation that gonn cannot check.
+var ErrMayBeRevoked = errors.New("the key may be revoked")
 
 var (
 	errNoHash     = errors.New("gonn does not know the hash")
@@ -179,6 +183,9 @@ func (k Key) check(signer *signer, sig signaturePacket, text []byte, now time.Ti
 		return unchecked("%v of the signature", err)
 	case err != nil:
 		return Result{Outcome: Bad, Reason: "the signature does not fit the article"}
+	case hashes[sig.hash] == crypto.MD5 && signer.packet[0] > 3:
+		// Whoever has a newer key has a better hash too. A revocation counts with any.
+		return unchecked("the signature uses MD5, which gonn takes only from keys of version 3 and older")
 	case sig.critical != 0:
 		return Result{Outcome: Bad, Reason: fmt.Sprintf("the signature has a condition of type %d, which gonn does not know", sig.critical)}
 	case signer.revoked:
@@ -287,7 +294,7 @@ func (k *Key) settleKey(own []onKey, revokedBy []string) {
 			case err == nil:
 				key.revoked = true
 			case errors.Is(err, errNoHash):
-				doubt = fmt.Errorf("the key may be revoked: %w", err)
+				doubt = fmt.Errorf("%w: %w", ErrMayBeRevoked, err)
 			}
 		case sig.critical != 0:
 		case sig.class == classDirect:
@@ -318,7 +325,7 @@ func (k *Key) settleKey(own []onKey, revokedBy []string) {
 	for _, id := range revokedBy {
 		// A keyring rarely has the other key, so gonn does not check with it.
 		if slices.Contains(revokers, id) {
-			doubt = fmt.Errorf("the key may be revoked by the key %s", id)
+			doubt = fmt.Errorf("%w by the key %s", ErrMayBeRevoked, id)
 		}
 	}
 	if !key.revoked && doubt != nil {

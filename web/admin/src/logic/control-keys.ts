@@ -36,7 +36,7 @@ export interface NewKey extends KeyOffer {
 /** What a refresh did with one key. `key` is as it is now. */
 export interface Refreshed {
   readonly key: ControlKey & { readonly validity?: ListedKey["validity"] };
-  readonly result: "unchanged" | "updated" | "not_found" | "failed" | "no_address";
+  readonly result: "unchanged" | "updated" | "not_found" | "may_be_revoked" | "failed" | "no_address";
   /** Where the key was looked for, or "". */
   readonly address: string;
   readonly reason: string;
@@ -56,6 +56,8 @@ export function resultOf({ result, key }: Refreshed): string {
       return key.validity === "revoked" ? "Updated. The key is revoked, so messages signed with it no longer count." : "Updated.";
     case "not_found":
       return "It is not published there. The key stays as it was.";
+    case "may_be_revoked":
+      return "The key may be revoked, but gonn cannot check that. The key stays as it was.";
     case "failed":
       return "That failed. The key stays as it was.";
     case "no_address":

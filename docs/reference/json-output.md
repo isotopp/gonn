@@ -549,7 +549,7 @@ The first four fields are those of [`gonn group list`](#gonn-group-list). `stora
 }
 ```
 
-`keys` has each key of the site as it is after the refresh, with the fields of [`gonn group control key list`](#gonn-group-control-key-list). `result` is `unchanged`, `updated`, `not_found`, `failed`, or `no_address` for a key that gonn does not know an address for. `address` is where it looked. `reason` says why it failed, or what else is wrong with what is there, and is else empty. `new` has other keys there that claim to be for the same hierarchy, and that the site does not have. **None is installed**, and `key` is what `--accept` would install. `file` is the key in base64, and `shown` is for the web admin interface.
+`keys` has each key of the site as it is after the refresh, with the fields of [`gonn group control key list`](#gonn-group-control-key-list). `result` is `unchanged`, `updated`, `not_found`, `may_be_revoked`, `failed`, or `no_address` for a key that gonn does not know an address for. `address` is where it looked. `reason` says why it failed, or what else is wrong with what is there, and is else empty. `new` has other keys there that claim to be for the same hierarchy, and that the site does not have. **None is installed**, and `key` is what `--accept` would install. `file` is the key in base64, and `shown` is for the web admin interface.
 
 ## `gonn moderators show`
 

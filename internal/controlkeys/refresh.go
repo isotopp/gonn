@@ -46,6 +46,9 @@ const (
 	RefreshNotFound  RefreshResult = "not_found"
 	RefreshFailed    RefreshResult = "failed"
 	RefreshNoAddress RefreshResult = "no_address"
+	// RefreshMayBeRevoked is for a copy with a revocation that gonn cannot check.
+	// The key stays on: else whoever controls the server could switch it off.
+	RefreshMayBeRevoked RefreshResult = "may_be_revoked"
 )
 
 // NewKey is a key that Import takes, with File in base64, the groups of the old
@@ -141,6 +144,9 @@ func (s Set) refreshKey(key *Key, answers []keysource.Answer) Refreshed {
 	one.Result = RefreshNotFound
 	if found {
 		switch joined, err := key.Join(copied); {
+		case errors.Is(err, pgpcontrol.ErrMayBeRevoked):
+			one.Result = RefreshMayBeRevoked
+			one.Reason = err.Error() + "; ask the administration of the hierarchy, and switch the key off if they have withdrawn it"
 		case err != nil:
 			one.Result, one.Reason = RefreshFailed, "the published copy is no use: "+err.Error()
 		case bytes.Equal(joined.Data, key.Data):
@@ -237,6 +243,8 @@ func (r RefreshResult) words(address string) string {
 		return "not found at " + address
 	case RefreshFailed:
 		return "failed, and left as it was"
+	case RefreshMayBeRevoked:
+		return "may be revoked, and left as it was"
 	case RefreshNoAddress:
 		return "left as it is; gonn does not know where it is published"
 	default:

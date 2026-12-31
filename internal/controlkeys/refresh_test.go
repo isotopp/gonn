@@ -3,6 +3,7 @@ package controlkeys
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -56,6 +57,15 @@ func TestRefresh(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// One with a hash that gonn does not take, by the key's own ID.
+	id, err := hex.DecodeString(de.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doubtful, err := pgpcontrol.ParseKeyring(slices.Concat(de.Data, []byte{0x88, 23, 4, 0x20, 1, 3, 0, 0, 0, 10, 9, 16}, id, []byte{0, 0, 0, 1, 1}))
+	if err != nil {
+		t.Fatal(err)
+	}
 	const addresses = "https://"
 	type want struct {
 		result RefreshResult
@@ -76,6 +86,8 @@ func TestRefresh(t *testing.T) {
 			want{result: RefreshNotFound, reason: "do not import it"}, want{result: RefreshUnchanged}},
 		"a copy that is no use": {fetched([]pgpcontrol.Key{big8}, []pgpcontrol.Key{damaged[0]}),
 			want{result: RefreshFailed, reason: "no use"}, want{result: RefreshUnchanged}},
+		"a copy that may be revoked": {fetched([]pgpcontrol.Key{big8}, []pgpcontrol.Key{doubtful[0]}),
+			want{result: RefreshMayBeRevoked, reason: "switch the key off"}, want{result: RefreshUnchanged}},
 		"not asked": {nil, want{result: RefreshFailed, reason: "not asked"}, want{result: RefreshFailed, reason: "not asked"}},
 	} {
 		t.Run(name, func(t *testing.T) {

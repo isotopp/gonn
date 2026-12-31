@@ -137,7 +137,7 @@ A crosspost goes to one moderator only, the one of the leftmost moderated group 
 gonn can write the mail to the moderator in two forms. Each moderated group has its own setting, shown by `gonn group list`:
 
 - **Wrapped**, the default. The mail comes from your site's address, and its body is the whole post, encoded in base64. The post arrives byte for byte as the reader wrote it.
-- **Plain**. The post itself becomes the mail, but from your site, as a mailing list sends it: `From` is `"<poster> via <path-identity>" <mail.from>`, and the poster's `From` moves to `X-Original-From`. All other lines and the body are the post's.
+- **Plain**. The post itself becomes the mail, but from your site, as a mailing list sends it: `From` is `"<poster> via <path-identity>" <mail.from>`, and the poster's `From` moves to `X-Original-From`. Lines that only mail needs are left out: `Bcc`, `Sender`, `Return-Path`, `Authentication-Results`, `DKIM-Signature` and all that begin with `Resent-`. All other lines and the body are the post's.
 
 Both forms have `Reply-To` with the poster's address, the post's own `Reply-To` if it has one, so the moderator's Reply answers the poster. Both come from `mail.from`, so they pass the DMARC checks of the moderator's mail server whatever the poster's domain asks, as long as your mail server signs mail for that address ([ADR 0002](../../developer/done/2026-12-19-moderator-mail-headers/adr/0002-plain-submissions-from-the-site.md) has the reasons). INN sends plain mail with the poster's own `From`, which mail servers increasingly refuse.
 
@@ -307,6 +307,7 @@ In the browser, it is **Refresh the keys…** on the page **Control keys**. gonn
 
 - **What is new in a key that you have is added:** a revocation, a new date, or another name. gonn takes only what the key itself has signed. Its groups stay, and whether it is on. A revocation that gonn has seen stays, also if the published copy lacks it.
 - **A new key is never installed by itself.** gonn shows its fingerprint and type beside those of the old one. Compare them with what the administration of the hierarchy says elsewhere, such as in its group. Then answer the question of the command, or name the key in a script with `--accept <fingerprint>`. The new key gets the groups of the old one, and is on. Switch the old one off when messages come that are signed with the new.
+- **If the published key may be revoked,** but gonn cannot check that, it says so and leaves the key as it was, and on. That is so if another key has revoked it, or with a hash that gonn does not know. Ask the administration of the hierarchy, and [switch the key off](#carry-only-a-part-of-a-hierarchy) if they have withdrawn it. gonn does not do that by itself, since anybody who controls the server could then switch off your keys.
 - **If a server does not answer, or sends something that is no use,** the keys stay as they were, and gonn says so.
 
 [Chapter 15](15-security.md#control-messages) says whom you trust with it.

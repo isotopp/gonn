@@ -178,7 +178,9 @@ func parseVersion4(body []byte) (sig signaturePacket, rest []byte, err error) {
 			return sig, nil, errMalformed
 		}
 	}
-	// The first key ID counts, and one that is signed before others.
+	// The first key ID counts, and one that is signed before others. A program may
+	// give the fingerprint alone, which ends with the ID.
+	var byFingerprint []byte
 	for _, part := range append(parts, others...) {
 		switch part.kind {
 		case partIssuer:
@@ -189,9 +191,16 @@ func parseVersion4(body []byte) (sig signaturePacket, rest []byte, err error) {
 				return sig, nil, errMalformed
 			}
 			issuer = part.data
+		case partFingerprint:
+			if byFingerprint == nil && len(part.data) == 21 && part.data[0] == 4 {
+				byFingerprint = part.data[13:]
+			}
 		case partSignature:
 			sig.back = append(sig.back, part.data)
 		}
+	}
+	if issuer == nil {
+		issuer = byFingerprint
 	}
 	if sig.keyID = fmt.Sprintf("%X", issuer); issuer == nil {
 		sig.keyID = noKeyID
@@ -208,6 +217,8 @@ const (
 	partIssuer    = 16
 	partKeyFlags  = 27
 	partSignature = 32
+	// The version of the signer's key and its fingerprint (RFC 9580 §5.2.3.35).
+	partFingerprint = 33
 )
 
 // harmless are the subpackets that change nothing for gonn if it does not
