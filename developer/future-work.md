@@ -51,6 +51,15 @@ Open questions:
 
 A newsreader in the browser with the flow of nn, served by gonn. The [research](done/2026-12-16-web-newsreader/research.md) is done (2026-12-16). The app talks to its own gonn over a JSON interface, and gonn keeps each user's data in a SQLite file of their own; the [proposal](done/2026-12-16-web-newsreader/interface-proposal.md) has the details. What gonn needs for it is in [`gonn-demands.md`](done/2026-12-16-web-newsreader/gonn-demands.md), G-01 to G-14, for later sessions. The work is two epics, the [reader interface](done/2026-12-16-reader-interface/user-stories.md) in gonn and the [web newsreader](done/2026-12-16-web-newsreader/user-stories.md); the [plan](done/2026-12-16-web-newsreader/plan.md) has the order. The newsreader is built (2026-12-17, [US-01 to US-15](done/2026-12-16-web-newsreader/tickets.md)). Open are the operator's fine tuning after some use, a check in Firefox, Safari, on phones and with a screen reader, and the gaps in the interface that the [reports](done/2026-12-16-web-newsreader/reports/) name.
 
+**The older articles of a thread as a tree** (operator, 2026-12-30). `o` in an article lists the older articles of its thread one below the other, with much space between them. In a long thread you cannot see who answers whom, nor where you are. Wanted:
+
+- a tree by `References`, with the article you read in its place and marked, for example in bold;
+- the unread articles too, marked as unread, since the tree would have gaps without them;
+- denser lines, so that a long thread fits on a screen;
+- `[+]` and `[-]` where the thread branches, to fold and unfold what is below.
+
+The interface needs no change for it: the menu, from which the list is made today, has the articles in the order of the tree, with their `depth`. The app does not show the depth, and leaves out the present article and those still unread (`loadOlder` in `web/readers/src/logic/app.ts`).
+
 ### Web admin interface: what was left
 
 The four epics are [done](done/2026-12-30-web-admin/plan.md). Small things that were found and left, with the reasons in their reviews:
@@ -74,6 +83,10 @@ Small, kept on the list without a date:
 - **Read the body only after the peer has asked for it.** On a relaying site, delivery is the next limit. With one peer on a Linux server, gonn accepted 48,684 articles/s and the peer had all of them at 35,781 articles/s ([T-07](done/2026-12-17-append-queue/reports/T-07.md)). Today gonn reads each article from its buffer before it offers it. A peer with another feed refuses many offers, so these reads are wasted. Measure first how much of the time they take.
 - **Legacy feeds, what was not tried.** They were tested with INN 2.8.0 (prerelease) over IPv4 ([T-05](done/2026-12-29-legacy-feeds/reports/T-05.md)). Not tried: IPv6 between two hosts, port 119 itself on both sides, and INN 2.6 and 2.7.
 - **Mutual TLS for peers:** a client certificate per peer, as a stronger identity than a login where addresses say nothing (cloud hosting). One possible way: export a public peer identity, import it under a configured peer name, and support rotation and revocation, with private keys staying local.
+- **`go install`** ([issue 3](https://github.com/isotopp/gonn/issues/3), 2026-12-30). It fails, since `go.mod` calls the module `gonn`; the documented way is `make build` in a checkout. A trial with the module renamed to `github.com/isotopp/gonn` could be installed with `go install github.com/isotopp/gonn/cmd/gonn@latest`, and ran. What it takes:
+  - the new name in `go.mod`, in the imports of about 665 Go files, and in the strings of a few tests. This conflicts with every open branch, so do it when few are open;
+  - `gonn version` takes the version from the build info if the Makefile has set none. Else it says `devel`;
+  - the command in [chapter 3](../docs/handbook/03-installing.md#build-the-executable), and a release, since `v0.10.0` stays as it is.
 
 - **Unknown groups, what is left** ([epic](done/2026-12-29-unknown-groups/user-stories.md), 2026-12-29). None of it is urgent:
   - A `newgroup` keeps its place in a full review list if its hierarchy comes to be carried later ([T-05](done/2026-12-29-unknown-groups/reports/T-05.md#not-covered)).
