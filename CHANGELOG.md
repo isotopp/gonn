@@ -2,7 +2,9 @@
 
 What changed in each release of gonn, newest first, for the people who run a site and the people who use one.
 
-## Unreleased
+## v0.11.0 (2026-12-31)
+
+gonn stands up better to strangers, peers and readers who mean harm: to what they send, to how often they ask, and to how many connections they open.
 
 ### Security
 
