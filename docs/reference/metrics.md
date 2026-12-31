@@ -248,7 +248,7 @@ Each histogram has the usual `_bucket`, `_sum` and `_count` series. The buckets 
 
 | Series | From | To |
 |---|---|---|
-| `gonn_transit_reply_duration_seconds{command="ihave"}` | The end of the article | The `235`, `436` or `437` reply. The `335`, `435` and `436` replies to the offer itself are not timed. |
+| `gonn_transit_reply_duration_seconds{command="ihave"}` | The end of the article | The `235`, `436` or `437` reply, including the wait for a free ingest worker. The `335`, `435` and `436` replies to the offer itself are not timed. |
 | `…{command="check"}` | Reading the `CHECK` line | Its reply. A reply waits behind earlier `TAKETHIS` replies on the same session, so this includes that wait. |
 | `…{command="takethis"}` | The end of the article | Its reply, including the wait for a free ingest worker and behind earlier replies |
 | `gonn_reader_post_duration_seconds` | The end of the article | The `240` or `441` reply. A `240` waits for a sync round, so this includes the round, and the reverse lookup of the reader's address (at most 1 s). The `340` reply to `POST` itself is not timed, and neither are posts to moderated groups that go to the moderator, mailed or not, since the time is the mail server's. |

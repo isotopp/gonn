@@ -11,6 +11,57 @@ import (
 // selects no groups.
 type Policy struct {
 	patterns []pattern
+	// The parts of the patterns' names are a tree, so that Match takes the same
+	// time however many patterns there are. The root, 0, stands for all groups.
+	children map[child]int
+	nodes    []node
+}
+
+// child is a part of a name below a node of the tree.
+type child struct {
+	parent int
+	part   string
+}
+
+// node is a name that is in a pattern, or a hierarchy above one.
+type node struct {
+	self, below verdict // On the group of that name, and on all below it.
+}
+
+// verdict is what patterns say about a group. An exclusion wins over a selection
+// by a pattern as specific.
+type verdict uint8
+
+const (
+	silent verdict = iota
+	selected
+	excluded
+)
+
+// add puts a pattern into the tree. The name of the pattern "*" has no parts.
+func (p *Policy) add(parts []string, descendants, deny bool) {
+	if p.nodes == nil {
+		p.nodes, p.children = make([]node, 1), make(map[child]int)
+	}
+	at := 0
+	for _, part := range parts {
+		next, found := p.children[child{at, part}]
+		if !found {
+			next = len(p.nodes)
+			p.nodes = append(p.nodes, node{})
+			p.children[child{at, part}] = next
+		}
+		at = next
+	}
+	says := selected
+	if deny {
+		says = excluded
+	}
+	if descendants {
+		p.nodes[at].below = max(p.nodes[at].below, says)
+	} else {
+		p.nodes[at].self = max(p.nodes[at].self, says)
+	}
 }
 
 type pattern struct {
@@ -33,17 +84,19 @@ func Compile(expression string) (Policy, error) {
 		name, deny := strings.CutPrefix(token, "!")
 		if name == "*" {
 			policy.patterns = append(policy.patterns, pattern{descendants: true, deny: deny})
+			policy.add(nil, true, deny)
 			continue
 		}
 		name, descendants := strings.CutSuffix(name, ".*")
 		if !ValidName(name) {
 			return Policy{}, fmt.Errorf("invalid group pattern %q", token)
 		}
-		specificity := 1 + strings.Count(name, ".")
+		parts := strings.Split(name, ".")
+		policy.add(parts, descendants, deny)
 		if descendants {
 			name += "."
 		}
-		policy.patterns = append(policy.patterns, pattern{name: name, descendants: descendants, deny: deny, specificity: specificity})
+		policy.patterns = append(policy.patterns, pattern{name: name, descendants: descendants, deny: deny, specificity: len(parts)})
 	}
 	return policy, nil
 }
@@ -51,18 +104,26 @@ func Compile(expression string) (Policy, error) {
 // Match reports whether the policy selects name. The matching pattern with
 // the most literal group components wins, with exclusion breaking a tie.
 func (p Policy) Match(name string) bool {
-	best := -1
-	allowed := false
-	for _, candidate := range p.patterns {
-		if candidate.specificity < best || !candidate.matches(name) {
-			continue
-		}
-		if candidate.specificity > best || candidate.deny {
-			best = candidate.specificity
-			allowed = !candidate.deny
-		}
+	if len(p.nodes) == 0 {
+		return false
 	}
-	return allowed
+	says, at, rest, more := silent, 0, name, true
+	for more {
+		if below := p.nodes[at].below; below != silent && rest != "" {
+			says = below
+		}
+		var part string
+		part, rest, more = strings.Cut(rest, ".")
+		next, found := p.children[child{at, part}]
+		if !found {
+			return says == selected
+		}
+		at = next
+	}
+	if self := p.nodes[at].self; self != silent {
+		says = self
+	}
+	return says == selected
 }
 
 // Wildmat returns a wildmat (RFC 3977 §4) that selects the same groups, or
