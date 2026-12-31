@@ -18,11 +18,15 @@ const (
 	// A different failure is logged sooner, but a peer whose failures
 	// alternate does not fill the log.
 	connectionLogChange = time.Minute
+	// A peer whose session failed has recovered when it answers offers and no session has
+	// failed for this long. It may break off at one article, which comes again every
+	// outboundRetryDelay, and answer all others.
+	connectionLogSettled = outboundIdleTime
 )
 
 // connectionLog logs outbound connections that fail to connect, verify TLS
-// or log in, or whose peer refuses a legacy feed, sessions that fail later, and the
-// first one that works again, so has brought an offer to its end:
+// or log in, or whose peer refuses a legacy feed, sessions that fail later, and that the
+// peer works again, so has brought an offer to its end:
 //
 //	WARN outbound connection failed peer=<peer> address=<address> step=<step> error=<error>
 //	WARN outbound session failed peer=<peer> address=<address> step=<step> error=<error>
@@ -40,6 +44,10 @@ type connectionLog struct {
 	failing    map[string]connectionFailure // By peer name.
 	additional map[string]connectionFailure // Additional connections, by peer name.
 	broken     map[string]time.Time         // Sessions that worked before they failed, by peer name.
+	// sessions has the last session failure that was logged, by peer name. Unlike failing,
+	// it outlasts a recovery: the next failure may be the same again.
+	sessions map[string]connectionFailure
+	lastEnd  map[string]time.Time // The last session that failed, logged or not, by peer name.
 }
 
 type connectionFailure struct {
@@ -51,16 +59,16 @@ type connectionFailure struct {
 // failed logs a failed connection of a peer that has no other, unless the
 // last such failure was logged too recently.
 func (l *connectionLog) failed(peer peers.Peer, step counters.DeliveryStep, err error, at time.Time) {
-	if l.due(&l.failing, peer, err, at) {
+	if l.due(peer, err, at, &l.failing) {
 		slog.Warn("outbound connection failed", "peer", peer.Name, "address", addressOf(peer), "step", step.String(), "error", err)
 	}
 }
 
 // sessionFailed logs a session that failed after the login, while the peer brought no
 // offer to its end. It has the limits of failed, and shares its memory: a peer is failing
-// or not.
+// or not. The limits hold also when the peer has worked in between.
 func (l *connectionLog) sessionFailed(peer peers.Peer, step counters.DeliveryStep, err error, at time.Time) {
-	if l.due(&l.failing, peer, err, at) {
+	if l.due(peer, err, at, &l.failing, &l.sessions) {
 		logSessionFailed(peer, step, err)
 	}
 }
@@ -71,17 +79,29 @@ func (l *connectionLog) sessionFailed(peer peers.Peer, step counters.DeliverySte
 func (l *connectionLog) brokeOff(peer peers.Peer, step counters.DeliveryStep, err error, at time.Time) {
 	l.mu.Lock()
 	last, found := l.broken[peer.Name]
-	quiet := found && at.Sub(last) < connectionLogRepeat
-	if !quiet {
-		if l.broken == nil {
-			l.broken = make(map[string]time.Time)
-		}
-		l.broken[peer.Name] = at
-	}
 	l.mu.Unlock()
-	if !quiet && l.due(&l.failing, peer, err, at) {
-		logSessionFailed(peer, step, err)
+	if found && at.Sub(last) < connectionLogRepeat || !l.due(peer, err, at, &l.failing, &l.sessions) {
+		return
 	}
+	l.mu.Lock()
+	remember(&l.broken, peer, at)
+	l.mu.Unlock()
+	logSessionFailed(peer, step, err)
+}
+
+// sessionEnded is for every session that failed after the login, also one that is not
+// logged because others go on.
+func (l *connectionLog) sessionEnded(peer peers.Peer, at time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	remember(&l.lastEnd, peer, at)
+}
+
+func remember[V any](memory *map[string]V, peer peers.Peer, value V) {
+	if *memory == nil {
+		*memory = make(map[string]V)
+	}
+	(*memory)[peer.Name] = value
 }
 
 func logSessionFailed(peer peers.Peer, step counters.DeliveryStep, err error) {
@@ -91,32 +111,33 @@ func logSessionFailed(peer peers.Peer, step counters.DeliveryStep, err error) {
 // additionalFailed logs an additional connection that failed while open others
 // work, unless the last such failure was logged too recently.
 func (l *connectionLog) additionalFailed(peer peers.Peer, open int, step counters.DeliveryStep, err error, at time.Time) {
-	if l.due(&l.additional, peer, err, at) {
+	if l.due(peer, err, at, &l.additional) {
 		slog.Warn("additional outbound connection failed", "peer", peer.Name, "address", addressOf(peer), "open", open, "step", step.String(), "error", err)
 	}
 }
 
-// due reports whether to log a failure, and records it in failures if so. A
-// failure under a changed agreement is due at once: the operator is watching
-// whether the change helped.
-func (l *connectionLog) due(failures *map[string]connectionFailure, peer peers.Peer, err error, at time.Time) bool {
+// due reports whether to log a failure, by what each of the memories has, and records it
+// in all of them if so. A failure under a changed agreement is due at once: the operator
+// is watching whether the change helped.
+func (l *connectionLog) due(peer peers.Peer, err error, at time.Time, memories ...*map[string]connectionFailure) bool {
 	failure := connectionFailure{agreement: agreementOf(peer), cause: connectionCause(err), logged: at}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	last, found := (*failures)[peer.Name]
-	if found && last.agreement == failure.agreement {
-		interval := connectionLogChange
-		if last.cause == failure.cause {
-			interval = connectionLogRepeat
-		}
-		if at.Sub(last.logged) < interval {
-			return false
+	for _, failures := range memories {
+		last, found := (*failures)[peer.Name]
+		if found && last.agreement == failure.agreement {
+			interval := connectionLogChange
+			if last.cause == failure.cause {
+				interval = connectionLogRepeat
+			}
+			if at.Sub(last.logged) < interval {
+				return false
+			}
 		}
 	}
-	if *failures == nil {
-		*failures = make(map[string]connectionFailure)
+	for _, failures := range memories {
+		remember(failures, peer, failure)
 	}
-	(*failures)[peer.Name] = failure
 	return true
 }
 
@@ -131,13 +152,18 @@ func (l *connectionLog) opened(peer peers.Peer, open int) {
 	}
 }
 
-// succeeded logs a peer that has answered offers after a logged failure.
-func (l *connectionLog) succeeded(peer peers.Peer) {
+// succeeded is for a peer that answers offers. It logs the recovery from a logged failure,
+// unless a session has just failed.
+func (l *connectionLog) succeeded(peer peers.Peer, at time.Time) {
 	l.mu.Lock()
 	_, found := l.failing[peer.Name]
-	delete(l.failing, peer.Name)
+	last, failed := l.lastEnd[peer.Name]
+	settled := !failed || at.Sub(last) >= connectionLogSettled
+	if settled {
+		delete(l.failing, peer.Name)
+	}
 	l.mu.Unlock()
-	if found {
+	if found && settled {
 		slog.Info("outbound connection restored", "peer", peer.Name, "address", addressOf(peer))
 	}
 }

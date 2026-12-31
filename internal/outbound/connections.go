@@ -339,6 +339,9 @@ func (d *peerDelivery) handle(event connectionEvent) {
 		d.connections = slices.DeleteFunc(d.connections, func(other *outboundConnection) bool { return other == c })
 		if event.err != nil && d.link.Context().Err() == nil {
 			d.failed(c, event.err)
+		} else if event.err == nil && c.seen != c.before {
+			// The peer may have no answer to give for a long time.
+			d.service.connections.succeeded(d.peer, d.now())
 		}
 	case event.connected:
 		c.connected = true
@@ -358,7 +361,7 @@ func (d *peerDelivery) handle(event connectionEvent) {
 		if answered := d.stats().Answered(); answered != c.seen {
 			c.seen = answered
 			d.service.connections.opened(d.peer, d.open())
-			d.service.connections.succeeded(d.peer)
+			d.service.connections.succeeded(d.peer, d.now())
 		}
 	}
 }
@@ -370,6 +373,9 @@ func (d *peerDelivery) failed(c *outboundConnection, err error) {
 	at, open, step := d.now(), d.open(), stepOf(err)
 	d.stats().Failed(step, err, at)
 	_, refused := errors.AsType[*connectFailure](err)
+	if !refused {
+		d.service.connections.sessionEnded(d.peer, at)
+	}
 	switch {
 	case refused && open > 0:
 		d.service.connections.additionalFailed(d.peer, open, step, err, at)
