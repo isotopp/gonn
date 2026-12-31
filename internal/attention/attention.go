@@ -363,13 +363,16 @@ func (a *About) name() string {
 
 // site has what is so at this moment, and needs no past.
 func (f *finder) site() {
+	// The reason in the counters has paths, which a read-only account does not get.
 	if state := f.Counters.Admission.State; state != admissionstate.Running {
 		why := "gonn cannot take articles."
 		switch state {
 		case admissionstate.DiskFull:
 			why = "The disk is full, or too many files are open. gonn goes on by itself when that is over."
 		case admissionstate.LowSpace:
-			why = "Less disk space is free than disk.min-free asks for. gonn goes on by itself when there is enough."
+			// Admission goes on only with more than the minimum that stopped it.
+			why = fmt.Sprintf("There is too little free space on the disk: %s. gonn goes on by itself at %s, which is a little more than disk.min-free.",
+				size(f.Counters.Admission.Free), size(f.Counters.Admission.Enough))
 		case admissionstate.Failed:
 			why = "A database failed or is damaged. Look at the disk first. Only a restart ends this state."
 		}

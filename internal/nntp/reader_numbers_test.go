@@ -37,7 +37,7 @@ func TestCommandsOfNewsreadersAreCounted(t *testing.T) {
 	c.doBlock("LIST COUNTS", countsReply)
 	c.do("DATE", 111)
 	c.do("NONSENSE", 500)
-	state.SetLowSpace("test")
+	state.SetLowSpace("test", 0, 0)
 	c.do("POST", 340)
 	c.write(wire(groupPost("<post@example.net>", carriedGroup, "")))
 	c.expectLine("441 Posting temporarily unavailable")

@@ -384,6 +384,19 @@ func TestTheTextOfFloods(t *testing.T) {
 	}
 }
 
+// After a stop for lack of space, more than disk.min-free may be free, and gonn still
+// waits. So the text has the free space, and the size at which gonn goes on.
+func TestTheTextOfLowSpace(t *testing.T) {
+	t.Parallel()
+	s := healthy()
+	s.Counters.Admission = admissionstate.Snapshot{State: admissionstate.LowSpace, Reason: "low free space: /srv has 1.1 GiB free, gonn goes on at 1.5 GiB",
+		Free: 1100 << 20, Enough: 1536 << 20}
+	const want = "gonn takes no articles and no posts. There is too little free space on the disk: 1.1 GiB. gonn goes on by itself at 1.5 GiB, which is a little more than disk.min-free."
+	if got := s.find().Items; len(got) == 0 || got[0].Text != want {
+		t.Errorf("%+v; want %s", got, want)
+	}
+}
+
 // broken has all items. They come from two sites, since what cannot be read has no
 // other item.
 func broken() List {

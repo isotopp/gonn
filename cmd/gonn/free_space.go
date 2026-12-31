@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"log/slog"
 	"math"
@@ -36,8 +37,11 @@ type freeSpaceCheck struct {
 	queues  *outbound.Service
 	state   *admissionstate.Tracker
 
-	// low has the filesystems, by their device, that had too little in the last round.
-	low map[uint64]bool
+	// low has the filesystems, by their device, that had too little in the last round, or
+	// when they were last read.
+	low map[uint64]filesystemSpace
+	// devices has the filesystem of each store when it was last found.
+	devices map[string]uint64
 	// unknown holds the stores whose last reading failed, so that a
 	// failing reading is logged once until it succeeds again.
 	unknown map[string]bool
@@ -49,35 +53,47 @@ type filesystemSpace struct {
 	device uint64
 	dir    string
 	free   uint64
+	old    bool // It cannot be read now, and free is from an earlier round.
 }
 
 func newFreeSpaceCheck(min int64, hooks *faults.Set, storageDir string, queues *outbound.Service, state *admissionstate.Tracker) *freeSpaceCheck {
 	return &freeSpaceCheck{
 		min: uint64(min), hooks: hooks, storage: storageDir,
-		queues: queues, state: state, unknown: map[string]bool{},
+		queues: queues, state: state, devices: map[string]uint64{}, unknown: map[string]bool{},
 	}
 }
 
 // run checks every filesystem once and sets or clears low_space.
 func (c *freeSpaceCheck) run() {
-	filesystems := c.read()
+	filesystems, unread := c.read()
 	paused := len(c.low) > 0
-	if low := c.tooLow(filesystems); len(low) > 0 {
-		c.state.SetLowSpace("low free space: " + c.describe(low, true))
+	if low := c.tooLow(filesystems, unread); len(low) > 0 {
+		least := slices.MinFunc(low, func(a, b filesystemSpace) int { return cmp.Compare(a.free, b.free) })
+		c.state.SetLowSpace("low free space: "+c.describe(low, true), least.free, enoughAfter(c.min))
 	} else if paused {
 		c.state.ClearLowSpace("enough free space: " + c.describe(filesystems, false))
 	}
 }
 
 // tooLow returns the filesystems with less than the minimum, and those that had less
-// and do not have the margin yet.
-func (c *freeSpaceCheck) tooLow(filesystems []filesystemSpace) []filesystemSpace {
+// and do not have the margin yet. One that had less and is among the unread devices still
+// counts: nothing shows that it has enough now.
+func (c *freeSpaceCheck) tooLow(filesystems []filesystemSpace, unread []uint64) []filesystemSpace {
 	var low []filesystemSpace
-	devices := map[uint64]bool{}
+	devices := map[uint64]filesystemSpace{}
+	add := func(space filesystemSpace) {
+		low = append(low, space)
+		devices[space.device] = space
+	}
 	for _, space := range filesystems {
-		if space.free < c.min || c.low[space.device] && space.free < enoughAfter(c.min) {
-			low = append(low, space)
-			devices[space.device] = true
+		if _, was := c.low[space.device]; space.free < c.min || was && space.free < enoughAfter(c.min) {
+			add(space)
+		}
+	}
+	for _, device := range unread {
+		if space, was := c.low[device]; was {
+			space.old = true
+			add(space)
 		}
 	}
 	c.low = devices
@@ -91,7 +107,8 @@ func enoughAfter(minimum uint64) uint64 { return minimum + max(minimum/20, 100<<
 // read returns the free space of every distinct filesystem holding a
 // store. A store whose reading fails is left out and logged once. For a queue
 // it reads the directory of all queues, as a queue without articles has none.
-func (c *freeSpaceCheck) read() []filesystemSpace {
+// unread has the devices that no store could read, each once.
+func (c *freeSpaceCheck) read() (filesystems []filesystemSpace, unread []uint64) {
 	type store struct{ name, path, dir string }
 	stores := []store{
 		{admissionstate.ArticlesStore, filepath.Join(c.storage, articles.Dirname), c.storage},
@@ -101,9 +118,13 @@ func (c *freeSpaceCheck) read() []filesystemSpace {
 		dir := filepath.Join(c.storage, outbound.QueueDir)
 		stores = append(stores, store{admissionstate.QueueStore(q.Peer), dir, dir})
 	}
-	var filesystems []filesystemSpace
 	for _, store := range stores {
 		device, free, err := c.reading(store.name, store.path)
+		if err == nil {
+			c.devices[store.name] = device
+		} else if last, known := c.devices[store.name]; known && !slices.Contains(unread, last) {
+			unread = append(unread, last)
+		}
 		if err != nil {
 			if !c.unknown[store.name] {
 				c.unknown[store.name] = true
@@ -124,7 +145,10 @@ func (c *freeSpaceCheck) read() []filesystemSpace {
 			filesystems = append(filesystems, filesystemSpace{device: device, dir: store.dir, free: free})
 		}
 	}
-	return filesystems
+	unread = slices.DeleteFunc(unread, func(device uint64) bool {
+		return slices.ContainsFunc(filesystems, func(space filesystemSpace) bool { return space.device == device })
+	})
+	return filesystems, unread
 }
 
 func (c *freeSpaceCheck) reading(store, path string) (device, free uint64, err error) {
@@ -162,6 +186,9 @@ func (c *freeSpaceCheck) describe(filesystems []filesystemSpace, below bool) str
 	parts := make([]string, len(filesystems))
 	for i, space := range filesystems {
 		parts[i] = space.dir + " has " + formatBytes(space.free) + " free"
+		if space.old {
+			parts[i] = space.dir + " had " + formatBytes(space.free) + " free and cannot be read now"
+		}
 	}
 	relation, limit := "minimum", c.min
 	if below {

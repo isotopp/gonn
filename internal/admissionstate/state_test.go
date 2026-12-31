@@ -196,7 +196,7 @@ func TestAFailedArticleStoreFailsUntilRestart(t *testing.T) {
 	expectState(t, tracker, admissionstate.Failed)
 	store.set(nil)
 	tracker.StoreFailed("articles", errors.New("later failure"))
-	tracker.SetLowSpace("storage has 5 MiB free")
+	tracker.SetLowSpace("storage has 5 MiB free", 0, 0)
 	tracker.ClearLowSpace("space again")
 	expectState(t, tracker, admissionstate.Failed)
 
@@ -289,22 +289,22 @@ func TestOtherFailedStoresLeaveTheStateAlone(t *testing.T) {
 
 func TestLowSpace(t *testing.T) {
 	tracker, log := newTracker(t)
-	tracker.SetLowSpace("storage has 5 MiB free")
+	tracker.SetLowSpace("storage has 5 MiB free", 0, 0)
 	expectState(t, tracker, admissionstate.LowSpace)
 	if tracker.Admits() || !tracker.WritesStores() {
 		t.Fatal("low_space admits articles or stops expiry")
 	}
 	// A later round may report other figures; the state stays.
-	tracker.SetLowSpace("storage has 4 MiB free")
-	if got := tracker.Snapshot().Reason; got != "storage has 4 MiB free" {
-		t.Fatalf("reason %q", got)
+	tracker.SetLowSpace("storage has 4 MiB free", 4, 9)
+	if got := tracker.Snapshot(); got.Reason != "storage has 4 MiB free" || got.Free != 4 || got.Enough != 9 {
+		t.Fatalf("snapshot %+v", got)
 	}
 
 	tracker.ClearLowSpace("storage has 2 GiB free")
 	tracker.ClearLowSpace("storage has 3 GiB free")
 	expectState(t, tracker, admissionstate.Running)
-	if got := tracker.Snapshot().Reason; got != "" {
-		t.Fatalf("reason %q while running", got)
+	if got := tracker.Snapshot(); got.Reason != "" || got.Free != 0 || got.Enough != 0 {
+		t.Fatalf("snapshot %+v while running", got)
 	}
 	lines := log.lines()
 	if len(lines) != 2 || !strings.Contains(lines[0], "state=low_space") || !strings.Contains(lines[0], "storage has 5 MiB free") ||
@@ -326,11 +326,11 @@ func TestAFullDiskThatIsAlsoLow(t *testing.T) {
 			t.Errorf("want %d lines, the last for %s, got:\n%s", logged, state, strings.Join(lines, "\n"))
 		}
 	}
-	tracker.SetLowSpace("500 MiB free")
+	tracker.SetLowSpace("500 MiB free", 0, 0)
 	expect(admissionstate.LowSpace, "500 MiB free", 1)
 	store.set(syscall.ENOSPC)
 	expect(admissionstate.DiskFull, "out of space", 2)
-	tracker.SetLowSpace("5 MiB free")
+	tracker.SetLowSpace("5 MiB free", 0, 0)
 	expect(admissionstate.DiskFull, "out of space", 2)
 	store.set(nil)
 	expect(admissionstate.LowSpace, "5 MiB free", 3)
@@ -340,7 +340,7 @@ func TestAFullDiskThatIsAlsoLow(t *testing.T) {
 	// A disk that fills up between two rounds is full and not low first, and
 	// back to normal at once.
 	store.set(syscall.ENOSPC)
-	tracker.SetLowSpace("5 MiB free")
+	tracker.SetLowSpace("5 MiB free", 0, 0)
 	expect(admissionstate.DiskFull, "out of space", 5)
 	store.set(nil)
 	tracker.ClearLowSpace("2 GiB free")
