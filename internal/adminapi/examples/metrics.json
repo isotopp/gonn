@@ -21,7 +21,8 @@
     "certificate_ends": "2027-03-01T10:00:00Z",
     "expiry_runs": {
       "ok": 6,
-      "failed": 2
+      "failed": 2,
+      "failing": true
     },
     "articles": {
       "accepted": 12,
@@ -376,6 +377,7 @@
     ],
     "sync_rounds": 3,
     "sync_round_waiting": 2,
+    "sync_round_overdue_seconds": 90,
     "sync_round": {
       "count": 3,
       "p50_seconds": 0.00175,

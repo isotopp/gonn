@@ -21,7 +21,12 @@ The plain listener has no authentication. Anyone who can reach it reads every se
 - each peer's queue depth (`gonn_outbound_waiting`) and open connections (`gonn_outbound_connections`), and so when a peer is down or slow;
 - each peer's reply counts (`gonn_outbound_replies_total`) and round-trip times (`gonn_outbound_round_trip_seconds`);
 - each peer queue's sync times (`gonn_database_sync_duration_seconds{database="queue"}`), and the site's own sync rounds;
-- how much space is left on the filesystem of the storage directory;
+- how much space is left on the filesystem of the storage directory, and at how much gonn stops;
+- how many sessions and web connections are open, how many there may be, and how many were turned away;
+- how many logins failed, and how many addresses are locked out, without a name or an address;
+- why connections to each peer failed, and how many articles it lost (`gonn_outbound_failures_total`, `gonn_outbound_dropped_total`);
+- when the certificate ends, and how much memory, processor time and files gonn uses;
+- how much newsreaders, admins and the staff of peers do (`gonn_reader_commands_total`, `gonn_web_requests_total`), without a name;
 - the size of the article store and what it writes, and so how much history the site keeps and how fast it files;
 - the article and byte counts, the admission state and failed stores, and the buffer names;
 - whether gonn can check the signatures of control messages, and how many it found unsigned, forged and so on;
@@ -47,6 +52,7 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_storage_min_free_bytes` | gauge | | [`disk.min-free`](environment.md#free-space), below which gonn takes no articles. 0 if it is off. |
 | `gonn_certificate_expiry_timestamp_seconds` | gauge | | When the TLS certificate that gonn uses ends, Unix seconds. With a chain, it is the first end of all in it. It changes when gonn loads a renewed one, at a reload or by itself. |
 | `gonn_expiry_runs_total` | counter | `result` | Runs of the daily [expiry](../handbook/12-maintenance.md#expiry): `ok`, and `failed` for one that stopped early. `gonn storage expire` and a run that ends because gonn stops are not counted |
+| `gonn_expiry_failing` | gauge | | 1 if a daily expiry failed and no run has ended well since, neither a daily one nor `gonn storage expire`. 0 otherwise, and after a restart |
 | `gonn_nntp_sessions` | gauge | `state` | Open NNTP sessions: `login` has not logged in, `reader` is one of a reader, `peer` of a peer |
 | `gonn_nntp_sessions_limit` | gauge | | How many there may be in all, [`GONN_MAX_SESSIONS`](environment.md#concurrency) |
 | `gonn_nntp_connections_refused_total` | counter | `reason` | NNTP connections and logins turned away; see [Refused connections](#refused-connections) |
@@ -101,6 +107,7 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_metabuf_written_bytes_total` | counter | `metabuf` | Bytes that articles took in each metabuf, with a header of a few bytes for each. The size by the increase in a day is [how many days](../handbook/06-storage.md#how-buffers-and-metabufs-work) the metabuf keeps articles |
 | `gonn_sync_rounds_total` | counter | | Sync rounds run; see [Sync rounds](#sync-rounds) |
 | `gonn_sync_round_waiting` | gauge | | Reader posts waiting for a sync round that has not started yet |
+| `gonn_sync_round_overdue_seconds` | gauge | | For how long a sync round has been running, or due by `sync.interval`. 0 between rounds |
 | `gonn_sync_round_duration_seconds` | histogram | | Time of each whole round |
 | `gonn_database_sync_duration_seconds` | histogram | `database`, `peer` | Time of each sync of the article store (`database="articles"`), of `metadata.sqlite` (`database="metadata"`) or of a peer queue (`database="queue"`, with `peer`) |
 | `gonn_article_store_size_bytes` | gauge | | Length of all files of the article store; see [Article store](#article-store) |
@@ -269,6 +276,8 @@ Spool series appear for every configured buffer, retired ones included, until it
 
 `gonn_sync_round_waiting` (`sync round waiting` in `gonn stats`) counts the reader posts that are filed and wait for a round that has not started yet, usually because a round is still running. These are the articles gonn has taken from a reader but not yet confirmed, and no peer can send them again. A nonzero value for a moment is normal while posts arrive during a round. A value that stays above zero means rounds are slow or stalled, so posts wait for a sync: look at `sync round p99` and the per-store sync times, and at the disk. The buffers' syncs in a round are the spool syncs above; a buffer also syncs on its own when it writes a cursor reservation, and those syncs are not counted.
 
+`gonn_sync_round_overdue_seconds` (`sync round overdue seconds`) shows a round that hangs: it grows until the round ends. A slow disk lets it rise for a moment. It is 0 between rounds, however long `sync.interval` is.
+
 The `articles` and `metadata` series are always there. Filing articles changes only the article store, so `metadata` grows when a group is added or removed, or a control message is held or reviewed. A peer queue's series appears once its queue is opened, which happens at the start if the queue exists, or when the first article is queued for the peer, and stays until the daemon stops, also after the outbound agreement is removed. `peer remove` ends it, since it deletes the queue.
 
 ### Article store
@@ -360,11 +369,11 @@ Each article a peer's queue did not take, in all these cases, counts in `gonn_ou
 
 A failed sync is also logged once per store as `sync failed store=<store>`. A buffer whose write failed permanently asks for a sync round at once; the round syncs what the buffer wrote before, and reports the write failure the same way, as `sync failed store=cycbuff:<name> error="buffer write failed: …"`, so it reaches `gonn_store_failed` within one round. A failed sync of a cursor reservation, which a filing runs outside the round, asks for a round in the same way and is reported as `sync failed store=cycbuff:<name> error="buffer sync failed: …"`, also on a site with no other writes. Every permanently failed store appears in `gonn_store_failed` and in the `admission` line of `gonn stats`, with its first error, until a restart.
 
-## Refused connections
+### Refused connections
 
 `gonn_nntp_connections_refused_total` and `gonn_web_connections_refused_total` count connections that gonn turned away, by `reason`:
 
-| Reason | NNTP | Web |
+| `reason` | NNTP | Web |
 |---|---|---|
 | `full` | All sessions are taken. | The listener has as many connections as it may have. |
 | `login_full` | Too many sessions have not logged in. | |
@@ -375,11 +384,11 @@ A failed sync is also logged once per store as `sync failed store=<store>`. A bu
 
 All but `accept_failed` are limits that hold, and no fault by themselves. The [handbook](../handbook/17-troubleshooting.md#connections-are-refused) says what to do about both.
 
-## Failed connections to a peer
+### Failed connections to a peer
 
 `gonn_outbound_failures_total` counts by `step`:
 
-| Step | What failed |
+| `step` | What failed |
 |---|---|
 | `connect` | All that comes before the login: the name in the DNS, the connection, the certificate, the greeting. |
 | `login` | The login. For a [legacy peer](../handbook/08-peers.md#legacy-peers), it wants a login or TLS, or takes nothing from the address of this site. |
@@ -389,11 +398,11 @@ All but `accept_failed` are limits that hold, and no fault by themselves. The [h
 
 A peer that defers everything (`431`, `436`) has no failures: `gonn_outbound_replies_total{result="deferred"}` rises. A further connection that the peer refuses counts too, though the feed goes on. `gonn peer status` shows the latest failure with its reason.
 
-## Logins
+### Logins
 
 `gonn_logins_total` has the logins of these services:
 
-| Service | Logins |
+| `service` | Logins |
 |---|---|
 | `transit` | NNTP before `MODE READER`: peers |
 | `reader` | NNTP after it: newsreaders |
@@ -403,14 +412,14 @@ A peer that defers everything (`431`, `436`) has no failures: `gonn_outbound_rep
 
 and with these results:
 
-| Result | Meaning |
+| `result` | Meaning |
 |---|---|
 | `ok` | The password was right. Over NNTP, a [limit for sessions](#refused-connections) can still refuse the login. |
 | `failed` | The name is unknown, or the password is wrong. |
 | `locked_out` | The address is locked out. The password was not checked. |
 | `busy` | All places for password checks were taken for as long as a login waits. The password was not checked, and may be right. |
 
-A login that ends before it has its result is not counted: the client gave up, gonn stopped, or a later attempt for the same name from the same address took its turn. No name and no address is in the metrics. The [log](log-messages.md#logins-and-connections) has them.
+A login that ends before it has its result is not counted: the client gave up, gonn stopped, or a later attempt for the same name from the same address took its turn. No name and no address is in the metrics. The [log](log-messages.md#logins-and-connections) has them, and the [journal](cli.md#logins-in-the-journal) has a part. Both call two services by other names: `web-reader` for `web_reader`, and `management` for `peer`.
 
 ## The history of metrics
 
@@ -455,6 +464,7 @@ storage minimum free bytes: 1073741824
 certificate ends: 2027-03-01T10:00:00Z
 expiry runs ok: 0
 expiry runs failed: 0
+expiry failing: no
 articles accepted: 2
 articles accepted bytes: 578
 articles refused: 1
@@ -552,6 +562,7 @@ metabuf default size bytes: 1073729536
 metabuf default written bytes: 634
 sync rounds: 431
 sync round waiting: 0
+sync round overdue seconds: 0
 sync round p50: 17.5µs
 sync round p99: 9.9ms
 database articles syncs: 8
@@ -608,6 +619,7 @@ storage default capacity bytes: 1073741824
 | `storage minimum free bytes` | `gonn_storage_min_free_bytes` |
 | `certificate ends` | `gonn_certificate_expiry_timestamp_seconds`, as a date in UTC |
 | `expiry runs ok`, `failed` | `gonn_expiry_runs_total` |
+| `expiry failing` | `gonn_expiry_failing` |
 | `nntp sessions login`, `reader`, `peer` | `gonn_nntp_sessions` |
 | `nntp sessions limit` | `gonn_nntp_sessions_limit` |
 | `nntp connections refused full`, `login full`, `address`, `peer`, `account`, `readers`, `displaced`, `accept failed` | `gonn_nntp_connections_refused_total` |
@@ -657,6 +669,7 @@ storage default capacity bytes: 1073741824
 | `metabuf <metabuf> size bytes`, `written bytes` | `gonn_metabuf_size_bytes`, `gonn_metabuf_written_bytes_total` |
 | `sync rounds` | `gonn_sync_rounds_total` |
 | `sync round waiting` | `gonn_sync_round_waiting` |
+| `sync round overdue seconds` | `gonn_sync_round_overdue_seconds` |
 | `sync round p50`, `p99` | `gonn_sync_round_duration_seconds` |
 | `database articles syncs`, `database metadata syncs`, `database queue <peer> syncs` | `_count` of `gonn_database_sync_duration_seconds` |
 | `database articles sync p50`, `p99`; `database metadata sync p50`, `p99`; `database queue <peer> sync p50`, `p99` | `gonn_database_sync_duration_seconds` |

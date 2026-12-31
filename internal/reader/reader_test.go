@@ -408,7 +408,7 @@ func TestPostErrors(t *testing.T) {
 	}
 	c.settings.PostLimits = postlimit.Limits{}
 	c.Publish(c.settings)
-	c.state.SetLowSpace("test")
+	c.state.SetLowSpace("test", 0, 0)
 	if _, err := post("local.open"); !err.Temporary {
 		t.Errorf("admission stopped: %+v", err)
 	}

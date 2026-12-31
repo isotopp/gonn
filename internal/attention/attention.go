@@ -191,8 +191,6 @@ const (
 	runningShare              = 0.75 // of the time
 	runningWindow, runningFor = 10 * time.Minute, 5 * time.Minute
 	syncStalled               = 5 * time.Minute
-	// A daily run and a little more, so that it lasts until the next one has ended.
-	expiryWindow = 25 * time.Hour
 
 	sessionsShare = 0.9 // of the limit
 	sessionsFor   = 10 * time.Minute
@@ -363,13 +361,16 @@ func (a *About) name() string {
 
 // site has what is so at this moment, and needs no past.
 func (f *finder) site() {
+	// The reason in the counters has paths, which a read-only account does not get.
 	if state := f.Counters.Admission.State; state != admissionstate.Running {
 		why := "gonn cannot take articles."
 		switch state {
 		case admissionstate.DiskFull:
 			why = "The disk is full, or too many files are open. gonn goes on by itself when that is over."
 		case admissionstate.LowSpace:
-			why = "Less disk space is free than disk.min-free asks for. gonn goes on by itself when there is enough."
+			// Admission goes on only with more than the minimum that stopped it.
+			why = fmt.Sprintf("There is too little free space on the disk: %s. gonn goes on by itself at %s, which is a little more than disk.min-free.",
+				size(f.Counters.Admission.Free), size(f.Counters.Admission.Enough))
 		case admissionstate.Failed:
 			why = "A database failed or is damaged. Look at the disk first. Only a restart ends this state."
 		}
@@ -378,7 +379,7 @@ func (f *finder) site() {
 		f.add(AdmissionStopped, nil, "gonn takes articles now, but it did not for a good part of the last quarter of an hour. The disk may be nearly full. The log has each stop with its reason.")
 	}
 	// Not from the history: if its disk hangs too, it has nothing of that time.
-	if since := f.Counters.SinceSyncRound; since >= syncStalled {
+	if since := f.Counters.SyncRoundOverdue; since >= syncStalled {
 		f.add(SyncStalled, nil, "For %d minutes, gonn could not finish writing to disk what it has taken. A disk hangs, or is far too slow. A crash now would lose those articles. The log says which sync takes long.", int(since.Minutes()))
 	}
 	for _, failed := range f.Counters.Admission.Failed {
@@ -392,8 +393,8 @@ func (f *finder) site() {
 	}
 	// Not from the history, which has the minutes of a few hours for this list. So a
 	// restart forgets it.
-	if failed := f.Counters.Expiries.LastFailed; !failed.IsZero() && f.Now.Sub(failed) < expiryWindow {
-		f.add(ExpiryFailed, nil, "The daily expiry stopped early on %s. The history of articles and the queues keep what is too old, and need more and more space. Run it again. The log has the reason.", failed.UTC().Format("2006-01-02 15:04 UTC"))
+	if failed := f.Counters.Expiries.LastFailed; !failed.IsZero() {
+		f.add(ExpiryFailed, nil, "The daily expiry stopped early on %s, and no run has ended well since. The history of articles and the queues keep what is too old, and need more and more space. The log has the reason. Correct that, and then run it again.", failed.UTC().Format("2006-01-02 15:04 UTC"))
 	}
 	if left := f.CertificateEnds.Sub(f.Now); left < certificateDays*24*time.Hour {
 		date := f.CertificateEnds.UTC().Format("2006-01-02 15:04 UTC")

@@ -1,4 +1,6 @@
-# Prometheus alerting rules for gonn. See docs/handbook/11-monitoring.md.
+# Prometheus alerting rules for gonn. See docs/handbook/11-monitoring.md. What to do for
+# each alert is in docs/handbook/17-troubleshooting.md, An alert fired. The web port has
+# the same pages, below /handbooks/operator/handbook/.
 # Thresholds are starting points; adjust them to your feed.
 # The rules assume the scrape job "gonn" from scrape.yml.
 # alerts_test.yml tests them: promtool test rules alerts_test.yml
@@ -13,6 +15,7 @@ groups:
           severity: page
         annotations:
           summary: "gonn on {{ $labels.instance }} is not answering metrics scrapes"
+          description: "See docs/handbook/17-troubleshooting.md, gonn is down, or restarts."
 
       - alert: GonnRestarted
         expr: changes(gonn_start_time_seconds[1h]) > 2
@@ -20,6 +23,7 @@ groups:
           severity: ticket
         annotations:
           summary: "gonn on {{ $labels.instance }} restarted more than twice in an hour"
+          description: "See docs/handbook/17-troubleshooting.md, gonn is down, or restarts."
 
       - alert: GonnFeedStopped
         expr: sum without (decision) (rate(gonn_articles_total{decision="accepted"}[30m])) == 0
@@ -28,7 +32,7 @@ groups:
           severity: page
         annotations:
           summary: "gonn on {{ $labels.instance }} has accepted no articles for an hour"
-          description: "Check the inbound peers. A site with a quiet feed needs a longer window."
+          description: "Check the inbound peers. A site with a quiet feed needs a longer window. See docs/handbook/17-troubleshooting.md, The incoming feed stops."
 
       - alert: GonnMostlyRejected
         expr: |
@@ -40,7 +44,7 @@ groups:
           severity: ticket
         annotations:
           summary: "gonn on {{ $labels.instance }} rejects many transferred articles"
-          description: "Upstreams send groups that are not carried, or articles that are old or too large."
+          description: "Upstreams send groups that are not carried, or articles that are old or too large. See docs/handbook/17-troubleshooting.md, Articles arrive but are not accepted."
 
       # Offers put off in this state count in gonn_offers_deferred_total, not as
       # deferred articles. The average also finds a state that comes and goes. A stop
@@ -52,7 +56,7 @@ groups:
           severity: page
         annotations:
           summary: "gonn on {{ $labels.instance }} cannot file articles normally"
-          description: "A full or failing disk, or a damaged database. Run gonn stats and read the admission line."
+          description: "A full or failing disk, or a damaged database. Run gonn stats and read the admission line. See docs/handbook/17-troubleshooting.md, Admission paused or stopped."
 
       # A failed article store or metadata database stops admission, so the rule above
       # has them.
@@ -62,7 +66,7 @@ groups:
           severity: page
         annotations:
           summary: "{{ $labels.store }} of gonn on {{ $labels.instance }} has failed and takes no articles until a restart"
-          description: "Its articles are deferred, and lost once the peers give up. Check the disk and the kernel log, then restart gonn."
+          description: "Its articles are deferred, and lost once the peers give up. Check the disk and the kernel log, then restart gonn. See docs/handbook/17-troubleshooting.md, Admission paused or stopped."
 
       - alert: GonnStoreFailed
         expr: gonn_store_failed{store=~"queue:.*"} == 1
@@ -70,29 +74,26 @@ groups:
           severity: ticket
         annotations:
           summary: "{{ $labels.store }} of gonn on {{ $labels.instance }} has failed and takes no articles until a restart"
-          description: "The peer does not get new articles from here. Check the disk and the kernel log, then restart gonn."
+          description: "The peer does not get new articles from here. Check the disk and the kernel log, then restart gonn. See docs/handbook/17-troubleshooting.md, A queue does not take articles."
 
-      # Rounds also run and count when there is nothing to sync. Just after a start
-      # there are too few of them to tell.
+      # Counted from when the round began or was due, so it holds for every sync.interval.
       - alert: GonnSyncStalled
-        expr: |
-          rate(gonn_sync_rounds_total[5m]) == 0
-          and on (job, instance) time() - gonn_start_time_seconds >= 300
+        expr: gonn_sync_round_overdue_seconds >= 300
         labels:
           severity: page
         annotations:
-          summary: "gonn on {{ $labels.instance }} has finished no sync round for 5 minutes"
-          description: "A disk hangs. gonn may go on taking articles, and a crash would lose them. Look for 'sync takes long' in the log: it names the store."
+          summary: "gonn on {{ $labels.instance }} has not finished a sync round that was due 5 minutes ago"
+          description: "A disk hangs. gonn may go on taking articles, and a crash would lose them. Look for 'sync takes long' in the log: it names the store. See docs/handbook/17-troubleshooting.md, Slow filing or syncs."
 
-      # The window is a day and a little more, so that the alert lasts until the next run
-      # has ended.
+      # Ends when a run ends well, the next daily one or one by hand. A restart also ends
+      # it, and then the next daily run shows whether expiry works.
       - alert: GonnExpiryFailed
-        expr: increase(gonn_expiry_runs_total{result="failed"}[25h]) > 0
+        expr: gonn_expiry_failing == 1
         labels:
           severity: ticket
         annotations:
           summary: "the daily expiry of gonn on {{ $labels.instance }} failed"
-          description: "The article store and the queues grow until it works. Look for 'scheduled expiry incomplete' in the log, then run gonn storage expire."
+          description: "The article store and the queues grow until it works. Look for 'scheduled expiry incomplete' in the log, then run gonn storage expire. See docs/handbook/12-maintenance.md, Expiry."
 
       - alert: GonnSessionsFull
         expr: sum without (state) (gonn_nntp_sessions) > 0.9 * gonn_nntp_sessions_limit
@@ -101,7 +102,7 @@ groups:
           severity: ticket
         annotations:
           summary: "{{ $value }} NNTP sessions are open on {{ $labels.instance }}, nearly all that gonn allows"
-          description: "When all are taken, gonn refuses peers and readers. gonn_nntp_sessions says who has them."
+          description: "When all are taken, gonn refuses peers and readers. gonn_nntp_sessions says who has them. See docs/handbook/17-troubleshooting.md, Connections are refused."
 
       - alert: GonnAcceptFailing
         expr: |
@@ -111,7 +112,7 @@ groups:
           severity: ticket
         annotations:
           summary: "gonn on {{ $labels.instance }} cannot accept {{ if $labels.service }}web{{ else }}NNTP{{ end }} connections"
-          description: "Probably too many files are open: compare process_open_fds with process_max_fds. Look for 'cannot accept connections' in the log."
+          description: "Probably too many files are open: compare process_open_fds with process_max_fds. Look for 'cannot accept connections' in the log. See docs/handbook/17-troubleshooting.md, Connections are refused."
 
       - alert: GonnLoginsBusy
         expr: sum without (service, result) (increase(gonn_logins_total{result="busy"}[5m])) > 0
@@ -120,7 +121,7 @@ groups:
           severity: ticket
         annotations:
           summary: "Logins on {{ $labels.instance }} find no free place for their password check"
-          description: "gonn refuses them, also with the right password. Look for 'login failed' in the log: somebody may be guessing."
+          description: "gonn refuses them, also with the right password. Look for 'login failed' in the log: somebody may be guessing. See docs/handbook/17-troubleshooting.md, Logins are refused or slow."
 
       - alert: GonnManyFailedLogins
         expr: sum without (service, result) (increase(gonn_logins_total{result="failed"}[1h])) > 200
@@ -128,7 +129,7 @@ groups:
           severity: ticket
         annotations:
           summary: "{{ $value | humanize }} logins failed on {{ $labels.instance }} in an hour"
-          description: "Somebody may be guessing passwords, or several devices have an old one. The lines 'login failed' in the log have names and addresses."
+          description: "Somebody may be guessing passwords, or several devices have an old one. The lines 'login failed' in the log have names and addresses. See docs/handbook/17-troubleshooting.md, Logins are refused or slow."
 
       - alert: GonnDeferring
         expr: sum without (decision) (rate(gonn_articles_total{decision="deferred"}[15m])) > 1
@@ -137,7 +138,7 @@ groups:
           severity: ticket
         annotations:
           summary: "gonn on {{ $labels.instance }} is deferring incoming articles"
-          description: "Articles arrive but cannot be filed. Look for a failed buffer in the admission line of gonn stats."
+          description: "Articles arrive but cannot be filed. Look for a failed buffer in the admission line of gonn stats. See docs/handbook/17-troubleshooting.md, Articles arrive but are not accepted."
 
       - alert: GonnWriterSaturated
         expr: rate(gonn_filing_busy_seconds_total[10m]) > 0.8
@@ -146,6 +147,7 @@ groups:
           severity: ticket
         annotations:
           summary: "gonn filing writer on {{ $labels.instance }} is busy {{ $value | humanizePercentage }} of the time"
+          description: "See docs/handbook/17-troubleshooting.md, Slow filing or syncs."
 
       - alert: GonnSlowSync
         expr: |
@@ -159,6 +161,7 @@ groups:
           severity: ticket
         annotations:
           summary: "{{ if $labels.buffer }}buffer {{ $labels.buffer }}{{ else }}database {{ $labels.database }}{{ end }} on {{ $labels.instance }} takes over 0.5 s per sync"
+          description: "See docs/handbook/17-troubleshooting.md, Slow filing or syncs."
 
       # The debt goes up and down in normal use, and is absent from a scrape
       # while the store is busy, so this looks at a longer time.
@@ -171,7 +174,7 @@ groups:
           severity: ticket
         annotations:
           summary: "the article store of gonn on {{ $labels.instance }} has {{ $value | humanize1024 }}B still to compact, and it grows"
-          description: "The disk is too slow for the feed, or nearly full. Filing may have to wait."
+          description: "The disk is too slow for the feed, or nearly full. Filing may have to wait. See docs/handbook/17-troubleshooting.md, Slow filing or syncs."
 
       - alert: GonnFreeSpaceLow
         expr: gonn_storage_free_bytes < 2 * clamp_min(gonn_storage_min_free_bytes, 10485760)
@@ -202,7 +205,7 @@ groups:
           severity: ticket
         annotations:
           summary: "{{ $value }} articles waiting for peer {{ $labels.peer }}"
-          description: "The peer may be down, paused, refusing the login, or failing TLS verification. Run gonn peer status."
+          description: "The peer may be down, paused, refusing the login, or failing TLS verification. Run gonn peer status. See docs/handbook/17-troubleshooting.md, A downstream does not receive articles."
 
       - alert: GonnOutboundStuck
         expr: |
@@ -214,6 +217,7 @@ groups:
           severity: ticket
         annotations:
           summary: "nothing delivered to peer {{ $labels.peer }} for 30 minutes while articles wait"
+          description: "See docs/handbook/17-troubleshooting.md, A downstream does not receive articles."
 
       - alert: GonnArticlesNotQueued
         expr: increase(gonn_outbound_not_queued_total[15m]) > 0
@@ -221,7 +225,7 @@ groups:
           severity: ticket
         annotations:
           summary: "accepted articles were not queued for peer {{ $labels.peer }}, so it will not get them"
-          description: "The peer's queue is out of space, failed, or cannot be opened. Look at the admission line of gonn stats and the outbound queue log lines."
+          description: "The peer's queue is out of space, failed, or cannot be opened. Look at the admission line of gonn stats and the outbound queue log lines. See docs/handbook/17-troubleshooting.md, A queue does not take articles."
 
       - alert: GonnArticlesLost
         expr: sum without (reason) (increase(gonn_outbound_dropped_total{reason!="withdrawn"}[15m])) > 0
@@ -229,7 +233,7 @@ groups:
           severity: ticket
         annotations:
           summary: "{{ $value | humanize }} articles left the queue for peer {{ $labels.peer }} before it could get them"
-          description: "gonn_outbound_dropped_total has the reason: expired and overwritten are a peer that was away for too long or is too slow, malformed is an article that cannot be forwarded."
+          description: "gonn_outbound_dropped_total has the reason: expired and overwritten are a peer that was away for too long or is too slow, malformed is an article that cannot be forwarded. See docs/handbook/17-troubleshooting.md, A downstream does not receive articles."
 
       - alert: GonnPeerRefusesEverything
         expr: |
@@ -241,7 +245,7 @@ groups:
           severity: ticket
         annotations:
           summary: "peer {{ $labels.peer }} refuses every article"
-          description: "It already gets everything elsewhere, or its subscription and ours disagree."
+          description: "It already gets everything elsewhere, or its subscription and ours disagree. See docs/handbook/17-troubleshooting.md, A downstream does not receive articles."
 
       - alert: GonnModeratorMailFailing
         expr: increase(gonn_posts_forward_failed_total[1h]) > 0
@@ -249,7 +253,7 @@ groups:
           severity: ticket
         annotations:
           summary: "gonn on {{ $labels.instance }} could not mail posts to moderators (step {{ $labels.step }})"
-          description: "Readers got 441. Run gonn mail check and look for 'post not sent to the moderator' in the log."
+          description: "Readers got 441. Run gonn mail check and look for 'post not sent to the moderator' in the log. See docs/handbook/17-troubleshooting.md, Posts to moderated groups fail."
 
       # Remove this rule if you set controls.check-signatures to false.
       - alert: GonnControlChecksOff
@@ -259,7 +263,7 @@ groups:
           severity: ticket
         annotations:
           summary: "gonn on {{ $labels.instance }} cannot check the signatures of control messages"
-          description: "Signed messages that create and remove groups have no effect. Run gonn stats and read the line control message check."
+          description: "Signed messages that create and remove groups have no effect. Run gonn stats and read the line control message check. See docs/handbook/17-troubleshooting.md, Control messages do not do what you expect."
 
       - alert: GonnWebReaderFailing
         expr: sum without (call, result) (increase(gonn_web_reader_requests_total{result="failed"}[1h])) > 0
@@ -267,7 +271,7 @@ groups:
           severity: ticket
         annotations:
           summary: "gonn on {{ $labels.instance }} failed to answer web readers"
-          description: "Look for 'user database failed', 'reader request failed', 'local post' and 'post not sent to the moderator' in the log."
+          description: "Look for 'user database failed', 'reader request failed', 'local post' and 'post not sent to the moderator' in the log. See docs/handbook/17-troubleshooting.md, The web interface for readers."
 
       - alert: GonnSpamFilterFailing
         expr: increase(gonn_spam_errors_total[1h]) > 0
@@ -275,7 +279,7 @@ groups:
           severity: ticket
         annotations:
           summary: "the spam filter of gonn on {{ $labels.instance }} fails"
-          description: "Articles went past it unchecked. This is an error in gonn: report it, with 'the spam filter failed, the article goes past it' from the log."
+          description: "Articles went past it unchecked. This is an error in gonn: report it, with 'the spam filter failed, the article goes past it' from the log. See docs/handbook/19-spam-filter.md, Memory, restarts and failures."
 
       # gonn makes the file again by itself, at most once a day. This is for what it
       # could not repair.
@@ -286,7 +290,7 @@ groups:
           severity: ticket
         annotations:
           summary: "the header file of gonn on {{ $labels.instance }} has {{ $value }} damaged blocks"
-          description: "Searches find nothing in them. Check the disk, then run gonn search rebuild."
+          description: "Searches find nothing in them. Check the disk, then run gonn search rebuild. See docs/handbook/17-troubleshooting.md, Searches fail or find too little."
 
       # This is about the file in use. Only in the state rebuilding there is no
       # complete one yet, and the lag is the age of the article gonn has reached.
@@ -299,7 +303,7 @@ groups:
           severity: ticket
         annotations:
           summary: "searches on {{ $labels.instance }} miss the articles of the last {{ $value | humanizeDuration }}"
-          description: "The header file is behind the feed. gonn search status shows its state and the reason."
+          description: "The header file is behind the feed. gonn search status shows its state and the reason. See docs/handbook/17-troubleshooting.md, Searches fail or find too little."
 
       # From gonn itself: the certificate that it has loaded, with its chain.
       - alert: GonnCertificateEnding
@@ -309,7 +313,7 @@ groups:
           severity: ticket
         annotations:
           summary: "the TLS certificate that gonn uses on {{ $labels.instance }} ends in {{ $value | humanizeDuration }}"
-          description: "Either it was not renewed, or gonn has not loaded the new one."
+          description: "Either it was not renewed, or gonn has not loaded the new one. See docs/handbook/17-troubleshooting.md, The certificate is not renewed."
 
       # From the blackbox exporter: the certificate that peers and readers see.
       - alert: GonnCertificateExpiring
@@ -319,6 +323,7 @@ groups:
           severity: ticket
         annotations:
           summary: "TLS certificate on {{ $labels.instance }} expires in {{ $value | humanizeDuration }}"
+          description: "See docs/handbook/17-troubleshooting.md, The certificate is not renewed."
 
       - alert: GonnListenerDown
         expr: probe_success{job="gonn-nntp"} == 0
@@ -327,3 +332,4 @@ groups:
           severity: page
         annotations:
           summary: "NNTP listener {{ $labels.instance }} does not answer"
+          description: "See docs/handbook/17-troubleshooting.md, gonn is down, or restarts."

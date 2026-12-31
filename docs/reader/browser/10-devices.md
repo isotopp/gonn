@@ -9,6 +9,8 @@ Log in once on each device: at your desk, on your laptop, on your phone. The sit
 - your rules and your settings,
 - the name and address that you post with.
 
+It also notes when you log in and out, and from which internet address. [What the operator can see](../03-writing.md#what-the-operator-can-see) says for how long.
+
 A device stays logged in until you log out there, or until it was not used for 30 days. You need not log out when you close the page.
 
 Only a [text that is not posted yet](08-writing.md#your-text-waits) stays in the browser where you wrote it.

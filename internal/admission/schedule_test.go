@@ -13,6 +13,7 @@ import (
 
 	"gonn/internal/articles"
 	"gonn/internal/articles/articlestest"
+	"gonn/internal/counters"
 	"gonn/internal/journal"
 	"gonn/internal/metadata"
 	"gonn/internal/site"
@@ -119,6 +120,19 @@ func (failingDelivery) ExpireQueues(time.Time) (int, error) {
 	return 0, errors.New("queue fixture fails")
 }
 
+// mendedDelivery fails until it works.
+type mendedDelivery struct {
+	failingDelivery
+	works bool
+}
+
+func (d *mendedDelivery) ExpireQueues(now time.Time) (int, error) {
+	if d.works {
+		return 0, nil
+	}
+	return d.failingDelivery.ExpireQueues(now)
+}
+
 // A scheduled run logs that it finished, with what it removed, or that it
 // did not, so an operator can see that expiry runs, and counts so. A run that the
 // daemon's stop cuts short does neither.
@@ -161,6 +175,26 @@ func TestScheduledExpirySaysHowItEnded(t *testing.T) {
 			t.Errorf("%s: counted %+v", c.name, got)
 		}
 	}
+
+	// Whoever runs it by hand after a failure ends the failure, but only if that run ends
+	// well. The counts are of the daily runs.
+	delivery := &mendedDelivery{}
+	a := New(Options{
+		Articles: site.DefaultArticleSettings(), History: db, Delivery: delivery,
+		Storage: storage.Fixed(storage.Configuration{}, nil, db), Controls: controls,
+	})
+	if _, err := a.Expire(t.Context(), time.Now()); err == nil || a.Counters().Expiries != (counters.Expiries{}) {
+		t.Errorf("a run by hand that failed: %v, counted %+v", err, a.Counters().Expiries)
+	}
+	a.inbound.Expired(time.Now(), errors.New("queue fixture fails"))
+	if _, err := a.Expire(t.Context(), time.Now()); err == nil || a.Counters().Expiries.LastFailed.IsZero() {
+		t.Errorf("a second one: %v, counted %+v", err, a.Counters().Expiries)
+	}
+	delivery.works = true
+	if _, err := a.Expire(t.Context(), time.Now()); err != nil || a.Counters().Expiries != (counters.Expiries{Failed: 1}) {
+		t.Errorf("one that ended well: %v, counted %+v", err, a.Counters().Expiries)
+	}
+
 	// Only the one that failed is in the journal.
 	entries.Start()()
 	got, err := controls.Journal(t.Context(), metadata.JournalFilter{Limit: 5})

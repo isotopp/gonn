@@ -59,6 +59,9 @@ type Snapshot struct {
 	State  State
 	Reason string
 	Failed []FailedStore
+	// Free is what the filesystem with the least free space has while the state is
+	// LowSpace, and Enough what each must have for admission to go on.
+	Free, Enough uint64
 }
 
 // Tracker holds the admission state. The state of the article store is read
@@ -82,6 +85,8 @@ type Tracker struct {
 	fullReason string
 	fullEnds   string // the reason for the return from DiskFull
 	low        string // why admission pauses for low space, empty if it does not
+	free       uint64 // Free and Enough of the Snapshot, while low is set.
+	enough     uint64
 }
 
 // New returns a running Tracker that logs its changes to logger, or to
@@ -188,11 +193,11 @@ func (t *Tracker) fail(store string, err error) {
 // unless the state is Failed or DiskFull. A later call while paused only
 // updates the reason. The daemon's free-space check calls it after each sync
 // round.
-func (t *Tracker) SetLowSpace(reason string) {
+func (t *Tracker) SetLowSpace(reason string, free, enough uint64) {
 	t.Update() // A disk that has filled up at once is logged only as full.
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.low = reason
+	t.low, t.free, t.enough = reason, free, enough
 	t.change("")
 }
 
@@ -255,6 +260,9 @@ func (t *Tracker) Snapshot() Snapshot {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	snapshot := Snapshot{State: t.current(), Reason: t.reason()}
+	if snapshot.State == LowSpace {
+		snapshot.Free, snapshot.Enough = t.free, t.enough
+	}
 	for store, err := range t.failed {
 		snapshot.Failed = append(snapshot.Failed, FailedStore{Store: store, Err: err})
 	}

@@ -61,7 +61,7 @@ var (
 		}
 	}
 	admissionStopped = func(s *offerSite, _ string) func() {
-		s.state.SetLowSpace("test")
+		s.state.SetLowSpace("test", 0, 0)
 		return func() { s.state.ClearLowSpace("test") }
 	}
 	lookupFails = func(s *offerSite, _ string) func() {

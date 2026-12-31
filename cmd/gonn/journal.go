@@ -13,6 +13,7 @@ import (
 
 	"gonn/internal/admissionstate"
 	"gonn/internal/control"
+	"gonn/internal/journal"
 	"gonn/internal/metadata"
 	"gonn/internal/site"
 )
@@ -237,9 +238,9 @@ func printable(text string) string {
 // readJournal lists entries of the journal, the latest first. args are the
 // account, the thing and the limit, and after them pairs of an option and its value:
 // kind, action, since, until (times as in RFC 3339) and before (the ID of an entry). What
-// is empty takes all, but for the kind, which is then every change of the site, by
-// somebody or by gonn itself. So failed logins, which a stranger can cause, are only in a
-// list that was asked for them.
+// is empty takes all, but for the kind, which is then that of an action of logins, and else
+// every change of the site, by somebody or by gonn itself. So failed logins, which a
+// stranger can cause, are only in a list that was asked for them.
 func (s *daemon) readJournal(ctx context.Context, args []string) (changeLog, error) {
 	if len(args) < 3 || len(args)%2 == 0 {
 		return changeLog{}, errors.New("expected an account, a thing, a limit, and options with their values")
@@ -248,13 +249,13 @@ func (s *daemon) readJournal(ctx context.Context, args []string) (changeLog, err
 	if err != nil || limit < 1 {
 		return changeLog{}, fmt.Errorf("the limit must be a positive number, not %q", args[2])
 	}
-	filter := metadata.JournalFilter{Kinds: journalKinds[""], By: args[0], About: args[1], Limit: limit}
+	filter, kind := metadata.JournalFilter{By: args[0], About: args[1], Limit: limit}, ""
 	for i := 3; i < len(args); i += 2 {
 		name, value := args[i], args[i+1]
 		var err error
 		switch name {
 		case "kind":
-			filter.Kinds, err = kindsOf(value)
+			kind = value
 		case "action":
 			filter.Action = value
 		case "since":
@@ -274,6 +275,14 @@ func (s *daemon) readJournal(ctx context.Context, args []string) (changeLog, err
 		if err != nil {
 			return changeLog{}, err
 		}
+	}
+	if kind == "" {
+		if of, found := journal.KindOf(filter.Action); found {
+			kind = string(of)
+		}
+	}
+	if filter.Kinds, err = kindsOf(kind); err != nil {
+		return changeLog{}, err
 	}
 	entries, err := s.controls.Journal(ctx, filter)
 	if err != nil {
@@ -367,8 +376,9 @@ it changed.
   failed-login   failed logins
   all            all of these
 
-Without it, the list has the changes by somebody and by gonn itself. The journal
-keeps the last ` + strconv.Itoa(metadata.MaxJournalEntries) + ` entries of each of these two kinds, and logins for ` + strconv.Itoa(int(metadata.JournalAge/(24*time.Hour))) + ` days.
+Without it, the list has the changes by somebody and by gonn itself, or with an
+--action of logins, such as login, the entries of that. The journal keeps
+the last ` + strconv.Itoa(metadata.MaxJournalEntries) + ` entries of each of these two kinds, and logins for ` + strconv.Itoa(int(metadata.JournalAge/(24*time.Hour))) + ` days.
 
 --since and --until take a time such as 2026-12-30T14:00:00Z, a date, which is
 its midnight here, or a duration such as 24h, which is so long before now.`,

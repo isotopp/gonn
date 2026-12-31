@@ -73,7 +73,8 @@ These fields mean the same in every message:
 | `site checked` | `INFO` | `by`, `action`, `result` | Somebody ran `gonn storage check` or `gonn mail check`, or the same in the web admin interface. `result` is `done`, the error if it found something or could not be finished, or `stopped by` with the name of who stopped it. |
 | `groups removed` | `INFO` | `groups`, `count`, `of` | `gonn group apply`, or a `checkgroups` applied in the browser, removed these groups. `groups` has their names, `count` their number, and `of` the number of all that the change removed: many come in several lines. The line `site changed` after them says who did it. If that was wrong, add them again soon ([chapter 7](../handbook/07-groups.md#what-removing-a-group-does)). |
 | `write the failed logins to the journal` | `WARN` | `error` | `gonn admin log` lacks the failed logins of the last minute. gonn tries again each minute. Look at the disk. The log has each as `login failed`. |
-| `delete the logins of a removed reader from the journal` | `WARN` | `error` | A reader was removed, but the journal still has the logins. gonn tries again each minute, until it is restarted. After that, the address goes when it is 30 days old. Look at the disk. |
+| `delete the logins of a removed reader from the journal` | `WARN` | `error` | A reader was removed, but the journal still has the logins. gonn tries again each minute, and at the next start. Look at the disk. |
+| `look in the journal for logins of removed readers` | `WARN` | `error` | At the start, gonn could not look whether the journal has logins of readers whose account is gone. If there are any, they stay until the next start that can, and their addresses for 30 days. Look at the disk. |
 | `write the journal of changes` | `WARN` | `action`, `error` | The change was made, or failed, as the line before says, but `gonn admin log` will not show it. Look at the disk. If it failed, `admission state changed` comes with this line, and gonn takes no articles until a restart. |
 
 ## Stores, syncs and free space
@@ -147,8 +148,8 @@ These are about [the file with the past of the metrics](site-directory.md#the-hi
 | Message | Level | Fields | Meaning, and what to do |
 |---|---|---|---|
 | `outbound connection failed` | `WARN` | `peer`, `address`, `step`, `error` | gonn cannot connect to the peer, verify its certificate or log in. Articles wait in the queue. The same failure is logged once an hour ([chapter 17](../handbook/17-troubleshooting.md#a-downstream-does-not-receive-articles)). |
-| `outbound session failed` | `WARN` | `peer`, `address`, `step`, `error` | The peer took the login, and then hung or closed the connection while it had offers or articles without an answer. `step` is `timeout` if it hung, `session` if it broke off, both [as in the metrics](metrics.md#failed-connections-to-a-peer). gonn tries again every two seconds and logs the same failure once an hour. Ask the operator of the peer what its log says ([chapter 8](../handbook/08-peers.md#log-messages)). |
-| `outbound connection restored` | `INFO` | `peer`, `address` | The peer answers offers again. Nothing to do. |
+| `outbound session failed` | `WARN` | `peer`, `address`, `step`, `error` | The peer took the login, and then hung or closed the connection while it had offers or articles without an answer. `step` is `timeout` if it hung, `session` if it broke off, both [as in the metrics](metrics.md#failed-connections-to-a-peer). gonn tries again every two seconds and logs the same failure once an hour, also when the peer answered other offers in between. Ask the operator of the peer what its log says ([chapter 8](../handbook/08-peers.md#log-messages)). |
+| `outbound connection restored` | `INFO` | `peer`, `address` | The peer answers offers again, and no session with it has failed for half a minute. Nothing to do. |
 | `additional outbound connection failed` | `WARN` | `peer`, `address`, `open`, `step`, `error` | A further connection failed while `open` others work. Delivery goes on. If the peer refuses it, set `--connections` to what the peer allows ([chapter 8](../handbook/08-peers.md#choosing-the-number-of-connections)). |
 | `append outbound queue after article acceptance` | `WARN` | `peer`, `message-id`, `error` | gonn has the article, but could not queue it for the peer, who will not get it from here ([chapter 17](../handbook/17-troubleshooting.md#a-queue-does-not-take-articles)). |
 | `outbound queue appends resumed` | `INFO` | `peer` | The queue takes articles again after a full disk. Those from meanwhile are not in it; `not queued` in `gonn stats` has their number. |
@@ -246,7 +247,7 @@ A flood is logged when it begins and when it ends, and not for each article. For
 
 ## Logins and connections
 
-gonn logs successful logins only for admins, and not those of peers and readers. The [journal](cli.md#logins-in-the-journal) has those of readers in the browser too. [Chapter 15](../handbook/15-security.md#the-log-lines) explains these lines, and how fail2ban uses them.
+Of the logins that succeed, gonn logs only those of admins. The [journal](cli.md#logins-in-the-journal) has those of readers and peers on the web too. [Chapter 15](../handbook/15-security.md#the-log-lines) explains these lines, and how fail2ban uses them.
 
 | Message | Level | Fields | Meaning, and what to do |
 |---|---|---|---|
@@ -270,7 +271,7 @@ gonn logs successful logins only for admins, and not those of peers and readers.
 | `removed the user database of a missing account` | `INFO` | `account` | At the start, gonn deleted the database of an account that is not in `nnrp/readers.yaml`. If you did not remove the account, restore both files. |
 | `remove the user databases of missing accounts` | `WARN` | `error` | That failed for the files in the error. The next start tries again. Correct their owner or mode. |
 | `remove the user database of a missing account` | `WARN` | `account`, `error` | The same, after a `reload` that dropped the account. |
-| `check the reader accounts file` | `WARN` | `error` | gonn cannot see whether `nnrp/readers.yaml` is there, so it deletes no database. Correct the owner or mode of the directory. |
+| `check the reader accounts file` | `WARN` | `error` | gonn cannot see whether `nnrp/readers.yaml` is there, so it deletes no database, and no logins from the journal. Correct the owner or mode of the directory. |
 
 ## The admin interface
 

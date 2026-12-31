@@ -24,9 +24,14 @@ const (
 	failedLoginAction = "login.failed"
 	sessionsAction    = "session.end"
 
+	// limitAction says that more logins came in a day than are entered.
+	limitAction = "login.limit"
+
 	// maxLogins is how many logins and logouts of one reader or peer are entered in a day.
 	// Else one with a script could drive out those of all others.
 	maxLogins = 50
+	// maxAdminLogins is the same for an admin.
+	maxAdminLogins = 200
 	// maxAddresses is how many addresses of a service have an entry of their own in an hour.
 	maxAddresses = 20
 	// maxNames is how many names an entry remembers, and as many wait to be looked up.
@@ -40,14 +45,26 @@ const (
 	wrongPassword  = "wrong name or password"
 )
 
-// AdminLogin enters a login to the web admin interface. details says more, as name=value.
-func (w *Writer) AdminLogin(name, service string, addr netip.Addr, details string) {
-	w.Enter(loginEntry(loginAction, name, name, service, addr, details))
+// KindOf returns the kind of the entries with an action, if it is one of logins.
+func KindOf(action string) (kind metadata.JournalKind, found bool) {
+	switch action {
+	case loginAction, logoutAction, limitAction, sessionsAction:
+		return metadata.LoginEntry, true
+	case failedLoginAction:
+		return metadata.FailedLoginEntry, true
+	}
+	return "", false
 }
 
-// AdminLogout enters that an admin has logged out.
+// AdminLogin enters a login to the web admin interface, for a number of times a day. details
+// says more, as name=value.
+func (w *Writer) AdminLogin(name, service string, addr netip.Addr, details string) {
+	w.enterAdmin(loginEntry(loginAction, name, name, service, addr, details))
+}
+
+// AdminLogout enters that an admin has logged out, and counts as a login.
 func (w *Writer) AdminLogout(name, service string, addr netip.Addr) {
-	w.Enter(loginEntry(logoutAction, name, name, service, addr, ""))
+	w.enterAdmin(loginEntry(logoutAction, name, name, service, addr, ""))
 }
 
 // ReaderLogin and ReaderLogout do the same for a reader, for a number of times a day.
@@ -70,8 +87,26 @@ func (w *Writer) SessionsEnded(by, user, name, service string, count int) {
 		About: []string{name}, AboutCount: 1, Service: service, Count: count})
 }
 
+func (w *Writer) enterAdmin(entry metadata.JournalEntry) {
+	if w != nil {
+		w.enterUpTo(&w.adminLogins, entry)
+	}
+}
+
 func (w *Writer) enterSome(entry metadata.JournalEntry) {
-	if w != nil && w.logins.Take(entry.By, time.Now()) {
+	if w != nil {
+		w.enterUpTo(&w.logins, entry)
+	}
+}
+
+// enterUpTo enters what limit lets through. In place of the first that it does not, there is
+// an entry that says so, or somebody could hide a login behind many others.
+func (w *Writer) enterUpTo(limit *Daily, entry metadata.JournalEntry) {
+	may, exceeded := limit.take(entry.By, time.Now())
+	if exceeded {
+		entry.Action, entry.Details = limitAction, fmt.Sprintf("limit=%d", limit.Max)
+	}
+	if may || exceeded {
 		w.Enter(entry)
 	}
 }

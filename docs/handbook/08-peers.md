@@ -645,7 +645,7 @@ WARN outbound connection failed peer=theirside.example.com address=theirside.exa
 INFO outbound connection restored peer=theirside.example.com address=theirside.example.com:563
 ```
 
-The second line comes when the peer has answered an offer, not already when it takes the login.
+The second line comes when the peer has answered an offer, not already when it takes the login. After a session that failed, it comes when the peer has answered offers and no session has failed for half a minute.
 
 A peer that takes the login and then hangs, or closes the connection in the middle, has a message of its own:
 
@@ -663,7 +663,7 @@ WARN additional outbound connection failed peer=theirside.example.com address=th
 
 [Choosing the number of connections](#choosing-the-number-of-connections) says what to do about it.
 
-gonn retries every two seconds, but logs the same failure only once an hour, and a different one at most once a minute. The limits hold for the failures of the peer and for those of further connections apart. After you change the outbound agreement, the next failure is logged at once. A peer that takes some articles each time before it breaks off is logged at most once an hour. One that defers every article is not logged: `deferred` in `gonn stats` grows, while `accepted` stays still.
+gonn retries every two seconds, but logs the same failure only once an hour, and a different one at most once a minute. The limits hold for the failures of the peer and for those of further connections apart. For a session that fails, they hold also when the peer has worked in between: some peers break off at one article and take all others. After you change the outbound agreement, the next failure is logged at once. A peer that takes some articles each time before it breaks off is logged at most once an hour. One that defers every article is not logged: `deferred` in `gonn stats` grows, while `accepted` stays still.
 
 To find the cause of a stuck feed, test the connection by hand from the gonn host. For a legacy peer, see [its own table](#when-a-legacy-feed-does-not-work).
 

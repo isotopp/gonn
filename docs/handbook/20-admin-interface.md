@@ -201,7 +201,7 @@ Once a week, somebody has to decide what gonn leaves to you. In the browser this
 5. **Spam hits.** Once a check or a rule drops articles, set **Says** to **drop** and go through what was dropped. **Nobody else will tell you of a mistake.** [Chapter 19](19-spam-filter.md#when-a-good-article-was-dropped) says what to do about one. While all is in `report`, look whether the hits are right, and whether a check is [ready to drop](19-spam-filter.md#switch-a-check-to-drop).
 6. **Spam rules.** Set **Which** to **Past their last day**, and then to **Without a hit**. Remove what nobody needs any more.
 7. **Peers.** Look for a queue that only grows, and for a feed that is paused and should not be.
-8. **Journal.** Set **When** to the last seven days. Is there a change that none of you made? Then go to [After a break-in](#after-a-break-in).
+8. **Journal.** Set **When** to the last seven days. Is there a change that none of you made? Then set **Show** to **Logins**: do all of you know the addresses of your own? If not, go to [After a break-in](#after-a-break-in).
 
 By keyboard the unknown groups go fastest: `c` creates, `j` junks, `l` is for later, and Enter takes the proposal. If you speak to your browser, switch the single keys off on that page, since a word may be taken for one.
 
@@ -228,7 +228,6 @@ If gonn does not answer, a line at the top says since when, and what is on the p
 
 Below it is the list, the worst first. **What to do** leads to the part of this handbook that helps. The other link leads to the page with the charts. The list follows the [example alerts](11-monitoring.md#alerts), with the same limits, as far as gonn can know them by itself. It also has:
 
-- free space below twice [`disk.min-free`](../reference/environment.md#free-space). Below `disk.min-free` itself, gonn takes no more articles.
 - [control messages](07-groups.md#the-review-list) that wait for review, and [unknown groups](07-groups.md#from-the-list-to-the-decision) that wait for a decision.
 - a [flood of spam](19-spam-filter.md#floods) that runs now, and whether its articles get into the groups. It leaves the list when the flood is over.
 - [rules of the spam filter](19-spam-filter.md#keep-something-out) past their last day. They no longer do anything.
@@ -237,7 +236,7 @@ Below it is the list, the worst first. **What to do** leads to the part of this 
 
 **The list cannot say that gonn is down,** nor that the port cannot be reached from outside: gonn cannot see either. For that you need a [check from another machine](11-monitoring.md#external-checks).
 
-Some rules look at the past, for example "no articles for an hour". They need that much past first, so they say nothing right after you switched the interface on.
+Some rules look at the past, for example "no articles for an hour". They need that much past first, so they say nothing right after you switched the interface on. That the daily expiry failed is forgotten when gonn restarts.
 
 Then come the site with its listeners, the articles of the last 24 hours, and the peers. In the table of the peers, **Feed to it** has one of these:
 
@@ -266,7 +265,7 @@ The charts come from a [short history](../reference/metrics.md#the-history-of-me
 
 | Chart | Look for |
 |---|---|
-| Articles by decision | *Accepted* follows the day: more in the evening, less at night. A sudden stop means that an upstream is down, or gonn takes nothing. *Refused* are mostly articles that gonn had already; with several upstreams they are the largest part, which is good. Many *rejected* or *junk and spam* mean that a peer sends [groups that you do not carry](09-subscriptions.md#tell-the-upstream-what-you-do-not-want), or that the [spam filter](19-spam-filter.md) drops much; the page **Spam** shows what it dropped. *Deferred* should be zero. |
+| Articles by decision | *Accepted* follows the day: more in the evening, less at night. A sudden stop means that an upstream is down, or gonn takes nothing. *Refused* are mostly articles that gonn had already; with several upstreams they are the largest part, which is good. Many *rejected* or *junk and spam* mean that a peer sends [groups that you do not carry](09-subscriptions.md#tell-the-upstream-what-you-do-not-want), or that the [spam filter](19-spam-filter.md) drops much; the page **Spam hits** shows what it dropped. *Deferred* should be zero. |
 | Size of accepted articles | How much the buffers take in, and so how long [they last](06-storage.md). |
 | Time to answer peers | How long a peer waits for gonn. If it grows, the disk or the writer cannot keep up: look at Storage. |
 | Offers put off | *In transfer* is normal. The other two should be zero. |
@@ -434,7 +433,7 @@ Times are those of your browser, not of the server. The page names the time zone
 
 ## The journal
 
-gonn enters every change of the site in a journal: each command that can change something, also one that failed, with the time, who, and on which thing. The checks of the stores and of the mail server are in it too, and so are the changes that nobody of you made: what a peer asks for, and what gonn did by itself. **It answers the question "what did we change yesterday, before this began?"** It works whether or not the web interface is on:
+gonn enters every change of the site in a journal: each command that can change something, also one that failed, with the time, who, and on which thing. The checks of the stores and of the mail server are in it too, and so is what none of you did: a peer that asks for other groups, and what gonn does by itself. **It answers the question "what did we change yesterday, before this began?"** It works whether or not the web interface is on:
 
 ```console
 $ gonn admin log --site /var/lib/gonn --limit 4
@@ -444,7 +443,16 @@ $ gonn admin log --site /var/lib/gonn --limit 4
 2026-12-30T10:56:40Z	command	group.add	local.test	moderated=false description=Tests	done
 ```
 
-`command` stands for everybody who used a `gonn` command. If they used `sudo`, their name follows: `command (alice)`. So let your administrators [use `sudo`](15-security.md#the-control-socket). gonn cannot check that name. If you must be sure who it was, look into the log of `sudo`.
+**Who did it:**
+
+| In the journal | It was |
+|---|---|
+| `kris` | The admin kris, in the browser |
+| `command (alice)` | alice, with a `gonn` command and [`sudo`](15-security.md#the-control-socket). The command said so, and gonn cannot check it. If you must be sure, look into the log of `sudo`. |
+| `command` | Somebody with a command. gonn does not know who, for example since they logged in as root and used `runuser`. |
+| `peer downstream.example.com` | The staff of this peer, in the peers' app or with its API. The details have the login. |
+| `reader alice` | The reader alice, in the browser. Only [logins](#logins) are by readers. |
+| `gonn` | gonn itself, such as by a signed control message that took effect |
 
 | To see | Run |
 |---|---|
@@ -452,7 +460,7 @@ $ gonn admin log --site /var/lib/gonn --limit 4
 | What somebody did with commands | `gonn admin log --by 'command (alice)'`, and `--by command` for all |
 | All that happened to one group, peer, reader or setting | `gonn admin log --about downstream.example.com` |
 | Which groups one large change removed | `journalctl -u gonn \| grep 'groups removed'` |
-| What gonn did by itself, such as a signed control message that took effect | `gonn admin log --kind own` |
+| What gonn did by itself | `gonn admin log --kind own` |
 | The last day | `gonn admin log --since 24h` |
 | Only one kind of change | `gonn admin log --action config.set` |
 
@@ -466,9 +474,9 @@ Of a long list, such as the groups of a reader, the entry has what was removed a
 
 **An entry has at most 20 names.** A list of groups, a `checkgroups` or an approval of a whole hierarchy can change more. Then the entry names the removed groups first and says how many more there are, and `--about` finds only those that it names. The log has every removed group.
 
-**What is not in it:** passwords, commands that only show something, a daily expiry that went well, and what readers do. Good logins over NNTP are not there. An edit of a file by hand is not in it either, only the `gonn reload` after it. The [command reference](../reference/cli.md#the-journal-of-changes) has the details.
+**What is not in it:** passwords, commands that only show something, a daily expiry that went well, good logins over NNTP, and what readers do after the login. An edit of a file by hand is not in it either, only the `gonn reload` after it. The [command reference](../reference/cli.md#the-journal-of-changes) has the details.
 
-**How long it lasts:** the last 10,000 changes, and [logins for 90 days](../reference/cli.md#the-kinds-of-entries), in `storage/metadata.sqlite`. So it is in the [backup of that file](13-backup-and-recovery.md#the-metadata-database-while-running), and goes back with it when you restore one. Each entry is also a line `site changed` in the log:
+**How long it lasts:** the last 10,000 changes, as many of what gonn did, and logins for [90 days](15-security.md#who-changed-what). The journal is in `storage/metadata.sqlite`, so it is in the [backup of that file](13-backup-and-recovery.md#the-metadata-database-while-running), and goes back with it when you restore one. Each change by an admin or a command is also a line `site changed` in the log:
 
 ```text
 2026/12/30 11:56:40 INFO site changed by=command action=peer.pause about=stopped.example.org result=done
@@ -478,23 +486,31 @@ Of a long list, such as the groups of a reader, the entry has what was removed a
 
 ### Logins
 
-The journal also has who logged in, but does not mix that with the changes. On the page, choose **Logins** or **Failed logins** under **Show**. Or run:
+The journal also has who logged in, but does not mix that with the changes. On the page, choose **Logins**, **Failed logins** or **Everything** under **Show**. Or run:
 
 ```console
 $ gonn admin log --site /var/lib/gonn --kind all --about alice
 2026-12-30T14:20:00Z	kris	session.end	alice	service=web-reader count=2	done
-2026-12-30T14:02:11Z	-	login.failed	alice	unknown-names=1 lockout=yes service=web-reader address=2001:db8:1:2::/64 count=20 until=2026-12-30T14:09:40Z	failed: wrong name or password
+2026-12-30T14:02:11Z	-	login.failed	alice	unknown-names=15 lockout=yes service=web-reader address=2001:db8:1:2::/64 count=20 until=2026-12-30T14:09:40Z	failed: wrong name or password
 2026-12-30T09:12:44Z	reader alice	login	alice	session=720h0m0s service=web-reader address=192.0.2.7	done
 ```
 
-Here somebody tried 19 passwords for alice within seven minutes, until gonn locked the address out, and an admin then ended both sessions of alice with a new password.
+Read it from below. In the morning, alice logged in. In the afternoon, 20 logins from one network failed within seven minutes, five of them for alice and 15 for names that are no accounts, until gonn locked the address out. Then the admin kris ended both sessions of alice, with a new password.
+
+- **One entry of failed logins stands for an hour,** a service and an address. The time is that of the first try, `until` that of the last, and `count` the number. gonn writes it up to a minute later, so it can stand above an entry with a later time.
+- **`login.limit`** means that the account had [more logins that day](../reference/cli.md#logins-in-the-journal) than the journal takes. If it is an admin, look at the others in the log, as `login succeeded`: a script, or somebody who hides a login among many.
+- **A peer has only the first use of a day,** since its programs send the password with each request.
+- **`lockout=yes`** means that gonn [locked the address out](15-security.md#failed-logins-and-the-lockout). It does not count the tries that come after that.
 
 | To see | Run |
 |---|---|
 | From where an admin logged in | `gonn admin log --kind login --by kris` |
+| All logins to one account, also failed ones, and sessions that somebody ended | `gonn admin log --kind all --about alice` |
 | Which accounts somebody tries passwords for | `gonn admin log --kind failed-login --since 24h` |
 
-An admin who was not there at the time of a login, or an address that nobody of you knows, is a reason to go to [After a break-in](#after-a-break-in). Many failed logins for names that you do not have are usual on the Internet. Readers have a right to know what is kept of them: [chapter 15](15-security.md#what-you-can-see-of-a-reader) has the list, and [the reference](../reference/cli.md#logins-in-the-journal) says what exactly is entered.
+**Go to [After a break-in](#after-a-break-in)** if an admin was not there at the time of a login, if nobody of you knows the address, or if a good login follows many failed ones. Failed logins for names that you do not have (`unknown-names`) are usual on the Internet.
+
+[The reference](../reference/cli.md#logins-in-the-journal) says what exactly is entered. Readers have a right to know what you keep of them, and for how long: see [chapter 15](15-security.md#what-you-can-see-of-a-reader).
 
 ## After a break-in
 
@@ -508,7 +524,17 @@ gonn admin disable --site /var/lib/gonn kris
 
 If you do not know which account it is, close the interface for all: `gonn config set --site /var/lib/gonn web.admin false`. The commands go on working in either case, since nobody can lock them from the browser.
 
-**2. Find out when and from where.** `gonn admin log --kind login --by kris` has the logins of the last 90 days, with the address. The log of gonn has each login to the interface, with the address. A failed one is `login failed`, and one that got in is `login succeeded`. The log of your proxy, if you have one, has every request after that:
+**2. Find out when and from where.** The journal has the logins of the last 90 days, with the address:
+
+```sh
+gonn admin log --site /var/lib/gonn --kind login --by kris
+gonn admin log --site /var/lib/gonn --kind failed-login --about kris
+gonn admin log --site /var/lib/gonn --kind login --since 72h
+```
+
+Look for an address that the owner does not know, and note the time of the first login from there. The third list has the logins of all: did the same address use other accounts too? An intruder who has only the cookie of a session does not log in, so there is nothing to see here.
+
+The log of gonn has each login too, as `login failed` or `login succeeded`. The log of your proxy, if you have one, has every request after that:
 
 ```sh
 journalctl -u gonn | grep -E 'login (failed|succeeded) service=admin'
@@ -522,7 +548,7 @@ gonn admin log --site /var/lib/gonn --by kris
 gonn admin log --site /var/lib/gonn --since 72h
 ```
 
-The first list has every change that was made with this account in the browser. With read-only access there are none. Go through it with the owner of the account, and undo what the owner did not do:
+The first list has every change that was made with this account in the browser. With read-only access there are none. Go through it with the owner of the account, and undo what the owner did not do. `old=` in the details, or **Before** on the page, [says what was there](#the-journal), but never a password. Of a long list, it has what was removed and added.
 
 | You find | What it gave them | Do |
 |---|---|---|
@@ -535,7 +561,7 @@ The first list has every change that was made with this account in the browser. 
 | `controlkey.refresh` | What the owner of a key has published, such as a revocation. The new keys that it finds are imported with `controlkey.import`. | Nothing; what is published counts |
 | `controlkey.disable`, `controlkey.remove` | Nothing, but true messages now wait for you | `gonn group control key enable`, `defaults`, or `import` |
 | `moderators.set`, `moderators.clear` | The posts of your readers to moderated groups, sent by mail to an address of their choice | Set the right list again, from your backup |
-| `config.set`, `reload` | A listener on another address, readers or the metrics open that were not, lower limits, or articles that are forgotten sooner | Each entry has the new value, and the old one as `old`. Look at `gonn config show --sources`. |
+| `config.set`, `reload` | A listener on another address, readers or the metrics open that were not, lower limits, or articles that are forgotten sooner | Set the `old` value again with `gonn config set`. After a `reload`, look at `gonn config show --sources`. |
 | `storage.rule.set`, `storage.buffer.add`, `storage.sync` | Nothing, but articles go elsewhere, are thrown away (`trash`), or the disk is fuller | Set the rules again. A new buffer can be retired and removed. |
 | `storage.buffer.drain`, `storage.buffer.remove`, `storage.buffer.retire` | Nothing | The articles are lost, unless an upstream or a [backup](13-backup-and-recovery.md) still has them. Add a buffer for a retired one. |
 | `motd.set`, `mail.check` | A word to your readers, or a test mail to an address of their choice | Set the message again |
@@ -549,7 +575,7 @@ The first list has every change that was made with this account in the browser. 
 
 **The logins and the keys outlive the admin's login:** locking the account does not end them. `gonn admin log --about <name>` shows all that happened to one of them.
 
-Look at the second list as well: if you find entries by `command` that nobody of you made, somebody has a shell on the server, or the rights of the daemon user. That is worse, and the web interface is not your problem then. Compare with `site changed` in the log.
+Look at the second list as well: if you find entries by `command` that nobody of you made, somebody has a shell on the server, or the rights of the daemon user. That is worse, and the web interface is not your problem then. A name in brackets proves nothing here, since an intruder can give any. Compare with the log of `sudo`, and with `site changed` in the log of gonn.
 
 **If the journal begins only shortly before the break-in, look in the log.** Somebody who is logged in as an admin can fill the 10,000 changes of the journal in seconds with a script, so that the older ones go. The log has the same changes as `site changed`.
 

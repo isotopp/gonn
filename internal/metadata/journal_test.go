@@ -215,6 +215,7 @@ func TestTheJournalForgetsAddressesOfReaders(t *testing.T) {
 	for _, at := range []time.Time{now.Add(-ReaderAddressAge - time.Second), now.Add(-ReaderAddressAge)} {
 		for _, entry := range []JournalEntry{
 			{Kind: LoginEntry, Service: WebReaderService}, {Kind: FailedLoginEntry, Service: ReaderService}, {Kind: LoginEntry, Service: "admin"},
+			{Kind: FailedLoginEntry, Service: TransitService}, {Kind: FailedLoginEntry, Service: TransitService, About: []string{"peer.example"}, AboutCount: 1},
 		} {
 			entry.At, entry.Address = at, "192.0.2.1"
 			if err := store.AddJournalEntry(t.Context(), entry); err != nil {
@@ -226,11 +227,11 @@ func TestTheJournalForgetsAddressesOfReaders(t *testing.T) {
 		t.Fatal(err)
 	}
 	entries, err := store.Journal(t.Context(), JournalFilter{Limit: 50})
-	if err != nil || len(entries) != 6 {
+	if err != nil || len(entries) != 10 {
 		t.Fatalf("%d entries, %v", len(entries), err)
 	}
 	for _, entry := range entries {
-		if gone := entry.ID == 1 || entry.ID == 2; gone != (entry.Address == "") {
+		if gone := entry.ID == 1 || entry.ID == 2 || entry.ID == 4; gone != (entry.Address == "") {
 			t.Errorf("%+v", entry)
 		}
 	}

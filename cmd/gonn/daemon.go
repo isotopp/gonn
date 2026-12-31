@@ -534,6 +534,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	server.users = userdb.Open(filepath.Join(storageDir, usersDir))
 	defer server.users.Close()
 	server.removeUnknownUserDatabases()
+	server.forgetUnknownReaders(ctx)
 	// It begins before anything is filed, and ends before the stores close.
 	server.headers = headerfollow.Start(ctx, headerfollow.Options{
 		Dir: filepath.Join(storageDir, headerfollow.Dirname), Enabled: cfg.Search.Enabled,
