@@ -47,3 +47,13 @@ You may read "The subscription changed while you were editing." instead. Your te
 ## Sign out
 
 Choose **Sign out**. The app keeps your password only while the page is open, so closing or reloading the page signs you out too. What you typed and did not save is then gone.
+
+## What the site notes
+
+The operator can see:
+
+- each change of your request, with the username, and what you asked for before and after;
+- the first use of each management login in a day, from each address, for 90 days. Programs that use the API count too;
+- failed logins, with the address, for 90 days, and with the username if it is one of a peer.
+
+The site's log has the changes and the failed logins as well, for as long as the operator keeps it.

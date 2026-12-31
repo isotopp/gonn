@@ -246,7 +246,7 @@ A flood is logged when it begins and when it ends, and not for each article. For
 
 ## Logins and connections
 
-gonn logs successful logins only for admins, and not those of peers and readers. The [journal](cli.md#logins-in-the-journal) has those of readers in the browser too. [Chapter 15](../handbook/15-security.md#the-log-lines) explains these lines, and how fail2ban uses them.
+Of the logins that succeed, gonn logs only those of admins. The [journal](cli.md#logins-in-the-journal) has those of readers and peers on the web too. [Chapter 15](../handbook/15-security.md#the-log-lines) explains these lines, and how fail2ban uses them.
 
 | Message | Level | Fields | Meaning, and what to do |
 |---|---|---|---|
