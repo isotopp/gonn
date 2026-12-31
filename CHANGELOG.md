@@ -27,7 +27,7 @@ Thanks to [go-while](https://github.com/go-while), who examined v0.10.0 and repo
 - **A new name or password for a peer's feed ends its [open sessions](docs/handbook/08-peers.md#rotating-credentials).** They finish the transfers in progress and close. Before, they went on with the old login.
 - **Commands send nothing to the gonn of another user.** Without `--site` and `GONN_SITE`, a command looks in the current directory, which can be somebody else's.
 - **The hooks for the certificate no longer write as root** in a directory that can belong to gonn.
-- **The journal leaves out the value of a setting that gonn does not know,** since it can be a password.
+- **The journal leaves out the value of a setting that gonn does not know,** since it can be a password, and an address with a password in it.
 - **gonn warns at the start if others can write to the site directory.**
 - **The example for the container forbids rights of root,** with two more lines in its unit. gonn ran as an ordinary user there before, and these lines see that nothing in the container gets more. You can [add them](docs/handbook/16-upgrading.md#the-hooks-for-the-certificate-and-the-containers-unit-2026-12-30) to your unit.
 - The example for Apache sends `Strict-Transport-Security`.

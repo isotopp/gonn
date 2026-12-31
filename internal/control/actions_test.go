@@ -43,7 +43,7 @@ func TestEveryActionIsComplete(t *testing.T) {
 
 // isSetting stands in for the settings table.
 func isSetting(name string) bool {
-	return slices.Contains([]string{"web.peers", "mail.password-file", "spam.body"}, name)
+	return slices.Contains([]string{"web.peers", "mail.password-file", "spam.body", "mail.server", "mail.from"}, name)
 }
 
 func TestDescribe(t *testing.T) {
@@ -56,6 +56,8 @@ func TestDescribe(t *testing.T) {
 	}{
 		{"reload", nil, nil, ""},
 		{"storage.check", nil, nil, ""},
+		{"config.set", []string{"mail.server", "mail.example:587"}, []string{"mail.server"}, "value=mail.example:587"},
+		{"config.set", []string{"mail.from", "news@site.example"}, []string{"mail.from"}, "value=news@site.example"},
 		{"mail.check", nil, nil, ""},
 		{"mail.check", []string{"kris@example.net"}, nil, "to=kris@example.net"},
 		{"config.set", []string{"web.peers", "true"}, []string{"web.peers"}, "value=true"},
@@ -136,6 +138,8 @@ func TestASecretIsNeverDescribed(t *testing.T) {
 		{Action: "admin.rotate", Args: []string{"kris", secret}},
 		{Action: "config.set", Args: []string{"mail.password", secret}},
 		{Action: "config.set", Args: []string{"mail.pasword", secret}},
+		{Action: "config.set", Args: []string{"mail.server", "news:" + secret + "@mail.example"}},
+		{Action: "config.set", Args: []string{"mail.server", "smtp://news:" + secret + "@mail.example:587"}},
 		// Nobody sends these, but then any argument can be the password.
 		{Action: "peer.inbound.set", Args: []string{"up", secret}},
 		{Action: "peer.inbound.set", Args: []string{"up", "login", "other", secret, "path-identity"}},
@@ -144,7 +148,11 @@ func TestASecretIsNeverDescribed(t *testing.T) {
 		{Action: "admin.add", Args: []string{"kris", secret}},
 	} {
 		for _, form := range []string{"%s", "%q", "%+q", "%#v"} {
-			failure := fmt.Sprintf("refused: "+form+" is no good", secret)
+			quoted := secret
+			if req.Action == "config.set" {
+				quoted = req.Args[1]
+			}
+			failure := fmt.Sprintf("refused: "+form+" is no good", quoted)
 			got := control.Describe(req, failure, isSetting)
 			if text := fmt.Sprintf("%v", got); strings.Contains(text, "s3cret") || got.Error != control.HiddenError {
 				t.Errorf("%s %q, %s: %+v", req.Action, req.Args, failure, got)
