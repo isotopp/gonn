@@ -74,13 +74,14 @@ outbound downstream.example.com takethis round trip p99: 91ms
 ...
 ```
 
-The dots stand for lines left out here: the [spam filter](#the-spam-filter), the reader posts ([below](#posts-to-moderators)), the [web interface for readers](#the-web-interface-for-readers), the sync rounds and the databases ([chapter 6](06-storage.md#the-sync-round)), the article store ([below](#the-article-store)), and the storage section ([chapter 6](06-storage.md#storage-in-gonn-stats)).
+The dots stand for lines left out here: the sessions and logins ([below](#sessions-and-logins)), the [spam filter](#the-spam-filter), the reader posts ([below](#posts-to-moderators)), the [web interface for readers](#the-web-interface-for-readers), the sync rounds and the databases ([chapter 6](06-storage.md#the-sync-round)), the article store ([below](#the-article-store)), and the storage section ([chapter 6](06-storage.md#storage-in-gonn-stats)).
 
 Read it from the top:
 
 - **Listeners.** An empty address means that listener is off. Peers and readers share the two NNTP listeners.
 - **Admission.** `running` is normal. Anything else means that gonn defers articles and posts; the [metrics reference](../reference/metrics.md#admission-state) explains each state, and [chapter 17](17-troubleshooting.md#admission-paused-or-stopped) says what to do.
-- **Free space.** `storage free bytes` is what gonn can still write on the filesystem of the storage directory. Below [`disk.min-free`](../reference/environment.md#free-space) it takes no more articles.
+- **Free space.** `storage free bytes` is what gonn can still write on the filesystem of the storage directory. Below `storage minimum free bytes`, which is [`disk.min-free`](../reference/environment.md#free-space), it takes no more articles.
+- **Certificate.** `certificate ends` is the first end in the chain that gonn uses. If you have renewed it and the date is still the old one, gonn has not loaded the new files ([chapter 17](17-troubleshooting.md#the-certificate-is-not-renewed)).
 - **Articles.** `accepted` should rise steadily. `refused` (already known) is often larger than `accepted` with several upstreams; that is normal. `rejected` should be small. `junk` counts articles that name only [unknown groups](07-groups.md#unknown-groups); they are not in `accepted`, and neither is `spam`, what the [spam filter](#the-spam-filter) dropped. `deferred` should be zero. It counts articles that were sent and could not be filed.
 - **Deferred offers.** `in transfer` counts offers of an article that another peer was sending just then; that is normal with several upstreams. `admission stopped` rises while `admission:` is not `running`. `store error` should be zero: the article store could not be read.
 - **Filing.** `filing busy` against `uptime` shows how hard the writer works. Here 31 minutes in 26 hours is about 2 %. Near 100 % the writer is the bottleneck (chapter 14).
@@ -93,6 +94,34 @@ Read it from the top:
 - **Web interface.** The lines that start with `web reader` count its requests ([below](#the-web-interface-for-readers)).
 
 Reader posts are not included in the `articles` lines, except that one with a known Message-ID counts as `refused`; they are counted in `filing batch items`. See the [metrics reference](../reference/metrics.md) for every line.
+
+### Sessions and logins
+
+```console
+$ gonn stats --site /var/lib/gonn | grep -E '^(nntp (sessions|connections)|logins web|login addr)'
+nntp sessions login: 1
+nntp sessions reader: 14
+nntp sessions peer: 9
+nntp sessions limit: 256
+nntp connections refused full: 0
+nntp connections refused login full: 0
+nntp connections refused address: 3
+nntp connections refused peer: 0
+nntp connections refused account: 0
+nntp connections refused readers: 0
+nntp connections refused displaced: 0
+nntp connections refused accept failed: 0
+logins web reader ok: 21
+logins web reader failed: 7
+logins web reader locked out: 0
+logins web reader busy: 0
+login addresses locked: 0
+```
+
+- **`nntp sessions`** are open now: `login` has not logged in yet, `reader` and `peer` have. All together can be as many as `limit`.
+- **`refused`** counts connections that were turned away, some of them only at the login, by [reason](../reference/metrics.md#refused-connections). `accept failed` should stay zero. The others are limits that hold.
+- **`logins`** have such four lines for each service: `transit`, `reader`, `web reader`, `admin` and `peer`. A few `failed` are normal. `busy` should stay zero: these logins were refused although the password may have been right.
+- `login addresses locked` are those that are [locked out](15-security.md#failed-logins-and-the-lockout) just now.
 
 ### The spam filter
 
@@ -255,104 +284,153 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 
 ## What to watch
 
+You have six questions. Each table has the numbers that answer one of them, the [alert](#alerts) that tells you, and what the list on the [overview](20-admin-interface.md#overview-do-i-have-to-do-something) of the admin interface then says. A dash means that there is none. [Chapter 17](17-troubleshooting.md#an-alert-fired) says for each alert what to do.
+
+### Is it up?
+
+| Watch | Series | Alert | The overview says |
+|---|---|---|---|
+| gonn answers | `up{job="gonn"}` | `GonnDown` | – It cannot say that gonn is down. |
+| Others can reach it | `probe_success{job="gonn-nntp"}`, from the [probe](#external-checks) | `GonnListenerDown` | – |
+| It stays up | `gonn_start_time_seconds` | `GonnRestarted` | – |
+| There is room for more connections | `gonn_nntp_sessions`, `gonn_nntp_sessions_limit` | `GonnSessionsFull` | More than 90 % of the sessions are open |
+| gonn can accept connections | `gonn_nntp_connections_refused_total` and `gonn_web_connections_refused_total`, with the reason `accept_failed` | `GonnAcceptFailing` | gonn could not accept connections |
+
+### Does news come in?
+
+| Watch | Series | Alert | The overview says |
+|---|---|---|---|
+| Articles arrive | `gonn_articles_total{decision="accepted"}` | `GonnFeedStopped` | No article for an hour |
+| gonn takes them | `gonn_admission_state{state="running"}` | `GonnAdmissionStopped` | gonn takes no articles and no posts |
+| All buffers work | `gonn_store_failed{store=~"cycbuff:.*"}` | `GonnStoreFailed`, as a page | The buffer has failed |
+| Articles can be filed | `gonn_articles_total{decision="deferred"}` | `GonnDeferring` | Articles arrive but cannot be filed |
+| They get to the disk | `gonn_sync_rounds_total` | `GonnSyncStalled` | gonn could not finish writing to disk |
+| Peers send what you carry | `gonn_articles_total{decision="rejected"}` | `GonnMostlyRejected` | gonn has rejected many articles |
+| The spam filter works | `gonn_spam_errors_total` | `GonnSpamFilterFailing` | The spam filter failed on some articles |
+| Signed control messages take effect | `gonn_control_check_ready` | `GonnControlChecksOff` | gonn cannot check the signatures |
+
+### Does news go out?
+
+| Watch | Series | Alert | The overview says |
+|---|---|---|---|
+| Each peer takes what waits for it | `gonn_outbound_waiting`, `gonn_outbound_replies_total` | `GonnOutboundStuck`, `GonnOutboundBacklog` | Nothing could be delivered; many articles wait |
+| Each peer wants what you send | `gonn_outbound_replies_total{result="refused"}` | `GonnPeerRefusesEverything` | The peer has refused every article |
+| The queues work | `gonn_store_failed{store=~"queue:.*"}` | `GonnStoreFailed`, as a ticket | The queue has failed |
+| Each article gets into the queue | `gonn_outbound_not_queued_total` | `GonnArticlesNotQueued` | Articles were not put in the queue |
+| None leaves it undelivered | `gonn_outbound_dropped_total` | `GonnArticlesLost` | Articles left the queue |
+
+**`GonnOutboundStuck` matters most:** it fires for every reason a peer gets nothing. `gonn_outbound_failures_total` and `gonn peer status` say [at which step](../reference/metrics.md#failed-connections-to-a-peer) the connection fails.
+
+**An article can miss a peer in two ways.** `not_queued` counts those that never got into its queue, because your disk or the queue has a fault. `dropped` counts those that were in the queue and went, mostly because the peer was away for too long.
+
+### Can people read, post and log in?
+
+| Watch | Series | Alert | The overview says |
+|---|---|---|---|
+| The web newsreader works | `gonn_web_reader_requests_total{result="failed"}` | `GonnWebReaderFailing` | The newsreader in the browser got errors |
+| Newsreaders get answers | `gonn_reader_commands_total`, with the results `busy` and `failed` | – | – |
+| Posts reach the moderators | `gonn_posts_forward_failed_total` | `GonnModeratorMailFailing` | Posts could not be mailed |
+| Searches find the newest articles | `gonn_search_lag_seconds` | `GonnSearchBehind` | Searches miss the last minutes |
+| Searches find all | `gonn_search_damaged_blocks` | `GonnSearchDamaged` | Parts of the header file are damaged |
+| The right password gets in | `gonn_logins_total{result="busy"}` | `GonnLoginsBusy` | Logins with the right password are refused |
+| Nobody guesses passwords | `gonn_logins_total{result="failed"}` | `GonnManyFailedLogins` | More than 200 logins failed in an hour |
+
+### Is there room, and does the disk keep up?
+
+| Watch | Series | Alert | The overview says |
+|---|---|---|---|
+| Free space | `gonn_storage_free_bytes`, `gonn_storage_min_free_bytes` | `GonnFreeSpaceLow` | How much is left |
+| How full the disk is | `node_filesystem_avail_bytes`, from the node exporter | `GonnDiskFilling` | – |
+| What is too old goes | `gonn_expiry_runs_total{result="failed"}` | `GonnExpiryFailed` | The daily expiry stopped early |
+| Each sync is quick | `gonn_spool_sync_seconds_total`, `gonn_database_sync_duration_seconds` | `GonnSlowSync` | Writing takes more than 0.5 s each time |
+| The writer has time left | `gonn_filing_busy_seconds_total` | `GonnWriterSaturated` | gonn files more than 80 % of the time |
+| The [article store](#the-article-store) keeps up | `gonn_article_store_compaction_debt_bytes` | `GonnCompactionBehind` | The article store has much to rewrite |
+| Files that gonn may still open | `process_open_fds`, `process_max_fds` | – `GonnAcceptFailing` fires when none is left. | – |
+
+### What ends soon?
+
+| Watch | Series | Alert | The overview says |
+|---|---|---|---|
+| The certificate that gonn uses | `gonn_certificate_expiry_timestamp_seconds` | `GonnCertificateEnding` | When it ends, 14 days before |
+| The certificate that others see | `probe_ssl_earliest_cert_expiry`, from the [probe](#external-checks) | `GonnCertificateExpiring` | – |
+| [Rules of the spam filter](19-spam-filter.md#keep-something-out) with a last day | – | – | How many are past it |
+
+### More queries
+
+These have no alert. They show what is usual on your site, and why something is slow. The [metrics reference](../reference/metrics.md) explains every series.
+
 | Signal | Query | Healthy |
 |---|---|---|
 | Incoming feed | `rate(gonn_articles_total{decision="accepted"}[5m])` | Steady, follows the daily pattern |
 | Duplicates offered | `rate(gonn_articles_total{decision="refused"}[5m])` | Any level; grows with the number of upstreams |
-| Unwanted transfers | `rate(gonn_articles_total{decision="rejected"}[1h])` | Small next to accepted |
 | Articles for unknown groups | `rate(gonn_articles_total{decision="junk"}[1h])` | Small next to accepted; otherwise the upstream sends groups you do not carry ([chapter 9](09-subscriptions.md#tell-the-upstream-what-you-do-not-want)) |
 | Spam found | `sum by (check, action) (rate(gonn_spam_hits_total[1h]))` | Follows the feed; a sudden rise is a flood, or a check that is wrong about something new ([chapter 19](19-spam-filter.md#floods)) |
 | Spam dropped | `rate(gonn_articles_total{decision="spam"}[1h])` | Zero while all checks report; then small next to accepted |
 | Spam by peer | `sum by (peer) (rate(gonn_spam_peer_hits_total[1h]))` | No peer stands out for long; otherwise tell its operator |
-| Spam filter failures | `increase(gonn_spam_errors_total[1h])` | Zero |
 | Floods that can get past the counters | `sum by (check) (increase(gonn_spam_keys_dropped_total[1h]))` | Zero |
 | Proposed groups | `gonn_group_proposals` | A few; a sudden rise means that somebody invents groups |
-| Admission stopped | `gonn_admission_state{state="running"}` | 1 |
-| Failed stores | `gonn_store_failed` | No series |
-| Problems filing | `rate(gonn_articles_total{decision="deferred"}[5m])` | Zero |
 | Offers put off | `rate(gonn_offers_deferred_total{reason!="in_transfer"}[5m])` | Zero; `admission_stopped` goes with `gonn_admission_state`, `store_error` means the article store cannot be read |
 | Volume | `rate(gonn_accepted_bytes_total[1d]) * 86400` | Bytes per day, for buffer sizing (chapter 6) |
-| Writer load | `rate(gonn_filing_busy_seconds_total[5m])` | Well below 1 |
 | Batching | `rate(gonn_filing_items_total[5m]) / rate(gonn_filing_batches_total[5m])` | Rises with load; 1 when idle |
-| Flush cost | `rate(gonn_spool_sync_seconds_total[5m]) / rate(gonn_spool_syncs_total[5m])` | Milliseconds on SSD |
-| Sync rounds | `rate(gonn_sync_rounds_total[5m])` | About 1, also on an idle site; at 0 a disk hangs |
-| Failed expiry | `increase(gonn_expiry_runs_total{result="failed"}[1d])` | Zero |
-| Free NNTP sessions | `sum without (state) (gonn_nntp_sessions) / gonn_nntp_sessions_limit` | Below 0.9 |
-| Failed accepts | `increase(gonn_nntp_connections_refused_total{reason="accept_failed"}[1h])`, and the same of `gonn_web_connections_refused_total` | Zero |
-| Open files | `process_open_fds / process_max_fds` | Well below 1 |
-| Failed logins | `sum by (service) (increase(gonn_logins_total{result="failed"}[1h]))` | A few; many in an hour are somebody who guesses, or devices with an old password |
-| Logins without a place | `increase(gonn_logins_total{result="busy"}[1h])` | Zero |
 | Slow flushes | `histogram_quantile(0.99, rate(gonn_spool_sync_duration_seconds_bucket[5m]))` | Tens of milliseconds at most on SSD |
 | Article store syncs | `histogram_quantile(0.99, sum by (le) (rate(gonn_database_sync_duration_seconds_bucket{database="articles"}[5m])))` | Tens of milliseconds at most on SSD; filing waits for them |
+| Slow batches | `histogram_quantile(0.99, rate(gonn_filing_batch_duration_seconds_bucket[5m]))` | Well below the sync interval |
 | Size of the article store | `gonn_article_store_size_bytes` | Levels off once the history window is full |
 | Bytes written for each article | `sum without (source) (increase(gonn_article_store_written_bytes_total[1d])) / increase(gonn_filing_items_total[1d])` | About 1,000 with ten million articles in history, less with a smaller one; it does not grow from week to week |
-| Compaction debt | `gonn_article_store_compaction_debt_bytes` | Goes up and down, and does not grow for hours |
-| Free space | `gonn_storage_free_bytes` | Well above [`disk.min-free`](../reference/environment.md#free-space), below which gonn takes no articles; it does not fall for weeks |
-| Days until the certificate ends | `(gonn_certificate_expiry_timestamp_seconds - time()) / 86400` | Above 14 |
 | Memory and processor time of gonn | `process_resident_memory_bytes`, `rate(process_cpu_seconds_total[5m])` | Steady from week to week ([chapter 14](14-performance.md)) |
-| How full the disk is | `1 - node_filesystem_avail_bytes{mountpoint="/var/lib/gonn"} / node_filesystem_size_bytes` (node exporter) | Below 0.8 |
 | Reply time to upstreams | `histogram_quantile(0.99, sum by (command, le) (rate(gonn_transit_reply_duration_seconds_bucket[5m])))` | Milliseconds; steady under load |
-| Slow batches | `histogram_quantile(0.99, rate(gonn_filing_batch_duration_seconds_bucket[5m]))` | Well below the sync interval |
+| Articles that a peer broke off | `sum by (peer) (increase(gonn_inbound_aborted_total[1h]))` | A few |
 | Delivery per peer | `rate(gonn_outbound_replies_total{result="accepted"}[5m])` | Follows the incoming feed and the peer's subscription |
-| Backlog per peer | `gonn_outbound_waiting` | Small and not growing |
 | Connections per peer | `gonn_outbound_connections` | 0 or 1 for a small feed; more while there is a backlog ([chapter 8](08-peers.md#choosing-the-number-of-connections)) |
-| Articles lost to a peer | `increase(gonn_outbound_not_queued_total[1h])`, and `sum by (peer) (increase(gonn_outbound_dropped_total{reason!="withdrawn"}[1h]))` for those that left its queue | Zero |
 | Failed connections to a peer | `sum by (peer, step) (increase(gonn_outbound_failures_total[1h]))` | A few; [the step](../reference/metrics.md#failed-connections-to-a-peer) says why a peer gets nothing |
 | Downstream round trip | `histogram_quantile(0.5, sum by (peer, command, le) (rate(gonn_outbound_round_trip_seconds_bucket[5m])))` | Near the network round trip to the peer |
-| Articles that a peer broke off | `sum by (peer) (increase(gonn_inbound_aborted_total[1h]))` | A few |
-| Posts that did not reach a moderator | `sum by (step) (increase(gonn_posts_forward_failed_total[1h]))` | Zero |
 | Posts over a limit | `sum by (limit) (increase(gonn_posts_over_limit_total[1h]))` | Zero or a few |
 | Time for a mail to a moderator | `histogram_quantile(0.9, rate(gonn_mail_duration_seconds_bucket[1h]))` | A second or two. The reader waits as long |
-| Check of control messages | `gonn_control_check_ready` | 1, unless you switched it off |
-| Web interface errors | `sum by (call) (increase(gonn_web_reader_requests_total{result="failed"}[1h]))` | Zero |
-| Web interface over a limit | `sum by (limit) (increase(gonn_web_reader_over_limit_total[1h]))` | Zero or a few |
-| Refused web logins | `increase(gonn_web_reader_requests_total{call="POST /session",result="refused"}[1h])` | A few; many mean that somebody guesses passwords, or a proxy that is not [trusted](05-configuration.md#behind-a-reverse-proxy) |
-| Time for a menu | `histogram_quantile(0.99, rate(gonn_web_reader_request_duration_seconds_bucket{call="GET /groups/{group}/menu"}[1h]))` | Well below a second |
-| Searches behind the feed | `gonn_search_lag_seconds` | About a second; more while a large backlog arrives. While the file is made for the first time, it is the age of the article that gonn has reached |
 | Newsreaders without an answer | `sum by (command, result) (increase(gonn_reader_commands_total{result!="ok",result!="aborted"}[1h]))` | Zero; `busy` now and then with large groups |
 | Time to load the articles of a group | `histogram_quantile(0.99, rate(gonn_reader_command_duration_seconds_bucket{command="overview"}[1h]))` | Below a second or two |
+| Web interface over a limit | `sum by (limit) (increase(gonn_web_reader_over_limit_total[1h]))` | Zero or a few |
+| Time for a menu | `histogram_quantile(0.99, rate(gonn_web_reader_request_duration_seconds_bucket{call="GET /groups/{group}/menu"}[1h]))` | Well below a second |
 | Errors of the other web apps | `sum by (app) (increase(gonn_web_requests_total{result="failed"}[1h]))` | Zero |
-| Damage in the header file | `gonn_search_damaged_blocks + gonn_search_missing_segments` | Zero |
-| Restarts | `changes(gonn_start_time_seconds[1d])` | Zero, or your planned restarts |
+
 
 ## Alerts
 
-[`examples/prometheus/alerts.yml`](../examples/prometheus/alerts.yml) has rules for:
+[`examples/prometheus/alerts.yml`](../examples/prometheus/alerts.yml) has the rules below. The label `severity` is `page` for what cannot wait until the morning, and `ticket` for what can. The text of each alert names the part of this handbook that helps, and [chapter 17](17-troubleshooting.md#an-alert-fired) has them all in one table.
 
-| Alert | Fires when | Usual causes |
-|---|---|---|
-| `GonnDown` | No successful scrape for 5 minutes | Daemon stopped, listener off, firewall |
-| `GonnRestarted` | More than two restarts in an hour | Crash loop; check the journal |
-| `GonnFeedStopped` | No accepted article for an hour | Upstream down, its login or TLS failing, inbound paused, catalogue empty |
-| `GonnMostlyRejected` | Rejections over half of acceptances for two hours | Upstream sends uncarried groups (chapter 9) |
-| `GonnAdmissionStopped` | The admission state was `running` for less than three quarters of ten minutes, and that for 5 minutes: about 8 minutes after gonn stops taking articles, or if it stops again and again | Disk full or failing, article store or metadata database damaged (chapter 17) |
-| `GonnStoreFailed` | A buffer or the queue for a peer has failed. A buffer pages, a queue makes a ticket. Both take nothing until a restart | Disk failing or read-only ([chapter 17](17-troubleshooting.md#admission-paused-or-stopped)) |
-| `GonnSyncStalled` | No [sync round](06-storage.md#the-sync-round) has ended for 5 minutes, and gonn did not start just now | A disk that hangs ([chapter 17](17-troubleshooting.md#slow-filing-or-syncs)) |
-| `GonnExpiryFailed` | A daily expiry failed in the last 25 hours | Disk failing, or a failed store; the log line `scheduled expiry incomplete` has the error ([chapter 12](12-maintenance.md#expiry)) |
-| `GonnSessionsFull` | More than 90 % of the NNTP sessions have been open for 10 minutes | More readers or peers than before, or connections that never log in ([chapter 17](17-troubleshooting.md#connections-are-refused)) |
-| `GonnAcceptFailing` | gonn could not accept a connection in the last 15 minutes | Too many open files ([chapter 17](17-troubleshooting.md#connections-are-refused)) |
-| `GonnLoginsBusy` | Logins found no free place for their password check, for 10 minutes | Somebody guesses passwords, or very many log in at once ([chapter 17](17-troubleshooting.md#logins-are-refused-or-slow)) |
-| `GonnManyFailedLogins` | More than 200 logins failed in an hour | Somebody guesses passwords, or devices have an old one ([chapter 17](17-troubleshooting.md#logins-are-refused-or-slow)) |
-| `GonnDeferring` | More than one deferral per second for 15 minutes | Storage error, such as a failed buffer (chapter 17) |
-| `GonnWriterSaturated` | Writer busy over 80 % for 30 minutes | Disk too slow for the feed (chapter 14) |
-| `GonnSlowSync` | Over 0.5 s for each sync of a buffer, the article store or `metadata.sqlite`, for 15 minutes | Slow or failing disk |
-| `GonnCompactionBehind` | The article store's compaction debt is over 1 GB, and higher than three hours ago, for an hour | Disk too slow for the feed, or too full (chapter 14) |
-| `GonnFreeSpaceLow` | The filesystem of the storage directory has less than twice [`disk.min-free`](../reference/environment.md#free-space) left, for 5 minutes. Needs no other exporter | As for the next one |
-| `GonnDiskFilling` | The filesystem is more than 80 % full for 30 minutes. Needs the node exporter; set `mountpoint` to your own | Long queues, a feed that has grown, too large a buffer (chapter 6) |
-| `GonnOutboundBacklog` | More than 10,000 waiting for a peer for 30 minutes | Peer down or slow |
-| `GonnOutboundStuck` | Articles waiting and nothing delivered for 30 minutes | Peer refuses login, TLS name or CA wrong, peer paused, or a legacy peer that does not know your address |
-| `GonnArticlesNotQueued` | Accepted articles were not queued for a peer in the last 15 minutes | Disk full or failing, or the queue's files cannot be opened ([chapter 17](17-troubleshooting.md#a-queue-does-not-take-articles)) |
-| `GonnArticlesLost` | Articles left the queue for a peer in the last 15 minutes before it could get them | The peer was away for longer than its queue window, or is too slow; or an article cannot be forwarded ([chapter 17](17-troubleshooting.md#a-downstream-does-not-receive-articles)) |
-| `GonnPeerRefusesEverything` | A peer refuses every offer for two hours | Peer has another feed for everything you send |
-| `GonnModeratorMailFailing` | A post could not be mailed to a moderator in the last hour | Mail server down, password changed, no address for a group (chapter 17) |
-| `GonnControlChecksOff` | gonn cannot check signatures of control messages for an hour. Remove the rule if you set `controls.check-signatures` to `false`. | No key switched on ([chapter 5](05-configuration.md#signed-control-messages)) |
-| `GonnWebReaderFailing` | The web interface answered a reader with an error of the server in the last hour | Damaged user database, disk full or failing (chapter 17) |
-| `GonnSpamFilterFailing` | The [spam filter](#the-spam-filter) failed on an article in the last hour, and let it through | An error in gonn: report it, with the line of the log |
-| `GonnSearchDamaged` | The header file has had damaged blocks for two hours. gonn repairs it by itself, but at most once a day | A failing disk ([chapter 17](17-troubleshooting.md#searches-fail-or-find-too-little)) |
-| `GonnSearchBehind` | The header file has been more than 10 minutes behind the feed for 15 minutes, and is not being made for the first time | Disk too full or failing; a feed at full speed for long ([chapter 17](17-troubleshooting.md#searches-fail-or-find-too-little)) |
-| `GonnCertificateEnding` | The certificate that gonn uses, or one in its chain, ends within 14 days. Needs no probe | Renewal hook not running, or gonn could not load the new files ([chapter 17](17-troubleshooting.md#the-certificate-is-not-renewed)) |
-| `GonnCertificateExpiring` | Certificate expires within 14 days | Renewal hook not running (chapter 4) |
-| `GonnListenerDown` | NNTP probe fails for 5 minutes | Listener off, firewall, certificate invalid |
+| Alert | Fires when |
+|---|---|
+| `GonnDown` | No successful scrape for 5 minutes |
+| `GonnRestarted` | More than two restarts in an hour |
+| `GonnFeedStopped` | No accepted article for an hour |
+| `GonnMostlyRejected` | More than half as many articles rejected as accepted, for two hours |
+| `GonnAdmissionStopped` | The admission state was `running` for less than three quarters of ten minutes, and that for 5 minutes: about 8 minutes after gonn stops taking articles, or if it stops again and again |
+| `GonnStoreFailed` | A buffer or the queue for a peer has failed. A buffer pages, a queue makes a ticket. Either takes nothing until a restart |
+| `GonnSyncStalled` | No [sync round](06-storage.md#the-sync-round) has ended for 5 minutes, and gonn did not start just now |
+| `GonnExpiryFailed` | A daily expiry failed in the last 25 hours |
+| `GonnSessionsFull` | More than 90 % of the places for NNTP sessions have been taken for 10 minutes |
+| `GonnAcceptFailing` | gonn could not accept a connection in the last 15 minutes |
+| `GonnLoginsBusy` | Logins found no free place for their password check, for 10 minutes |
+| `GonnManyFailedLogins` | More than 200 logins failed in an hour |
+| `GonnDeferring` | More than one deferral per second for 15 minutes |
+| `GonnWriterSaturated` | The filing writer busy for more than 80 % of the time, for 30 minutes |
+| `GonnSlowSync` | Over 0.5 s for each sync of a buffer, the article store or `metadata.sqlite`, for 15 minutes |
+| `GonnCompactionBehind` | The article store's compaction debt is over 1 GB, and higher than three hours ago, for an hour |
+| `GonnFreeSpaceLow` | The filesystem of the storage directory has less than twice [`disk.min-free`](../reference/environment.md#free-space) left, for 5 minutes. Needs no other exporter |
+| `GonnDiskFilling` | The filesystem is more than 80 % full for 30 minutes. Needs the node exporter; set `mountpoint` to your own |
+| `GonnOutboundBacklog` | More than 10,000 articles waiting for a peer, for 30 minutes |
+| `GonnOutboundStuck` | Articles waiting for a peer that has answered no offer for half an hour, and that for 30 minutes |
+| `GonnArticlesNotQueued` | Accepted articles were not queued for a peer in the last 15 minutes |
+| `GonnArticlesLost` | Articles left the queue for a peer in the last 15 minutes before it could get them |
+| `GonnPeerRefusesEverything` | A peer refuses every offer for two hours |
+| `GonnModeratorMailFailing` | A post could not be mailed to a moderator in the last hour |
+| `GonnControlChecksOff` | gonn cannot check signatures of control messages for an hour. Remove the rule if you set `controls.check-signatures` to `false`. |
+| `GonnWebReaderFailing` | The web interface answered a reader with an error of the server in the last hour |
+| `GonnSpamFilterFailing` | The [spam filter](#the-spam-filter) failed on an article in the last hour, and let it through |
+| `GonnSearchDamaged` | The header file has had damaged blocks for two hours. gonn repairs it by itself, but at most once a day |
+| `GonnSearchBehind` | The header file has been more than 10 minutes behind the feed for 15 minutes, and is not being made for the first time |
+| `GonnCertificateEnding` | The certificate that gonn uses, or one in its chain, ends within 14 days. Needs no probe |
+| `GonnCertificateExpiring` | The certificate that the probe sees ends within 14 days. Needs the [probe](#external-checks) |
+| `GonnListenerDown` | The [probe](#external-checks) fails for 5 minutes |
 
 `GonnDown` looks for the scrape job `gonn`, the plain listener. If you scrape only the HTTPS endpoint, change the job in that rule to `gonn-https`, or it never fires. With both jobs, the alerts on the other gonn metrics fire once for each.
 
@@ -365,11 +443,9 @@ promtool check rules alerts.yml
 promtool test rules alerts_test.yml
 ```
 
-**There is no alert for proposed groups,** since nothing breaks while they wait. Look at `gonn_group_proposals` in your weekly review instead. An upstream that sends mostly groups you do not carry no longer fires `GonnMostlyRejected` if `junk` is on: watch `decision="junk"` for that.
+**There is no alert for proposed groups,** since nothing breaks while they wait. Look at `gonn_group_proposals` in your weekly review instead. An upstream that sends mostly groups you do not carry does not fire `GonnMostlyRejected` if `junk` is on: watch `decision="junk"` for that.
 
 **There is no alert for a flood of spam** either, or for spam that was dropped. The log has a line for each [flood](19-spam-filter.md#floods), and the overview of the [admin interface](20-admin-interface.md) shows those that run now. What was dropped by mistake no metric can show: go through the list once a week ([chapter 12](12-maintenance.md#the-spam-filter)).
-
-`GonnOutboundStuck` matters most: it fires for every reason a peer gets nothing. `gonn peer status` has the latest failure, and the log says why (`outbound connection failed`, `outbound session failed`). See chapter 8.
 
 ## External checks
 
@@ -444,11 +520,13 @@ After that, most lines are warnings or errors about something that went wrong. T
 | `the new header file is given up, the old one stays in use`, `the header file cannot be made again now, the old one stays in use` | A rebuild stopped or did not begin, usually for lack of space, with the reason (chapter 17). |
 | `metrics token unavailable` | The token file is missing or empty, or group or others can read it. |
 | `login failed` | A failed login, with the service, the name and the client's address. Feed these to fail2ban (chapter 15). |
+| `logins find no free place` | All places for password checks were taken, so logins were refused, with the service, their number and the latest address ([chapter 17](17-troubleshooting.md#logins-are-refused-or-slow)). |
 | `login lockout started`, `login lockout refused attempts`, `login lockout ended` | An address was locked out after repeated failed logins, how many logins from it were refused in the last minute, and when that ended (chapter 15). |
 | `site changed` | Somebody changed the site, or tried to: who, what, on which thing, and whether it worked. `gonn admin log` [lists the same](20-admin-interface.md#the-journal). Look for changes that nobody of you made. |
 | `write the journal of changes` | A change is not in the journal, because it could not be written. The line `site changed` before it has it. Look at the disk. If it failed, gonn takes no articles until a restart. |
 | `admin request failed` | A page of the admin interface got an error of gonn, with the call and the error. |
 | `connection refused` | A connection got a `400` greeting because the service was full (`Too many connections`), too many sessions had not logged in, or a legacy peer had too many, with the service, the address and the reason. At most one line per address per minute and service. |
+| `cannot accept connections`, `connections are accepted again` | The system hands over no new connections, usually because too many files are open; and the end of that ([chapter 17](17-troubleshooting.md#connections-are-refused)). |
 | `plain metrics listener is not on loopback` | `metrics.address` exposes the unauthenticated metrics listener; logged at start, on `reload` and on `config set`. |
 | `signatures of control messages are not checked` | gonn cannot find any control message genuine, for the reason given. Logged at the start and when it changes ([reference](../reference/metrics.md#control-messages)). |
 | `genuine group control message applied` | A signed message changed your catalogue; the line lists the groups. As a warning, with `it removed many groups`: look whether that is right ([chapter 7](07-groups.md#signed-messages-take-effect-at-once)). |
@@ -470,7 +548,7 @@ A post that was mailed logs `INFO post sent to the moderator`. These lines name 
 grep -B1 'account-id: f6f2859421fa0b73e7ce6e4432b2e1af' /var/lib/gonn/nnrp/readers.yaml
 ```
 
-The log level and format are fixed. gonn has no debug logging you can turn on, and logs neither the requests of the web interface nor successful logins, except those of [admins](15-security.md#the-log-lines); the [journal](20-admin-interface.md#logins) has those in the browser. Monitor the counters instead.
+The log level and format are fixed. gonn has no debug logging you can turn on. It does not log the requests of the web interface: monitor the counters instead. Of the logins that succeed, it logs only those of [admins](15-security.md#the-log-lines). The [journal](20-admin-interface.md#logins) has all logins on the web.
 
 ## Dashboards
 
@@ -480,7 +558,8 @@ gonn ships no Grafana dashboard. A useful layout, one row each:
 2. **Peers**: per-peer accepted delivery rate; `gonn_outbound_waiting` and `gonn_outbound_connections` per peer; p50 round trip per peer.
 3. **Storage**: writer busy ratio; p50 and p99 sync time per buffer and of the article store; p99 filing batch time; filing items per batch; size and compaction debt of the article store.
 4. **Web interface**, if you offer it: requests by result, p99 menu time, active sessions.
-5. **Health**: `up`, uptime from `time() - gonn_start_time_seconds`, certificate days left, probe results.
+5. **Logins and connections**: `gonn_logins_total` by service and result; `gonn_nntp_sessions` by state, with its limit.
+6. **Health**: `up`, uptime from `time() - gonn_start_time_seconds`, days until the certificate ends, free space, open files, memory, probe results.
 
 ## Checklist
 

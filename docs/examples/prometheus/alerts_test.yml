@@ -19,12 +19,14 @@ tests:
         exp_alerts:
           - exp_labels: {severity: page, job: gonn, instance: h}
             exp_annotations:
+              description: "See docs/handbook/17-troubleshooting.md, gonn is down, or restarts."
               summary: "gonn on h is not answering metrics scrapes"
       - eval_time: 10m
         alertname: GonnRestarted
         exp_alerts:
           - exp_labels: {severity: ticket, job: gonn, instance: h}
             exp_annotations:
+              description: "See docs/handbook/17-troubleshooting.md, gonn is down, or restarts."
               summary: "gonn on h restarted more than twice in an hour"
 
   # Incoming feed: one site stops, one mostly rejects, one defers.
@@ -48,21 +50,21 @@ tests:
         exp_alerts:
           - exp_labels: {severity: page, job: gonn, instance: stopped}
             exp_annotations:
-              description: "Check the inbound peers. A site with a quiet feed needs a longer window."
+              description: "Check the inbound peers. A site with a quiet feed needs a longer window. See docs/handbook/17-troubleshooting.md, The incoming feed stops."
               summary: "gonn on stopped has accepted no articles for an hour"
       - eval_time: 179m
         alertname: GonnMostlyRejected
         exp_alerts:
           - exp_labels: {severity: ticket, job: gonn, instance: junk}
             exp_annotations:
-              description: "Upstreams send groups that are not carried, or articles that are old or too large."
+              description: "Upstreams send groups that are not carried, or articles that are old or too large. See docs/handbook/17-troubleshooting.md, Articles arrive but are not accepted."
               summary: "gonn on junk rejects many transferred articles"
       - eval_time: 60m
         alertname: GonnDeferring
         exp_alerts:
           - exp_labels: {severity: ticket, job: gonn, instance: defer}
             exp_annotations:
-              description: "Articles arrive but cannot be filed. Look for a failed buffer in the admission line of gonn stats."
+              description: "Articles arrive but cannot be filed. Look for a failed buffer in the admission line of gonn stats. See docs/handbook/17-troubleshooting.md, Articles arrive but are not accepted."
               summary: "gonn on defer is deferring incoming articles"
 
   # Admission: one site leaves the state running, one stays in it.
@@ -83,7 +85,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: page, job: gonn, instance: full, state: running}
             exp_annotations:
-              description: "A full or failing disk, or a damaged database. Run gonn stats and read the admission line."
+              description: "A full or failing disk, or a damaged database. Run gonn stats and read the admission line. See docs/handbook/17-troubleshooting.md, Admission paused or stopped."
               summary: "gonn on full cannot file articles normally"
 
   # A state that comes and goes counts, whether one scrape in four or one in two
@@ -102,33 +104,33 @@ tests:
         exp_alerts:
           - exp_labels: {severity: page, job: gonn, instance: quarter, state: running}
             exp_annotations:
-              description: "A full or failing disk, or a damaged database. Run gonn stats and read the admission line."
+              description: "A full or failing disk, or a damaged database. Run gonn stats and read the admission line. See docs/handbook/17-troubleshooting.md, Admission paused or stopped."
               summary: "gonn on quarter cannot file articles normally"
           - exp_labels: {severity: page, job: gonn, instance: half, state: running}
             exp_annotations:
-              description: "A full or failing disk, or a damaged database. Run gonn stats and read the admission line."
+              description: "A full or failing disk, or a damaged database. Run gonn stats and read the admission line. See docs/handbook/17-troubleshooting.md, Admission paused or stopped."
               summary: "gonn on half cannot file articles normally"
       - eval_time: 28m
         alertname: GonnAdmissionStopped
         exp_alerts:
           - exp_labels: {severity: page, job: gonn, instance: quarter, state: running}
             exp_annotations:
-              description: "A full or failing disk, or a damaged database. Run gonn stats and read the admission line."
+              description: "A full or failing disk, or a damaged database. Run gonn stats and read the admission line. See docs/handbook/17-troubleshooting.md, Admission paused or stopped."
               summary: "gonn on quarter cannot file articles normally"
           - exp_labels: {severity: page, job: gonn, instance: half, state: running}
             exp_annotations:
-              description: "A full or failing disk, or a damaged database. Run gonn stats and read the admission line."
+              description: "A full or failing disk, or a damaged database. Run gonn stats and read the admission line. See docs/handbook/17-troubleshooting.md, Admission paused or stopped."
               summary: "gonn on half cannot file articles normally"
       - eval_time: 38m
         alertname: GonnAdmissionStopped
         exp_alerts:
           - exp_labels: {severity: page, job: gonn, instance: quarter, state: running}
             exp_annotations:
-              description: "A full or failing disk, or a damaged database. Run gonn stats and read the admission line."
+              description: "A full or failing disk, or a damaged database. Run gonn stats and read the admission line. See docs/handbook/17-troubleshooting.md, Admission paused or stopped."
               summary: "gonn on quarter cannot file articles normally"
           - exp_labels: {severity: page, job: gonn, instance: half, state: running}
             exp_annotations:
-              description: "A full or failing disk, or a damaged database. Run gonn stats and read the admission line."
+              description: "A full or failing disk, or a damaged database. Run gonn stats and read the admission line. See docs/handbook/17-troubleshooting.md, Admission paused or stopped."
               summary: "gonn on half cannot file articles normally"
 
   # A buffer fails, and a queue. Few articles are deferred, and the others are
@@ -155,11 +157,11 @@ tests:
           - exp_labels: {severity: page, job: gonn, instance: h, store: "cycbuff:default"}
             exp_annotations:
               summary: "cycbuff:default of gonn on h has failed and takes no articles until a restart"
-              description: "Its articles are deferred, and lost once the peers give up. Check the disk and the kernel log, then restart gonn."
+              description: "Its articles are deferred, and lost once the peers give up. Check the disk and the kernel log, then restart gonn. See docs/handbook/17-troubleshooting.md, Admission paused or stopped."
           - exp_labels: {severity: ticket, job: gonn, instance: h, store: "queue:down.example"}
             exp_annotations:
               summary: "queue:down.example of gonn on h has failed and takes no articles until a restart"
-              description: "The peer does not get new articles from here. Check the disk and the kernel log, then restart gonn."
+              description: "The peer does not get new articles from here. Check the disk and the kernel log, then restart gonn. See docs/handbook/17-troubleshooting.md, A queue does not take articles."
       - {eval_time: 170m, alertname: GonnDeferring}
       - {eval_time: 170m, alertname: GonnAdmissionStopped}
       - {eval_time: 170m, alertname: GonnFeedStopped}
@@ -199,10 +201,10 @@ tests:
           - exp_labels: {severity: page, job: gonn, instance: hangs}
             exp_annotations:
               summary: "gonn on hangs has finished no sync round for 5 minutes"
-              description: "A disk hangs. gonn may go on taking articles, and a crash would lose them. Look for 'sync takes long' in the log: it names the store."
+              description: "A disk hangs. gonn may go on taking articles, and a crash would lose them. Look for 'sync takes long' in the log: it names the store. See docs/handbook/17-troubleshooting.md, Slow filing or syncs."
           - exp_labels: {severity: page, job: gonn, instance: from-start}
             exp_annotations:
-              description: "A disk hangs. gonn may go on taking articles, and a crash would lose them. Look for 'sync takes long' in the log: it names the store."
+              description: "A disk hangs. gonn may go on taking articles, and a crash would lose them. Look for 'sync takes long' in the log: it names the store. See docs/handbook/17-troubleshooting.md, Slow filing or syncs."
               summary: "gonn on from-start has finished no sync round for 5 minutes"
       - {eval_time: 38m, alertname: GonnSlowSync}
       - {eval_time: 38m, alertname: GonnFeedStopped}
@@ -222,7 +224,7 @@ tests:
           - exp_labels: {severity: ticket, job: gonn, instance: h, result: failed}
             exp_annotations:
               summary: "the daily expiry of gonn on h failed"
-              description: "The article store and the queues grow until it works. Look for 'scheduled expiry incomplete' in the log, then run gonn storage expire."
+              description: "The article store and the queues grow until it works. Look for 'scheduled expiry incomplete' in the log, then run gonn storage expire. See docs/handbook/12-maintenance.md, Expiry."
       - {eval_time: 28h, alertname: GonnExpiryFailed}
 
   # Passwords are guessed on one site through two services. On one, a device has an old
@@ -248,7 +250,7 @@ tests:
           - exp_labels: {severity: ticket, job: gonn, instance: guessed}
             exp_annotations:
               summary: "240 logins failed on guessed in an hour"
-              description: "Somebody may be guessing passwords, or several devices have an old one. The lines 'login failed' in the log have names and addresses."
+              description: "Somebody may be guessing passwords, or several devices have an old one. The lines 'login failed' in the log have names and addresses. See docs/handbook/17-troubleshooting.md, Logins are refused or slow."
       - {eval_time: 28m, alertname: GonnLoginsBusy}
       - eval_time: 35m
         alertname: GonnLoginsBusy
@@ -256,7 +258,7 @@ tests:
           - exp_labels: {severity: ticket, job: gonn, instance: guessed}
             exp_annotations:
               summary: "Logins on guessed find no free place for their password check"
-              description: "gonn refuses them, also with the right password. Look for 'login failed' in the log: somebody may be guessing."
+              description: "gonn refuses them, also with the right password. Look for 'login failed' in the log: somebody may be guessing. See docs/handbook/17-troubleshooting.md, Logins are refused or slow."
 
   # Free space and the certificate, by what gonn itself tells. The clock of this test
   # begins at 0. A site without disk.min-free warns before the article store stops.
@@ -294,7 +296,7 @@ tests:
           - exp_labels: {severity: ticket, job: gonn, instance: late}
             exp_annotations:
               summary: "the TLS certificate that gonn uses on late ends in 9d 23h 0m 0s"
-              description: "Either it was not renewed, or gonn has not loaded the new one."
+              description: "Either it was not renewed, or gonn has not loaded the new one. See docs/handbook/17-troubleshooting.md, The certificate is not renewed."
 
   # Nearly all sessions are taken, on one site for long and on one for a moment. One
   # site has too few files, and one closes connections over a limit, which is no fault.
@@ -326,7 +328,7 @@ tests:
           - exp_labels: {severity: ticket, job: gonn, instance: full}
             exp_annotations:
               summary: "11 NNTP sessions are open on full, nearly all that gonn allows"
-              description: "When all are taken, gonn refuses peers and readers. gonn_nntp_sessions says who has them."
+              description: "When all are taken, gonn refuses peers and readers. gonn_nntp_sessions says who has them. See docs/handbook/17-troubleshooting.md, Connections are refused."
       - {eval_time: 9m, alertname: GonnAcceptFailing}
       - eval_time: 15m
         alertname: GonnAcceptFailing
@@ -334,11 +336,11 @@ tests:
           - exp_labels: {severity: ticket, job: gonn, instance: files, reason: accept_failed}
             exp_annotations:
               summary: "gonn on files cannot accept NNTP connections"
-              description: "Probably too many files are open: compare process_open_fds with process_max_fds. Look for 'cannot accept connections' in the log."
+              description: "Probably too many files are open: compare process_open_fds with process_max_fds. Look for 'cannot accept connections' in the log. See docs/handbook/17-troubleshooting.md, Connections are refused."
           - exp_labels: {severity: ticket, job: gonn, instance: files, service: management, reason: accept_failed}
             exp_annotations:
               summary: "gonn on files cannot accept web connections"
-              description: "Probably too many files are open: compare process_open_fds with process_max_fds. Look for 'cannot accept connections' in the log."
+              description: "Probably too many files are open: compare process_open_fds with process_max_fds. Look for 'cannot accept connections' in the log. See docs/handbook/17-troubleshooting.md, Connections are refused."
       - {eval_time: 40m, alertname: GonnAcceptFailing}
 
   # Storage: a saturated writer, and slow syncs on one buffer and of the article
@@ -373,15 +375,18 @@ tests:
         exp_alerts:
           - exp_labels: {severity: ticket, job: gonn, instance: h}
             exp_annotations:
+              description: "See docs/handbook/17-troubleshooting.md, Slow filing or syncs."
               summary: "gonn filing writer on h is busy 90% of the time"
       - eval_time: 50m
         alertname: GonnSlowSync
         exp_alerts:
           - exp_labels: {severity: ticket, job: gonn, instance: h, buffer: slow}
             exp_annotations:
+              description: "See docs/handbook/17-troubleshooting.md, Slow filing or syncs."
               summary: "buffer slow on h takes over 0.5 s per sync"
           - exp_labels: {severity: ticket, job: gonn, instance: h, database: articles}
             exp_annotations:
+              description: "See docs/handbook/17-troubleshooting.md, Slow filing or syncs."
               summary: "database articles on h takes over 0.5 s per sync"
 
   # Article store: one site falls behind with compaction, one has a debt that
@@ -403,7 +408,7 @@ tests:
           - exp_labels: {severity: ticket, job: gonn, instance: behind}
             exp_annotations:
               summary: "the article store of gonn on behind has 2.235GiB still to compact, and it grows"
-              description: "The disk is too slow for the feed, or nearly full. Filing may have to wait."
+              description: "The disk is too slow for the feed, or nearly full. Filing may have to wait. See docs/handbook/17-troubleshooting.md, Slow filing or syncs."
       - {eval_time: 60m, alertname: GonnDiskFilling}
       - eval_time: 120m
         alertname: GonnDiskFilling
@@ -461,7 +466,7 @@ tests:
           - exp_labels: {severity: ticket, job: gonn, instance: h, peer: stuck}
             exp_annotations:
               summary: "30 articles left the queue for peer stuck before it could get them"
-              description: "gonn_outbound_dropped_total has the reason: expired and overwritten are a peer that was away for too long or is too slow, malformed is an article that cannot be forwarded."
+              description: "gonn_outbound_dropped_total has the reason: expired and overwritten are a peer that was away for too long or is too slow, malformed is an article that cannot be forwarded. See docs/handbook/17-troubleshooting.md, A downstream does not receive articles."
       - {eval_time: 90m, alertname: GonnArticlesLost}
       - eval_time: 90m
         alertname: GonnArticlesNotQueued
@@ -469,26 +474,27 @@ tests:
           - exp_labels: {severity: ticket, job: gonn, instance: h, peer: stuck}
             exp_annotations:
               summary: "accepted articles were not queued for peer stuck, so it will not get them"
-              description: "The peer's queue is out of space, failed, or cannot be opened. Look at the admission line of gonn stats and the outbound queue log lines."
+              description: "The peer's queue is out of space, failed, or cannot be opened. Look at the admission line of gonn stats and the outbound queue log lines. See docs/handbook/17-troubleshooting.md, A queue does not take articles."
       - eval_time: 90m
         alertname: GonnOutboundStuck
         exp_alerts:
           - exp_labels: {severity: ticket, job: gonn, instance: h, peer: stuck}
             exp_annotations:
+              description: "See docs/handbook/17-troubleshooting.md, A downstream does not receive articles."
               summary: "nothing delivered to peer stuck for 30 minutes while articles wait"
       - eval_time: 90m
         alertname: GonnOutboundBacklog
         exp_alerts:
           - exp_labels: {severity: ticket, job: gonn, instance: h, peer: behind}
             exp_annotations:
-              description: "The peer may be down, paused, refusing the login, or failing TLS verification. Run gonn peer status."
+              description: "The peer may be down, paused, refusing the login, or failing TLS verification. Run gonn peer status. See docs/handbook/17-troubleshooting.md, A downstream does not receive articles."
               summary: "20000 articles waiting for peer behind"
       - eval_time: 179m
         alertname: GonnPeerRefusesEverything
         exp_alerts:
           - exp_labels: {severity: ticket, job: gonn, instance: h, peer: refuser}
             exp_annotations:
-              description: "It already gets everything elsewhere, or its subscription and ours disagree."
+              description: "It already gets everything elsewhere, or its subscription and ours disagree. See docs/handbook/17-troubleshooting.md, A downstream does not receive articles."
               summary: "peer refuser refuses every article"
 
   # Blackbox probes: a failing listener and an expiring certificate.
@@ -504,12 +510,14 @@ tests:
         exp_alerts:
           - exp_labels: {severity: page, job: gonn-nntp, instance: "news.example.net:563"}
             exp_annotations:
+              description: "See docs/handbook/17-troubleshooting.md, gonn is down, or restarts."
               summary: "NNTP listener news.example.net:563 does not answer"
       - eval_time: 90m
         alertname: GonnCertificateExpiring
         exp_alerts:
           - exp_labels: {severity: ticket, job: gonn-nntp, instance: "news.example.net:563"}
             exp_annotations:
+              description: "See docs/handbook/17-troubleshooting.md, The certificate is not renewed."
               summary: "TLS certificate on news.example.net:563 expires in 9d 22h 30m 0s"
 
   # One post could not be mailed to a moderator, then mail works again.
@@ -526,7 +534,7 @@ tests:
           - exp_labels: {severity: ticket, job: gonn, instance: h, step: login}
             exp_annotations:
               summary: "gonn on h could not mail posts to moderators (step login)"
-              description: "Readers got 441. Run gonn mail check and look for 'post not sent to the moderator' in the log."
+              description: "Readers got 441. Run gonn mail check and look for 'post not sent to the moderator' in the log. See docs/handbook/17-troubleshooting.md, Posts to moderated groups fail."
       - {eval_time: 100m, alertname: GonnModeratorMailFailing}
 
   # No key is on for over an hour, then one is. A short gap at an
@@ -545,7 +553,7 @@ tests:
           - exp_labels: {severity: ticket, job: gonn, instance: h}
             exp_annotations:
               summary: "gonn on h cannot check the signatures of control messages"
-              description: "Signed messages that create and remove groups have no effect. Run gonn stats and read the line control message check."
+              description: "Signed messages that create and remove groups have no effect. Run gonn stats and read the line control message check. See docs/handbook/17-troubleshooting.md, Control messages do not do what you expect."
       - {eval_time: 100m, alertname: GonnControlChecksOff}
 
   # Two calls of the web interface fail once, for a reader with a damaged
@@ -565,7 +573,7 @@ tests:
           - exp_labels: {severity: ticket, job: gonn, instance: h}
             exp_annotations:
               summary: "gonn on h failed to answer web readers"
-              description: "Look for 'user database failed', 'reader request failed', 'local post' and 'post not sent to the moderator' in the log."
+              description: "Look for 'user database failed', 'reader request failed', 'local post' and 'post not sent to the moderator' in the log. See docs/handbook/17-troubleshooting.md, The web interface for readers."
       - {eval_time: 100m, alertname: GonnWebReaderFailing}
 
   # The spam filter fails on one article. Spam that it finds is no reason for an alert.
@@ -584,7 +592,7 @@ tests:
           - exp_labels: {severity: ticket, job: gonn, instance: h}
             exp_annotations:
               summary: "the spam filter of gonn on h fails"
-              description: "Articles went past it unchecked. This is an error in gonn: report it, with 'the spam filter failed, the article goes past it' from the log."
+              description: "Articles went past it unchecked. This is an error in gonn: report it, with 'the spam filter failed, the article goes past it' from the log. See docs/handbook/19-spam-filter.md, Memory, restarts and failures."
       - {eval_time: 100m, alertname: GonnSpamFilterFailing}
 
   # The header file stops on one site. On the others it is made again, catches up
@@ -615,7 +623,7 @@ tests:
           - exp_labels: {severity: ticket, job: gonn, instance: stuck}
             exp_annotations:
               summary: "searches on stuck miss the articles of the last 50m 0s"
-              description: "The header file is behind the feed. gonn search status shows its state and the reason."
+              description: "The header file is behind the feed. gonn search status shows its state and the reason. See docs/handbook/17-troubleshooting.md, Searches fail or find too little."
 
   # A damaged header file: one that gonn repairs, and one that stays.
   - interval: 1m
@@ -632,7 +640,7 @@ tests:
           - exp_labels: {severity: ticket, job: gonn, instance: stays}
             exp_annotations:
               summary: "the header file of gonn on stays has 3 damaged blocks"
-              description: "Searches find nothing in them. Check the disk, then run gonn search rebuild."
+              description: "Searches find nothing in them. Check the disk, then run gonn search rebuild. See docs/handbook/17-troubleshooting.md, Searches fail or find too little."
 
   # A healthy site fires nothing.
   - interval: 1m
