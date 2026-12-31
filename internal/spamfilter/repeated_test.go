@@ -569,7 +569,11 @@ func TestLongBodiesThatBeginWithoutText(t *testing.T) {
 		f := New(settings)
 		hits := 0
 		for i := range 8 {
-			if f.send(t, post{headers: c.headers, body: c.body(i), date: noon}) > 0 {
+			// Mail programs make a new boundary for each article.
+			own := fmt.Sprintf("b%d", i)
+			headers := strings.Replace(c.headers, "boundary=b", "boundary="+own, 1)
+			body := strings.ReplaceAll(c.body(i), "--b", "--"+own)
+			if f.send(t, post{headers: headers, body: body, date: noon}) > 0 {
 				hits++
 			}
 		}

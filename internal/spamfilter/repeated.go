@@ -72,9 +72,21 @@ func findBody(s *subject) finding {
 		// The text may be behind what was read. The beginning as it came is the same in
 		// all copies, and has a short text or a picture in it.
 		b.add(strconv.Itoa(size))
-		b.add(string(s.rawBody()[:maxCompared]))
+		b.add(withoutBoundaries(s.rawBody()[:maxCompared]))
 	}
 	return counted(s.count(s.filter.body, b.sum(), s.Arrived), limit)
+}
+
+// withoutBoundaries returns a text without the lines that can stand between the parts
+// of an article. Programs make a new one for each article.
+func withoutBoundaries(text []byte) string {
+	var rest strings.Builder
+	for line := range bytes.Lines(text) {
+		if !bytes.HasPrefix(line, []byte("--")) {
+			rest.Write(line)
+		}
+	}
+	return rest.String()
 }
 
 // hidesText reports whether the text of an article may be behind the beginning of

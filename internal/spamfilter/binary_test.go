@@ -234,6 +234,8 @@ func TestUnusualBase64(t *testing.T) {
 		"checksums in hexadecimal":              {list(1000, func(i int) string { return fmt.Sprintf("%032x", i*7919) }), false},
 		"checksums in base64":                   {list(1000, func(i int) string { return random(i, 22) + "==" }), false},
 		"addresses of a currency":               {list(1000, func(i int) string { return random(i, 33+i%2) }), false},
+		"addresses of 34 characters":            {list(1000, func(i int) string { return random(i, 34) }), false},
+		"identifiers of 24 characters":          {list(1000, func(i int) string { return strings.NewReplacer("+", "p", "/", "s").Replace(random(i, 24)) }), false},
 		"a table of numbers":                    {list(1000, func(i int) string { return fmt.Sprintf("%024d", i) }), false},
 		"a drawing":                             {list(1000, func(i int) string { return strings.Repeat("X", i%30) + strings.Repeat("o", 30-i%30) + "|" }), false},
 		"signatures with blanks": {strings.Repeat("Hello\r\n", 3) + "-----BEGIN PGP SIGNATURE----- \r\n\r\n" + each(base64Lines(noise(100), 100), " ", 1) +

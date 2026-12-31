@@ -20,7 +20,8 @@ const (
 	minBase64Run = 5
 	// minShortLine is the length of the shortest lines that can be base64 if a run
 	// has minShortRun of them, all equally long. Programs break base64 like that, and
-	// lists of names do not.
+	// lists of names do not. Each has a multiple of 4 characters, and among so many
+	// there is a "+" or "/", which addresses, names and words lack.
 	minShortLine = 20
 	minShortRun  = 10
 	// usualBase64Line is the length of most lines of base64. A run of shorter ones
@@ -287,7 +288,7 @@ func (b *base64Scan) add(line, from []byte) {
 	}
 	upper, lower, ok := isBase64(line)
 	// Only the last line of a file ends in "=". A list of checksums has it in each.
-	if !ok || short && line[len(line)-1] == '=' {
+	if !ok || short && (line[len(line)-1] == '=' || len(line)%4 != 0) {
 		b.end()
 		return
 	}
@@ -318,7 +319,7 @@ func (b *base64Scan) end() {
 		least = minShortRun
 	}
 	// Lists of checksums and of genes have letters of one case.
-	if lines < least || !mixed {
+	if lines < least || !mixed || width > 0 && !bytes.ContainsAny(run, "+/") {
 		return
 	}
 	if width > 0 {
