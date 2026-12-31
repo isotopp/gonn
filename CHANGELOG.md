@@ -71,7 +71,8 @@ Thanks to [go-while](https://github.com/go-while), who examined v0.10.0 and repo
 ### Infrastructure and cleanup
 
 - The actions of the daemon stand in one table, the desk of the spam filter in a package of its own, and the three JSON interfaces share how they read and send.
-- Tests open stores that v0.10.0 has written, so that no change of a format goes unseen.
+- Tests open buffers, articles and queues that v0.10.0 has written, so that no change of these formats goes unseen.
+- `developer/testing.md` has the rules for tests, and `make mutate PKG=...` finds changes to a package that its tests miss.
 - The release publishes only the two images that it has built and tried, and the workflows name their actions by commit.
 - `make control-keys` adds what is new in a published key, and takes nothing away.
 
