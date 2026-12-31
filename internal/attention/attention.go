@@ -381,7 +381,7 @@ func (f *finder) site() {
 		f.add(AdmissionStopped, nil, "gonn takes articles now, but it did not for a good part of the last quarter of an hour. The disk may be nearly full. The log has each stop with its reason.")
 	}
 	// Not from the history: if its disk hangs too, it has nothing of that time.
-	if since := f.Counters.SinceSyncRound; since >= syncStalled {
+	if since := f.Counters.SyncRoundOverdue; since >= syncStalled {
 		f.add(SyncStalled, nil, "For %d minutes, gonn could not finish writing to disk what it has taken. A disk hangs, or is far too slow. A crash now would lose those articles. The log says which sync takes long.", int(since.Minutes()))
 	}
 	for _, failed := range f.Counters.Admission.Failed {

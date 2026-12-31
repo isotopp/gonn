@@ -70,7 +70,7 @@ func (s *Service) countersInMemory() counters.Snapshot {
 	if s.syncRounds != nil {
 		rounds := s.syncRounds.Stats()
 		snapshot.SyncRounds, snapshot.SyncRoundDurations, snapshot.SyncRoundWaiting = rounds.Rounds, rounds.Durations, rounds.Waiting
-		snapshot.SinceSyncRound = rounds.SinceRound
+		snapshot.SyncRoundOverdue = rounds.Overdue
 	}
 	filed, controls := s.history.SyncStats(), s.controls.SyncStats()
 	snapshot.Databases = append(snapshot.Databases,
@@ -368,6 +368,8 @@ func prometheusText(c counters.Snapshot) string {
 	fmt.Fprintf(&out, "gonn_sync_rounds_total %d\n", c.SyncRounds)
 	metric("gonn_sync_round_waiting", "gauge", "Reader posts waiting for a sync round that has not started yet.")
 	fmt.Fprintf(&out, "gonn_sync_round_waiting %d\n", c.SyncRoundWaiting)
+	metric("gonn_sync_round_overdue_seconds", "gauge", "For how long a sync round has been running or due. 0 between rounds.")
+	fmt.Fprintf(&out, "gonn_sync_round_overdue_seconds %g\n", c.SyncRoundOverdue.Seconds())
 	metric("gonn_sync_round_duration_seconds", "histogram", "Time each whole sync round took.")
 	histogram("gonn_sync_round_duration_seconds", "", c.SyncRoundDurations)
 	metric("gonn_database_sync_duration_seconds", "histogram", "Time each sync of the article store, of the metadata database or of a peer queue took. Rounds skip a database without commits.")

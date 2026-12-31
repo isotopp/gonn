@@ -61,6 +61,7 @@ type Counters struct {
 	Metabufs             []MetabufBytes     `json:"metabufs"`
 	SyncRounds           int64              `json:"sync_rounds"`
 	SyncWaiting          int                `json:"sync_round_waiting"`
+	SyncOverdue          int64              `json:"sync_round_overdue_seconds"`
 	SyncRound            Latency            `json:"sync_round"`
 	Databases            []DatabaseSyncs    `json:"databases"`
 	ArticleStore         ArticleStoreStats  `json:"article_store"`
@@ -370,6 +371,7 @@ func countersOf(c counters.Snapshot, now time.Time) Counters {
 		Spools:       []SpoolSyncs{},
 		Metabufs:     []MetabufBytes{},
 		SyncRounds:   c.SyncRounds,
+		SyncOverdue:  int64(c.SyncRoundOverdue / time.Second),
 		SyncWaiting:  c.SyncRoundWaiting,
 		SyncRound:    latencyOf(c.SyncRoundDurations),
 		Databases:    []DatabaseSyncs{},
@@ -651,7 +653,7 @@ func (c Counters) Text() string {
 	for _, metabuf := range c.Metabufs {
 		fmt.Fprintf(&out, "metabuf %s size bytes: %d\nmetabuf %s written bytes: %d\n", metabuf.Name, metabuf.SizeBytes, metabuf.Name, metabuf.WrittenBytes)
 	}
-	fmt.Fprintf(&out, "sync rounds: %d\nsync round waiting: %d\n", c.SyncRounds, c.SyncWaiting)
+	fmt.Fprintf(&out, "sync rounds: %d\nsync round waiting: %d\nsync round overdue seconds: %d\n", c.SyncRounds, c.SyncWaiting, c.SyncOverdue)
 	percentiles("sync round", c.SyncRound)
 	for _, database := range c.Databases {
 		name := "database " + database.Database

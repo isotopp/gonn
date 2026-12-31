@@ -76,16 +76,13 @@ groups:
           summary: "{{ $labels.store }} of gonn on {{ $labels.instance }} has failed and takes no articles until a restart"
           description: "The peer does not get new articles from here. Check the disk and the kernel log, then restart gonn. See docs/handbook/17-troubleshooting.md, A queue does not take articles."
 
-      # Rounds also run and count when there is nothing to sync. Just after a start
-      # there are too few of them to tell.
+      # Counted from when the round began or was due, so it holds for every sync.interval.
       - alert: GonnSyncStalled
-        expr: |
-          rate(gonn_sync_rounds_total[5m]) == 0
-          and on (job, instance) time() - gonn_start_time_seconds >= 300
+        expr: gonn_sync_round_overdue_seconds >= 300
         labels:
           severity: page
         annotations:
-          summary: "gonn on {{ $labels.instance }} has finished no sync round for 5 minutes"
+          summary: "gonn on {{ $labels.instance }} has not finished a sync round that was due 5 minutes ago"
           description: "A disk hangs. gonn may go on taking articles, and a crash would lose them. Look for 'sync takes long' in the log: it names the store. See docs/handbook/17-troubleshooting.md, Slow filing or syncs."
 
       # The window is a day and a little more, so that the alert lasts until the next run

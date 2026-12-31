@@ -150,6 +150,7 @@ metabuf default size bytes: 1073729536
 metabuf default written bytes: 0
 sync rounds: *
 sync round waiting: 0
+sync round overdue seconds: 0
 sync round p50: *
 sync round p99: *
 database articles syncs: *

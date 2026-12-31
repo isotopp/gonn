@@ -142,6 +142,7 @@ metabuf junk size bytes: 268435456
 metabuf junk written bytes: 0
 sync rounds: 3
 sync round waiting: 2
+sync round overdue seconds: 90
 sync round p50: 1.75ms
 sync round p99: 49.1ms
 database articles syncs: 3

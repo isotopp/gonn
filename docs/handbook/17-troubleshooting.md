@@ -474,7 +474,7 @@ gonn stats --site /var/lib/gonn | grep -E '^nntp (sessions|connections)'
 4. `article store compaction debt bytes` that grows for hours (`GonnCompactionBehind`): the disk cannot keep up with the article store ([chapter 11](11-monitoring.md#the-article-store)).
 5. On macOS, syncs are much slower than on Linux by design (chapter 14).
 
-**`GonnSyncStalled` fires, and `sync rounds` in `gonn stats` stands still.** A sync hangs, and no other store is synced meanwhile. `WARN sync takes long store=<store>` in the log names it. gonn goes on taking articles for a while, up to about `GONN_SPOOL_RESERVE` (64 MiB) for each buffer. Until the round ends, a crash of the system or a power loss can cost them, although the peers believe them delivered. Reader posts wait.
+**`GonnSyncStalled` fires, and `sync round overdue seconds` in `gonn stats` grows.** A sync hangs, and no other store is synced meanwhile. `WARN sync takes long store=<store>` in the log names it. gonn goes on taking articles for a while, up to about `GONN_SPOOL_RESERVE` (64 MiB) for each buffer. Until the round ends, a crash of the system or a power loss can cost them, although the peers believe them delivered. Reader posts wait.
 
 1. Look at the disk, its controller, and the kernel log (`dmesg`, `journalctl -k`). For a network or virtual disk, look at the server behind it.
 2. Once the disk works again, the round ends by itself, and gonn needs no restart. If the sync ends with an error, that store has failed ([below](#admission-paused-or-stopped)).

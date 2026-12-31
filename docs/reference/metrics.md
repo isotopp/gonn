@@ -106,6 +106,7 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_metabuf_written_bytes_total` | counter | `metabuf` | Bytes that articles took in each metabuf, with a header of a few bytes for each. The size by the increase in a day is [how many days](../handbook/06-storage.md#how-buffers-and-metabufs-work) the metabuf keeps articles |
 | `gonn_sync_rounds_total` | counter | | Sync rounds run; see [Sync rounds](#sync-rounds) |
 | `gonn_sync_round_waiting` | gauge | | Reader posts waiting for a sync round that has not started yet |
+| `gonn_sync_round_overdue_seconds` | gauge | | For how long a sync round has been running, or due by `sync.interval`. 0 between rounds |
 | `gonn_sync_round_duration_seconds` | histogram | | Time of each whole round |
 | `gonn_database_sync_duration_seconds` | histogram | `database`, `peer` | Time of each sync of the article store (`database="articles"`), of `metadata.sqlite` (`database="metadata"`) or of a peer queue (`database="queue"`, with `peer`) |
 | `gonn_article_store_size_bytes` | gauge | | Length of all files of the article store; see [Article store](#article-store) |
@@ -273,6 +274,8 @@ Spool series appear for every configured buffer, retired ones included, until it
 [Chapter 6](../handbook/06-storage.md#the-sync-round) of the handbook explains what a sync round does, and when one runs. A round that finds nothing changed still counts in `gonn_sync_rounds_total` and is timed, but syncs no file, so on an idle site the round counter rises while the sync series stay still.
 
 `gonn_sync_round_waiting` (`sync round waiting` in `gonn stats`) counts the reader posts that are filed and wait for a round that has not started yet, usually because a round is still running. These are the articles gonn has taken from a reader but not yet confirmed, and no peer can send them again. A nonzero value for a moment is normal while posts arrive during a round. A value that stays above zero means rounds are slow or stalled, so posts wait for a sync: look at `sync round p99` and the per-store sync times, and at the disk. The buffers' syncs in a round are the spool syncs above; a buffer also syncs on its own when it writes a cursor reservation, and those syncs are not counted.
+
+`gonn_sync_round_overdue_seconds` (`sync round overdue seconds`) shows a round that hangs: it grows until the round ends. A slow disk lets it rise for a moment. It is 0 between rounds, however long `sync.interval` is.
 
 The `articles` and `metadata` series are always there. Filing articles changes only the article store, so `metadata` grows when a group is added or removed, or a control message is held or reviewed. A peer queue's series appears once its queue is opened, which happens at the start if the queue exists, or when the first article is queued for the peer, and stays until the daemon stops, also after the outbound agreement is removed. `peer remove` ends it, since it deletes the queue.
 
@@ -557,6 +560,7 @@ metabuf default size bytes: 1073729536
 metabuf default written bytes: 634
 sync rounds: 431
 sync round waiting: 0
+sync round overdue seconds: 0
 sync round p50: 17.5µs
 sync round p99: 9.9ms
 database articles syncs: 8
@@ -662,6 +666,7 @@ storage default capacity bytes: 1073741824
 | `metabuf <metabuf> size bytes`, `written bytes` | `gonn_metabuf_size_bytes`, `gonn_metabuf_written_bytes_total` |
 | `sync rounds` | `gonn_sync_rounds_total` |
 | `sync round waiting` | `gonn_sync_round_waiting` |
+| `sync round overdue seconds` | `gonn_sync_round_overdue_seconds` |
 | `sync round p50`, `p99` | `gonn_sync_round_duration_seconds` |
 | `database articles syncs`, `database metadata syncs`, `database queue <peer> syncs` | `_count` of `gonn_database_sync_duration_seconds` |
 | `database articles sync p50`, `p99`; `database metadata sync p50`, `p99`; `database queue <peer> sync p50`, `p99` | `gonn_database_sync_duration_seconds` |

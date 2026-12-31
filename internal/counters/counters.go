@@ -426,10 +426,10 @@ type Snapshot struct {
 	LegacyPeers []LegacyPeer
 	// SyncRounds counts the finished sync rounds, and SyncRoundDurations
 	// times each whole round. SyncRoundWaiting is the number of reader
-	// posts waiting for a round that has not started yet. SinceSyncRound is
-	// how long ago the last one finished, or gonn began them.
+	// posts waiting for a round that has not started yet. SyncRoundOverdue is
+	// for how long one has been running or due, and 0 between rounds.
 	SyncRounds         int64
-	SinceSyncRound     time.Duration
+	SyncRoundOverdue   time.Duration
 	SyncRoundDurations latency.Snapshot
 	SyncRoundWaiting   int
 	// Databases holds the syncs of the article store, then of the metadata

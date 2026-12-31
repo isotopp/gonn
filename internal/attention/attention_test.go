@@ -129,8 +129,8 @@ func TestEachItemOnBothSidesOfItsLimit(t *testing.T) {
 			func(s *site) { s.history[admissionSeries] = stop(3, 2) },
 			func(s *site) { s.history[admissionSeries] = stop(3, 6) }},
 		{"rounds", SyncStalled,
-			func(s *site) { s.Counters.SinceSyncRound = 5*time.Minute - time.Second },
-			func(s *site) { s.Counters.SinceSyncRound = 5 * time.Minute }},
+			func(s *site) { s.Counters.SyncRoundOverdue = 5*time.Minute - time.Second },
+			func(s *site) { s.Counters.SyncRoundOverdue = 5 * time.Minute }},
 		{"failed buffer", BufferFailed + " " + buffer,
 			func(s *site) { failed(s, "metadata") }, // It stops admission, which says enough.
 			func(s *site) { failed(s, "cycbuff:"+buffer) }},
@@ -403,7 +403,7 @@ func broken() List {
 	bad := healthy()
 	bad.Counters.Admission = admissionstate.Snapshot{State: admissionstate.Failed, Reason: errDisk.Error(),
 		Failed: []admissionstate.FailedStore{{Store: "articles", Err: errDisk}, {Store: "cycbuff:" + buffer, Err: errDisk}, {Store: "queue:" + peer, Err: errDisk}}}
-	bad.Counters.SinceSyncRound = 7 * time.Minute
+	bad.Counters.SyncRoundOverdue = 7 * time.Minute
 	bad.Counters.Expiries.LastFailed = now.Add(-9 * time.Hour)
 	bad.history[sessionsSeries], bad.history[nntpAcceptSeries] = always(98), always(1)
 	bad.history[failedLoginsSeries], bad.history[busyLoginsSeries] = always(1), always(1)

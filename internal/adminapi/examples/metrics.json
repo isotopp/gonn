@@ -376,6 +376,7 @@
     ],
     "sync_rounds": 3,
     "sync_round_waiting": 2,
+    "sync_round_overdue_seconds": 90,
     "sync_round": {
       "count": 3,
       "p50_seconds": 0.00175,
