@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"log/slog"
 
 	"gonn/internal/control"
 	"gonn/internal/metadata"
@@ -19,7 +20,7 @@ func (s *daemon) accountsOf(service string, names []string) (accounts []string) 
 	case "admin":
 		admins := s.admins.Accounts()
 		is = func(name string) bool { _, found := admins[name]; return found }
-	case "transit":
+	case metadata.TransitService:
 		is = registry.HasInbound
 	case "management":
 		is = func(name string) bool { _, found := registry.ManagementCredential(name); return found }
@@ -78,5 +79,21 @@ func (s *daemon) forgetRemovedReader(name string) {
 	s.mu.Unlock()
 	if !found {
 		s.ownEntries.ForgetReader(name)
+	}
+}
+
+// forgetUnknownReaders does the same at the start for all whose account is gone: that can
+// have happened while the daemon was stopped, or just before it crashed.
+func (s *daemon) forgetUnknownReaders(ctx context.Context) {
+	if !s.accountsFileExists() {
+		return
+	}
+	names, err := s.controls.ReaderLoginNames(ctx)
+	if err != nil {
+		slog.Warn("look in the journal for logins of removed readers", "error", err)
+		return
+	}
+	for _, name := range names {
+		s.forgetRemovedReader(name)
 	}
 }

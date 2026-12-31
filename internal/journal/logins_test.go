@@ -200,16 +200,45 @@ func TestLoginsWaitForTheStore(t *testing.T) {
 	}
 }
 
-// One reader with a script does not drive out the logins of others.
-func TestAReaderHasOnlySomeLoginsADay(t *testing.T) {
+// Nobody can drive out the logins of others, and nobody can hide a login behind many: one
+// more entry says that there were more, and from where the first of them came.
+func TestEachAccountHasOnlySomeLoginsADay(t *testing.T) {
 	t.Parallel()
-	s := newLoginSite(t)
-	for range 100 {
-		s.ReaderLogin("alice", address(1), "")
-	}
-	s.ReaderLogin("bob", address(1), "")
-	s.writeWaiting(t.Context())
-	if got := len(s.entries(metadata.LoginEntry)); got != maxLogins+1 {
-		t.Errorf("%d entries; want %d", got, maxLogins+1)
+	for name, test := range map[string]struct {
+		limit int
+		login func(s *loginSite, from netip.Addr)
+	}{
+		"admin": {200, func(s *loginSite, from netip.Addr) {
+			s.AdminLogin("kris", "admin", from, "")
+			s.AdminLogout("kris", "admin", from)
+		}},
+		"reader": {50, func(s *loginSite, from netip.Addr) {
+			s.ReaderLogin("alice", from, "")
+			s.ReaderLogout("alice", from)
+		}},
+		"peer": {50, func(s *loginSite, from netip.Addr) { s.PeerLogin("alice", "management", from, "") }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newLoginSite(t)
+			for range test.limit + 5 {
+				test.login(s, address(1))
+				s.writeWaiting(t.Context())
+			}
+			entries := s.entries(metadata.LoginEntry)
+			if len(entries) != test.limit+1 {
+				t.Fatalf("%d entries; want %d and one more", len(entries), test.limit)
+			}
+			first, last := entries[0], entries[test.limit]
+			if first.Action != "login" || last.Action != "login.limit" || last.Details != fmt.Sprintf("limit=%d", test.limit) ||
+				last.By != first.By || !slices.Equal(last.About, first.About) || last.Service != first.Service || last.Address != "192.0.0.1" {
+				t.Errorf("the last entry is %+v", last)
+			}
+			s.AdminLogin("zoe", "admin", address(2), "")
+			s.writeWaiting(t.Context())
+			if got := len(s.entries(metadata.LoginEntry)); got != test.limit+2 {
+				t.Errorf("%d entries after the login of another", got)
+			}
+		})
 	}
 }

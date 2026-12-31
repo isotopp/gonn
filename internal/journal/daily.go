@@ -20,14 +20,21 @@ type Daily struct {
 
 // Take counts a name at the time now, and reports whether it may come once more.
 func (d *Daily) Take(name string, now time.Time) bool {
+	may, _ := d.take(name, now)
+	return may
+}
+
+// take also reports whether this is the first time in the day that the name may not come.
+func (d *Daily) take(name string, now time.Time) (may, exceeded bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if day := now.UTC().Format(time.DateOnly); day != d.day {
 		d.day, d.count = day, map[string]int{}
 	}
-	if _, known := d.count[name]; d.count[name] >= d.Max || !known && len(d.count) >= maxDaily {
-		return false
+	count, known := d.count[name]
+	if count > d.Max || !known && len(d.count) >= maxDaily {
+		return false, false
 	}
-	d.count[name]++
-	return true
+	d.count[name]++ // At most to one more than Max.
+	return count < d.Max, count == d.Max
 }
