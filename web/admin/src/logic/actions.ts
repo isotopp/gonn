@@ -117,6 +117,7 @@ export const checks: Readonly<Record<string, string>> = {
 export const logins: Readonly<Record<string, string>> = {
   "login": "Log in",
   "logout": "Log out",
+  "login.limit": "More logins today, not listed",
   "login.failed": "Failed logins",
   "session.end": "End the sessions",
 };
