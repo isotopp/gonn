@@ -54,6 +54,6 @@ The operator can see:
 
 - each change of your request, with the username, and what you asked for before and after;
 - the first use of each management login in a day, from each address, for 90 days. Programs that use the API count too;
-- failed logins, with the address, for 90 days, and with the username if it is one of a peer.
+- failed logins, with the address, for 90 days, and with the username if it is one of a peer. If your news server feeds with a username that is none, the address goes after 30 days.
 
 The site's log has the changes and the failed logins as well, for as long as the operator keeps it.

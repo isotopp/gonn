@@ -53,6 +53,10 @@ const (
 	WebReaderService = "web-reader"
 )
 
+// TransitService is where peers log in over NNTP. A newsreader that does not send MODE
+// READER comes there too.
+const TransitService = "transit"
+
 // JournalEntry is something that happened to the site, such as a change or an attempt at
 // one.
 type JournalEntry struct {
@@ -236,8 +240,28 @@ WHERE kind = ?2 AND service IN (?3, ?4) AND EXISTS (SELECT 1 FROM json_each(abou
 	return tx.Commit()
 }
 
+// ReaderLoginNames lists the readers whose logins or failed logins the journal has.
+func (s *Store) ReaderLoginNames(ctx context.Context) (names []string, err error) {
+	rows, err := s.db.QueryContext(ctx, `
+SELECT DISTINCT value FROM journal, json_each(about) WHERE kind IN (?, ?) AND service IN (?, ?) ORDER BY value`,
+		LoginEntry, FailedLoginEntry, ReaderService, WebReaderService)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		names = append(names, name)
+	}
+	return names, rows.Err()
+}
+
 // ExpireJournal deletes the entries that are too old for their kind, and before that the
-// addresses of readers.
+// addresses of readers. A failed login of a peer keeps its address only if it names the peer:
+// else it can be that of a reader whose newsreader does not send MODE READER.
 func (s *Store) ExpireJournal(ctx context.Context, now time.Time) error {
 	for kind, limits := range journalLimits {
 		if limits.age == 0 {
@@ -248,8 +272,9 @@ func (s *Store) ExpireJournal(ctx context.Context, now time.Time) error {
 		}
 	}
 	_, err := s.db.ExecContext(ctx, `
-UPDATE journal SET address = '' WHERE kind IN (?, ?) AND service IN (?, ?) AND address <> '' AND max(at, until) < ?`,
-		LoginEntry, FailedLoginEntry, ReaderService, WebReaderService, now.Add(-ReaderAddressAge).UnixNano())
+UPDATE journal SET address = '' WHERE kind IN (?1, ?2) AND address <> '' AND max(at, until) < ?6
+	AND (service IN (?3, ?4) OR kind = ?2 AND service = ?5 AND about_count = 0)`,
+		LoginEntry, FailedLoginEntry, ReaderService, WebReaderService, TransitService, now.Add(-ReaderAddressAge).UnixNano())
 	return err
 }
 

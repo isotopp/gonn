@@ -297,11 +297,12 @@ How long the journal keeps what:
 | Changes by somebody, and what gonn did by itself | The last 10,000 of each, of any age. An entry about a reader stays when the account is removed. |
 | Logins and logouts of admins, and the first use in a day of a peer's login from an address | 90 days, at most 20,000 with those of readers |
 | Logins and logouts of readers in the browser | The same, but **the address goes after 30 days.** When you remove the account, all of them go. |
-| Failed logins, with the address, and the name if it is an account | 90 days, at most 10,000. Where readers log in, the address goes after 30 days. When you remove a reader, the name and the address go, and the number of tries stays. |
+| Failed logins, with the address, and the name if it is an account | 90 days, at most 10,000. Where readers log in, **the address goes after 30 days,** and also where peers log in over NNTP, unless the entry names a peer. When you remove a reader, the name and the address go, and the number of tries stays. |
 
-- **A newsreader that does not send [`MODE READER`](10-readers.md#newsreaders-must-send-mode-reader)** fails where peers log in. gonn takes it for a peer, so its address stays for 90 days, without the name.
+- **A newsreader that does not send [`MODE READER`](10-readers.md#newsreaders-must-send-mode-reader)** fails where peers log in. So an address there without the name of a peer can be that of a reader, and goes after 30 days too. Who types the name of a peer's login is taken for the peer: that address stays for 90 days.
+- **An account has a limit for each day:** 200 logins and logouts of an admin, 50 of a reader or peer. An entry `login.limit` says that there were more. The log has all logins of admins.
 - **The daily [expiry](12-maintenance.md#expiry) deletes what is too old.** If it does not run, all stays.
-- **If you take a reader out of the file while gonn is stopped,** only these times count.
+- **If you take a reader out of `readers.yaml` while gonn is stopped,** the next start deletes the logins. If the whole file is missing, gonn deletes nothing, since the file may only be lost.
 - **A backup** keeps what was there when you made it.
 
 **A change in the browser has the name of the admin,** and one by a peer's staff in their own app that of the peer, with their login. What gonn does by itself, such as a signed control message that takes effect, is by `gonn`.
@@ -331,7 +332,7 @@ You run the server, so you can see more of your readers than they may think. The
 | Posts that the [spam filter](#the-spam-filter) found or refused: the account, the Message-ID, the time and the reason, without the text | `storage/metadata.sqlite` | Everybody who posts | 30 days at most |
 | The address a post came from | The article, for the whole world | Everybody who posts | As long as the article exists anywhere |
 | Logins and logouts in the browser, with the address | `storage/metadata.sqlite`, in [the journal](#who-changed-what) | Web readers | 90 days, the address 30 days. All of it goes with the account. |
-| Failed logins, summed up by hour, with the address, and the name if it is an account | The same | Everybody | 90 days, the address 30 days, [with one exception](#who-changed-what). The name and the address go with the account. |
+| Failed logins, summed up by hour, with the address, and the name if it is an account | The same | Everybody | 90 days, the address 30 days. The name and the address go with the account. |
 | That you made, changed or removed the account, with its groups and limits | The same, and the log | Everybody | As one of the last 10,000 changes, also after the account is removed |
 | Failed logins, and all logins of admins, with name and address; refused connections with the address; posts to moderators, posts over a limit, and floods of posts, with the account | The log | Everybody | As long as you keep the log |
 

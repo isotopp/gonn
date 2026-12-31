@@ -73,7 +73,8 @@ These fields mean the same in every message:
 | `site checked` | `INFO` | `by`, `action`, `result` | Somebody ran `gonn storage check` or `gonn mail check`, or the same in the web admin interface. `result` is `done`, the error if it found something or could not be finished, or `stopped by` with the name of who stopped it. |
 | `groups removed` | `INFO` | `groups`, `count`, `of` | `gonn group apply`, or a `checkgroups` applied in the browser, removed these groups. `groups` has their names, `count` their number, and `of` the number of all that the change removed: many come in several lines. The line `site changed` after them says who did it. If that was wrong, add them again soon ([chapter 7](../handbook/07-groups.md#what-removing-a-group-does)). |
 | `write the failed logins to the journal` | `WARN` | `error` | `gonn admin log` lacks the failed logins of the last minute. gonn tries again each minute. Look at the disk. The log has each as `login failed`. |
-| `delete the logins of a removed reader from the journal` | `WARN` | `error` | A reader was removed, but the journal still has the logins. gonn tries again each minute, until it is restarted. After that, the address goes when it is 30 days old. Look at the disk. |
+| `delete the logins of a removed reader from the journal` | `WARN` | `error` | A reader was removed, but the journal still has the logins. gonn tries again each minute, and at the next start. Look at the disk. |
+| `look in the journal for logins of removed readers` | `WARN` | `error` | At the start, gonn could not look whether the journal has logins of readers whose account is gone. If there are any, they stay until the next start that can, and their addresses for 30 days. Look at the disk. |
 | `write the journal of changes` | `WARN` | `action`, `error` | The change was made, or failed, as the line before says, but `gonn admin log` will not show it. Look at the disk. If it failed, `admission state changed` comes with this line, and gonn takes no articles until a restart. |
 
 ## Stores, syncs and free space
@@ -270,7 +271,7 @@ Of the logins that succeed, gonn logs only those of admins. The [journal](cli.md
 | `removed the user database of a missing account` | `INFO` | `account` | At the start, gonn deleted the database of an account that is not in `nnrp/readers.yaml`. If you did not remove the account, restore both files. |
 | `remove the user databases of missing accounts` | `WARN` | `error` | That failed for the files in the error. The next start tries again. Correct their owner or mode. |
 | `remove the user database of a missing account` | `WARN` | `account`, `error` | The same, after a `reload` that dropped the account. |
-| `check the reader accounts file` | `WARN` | `error` | gonn cannot see whether `nnrp/readers.yaml` is there, so it deletes no database. Correct the owner or mode of the directory. |
+| `check the reader accounts file` | `WARN` | `error` | gonn cannot see whether `nnrp/readers.yaml` is there, so it deletes no database, and no logins from the journal. Correct the owner or mode of the directory. |
 
 ## The admin interface
 

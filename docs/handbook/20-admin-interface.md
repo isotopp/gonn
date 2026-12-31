@@ -498,6 +498,7 @@ $ gonn admin log --site /var/lib/gonn --kind all --about alice
 Read it from below. In the morning, alice logged in. In the afternoon, 20 logins from one network failed within seven minutes, five of them for alice and 15 for names that are no accounts, until gonn locked the address out. Then the admin kris ended both sessions of alice, with a new password.
 
 - **One entry of failed logins stands for an hour,** a service and an address. The time is that of the first try, `until` that of the last, and `count` the number. gonn writes it up to a minute later, so it can stand above an entry with a later time.
+- **`login.limit`** means that the account had [more logins that day](../reference/cli.md#logins-in-the-journal) than the journal takes. If it is an admin, look at the others in the log, as `login succeeded`: a script, or somebody who hides a login among many.
 - **A peer has only the first use of a day,** since its programs send the password with each request.
 - **`lockout=yes`** means that gonn [locked the address out](15-security.md#failed-logins-and-the-lockout). It does not count the tries that come after that.
 

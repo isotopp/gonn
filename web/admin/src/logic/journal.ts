@@ -181,10 +181,23 @@ export class Journal {
       this.show(data.entries);
       return;
     }
+    this.renew(data.entries);
     const newest = this.state.entries[0]!.id;
     this.fresh = data.entries.filter(({ id }) => id > newest);
     if (this.fresh.length !== this.state.arrived) {
       this.set({ arrived: this.fresh.length });
+    }
+  }
+
+  /** Puts newer versions in the place of what is shown: an entry of failed logins goes on for an hour. */
+  private renew(latest: readonly Entry[]): void {
+    const now = new Map(latest.map((entry) => [entry.id, entry]));
+    const entries = this.state.entries.map((entry) => {
+      const newer = now.get(entry.id);
+      return newer !== undefined && JSON.stringify(newer) !== JSON.stringify(entry) ? newer : entry;
+    });
+    if (entries.some((entry, at) => entry !== this.state.entries[at])) {
+      this.set({ entries });
     }
   }
 

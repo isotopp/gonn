@@ -162,6 +162,19 @@ it("has older entries on demand, and new ones only when asked for", async () => 
   expect(document.activeElement).toBe(one(".journal-list"));
 });
 
+it("shows the new numbers of an entry that goes on", async () => {
+  const failed = (count: number, more: Partial<Entry> = {}) => entry(1, { kind: "failed-login", by: "", action: "login.failed", about: [], about_count: 0, service: "admin", address: "192.0.2.1", count, ...more });
+  let entries = [failed(3)];
+  const { one, all, wait } = await open(paged(() => entries), "#/journal?kind=failed-login");
+  expect(one(".journal-entry").textContent).toContain("3 times");
+  entries = [entry(2, { kind: "failed-login" }), failed(500, { about: ["kris"], about_count: 1 })];
+  await wait(() => vi.advanceTimersByTimeAsync(10_000));
+  expect(all(".journal-entry")).toHaveLength(1);
+  expect(one(".journal-entry").textContent).toContain("500 times");
+  expect(one(".journal-action").textContent).toBe("Failed logins: kris");
+  expect(one(".journal-arrived").textContent).toContain("1 new");
+});
+
 it("says that there is nothing, or why nothing can be shown", async () => {
   const { root } = await open({ entries: [] });
   expect(root.textContent).toContain("Nothing has been changed yet.");

@@ -44,7 +44,8 @@ type Writer struct {
 	lost    atomic.Int64
 
 	failures failures
-	logins   Daily
+	// logins counts those of readers and peers.
+	logins, adminLogins Daily
 	// gone wakes the goroutine for the readers that failures.gone has.
 	gone chan struct{}
 }
@@ -53,7 +54,7 @@ type Writer struct {
 // that are accounts of a service, as the log names it. It is called without a lock.
 func New(store LoginStore, accounts func(service string, names []string) []string) *Writer {
 	return &Writer{store: store, entries: make(chan metadata.JournalEntry, waiting), gone: make(chan struct{}, 1),
-		failures: failures{now: time.Now, accounts: accounts}, logins: Daily{Max: maxLogins}}
+		failures: failures{now: time.Now, accounts: accounts}, logins: Daily{Max: maxLogins}, adminLogins: Daily{Max: maxAdminLogins}}
 }
 
 // Enter hands an entry to the Writer. It never waits: if too many wait already, the entry
