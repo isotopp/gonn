@@ -3,6 +3,7 @@ package nntp
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"path"
@@ -11,10 +12,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"gonn/internal/articles"
 	"gonn/internal/groups"
 	"gonn/internal/nntpwire"
 	"gonn/internal/reader"
+	"gonn/internal/searchlimit"
 )
 
 const readerBrowseTimeout = 30 * time.Second
@@ -79,18 +80,23 @@ func (s *nntpSession) selectReaderGroup(ctx context.Context, view *reader.View, 
 	if err != nil {
 		return s.reply(403, "Group temporarily unavailable")
 	}
-	s.readerGroup, s.readerArticle = name, stats.First
-	if err := s.reply(211, fmt.Sprintf("%d %d %d %s", stats.Count, stats.Low(), stats.High, name)); err != nil || !list {
-		return err
+	selected := func() error {
+		s.readerGroup, s.readerArticle = name, stats.First
+		return s.reply(211, fmt.Sprintf("%d %d %d %s", stats.Count, stats.Low(), stats.High, name))
 	}
-	output := s.block()
-	if err := group.Walk(ctx, numbers.first, min(numbers.last, stats.High), func(entry articles.GroupArticle) error {
-		_, err := fmt.Fprintf(output, "%d\r\n", entry.Number)
-		return err
-	}); err != nil {
-		return err
+	if !list {
+		return selected()
 	}
-	return finishReaderBlock(output)
+	numbers.last = min(numbers.last, stats.High)
+	started, err := s.writeNumbers(ctx, group, numbers, stats.Count, selected)
+	switch {
+	case started || err == nil:
+		return err
+	case errors.Is(err, searchlimit.ErrTooMany):
+		return s.tooManyLarge()
+	default:
+		return s.reply(403, "Group temporarily unavailable")
+	}
 }
 
 const overviewFormat = "Subject:\r\nFrom:\r\nDate:\r\nMessage-ID:\r\nReferences:\r\n:bytes\r\n:lines\r\n"

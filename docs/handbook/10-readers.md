@@ -238,7 +238,7 @@ gonn makes the header file by itself. A new article can be found about a second 
 
 These numbers are fixed. A program that takes the results slowly keeps its own account from searching again, but none of the four places: gonn collects some results and gives the place to others while it sends them. `XPAT` for a single Message-ID does not wait for others.
 
-**Newsreaders that load many headers at once** have similar limits: `OVER`, `XOVER`, `HDR` and `XHDR` over more than 1,000 articles, and `NEWNEWS` over more than 1,000 entries of the history, [take turns](../reference/nntp-responses.md#long-ranges). A newsreader that loads 50,000 headers gets them all, and waits only while others load as many. Up to 1,000 articles it never waits.
+**Newsreaders that load many headers at once** have similar limits: `OVER`, `XOVER`, `HDR`, `XHDR` and `LISTGROUP` over more than 1,000 articles, and `NEWNEWS` over more than 1,000 entries of the history, [take turns](../reference/nntp-responses.md#long-ranges). A newsreader that loads 50,000 headers gets them all, and waits only while others load as many. Up to 1,000 articles it never waits.
 
 ## Message of the day
 

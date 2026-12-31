@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 
 	"gonn/internal/articles"
 	"gonn/internal/counters"
@@ -11,9 +12,9 @@ import (
 	"gonn/internal/searchlimit"
 )
 
-// freeArticles is how many articles of a range HDR, XHDR, OVER and XOVER read
-// without waiting for others. A newsreader that opens a group with up to as many
-// never waits. NEWNEWS reads one page of history without waiting.
+// freeArticles is how many articles of a range HDR, XHDR, OVER, XOVER and
+// LISTGROUP read without waiting for others. A newsreader that opens a group with
+// up to as many never waits. NEWNEWS reads one page of history without waiting.
 const freeArticles = newnewsPage
 
 // shortOutput is how many bytes of lines a short command collects before it
@@ -177,6 +178,58 @@ func (s *nntpSession) writeArticles(ctx context.Context, turns *turns, group rea
 		return started, err
 	}
 	return started || found, write()
+}
+
+// writeNumbers answers LISTGROUP with the numbers of the articles in a range of a
+// group of count articles, after the reply that follow sends. It reports whether it
+// has sent that. More than freeArticles numbers take turns, of searchBatch each.
+func (s *nntpSession) writeNumbers(ctx context.Context, group reader.Group, numbers readerRange, count int64, follow func() error) (started bool, err error) {
+	write := func(ctx context.Context, turns *turns) error {
+		turnOver := errors.New("the turn is over")
+		var output bytes.Buffer
+		block := s.block()
+		for done := false; !done; {
+			if err := turns.take(ctx); err != nil {
+				return err
+			}
+			listed := 0
+			err := group.Walk(ctx, numbers.first, numbers.last, func(entry articles.GroupArticle) error {
+				fmt.Fprintf(&output, "%d\r\n", entry.Number)
+				numbers.first = entry.Number + 1
+				if listed++; listed == searchBatch {
+					return turnOver
+				}
+				return nil
+			})
+			turns.give()
+			if done = err == nil; !done && !errors.Is(err, turnOver) {
+				return err
+			}
+			if !started {
+				started = true
+				if err := follow(); err != nil {
+					return err
+				}
+			}
+			if _, err := output.WriteTo(block); err != nil {
+				return err
+			}
+		}
+		return finishReaderBlock(block)
+	}
+	// Most groups are small, which their count tells without a look at the range.
+	long := false
+	if count > freeArticles {
+		if long, err = longRange(ctx, group, numbers); err != nil {
+			return false, err
+		}
+	}
+	if long {
+		err = s.inTurns(ctx, write)
+	} else {
+		err = write(ctx, nil)
+	}
+	return started, err
 }
 
 // tooManyLarge answers a long command that got no turn.

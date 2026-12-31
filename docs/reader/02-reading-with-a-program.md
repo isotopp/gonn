@@ -77,7 +77,7 @@ These names are also those of Thunderbird 162. We took them from the program, an
 
 The site answers `403 Too many searches at once; try again later` when a search waited ten seconds for others. You can run one at a time, and those in the browser count too. Wait a moment, and search again.
 
-The same can happen when your program loads the headers of more than 1,000 articles at once: `403 Too many large requests at once; try again later`. Try again, or let it load fewer.
+The same can happen when your program loads the headers or the numbers of more than 1,000 articles at once: `403 Too many large requests at once; try again later`. Try again, or let it load fewer.
 
 The [newsreader in the browser](browser/06-finding.md#articles-in-all-groups) searches all groups at once.
 
