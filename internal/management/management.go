@@ -40,6 +40,7 @@ import (
 	"gonn/internal/storage"
 	"gonn/internal/syncround"
 	"gonn/internal/userdb"
+	"gonn/internal/webapi"
 	"gonn/internal/weblogin"
 	"gonn/internal/webserver"
 	"gonn/web"
@@ -51,6 +52,7 @@ const (
 	// listener, so that the metrics can be read while that one is full.
 	metricsConnections = 32
 
+	peersPrefix              = "/peers/api/"
 	subscriptionRoute        = "/peers/api/v1/{peer}/subscription"
 	managementBasicChallenge = `Basic realm="gonn peer subscriptions", charset="UTF-8"`
 	// managementService names the management API in login failure lines, and
@@ -373,6 +375,11 @@ func (s *Service) PrepareHTTPS(cfg site.WebSettings) (*Change, error) {
 		return nil, fmt.Errorf("bind HTTPS management listener: %w", err)
 	}
 	server := webserver.New(s.trackManagementRequests(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The interfaces of readers and admins set these themselves. Here the peers' one
+		// has them on every answer, also where no call takes the request.
+		if strings.HasPrefix(r.URL.Path, peersPrefix) {
+			webapi.SetHeaders(w.Header())
+		}
 		// ServeMux would redirect to the path without the dots. Browsers
 		// resolve them before they ask, so no link needs that.
 		if leadsUpwards(r.URL.EscapedPath()) {
@@ -456,6 +463,7 @@ func (s *Service) trackManagementRequests(handler http.Handler) http.Handler {
 		work.mu.Lock()
 		if work.closed {
 			work.mu.Unlock()
+			webapi.SetHeaders(w.Header())
 			if strings.HasPrefix(r.URL.Path, readerapi.Prefix) {
 				readerapi.RefuseUnavailable(w, r)
 				return
@@ -512,7 +520,6 @@ func (s *Service) Address() string {
 // that the exact verifier and scope still belong to the user while holding the
 // lock at the point it reads or changes the peer's subscription.
 func (s *Service) authenticateManagement(w http.ResponseWriter, r *http.Request, peer string) (peers.ManagementCredential, bool) {
-	w.Header().Set("Cache-Control", "no-store")
 	if r.TLS == nil {
 		// The listener has nothing but HTTPS, so no client sees this.
 		http.Error(w, "HTTPS required", http.StatusBadRequest)

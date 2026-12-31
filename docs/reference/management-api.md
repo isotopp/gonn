@@ -73,7 +73,7 @@ The handbooks have no switch of their own: they are there whenever `web.enabled`
 
 A path with `..` in it answers `404` on the whole listener.
 
-The pages and their files load nothing from other hosts and have no inline scripts or styles. They are sent with `X-Content-Type-Options: nosniff` and this `Content-Security-Policy`:
+The pages and their files load nothing from other hosts and have no inline scripts or styles. They are sent with `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` and this `Content-Security-Policy`:
 
 ```text
 default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
@@ -124,7 +124,7 @@ Usernames are unique across all peers. A login can access only the peer it belon
 
 Failed logins count together with those on NNTP and of web readers. After repeated failures a login is answered only after a wait, and after more the address is locked out ([chapter 15](../handbook/15-security.md#failed-logins-and-the-lockout) of the handbook). It then gets `429` at once, without a password check, with `Retry-After` set to `GONN_LOGIN_LOCKOUT` in seconds, an upper bound on the time left.
 
-Every response to these calls carries `Cache-Control: no-store`. A `401` carries `WWW-Authenticate: Basic realm="gonn peer subscriptions", charset="UTF-8"`.
+Every response below `/peers/api/`, also an error, carries `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` and `Cross-Origin-Resource-Policy: same-origin`. A `401` carries `WWW-Authenticate: Basic realm="gonn peer subscriptions", charset="UTF-8"`.
 
 ## `GET /peers/api/v1/{peer}/subscription`
 
