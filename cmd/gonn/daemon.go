@@ -596,6 +596,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		server.management.Close()
 	}()
 	server.warnExposedMetrics()
+	server.warnShortMetricsToken()
 	warnLegacyPeers(registry)
 	stopOutbound := server.outbound.Start(ctx)
 	defer stopOutbound()
@@ -787,7 +788,7 @@ func (s *daemon) managementLocked(fn func(management.Daemon)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	fn(management.Daemon{
-		Registry: s.peers, Web: s.cfg.Web, MetricsTokenFile: s.cfg.Metrics.TokenFile,
+		Registry: s.peers, Web: s.cfg.Web,
 		PeerRoot: s.peerRoot(), PublishRegistry: s.publishPeerRegistry,
 	})
 }

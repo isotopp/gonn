@@ -791,6 +791,25 @@ func (cfg Config) CheckTokenFile(site string) error {
 	return secretFileError("metrics.token-file", err)
 }
 
+// Token reads the token of the metrics from its file. An error names neither the file
+// nor what is in it.
+func (m MetricsSettings) Token(site string) (string, error) {
+	// The file can change between reloads, so its mode is checked each time.
+	path := sitefile.Path(site, m.TokenFile)
+	if err := sitefile.CheckPrivate(path); err != nil {
+		return "", secretFileError("metrics.token-file", err)
+	}
+	raw, err := os.ReadFile(path)
+	token := strings.TrimSpace(string(raw))
+	if err == nil && token == "" {
+		err = errors.New("it is empty")
+	}
+	if err != nil {
+		return "", secretFileError("metrics.token-file", err)
+	}
+	return token, nil
+}
+
 // GenerateCertificate writes a self-signed certificate for localhost, valid
 // for a year, and its key to the files named in files.
 func GenerateCertificate(site string, files TLSSettings) error {

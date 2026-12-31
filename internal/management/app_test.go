@@ -43,7 +43,7 @@ func TestEachAppIsServedWhileItIsSwitchedOn(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(h.site, "token"), []byte("fixture\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	h.daemon.set(func(d *fakeDaemon) { d.tokenFile = "token" })
+	h.setTokenFile("token")
 	assets := map[string][]string{}
 	for _, app := range []string{"/peers/", "/readers/", "/admin/"} {
 		for _, link := range linksOf(h.do(request{path: app + "v1/"}).body) {
@@ -342,7 +342,7 @@ func TestNoAnswerIsTakenForAPage(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(h.site, "token"), []byte("fixture\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	h.daemon.set(func(d *fakeDaemon) { d.tokenFile = "token" })
+	h.setTokenFile("token")
 	for _, c := range []struct {
 		req         request
 		status      int

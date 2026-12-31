@@ -276,6 +276,8 @@ gonn config set --site /var/lib/gonn web.enabled true
 
 The file is read on every request; replace it to rotate the token, no reload needed. Give Prometheus a copy. Peer management logins cannot read metrics.
 
+Use a long random token, as above: gonn warns of one with fewer than 32 characters, since it could be guessed. It logs wrong tokens as `metrics token refused`, at most once a minute with their number, and locks no address out for them. After a change of the token, that line means that Prometheus still has the old one.
+
 ### Scrape configuration
 
 [`examples/prometheus/scrape.yml`](../examples/prometheus/scrape.yml) has a job for each endpoint, and a blackbox probe of the NNTP listeners. Scrape every 15 to 60 seconds.
@@ -518,7 +520,9 @@ After that, most lines are warnings or errors about something that went wrong. T
 | `the header file is not tidied up, gonn tries again` | Old parts of the file could not be deleted or synced. Searches are not affected, but the space is not free. Logged once until it works again. |
 | `the header file waits for space`, `the header file cannot be written, gonn tries again` | New articles are not in searches until it goes on, with the reason. `the header file goes on` follows. |
 | `the new header file is given up, the old one stays in use`, `the header file cannot be made again now, the old one stays in use` | A rebuild stopped or did not begin, usually for lack of space, with the reason (chapter 17). |
+| `metrics token refused` | Somebody asked for `/metrics` with a wrong token: how often since the last such line, and the latest address. |
 | `metrics token unavailable` | The token file is missing or empty, or group or others can read it. |
+| `metrics token has fewer than 32 characters` | The token could be guessed; make a longer one. Logged at start, on `reload` and on `config set`. |
 | `login failed` | A failed login, with the service, the name and the client's address. Feed these to fail2ban (chapter 15). |
 | `logins find no free place` | All places for password checks were taken, so logins were refused, with the service, their number and the latest address ([chapter 17](17-troubleshooting.md#logins-are-refused-or-slow)). |
 | `login lockout started`, `login lockout refused attempts`, `login lockout ended` | An address was locked out after repeated failed logins, how many logins from it were refused in the last minute, and when that ended (chapter 15). |

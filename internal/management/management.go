@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -143,9 +144,8 @@ type Options struct {
 // Daemon is the daemon state the management handlers read and change. It
 // is valid only inside the function passed to Options.Locked.
 type Daemon struct {
-	Registry         peers.Registry
-	Web              site.WebSettings
-	MetricsTokenFile string
+	Registry peers.Registry
+	Web      site.WebSettings
 	// PeerRoot is the directory of the peer directories.
 	PeerRoot string
 	// PublishRegistry replaces the daemon's peer registry.
@@ -189,7 +189,12 @@ type Service struct {
 	webMux  atomic.Pointer[http.ServeMux]
 	// metricsListener serves metrics over plain HTTP when enabled.
 	metricsListener *managementEndpoint
-	managementWork  managementRequests
+	// metricsSettings are those in use, for the token of the HTTPS listener.
+	metricsSettings atomic.Pointer[site.MetricsSettings]
+	// wrongTokens and tokenErrors are the requests with a token that got no metrics.
+	wrongTokens    repeats[netip.Addr]
+	tokenErrors    repeats[error]
+	managementWork managementRequests
 	// stopping is closed by Close, and ends the waits for a hashing slot.
 	stopping chan struct{}
 	// logins is the way in for the logins of all web apps.
@@ -257,9 +262,15 @@ func New(options Options) *Service {
 		spam:      options.Spam,
 		spamStats: options.SpamStats,
 		stopping:  stopping,
-		logins:    weblogin.New(failures, stopping),
-		failures:  failures,
-		journal:   options.Journal, peerEntries: journal.Daily{Max: maxPerDay}, peerLogins: journal.Daily{Max: 1},
+		wrongTokens: repeats[netip.Addr]{log: func(count int, latest netip.Addr) {
+			slog.Warn("metrics token refused", "count", count, "addr", latest)
+		}},
+		tokenErrors: repeats[error]{log: func(count int, latest error) {
+			slog.Warn("metrics token unavailable", "count", count, "error", latest)
+		}},
+		logins:   weblogin.New(failures, stopping),
+		failures: failures,
+		journal:  options.Journal, peerEntries: journal.Daily{Max: maxPerDay}, peerLogins: journal.Daily{Max: 1},
 		verify:   verify,
 		users:    options.Users,
 		peersApp: options.PeersApp, readersApp: options.ReadersApp, adminApp: options.AdminApp,
@@ -320,7 +331,7 @@ type Change struct {
 	opened bool
 	// publish, when set, puts the routes, the trusted proxies and the limit for
 	// the connections of an address of the new settings in use, and offers the
-	// admin interface or ends its sessions.
+	// admin interface or ends its sessions. For metrics it does so with the settings.
 	publish func()
 }
 

@@ -2,14 +2,12 @@ package management
 
 import (
 	"crypto/subtle"
-	"errors"
-	"log/slog"
 	"net/http"
-	"os"
 	"strings"
+	"sync"
+	"time"
 
 	"gonn/internal/site"
-	"gonn/internal/sitefile"
 	"gonn/internal/webserver"
 )
 
@@ -19,11 +17,14 @@ const prometheusContentType = "text/plain; version=0.0.4; charset=utf-8"
 // listener to a client presenting the token from metrics.token-file. The
 // file is read for each request, so the token can be rotated in place.
 // Without a token file the endpoint does not exist.
+//
+// Anybody can ask, so without a token there is no look at the disk, and never
+// one at the daemon's mutex. Wrong tokens lock nobody out: after a change of the
+// token, Prometheus would lose its address for all logins.
 func (s *Service) serveAuthenticatedMetrics(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	var tokenFile string
-	s.locked(func(d Daemon) { tokenFile = d.MetricsTokenFile })
-	if tokenFile == "" {
+	settings := s.metricsSettings.Load()
+	if settings == nil || settings.TokenFile == "" {
 		http.NotFound(w, r)
 		return
 	}
@@ -31,29 +32,70 @@ func (s *Service) serveAuthenticatedMetrics(w http.ResponseWriter, r *http.Reque
 		http.Error(w, "HTTPS required", http.StatusBadRequest)
 		return
 	}
-	// The file can change between reloads, so its mode is checked here too.
-	path := sitefile.Path(s.site, tokenFile)
-	err := sitefile.CheckPrivate(path)
-	var raw []byte
-	if err == nil {
-		raw, err = os.ReadFile(path)
+	presented, found := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !found {
+		refuseMetrics(w)
+		return
 	}
-	token := strings.TrimSpace(string(raw))
-	if err == nil && token == "" {
-		err = errors.New("the file is empty")
-	}
+	token, err := settings.Token(s.site)
 	if err != nil {
-		slog.Warn("metrics token unavailable", "file", tokenFile, "error", err)
+		s.tokenErrors.add(err)
 		http.Error(w, "Metrics unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	presented, found := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !found || subtle.ConstantTimeCompare([]byte(presented), []byte(token)) != 1 {
-		w.Header().Set("WWW-Authenticate", `Bearer realm="gonn metrics"`)
-		http.Error(w, "Authentication required", http.StatusUnauthorized)
+	if subtle.ConstantTimeCompare([]byte(presented), []byte(token)) != 1 {
+		s.wrongTokens.add(s.logins.ClientAddress(r))
+		refuseMetrics(w)
 		return
 	}
 	s.serveMetrics(w, r)
+}
+
+func refuseMetrics(w http.ResponseWriter) {
+	w.Header().Set("WWW-Authenticate", `Bearer realm="gonn metrics"`)
+	http.Error(w, "Authentication required", http.StatusUnauthorized)
+}
+
+// repeatsLogInterval is how often a repeats logs at most.
+const repeatsLogInterval = time.Minute
+
+// repeats logs what others can make happen as often as they like: the first at once, and
+// what comes in the time after a line together at its end.
+type repeats[T any] struct {
+	// log gets how many there were since the last line, and the latest.
+	log func(count int, latest T)
+
+	mu     sync.Mutex
+	count  int
+	latest T
+	// logging is true until repeatsLogInterval after the last line.
+	logging bool
+}
+
+func (r *repeats[T]) add(latest T) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.count++
+	r.latest = latest
+	if !r.logging {
+		r.flush()
+	}
+}
+
+// flush requires mu. It logs what is not logged yet, if there is anything, and looks
+// again after repeatsLogInterval.
+func (r *repeats[T]) flush() {
+	r.logging = r.count > 0
+	if !r.logging {
+		return
+	}
+	r.log(r.count, r.latest)
+	r.count = 0
+	time.AfterFunc(repeatsLogInterval, func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.flush()
+	})
 }
 
 func (s *Service) serveMetrics(w http.ResponseWriter, r *http.Request) {
@@ -63,9 +105,10 @@ func (s *Service) serveMetrics(w http.ResponseWriter, r *http.Request) {
 }
 
 // PrepareMetrics opens the plain-HTTP metrics listener when it is enabled,
-// reusing the running one if its address is unchanged.
+// reusing the running one if its address is unchanged. The change also sets the
+// token file of the HTTPS listener.
 func (s *Service) PrepareMetrics(cfg site.MetricsSettings) (*Change, error) {
-	change := &Change{slot: &s.metricsListener}
+	change := &Change{slot: &s.metricsListener, publish: func() { s.metricsSettings.Store(&cfg) }}
 	if !cfg.Enabled {
 		return change, nil
 	}

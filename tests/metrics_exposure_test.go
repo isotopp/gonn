@@ -1,6 +1,8 @@
 package tests
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -56,4 +58,42 @@ func TestExposedMetricsListenerIsWarnedAbout(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A token that somebody made up can be guessed, so gonn warns of a short one, but takes
+// it: sites with one go on working.
+func TestAShortMetricsTokenIsWarnedAbout(t *testing.T) {
+	t.Parallel()
+	const warning = "WARN metrics token has fewer than 32 characters"
+	binary := buildControlTestBinary(t)
+	siteDir := shortControlTestDir(t)
+	initControlTestSite(t, binary, siteDir)
+	token := filepath.Join(siteDir, "metrics.token")
+	write := func(text string) {
+		t.Helper()
+		if err := os.WriteFile(token, []byte(text+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	short := strings.Repeat("s", 31)
+	write(short)
+	editSiteConfig(t, siteDir, func(cfg *site.Config) {
+		cfg.Web.Enabled = true
+		cfg.Web.Address = "127.0.0.1:0"
+		cfg.Metrics.TokenFile = "metrics.token"
+	})
+	s := &syncRoundSite{t: t, binary: binary, site: siteDir}
+	s.start()
+	t.Cleanup(s.stop)
+	expectLogged(t, s, warning, 1)
+	s.control("reload")
+	expectLogged(t, s, warning, 2)
+	expectLogged(t, s, short, 0)
+	write(short + "s")
+	s.control("reload")
+	expectLogged(t, s, warning, 2)
+	// Without the listener nobody can try a token.
+	write(short)
+	s.control("config", "set", "web.enabled", "false")
+	expectLogged(t, s, warning, 2)
 }
