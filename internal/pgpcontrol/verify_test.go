@@ -240,6 +240,11 @@ func TestHashesAndVersions(t *testing.T) {
 			}
 		}
 	}
+	// A key that is withdrawn is told as that, whatever the hash.
+	revoked := m.ring(packed(tagSignature, m.sign(classRevocation, 8, nil, nil, m.part.asSigned())...))
+	if got := Check(revoked, m.message(func(text []byte) []byte { return m.sign(classBinary, 1, nil, nil, text) }), today); got.Outcome != Bad || got.Reason != "the key is revoked" {
+		t.Errorf("MD5 by a revoked key: %+v", got)
+	}
 	// The two classes are not the same.
 	if got := Check(keys, m.message(func(text []byte) []byte { return m.sign(classText, 8, nil, nil, text) }), today); got.Outcome != Bad {
 		t.Errorf("class 01 over a text with LF: %+v", got)

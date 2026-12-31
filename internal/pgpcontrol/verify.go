@@ -183,9 +183,6 @@ func (k Key) check(signer *signer, sig signaturePacket, text []byte, now time.Ti
 		return unchecked("%v of the signature", err)
 	case err != nil:
 		return Result{Outcome: Bad, Reason: "the signature does not fit the article"}
-	case hashes[sig.hash] == crypto.MD5 && signer.packet[0] > 3:
-		// Whoever has a newer key has a better hash too. A revocation counts with any.
-		return unchecked("the signature uses MD5, which gonn takes only from keys of version 3 and older")
 	case sig.critical != 0:
 		return Result{Outcome: Bad, Reason: fmt.Sprintf("the signature has a condition of type %d, which gonn does not know", sig.critical)}
 	case signer.revoked:
@@ -200,6 +197,9 @@ func (k Key) check(signer *signer, sig signaturePacket, text []byte, now time.Ti
 		return unchecked("the key is from the future")
 	case !signer.bound.IsZero() && !now.Before(signer.bound):
 		return unchecked("the subkey no longer belongs to the key")
+	case hashes[sig.hash] == crypto.MD5 && signer.packet[0] > 3:
+		// Whoever has a newer key has a better hash too. A revocation counts with any.
+		return unchecked("the signature uses MD5, which gonn takes only from keys of version 3 and older")
 	}
 	return Result{Outcome: Good, Fingerprint: k.Fingerprint, SignedAt: sig.created,
 		KeyExpired: !signer.expires.IsZero() && !now.Before(signer.expires)}
