@@ -112,6 +112,8 @@ Thanks to [go-while](https://github.com/go-while), who examined v0.10.0 and repo
 - The release publishes only the two images that it has built and tried, and the workflows name their actions by commit.
 - `make control-keys` adds what is new in a published key, and takes nothing away.
 
+Epics: [security](developer/done/2026-12-30-security-review/), [security advisories](developer/done/2026-12-30-advisories-review/), whose second half is in v0.12.0.
+
 ## v0.10.0 (2026-12-30)
 
 Epic: [control messages without GnuPG](developer/done/2026-12-30-drop-gnupg/) ([demo](developer/done/2026-12-30-drop-gnupg/demo.md)).

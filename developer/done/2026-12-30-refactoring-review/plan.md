@@ -51,7 +51,7 @@ The proposals use the terms of the skill `codebase-design`: module, interface, d
 
 ## All four reviews
 
-Four reviews of the whole code ran side by side: security, refactoring, [monitoring](../2026-12-30-monitoring-review/plan.md) and [tests](../2026-12-30-test-review/plan.md).
+Four reviews of the whole code ran side by side: [security](../2026-12-30-security-review/plan.md), refactoring, [monitoring](../2026-12-30-monitoring-review/plan.md) and [tests](../2026-12-30-test-review/plan.md).
 
 - **Start:** 2026-12-30, at `e597fcd7`, when the epic [drop-gnupg](../2026-12-30-drop-gnupg/) was in `main`. All four look at that commit.
 - **The work runs one after the other:** security, since gonn is in use; refactoring; monitoring, since counting is less work once the three JSON interfaces share more code; tests last, since the others move them.

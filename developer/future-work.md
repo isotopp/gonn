@@ -13,6 +13,7 @@ What holds in any case:
 - A change of the password or the second factor asks for the present password, and for a code if the factor is on. It ends all other sessions of the account.
 - A code works once, and wrong codes count as failed logins.
 - The secret of a second factor cannot be hashed, unlike a password. It is in a private file, and never in a log, an answer after the setup, or the audit log.
+- A session of a reader ends after a fixed time, and a reader can log out everywhere.
 - Who loses the device has recovery codes, and otherwise the operator, who switches the factor off with a command.
 
 Open questions:
