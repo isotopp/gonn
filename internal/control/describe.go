@@ -165,6 +165,12 @@ type description struct {
 	secrets   []string
 }
 
+// hasLogin reports whether an address has a login, as in user:password@host.
+func hasLogin(address string) bool {
+	login, _, found := strings.Cut(address, "@")
+	return found && strings.Contains(login, ":")
+}
+
 func (d *description) add(arg Arg, value string, all []string) {
 	switch arg.Kind {
 	case Shown:
@@ -174,8 +180,9 @@ func (d *description) add(arg Arg, value string, all []string) {
 			d.detail(arg.Name, value)
 		}
 	case Setting:
-		// The value for a mistyped name can be a secret too.
-		if !d.isSetting(all[0]) || soundsSecret(all[0]) {
+		// The value for a mistyped name can be a secret too, and an address can have
+		// a password in it.
+		if !d.isSetting(all[0]) || soundsSecret(all[0]) || hasLogin(value) {
 			d.secrets = append(d.secrets, value)
 			return
 		}

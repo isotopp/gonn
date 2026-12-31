@@ -50,6 +50,8 @@ func TestALongRangeThatFailsGivesItsTurnBack(t *testing.T) {
 	s := &nntpSession{service: service, conn: conn, reader: bufio.NewReader(conn)}
 	broken := errors.New("a broken disk")
 	for range 3 {
+		// The end of a command sets it, and the session clears it before the next.
+		_ = conn.SetReadDeadline(time.Time{})
 		err := s.inTurns(t.Context(), func(ctx context.Context, turns *turns) error {
 			if err := turns.take(ctx); err != nil {
 				return err
