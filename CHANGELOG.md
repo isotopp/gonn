@@ -27,7 +27,7 @@ Thanks to [go-while](https://github.com/go-while), who examined v0.10.0 and repo
 - **A new name or password for a peer's feed ends its [open sessions](docs/handbook/08-peers.md#rotating-credentials).** They finish the transfers in progress and close. Before, they went on with the old login.
 - **Commands send nothing to the gonn of another user.** Without `--site` and `GONN_SITE`, a command looks in the current directory, which can be somebody else's.
 - **The hooks for the certificate no longer write as root** in a directory that can belong to gonn.
-- **The journal leaves out the value of a setting that gonn does not know,** since it can be a password.
+- **The journal leaves out the value of a setting that gonn does not know,** since it can be a password, and an address with a password in it.
 - **You can see who logged in, and from where.** The [journal](docs/handbook/20-admin-interface.md#logins) has the logins of admins, readers and peers on the web, and sessions that somebody ended. Failed logins of all services are summed up by hour and address, so nobody can fill the journal with them. [Chapter 20](docs/handbook/20-admin-interface.md#after-a-break-in) says how to use this after a break-in.
 - **You are told when somebody guesses passwords:** `gonn_logins_total` counts logins by service and result, and two alerts look at it.
 - **gonn warns at the start if others can write to the site directory.**
