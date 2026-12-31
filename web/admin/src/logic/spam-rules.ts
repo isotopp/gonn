@@ -133,7 +133,7 @@ export const lastHitText = ({ last_hit }: RuleNow, now: number): string => (last
 
 /** What cut articles mean, or "" without any. */
 export function cutText(cut: number): string {
-  return cut === 0 ? "" : `${numberText(cut)} ${cut === 1 ? "article was" : "articles were"} not tried against all rules since gonn started, since that would have taken too much work. The rules at the end are left out first.`;
+  return cut === 0 ? "" : `${numberText(cut)} ${cut === 1 ? "article was" : "articles were"} not tried against all rules since gonn started, since that would have taken too much work. Rules that take much work are left out.`;
 }
 
 /** What a check of an article found, in words. */
