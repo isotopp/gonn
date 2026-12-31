@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -39,6 +40,7 @@ import (
 	"gonn/internal/storage"
 	"gonn/internal/syncround"
 	"gonn/internal/userdb"
+	"gonn/internal/webapi"
 	"gonn/internal/weblogin"
 	"gonn/internal/webserver"
 	"gonn/web"
@@ -50,6 +52,7 @@ const (
 	// listener, so that the metrics can be read while that one is full.
 	metricsConnections = 32
 
+	peersPrefix              = "/peers/api/"
 	subscriptionRoute        = "/peers/api/v1/{peer}/subscription"
 	managementBasicChallenge = `Basic realm="gonn peer subscriptions", charset="UTF-8"`
 	// managementService names the management API in login failure lines, and
@@ -143,9 +146,8 @@ type Options struct {
 // Daemon is the daemon state the management handlers read and change. It
 // is valid only inside the function passed to Options.Locked.
 type Daemon struct {
-	Registry         peers.Registry
-	Web              site.WebSettings
-	MetricsTokenFile string
+	Registry peers.Registry
+	Web      site.WebSettings
 	// PeerRoot is the directory of the peer directories.
 	PeerRoot string
 	// PublishRegistry replaces the daemon's peer registry.
@@ -189,7 +191,12 @@ type Service struct {
 	webMux  atomic.Pointer[http.ServeMux]
 	// metricsListener serves metrics over plain HTTP when enabled.
 	metricsListener *managementEndpoint
-	managementWork  managementRequests
+	// metricsSettings are those in use, for the token of the HTTPS listener.
+	metricsSettings atomic.Pointer[site.MetricsSettings]
+	// wrongTokens and tokenErrors are the requests with a token that got no metrics.
+	wrongTokens    repeats[netip.Addr]
+	tokenErrors    repeats[error]
+	managementWork managementRequests
 	// stopping is closed by Close, and ends the waits for a hashing slot.
 	stopping chan struct{}
 	// logins is the way in for the logins of all web apps.
@@ -257,9 +264,15 @@ func New(options Options) *Service {
 		spam:      options.Spam,
 		spamStats: options.SpamStats,
 		stopping:  stopping,
-		logins:    weblogin.New(failures, stopping),
-		failures:  failures,
-		journal:   options.Journal, peerEntries: journal.Daily{Max: maxPerDay}, peerLogins: journal.Daily{Max: 1},
+		wrongTokens: repeats[netip.Addr]{log: func(count int, latest netip.Addr) {
+			slog.Warn("metrics token refused", "count", count, "addr", latest)
+		}},
+		tokenErrors: repeats[error]{log: func(count int, latest error) {
+			slog.Warn("metrics token unavailable", "count", count, "error", latest)
+		}},
+		logins:   weblogin.New(failures, stopping),
+		failures: failures,
+		journal:  options.Journal, peerEntries: journal.Daily{Max: maxPerDay}, peerLogins: journal.Daily{Max: 1},
 		verify:   verify,
 		users:    options.Users,
 		peersApp: options.PeersApp, readersApp: options.ReadersApp, adminApp: options.AdminApp,
@@ -320,7 +333,7 @@ type Change struct {
 	opened bool
 	// publish, when set, puts the routes, the trusted proxies and the limit for
 	// the connections of an address of the new settings in use, and offers the
-	// admin interface or ends its sessions.
+	// admin interface or ends its sessions. For metrics it does so with the settings.
 	publish func()
 }
 
@@ -362,6 +375,11 @@ func (s *Service) PrepareHTTPS(cfg site.WebSettings) (*Change, error) {
 		return nil, fmt.Errorf("bind HTTPS management listener: %w", err)
 	}
 	server := webserver.New(s.trackManagementRequests(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The interfaces of readers and admins set these themselves. Here the peers' one
+		// has them on every answer, also where no call takes the request.
+		if strings.HasPrefix(r.URL.Path, peersPrefix) {
+			webapi.SetHeaders(w.Header())
+		}
 		// ServeMux would redirect to the path without the dots. Browsers
 		// resolve them before they ask, so no link needs that.
 		if leadsUpwards(r.URL.EscapedPath()) {
@@ -445,6 +463,7 @@ func (s *Service) trackManagementRequests(handler http.Handler) http.Handler {
 		work.mu.Lock()
 		if work.closed {
 			work.mu.Unlock()
+			webapi.SetHeaders(w.Header())
 			if strings.HasPrefix(r.URL.Path, readerapi.Prefix) {
 				readerapi.RefuseUnavailable(w, r)
 				return
@@ -501,7 +520,6 @@ func (s *Service) Address() string {
 // that the exact verifier and scope still belong to the user while holding the
 // lock at the point it reads or changes the peer's subscription.
 func (s *Service) authenticateManagement(w http.ResponseWriter, r *http.Request, peer string) (peers.ManagementCredential, bool) {
-	w.Header().Set("Cache-Control", "no-store")
 	if r.TLS == nil {
 		// The listener has nothing but HTTPS, so no client sees this.
 		http.Error(w, "HTTPS required", http.StatusBadRequest)

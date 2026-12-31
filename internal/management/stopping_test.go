@@ -22,6 +22,10 @@ func TestRequestsDuringTheStopAreRefusedInTheFormOfTheirInterface(t *testing.T) 
 		if w.Code != http.StatusServiceUnavailable || !strings.HasPrefix(w.Body.String(), want) {
 			t.Errorf("%s = %d %s", path, w.Code, w.Body)
 		}
+		if policy := w.Header().Get("Content-Security-Policy"); policy != "default-src 'none'; frame-ancestors 'none'" ||
+			w.Header().Get("Cross-Origin-Resource-Policy") != "same-origin" {
+			t.Errorf("%s lacks a strict header: %v", path, w.Header())
+		}
 		if strings.HasPrefix(want, "{") && (w.Header().Get("Retry-After") == "" || w.Header().Get("Content-Type") != "application/json") {
 			t.Errorf("%s has the headers %v", path, w.Header())
 		}

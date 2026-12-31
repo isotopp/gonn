@@ -43,7 +43,7 @@ func TestEachAppIsServedWhileItIsSwitchedOn(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(h.site, "token"), []byte("fixture\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	h.daemon.set(func(d *fakeDaemon) { d.tokenFile = "token" })
+	h.setTokenFile("token")
 	assets := map[string][]string{}
 	for _, app := range []string{"/peers/", "/readers/", "/admin/"} {
 		for _, link := range linksOf(h.do(request{path: app + "v1/"}).body) {
@@ -264,6 +264,7 @@ func TestPagesLoadOnlyTheirOwnFilesUnderAStrictPolicy(t *testing.T) {
 		}
 		for name, want := range map[string]string{
 			"Content-Security-Policy": policy, "X-Content-Type-Options": "nosniff", "Cache-Control": cache,
+			"Referrer-Policy": "same-origin",
 		} {
 			if value := got.header.Get(name); value != want {
 				t.Errorf("GET %s has %s %q, want %q", path, name, value, want)
@@ -342,7 +343,7 @@ func TestNoAnswerIsTakenForAPage(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(h.site, "token"), []byte("fixture\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	h.daemon.set(func(d *fakeDaemon) { d.tokenFile = "token" })
+	h.setTokenFile("token")
 	for _, c := range []struct {
 		req         request
 		status      int
@@ -358,6 +359,54 @@ func TestNoAnswerIsTakenForAPage(t *testing.T) {
 		got := h.do(c.req)
 		if got.status != c.status || got.header.Get("Content-Type") != c.contentType || got.header.Get("X-Content-Type-Options") != "nosniff" {
 			t.Errorf("GET %s: %s", c.req.path, got.text())
+		}
+	}
+}
+
+// Whatever a JSON interface answers, also an error, no browser keeps it, runs or loads
+// anything in it, or puts it on a page of another site.
+func TestEveryAnswerOfAnInterfaceHasTheStrictHeaders(t *testing.T) {
+	h := newHarness(t)
+	h.adminApp = true
+	h.reload(true, true)
+	own := request{path: subscriptionPath("upstream"), name: operatorLogin, secret: operatorSecret}
+	with := func(change func(*request)) request { changed := own; change(&changed); return changed }
+	for _, c := range []struct {
+		name   string
+		req    request
+		status int
+	}{
+		{"a subscription", own, 200},
+		{"no login", request{path: own.path}, 401},
+		{"another peer", with(func(r *request) { r.path = subscriptionPath("down") }), 403},
+		{"no such peer", with(func(r *request) { r.path = subscriptionPath("a%20b") }), 404},
+		{"no such call", with(func(r *request) { r.path = "/peers/api/v1/upstream/nothing" }), 404},
+		{"no such version", request{path: "/peers/api/v0/"}, 404},
+		{"dots in the path", request{path: "/peers/api/v1/%2e%2e/subscription"}, 404},
+		{"no such method", with(func(r *request) { r.method = "DELETE" }), 405},
+		{"no tag", with(func(r *request) { r.method = "PUT" }), 428},
+		{"another tag", with(func(r *request) { r.method = "PUT"; r.header = http.Header{"If-Match": {`"x"`}} }), 412},
+		{"no such period", with(func(r *request) { r.path = statisticsPath("upstream") + "?period=x" }), 400},
+		{"no call of admins", request{path: "/admin/api/nothing"}, 409},
+	} {
+		got := h.do(c.req)
+		if got.status != c.status {
+			t.Errorf("%s: %d, want %d", c.name, got.status, c.status)
+		}
+		strictHeaders(t, c.name, got.header)
+	}
+}
+
+func strictHeaders(t *testing.T, name string, header http.Header) {
+	t.Helper()
+	for field, want := range map[string]string{
+		"Cache-Control":                "no-store",
+		"X-Content-Type-Options":       "nosniff",
+		"Content-Security-Policy":      "default-src 'none'; frame-ancestors 'none'",
+		"Cross-Origin-Resource-Policy": "same-origin",
+	} {
+		if values := header.Values(field); len(values) != 1 || values[0] != want {
+			t.Errorf("%s: %s = %q, want %q", name, field, values, want)
 		}
 	}
 }

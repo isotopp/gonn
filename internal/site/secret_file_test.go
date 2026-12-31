@@ -64,3 +64,35 @@ func TestErrorsAboutASecretFileNameOnlyTheSetting(t *testing.T) {
 		}
 	}
 }
+
+// These errors come from requests, and go to the log.
+func TestErrorsAboutTheMetricsTokenNameOnlyTheSetting(t *testing.T) {
+	t.Parallel()
+	const value = "hunter2"
+	dir := t.TempDir()
+	settings := MetricsSettings{TokenFile: value}
+	for _, state := range []struct {
+		text string
+		mode os.FileMode
+		want string
+	}{
+		{"", 0, "is not there"},
+		{" \n", 0o600, "is empty"},
+		{"a token\n", 0o640, "must be a private regular file"},
+	} {
+		if state.mode != 0 {
+			path := filepath.Join(dir, value)
+			if err := os.WriteFile(path, []byte(state.text), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(path, state.mode); err != nil {
+				t.Fatal(err)
+			}
+		}
+		token, err := settings.Token(dir)
+		if token != "" || err == nil || !strings.Contains(err.Error(), "the file of metrics.token-file") || !strings.Contains(err.Error(), state.want) ||
+			strings.Contains(err.Error(), value) || strings.Contains(err.Error(), dir) || strings.Contains(err.Error(), "a token") {
+			t.Errorf("%q with mode %v: %q, %v", state.text, state.mode, token, err)
+		}
+	}
+}

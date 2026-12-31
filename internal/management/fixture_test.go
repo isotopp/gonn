@@ -58,7 +58,6 @@ type fakeDaemon struct {
 	mu        sync.Mutex
 	registry  peers.Registry
 	web       site.WebSettings
-	tokenFile string
 	peerRoot  string
 	published int
 	// sections counts the Locked calls; inside, before the handler's
@@ -75,7 +74,7 @@ func (f *fakeDaemon) locked(fn func(management.Daemon)) {
 		f.onSection(f.sections, f)
 	}
 	fn(management.Daemon{
-		Registry: f.registry, Web: f.web, MetricsTokenFile: f.tokenFile, PeerRoot: f.peerRoot,
+		Registry: f.registry, Web: f.web, PeerRoot: f.peerRoot,
 		PublishRegistry: func(next peers.Registry) {
 			f.registry = next
 			f.published++
@@ -271,6 +270,16 @@ func (h *harness) reload(peersApp, readersApp bool) {
 		d.web = settings
 		change.Commit()
 	})
+}
+
+// setTokenFile sets metrics.token-file as a reload of the daemon does.
+func (h *harness) setTokenFile(name string) {
+	h.t.Helper()
+	change, err := h.service.PrepareMetrics(site.MetricsSettings{TokenFile: name})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	change.Commit()
 }
 
 // reply is an HTTP reply, read whole.

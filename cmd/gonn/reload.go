@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/netip"
 	"strings"
+	"unicode/utf8"
 
 	"gonn/internal/admins"
 	"gonn/internal/admission"
@@ -155,8 +156,9 @@ func (c *siteChange) Discard() {
 // active: the certificate, the configuration with the mail settings, and
 // admission's article settings (which reschedule expiry when its time
 // changed), those of the spam filter, then the listeners, warning about an
-// exposed metrics listener, reader mode, whose end ends the sessions in it, the
-// header file, which is deleted or made beside other work, and the history of metrics.
+// exposed metrics listener and a short metrics token, reader mode, whose end ends the
+// sessions in it, the header file, which is deleted or made beside other work, and the
+// history of metrics.
 // The caller then publishes the settings outbound delivery and the NNTP
 // sessions read, with publishPeerRegistry or publishSettings.
 func (s *daemon) activate(change *siteChange) {
@@ -174,6 +176,7 @@ func (s *daemon) activate(change *siteChange) {
 	s.headers.SetEnabled(change.cfg.Search.Enabled)
 	s.metrics.SetEnabled(showsMetrics(change.cfg.Web))
 	s.warnExposedMetrics()
+	s.warnShortMetricsToken()
 }
 
 // warnExposedMetrics requires the daemon's mutex. It warns when the plain
@@ -189,6 +192,22 @@ func (s *daemon) warnExposedMetrics() {
 		return
 	}
 	slog.Warn("plain metrics listener is not on loopback; it serves peer names and traffic without authentication", "address", bound)
+}
+
+// shortMetricsToken is the length in characters under which gonn warns. A token made as
+// the handbook says has 64.
+const shortMetricsToken = 32
+
+// warnShortMetricsToken requires the daemon's mutex. It warns of a token that could be
+// guessed, if the web listener is there to try it on. A site with one goes on working.
+func (s *daemon) warnShortMetricsToken() {
+	if !s.cfg.Web.Enabled || s.cfg.Metrics.TokenFile == "" {
+		return
+	}
+	// A file that cannot be used is logged when somebody asks for the metrics.
+	if token, err := s.cfg.Metrics.Token(s.site); err == nil && utf8.RuneCountInString(token) < shortMetricsToken {
+		slog.Warn("metrics token has fewer than 32 characters; it could be guessed")
+	}
 }
 
 const junkSetting = "articles.junk"

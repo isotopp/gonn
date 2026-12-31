@@ -265,9 +265,10 @@ func TestMetricsOverHTTPSNeedTheBearerToken(t *testing.T) {
 	get(bearer("fixture-token"), http.StatusNotFound)
 
 	tokenFile := filepath.Join(h.site, "metrics.token")
-	h.daemon.set(func(d *fakeDaemon) { d.tokenFile = "metrics.token" })
+	h.setTokenFile("metrics.token")
 	// A token file that is missing or readable by others is not used.
 	get(bearer("fixture-token"), http.StatusServiceUnavailable)
+	get(nil, http.StatusUnauthorized)
 	if err := os.WriteFile(tokenFile, []byte("fixture-token\n"), 0o640); err != nil {
 		t.Fatal(err)
 	}

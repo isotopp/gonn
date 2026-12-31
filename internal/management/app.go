@@ -197,6 +197,9 @@ func servePage(w http.ResponseWriter, r *http.Request, name string, body []byte,
 	w.Header().Set("Cache-Control", cacheControl)
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	// Other sites do not learn which page a link was on. Not no-referrer, with which
+	// browsers can send "Origin: null" to gonn itself, and it refuses that.
+	w.Header().Set("Referrer-Policy", "same-origin")
 	w.Header().Set("ETag", entityTag(body))
 	http.ServeContent(w, r, path.Base(name), time.Time{}, bytes.NewReader(body))
 }

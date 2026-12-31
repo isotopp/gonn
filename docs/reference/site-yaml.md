@@ -252,7 +252,7 @@ The client's address counts for [failed logins](../handbook/15-security.md#faile
 |---|---|---|---|---|
 | `metrics.enabled` | boolean | `false` | live | Serve metrics over plain HTTP, without authentication. The output names every peer; see the [metrics reference](metrics.md#endpoints) for what it reveals. |
 | `metrics.address` | address | `127.0.0.1:9564` | live | Plain HTTP listener. Required when enabled. gonn logs a warning at start, on `reload` and on `config set` while the listener is bound to an address other than loopback. |
-| `metrics.token-file` | path | none | live | File holding the bearer token for `/metrics` on the management listener. Without it, that endpoint does not exist. The file is read on each request. It must be a regular file that group and others cannot read; see [below](#secret-files). |
+| `metrics.token-file` | path | none | live | File holding the bearer token for `/metrics` on the management listener. Without it, that endpoint does not exist. The file is read on each request. It must be a regular file that group and others cannot read; see [below](#secret-files). gonn warns if the token has fewer than 32 characters. |
 
 `metrics.storage-interval` is a [runtime setting](#runtime-settings).
 
