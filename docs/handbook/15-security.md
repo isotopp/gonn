@@ -285,20 +285,24 @@ gonn enters each change of the site in a journal: who, what, on which thing, whe
 
 - **It never has a password.** An error that quotes one is replaced by a sentence that says so. The value for a setting that gonn does not know is left out, since it could be one. If a password was replaced, the entry says `password=changed`, and has neither the old nor the new one.
 - **It has names:** of readers, peers, admins and groups. Only admins with full access see it in the browser. Treat the backup of `metadata.sqlite` accordingly.
-- **It has who ran a command only as the command said it.** With `sudo`, that is the person who called it: `command (alice)`. It helps among honest people. But whoever may run commands as the daemon user can give any name, or none. The log of `sudo` is the proof.
+- **It has who ran a command only as the command said it.** With `sudo`, that is the person who called it: `command (alice)`. For somebody who logged in as root and used `runuser`, it is only `command`. The name helps among honest people, but whoever may run commands as the daemon user can give any. The log of `sudo` is the proof.
 - **It is no proof against somebody who has the rights of the daemon user:** they can change the file. The same entries are in the log as `site changed`. Send the log to another machine if you want a record that an intruder on this one cannot change.
-- **It has the logins, but apart from the changes:** `gonn admin log --kind login` and `--kind failed-login` list them. A stranger can cause failed logins, but cannot fill the journal with them: they are summed up by hour and address, and each kind of entry has a limit of its own. A name that somebody typed is there only if it is an account. [Logins](20-admin-interface.md#logins) says how to read them.
+- **It has old and new values,** so you can see what somebody replaced, and undo it.
+- **It has the logins on the web, and failed logins everywhere,** in lists of their own ([how to read them](20-admin-interface.md#logins)). A stranger can cause failed logins, but cannot push out anything else with them: gonn sums them up by hour and address, and each kind of entry has a limit of its own. A name that somebody typed is there only if it is an account.
 
 How long the journal keeps what:
 
 | What | How long |
 |---|---|
-| Changes, and what gonn did by itself | The last 10,000 of each |
-| Logins on the web, with the address: of admins, and the first use in a day by a peer | 90 days, at most 20,000 with those of readers |
-| Logins of readers in the browser | The same. **The address goes after 30 days.** All of it goes with the account. |
-| Failed logins, with the address | 90 days, at most 10,000. Where readers log in, the address goes after 30 days. When a reader is removed, the name and the address go. |
+| Changes by somebody, and what gonn did by itself | The last 10,000 of each, of any age. An entry about a reader stays when the account is removed. |
+| Logins and logouts of admins, and the first use in a day of a peer's login from an address | 90 days, at most 20,000 with those of readers |
+| Logins and logouts of readers in the browser | The same, but **the address goes after 30 days.** When you remove the account, all of them go. |
+| Failed logins, with the address, and the name if it is an account | 90 days, at most 10,000. Where readers log in, the address goes after 30 days. When you remove a reader, the name and the address go, and the number of tries stays. |
 
-If an account goes because you edit the file while gonn is stopped, only these times count. A backup keeps what was there when you made it.
+- **A newsreader that does not send [`MODE READER`](10-readers.md#newsreaders-must-send-mode-reader)** fails where peers log in. gonn takes it for a peer, so its address stays for 90 days, without the name.
+- **The daily [expiry](12-maintenance.md#expiry) deletes what is too old.** If it does not run, all stays.
+- **If you take a reader out of the file while gonn is stopped,** only these times count.
+- **A backup** keeps what was there when you made it.
 
 **A change in the browser has the name of the admin,** and one by a peer's staff in their own app that of the peer, with their login. What gonn does by itself, such as a signed control message that takes effect, is by `gonn`.
 
@@ -326,11 +330,12 @@ You run the server, so you can see more of your readers than they may think. The
 | Which account made which post | `storage/articles.pebble` | Everybody | [`articles.owner-withdrawal-window`](../reference/site-yaml.md#articles), 30 days by default |
 | Posts that the [spam filter](#the-spam-filter) found or refused: the account, the Message-ID, the time and the reason, without the text | `storage/metadata.sqlite` | Everybody who posts | 30 days at most |
 | The address a post came from | The article, for the whole world | Everybody who posts | As long as the article exists anywhere |
-| Logins and logouts in the browser, with the address | `storage/metadata.sqlite` ([the journal](#who-changed-what)) | Web readers | 90 days, the address 30 days. All of it goes with the account. |
-| Failed logins, summed up by hour, with the address, and the name if it is an account | The same | Everybody | The same. With the account go the name and the address. |
+| Logins and logouts in the browser, with the address | `storage/metadata.sqlite`, in [the journal](#who-changed-what) | Web readers | 90 days, the address 30 days. All of it goes with the account. |
+| Failed logins, summed up by hour, with the address, and the name if it is an account | The same | Everybody | 90 days, the address 30 days, [with one exception](#who-changed-what). The name and the address go with the account. |
+| That you made, changed or removed the account, with its groups and limits | The same, and the log | Everybody | As one of the last 10,000 changes, also after the account is removed |
 | Failed logins, and all logins of admins, with name and address; refused connections with the address; posts to moderators, posts over a limit, and floods of posts, with the account | The log | Everybody | As long as you keep the log |
 
-**gonn does not record** what a reader searches for, successful logins with a newsreader or of a feed, or what is read with a newsreader: there the program on the reader's computer keeps the list. It does not log requests of the web interface either. But:
+**gonn does not record** what a reader searches for, good logins with a newsreader, or what is read with one: there the program on the reader's computer keeps the list. It does not log requests of the web interface either. But:
 
 - **A reverse proxy does.** The access log of Apache or nginx has a line for each request, with the client's address, the group and the number of the article, and for a search the words. That is a record of who read and looked for what and when, in more detail than gonn's own. The [example for Apache](../examples/proxy/apache.conf) leaves `/readers/` out of its log. If you log it, keep the log for a few days only and tell your readers.
 - **Backups** keep all of this for as long as you keep them, also after an account is removed.

@@ -59,7 +59,8 @@ We run the server, so we can see some of what you do here. The chapter on writin
 
 - **Which account made which post:** for `<30 days>`, so that you can take it back. Your posts themselves, with the internet address they came from, are public.
 - **What our spam filter found:** for 30 days at most, the account, the Message-ID and the reason of a post that it noticed or refused.
-- **Failed logins:** the internet address for 30 days, and for 90 days how often it was tried, and your name if it was the right one.
+- **Failed logins:** when and how often for 90 days, with your username if it was typed right, and the internet address for 30 days. If your program does not send `MODE READER`, we keep the address for 90 days, but without your name.
+- **Changes to your account,** such as the groups that you may read: among the last 10,000 changes of our site, also after we have removed the account.
 - **In our log**, for `<14 days>`: failed logins, with the name and the internet address; the account and Message-ID of each post to a moderated group; and the account when a post was over the limit of the hour.
 
 *Operator: keep the next paragraph only if you offer the newsreader in the browser.*
