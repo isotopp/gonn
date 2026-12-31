@@ -66,9 +66,33 @@ func findBody(s *subject) finding {
 		letters += b.addLetters(texts[others:], binary)
 	}
 	if letters < minLetters {
-		return finding{}
+		if !s.hidesText(texts) {
+			return finding{}
+		}
+		// The text may be behind what was read. The beginning as it came is the same in
+		// all copies, and has a short text or a picture in it.
+		b.add(strconv.Itoa(size))
+		b.add(string(s.rawBody()[:maxCompared]))
 	}
 	return counted(s.count(s.filter.body, b.sum(), s.Arrived), limit)
+}
+
+// hidesText reports whether the text of an article may be behind the beginning of
+// its body, from which these texts are. A beginning that is mostly quoted does not
+// count, since many may answer the same article with a word. Nor do groups for
+// binaries, where the parts of a file can begin alike.
+func (s *subject) hidesText(texts []byte) bool {
+	if len(s.rawBody()) <= maxCompared || !s.wantsText() {
+		return false
+	}
+	quoted := 0
+	for line := range bytes.Lines(texts) {
+		if isQuoted(line) {
+			quoted += len(line)
+		}
+	}
+	// Text in quoted-printable can have a third of the size once it is decoded.
+	return quoted < maxCompared/4
 }
 
 // findSender counts the articles with the same sender, subject and number of
@@ -166,9 +190,13 @@ func (s *subject) author() (site, name string) {
 // account and the host that it names for the author, each empty if it does not
 // (RFC 5536 section 3.2.8).
 func injectionInfo(headers textproto.MIMEHeader) (site, account, host string) {
-	info := headers.Get("Injection-Info")
-	site, parameter := articletext.Parameters([]byte(info[:min(len(info), maxField)]))
-	return site, strings.TrimSpace(parameter("posting-account")), strings.TrimSpace(parameter("posting-host"))
+	// The values are cut and not the field, or a long one would hide those behind it.
+	site, parameter := articletext.Parameters([]byte(headers.Get("Injection-Info")))
+	value := func(name string) string {
+		text := strings.TrimSpace(parameter(name))
+		return text[:min(len(text), maxField)]
+	}
+	return site, value("posting-account"), value("posting-host")
 }
 
 // hostOf returns the name for the author at a posting host, which is a host name,
@@ -266,7 +294,7 @@ func isQuoted(line []byte) bool {
 
 // isLongBase64 reports whether a line may be one of a binary in base64.
 func isLongBase64(line []byte) bool {
-	line = bytes.TrimSuffix(line, []byte("\r"))
+	line = trimBlanks(bytes.TrimSuffix(line, []byte("\r")))
 	_, _, ok := isBase64(line)
 	return ok && len(line) >= minBase64Line
 }

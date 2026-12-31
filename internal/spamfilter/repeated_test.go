@@ -522,3 +522,59 @@ func TestLongTexts(t *testing.T) {
 		}
 	}
 }
+
+// Where the beginning of a long body has no text to compare, the beginning itself
+// and the length tell.
+func TestLongBodiesThatBeginWithoutText(t *testing.T) {
+	const mixed = "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n"
+	const html = "MIME-Version: 1.0\r\nContent-Type: text/html\r\n"
+	const attached = "Content-Type: %s\r\nContent-Disposition: attachment; filename=a\r\nContent-Transfer-Encoding: %s\r\n\r\n%s"
+	style := strings.Repeat("p { margin: 0 }\r\n", 600)
+	quoted := strings.Repeat("> This line is from the article that all of them answer.\r\n", 200)
+	picture := func(i, lines int) string { return base64Lines(noise(lines*57 + i)[i:], lines) }
+	for name, c := range map[string]struct {
+		headers string
+		body    func(i int) string
+		groups  string // Those that take binaries.
+		counts  bool
+	}{
+		"behind an attached text": {mixed, func(int) string {
+			return multipart(fmt.Sprintf(attached, "text/plain", "7bit", style), "\r\n"+words)
+		}, "", true},
+		"behind an attached picture": {mixed, func(int) string {
+			return multipart(fmt.Sprintf(attached, "image/png", "base64", picture(0, 200)), "\r\n"+words)
+		}, "", true},
+		"behind a comment": {html, func(int) string { return "<!-- " + style + " --><p>" + words + "</p>" }, "", true},
+		"behind a style":   {html, func(int) string { return "<style>" + style + "</style><p>" + words + "</p>" }, "", true},
+		"behind blanks":    {"", func(int) string { return strings.Repeat("\r\n", 5000) + words }, "", true},
+
+		"another length": {html, func(i int) string { return "<style>" + style + "</style>" + strings.Repeat("a", i) }, "", false},
+		"another picture": {mixed, func(i int) string {
+			return multipart("\r\nLook", fmt.Sprintf(attached, "image/png", "base64", picture(i, 120)))
+		}, "", false},
+		"a short text, the same picture": {mixed, func(i int) string {
+			return multipart(fmt.Sprintf("\r\nLook, %d", i), fmt.Sprintf(attached, "image/png", "base64", picture(0, 120)))
+		}, "", false},
+		"short answers below a long quotation": {"", func(int) string { return quoted + "Thanks\r\n" }, "", false},
+		"the same in Cyrillic, quoted-printable": {"Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n", func(int) string {
+			return strings.Repeat("> "+strings.Repeat("=D0=96", 11)+"=\r\n"+strings.Repeat("=D0=96", 12)+"\r\n", 80) + "=D0=94=D0=B0\r\n"
+		}, "", false},
+		"a group for binaries": {mixed, func(int) string {
+			return multipart(fmt.Sprintf(attached, "image/png", "base64", picture(0, 120)))
+		}, "local.*", false},
+		"a short body": {html, func(int) string { return "<style>" + style[:5000] + "</style>Hello" }, "", false},
+	} {
+		settings := only(Body)
+		settings.BinaryGroups = c.groups
+		f := New(settings)
+		hits := 0
+		for i := range 8 {
+			if f.send(t, post{headers: c.headers, body: c.body(i), date: noon}) > 0 {
+				hits++
+			}
+		}
+		if want := map[bool]int{true: 3}[c.counts]; hits != want {
+			t.Errorf("%s: %d hits; want %d", name, hits, want)
+		}
+	}
+}

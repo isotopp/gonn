@@ -213,9 +213,9 @@ rules:
 
 | `field` | Text |
 |---|---|
-| `from`, `subject` | The header field, decoded, at most the first 4 KiB of it. `from` has the name and the address. |
+| `from`, `subject` | The header field, decoded, at most the first 4 KiB of it. `from` has the name and the address. If a longer `From` has the address behind the 4 KiB, it follows them. |
 | `path` | The `Path` of the article as the peer sent it, at most the first 4 KiB. For a post of a reader, it is the one that gonn makes. |
-| `host` | What the injecting site says of the author in `Injection-Info`: `posting-account` and `posting-host`, one on a line. Without either, `NNTP-Posting-Host`. For a post of a reader, it is the name and the address of the client, also if the post goes to a moderator. |
+| `host` | What the injecting site says of the author in `Injection-Info`: `posting-account` and `posting-host`, one on a line, at most the first 4 KiB of each. Without either, `NNTP-Posting-Host`. For a post of a reader, it is the name and the address of the client, also if the post goes to a moderator. |
 | `body` | The texts in the first 64 KiB of the body, decoded, as a reader sees them. HTML is turned into text. Of a text in several forms, the plain one comes first and the others, such as HTML, after it. Files that are attached are left out. |
 | `url` | The addresses in the texts of `body`, one on a line, also those behind links in HTML: what begins with `http://`, `https://` or `www.`. |
 

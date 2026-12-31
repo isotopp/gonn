@@ -61,7 +61,7 @@ func (f *Filter) Traits(candidate Article) []Trait {
 	// The address is that of the raw field, since an encoded name can look like one. In
 	// its brackets it is no part of a longer address.
 	raw := s.Parsed.Headers.Get("From")
-	if name, address := articletext.SplitAuthor(raw[:min(len(raw), maxField)]); name != "" && address != "" {
+	if name, address := articletext.SplitAuthor(raw); name != "" && address != "" {
 		add(SenderAddress, spamrules.From, address, spamrules.Literal("<"+address+">"))
 	}
 	whole(SenderField, spamrules.From, string(s.ruleText(spamrules.From)))
