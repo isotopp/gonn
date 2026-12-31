@@ -98,9 +98,28 @@ The formats of the article store's entries and of the queues are still those of 
 
 ## Notes for particular upgrades
 
+### More alerts, and logins in the journal (2026-12-31)
+
+gonn has numbers and alerts for faults that it kept to itself before. Its [journal](20-admin-interface.md#the-journal) has logins, old values, and who ran a command.
+
+**Before you upgrade:**
+
+- **Back up `metadata.sqlite`.** It gets schema version 22 at the first start, for the new kinds of entries, and an older gonn refuses it ([Going back](#going-back)). Nothing in it is lost on the way up.
+- **If an admin account is called `gonn`, make one with another name** and remove the old one. In the journal, `gonn` now stands for what gonn does by itself. The old account goes on working, but you cannot tell its entries from those. `gonn admin add` refuses the name.
+
+**After the upgrade:**
+
+- **Copy [`alerts.yml`](../examples/prometheus/alerts.yml) again** if you use it with Prometheus, and make your own changes in it once more. Your old copy goes on working, but it says nothing of a failed buffer, a disk that hangs, a failed expiry, articles that a peer lost, or somebody who guesses passwords. [Chapter 11](11-monitoring.md#what-to-watch) has the overview, and [chapter 17](17-troubleshooting.md#an-alert-fired) what to do for each alert.
+- **Tell your readers that gonn keeps their logins on the web:** for 90 days, with the address for 30 days. It also keeps failed logins, those with a newsreader too. Send them the [handout](../handouts/readers/getting-started.md#what-the-operator-can-see) again, or the new lines from it. [Chapter 15](15-security.md#what-you-can-see-of-a-reader) has the whole list. You cannot switch this off.
+- **Let your administrators use `sudo`,** so that the journal has [their names](20-admin-interface.md#the-journal).
+- **`gonn stats` has more lines,** for example for sessions, logins, the certificate, and why a peer gets nothing. `gonn peer status` has the latest failure. Scripts that count lines have to be changed. In the [JSON output](../reference/json-output.md), only fields were added.
+- **Programs that read your log** find the field `step` before `error` in `outbound connection failed`, and `by="command (alice)"` in `site changed`. The fail2ban filter needs no change.
+- **After a full disk, gonn needs a little more space to go on:** [`disk.min-free`](../reference/environment.md#free-space) and 5 % of it, or 100 MiB if that is more. Before, it could stop and start all the time.
+- **If the journal cannot be written because the disk failed, gonn takes no more articles** until a restart, as after every such failure of `metadata.sqlite`.
+
 ### The totals of the review list (2026-12-30)
 
-**Going back needs your backup.** `metadata.sqlite` gets schema version 22 at the first start, and an older gonn refuses it ([Going back](#going-back)). gonn now keeps the number and the size of the messages on the [review list](07-groups.md#the-review-list) there, so that a long list takes no longer than a short one, and the [journal](20-admin-interface.md#the-journal) has several kinds of entries, each with its own limit. There is nothing to do, and nothing is lost on the way up.
+**Going back needs your backup.** `metadata.sqlite` gets schema version 21 at the first start, or a later one with a later gonn, and an older gonn refuses it ([Going back](#going-back)). gonn now keeps the number and the size of the messages on the [review list](07-groups.md#the-review-list) there, so that a long list takes no longer than a short one. There is nothing to do, and nothing is lost on the way up.
 
 ### An old list in groups.yaml (2026-12-30)
 
