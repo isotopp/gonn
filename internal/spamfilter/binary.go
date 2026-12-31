@@ -18,6 +18,14 @@ const (
 	fullBase64Line = 100
 	// minBase64Run is how many lines a run must have to count.
 	minBase64Run = 5
+	// minShortLine is the length of the shortest lines that can be base64 if a run
+	// has minShortRun of them, all equally long. Programs break base64 like that, and
+	// lists of names do not.
+	minShortLine = 20
+	minShortRun  = 10
+	// usualBase64Line is the length of most lines of base64. A run of shorter ones
+	// counts as the lines that it would have with this length.
+	usualBase64Line = 76
 	// maxSignatureLines is how many lines of signatures an article may have
 	// before they count like any base64. Anybody can write the marker of a
 	// signature before a binary, so it is not more than real ones need. A PGP
@@ -83,6 +91,9 @@ func scanBinary(body []byte) finding {
 		from := rest
 		var line []byte
 		line, rest = cutLine(rest)
+		// Base64 and the marker of a signature stay what they are with blanks behind
+		// them. In uuencode a blank is data.
+		trimmed := trimBlanks(line)
 		if len(line) > 0 {
 			switch line[0] {
 			case '=':
@@ -94,7 +105,7 @@ func scanBinary(body []byte) finding {
 					return finding{hit: true}
 				}
 			case '-':
-				if string(line) == "-----BEGIN PGP SIGNATURE-----" {
+				if string(trimmed) == "-----BEGIN PGP SIGNATURE-----" {
 					b.end()
 					b.signature = true
 				}
@@ -108,7 +119,7 @@ func scanBinary(body []byte) finding {
 		} else {
 			uuLines = 0
 		}
-		if b.add(line, from); b.count > maxBase64Lines {
+		if b.add(trimmed, from); b.count > maxBase64Lines {
 			return counted(b.count, maxBase64Lines)
 		}
 	}
@@ -123,6 +134,14 @@ func cutLine(text []byte) (line, rest []byte) {
 		return text, nil
 	}
 	return bytes.TrimSuffix(text[:end], []byte("\r")), text[end+1:]
+}
+
+// trimBlanks returns a line without the blanks and tabs at its end.
+func trimBlanks(line []byte) []byte {
+	for len(line) > 0 && (line[len(line)-1] == ' ' || line[len(line)-1] == '\t') {
+		line = line[:len(line)-1]
+	}
+	return line
 }
 
 // yEncLine returns the length of a line of yEnc data, as the header in line names
@@ -246,31 +265,42 @@ type base64Scan struct {
 	// signatures counts the lines of signatures.
 	signatures int
 
+	// width is the length of each line of a run of short ones, and 0 in another run.
+	width        int
 	run          []byte // From the first line of the run to the end of the body.
 	size         int    // The size of the run in bytes.
 	lines        int
 	upper, lower bool
 }
 
-// add takes the next line. from is the body from that line on.
+// add takes the next line, without blanks at its end. from is the body from that line
+// on.
 func (b *base64Scan) add(line, from []byte) {
 	long := len(line) >= minBase64Line
-	if !long && (b.lines == 0 || len(line) == 0) {
+	if b.width > 0 && len(line) != b.width {
+		b.end()
+	}
+	short := !long && (b.lines == 0 || b.width > 0) // The run has short lines, or would.
+	if len(line) == 0 || short && len(line) < minShortLine {
 		b.end()
 		return
 	}
 	upper, lower, ok := isBase64(line)
-	if !ok {
+	// Only the last line of a file ends in "=". A list of checksums has it in each.
+	if !ok || short && line[len(line)-1] == '=' {
 		b.end()
 		return
 	}
 	if b.lines == 0 {
 		b.run = from
+		if short {
+			b.width = len(line)
+		}
 	}
 	b.lines += 1 + (len(line)-1)/fullBase64Line
 	b.size = len(b.run) - len(from) + len(line)
 	b.upper, b.lower = b.upper || upper, b.lower || lower
-	if !long {
+	if !long && !short {
 		b.end() // Only the last line of a run is shorter.
 	}
 }
@@ -281,11 +311,18 @@ func (b *base64Scan) end() {
 		return
 	}
 	run, lines := b.run[:b.size], b.lines
-	mixed, signature := b.upper && b.lower, b.signature
-	b.run, b.size, b.lines, b.upper, b.lower, b.signature = nil, 0, 0, false, false, false
+	mixed, signature, width := b.upper && b.lower, b.signature, b.width
+	b.run, b.size, b.lines, b.upper, b.lower, b.signature, b.width = nil, 0, 0, false, false, false, 0
+	least := minBase64Run
+	if width > 0 {
+		least = minShortRun
+	}
 	// Lists of checksums and of genes have letters of one case.
-	if lines < minBase64Run || !mixed {
+	if lines < least || !mixed {
 		return
+	}
+	if width > 0 {
+		lines = (lines*width + usualBase64Line - 1) / usualBase64Line
 	}
 	if (signature || isPKCS7(run)) && b.signatures+lines <= maxSignatureLines {
 		b.signatures += lines

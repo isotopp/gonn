@@ -7,6 +7,8 @@ import (
 	"math/rand/v2"
 	"strings"
 	"testing"
+
+	"gonn/internal/spamrules"
 )
 
 const yEnc = "=ybegin line=128 size=20 name=a.bin\r\n)*+,-./0123456789:;<=\r\n=yend size=20\r\n"
@@ -189,6 +191,80 @@ func BenchmarkCheck(b *testing.B) {
 			b.SetBytes(int64(len(candidate.Raw)))
 			for b.Loop() {
 				filter.Check(candidate)
+			}
+		})
+	}
+}
+
+func TestUnusualBase64(t *testing.T) {
+	encoded := base64.StdEncoding.EncodeToString(noise(20_000)) // 351 lines of 76 characters.
+	each := func(text, end string, n int) string {
+		lines := strings.Split(strings.TrimSpace(text), "\r\n")
+		for i := range lines {
+			if i%n == n-1 {
+				lines[i] += end
+			}
+		}
+		return strings.Join(lines, "\r\n") + "\r\n"
+	}
+	// list has a line for each number.
+	list := func(n int, line func(i int) string) string {
+		var out strings.Builder
+		for i := range n {
+			out.WriteString(line(i) + "\r\n")
+		}
+		return out.String()
+	}
+	random := func(i, size int) string { return encoded[i*37%20_000:][:size] }
+	names := []string{"getUserAccountInformation", "setDefaultCharacterEncoding", "src/main/java/ExampleParser", "HTMLDocumentBuilderFactory", "isAuthenticatedConnection"}
+	for name, c := range map[string]struct {
+		body string
+		hit  bool
+	}{
+		"36 characters a line":       {inLines(encoded, 36), true},
+		"20 characters a line":       {inLines(encoded, 20), true},
+		"a blank at each fourth":     {each(inLines(encoded, 76), " ", 4), true},
+		"blanks and tabs at each":    {each(inLines(encoded, 76), " \t ", 1), true},
+		"short, with blanks":         {each(inLines(encoded, 36), " ", 3), true},
+		"text, 36 characters a line": {inLines(base64.StdEncoding.EncodeToString([]byte(strings.Repeat("Many words. ", 2000))), 36), false},
+
+		"a small picture, 36 characters a line": {inLines(encoded[:11_000], 36), false},
+		"a few lines":                           {strings.Repeat("Look at this:\r\n"+inLines(encoded[:9*36], 36)+"\r\n", 60), false},
+		"names in a program":                    {list(1000, func(i int) string { return names[i%len(names)] }), false},
+		"checksums in hexadecimal":              {list(1000, func(i int) string { return fmt.Sprintf("%032x", i*7919) }), false},
+		"checksums in base64":                   {list(1000, func(i int) string { return random(i, 22) + "==" }), false},
+		"addresses of a currency":               {list(1000, func(i int) string { return random(i, 33+i%2) }), false},
+		"a table of numbers":                    {list(1000, func(i int) string { return fmt.Sprintf("%024d", i) }), false},
+		"a drawing":                             {list(1000, func(i int) string { return strings.Repeat("X", i%30) + strings.Repeat("o", 30-i%30) + "|" }), false},
+		"signatures with blanks": {strings.Repeat("Hello\r\n", 3) + "-----BEGIN PGP SIGNATURE----- \r\n\r\n" + each(base64Lines(noise(100), 100), " ", 1) +
+			"-----END PGP SIGNATURE-----\r\n" + base64Lines(noise(9000), 100), false},
+	} {
+		if got := scanBinary([]byte(c.body)); got.hit != c.hit {
+			t.Errorf("%s: %+v; want a hit: %t", name, got, c.hit)
+		}
+	}
+}
+
+func BenchmarkUnusual(b *testing.B) {
+	encoded := base64.StdEncoding.EncodeToString(noise(75_000))
+	name := strings.Repeat("\r\n "+strings.Repeat("x", 70), 70)
+	for _, c := range []struct {
+		name string
+		post post
+	}{
+		{"base64, 36 a line", post{body: inLines(encoded, 36)}},
+		{"base64, 36 a line, another length each", post{body: strings.Repeat(encoded[:36]+"\r\n"+encoded[:35]+"\r\n", 1300)}},
+		{"style 100kB", post{headers: "Content-Type: text/html\r\n", body: "<style>" + strings.Repeat("p { margin: 0 }\r\n", 6000) + "</style>"}},
+		{"words of 25 letters", post{body: strings.Repeat("getUserAccountInformation\r\n", 3700)}},
+		{"long fields", post{from: "Name" + name + " <a@example.net>", headers: "Injection-Info: news.example; x=\"" + name + "\"; posting-host=\"192.0.2.1\"\r\n", body: words}},
+	} {
+		b.Run(c.name, func(b *testing.B) {
+			f := ruled(b, spamrules.Rule{Name: "from", Field: spamrules.From, Pattern: "casino"}, spamrules.Rule{Name: "host", Field: spamrules.Host, Pattern: "casino"})
+			c.post.date = noon
+			candidate := c.post.article(b)
+			b.ReportAllocs()
+			for b.Loop() {
+				f.Check(candidate)
 			}
 		})
 	}
