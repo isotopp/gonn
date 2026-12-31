@@ -125,11 +125,14 @@ test-daemon: ## Run only the tests in tests/, which build and run the binary (ab
 	$(GO) test $(GOFLAGS) $(TESTTAGS) -parallel $(PARALLEL) $(TESTS)/...
 
 # Go's race detector needs cgo on Linux (not on macOS), so the race run
-# enables it there and needs a C compiler. Builds stay CGO_ENABLED=0.
+# enables it there and needs a C compiler. Builds stay CGO_ENABLED=0. The
+# detector makes password checks slow, so the tests that wait for a daemon run
+# by themselves.
 RACE_CGO  := $(if $(filter Linux,$(shell uname -s)),1,0)
 
-test-race: ## Run all tests with the race detector, daemons race-built too (about 4.5 minutes on an Apple M5 Max)
-	CGO_ENABLED=$(RACE_CGO) GONN_TEST_DAEMON_RACE=1 $(GO) test $(GOFLAGS) -race -parallel $(PARALLEL) -timeout 60m ./...
+test-race: ## Run all tests with the race detector, daemons race-built too (about 12 minutes on an Apple M5 Max)
+	CGO_ENABLED=$(RACE_CGO) $(GO) test $(GOFLAGS) -race -parallel $(PARALLEL) -timeout 60m ./cmd/... ./docs/... ./internal/... ./web/...
+	CGO_ENABLED=$(RACE_CGO) GONN_TEST_DAEMON_RACE=1 $(GO) test $(GOFLAGS) -race -parallel $(PARALLEL) -timeout 60m $(TESTS)/...
 	CGO_ENABLED=$(RACE_CGO) $(GO) test $(GOFLAGS) -race $(FAULTS) ./internal/faults
 
 # Mutation testing changes the code in many small ways, one at a time, and runs
