@@ -2,6 +2,56 @@
 
 What changed in each release of gonn, newest first, for the people who run a site and the people who use one.
 
+## v0.12.0 (2026-12-31)
+
+gonn tells you more: when articles are lost, why a peer gets nothing, who logged in, and who changed what.
+
+### Security
+
+Thanks to [go-while](https://github.com/go-while), who reported several of these.
+
+- **A search with `XPAT` over very long headers no longer fills the memory.** gonn stops reading while 64 KiB of results wait to be sent.
+- **`LISTGROUP` over more than 1,000 articles takes turns** with the other large requests, and no longer slows the feeds.
+- **You can see who logged in, and from where.** The [journal](docs/handbook/20-admin-interface.md#logins) has the logins of admins, readers and peers on the web, and sessions that somebody ended. Failed logins of all services are summed up by hour and address, so nobody can fill the journal with them. [Chapter 20](docs/handbook/20-admin-interface.md#after-a-break-in) says how to use this after a break-in.
+- **You are told when somebody guesses passwords:** `gonn_logins_total` counts logins by service and result, and two alerts look at it.
+- **The spam filter finds more.** `body` counts long articles that begin with an attachment, styles or blank lines. `binary` knows base64 with short lines, or with blanks at their end. Rules see the address behind a very long name in `From`, and all of a long `Injection-Info`. A rule that takes too much work no longer keeps those behind it from their turn; if an `accept` rule was left out for that, rules with `drop` only report. [Chapter 19](docs/handbook/19-spam-filter.md) says what the filter does not see.
+- **A signature with MD5 counts only from keys of version 3,** as `de.*` has one. A revocation by another key is seen also if it gives only the fingerprint of that key.
+- **A refresh of the [control keys](docs/handbook/07-groups.md#refresh-the-keys) says when a key may be revoked,** and what to do then.
+- **gonn warns of a metrics token with fewer than 32 characters.** `/metrics` on the web port logs wrong tokens, and a token file that cannot be used, at most once a minute with their number. It reads the file only for requests with a token. The log line `metrics token unavailable` has `count` in place of `file`.
+- All answers of the JSON interfaces have the headers `Content-Security-Policy` and `Cross-Origin-Resource-Policy`, and pages have `Referrer-Policy: same-origin`.
+- [Plain mail](docs/handbook/07-groups.md#wrapped-or-plain-mail) to moderators leaves out the lines of a post that only mail needs, such as `Bcc` and `DKIM-Signature`. An address with quotation marks is written with them.
+- If an article has several `Cancel-Lock` headers, a broken one no longer hides the others.
+
+### ⚠️ Action required
+
+- **Back up `metadata.sqlite` before the upgrade.** It gets schema version 22 at the first start, and an older gonn refuses it ([Going back](docs/handbook/16-upgrading.md#going-back)).
+- **If you use the example alerts, copy [`alerts.yml`](docs/examples/prometheus/alerts.yml) again.** An old copy goes on working, but lacks the new alerts.
+- **Tell your readers that gonn keeps their logins on the web,** for 90 days, and the address for 30 days. The [handout](docs/handouts/readers/getting-started.md#what-the-operator-can-see) and the [handbook for readers](docs/reader/03-writing.md#what-the-operator-can-see) say so now.
+- **If an admin account is called `gonn`, replace it** by one with another name. In the journal, `gonn` stands for gonn itself.
+- **Scripts that count the lines of `gonn stats` or `gonn peer status`** have to be changed: both have more lines ([all notes](docs/handbook/16-upgrading.md#more-alerts-and-logins-in-the-journal-2026-12-31)).
+
+### Features
+
+- **Faults that lose articles page you.** gonn could run on with a failed buffer, a disk that hangs or free space around the limit, and no alert fired. The [example alerts](docs/handbook/11-monitoring.md#alerts) have 12 new rules, and the overview of the admin interface shows the same.
+- **You see why a peer gets nothing.** `gonn peer status`, the page of the peer and the log say at which step the connection failed, also if the peer takes the login and then hangs. Articles that a peer lost from its queue are counted, with the reason.
+- **The journal says what was there before.** An entry has the old and the new value of a setting, a reader, a peer, a group or a rule, but never a password. It also has who ran a command, as `sudo` says, what a peer changed in its own subscription, and what gonn did by itself. Each [kind of entry](docs/reference/cli.md#the-kinds-of-entries) has its own limit, and `gonn admin log --kind` shows one.
+- **[More numbers](docs/reference/metrics.md#prometheus-series):** sessions and refused connections, open files, memory and processor time, the end of the certificate, commands of newsreaders, requests to the admin interface and the peers' app, and the time for mail to moderators. Free space and the certificate need no other exporter any more.
+- **The handbook begins with your questions.** [Chapter 11](docs/handbook/11-monitoring.md#what-to-watch) says what to watch, and [chapter 17](docs/handbook/17-troubleshooting.md#an-alert-fired) what to do for each alert.
+- **You can see what an article hides.** `gonn spam show`, `gonn spam list` and `gonn spam rule try` write characters that act without being seen as `[U+202E]`, as the browser does.
+- **The newsreader in the browser takes the same addresses as gonn.** `joe@intranet` works now, `a..b@example.org` is refused, and the message says why. The same holds for answers by mail.
+
+### Good to know
+
+- After a full disk, gonn takes articles again only when there is [a margin](docs/reference/environment.md#free-space) above `disk.min-free`: 5 % of it, or 100 MiB if that is more. Before, it could stop and start all the time.
+- If the journal cannot be written because the disk failed, gonn takes no more articles until a restart, as after every such failure of `metadata.sqlite`.
+- gonn no longer takes over control messages from a `groups.yaml` of before v0.1.0. If the file has the key `pending:`, gonn refuses it, and says [what to do](docs/handbook/16-upgrading.md#an-old-list-in-groupsyaml-2026-12-30).
+
+### Infrastructure and cleanup
+
+- The actions of the daemon stand in one table, the desk of the spam filter in a package of its own, and the three JSON interfaces share how they read and send.
+- Tests open buffers, articles and queues that v0.10.0 has written, so that no change of these formats goes unseen.
+- `developer/testing.md` has the rules for tests, and `make mutate PKG=...` finds changes to a package that its tests miss.
+
 ## v0.11.0 (2026-12-31)
 
 gonn stands up better to strangers, peers and readers who mean harm: to what they send, to how often they ask, and to how many connections they open.
@@ -22,8 +72,6 @@ Thanks to [go-while](https://github.com/go-while), who examined v0.10.0 and repo
 - **The log stays short.** Values from articles are cut to 200 bytes. Logins refused by a lockout have one line a minute with their number, `login lockout refused attempts`, and no longer a line each.
 - **Large articles no longer hold up your peers.** An article with very many groups, or a `checkgroups` for very many hierarchies, could take seconds to file. A `checkgroups` for more than 1,000 hierarchies is not read now, and the log says so. The same holds for posts to moderators and for answers in the newsreader.
 - **A peer that asks for very many groups one by one no longer slows the feeds.** However many patterns its request has, an article costs about the same.
-- **A search with `XPAT` over very long headers no longer fills the memory.** gonn stops reading while 64 KiB of results wait to be sent.
-- **`LISTGROUP` over more than 1,000 articles takes turns** with the other large requests, and no longer slows the feeds.
 - **One peer can take much less memory.** A session holds about 1 MiB of articles that are not filed yet, or two articles if they are larger. Before, it was 64 articles, and with a high `articles.max-bytes` the sessions of one peer could take gigabytes. Articles that come with `IHAVE` now count towards [`GONN_INGEST_WORKERS`](docs/reference/environment.md) too.
 - **A post with very many quotation marks no longer takes much memory.**
 - **The review list opens quickly, whatever strangers send.** It shows the first 20 hierarchies of a `checkgroups` and how many more there are; `gonn group control show` has all. When the list is full, there is [always room](docs/handbook/07-groups.md#the-review-list) for messages with a good signature and for those about single groups that you carry.
@@ -34,57 +82,31 @@ Thanks to [go-while](https://github.com/go-while), who examined v0.10.0 and repo
 - **Commands send nothing to the gonn of another user.** Without `--site` and `GONN_SITE`, a command looks in the current directory, which can be somebody else's.
 - **The hooks for the certificate no longer write as root** in a directory that can belong to gonn.
 - **The journal leaves out the value of a setting that gonn does not know,** since it can be a password, and an address with a password in it.
-- **You can see who logged in, and from where.** The [journal](docs/handbook/20-admin-interface.md#logins) has the logins of admins, readers and peers on the web, and sessions that somebody ended. Failed logins of all services are summed up by hour and address, so nobody can fill the journal with them. [Chapter 20](docs/handbook/20-admin-interface.md#after-a-break-in) says how to use this after a break-in.
-- **You are told when somebody guesses passwords:** `gonn_logins_total` counts logins by service and result, and two alerts look at it.
 - **gonn warns at the start if others can write to the site directory.**
 - **The example for the container forbids rights of root,** with two more lines in its unit. gonn ran as an ordinary user there before, and these lines see that nothing in the container gets more. You can [add them](docs/handbook/16-upgrading.md#the-hooks-for-the-certificate-and-the-containers-unit-2026-12-30) to your unit.
-- **The spam filter finds more.** `body` counts long articles that begin with an attachment, styles or blank lines. `binary` knows base64 with short lines, or with blanks at their end. Rules see the address behind a very long name in `From`, and all of a long `Injection-Info`. A rule that takes too much work no longer keeps those behind it from their turn; if an `accept` rule was left out for that, rules with `drop` only report. [Chapter 19](docs/handbook/19-spam-filter.md) says what the filter does not see.
-- **A signature with MD5 counts only from keys of version 3,** as `de.*` has one. A revocation by another key is seen also if it gives only the fingerprint of that key.
-- **A refresh of the [control keys](docs/handbook/07-groups.md#refresh-the-keys) says when a key may be revoked,** and what to do then.
-- **gonn warns of a metrics token with fewer than 32 characters.** `/metrics` on the web port logs wrong tokens, and a token file that cannot be used, at most once a minute with their number. It reads the file only for requests with a token. The log line `metrics token unavailable` has `count` in place of `file`.
-- All answers of the JSON interfaces have the headers `Content-Security-Policy` and `Cross-Origin-Resource-Policy`, and pages have `Referrer-Policy: same-origin`.
-- [Plain mail](docs/handbook/07-groups.md#wrapped-or-plain-mail) to moderators leaves out the lines of a post that only mail needs, such as `Bcc` and `DKIM-Signature`. An address with quotation marks is written with them.
-- If an article has several `Cancel-Lock` headers, a broken one no longer hides the others.
 - The example for Apache sends `Strict-Transport-Security`.
 
 ### ⚠️ Action required
 
-- **Back up `metadata.sqlite` before the upgrade.** It gets schema version 22 at the first start, and an older gonn refuses it ([Going back](docs/handbook/16-upgrading.md#going-back)).
+- **Back up `metadata.sqlite` before the upgrade.** It gets schema version 21 at the first start, and an older gonn refuses it ([Going back](docs/handbook/16-upgrading.md#going-back)).
 - **If a reverse proxy on another host serves the web port, name it in [`web.trusted-proxies`](docs/handbook/05-configuration.md#behind-a-reverse-proxy).** Otherwise all its users together have 100 connections. If many readers share one address, as behind the NAT of a school, raise `web.max-connections-per-address`.
 - **If a hook of certbot or Apache copies your certificate to gonn, replace it,** and give `/etc/gonn/tls` to `gonn` once ([chapter 4](docs/handbook/04-tls.md#who-owns-the-directory), for containers [chapter 18](docs/handbook/18-containers.md#the-certificate)).
 - **If you use fail2ban, keep `maxretry` below `login.lockout-after`,** which is 20 by default. The logins that a lockout refuses no longer have a line that the filter reads.
-- **If you use the example alerts, copy [`alerts.yml`](docs/examples/prometheus/alerts.yml) again.** An old copy goes on working, but lacks the new alerts.
-- **Tell your readers that gonn keeps their logins on the web,** for 90 days, and the address for 30 days. The [handout](docs/handouts/readers/getting-started.md#what-the-operator-can-see) and the [handbook for readers](docs/reader/03-writing.md#what-the-operator-can-see) say so now.
-- **If an admin account is called `gonn`, replace it** by one with another name. In the journal, `gonn` stands for gonn itself.
-- **Scripts that count the lines of `gonn stats` or `gonn peer status`** have to be changed: both have more lines ([all notes](docs/handbook/16-upgrading.md#more-alerts-and-logins-in-the-journal-2026-12-31)).
 - **If a reader account or a peer needs more connections than its share,** raise `reader.max-sessions-per-account` or `GONN_MAX_SESSIONS`. A peer that has only a few sessions on a small site is the likely case: with 16 in all, it gets 4.
 
 ### Features
 
 - **The newsreader in the browser has signatures.** Readers enter one under **Settings**, with up to 4 lines of 80 characters. It then stands below each text they begin, where they can change it or take it out ([handbook](docs/reader/browser/08-writing.md#your-signature)).
 - **The lines of a signature stay whole.** gonn folded those with more than 72 characters, so some newsreaders showed one line as two. This holds for all programs that post through `/readers/api/v1/`.
-- **Faults that lose articles page you.** gonn could run on with a failed buffer, a disk that hangs or free space around the limit, and no alert fired. The [example alerts](docs/handbook/11-monitoring.md#alerts) have 12 new rules, and the overview of the admin interface shows the same.
-- **You see why a peer gets nothing.** `gonn peer status`, the page of the peer and the log say at which step the connection failed, also if the peer takes the login and then hangs. Articles that a peer lost from its queue are counted, with the reason.
-- **The journal says what was there before.** An entry has the old and the new value of a setting, a reader, a peer, a group or a rule, but never a password. It also has who ran a command, as `sudo` says, what a peer changed in its own subscription, and what gonn did by itself. Each [kind of entry](docs/reference/cli.md#the-kinds-of-entries) has its own limit, and `gonn admin log --kind` shows one.
-- **[More numbers](docs/reference/metrics.md#prometheus-series):** sessions and refused connections, open files, memory and processor time, the end of the certificate, commands of newsreaders, requests to the admin interface and the peers' app, and the time for mail to moderators. Free space and the certificate need no other exporter any more.
-- **The handbook begins with your questions.** [Chapter 11](docs/handbook/11-monitoring.md#what-to-watch) says what to watch, and [chapter 17](docs/handbook/17-troubleshooting.md#an-alert-fired) what to do for each alert.
 - **You can keep others from cancelling articles without a lock:** set [`articles.strict-cancels`](docs/handbook/15-security.md#strict-cancels) to `true`. It is off by default, as before.
-- **You can see what an article hides.** `gonn spam show`, `gonn spam list` and `gonn spam rule try` write characters that act without being seen as `[U+202E]`, as the browser does.
-- **The newsreader in the browser takes the same addresses as gonn.** `joe@intranet` works now, `a..b@example.org` is refused, and the message says why. The same holds for answers by mail.
 
 ### Good to know
 
-- After a full disk, gonn takes articles again only when there is [a margin](docs/reference/environment.md#free-space) above `disk.min-free`: 5 % of it, or 100 MiB if that is more. Before, it could stop and start all the time.
-- If the journal cannot be written because the disk failed, gonn takes no more articles until a restart, as after every such failure of `metadata.sqlite`.
-- gonn no longer takes over control messages from a `groups.yaml` of before v0.1.0. If the file has the key `pending:`, gonn refuses it, and says [what to do](docs/handbook/16-upgrading.md#an-old-list-in-groupsyaml-2026-12-30).
 - gonn waits up to a minute for a peer to answer its login, and no longer 10 seconds. A peer that runs gonn can take that long after failed logins.
 - The check `body` of the spam filter compares whole texts, with the signature. Very short posts such as "Thanks!" were too short to count. With the same signature below them they can be, and then count as the same text.
 
 ### Infrastructure and cleanup
 
-- The actions of the daemon stand in one table, the desk of the spam filter in a package of its own, and the three JSON interfaces share how they read and send.
-- Tests open buffers, articles and queues that v0.10.0 has written, so that no change of these formats goes unseen.
-- `developer/testing.md` has the rules for tests, and `make mutate PKG=...` finds changes to a package that its tests miss.
 - The release publishes only the two images that it has built and tried, and the workflows name their actions by commit.
 - `make control-keys` adds what is new in a published key, and takes nothing away.
 
