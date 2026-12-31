@@ -190,9 +190,13 @@ func (s *subject) author() (site, name string) {
 // account and the host that it names for the author, each empty if it does not
 // (RFC 5536 section 3.2.8).
 func injectionInfo(headers textproto.MIMEHeader) (site, account, host string) {
-	info := headers.Get("Injection-Info")
-	site, parameter := articletext.Parameters([]byte(info[:min(len(info), maxField)]))
-	return site, strings.TrimSpace(parameter("posting-account")), strings.TrimSpace(parameter("posting-host"))
+	// The values are cut and not the field, or a long one would hide those behind it.
+	site, parameter := articletext.Parameters([]byte(headers.Get("Injection-Info")))
+	value := func(name string) string {
+		text := strings.TrimSpace(parameter(name))
+		return text[:min(len(text), maxField)]
+	}
+	return site, value("posting-account"), value("posting-host")
 }
 
 // hostOf returns the name for the author at a posting host, which is a host name,

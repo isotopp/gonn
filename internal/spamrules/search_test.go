@@ -224,8 +224,16 @@ func TestWorkHasALimit(t *testing.T) {
 	if found := searchFor(t, texts, large, "report body aaa"); !slices.Equal(found.Rules, []int{1}) || found.Cut {
 		t.Errorf("one large pattern: %+v", found)
 	}
-	if found := searchFor(t, texts, "report body aaa", large, large, "report body aaaa"); !slices.Equal(found.Rules, []int{0}) || !found.Cut {
+	// Exact rules, and those that still fit, have their turn behind the limit.
+	if found := searchFor(t, texts, "report body aaa", large, large, "report body aaaa", "report body aaa.*a"); !slices.Equal(found.Rules, []int{0, 3, 4}) || !found.Cut || found.AcceptCut {
 		t.Errorf("two large patterns: %+v", found)
+	}
+	accept := strings.Replace(large, "report", "accept", 1)
+	if found := searchFor(t, texts, accept, accept, "drop body aaa"); !slices.Equal(found.Rules, []int{2}) || found.Accepted || !found.Cut || !found.AcceptCut {
+		t.Errorf("two large accept rules: %+v", found)
+	}
+	if found := searchFor(t, texts, accept, accept, "drop body aaa", "accept body aaaa"); !slices.Equal(found.Rules, []int{3}) || !found.Accepted {
+		t.Errorf("an exact accept rule behind them: %+v", found)
 	}
 	// An accept rule has its turn first, wherever it is.
 	if found := searchFor(t, texts, large, large, "accept body a.*a"); !found.Accepted || found.Cut {

@@ -15,7 +15,8 @@ import (
 )
 
 // maxField is how much of a header field the rules see, in bytes, before it is
-// decoded.
+// decoded. They also see the address of a longer From. Of Injection-Info it is how
+// much they see of each parameter.
 const maxField = 4 << 10
 
 // countedRules are the rules in use, with the hits of each.
@@ -127,7 +128,8 @@ func (f *Filter) findRules(s *subject) (hits []Hit, accepted string) {
 			return nil, rule.Name
 		}
 		action := Report
-		if rule.Action == spamrules.Drop {
+		// An accept rule that was not tried might have let the article through.
+		if rule.Action == spamrules.Drop && !found.AcceptCut {
 			action = Drop
 		}
 		hits = append(hits, Hit{Check: ByRule, Rule: rule.Name, Action: action})
@@ -173,7 +175,9 @@ func (s *subject) forRules() spamrules.Article {
 func (s *subject) ruleText(field spamrules.Field) []byte {
 	start := len(s.fields)
 	switch field {
-	case spamrules.From, spamrules.Subject, spamrules.Path:
+	case spamrules.From:
+		s.fields = append(s.fields, fromText(s.Parsed.Headers)...)
+	case spamrules.Subject, spamrules.Path:
 		s.fields = append(s.fields, headerText(s.Parsed.Headers, string(field))...)
 	case spamrules.Host:
 		_, account, host := injectionInfo(s.Parsed.Headers)
@@ -194,7 +198,28 @@ func (s *subject) ruleText(field spamrules.Field) []byte {
 
 // headerText returns the decoded value of a header field.
 func headerText(headers textproto.MIMEHeader, name string) string {
+	return decodedText(name, headers.Get(name))
+}
+
+// fromText returns the decoded From. If it is too long to be read whole, the address
+// follows the part that is, unless it is in there.
+func fromText(headers textproto.MIMEHeader) string {
+	const name = "From"
 	value := headers.Get(name)
+	text := decodedText(name, value)
+	if len(value) <= maxField {
+		return text
+	}
+	_, address := articletext.SplitAuthor(value)
+	if _, read := articletext.SplitAuthor(value[:maxField]); address == "" || read == address {
+		return text
+	}
+	// Of an address that is too long itself, the end tells the site.
+	return text + " " + decodedText(name, "<"+address[max(0, len(address)-maxField+2):]+">")
+}
+
+// decodedText returns the value of a header field, decoded and cut to maxField.
+func decodedText(name, value string) string {
 	value = value[:min(len(value), maxField)]
 	if !strings.Contains(value, "=?") && !strings.ContainsFunc(value, func(r rune) bool { return r < ' ' || r > '~' }) {
 		return value

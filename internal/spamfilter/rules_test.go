@@ -273,3 +273,72 @@ func TestAcceptedArticlesDoNotCount(t *testing.T) {
 		}
 	}
 }
+
+// What a long field has before the address or a parameter does not hide it.
+func TestLongFieldsOfRules(t *testing.T) {
+	pad := strings.Repeat("\n "+strings.Repeat("x", 70), 70)
+	encoded := strings.Repeat("\n =?utf-8?Q?J=C3=BCrgen_and_all_of_his_other_names?=", 100)
+	for name, c := range map[string]struct {
+		field           spamrules.Field
+		pattern, header string
+	}{
+		"a long name":             {spamrules.From, `^Name x.* <joe@example\.net>$`, "From: Name" + pad + "\n <joe@example.net>\n"},
+		"in quotation marks":      {spamrules.From, `<joe@example\.net>$`, "From: \"Name" + pad + "\"\n <joe@example.net>\n"},
+		"encoded":                 {spamrules.From, `^Jürgen.* <joe@example\.net>$`, "From:" + encoded + "\n <joe@example.net>\n"},
+		"behind a comment":        {spamrules.From, `<joe@example\.net>$`, "From: Joe (" + pad + ")\n <joe@example.net>\n"},
+		"cut within the address":  {spamrules.From, `<joe@example\.net>$`, "From: " + strings.Repeat("x", maxField-6) + " <joe@example.net>\n"},
+		"before a long comment":   {spamrules.From, `^joe@example\.net \(`, "From: joe@example.net (" + pad + ")\n"},
+		"a long address":          {spamrules.From, `@example\.net>$`, "From: Joe <" + strings.Repeat("x", 9000) + "@example.net>\n"},
+		"a host behind a long ID": {spamrules.Host, `^192\.0\.2\.1$`, "Injection-Info: news.example; logging-data=\"" + pad + "\";\n posting-host=\"192.0.2.1\"\n"},
+	} {
+		f := ruled(t, spamrules.Rule{Name: "r", Field: c.field, Pattern: c.pattern})
+		if got := f.Check(written(t, c.header, "")); len(got.Hits) != 1 {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+	// Nothing is added to a field whose address is there, and no field is longer than
+	// the rules may read.
+	for name, from := range map[string]string{
+		"twice":  "Joe <joe@example.net> (" + pad + ")",
+		"others": "Joe <joe@example.net>, Ann" + pad + " <ann@example.net>",
+		"huge":   strings.Repeat("é", 60_000) + "@example.net",
+	} {
+		s := subject{Article: written(t, "From: "+from+"\n", "")}
+		if text := string(s.ruleText(spamrules.From)); len(text) > 3*maxField || strings.Count(text, "joe@example.net") > 1 || strings.Contains(text, "ann@") {
+			t.Errorf("%s: %d bytes: %.60q", name, len(text), text)
+		}
+	}
+	f := New(only(Host))
+	long := post{headers: "Injection-Info: news.example; logging-data=\"" + strings.Repeat("x", 5000) + "\"; posting-account=joe\r\n", date: noon}
+	hits := 0
+	for range 21 {
+		if f.send(t, long) > 0 {
+			hits++
+		}
+	}
+	if hits != 1 {
+		t.Errorf("the check host: %d hits of 21 articles", hits)
+	}
+}
+
+// Rules that cost much do not keep the others from their turn. An article that an accept
+// rule might have let through is not dropped by a rule.
+func TestCostlyRules(t *testing.T) {
+	costly := func(name string, action spamrules.Action) spamrules.Rule {
+		return spamrules.Rule{Name: name, Field: spamrules.Body, Pattern: name + ".{0,400}zzz", Action: action}
+	}
+	exact := spamrules.Rule{Name: "exact", Field: spamrules.Body, Pattern: "wonderful watches", Action: spamrules.Drop}
+	from := spamrules.Rule{Name: "from", Field: spamrules.From, Pattern: `^spam.*@example\.net$`, Action: spamrules.Drop}
+	body := "alpha beta gamma\n" + strings.ReplaceAll(words, "\r", "") + strings.Repeat("some more of it\n", 5000)
+	for name, c := range map[string]struct {
+		action spamrules.Action
+		drop   bool
+	}{"drop": {spamrules.Drop, true}, "accept": {spamrules.Accept, false}} {
+		f := ruled(t, costly("alpha", c.action), costly("beta", c.action), costly("gamma", c.action), exact, from)
+		f.Publish(countless())
+		got := f.Check(written(t, "From: spammer@example.net\n", body))
+		if len(got.Hits) != 2 || got.Hits[0].Rule != "exact" || got.Hits[1].Rule != "from" || got.Drop != c.drop || f.RulesCut() != 1 {
+			t.Errorf("three costly rules that %s: %+v, %d cut", name, got, f.RulesCut())
+		}
+	}
+}

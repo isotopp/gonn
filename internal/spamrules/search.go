@@ -42,9 +42,11 @@ type Found struct {
 	Rules    []int
 	Accepted bool
 	// Cut says that the article reached a limit for the work on it, so some rules
-	// were not tried: those at the end of the file, or, if it names very many
-	// groups, those with a group pattern.
+	// were not tried: those that cost more than what was left, or, if it names very
+	// many groups, those with a group pattern.
 	Cut bool
+	// AcceptCut says that an accept rule is among those that cost too much.
+	AcceptCut bool
 }
 
 // search is the rules made ready for a search.
@@ -152,10 +154,12 @@ func (r Rules) Search(article Article) Found {
 			return true
 		}
 		text := texts[rule.fieldAt]
-		if left -= len(text) * rule.size; left < 0 {
-			found.Cut = true
+		work := len(text) * rule.size
+		if work > left {
+			found.Cut = true // A rule behind this one may still fit.
 			return false
 		}
+		left -= work
 		return rule.pattern.Match(text)
 	}
 	for place := range candidates.places() {
@@ -163,10 +167,8 @@ func (r Rules) Search(article Article) Found {
 			return Found{Rules: []int{place}, Accepted: true, Cut: found.Cut || isFor.cut}
 		}
 	}
+	found.AcceptCut = found.Cut
 	for place := range candidates.places() {
-		if found.Cut {
-			break
-		}
 		if !r.accept.has(place) && fits(place) {
 			found.Rules = append(found.Rules, place)
 		}
