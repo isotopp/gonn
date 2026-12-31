@@ -54,11 +54,11 @@ func newMenuRow(found reader.Article) menuRow {
 	return menuRow{
 		MessageID:  found.MessageID,
 		Subject:    clip(subject, maxMenuSubject),
-		SubjectKey: subjectKey(subject),
+		SubjectKey: strings.Clone(subjectKey(subject)),
 		AuthorKey:  authorKey(clip(address, maxRuleAddress+1)),
 		From:       clip(authorName(articletext.DecodeField("From", fields["from"])), maxMenuFrom),
 		Date:       articletext.SentDate(string(fields["date"]), string(fields["injection-date"])),
-		References: threads.References(string(fields["references"]), string(fields["in-reply-to"])),
+		References: cloned(threads.References(string(fields["references"]), string(fields["in-reply-to"]))),
 		Lines:      bytes.Count(body, []byte("\r\n")),
 	}
 }
@@ -81,7 +81,7 @@ func authorName(from string) string {
 // if some are missing.
 func clip(text string, limit int) string {
 	if utf8.RuneCountInString(text) <= limit {
-		return text
+		return strings.Clone(text)
 	}
 	count := 0
 	for at := range text {
@@ -91,4 +91,12 @@ func clip(text string, limit int) string {
 		}
 	}
 	return text
+}
+
+// cloned copies each text of the list, which it changes.
+func cloned(list []string) []string {
+	for i, text := range list {
+		list[i] = strings.Clone(text)
+	}
+	return list
 }
