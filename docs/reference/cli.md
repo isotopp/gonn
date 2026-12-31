@@ -550,7 +550,7 @@ The commands take effect at once. The rules are in [`spam-rules.yaml`](site-dire
 - **`LAST HIT`** is in the time of the machine on which the command runs. `(over)` behind a day means that the rule does nothing any more.
 - **The hits** of a rule survive a restart; a crash loses those of the last minute. If you change its field, pattern or groups, they begin at zero. Of several `accept` rules that an article fits, only the first one counts it.
 - **A pattern without fixed text** of three letters or more, such as `\d{10}`, has to be tried on every article. `add` and `set` say so if it is for `body` or `url`. A few such rules do no harm. A hundred of them can slow the feed down.
-- **An article that takes too much work** is not tried against all rules: those at the end of the file are left out, and `accept` rules come first. If it names thousands of groups, it may be rules with `groups` that are left out. A last line of `list` counts such articles since the start. Without one, there were none.
+- **An article that takes too much work** is not tried against all rules. `accept` rules come first, then the others in the order of the file. A rule that would take more than the work that is left is passed over, and those behind it that take less are still tried. A pattern that is only fixed text always is. If an `accept` rule was passed over and no other one fits, rules with `drop` only report the article, since the `accept` rule might have let it through. If it names thousands of groups, it may be rules with `groups` that are left out. A last line of `list` counts such articles since the start. Without one, there were none.
 
 #### Trying a rule
 

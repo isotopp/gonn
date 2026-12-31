@@ -393,7 +393,9 @@ The peer is the one whose article passed the limit; others may send the same. Fo
 - **A text that changes a little each time.** `body` compares letters and digits, not the meaning. Case, spaces and punctuation make no difference.
 - **An author whom the injecting site does not name,** or names differently for each post. Then `host` has nothing to count.
 - **Short texts.** `body` does not count a text with fewer than 40 letters and digits. If an article has the text in several forms, plain and HTML, it adds the others only when the plain one is that short.
-- **What is far down in a long article.** Rules read what is in the first 64 KiB of the body as it was sent, in all its forms: about 48 KiB of a text in base64, and nothing behind a large attachment. `body` compares the first 8 KiB and the length.
+- **What is far down in a long article.** Rules read what is in the first 64 KiB of the body as it was sent, in all its forms: about 48 KiB of a text in base64, and nothing behind a large attachment. Rules for `subject` and `path` read the first 4 KiB of the field.
+- **Differences far down in a long article.** `body` compares the first 8 KiB and the length. If these 8 KiB have too little text of their own, such as an attachment or the styles of a page, they are compared as they were sent. It does not count such an article if the 8 KiB are mostly quoted text, or if all its groups take binaries.
+- **A binary in another form.** `binary` knows yEnc, uuencode and base64 by their lines. It does not decode MIME, so it does not see a file in quoted-printable. Base64 in very short or uneven lines does not count either, since lists of names and checksums look like it.
 - **A single unwanted article.** The filter does not judge contents. It has no scores of words and no blocklists from the net, and does not learn. It does not read NoCeM messages.
 - **Spam in moderated groups,** while they are exempt.
 
