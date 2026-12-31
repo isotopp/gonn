@@ -1,9 +1,12 @@
 package groups_test
 
 import (
+	"fmt"
+	"math/rand/v2"
 	"path"
 	"strings"
 	"testing"
+	"time"
 
 	"gonn/internal/groups"
 )
@@ -76,6 +79,66 @@ func TestPolicyWildmat(t *testing.T) {
 			if selected := wildmatMatch(got, name); selected != policy.Match(name) {
 				t.Errorf("wildmat %q of %q selects %s: %v, want %v", got, test.expression, name, selected, !selected)
 			}
+		}
+	}
+}
+
+// Policies of any patterns select what their wildmats select.
+func TestPolicySelectsAsItsWildmat(t *testing.T) {
+	t.Parallel()
+	random := rand.New(rand.NewPCG(1, 2))
+	name := func() string {
+		parts := make([]string, 1+random.IntN(4))
+		for i := range parts {
+			parts[i] = string("abc"[random.IntN(3)])
+		}
+		return strings.Join(parts, ".")
+	}
+	for range 50_000 {
+		patterns := make([]string, 1+random.IntN(6))
+		for i := range patterns {
+			switch random.IntN(9) {
+			case 0:
+				patterns[i] = "*"
+			case 1, 2, 3, 4:
+				patterns[i] = name() + ".*"
+			default:
+				patterns[i] = name()
+			}
+			if random.IntN(3) == 0 {
+				patterns[i] = "!" + patterns[i]
+			}
+		}
+		policy := compile(t, strings.Join(patterns, ","))
+		wildmat := policy.Wildmat()
+		for range 4 {
+			if group := name(); policy.Match(group) != wildmatMatch(wildmat, group) {
+				t.Fatalf("policy %v selects %s: %v; its wildmat %q says otherwise", patterns, group, policy.Match(group), wildmat)
+			}
+		}
+	}
+}
+
+// A peer may ask for as many patterns as fit into 64 KiB, and an article may name
+// as many groups as fit into its header. Both together must not hold up a feed.
+func TestManyPatternsAndManyGroupsMatchQuickly(t *testing.T) {
+	const limit = 100 * time.Millisecond // Each name against each pattern takes more than half a second.
+	var names []string
+	for i := range 25_000 {
+		names = append(names, fmt.Sprintf("%x", i))
+	}
+	for _, pattern := range []string{"a", "l.*", "!*"} {
+		policy := compile(t, strings.TrimSuffix(strings.Repeat(pattern+",", (64<<10)/(len(pattern)+1)), ","))
+		var took time.Duration
+		for range 3 { // Another program can make one try slow.
+			start := time.Now()
+			policy.MatchAny(names[11:]) // Without the group a.
+			if took = time.Since(start); took < limit {
+				break
+			}
+		}
+		if took >= limit {
+			t.Errorf("%d groups against 64 KiB of %q took %v, want less than %v", len(names), pattern, took, limit)
 		}
 	}
 }
