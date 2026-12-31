@@ -81,7 +81,7 @@ With `--output json`, the commands on this page print one JSON document, indente
 | `storage_free_bytes` | The bytes that can still be written on the filesystem of the storage directory, or `null` with `storage_free_bytes_error`. |
 | `storage_min_free_bytes` | [`disk.min-free`](environment.md#free-space) in bytes, or 0 if it is off. |
 | `certificate_ends` | When the first certificate of the chain in use ends, in UTC. |
-| `expiry_runs` | `ok`, `failed`: the runs of the daily [expiry](../handbook/12-maintenance.md#expiry). |
+| `expiry_runs` | `ok`, `failed`: the runs of the daily [expiry](../handbook/12-maintenance.md#expiry). `failing`: whether one failed and no run has ended well since, also none by hand. |
 | `nntp_connections` | `sessions`: the open sessions by state, `login`, `reader` and `peer`. `sessions_limit`: how many there may be in all. `refused`: the connections turned away, by [reason](metrics.md#refused-connections). |
 | `web_connections` | A list of `{"service", "open", "limit", "refused"}`, for the web listener (`management`) and the plain metrics listener (`metrics`). `limit` is 0 if there is none. `refused` counts by [reason](metrics.md#refused-connections): `full`, `address`, `accept_failed`. |
 | `logins` | A list of `{"service", "ok", "failed", "locked_out", "busy"}`: the [logins](metrics.md#logins) by service and result. |

@@ -136,8 +136,8 @@ func TestEachItemOnBothSidesOfItsLimit(t *testing.T) {
 			func(s *site) { failed(s, "cycbuff:"+buffer) }},
 		{"failed queue", QueueFailed + " " + peer, func(s *site) {}, func(s *site) { failed(s, "queue:"+peer) }},
 		{"expiry", ExpiryFailed,
-			func(s *site) { s.Counters.Expiries.LastFailed = now.Add(-25 * time.Hour) },
-			func(s *site) { s.Counters.Expiries.LastFailed = now.Add(-25*time.Hour + time.Second) }},
+			func(s *site) { s.Counters.Expiries.Failed = 1 }, // A run has ended well since.
+			func(s *site) { s.Counters.Expiries.LastFailed = now.Add(-40 * 24 * time.Hour) }},
 		{"sessions, by share", SessionsFull,
 			func(s *site) { s.history[sessionsSeries] = always(90) },
 			func(s *site) { s.history[sessionsSeries] = always(91) }},

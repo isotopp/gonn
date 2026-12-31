@@ -40,7 +40,7 @@ func TestTheLimitsAreThoseOfTheAlerts(t *testing.T) {
 		"GonnStoreFailed page":   {BufferFailed, `gonn_store_failed{store=~"cycbuff:.*"} == 1`, ""},
 		"GonnStoreFailed ticket": {QueueFailed, `gonn_store_failed{store=~"queue:.*"} == 1`, ""},
 		"GonnSyncStalled":        {SyncStalled, fmt.Sprintf("gonn_sync_round_overdue_seconds >= %.0f", syncStalled.Seconds()), ""},
-		"GonnExpiryFailed":       {ExpiryFailed, fmt.Sprintf(`increase(gonn_expiry_runs_total{result="failed"}[%s]) > 0`, span(expiryWindow)), ""},
+		"GonnExpiryFailed":       {ExpiryFailed, "gonn_expiry_failing == 1", ""},
 		"GonnSessionsFull":       {SessionsFull, fmt.Sprintf("sum without (state) (gonn_nntp_sessions) > %s * gonn_nntp_sessions_limit", number(sessionsShare)), span(sessionsFor)},
 		"GonnAcceptFailing": {AcceptFails, fmt.Sprintf(`increase(gonn_nntp_connections_refused_total{reason="accept_failed"}[%[1]s]) > 0 or increase(gonn_web_connections_refused_total{reason="accept_failed"}[%[1]s]) > 0`,
 			span(acceptWindow)), ""},

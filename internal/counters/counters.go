@@ -127,7 +127,8 @@ type Inbound struct {
 	// controlsOlder those that came after a newer one.
 	controlsApplied, controlsOlder atomic.Int64
 	// expiries and expiriesFailed count the daily expiry runs that ended well and that did
-	// not, and expiryFailed is when the last one failed, in Unix seconds, or 0.
+	// not. expiryFailed is when the last one failed, in Unix seconds, or 0 if a run has
+	// ended well since.
 	expiries, expiriesFailed, expiryFailed atomic.Int64
 }
 
@@ -140,6 +141,10 @@ func (c *Inbound) Expired(now time.Time, err error) {
 	c.expiryFailed.Store(now.Unix())
 	c.expiriesFailed.Add(1)
 }
+
+// ExpiryWorked is for every expiry run that ended well, also one that somebody asked for.
+// It has removed what a failed one left.
+func (c *Inbound) ExpiryWorked() { c.expiryFailed.Store(0) }
 
 // ControlApplied counts a genuine group control message that took effect.
 func (c *Inbound) ControlApplied() {
@@ -455,7 +460,8 @@ type Snapshot struct {
 }
 
 // Expiries counts the daily expiry runs since the start, not those that somebody asked
-// for. LastFailed is when the last one failed, and zero if none did.
+// for. LastFailed is when the last one failed, and zero if none did or if any run, also one
+// that somebody asked for, has ended well since.
 type Expiries struct {
 	OK, Failed int64
 	LastFailed time.Time

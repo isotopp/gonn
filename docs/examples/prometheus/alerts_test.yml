@@ -199,23 +199,21 @@ tests:
       - {eval_time: 38m, alertname: GonnSlowSync}
       - {eval_time: 38m, alertname: GonnFeedStopped}
 
-  # A daily expiry fails once, and the next one is well. The alert ends then.
+  # A daily expiry fails, and somebody runs it by hand, with success. The alert ends then.
   - interval: 10m
     input_series:
-      - series: 'gonn_expiry_runs_total{job="gonn",instance="h",result="failed"}'
-        values: '0x12 1x300'
-      - series: 'gonn_expiry_runs_total{job="gonn",instance="h",result="ok"}'
-        values: '0x156 1x156'
+      - series: 'gonn_expiry_failing{job="gonn",instance="h"}'
+        values: '0x12 1x30 0x60'
     alert_rule_test:
       - {eval_time: 110m, alertname: GonnExpiryFailed}
-      - eval_time: 25h
+      - eval_time: 7h
         alertname: GonnExpiryFailed
         exp_alerts:
-          - exp_labels: {severity: ticket, job: gonn, instance: h, result: failed}
+          - exp_labels: {severity: ticket, job: gonn, instance: h}
             exp_annotations:
               summary: "the daily expiry of gonn on h failed"
               description: "The article store and the queues grow until it works. Look for 'scheduled expiry incomplete' in the log, then run gonn storage expire. See docs/handbook/12-maintenance.md, Expiry."
-      - {eval_time: 28h, alertname: GonnExpiryFailed}
+      - {eval_time: 8h, alertname: GonnExpiryFailed}
 
   # Passwords are guessed on one site through two services. On one, a device has an old
   # password. Logins find no place on one site for long, and on one once.
@@ -661,7 +659,7 @@ tests:
         values: '1x180'
       - series: 'gonn_control_check_ready{job="gonn",instance="ok"}'
         values: '1x180'
-      - series: 'gonn_expiry_runs_total{job="gonn",instance="ok",result="failed"}'
+      - series: 'gonn_expiry_failing{job="gonn",instance="ok"}'
         values: '0x180'
       - series: 'gonn_storage_free_bytes{job="gonn",instance="ok"}'
         values: '100000000000x180'

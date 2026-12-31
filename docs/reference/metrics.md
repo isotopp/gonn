@@ -52,6 +52,7 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_storage_min_free_bytes` | gauge | | [`disk.min-free`](environment.md#free-space), below which gonn takes no articles. 0 if it is off. |
 | `gonn_certificate_expiry_timestamp_seconds` | gauge | | When the TLS certificate that gonn uses ends, Unix seconds. With a chain, it is the first end of all in it. It changes when gonn loads a renewed one, at a reload or by itself. |
 | `gonn_expiry_runs_total` | counter | `result` | Runs of the daily [expiry](../handbook/12-maintenance.md#expiry): `ok`, and `failed` for one that stopped early. `gonn storage expire` and a run that ends because gonn stops are not counted |
+| `gonn_expiry_failing` | gauge | | 1 if a daily expiry failed and no run has ended well since, neither a daily one nor `gonn storage expire`. 0 otherwise, and after a restart |
 | `gonn_nntp_sessions` | gauge | `state` | Open NNTP sessions: `login` has not logged in, `reader` is one of a reader, `peer` of a peer |
 | `gonn_nntp_sessions_limit` | gauge | | How many there may be in all, [`GONN_MAX_SESSIONS`](environment.md#concurrency) |
 | `gonn_nntp_connections_refused_total` | counter | `reason` | NNTP connections and logins turned away; see [Refused connections](#refused-connections) |
@@ -463,6 +464,7 @@ storage minimum free bytes: 1073741824
 certificate ends: 2027-03-01T10:00:00Z
 expiry runs ok: 0
 expiry runs failed: 0
+expiry failing: no
 articles accepted: 2
 articles accepted bytes: 578
 articles refused: 1
@@ -617,6 +619,7 @@ storage default capacity bytes: 1073741824
 | `storage minimum free bytes` | `gonn_storage_min_free_bytes` |
 | `certificate ends` | `gonn_certificate_expiry_timestamp_seconds`, as a date in UTC |
 | `expiry runs ok`, `failed` | `gonn_expiry_runs_total` |
+| `expiry failing` | `gonn_expiry_failing` |
 | `nntp sessions login`, `reader`, `peer` | `gonn_nntp_sessions` |
 | `nntp sessions limit` | `gonn_nntp_sessions_limit` |
 | `nntp connections refused full`, `login full`, `address`, `peer`, `account`, `readers`, `displaced`, `accept failed` | `gonn_nntp_connections_refused_total` |

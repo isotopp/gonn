@@ -191,8 +191,6 @@ const (
 	runningShare              = 0.75 // of the time
 	runningWindow, runningFor = 10 * time.Minute, 5 * time.Minute
 	syncStalled               = 5 * time.Minute
-	// A daily run and a little more, so that it lasts until the next one has ended.
-	expiryWindow = 25 * time.Hour
 
 	sessionsShare = 0.9 // of the limit
 	sessionsFor   = 10 * time.Minute
@@ -395,8 +393,8 @@ func (f *finder) site() {
 	}
 	// Not from the history, which has the minutes of a few hours for this list. So a
 	// restart forgets it.
-	if failed := f.Counters.Expiries.LastFailed; !failed.IsZero() && f.Now.Sub(failed) < expiryWindow {
-		f.add(ExpiryFailed, nil, "The daily expiry stopped early on %s. The history of articles and the queues keep what is too old, and need more and more space. Run it again. The log has the reason.", failed.UTC().Format("2006-01-02 15:04 UTC"))
+	if failed := f.Counters.Expiries.LastFailed; !failed.IsZero() {
+		f.add(ExpiryFailed, nil, "The daily expiry stopped early on %s, and no run has ended well since. The history of articles and the queues keep what is too old, and need more and more space. The log has the reason. Correct that, and then run it again.", failed.UTC().Format("2006-01-02 15:04 UTC"))
 	}
 	if left := f.CertificateEnds.Sub(f.Now); left < certificateDays*24*time.Hour {
 		date := f.CertificateEnds.UTC().Format("2006-01-02 15:04 UTC")

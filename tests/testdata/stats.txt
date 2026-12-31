@@ -10,6 +10,7 @@ storage minimum free bytes: 1073741824
 certificate ends: *
 expiry runs ok: 0
 expiry runs failed: 0
+expiry failing: no
 articles accepted: 0
 articles accepted bytes: 0
 articles refused: 0

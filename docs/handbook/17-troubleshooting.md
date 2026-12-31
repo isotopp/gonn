@@ -21,7 +21,7 @@ These are the alerts of [`alerts.yml`](../examples/prometheus/alerts.yml). [Chap
 | `GonnSessionsFull`, `GonnAcceptFailing` | `gonn stats`: who has the sessions? | [Connections are refused](#connections-are-refused) |
 | `GonnLoginsBusy`, `GonnManyFailedLogins` | Look for `login failed` in the log: which names, from which addresses? | [Logins are refused or slow](#logins-are-refused-or-slow) |
 | `GonnFreeSpaceLow`, `GonnDiskFilling` | Free some space before gonn stops taking articles | [What to free](#admission-paused-or-stopped), under `low_space`; [how much must stay free](06-storage.md#disk-space) |
-| `GonnExpiryFailed` | Look for `scheduled expiry incomplete` in the log, and correct what the error names. Then run `gonn storage expire`. | [Expiry](12-maintenance.md#expiry). The alert ends by itself, 25 hours after the failed run. |
+| `GonnExpiryFailed` | Look for `scheduled expiry incomplete` in the log, and correct what the error names. Then run `gonn storage expire`. | [Expiry](12-maintenance.md#expiry). The alert ends as soon as that run has ended well. |
 | `GonnSlowSync`, `GonnWriterSaturated`, `GonnCompactionBehind` | Look how busy the disk is, and what else uses it | [Slow filing or syncs](#slow-filing-or-syncs) |
 | `GonnOutboundStuck`, `GonnOutboundBacklog` | `gonn peer status <peer>`: is the feed paused, and what failed last? | [A downstream does not receive articles](#a-downstream-does-not-receive-articles) |
 | `GonnPeerRefusesEverything` | Ask its operator: do the articles come faster from another feed, or does the peer not carry these groups? The first is no fault. | [A downstream does not receive articles](#a-downstream-does-not-receive-articles) |

@@ -73,5 +73,9 @@ func (a *Service) Expire(ctx context.Context, now time.Time) (ExpiryResult, erro
 		errs = append(errs, fmt.Errorf("expire logins in the journal: %w", err))
 	}
 	a.storage.RemoveMarkedBuffers(ctx)
-	return result, errors.Join(errs...)
+	err = errors.Join(errs...)
+	if err == nil {
+		a.inbound.ExpiryWorked()
+	}
+	return result, err
 }

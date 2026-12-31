@@ -85,10 +85,10 @@ groups:
           summary: "gonn on {{ $labels.instance }} has not finished a sync round that was due 5 minutes ago"
           description: "A disk hangs. gonn may go on taking articles, and a crash would lose them. Look for 'sync takes long' in the log: it names the store. See docs/handbook/17-troubleshooting.md, Slow filing or syncs."
 
-      # The window is a day and a little more, so that the alert lasts until the next run
-      # has ended.
+      # Ends when a run ends well, the next daily one or one by hand. A restart also ends
+      # it, and then the next daily run shows whether expiry works.
       - alert: GonnExpiryFailed
-        expr: increase(gonn_expiry_runs_total{result="failed"}[25h]) > 0
+        expr: gonn_expiry_failing == 1
         labels:
           severity: ticket
         annotations:

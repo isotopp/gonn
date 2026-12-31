@@ -184,6 +184,12 @@ func prometheusText(c counters.Snapshot) string {
 	}
 	metric("gonn_expiry_runs_total", "counter", "Daily expiry runs, by result. Those that somebody asked for are not counted.")
 	fmt.Fprintf(&out, "gonn_expiry_runs_total{result=\"ok\"} %d\ngonn_expiry_runs_total{result=\"failed\"} %d\n", c.Expiries.OK, c.Expiries.Failed)
+	metric("gonn_expiry_failing", "gauge", "1 if a daily expiry run failed and no run has ended well since, also none that somebody asked for, and 0 otherwise.")
+	failing := 0
+	if !c.Expiries.LastFailed.IsZero() {
+		failing = 1
+	}
+	fmt.Fprintf(&out, "gonn_expiry_failing %d\n", failing)
 	metric("gonn_articles_total", "counter", "Articles offered by peers, by the decision made for them. Reader posts are not counted, except one refused as a duplicate.")
 	for _, d := range []struct {
 		name  string
