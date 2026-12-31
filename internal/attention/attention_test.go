@@ -129,15 +129,15 @@ func TestEachItemOnBothSidesOfItsLimit(t *testing.T) {
 			func(s *site) { s.history[admissionSeries] = stop(3, 2) },
 			func(s *site) { s.history[admissionSeries] = stop(3, 6) }},
 		{"rounds", SyncStalled,
-			func(s *site) { s.Counters.SinceSyncRound = 5*time.Minute - time.Second },
-			func(s *site) { s.Counters.SinceSyncRound = 5 * time.Minute }},
+			func(s *site) { s.Counters.SyncRoundOverdue = 5*time.Minute - time.Second },
+			func(s *site) { s.Counters.SyncRoundOverdue = 5 * time.Minute }},
 		{"failed buffer", BufferFailed + " " + buffer,
 			func(s *site) { failed(s, "metadata") }, // It stops admission, which says enough.
 			func(s *site) { failed(s, "cycbuff:"+buffer) }},
 		{"failed queue", QueueFailed + " " + peer, func(s *site) {}, func(s *site) { failed(s, "queue:"+peer) }},
 		{"expiry", ExpiryFailed,
-			func(s *site) { s.Counters.Expiries.LastFailed = now.Add(-25 * time.Hour) },
-			func(s *site) { s.Counters.Expiries.LastFailed = now.Add(-25*time.Hour + time.Second) }},
+			func(s *site) { s.Counters.Expiries.Failed = 1 }, // A run has ended well since.
+			func(s *site) { s.Counters.Expiries.LastFailed = now.Add(-40 * 24 * time.Hour) }},
 		{"sessions, by share", SessionsFull,
 			func(s *site) { s.history[sessionsSeries] = always(90) },
 			func(s *site) { s.history[sessionsSeries] = always(91) }},
@@ -384,13 +384,26 @@ func TestTheTextOfFloods(t *testing.T) {
 	}
 }
 
+// After a stop for lack of space, more than disk.min-free may be free, and gonn still
+// waits. So the text has the free space, and the size at which gonn goes on.
+func TestTheTextOfLowSpace(t *testing.T) {
+	t.Parallel()
+	s := healthy()
+	s.Counters.Admission = admissionstate.Snapshot{State: admissionstate.LowSpace, Reason: "low free space: /srv has 1.1 GiB free, gonn goes on at 1.5 GiB",
+		Free: 1100 << 20, Enough: 1536 << 20}
+	const want = "gonn takes no articles and no posts. There is too little free space on the disk: 1.1 GiB. gonn goes on by itself at 1.5 GiB, which is a little more than disk.min-free."
+	if got := s.find().Items; len(got) == 0 || got[0].Text != want {
+		t.Errorf("%+v; want %s", got, want)
+	}
+}
+
 // broken has all items. They come from two sites, since what cannot be read has no
 // other item.
 func broken() List {
 	bad := healthy()
 	bad.Counters.Admission = admissionstate.Snapshot{State: admissionstate.Failed, Reason: errDisk.Error(),
 		Failed: []admissionstate.FailedStore{{Store: "articles", Err: errDisk}, {Store: "cycbuff:" + buffer, Err: errDisk}, {Store: "queue:" + peer, Err: errDisk}}}
-	bad.Counters.SinceSyncRound = 7 * time.Minute
+	bad.Counters.SyncRoundOverdue = 7 * time.Minute
 	bad.Counters.Expiries.LastFailed = now.Add(-9 * time.Hour)
 	bad.history[sessionsSeries], bad.history[nntpAcceptSeries] = always(98), always(1)
 	bad.history[failedLoginsSeries], bad.history[busyLoginsSeries] = always(1), always(1)

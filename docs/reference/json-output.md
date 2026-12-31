@@ -81,7 +81,7 @@ With `--output json`, the commands on this page print one JSON document, indente
 | `storage_free_bytes` | The bytes that can still be written on the filesystem of the storage directory, or `null` with `storage_free_bytes_error`. |
 | `storage_min_free_bytes` | [`disk.min-free`](environment.md#free-space) in bytes, or 0 if it is off. |
 | `certificate_ends` | When the first certificate of the chain in use ends, in UTC. |
-| `expiry_runs` | `ok`, `failed`: the runs of the daily [expiry](../handbook/12-maintenance.md#expiry). |
+| `expiry_runs` | `ok`, `failed`: the runs of the daily [expiry](../handbook/12-maintenance.md#expiry). `failing`: whether one failed and no run has ended well since, also none by hand. |
 | `nntp_connections` | `sessions`: the open sessions by state, `login`, `reader` and `peer`. `sessions_limit`: how many there may be in all. `refused`: the connections turned away, by [reason](metrics.md#refused-connections). |
 | `web_connections` | A list of `{"service", "open", "limit", "refused"}`, for the web listener (`management`) and the plain metrics listener (`metrics`). `limit` is 0 if there is none. `refused` counts by [reason](metrics.md#refused-connections): `full`, `address`, `accept_failed`. |
 | `logins` | A list of `{"service", "ok", "failed", "locked_out", "busy"}`: the [logins](metrics.md#logins) by service and result. |
@@ -104,7 +104,7 @@ With `--output json`, the commands on this page print one JSON document, indente
 | `filing` | `batches`, `items`, `busy_seconds`, and `batch`, the latency of a batch. |
 | `spools` | A list of `{"name", "syncs", "sync_seconds", "sync"}` per buffer; `sync` is a latency. |
 | `metabufs` | A list of `{"name", "size_bytes", "written_bytes"}` per metabuf, in configuration order: what the articles in its active buffers can fill, and what articles took in it since the start. |
-| `sync_rounds`, `sync_round_waiting`, `sync_round` | Finished sync rounds, the reader posts waiting for a round that has not started, and the latency of a round. |
+| `sync_rounds`, `sync_round_waiting`, `sync_round_overdue_seconds`, `sync_round` | Finished sync rounds, the reader posts waiting for a round that has not started, for how many seconds a round has been running or due, and the latency of a round. |
 | `databases` | A list of `{"database", "peer", "syncs", "sync"}`: `database` is `articles`, `metadata` or `queue`, and `peer` names a queue's peer and is left out for the others. |
 | `article_store` | `size_bytes`, `log_written_bytes`, `flush_written_bytes`, `compaction_written_bytes` and `compaction_debt_bytes`, as in the [article store's series](metrics.md#article-store). `size_bytes` and `compaction_debt_bytes` can be `null`, with `size_bytes_error` or `compaction_debt_bytes_error`. |
 | `legacy_peers` | A list per [legacy peer](cli.md#legacy-peers): `name`, `from`, where it connects from (`[]` if it does not feed you), and `outbound`, the address where gonn feeds it (`""` if it does not). |

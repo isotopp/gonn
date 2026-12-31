@@ -21,7 +21,7 @@ These are the alerts of [`alerts.yml`](../examples/prometheus/alerts.yml). [Chap
 | `GonnSessionsFull`, `GonnAcceptFailing` | `gonn stats`: who has the sessions? | [Connections are refused](#connections-are-refused) |
 | `GonnLoginsBusy`, `GonnManyFailedLogins` | Look for `login failed` in the log: which names, from which addresses? | [Logins are refused or slow](#logins-are-refused-or-slow) |
 | `GonnFreeSpaceLow`, `GonnDiskFilling` | Free some space before gonn stops taking articles | [What to free](#admission-paused-or-stopped), under `low_space`; [how much must stay free](06-storage.md#disk-space) |
-| `GonnExpiryFailed` | Look for `scheduled expiry incomplete` in the log, and correct what the error names. Then run `gonn storage expire`. | [Expiry](12-maintenance.md#expiry). The alert ends by itself, 25 hours after the failed run. |
+| `GonnExpiryFailed` | Look for `scheduled expiry incomplete` in the log, and correct what the error names. Then run `gonn storage expire`. | [Expiry](12-maintenance.md#expiry). The alert ends as soon as that run has ended well. |
 | `GonnSlowSync`, `GonnWriterSaturated`, `GonnCompactionBehind` | Look how busy the disk is, and what else uses it | [Slow filing or syncs](#slow-filing-or-syncs) |
 | `GonnOutboundStuck`, `GonnOutboundBacklog` | `gonn peer status <peer>`: is the feed paused, and what failed last? | [A downstream does not receive articles](#a-downstream-does-not-receive-articles) |
 | `GonnPeerRefusesEverything` | Ask its operator: do the articles come faster from another feed, or does the peer not carry these groups? The first is no fault. | [A downstream does not receive articles](#a-downstream-does-not-receive-articles) |
@@ -474,7 +474,7 @@ gonn stats --site /var/lib/gonn | grep -E '^nntp (sessions|connections)'
 4. `article store compaction debt bytes` that grows for hours (`GonnCompactionBehind`): the disk cannot keep up with the article store ([chapter 11](11-monitoring.md#the-article-store)).
 5. On macOS, syncs are much slower than on Linux by design (chapter 14).
 
-**`GonnSyncStalled` fires, and `sync rounds` in `gonn stats` stands still.** A sync hangs, and no other store is synced meanwhile. `WARN sync takes long store=<store>` in the log names it. gonn goes on taking articles for a while, up to about `GONN_SPOOL_RESERVE` (64 MiB) for each buffer. Until the round ends, a crash of the system or a power loss can cost them, although the peers believe them delivered. Reader posts wait.
+**`GonnSyncStalled` fires, and `sync round overdue seconds` in `gonn stats` grows.** A sync hangs, and no other store is synced meanwhile. `WARN sync takes long store=<store>` in the log names it. gonn goes on taking articles for a while, up to about `GONN_SPOOL_RESERVE` (64 MiB) for each buffer. Until the round ends, a crash of the system or a power loss can cost them, although the peers believe them delivered. Reader posts wait.
 
 1. Look at the disk, its controller, and the kernel log (`dmesg`, `journalctl -k`). For a network or virtual disk, look at the server behind it.
 2. Once the disk works again, the round ends by itself, and gonn needs no restart. If the sync ends with an error, that store has failed ([below](#admission-paused-or-stopped)).
@@ -503,7 +503,7 @@ The [metrics reference](../reference/metrics.md#admission-state) explains the st
 
 1. `df -h <dir>` shows what gonn sees.
 2. Free space: `gonn storage buffer cleanup` deletes retired buffers that have emptied, and `drain` empties one at once (chapter 6); clear long queues of peers that will not return (`gonn peer purge`); `gonn storage expire` clears old history and queue entries. Expiry keeps running while paused.
-3. Admission resumes by itself within one sync round of the space returning. It needs a little more than the minimum, 1.1 GiB if that is 1 GiB. It logs `admission state changed state=running reason="enough free space: …"`.
+3. Admission resumes by itself within one sync round of the space returning. It needs a little more than the minimum, 1.1 GiB if that is 1 GiB. Until then the reason says `gonn goes on at <size>`, and gonn stays paused [as long as that takes](../reference/environment.md#free-space). It logs `admission state changed state=running reason="enough free space: …"`.
 4. On ZFS or Btrfs, the buffers can be what fills the filesystem ([Copy-on-write filesystems](06-storage.md#copy-on-write-filesystems-zfs-and-btrfs)). Give the storage a reservation or a filesystem of its own.
 
 **`admission: disk_full; reason: out of space: article store: no space left on device`.** The filesystem of the article store has less than 10 MB free, or the store found no space for a write. This happens when the disk filled faster than the free-space check could see, or when that check is off (`GONN_MIN_FREE=0`). No acknowledged article is lost. An article that was being filed waits, so its peer may get no reply, or `400` and a closed connection; it offers the article again later. Reading goes on.
@@ -529,7 +529,7 @@ To avoid this, keep the filesystem below 80 % full ([chapter 6](06-storage.md#di
 
 **`failed: queue:<peer> (<error>)` with `admission: running`.** `GonnStoreFailed` fires. gonn cannot write or sync one peer's queue: see the [next section](#a-queue-does-not-take-articles).
 
-**`WARN free space unknown store=… path=…`.** gonn could not read the free space of a store's filesystem. It leaves that store out of the check until the reading succeeds again, so the pause cannot protect it meanwhile.
+**`WARN free space unknown store=… path=…`.** gonn could not read the free space of a store's filesystem. It leaves that store out of the check until the reading succeeds again, so the pause cannot protect it meanwhile. If the filesystem had too little space when gonn last read it, gonn stays paused, and the reason says `had <n> free and cannot be read now`. Correct the error in the log line; gonn goes on by itself.
 
 ## A queue does not take articles
 

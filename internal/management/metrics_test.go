@@ -89,6 +89,7 @@ func latencyFixture() counters.Snapshot {
 	c.SpamKeys = []counters.SpamKeys{{Check: "body", Keys: 1234, Dropped: 6}}
 	c.SyncRounds = 3
 	c.SyncRoundWaiting = 2
+	c.SyncRoundOverdue = 90 * time.Second
 	c.SyncRoundDurations = observed(2*time.Millisecond, 2*time.Millisecond, 40*time.Millisecond)
 	c.Databases = []counters.Database{
 		{Database: "articles", Syncs: 3, Durations: observed(5*time.Millisecond, 5*time.Millisecond, 5*time.Millisecond)},
@@ -137,6 +138,7 @@ func TestCountersReportPercentiles(t *testing.T) {
 		"outbound idle.example open connections: 0\n",
 		"sync rounds: 3\n",
 		"sync round waiting: 2\n",
+		"sync round overdue seconds: 90\n",
 		"sync round p50: 1.75ms\n",
 		"sync round p99: 49.1ms\n",
 		"database articles syncs: 3\n",
@@ -151,7 +153,7 @@ func TestCountersReportPercentiles(t *testing.T) {
 		"article store flush written bytes: 200\n",
 		"article store compaction written bytes: 1000\n",
 		"article store compaction debt bytes: 70\n",
-		"expiry runs ok: 6\nexpiry runs failed: 2\n",
+		"expiry runs ok: 6\nexpiry runs failed: 2\nexpiry failing: yes\n",
 		"nntp sessions login: 4\nnntp sessions reader: 5\nnntp sessions peer: 2\nnntp sessions limit: 12\n",
 		"nntp connections refused login full: 2\n",
 		"nntp connections refused accept failed: 8\n",
@@ -245,6 +247,8 @@ func TestPrometheusTextHasHistograms(t *testing.T) {
 		"gonn_sync_rounds_total 3\n",
 		"# TYPE gonn_sync_round_waiting gauge\n",
 		"gonn_sync_round_waiting 2\n",
+		"# TYPE gonn_sync_round_overdue_seconds gauge\n",
+		"gonn_sync_round_overdue_seconds 90\n",
 		"# TYPE gonn_sync_round_duration_seconds histogram\n",
 		`gonn_sync_round_duration_seconds_bucket{le="0.005"} 2` + "\n",
 		"gonn_sync_round_duration_seconds_count 3\n",
@@ -263,6 +267,8 @@ func TestPrometheusTextHasHistograms(t *testing.T) {
 		"# TYPE gonn_article_store_compaction_debt_bytes gauge\n",
 		"gonn_article_store_compaction_debt_bytes 70\n",
 		"# TYPE gonn_expiry_runs_total counter\n",
+		"# TYPE gonn_expiry_failing gauge\n",
+		"gonn_expiry_failing 1\n",
 		`gonn_nntp_sessions{state="login"} 4` + "\n",
 		`gonn_logins_total{service="transit",result="ok"} 31` + "\n",
 		`gonn_logins_total{service="reader",result="failed"} 36` + "\n",

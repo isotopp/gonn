@@ -167,32 +167,22 @@ tests:
       - {eval_time: 170m, alertname: GonnFeedStopped}
 
   # The sync of a buffer hangs, on one site after ten minutes and on one from its
-  # start at minute 10. gonn goes on accepting. Two sites are well: one was started at
-  # minute 10, one is idle.
+  # start at minute 10. gonn goes on accepting. One site is well: its rounds take up to
+  # four minutes.
   - interval: 1m
     input_series:
-      - series: 'gonn_sync_rounds_total{job="gonn",instance="hangs"}'
-        values: '0+60x10 600x30'
-      - series: 'gonn_start_time_seconds{job="gonn",instance="hangs"}'
-        values: '-7200x40'
+      - series: 'gonn_sync_round_overdue_seconds{job="gonn",instance="hangs"}'
+        values: '0x10 60+60x29'
       - series: 'gonn_spool_sync_seconds_total{job="gonn",instance="hangs",buffer="default"}'
         values: '0+1x10 10x30'
       - series: 'gonn_spool_syncs_total{job="gonn",instance="hangs",buffer="default"}'
         values: '0+60x10 600x30'
       - series: 'gonn_articles_total{job="gonn",instance="hangs",decision="accepted"}'
         values: '0+300x40'
-      - series: 'gonn_sync_rounds_total{job="gonn",instance="from-start"}'
-        values: '_x10 0x30'
-      - series: 'gonn_start_time_seconds{job="gonn",instance="from-start"}'
-        values: '_x10 600x30'
-      - series: 'gonn_sync_rounds_total{job="gonn",instance="started"}'
-        values: '_x10 0+60x30'
-      - series: 'gonn_start_time_seconds{job="gonn",instance="started"}'
-        values: '_x10 600x30'
-      - series: 'gonn_sync_rounds_total{job="gonn",instance="idle"}'
-        values: '0+60x40'
-      - series: 'gonn_start_time_seconds{job="gonn",instance="idle"}'
-        values: '-7200x40'
+      - series: 'gonn_sync_round_overdue_seconds{job="gonn",instance="from-start"}'
+        values: '_x10 0+60x29'
+      - series: 'gonn_sync_round_overdue_seconds{job="gonn",instance="slow"}'
+        values: '0+60x4 0+60x4 0+60x4 0+60x4 0x20'
     alert_rule_test:
       - {eval_time: 13m, alertname: GonnSyncStalled}
       - eval_time: 16m
@@ -200,32 +190,30 @@ tests:
         exp_alerts:
           - exp_labels: {severity: page, job: gonn, instance: hangs}
             exp_annotations:
-              summary: "gonn on hangs has finished no sync round for 5 minutes"
+              summary: "gonn on hangs has not finished a sync round that was due 5 minutes ago"
               description: "A disk hangs. gonn may go on taking articles, and a crash would lose them. Look for 'sync takes long' in the log: it names the store. See docs/handbook/17-troubleshooting.md, Slow filing or syncs."
           - exp_labels: {severity: page, job: gonn, instance: from-start}
             exp_annotations:
               description: "A disk hangs. gonn may go on taking articles, and a crash would lose them. Look for 'sync takes long' in the log: it names the store. See docs/handbook/17-troubleshooting.md, Slow filing or syncs."
-              summary: "gonn on from-start has finished no sync round for 5 minutes"
+              summary: "gonn on from-start has not finished a sync round that was due 5 minutes ago"
       - {eval_time: 38m, alertname: GonnSlowSync}
       - {eval_time: 38m, alertname: GonnFeedStopped}
 
-  # A daily expiry fails once, and the next one is well. The alert ends then.
+  # A daily expiry fails, and somebody runs it by hand, with success. The alert ends then.
   - interval: 10m
     input_series:
-      - series: 'gonn_expiry_runs_total{job="gonn",instance="h",result="failed"}'
-        values: '0x12 1x300'
-      - series: 'gonn_expiry_runs_total{job="gonn",instance="h",result="ok"}'
-        values: '0x156 1x156'
+      - series: 'gonn_expiry_failing{job="gonn",instance="h"}'
+        values: '0x12 1x30 0x60'
     alert_rule_test:
       - {eval_time: 110m, alertname: GonnExpiryFailed}
-      - eval_time: 25h
+      - eval_time: 7h
         alertname: GonnExpiryFailed
         exp_alerts:
-          - exp_labels: {severity: ticket, job: gonn, instance: h, result: failed}
+          - exp_labels: {severity: ticket, job: gonn, instance: h}
             exp_annotations:
               summary: "the daily expiry of gonn on h failed"
               description: "The article store and the queues grow until it works. Look for 'scheduled expiry incomplete' in the log, then run gonn storage expire. See docs/handbook/12-maintenance.md, Expiry."
-      - {eval_time: 28h, alertname: GonnExpiryFailed}
+      - {eval_time: 8h, alertname: GonnExpiryFailed}
 
   # Passwords are guessed on one site through two services. On one, a device has an old
   # password. Logins find no place on one site for long, and on one once.
@@ -665,13 +653,13 @@ tests:
         values: '0+60x180'
       - series: 'gonn_database_sync_duration_seconds_sum{job="gonn",instance="ok",database="articles"}'
         values: '0+0.3x180'
-      - series: 'gonn_sync_rounds_total{job="gonn",instance="ok"}'
-        values: '0+60x180'
+      - series: 'gonn_sync_round_overdue_seconds{job="gonn",instance="ok"}'
+        values: '0x180'
       - series: 'gonn_admission_state{job="gonn",instance="ok",state="running"}'
         values: '1x180'
       - series: 'gonn_control_check_ready{job="gonn",instance="ok"}'
         values: '1x180'
-      - series: 'gonn_expiry_runs_total{job="gonn",instance="ok",result="failed"}'
+      - series: 'gonn_expiry_failing{job="gonn",instance="ok"}'
         values: '0x180'
       - series: 'gonn_storage_free_bytes{job="gonn",instance="ok"}'
         values: '100000000000x180'

@@ -59,7 +59,7 @@
     {
       "name": "expiry-failed",
       "severity": "warning",
-      "text": "The daily expiry stopped early on 2026-12-30 03:00 UTC. The history of articles and the queues keep what is too old, and need more and more space. Run it again. The log has the reason.",
+      "text": "The daily expiry stopped early on 2026-12-30 03:00 UTC, and no run has ended well since. The history of articles and the queues keep what is too old, and need more and more space. The log has the reason. Correct that, and then run it again.",
       "page": "storage",
       "chapter": "/handbooks/operator/handbook/12-maintenance#expiry"
     },

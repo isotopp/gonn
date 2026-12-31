@@ -304,7 +304,7 @@ You have six questions. Each table has the numbers that answer one of them, the 
 | gonn takes them | `gonn_admission_state{state="running"}` | `GonnAdmissionStopped` | gonn takes no articles and no posts |
 | All buffers work | `gonn_store_failed{store=~"cycbuff:.*"}` | `GonnStoreFailed`, as a page | The buffer has failed |
 | Articles can be filed | `gonn_articles_total{decision="deferred"}` | `GonnDeferring` | Articles arrive but cannot be filed |
-| They get to the disk | `gonn_sync_rounds_total` | `GonnSyncStalled` | gonn could not finish writing to disk |
+| They get to the disk | `gonn_sync_round_overdue_seconds` | `GonnSyncStalled` | gonn could not finish writing to disk |
 | Peers send what you carry | `gonn_articles_total{decision="rejected"}` | `GonnMostlyRejected` | gonn has rejected many articles |
 | The spam filter works | `gonn_spam_errors_total` | `GonnSpamFilterFailing` | The spam filter failed on some articles |
 | Signed control messages take effect | `gonn_control_check_ready` | `GonnControlChecksOff` | gonn cannot check the signatures |
@@ -341,7 +341,7 @@ You have six questions. Each table has the numbers that answer one of them, the 
 |---|---|---|---|
 | Free space | `gonn_storage_free_bytes`, `gonn_storage_min_free_bytes` | `GonnFreeSpaceLow` | How much is left |
 | How full the disk is | `node_filesystem_avail_bytes`, from the node exporter | `GonnDiskFilling` | – |
-| What is too old goes | `gonn_expiry_runs_total{result="failed"}` | `GonnExpiryFailed` | The daily expiry stopped early |
+| What is too old goes | `gonn_expiry_failing` | `GonnExpiryFailed` | The daily expiry stopped early |
 | Each sync is quick | `gonn_spool_sync_seconds_total`, `gonn_database_sync_duration_seconds` | `GonnSlowSync` | Writing takes more than 0.5 s each time |
 | The writer has time left | `gonn_filing_busy_seconds_total` | `GonnWriterSaturated` | gonn files more than 80 % of the time |
 | The [article store](#the-article-store) keeps up | `gonn_article_store_compaction_debt_bytes` | `GonnCompactionBehind` | The article store has much to rewrite |
@@ -405,8 +405,8 @@ These have no alert. They show what is usual on your site, and why something is 
 | `GonnMostlyRejected` | More than half as many articles rejected as accepted, for two hours |
 | `GonnAdmissionStopped` | The admission state was `running` for less than three quarters of ten minutes, and that for 5 minutes: about 8 minutes after gonn stops taking articles, or if it stops again and again |
 | `GonnStoreFailed` | A buffer or the queue for a peer has failed. A buffer pages, a queue makes a ticket. Either takes nothing until a restart |
-| `GonnSyncStalled` | No [sync round](06-storage.md#the-sync-round) has ended for 5 minutes, and gonn did not start just now |
-| `GonnExpiryFailed` | A daily expiry failed in the last 25 hours |
+| `GonnSyncStalled` | A [sync round](06-storage.md#the-sync-round) has been running or due for 5 minutes |
+| `GonnExpiryFailed` | A daily expiry failed, and no run has ended well since, also none by hand |
 | `GonnSessionsFull` | More than 90 % of the places for NNTP sessions have been taken for 10 minutes |
 | `GonnAcceptFailing` | gonn could not accept a connection in the last 15 minutes |
 | `GonnLoginsBusy` | Logins found no free place for their password check, for 10 minutes |

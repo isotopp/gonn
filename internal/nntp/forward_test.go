@@ -496,7 +496,7 @@ func TestForwardingGoesOnWhileAdmissionIsStopped(t *testing.T) {
 	state := admissionstate.New(nil)
 	server := submissiontest.Start(t, submissiontest.Options{})
 	s := newForwardSite(t, server, siteOptions{state: state})
-	state.SetLowSpace("test")
+	state.SetLowSpace("test", 0, 0)
 	c := s.reader()
 	if reply := c.submit(groupPost("<filed@example.net>", carriedGroup, "")); reply != "441 Posting temporarily unavailable" {
 		t.Errorf("ordinary post: %q", reply)

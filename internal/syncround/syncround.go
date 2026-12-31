@@ -75,9 +75,10 @@ func (e *StoreError) Unwrap() error { return e.Err }
 type Stats struct {
 	// Rounds is the number of rounds that have finished.
 	Rounds int64
-	// SinceRound is how long ago the last round finished, or the Runner
-	// started if none has. It grows while a round hangs.
-	SinceRound time.Duration
+	// Overdue is for how long the round that runs has been running, or else for how
+	// long a ticked one has been due. It is 0 between rounds, and grows while a round
+	// hangs.
+	Overdue time.Duration
 	// Durations times each whole round.
 	Durations latency.Snapshot
 	// Failures holds, by store name, the error of every store whose Sync
@@ -105,6 +106,7 @@ type Runner struct {
 	closed   bool
 	rounds   int64
 	ended    time.Time // of the last round, or the start
+	began    time.Time // of the round that runs, zero if none does
 	failures map[string]error
 }
 
@@ -193,10 +195,15 @@ func (r *Runner) Stats() Stats {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	st := Stats{
-		Rounds:     r.rounds,
-		SinceRound: time.Since(r.ended),
-		Durations:  r.durations.Snapshot(),
-		Failures:   make(map[string]error, len(r.failures)),
+		Rounds:    r.rounds,
+		Durations: r.durations.Snapshot(),
+		Failures:  make(map[string]error, len(r.failures)),
+	}
+	switch {
+	case !r.began.IsZero():
+		st.Overdue = time.Since(r.began)
+	case r.cfg.Interval > 0:
+		st.Overdue = max(time.Since(r.ended)-r.cfg.Interval, 0)
 	}
 	for name, err := range r.failures {
 		st.Failures[name] = err
@@ -235,9 +242,10 @@ func (r *Runner) run(last bool) error {
 	waiters := r.pending
 	r.pending = nil
 	r.closed = last
+	started := time.Now()
+	r.began = started
 	r.mu.Unlock()
 
-	started := time.Now()
 	failures := map[string]error{}
 	var errs []error
 	for _, group := range r.cfg.Groups {
@@ -262,7 +270,7 @@ func (r *Runner) run(last bool) error {
 
 	r.mu.Lock()
 	r.rounds++
-	r.ended = time.Now()
+	r.ended, r.began = time.Now(), time.Time{}
 	r.failures = failures
 	r.mu.Unlock()
 	if waiters != nil {

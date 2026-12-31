@@ -10,6 +10,7 @@ storage minimum free bytes: 1073741824
 certificate ends: *
 expiry runs ok: 0
 expiry runs failed: 0
+expiry failing: no
 articles accepted: 0
 articles accepted bytes: 0
 articles refused: 0
@@ -150,6 +151,7 @@ metabuf default size bytes: 1073729536
 metabuf default written bytes: 0
 sync rounds: *
 sync round waiting: 0
+sync round overdue seconds: 0
 sync round p50: *
 sync round p99: *
 database articles syncs: *

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"gonn/internal/syncround"
@@ -500,7 +501,7 @@ func TestAfterRoundRunsAfterEveryRoundEvenWithNothingToSync(t *testing.T) {
 }
 
 // A sync that takes long is reported once while it runs, by the name of its store, and
-// the time since the last round grows meanwhile. A quick one is not reported.
+// the round is overdue meanwhile. A quick one is not reported.
 func TestASyncThatTakesLongIsReportedOnce(t *testing.T) {
 	t.Parallel()
 	j := &journal{}
@@ -519,18 +520,50 @@ func TestASyncThatTakesLongIsReportedOnce(t *testing.T) {
 		if name := receive(t, "the report", slow); name != "held" {
 			t.Errorf("run %d: %s takes long; want held", run, name)
 		}
-		if stats := runner.Stats(); stats.Rounds != int64(run) || stats.SinceRound < 50*time.Millisecond {
-			t.Errorf("run %d, while the sync hangs: %d rounds, the last %s ago", run, stats.Rounds, stats.SinceRound)
+		if stats := runner.Stats(); stats.Rounds != int64(run) || stats.Overdue < 50*time.Millisecond {
+			t.Errorf("run %d, while the sync hangs: %d rounds, overdue for %s", run, stats.Rounds, stats.Overdue)
 		}
 		time.Sleep(120 * time.Millisecond)
-		before := runner.Stats().SinceRound
 		held.release <- struct{}{}
 		eventually(t, "the end of the round", func() bool { return runner.Stats().Rounds == int64(run)+1 })
-		if since := runner.Stats().SinceRound; since >= before {
-			t.Errorf("run %d: the last round ended %s ago, after %s in it", run, since, before)
+		if overdue := runner.Stats().Overdue; overdue != 0 {
+			t.Errorf("run %d: overdue for %s after the round", run, overdue)
 		}
 	}
 	if len(slow) != 0 {
 		t.Errorf("reported again: %s", <-slow)
 	}
+}
+
+// Rounds an hour apart are not late in between. One that hangs is, from its start.
+func TestARoundIsOverdueFromWhenItWasDue(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		runner := syncround.Start(syncround.Config{Interval: time.Hour, Groups: []syncround.Group{func() []syncround.Store {
+			<-release
+			return nil
+		}}})
+		expect := func(when string, want time.Duration) {
+			t.Helper()
+			synctest.Wait()
+			if got := runner.Stats().Overdue; got != want {
+				t.Errorf("%s: overdue for %s; want %s", when, got, want)
+			}
+		}
+		time.Sleep(59 * time.Minute)
+		expect("before the first round", 0)
+		time.Sleep(6 * time.Minute)
+		expect("while the first round hangs", 5*time.Minute)
+		release <- struct{}{}
+		expect("after it", 0)
+		time.Sleep(54 * time.Minute)
+		expect("before the second round", 0)
+		time.Sleep(3 * time.Minute)
+		expect("while the second round hangs", 2*time.Minute)
+		close(release)
+		if err := runner.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 }

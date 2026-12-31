@@ -339,7 +339,7 @@ func TestRefusedPosts(t *testing.T) {
 		refuse(http.StatusForbidden, "post_refused", "Post exceeds the crosspost limit.", fields{"groups": []string{openGroup, otherGroup}})
 		refuse(http.StatusForbidden, "post_refused", "This site does not send mail to moderators.", fields{"groups": []string{reviewGroup}})
 
-		n.state.SetLowSpace("test")
+		n.state.SetLowSpace("test", 0, 0)
 		refuse(http.StatusServiceUnavailable, "unavailable", "Posting is temporarily unavailable. Try again.", fields{"text": "while the disk is full"})
 		n.state.ClearLowSpace("test")
 

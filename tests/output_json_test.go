@@ -379,6 +379,7 @@ type statsJSON struct {
 	Metabufs      json.RawMessage `json:"metabufs"`
 	SyncRounds    int64           `json:"sync_rounds"`
 	SyncWaiting   int             `json:"sync_round_waiting"`
+	SyncOverdue   int64           `json:"sync_round_overdue_seconds"`
 	SyncRound     json.RawMessage `json:"sync_round"`
 	Databases     json.RawMessage `json:"databases"`
 	ArticleStore  json.RawMessage `json:"article_store"`

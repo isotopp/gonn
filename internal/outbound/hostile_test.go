@@ -1,8 +1,10 @@
 package outbound_test
 
 import (
+	"fmt"
 	"log/slog"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -127,6 +129,11 @@ func TestADownstreamThatTakesNothing(t *testing.T) {
 				}
 				h.redial(4)
 				h.waitQueue()
+				if h.settle(); strings.Contains(log.String(), "restored") {
+					t.Error("the recovery is in the log a moment after the last failure")
+				}
+				h.offset.Add(int64(31 * time.Second)) // The connection closes for lack of work.
+				h.waitFor("the recovery in the log", func() bool { return strings.Contains(log.String(), "restored") })
 				h.stop()
 
 				if got := h.counts().Failures; got != func() (want [5]int64) { want[test.step] = 3; return want }() {
@@ -149,6 +156,75 @@ func TestADownstreamThatTakesNothing(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// A downstream closes the connection on one article and answers all others. That article
+// comes again every two seconds, alone or after another one, so failures and answers
+// alternate. The log has the failure once, and no recovery until there is one.
+func TestADownstreamThatBreaksOffAtOneArticle(t *testing.T) {
+	log := captureLog(t)
+	const bad = "<bad@example.net>"
+	h := newHarness(t, harnessOptions{connections: 2})
+	h.freeze()
+	var cured atomic.Bool
+	answers := func(w *wire) error {
+		if err := streamingCapabilities(w); err != nil {
+			return err
+		}
+		for {
+			line, err := w.reader.ReadString('\n')
+			if err != nil {
+				return nil
+			}
+			id := strings.TrimSpace(strings.TrimPrefix(line, "CHECK "))
+			if id == bad && !cured.Load() {
+				return w.conn.Close()
+			}
+			if err := w.send("438 " + id); err != nil {
+				return err
+			}
+		}
+	}
+	const rounds = 10
+	for range 4 * rounds {
+		h.peer.play(answers)
+	}
+	failures := func() int64 { return h.counts().Failures[counters.StepSession] }
+	h.start()
+	for n := range rounds {
+		h.add(fmt.Sprintf("<good-%d@example.net>", n))
+		h.waitFor("the answer to the good article", func() bool {
+			if h.counts().Refused == int64(n+1) {
+				return true
+			}
+			h.retry()
+			return false
+		})
+		h.settle()
+		if n == 0 {
+			h.add(bad)
+		}
+		for want := failures() + 1; failures() < want; {
+			h.retry()
+			h.settle()
+		}
+	}
+	const failed, restored = "level=WARN msg=\"outbound session failed\"", "level=INFO msg=\"outbound connection restored\""
+	if text := log.String(); strings.Count(text, failed) != 1 || strings.Contains(text, restored) {
+		t.Errorf("want one failure and no recovery in the log:\n%s", text)
+	}
+
+	// Once it has the article, it works, and its connection closes for lack of work.
+	cured.Store(true)
+	h.retry()
+	h.waitFor("the answer to the bad article", func() bool { return h.counts().Refused == rounds+1 })
+	h.settle()
+	h.offset.Add(int64(31 * time.Second))
+	h.waitFor("the recovery in the log", func() bool { return strings.Contains(log.String(), restored) })
+	h.stop()
+	if text := log.String(); strings.Count(text, failed) != 1 || strings.Count(text, restored) != 1 {
+		t.Errorf("want one failure and one recovery in the log:\n%s", text)
 	}
 }
 
