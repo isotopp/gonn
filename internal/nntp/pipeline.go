@@ -213,6 +213,9 @@ func (s *nntpSession) pipelineTake(args string) (bool, error) {
 
 	pipe := s.pipeline()
 	size := len(raw)
+	if large, ok := errors.AsType[*nntpwire.TooLargeError](unread); ok {
+		size = len(large.Header)
+	}
 	pipe.hold(size)
 	future := make(chan nntpReply, 1)
 	pipe.replies <- future
