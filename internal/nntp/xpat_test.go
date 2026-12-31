@@ -33,7 +33,7 @@ func TestXPATMatchEndsWithItsContext(t *testing.T) {
 func TestXPATSurvivesAPanic(t *testing.T) {
 	s := &Service{searchReading: make(chan struct{}, 2)}
 	// A group without its view panics when it is read.
-	lines, err := s.readBatch(t.Context(), reader.Group{}, make([]articles.GroupArticle, 100), fieldSearch{})
+	lines, err := s.readBatch(t.Context(), reader.Group{}, make([]articles.GroupArticle, 100), searchPart, searchOutput, fieldSearch{})
 	if err == nil || !strings.Contains(err.Error(), "panic: ") {
 		t.Errorf("%d lines, %v", len(lines), err)
 	}

@@ -371,7 +371,7 @@ The four [control groups](../handbook/07-groups.md#the-control-groups) are in th
 
 gonn compares the pattern in UTF-8 with the value as it is and, if that does not match, with the decoded one (RFC 2047). The line in the reply has the value as it is.
 
-Each account has one search over a range at a time, and those in the web newsreader count too. All accounts together have four with `XPAT`; the web newsreader has four of its own. While gonn sends results, a search is not one of the four. Others wait up to 10 seconds, then get `403`. A search that takes longer than 30 seconds, the wait included, ends with the connection, as any command that reads.
+Each account has one search over a range at a time, and those in the web newsreader count too. All accounts together have four with `XPAT`; the web newsreader has four of its own. gonn collects about 64 KiB of results before it sends them, and reads no further meanwhile, so very long headers do not fill its memory. While it sends them, a search is not one of the four. Others wait up to 10 seconds, then get `403`. A search that takes longer than 30 seconds, the wait included, ends with the connection, as any command that reads.
 
 ### Reasons for refusing a post
 
