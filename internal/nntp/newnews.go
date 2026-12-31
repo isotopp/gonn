@@ -57,6 +57,11 @@ func (s *nntpSession) newnews(ctx context.Context, view *reader.View, _, args st
 	// list writes the Message-IDs of the first page, and of those after it. It
 	// gives others the turn while it writes.
 	list := func(ctx context.Context, turns *turns) error {
+		// The command has a turn from the start, but the first page is read already.
+		if err := turns.take(ctx); err != nil {
+			return err
+		}
+		turns.give()
 		if err := s.reply(230, "List of new articles follows"); err != nil {
 			return err
 		}
