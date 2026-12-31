@@ -4,16 +4,6 @@ This is the one list of work that is not done. It replaces `developer/improvemen
 
 ## Next
 
-### Reviews of security, structure and tests
-
-High priority (operator, 2026-12-30). Three reviews of the whole code, not of one branch. The last ones of [security](done/2026-12-13-security-review/security-review.md) and [tests](done/2026-12-13-test-review/test-review.md) are from 2026-12-13, before the reader interface, the newsreader, the article store, signed control messages and legacy feeds. Each gives ranked findings with file and line, and the operator picks from them, as under [Decisions](#decisions).
-
-- **Security review.** What an outsider, a reader, a peer and a stolen session can reach: the web port with all that it serves from strangers, NNTP, control messages and their signatures, legacy feeds, stored secrets, and what the log gives away. It also checks that the fixes of the first review still hold.
-- **Refactoring review.** Where the structure makes changes hard: duplicated logic, shallow or tangled packages, code that nobody uses. It proposes no change of behaviour. The [last one](done/2026-12-11-package-split/refactoring-review.md) led to the package split.
-- **Test review.** Behaviour without a test, tests that say the same twice or test the implementation, flaky tests, and the run time. The suite must not get slower.
-
-Proposed order: security first, since `v0.7.0` is in use; then refactoring, once the epics in progress are merged; tests last, since a refactoring moves them.
-
 ### Passwords and a second factor in the web
 
 High priority (operator, 2026-12-30). Peers, readers and admins change their own password in their web app, and can switch on a second factor with one-time codes (TOTP). It builds on the accounts of the [web admin interface](done/2026-12-30-web-admin/user-stories.md), and replaces "no second factor" in its plan.
@@ -31,21 +21,6 @@ Open questions:
 - **Peers:** their app sends name and password with each request and has no session. A second factor needs one. What happens to scripts that use `/peers/api/v1/` with a login that has a second factor? See [Versions of the JSON interfaces](#decisions).
 - **Peers:** only the management login, or the login of the feed too? That one is in the configuration of the peer's server, and a change stops the feed until it is changed there. Suggested: only the management login.
 - Can the operator demand a second factor, for example of admins with full access? Suggested: optional, with a setting that demands it.
-
-### Audit log
-
-High priority (operator, 2026-12-30). A lasting record of logins, logouts, changes of passwords and second factors, and of each change an admin makes in the web, with the old and the new setting.
-
-The web admin interface has a [journal](../docs/handbook/20-admin-interface.md#the-journal) with who changed what, by command or in the browser. This extends it and builds no second one. Missing there:
-
-- the old and the new value. For a secret, only that it changed;
-- logins and logouts of admins (logins are in the log already), readers and peers in the web, with the address, and failed ones;
-- changes that readers and peers make to their own accounts and subscriptions.
-
-Open questions:
-
-- Do logins over NNTP count? Newsreaders and feeds connect all the time. Suggested: no; failed ones are in the log already.
-- How long are entries kept? Logins need a limit of their own, or a flood of failed ones pushes out the changes. Addresses of readers are personal data (see the review of privacy and retention below). Suggested: 90 days for logins.
 
 ### Web newsreader
 
@@ -80,8 +55,13 @@ All pages gonn serves (welcome page, handbooks, the peers' app, the newsreader) 
 
 Small, kept on the list without a date:
 
+- **Left by the reviews** of 2026-12-30, with the reasons in their findings:
+  - [Refactoring](done/2026-12-30-refactoring-review/findings.md#what-was-left-and-why): R-05 to R-08, R-10, R-13 and R-15.
+  - [Monitoring](done/2026-12-30-monitoring-review/findings.md): M-08, metrics for each peer that feeds us (see [Backlog](#backlog)).
+  - [Tests](done/2026-12-30-test-review/findings.md): what is repaired when touched.
 - **Read the body only after the peer has asked for it.** On a relaying site, delivery is the next limit. With one peer on a Linux server, gonn accepted 48,684 articles/s and the peer had all of them at 35,781 articles/s ([T-07](done/2026-12-17-append-queue/reports/T-07.md)). Today gonn reads each article from its buffer before it offers it. A peer with another feed refuses many offers, so these reads are wasted. Measure first how much of the time they take.
 - **Legacy feeds, what was not tried.** They were tested with INN 2.8.0 (prerelease) over IPv4 ([T-05](done/2026-12-29-legacy-feeds/reports/T-05.md)). Not tried: IPv6 between two hosts, port 119 itself on both sides, and INN 2.6 and 2.7.
+- **fail2ban with gonn in a container.** The filter in [chapter 15](../docs/handbook/15-security.md#fail2ban) looks for `_SYSTEMD_UNIT=gonn.service`, which a unit of a user probably does not have, and chapter 18 says nothing about it. Not tried.
 - **Mutual TLS for peers:** a client certificate per peer, as a stronger identity than a login where addresses say nothing (cloud hosting). One possible way: export a public peer identity, import it under a configured peer name, and support rotation and revocation, with private keys staying local.
 - **`go install`** ([issue 3](https://github.com/isotopp/gonn/issues/3), 2026-12-30). It fails, since `go.mod` calls the module `gonn`; the documented way is `make build` in a checkout. A trial with the module renamed to `github.com/isotopp/gonn` could be installed with `go install github.com/isotopp/gonn/cmd/gonn@latest`, and ran. What it takes:
   - the new name in `go.mod`, in the imports of about 665 Go files, and in the strings of a few tests. This conflicts with every open branch, so do it when few are open;

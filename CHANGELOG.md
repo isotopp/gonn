@@ -52,6 +52,8 @@ Thanks to [go-while](https://github.com/go-while), who reported several of these
 - Tests open buffers, articles and queues that v0.10.0 has written, so that no change of these formats goes unseen.
 - `developer/testing.md` has the rules for tests, and `make mutate PKG=...` finds changes to a package that its tests miss.
 
+Epics: [refactoring](developer/done/2026-12-30-refactoring-review/) ([demo](developer/done/2026-12-30-refactoring-review/demo.md)), [monitoring and the journal](developer/done/2026-12-30-monitoring-review/) ([demo](developer/done/2026-12-30-monitoring-review/demo.md)), [tests](developer/done/2026-12-30-test-review/).
+
 ## v0.11.0 (2026-12-31)
 
 gonn stands up better to strangers, peers and readers who mean harm: to what they send, to how often they ask, and to how many connections they open.
