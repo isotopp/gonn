@@ -61,8 +61,8 @@ func sessionEnd(err error) error {
 	return nil
 }
 
-// receiveIHAVE reads an article and files it on an ingest worker. It also returns when the article had been read, from which its
-// reply is timed.
+// receiveIHAVE reads an article and files it on an ingest worker. It also returns
+// when the article had been read, from which its reply is timed.
 func (s *nntpSession) receiveIHAVE(id string, release func()) (counters.TransferDisposition, time.Time, error) {
 	defer release()
 	if err := s.reply(335, "Send article"); err != nil {
@@ -71,14 +71,15 @@ func (s *nntpSession) receiveIHAVE(id string, release func()) (counters.Transfer
 	admission := s.service.admission
 	raw, err := nntpwire.ReadArticle(s.reader, admission.State().Articles.MaxBytes)
 	read := time.Now()
+	rejected := errors.Is(err, nntpwire.ErrArticleTooLarge) || errors.Is(err, nntpwire.ErrArticleFraming)
+	if err != nil && !rejected {
+		return counters.TransferWanted, read, err // The sender has gone, so others may send it.
+	}
 	s.service.ingest <- struct{}{}
 	defer func() { <-s.service.ingest }()
-	if errors.Is(err, nntpwire.ErrArticleTooLarge) || errors.Is(err, nntpwire.ErrArticleFraming) {
+	if rejected {
 		admission.RejectTransfer(s.service.ctx, id, err)
 		return counters.TransferRejected, read, err
-	}
-	if err != nil {
-		return counters.TransferWanted, read, err
 	}
 	disposition, err := admission.File(s.service.ctx, s.transfer(), id, raw)
 	return disposition, read, err
