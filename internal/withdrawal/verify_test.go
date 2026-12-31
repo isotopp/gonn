@@ -47,8 +47,26 @@ func TestMatches(t *testing.T) {
 		{"no key", "", lock, false},
 		{"no lock", key, "", false},
 	} {
-		if got := withdrawal.Matches(test.keys, test.locks); got != test.want {
+		if got := withdrawal.Matches([]string{test.keys}, []string{test.locks}); got != test.want {
 			t.Errorf("%s: Matches(%q, %q) = %v, want %v", test.name, test.keys, test.locks, got, test.want)
+		}
+	}
+}
+
+// A comment that does not end takes the rest of its own header, and nothing of
+// another one.
+func TestABrokenHeaderHidesNoOther(t *testing.T) {
+	const key, lock = "sha256:abc", "sha256:" + sha256OfABC
+	for _, broken := range []string{"sha256:other (open", "(", `sha256:other (\`} {
+		for _, test := range []struct{ keys, locks []string }{
+			{[]string{key}, []string{broken, lock}},
+			{[]string{key}, []string{lock, broken}},
+			{[]string{broken, key}, []string{lock}},
+			{[]string{broken, key}, []string{broken, lock}},
+		} {
+			if !withdrawal.Matches(test.keys, test.locks) {
+				t.Errorf("Matches(%q, %q) = false", test.keys, test.locks)
+			}
 		}
 	}
 }
@@ -60,7 +78,7 @@ func TestCharactersOfAKey(t *testing.T) {
 		t.Helper()
 		digest := sha256.Sum256([]byte(text))
 		key := "sha256:" + text
-		if got := withdrawal.Matches(key, "sha256:"+base64.StdEncoding.EncodeToString(digest[:])); got != want {
+		if got := withdrawal.Matches([]string{key}, []string{"sha256:" + base64.StdEncoding.EncodeToString(digest[:])}); got != want {
 			t.Errorf("Matches with the key %q = %v, want %v", key, got, want)
 		}
 		if got := slices.Equal(withdrawal.ValidKeys([]string{key}), []string{key}); got != want {
@@ -103,7 +121,10 @@ func TestValidLocksAndKeys(t *testing.T) {
 func TestNewPostLock(t *testing.T) {
 	lock, key := withdrawal.NewPostLock("account", "<a@example.org>")
 	other, otherKey := withdrawal.NewPostLock("account", "<a@example.org>")
-	if !withdrawal.Matches(withdrawal.EncodeKey(key), lock) || withdrawal.Matches(withdrawal.EncodeKey(otherKey), lock) || lock == other {
+	matches := func(key [32]byte) bool {
+		return withdrawal.Matches([]string{withdrawal.EncodeKey(key)}, []string{lock})
+	}
+	if !matches(key) || matches(otherKey) || lock == other {
 		t.Errorf("locks %s and %s", lock, other)
 	}
 	if got := withdrawal.EncodeKey([32]byte{31: 1}); got != "sha256:"+strings.Repeat("A", 42)+"E=" {

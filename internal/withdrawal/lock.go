@@ -27,28 +27,26 @@ func NewPostLock(accountID, messageID string) (lock string, key [32]byte) {
 // ValidLocks extracts valid lock values in their original order and spelling.
 func ValidLocks(values []string) []string {
 	var valid []string
-	for _, value := range values {
-		for _, element := range elements(value) {
-			scheme, digest, found := strings.Cut(element, ":")
-			if !found || !validScheme(scheme) {
-				continue
-			}
-			decoded, err := base64.StdEncoding.Strict().DecodeString(digest)
-			if err != nil || len(decoded) == 0 {
-				continue
-			}
-			switch strings.ToLower(scheme) {
-			case "sha256":
-				if len(decoded) != sha256.Size {
-					continue
-				}
-			case "sha512":
-				if len(decoded) != sha512.Size {
-					continue
-				}
-			}
-			valid = append(valid, element)
+	for _, element := range allElements(values) {
+		scheme, digest, found := strings.Cut(element, ":")
+		if !found || !validScheme(scheme) {
+			continue
 		}
+		decoded, err := base64.StdEncoding.Strict().DecodeString(digest)
+		if err != nil || len(decoded) == 0 {
+			continue
+		}
+		switch strings.ToLower(scheme) {
+		case "sha256":
+			if len(decoded) != sha256.Size {
+				continue
+			}
+		case "sha512":
+			if len(decoded) != sha512.Size {
+				continue
+			}
+		}
+		valid = append(valid, element)
 	}
 	return valid
 }
@@ -61,12 +59,10 @@ func EncodeKey(key [32]byte) string {
 // ValidKeys extracts key values, including the legacy key syntax accepted by RFC 8315.
 func ValidKeys(values []string) []string {
 	var valid []string
-	for _, value := range values {
-		for _, element := range elements(value) {
-			scheme, text, found := strings.Cut(element, ":")
-			if found && validScheme(scheme) && validKeyText(text) {
-				valid = append(valid, element)
-			}
+	for _, element := range allElements(values) {
+		scheme, text, found := strings.Cut(element, ":")
+		if found && validScheme(scheme) && validKeyText(text) {
+			valid = append(valid, element)
 		}
 	}
 	return valid

@@ -82,7 +82,7 @@ func TestWebPostReachesReadersAndPeersAndIsCancelled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cancel.Headers.Get("Control") != "cancel "+id || !withdrawal.Matches(cancel.Headers.Get("Cancel-Key"), sent.Headers.Get("Cancel-Lock")) {
+	if cancel.Headers.Get("Control") != "cancel "+id || !withdrawal.Matches(cancel.Headers.Values("Cancel-Key"), sent.Headers.Values("Cancel-Lock")) {
 		t.Errorf("the peer got the cancel %v", cancel.Headers)
 	}
 }

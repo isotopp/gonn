@@ -73,7 +73,7 @@ func applyWithdrawal(filing articles.Filing, active State, incoming article.Pars
 		if len(locks) == 0 && active.Articles.StrictCancels {
 			return nil
 		}
-		if len(locks) == 0 || withdrawal.Matches(strings.Join(keys, " "), strings.Join(locks, " ")) {
+		if len(locks) == 0 || withdrawal.Matches(keys, locks) {
 			return filing.Withdraw(id)
 		}
 		return nil

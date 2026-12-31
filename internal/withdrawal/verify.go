@@ -8,16 +8,18 @@ import (
 	"strings"
 )
 
-// Matches reports whether any supported Cancel-Key matches a Cancel-Lock.
-func Matches(keys, locks string) bool {
+// Matches reports whether any supported key in the Cancel-Key headers of a request
+// matches one in the Cancel-Lock headers of an article. An article should have one
+// header, and some have more.
+func Matches(keys, locks []string) bool {
 	availableLocks := make(map[string]bool)
-	for _, lock := range elements(locks) {
+	for _, lock := range allElements(locks) {
 		scheme, value, found := strings.Cut(lock, ":")
 		if found {
 			availableLocks[strings.ToLower(scheme)+":"+value] = true
 		}
 	}
-	for _, key := range elements(keys) {
+	for _, key := range allElements(keys) {
 		scheme, text, found := strings.Cut(key, ":")
 		if !found || !validKeyText(text) {
 			continue
@@ -56,6 +58,16 @@ func CancelTarget(control string) string {
 		return fields[1]
 	}
 	return ""
+}
+
+// allElements reads each header by itself, so that a comment that does not end in
+// one hides nothing of the next.
+func allElements(values []string) []string {
+	var all []string
+	for _, value := range values {
+		all = append(all, elements(value)...)
+	}
+	return all
 }
 
 // CFWS can contain nested comments and backslash-escaped comment characters.
