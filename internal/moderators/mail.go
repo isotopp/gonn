@@ -31,8 +31,8 @@ func Mail(group groups.Group, from, to, site string, post []byte, headers textpr
 // it passes DMARC whatever the poster's domain asks (ADR 0002 of the
 // moderator-mail-headers epic): From is "<poster> via <site>" at from,
 // Reply-To leads to the poster, and X-Original-From keeps the post's From.
-// The post's own fields of these names are dropped; every other field and
-// the body stay as they are. A To field goes in front if the post has none:
+// The post's own fields of these names are dropped, and those that only mail
+// has; every other field and the body stay as they are. A To field goes in front if the post has none:
 // RFC 5322 does not ask for it, but mail without To is often taken for spam.
 func plainMail(from, to, site string, post []byte, headers textproto.MIMEHeader) []byte {
 	var mail strings.Builder
@@ -55,9 +55,7 @@ func plainMail(from, to, site string, post []byte, headers textproto.MIMEHeader)
 		// A continuation line belongs to the field before it.
 		if len(line) == 0 || (line[0] != ' ' && line[0] != '\t') {
 			name, _, _ := bytes.Cut(line, []byte(":"))
-			keep = !slices.ContainsFunc(replacedFields, func(field string) bool {
-				return strings.EqualFold(field, string(bytes.TrimRight(name, " \t")))
-			})
+			keep = !leftOut(string(bytes.TrimRight(name, " \t")))
 		}
 		if keep {
 			mail.Write(line)
@@ -71,6 +69,17 @@ func plainMail(from, to, site string, post []byte, headers textproto.MIMEHeader)
 
 // replacedFields are the fields of a post that a plain mail writes itself.
 var replacedFields = []string{"From", "Reply-To", "X-Original-From"}
+
+// mailFields are fields that no article needs. A mail server may send mail to
+// their addresses, or a filter may take the mail for a forged one. To and Cc stay,
+// since they tell the moderator that the post went out as mail too.
+var mailFields = []string{"Bcc", "Sender", "Return-Path", "Authentication-Results", "DKIM-Signature"}
+
+func leftOut(name string) bool {
+	const resent = "Resent-" // There are several.
+	return len(name) >= len(resent) && strings.EqualFold(name[:len(resent)], resent) ||
+		slices.ContainsFunc(slices.Concat(replacedFields, mailFields), func(field string) bool { return strings.EqualFold(field, name) })
+}
 
 // base64Line is the length of a line of base64 (RFC 2045 section 6.8).
 const base64Line = 76
@@ -204,5 +213,5 @@ func foldable(address *netmail.Address) string {
 		words = append(words, "=?utf-8?b?"+base64.StdEncoding.EncodeToString([]byte(rest[:n]))+"?=")
 		rest = rest[n:]
 	}
-	return strings.Join(words, " ") + " <" + address.Address + ">"
+	return strings.Join(words, " ") + " " + (&netmail.Address{Address: address.Address}).String()
 }

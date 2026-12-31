@@ -21,6 +21,8 @@ gonn rewrites every plain submission the same way, and looks up no DMARC policy.
 
 Wrapped submissions get the same `Reply-To`, so that a moderator can answer the poster in both forms.
 
+**Amended 2026-12-31 by the operator:** plain mail leaves out the fields that only mail needs: `Bcc`, `Sender`, `Return-Path`, `Authentication-Results`, `DKIM-Signature`, and all that begin with `Resent-`. No article needs them. A mail server that reads recipients from the header could send mail to the addresses in some, and a filter could take the mail for a forged one because of others. `To` and `Cc` stay: a post that also went out as mail has them, and the moderator should see that.
+
 ## Alternatives
 
 - **Rewrite only for strict domains,** as Mailman does. Fewer mails would change, but gonn would need DNS lookups and the Public Suffix List to find the organisational domain, and a moderator would get two kinds of mail and need the extra step only sometimes.
@@ -31,5 +33,5 @@ Wrapped submissions get the same `Reply-To`, so that a moderator can answer the 
 
 - Plain mail passes DMARC wherever the site's mail server is set up for `mail.from`'s domain.
 - The moderator's software must put `X-Original-From` back into `From` before it publishes the post. Software that does not would publish the site's address as the author. The moderator handout says so; the field name is one Google Groups and some list software use as well, but no standard names one.
-- Plain no longer means "every byte as the poster wrote it", for three fields. Wrapped still does.
+- Plain no longer means "every byte as the poster wrote it", for three fields and those left out. Wrapped still does.
 - INN sends the post with the poster's `From`. The reference's "Differences from INN" says so.

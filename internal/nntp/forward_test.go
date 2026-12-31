@@ -153,23 +153,24 @@ func TestAPostToAModeratedGroupIsMailedWrapped(t *testing.T) {
 
 // Plain, the post is the mail from the site, named after the poster and
 // the site's Path identity, with the poster in Reply-To and X-Original-From
-// (ADR 0002 of the moderator-mail-headers epic). No other line changes, and
+// (ADR 0002 of the moderator-mail-headers epic). It lacks the lines that only mail
+// needs. No other line changes, and
 // a To field goes in front if the post has none (RFC 5537 §3.5.1). No
 // address in it is a recipient.
 func TestAPostIsMailedPlain(t *testing.T) {
 	t.Parallel()
 	const date = "Date: Tue, 15 Dec 2026 10:00:00 +0000\r\n"
 	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
-	for _, test := range []struct{ name, fields, to string }{
-		{"without To", date + "Path: poster!not-for-mail\r\nInjection-Date: Tue, 15 Dec 2026 10:00:01 +0000\r\n", "To: " + moderatorOfSecond + "\r\n"},
-		{"with recipients of its own", date + "tO: a@other.example\r\nCc: b@other.example\r\nBcc: c@other.example\r\nResent-To: d@other.example\r\n", ""},
+	for _, test := range []struct{ name, fields, mailOnly, to string }{
+		{"without To", date + "Path: poster!not-for-mail\r\nInjection-Date: Tue, 15 Dec 2026 10:00:01 +0000\r\n", "", "To: " + moderatorOfSecond + "\r\n"},
+		{"with recipients of its own", date + "tO: a@other.example\r\nCc: b@other.example\r\n", "Bcc: c@other.example\r\nResent-To: d@other.example\r\n", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			server := submissiontest.Start(t, submissiontest.Options{})
 			s := newForwardSite(t, server, siteOptions{now: func() time.Time { return now }})
 			const id = "<plain@example.net>"
-			post := groupPost(id, secondGroup, test.fields) + ".dot\r\ntrailing \r\n"
+			post := groupPost(id, secondGroup, test.fields+test.mailOnly) + ".dot\r\ntrailing \r\n"
 			if reply := s.reader().submit(post); reply != sentToModerator(id) {
 				t.Fatalf("reply %q", reply)
 			}
@@ -179,7 +180,7 @@ func TestAPostIsMailedPlain(t *testing.T) {
 			}
 			const poster = "From: \"Reader via " + pathIdentity + "\" <" + mailFrom + ">\r\n" +
 				"Reply-To: \"Reader\" <reader@example.net>\r\nX-Original-From: \"Reader\" <reader@example.net>\r\n"
-			if want := test.to + poster + strings.TrimPrefix(post, "From: Reader <reader@example.net>\r\n"); string(message.Text) != want {
+			if want := test.to + poster + strings.Replace(strings.TrimPrefix(post, "From: Reader <reader@example.net>\r\n"), test.mailOnly, "", 1); string(message.Text) != want {
 				t.Errorf("mail\n%q\nwant\n%q", message.Text, want)
 			}
 			recipients := 0

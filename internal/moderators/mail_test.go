@@ -107,6 +107,8 @@ func TestWrappedMailReplyTo(t *testing.T) {
 		{"runs of blanks", "\"Alice   Example\tthe Second\" <a@example.org>", nil, []mail.Address{{Name: "Alice   Example\tthe Second", Address: "a@example.org"}}},
 		{"a long name without a blank", `"` + strings.Repeat("x", 90) + `" <x@example.org>`, nil, []mail.Address{{Name: strings.Repeat("x", 90), Address: "x@example.org"}}},
 		{"a long name beyond ASCII", "=?utf-8?q?" + strings.Repeat("=C3=BC", 60) + "?= <u@example.org>", nil, []mail.Address{{Name: strings.Repeat("ü", 60), Address: "u@example.org"}}},
+		{"a long name and an address with quotation marks", `"` + strings.Repeat("x", 70) + `" <"a>, <b@example.org"@example.net>`, nil,
+			[]mail.Address{{Name: strings.Repeat("x", 70), Address: `a>, <b@example.org@example.net`}}},
 		{"several addresses", "a@example.org, B <b@example.org>", nil, []mail.Address{{Address: "a@example.org"}, {Name: "B", Address: "b@example.org"}}},
 		{"a smuggled field does not parse", alice, []string{"=?utf-8?q?x=0D=0ABcc:_evil@example.net?= <x@example.org>"},
 			[]mail.Address{{Name: "Alice Example", Address: "alice@example.org"}}},
@@ -243,6 +245,13 @@ func TestPlainMailKeepsTheRestOfThePost(t *testing.T) {
 	}
 	if !strings.HasPrefix(text, "To: mod@example.net\r\n") {
 		t.Errorf("no To first in\n%s", text)
+	}
+	// The mail server may act on these, or a filter may take the mail for a forged one.
+	_, text = plain(t, "bcc: x@example.org\r\nFrom: Alice <alice@example.org>\r\nSender: x@example.org\r\nReturn-Path: <x@example.org>\r\n"+
+		"Authentication-Results: x.example.org;\r\n dkim=pass\r\nDKIM-Signature: d=x.example.org\r\nResent-To: x@example.org\r\nRESENT-FROM: x@example.org\r\n"+
+		"Cc: y@example.org\r\n"+rest)
+	if want := "Cc: y@example.org\r\n" + rest + "\r\nThe body.\r\n"; !strings.HasSuffix(text, want) || strings.Contains(text, "x@example.org") || strings.Contains(text, "x.example.org") {
+		t.Errorf("mail\n%q\nhas lines that only mail needs, or does not end in\n%q", text, want)
 	}
 	message, text := plain(t, "To: list@example.org\r\nFrom: Alice <alice@example.org>\r\n"+rest)
 	if message.Header.Get("To") != "list@example.org" || strings.Contains(text, "mod@example.net") {
