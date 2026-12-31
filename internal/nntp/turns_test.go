@@ -152,18 +152,24 @@ func TestLongRangesOfSlowClientsKeepNobodyWaiting(t *testing.T) {
 			defer search.End()
 		}
 	}
-	for command, reply := range longCommands {
-		for range searchlimit.MaxRanges + 1 {
-			slow := s.reader()
-			slow.do("GROUP "+carriedGroup, 211)
-			slow.write(command + "\r\n")
-			slow.expectLine(reply)
-		}
-	}
 	c := s.reader()
 	c.do("GROUP "+carriedGroup, 211)
-	if lines := c.doBlock("OVER 1-", "224 Overview information follows"); len(lines) != shortRange+2 {
-		t.Errorf("%d lines", len(lines))
+	for command, reply := range longCommands {
+		var slow []*client
+		for range searchlimit.MaxRanges + 1 {
+			one := s.reader()
+			one.do("GROUP "+carriedGroup, 211)
+			one.write(command + "\r\n")
+			one.expectLine(reply)
+			slow = append(slow, one)
+		}
+		if lines := c.doBlock("OVER 1-", "224 Overview information follows"); len(lines) != shortRange+2 {
+			t.Errorf("%d lines beside %s", len(lines), command)
+		}
+		for _, one := range slow {
+			_ = one.raw.Close()
+		}
+		s.waitForSearches(2 * searchlimit.MaxSearches)
 	}
 }
 
