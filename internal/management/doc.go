@@ -22,11 +22,11 @@
 //
 // The handlers read the peer registry, the web settings and the peer
 // directory, and a subscription update publishes a new registry. The daemon
-// owns them. The handlers reach them only through Options.Locked, which the daemon implements by taking its
-// mutex and calling back with a Daemon value. Each callback is one section
-// under the daemon's mutex, the same sections the handlers held before the
-// package split, so a subscription update still checks the credential and
-// the subscription and publishes the registry in one step.
+// owns them. The handlers reach them only through Options.Locked, which the
+// daemon implements by taking its mutex and calling back with a Daemon value.
+// Each callback is one section under the daemon's mutex, the same sections the
+// handlers held before the package split, so a subscription update still checks
+// the credential and the subscription and publishes the registry in one step.
 //
 // # Locks
 //

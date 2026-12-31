@@ -57,7 +57,7 @@ export function resultOf({ result, key }: Refreshed): string {
     case "not_found":
       return "It is not published there. The key stays as it was.";
     case "may_be_revoked":
-      return "The key may be revoked, but gonn cannot check that. The key stays as it was.";
+      return "gonn cannot check a revocation in the published copy. The key stays as it was.";
     case "failed":
       return "That failed. The key stays as it was.";
     case "no_address":
