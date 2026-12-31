@@ -1,0 +1,133 @@
+package article_test
+
+import (
+	"net/netip"
+	"strings"
+	"testing"
+	"time"
+
+	"gonn/internal/article"
+)
+
+func TestZValidMessageID(t *testing.T) {
+	long := func(n int) string { return "<" + strings.Repeat("a", n-5) + "@b" + ">" + "" }
+	_ = long
+	of := func(n int) string { return "<" + strings.Repeat("a", n-4) + "@b>" }
+	for id, want := range map[string]bool{
+		"<a@b>": true, "<aZz09@b>": true, "": false, "<>": false, "<@b>": false, "<a@>": false, "<ab>": false,
+		of(250): true, of(251): false, "xa@b>": false, "<a@bx": false,
+		"<a..b@c>": false, "<.a@c>": false, "<a b@c>": false, "< a@c>": false, "<\"a@c>": false, "<a@\"c>": false, "<a@b..c>": false, "<a@b.>": false,
+		"<a@[]>": true, "<a@[192.0.2.1]>": true, "<a@[!~]>": true, "<a@[ x]>": false, "<a@[x ]>": false, "<a@[\x7f]>": false, "<a@[]x]>": false, "<a@[x\\]>": false,
+		"<a@x]>": false, "<a@[x>": false, "<a@[>": false, "<a@]>": false,
+	} {
+		if got := article.ValidMessageID(id); got != want {
+			t.Errorf("ValidMessageID(%.40q) = %v", id, got)
+		}
+	}
+}
+
+func TestZMailbox(t *testing.T) {
+	for v, want := range map[string]bool{
+		`mod@example.net \`: false, `\`: false, `"a\"b;c" <a@b.net>`: true, `user@[192.0.2.1]`: true, `user@[192.0.2.1], b@c.net`: true,
+		`)a@b.net(`: false, `a@b(x)c`: false, `user@[192.0.2.1];`: false,
+	} {
+		if got := article.ValidMailboxList(v); got != want {
+			t.Errorf("ValidMailboxList(%q) = %v", v, got)
+		}
+	}
+}
+
+func parseRaw(headers string) error { _, err := article.Parse([]byte(headers)); return err }
+
+func TestZPath(t *testing.T) {
+	for path, want := range map[string]bool{
+		"a.example!192.0.2.1!b!x": true, "a.example!2001:db8::1!b!x": false, "ä.example!x": false, "a!ä": false, "a!.1ABC.x!b!x": false,
+	} {
+		raw := strings.Replace(string(transitHeaders("")), "source.example!not-for-mail", path, 1)
+		if err := parseRaw(raw); (err == nil) != want {
+			t.Errorf("Path %q: %v", path, err)
+		}
+	}
+	if err := parseRaw("x\r\n\r\n"); err == nil {
+		t.Error("one byte")
+	}
+	raw := string(transitHeaders(""))
+	i := strings.Index(raw, "\r\n\r\n")
+	if err := parseRaw(raw[:i] + "\n" + raw[i:]); err == nil {
+		t.Error("bare LF at the end of the header")
+	}
+}
+
+const zproto = "From: reader@example.net\r\nSubject: Trace\r\nNewsgroups: local.test\r\n"
+
+func complete(extra string, identity string, now time.Time) (string, error) {
+	c, err := article.CompletePost([]byte(zproto+extra+"\r\nBody\r\n"), identity, now)
+	if err != nil {
+		return "", err
+	}
+	post, err := c.Inject(identity, article.PostingTrace{ClientIP: netip.MustParseAddr("192.0.2.31")}, "acct", [32]byte{})
+	return string(post.Raw), err
+}
+
+func TestZPost(t *testing.T) {
+	const site = "submit.example.net"
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	date := func(d time.Duration) string { return "Date: " + now.Add(d).Format(time.RFC1123Z) + "\r\n" }
+	inj := func(d time.Duration) string { return "Injection-Date: " + now.Add(d).Format(time.RFC1123Z) + "\r\n" }
+	const id = "Message-ID: <a@example.net>\r\n"
+	for _, c := range []struct {
+		name, extra string
+		ok, trace   bool
+	}{
+		{"bare", "", true, true}, {"date only", date(0), true, true}, {"id only", id, true, true}, {"both", id + date(0), true, false},
+		{"a fast clock", date(23 * time.Hour), true, true}, {"future", date(25 * time.Hour), false, false},
+		{"future date, old injection", id + date(25*time.Hour) + inj(-time.Hour), false, false},
+		{"xref", "Xref: a b:1\r\n", false, false}, {"injection info", "Injection-Info: x\r\n", false, false},
+		{"posted", "Path: a!.POSTED!x\r\n", false, false}, {"posted by", "Path: a!.POSTED.b!x\r\n", false, false},
+		{"both withdraw", "Control: cancel <x@y>\r\nSupersedes: <x@y>\r\n", false, false},
+		{"cancel", "Control: cancel <x@y>\r\n", true, true}, {"supersede", "Supersedes: <x@y>\r\n", true, true}, {"self", id + "Supersedes: <a@example.net>\r\n", false, false},
+	} {
+		raw, err := complete(c.extra, site, now)
+		if (err == nil) != c.ok || c.ok && strings.Contains(raw, "\r\nInjection-Date:") != c.trace {
+			t.Errorf("%s: %v\n%s", c.name, err, raw)
+		}
+	}
+	raw, err := complete(id+date(0)+"X-Own: 1\r\n folded\r\nCancel-Lock: sha256:x\r\n (secret) y\r\n\tz\r\nX-Two: 2\r\n\tfolded\r\n", site, now)
+	if err != nil || !strings.Contains(raw, "X-Own: 1\r\n folded\r\nX-Two: 2\r\n\tfolded\r\n") || strings.Contains(raw, "secret") {
+		t.Errorf("folds: %v\n%s", err, raw)
+	}
+	for in, out := range map[string]string{"<a@127.0.0.1>": "<a@" + site + ">", "<a@10.0.0.1>": "<a@" + site + ">", "<a@192.0.2.1>": "<a@192.0.2.1>", "<a@[::1]>": "<a@[::1]>", "<a@example.net>": "<a@example.net>"} {
+		if raw, err := complete("Message-ID: "+in+"\r\n", site, now); err != nil || !strings.Contains(raw, "Message-ID: "+out+"\r\n") {
+			t.Errorf("%s: %v %s", in, err, raw)
+		}
+	}
+	for name, ok := range map[string]bool{"a.example": true, strings.Repeat("a", 63) + ".example": true, strings.Repeat("a", 64) + ".example": false,
+		"nodots": false, ".example": false, "a..example": false, "-a.example": false, "a-.example": false, "a_b.example": false, "_a.example": false, "a.1": false, "a.e1": true, "x.1a": true,
+		strings.Repeat("a.", 126) + "a": true && false} {
+		if _, err := article.SiteMessageID("l", name); (err == nil) != ok {
+			t.Errorf("site %.20q: %v", name, err)
+		}
+	}
+}
+
+func TestZBeforeRelay(t *testing.T) {
+	for path, want := range map[string]string{
+		"me!!a.example!x": "a.example!x", "ME!.MISMATCH.b!a.example!x": "a.example!x", "me!a.example!x": "me!a.example!x", "other!!a.example!x": "other!!a.example!x", "me!x": "me!x", "x": "x",
+	} {
+		if got := article.BeforeRelay(parseWithPath(t, path), "me").Headers.Get("Path"); got != want {
+			t.Errorf("%s: %s", path, got)
+		}
+	}
+	raw := strings.Replace(string(transitHeaders("")), "Path: source.example!not-for-mail", "Path:\r\n \r\n source.example!not-for-mail", 1)
+	if p, err := article.Parse([]byte(raw)); err == nil {
+		if out, _, err := article.RelayPath([]byte(raw), p, "me", []string{"source.example"}); err != nil || !strings.Contains(string(out), "\r\n me!!source.example!") {
+			t.Errorf("blank fold: %v %q", err, out)
+		}
+	}
+	if _, _, err := article.RelayPath([]byte("A: b\r\n\r\n"), article.Parsed{}, "me", []string{"s"}); err == nil {
+		t.Error("no Path")
+	}
+	if _, _, err := article.RelayPath([]byte("Path:\r\nA: b\r\n\r\n"), article.Parsed{}, "me", []string{"s"}); err == nil {
+		t.Error("empty Path")
+	}
+}

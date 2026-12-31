@@ -1,0 +1,42 @@
+package withdrawal_test
+
+import (
+	"crypto/sha256"
+	"encoding/base64"
+	"slices"
+	"strings"
+	"testing"
+
+	"gonn/internal/withdrawal"
+)
+
+func TestZLocksAndKeys(t *testing.T) {
+	sha256Lock := "sha256:" + base64.StdEncoding.EncodeToString(make([]byte, 32))
+	sha512Lock := "SHA512:" + base64.StdEncoding.EncodeToString(make([]byte, 64))
+	locks := []string{sha256Lock + " " + sha512Lock + " azAZ09-/:YWJj bare :YWJj b@d:YWJj `:YWJj {:YWJj @:YWJj [:YWJj ::YWJj x: x:YWJj! x:YWJjZ sha256:YWJj sha512:YWJj @a:YWJj"}
+	if got, want := withdrawal.ValidLocks(locks), []string{sha256Lock, sha512Lock, "azAZ09-/:YWJj"}; !slices.Equal(got, want) {
+		t.Errorf("locks %q", got)
+	}
+	keys := []string{"sha256:azAZ09+/= x:! bare :YQ b@d:YQ x: x:!a x:a!"}
+	if got, want := withdrawal.ValidKeys(keys), []string{"sha256:azAZ09+/="}; !slices.Equal(got, want) {
+		t.Errorf("keys %q", got)
+	}
+}
+
+func TestZMatches(t *testing.T) {
+	lockOf := func(text string) string { d := sha256.Sum256([]byte(text)); return "sha256:" + base64.StdEncoding.EncodeToString(d[:]) }
+	for text, want := range map[string]bool{"azAZ09+/=": true, "": false, "!a": false, "a!": false, "a-b": false, "{": false} {
+		if got := withdrawal.Matches("sha256:"+text, lockOf(text)); got != want {
+			t.Errorf("%q: %v", text, got)
+		}
+	}
+	if withdrawal.Matches("(outer (inner) sha256:abc )", lockOf("abc")) || withdrawal.Matches(`(\) sha256:abc )`, lockOf("abc")) {
+		t.Error("a key in a comment counts")
+	}
+	for control, want := range map[string]string{"cancel <a@b>": "<a@b>", "CANCEL  <a@b>": "<a@b>", "cancel": "", "cancel a b": "", "newgroup a": ""} {
+		if got := withdrawal.CancelTarget(control); got != want {
+			t.Errorf("%q: %q", control, got)
+		}
+	}
+	_ = strings.ToLower
+}

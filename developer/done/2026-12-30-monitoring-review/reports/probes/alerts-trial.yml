@@ -1,0 +1,39 @@
+rule_files: [alerts.yml]
+evaluation_interval: 1m
+tests:
+  - name: low_space flaps, one scrape in four says running
+    interval: 1m
+    input_series:
+      - {series: 'gonn_admission_state{job="gonn",instance="a",state="running"}', values: '0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1'}
+    alert_rule_test:
+      - {eval_time: 38m, alertname: GonnAdmissionStopped, exp_alerts: []}
+  - name: failed buffer, one deferral every two seconds, for three hours, others accept
+    interval: 1m
+    input_series:
+      - {series: 'gonn_store_failed{job="gonn",instance="a",store="cycbuff:default"}', values: '1x180'}
+      - {series: 'gonn_admission_state{job="gonn",instance="a",state="running"}', values: '1x180'}
+      - {series: 'gonn_articles_total{job="gonn",instance="a",decision="deferred"}', values: '0+30x180'}
+      - {series: 'gonn_articles_total{job="gonn",instance="a",decision="accepted"}', values: '0+300x180'}
+    alert_rule_test:
+      - {eval_time: 170m, alertname: GonnDeferring, exp_alerts: []}
+      - {eval_time: 170m, alertname: GonnAdmissionStopped, exp_alerts: []}
+      - {eval_time: 170m, alertname: GonnFeedStopped, exp_alerts: []}
+  - name: held buffer sync
+    interval: 1m
+    input_series:
+      - {series: 'gonn_spool_sync_seconds_total{job="gonn",instance="a",buffer="default"}', values: '100x180'}
+      - {series: 'gonn_spool_syncs_total{job="gonn",instance="a",buffer="default"}', values: '1000x180'}
+      - {series: 'gonn_sync_rounds_total{job="gonn",instance="a"}', values: '1000x180'}
+      - {series: 'gonn_admission_state{job="gonn",instance="a",state="running"}', values: '1x180'}
+      - {series: 'gonn_articles_total{job="gonn",instance="a",decision="accepted"}', values: '0+300x180'}
+    alert_rule_test:
+      - {eval_time: 170m, alertname: GonnSlowSync, exp_alerts: []}
+      - {eval_time: 170m, alertname: GonnAdmissionStopped, exp_alerts: []}
+      - {eval_time: 170m, alertname: GonnFeedStopped, exp_alerts: []}
+  - name: one article in transfer to a peer that never answers
+    interval: 1m
+    input_series:
+      - {series: 'gonn_outbound_waiting{job="gonn",instance="a",peer="down"}', values: '0 0 1 0 0 0 0 0 0 1 0 0 0 0 0 0 1 0 0 0 0 0 0 1 0 0 0 0 0 0 1 0 0 0 0 0 0 1 0 0 0 0 0 0 1 0 0 0 0 0 0 1 0 0 0 0 0 0 1 0 0 0 0 0 0 1 0 0 0 0 0 0 1 0 0 0 0 0 0 1 0 0 0 0 0 0 1 0 0 0'}
+      - {series: 'gonn_outbound_replies_total{job="gonn",instance="a",peer="down",result="accepted"}', values: '5x90'}
+    alert_rule_test:
+      - {eval_time: 86m, alertname: GonnOutboundStuck, exp_alerts: []}

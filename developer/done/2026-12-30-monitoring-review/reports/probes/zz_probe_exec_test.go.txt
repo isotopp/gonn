@@ -1,0 +1,5 @@
+package tests
+
+import "os/exec"
+
+func execQuiet(name string, args ...string) error { return exec.Command(name, args...).Run() }

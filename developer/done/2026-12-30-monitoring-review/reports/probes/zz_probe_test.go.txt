@@ -1,0 +1,413 @@
+package tests
+
+import (
+	"bufio"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"gonn/internal/nntpwire"
+)
+
+func probeOnly(t *testing.T) {
+	if os.Getenv("GONN_PROBE") == "" {
+		t.Skip("probe")
+	}
+}
+
+type scrape struct {
+	v    map[string]float64
+	took time.Duration
+	err  error
+}
+
+func scrapeOf(address string, limit time.Duration) scrape {
+	began := time.Now()
+	client := &http.Client{Timeout: limit}
+	resp, err := client.Get("http://" + address + "/metrics")
+	if err != nil {
+		return scrape{took: time.Since(began), err: err}
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	out := scrape{v: map[string]float64{}, took: time.Since(began), err: err}
+	for line := range strings.SplitSeq(string(body), "\n") {
+		if strings.HasPrefix(line, "#") || line == "" || strings.Contains(line, "_bucket{") {
+			continue
+		}
+		i := strings.LastIndex(line, " ")
+		n, err := strconv.ParseFloat(line[i+1:], 64)
+		if err == nil {
+			out.v[line[:i]] = n
+		}
+	}
+	return out
+}
+
+func diff(t *testing.T, what string, a, b scrape) {
+	t.Helper()
+	var lines []string
+	for name, v := range b.v {
+		if v != a.v[name] {
+			lines = append(lines, fmt.Sprintf("  %s: %g -> %g", name, a.v[name], v))
+		}
+	}
+	for name := range a.v {
+		if _, ok := b.v[name]; !ok {
+			lines = append(lines, "  gone: "+name)
+		}
+	}
+	sort.Strings(lines)
+	t.Logf("### %s (scrape took %v, err %v)\n%s", what, b.took, b.err, strings.Join(lines, "\n"))
+}
+
+func metricsAddress(t *testing.T, s *syncRoundSite) string {
+	return transitTestAddress(t, s.control("stats"), "metrics HTTP")
+}
+
+func logSince(t *testing.T, s *syncRoundSite, from int) {
+	t.Helper()
+	lines := s.log.lines()[from:]
+	if len(lines) > 25 {
+		lines = append(append([]string{}, lines[:12]...), append([]string{fmt.Sprintf("... %d more", len(lines)-24)}, lines[len(lines)-12:]...)...)
+	}
+	t.Logf("### log (%d lines)\n%s", len(s.log.lines())-from, strings.Join(lines, "\n"))
+}
+
+// A sync that never ends.
+func TestProbeHeldSync(t *testing.T) {
+	probeOnly(t)
+	t.Parallel()
+	for _, store := range []string{"cycbuff:default", "articles", "metadata", "queue:down"} {
+		t.Run(strings.ReplaceAll(store, ":", "_"), func(t *testing.T) {
+			t.Parallel()
+			s := newAdmissionSite(t)
+			address := metricsAddress(t, s)
+			conn, reader := dialIHAVEPeer(t, s.binary, s.site)
+			defer conn.Close()
+			_ = conn.SetDeadline(time.Now().Add(5 * time.Minute))
+			if store == "metadata" {
+				s.control("group", "add", "local.other")
+			}
+			from := len(s.log.lines())
+			setFaults(t, s.site, "sync "+store+" hold")
+			if store == "metadata" {
+				s.control("group", "add", "local.third")
+			}
+			time.Sleep(time.Second)
+			before := scrapeOf(address, 20*time.Second)
+			replies := map[string]int{}
+			began := time.Now()
+			for i := 0; time.Since(began) < 20*time.Second; i++ {
+				id := fmt.Sprintf("<held-%d@example.net>", i)
+				_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+				line := feedOne(conn, reader, id)
+				if line == "" {
+					line = "none within 5 s"
+				}
+				replies[strings.TrimSpace(line)]++
+				if strings.HasPrefix(line, "none") {
+					break
+				}
+				time.Sleep(100 * time.Millisecond)
+			}
+			t.Logf("replies %v", replies)
+			diff(t, "after 20 s with the sync of "+store+" held", before, scrapeOf(address, 20*time.Second))
+			logSince(t, s, from)
+			t.Log("admission: " + s.admission())
+			// a reader's post meanwhile
+			setFaults(t, s.site)
+		})
+	}
+}
+
+// A failed buffer with a feed of an article in two seconds.
+func TestProbeFailedBuffer(t *testing.T) {
+	probeOnly(t)
+	t.Parallel()
+	s := newAdmissionSite(t)
+	address := metricsAddress(t, s)
+	from := len(s.log.lines())
+	before := scrapeOf(address, 20*time.Second)
+	setFaults(t, s.site, "write cycbuff:default EIO")
+	conn, reader := dialIHAVEPeer(t, s.binary, s.site)
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Minute))
+	for i := range 20 {
+		t.Log(strings.TrimSpace(feedOne(conn, reader, fmt.Sprintf("<failed-%d@example.net>", i))))
+		time.Sleep(500 * time.Millisecond)
+	}
+	diff(t, "failed buffer", before, scrapeOf(address, 20*time.Second))
+	logSince(t, s, from)
+	t.Log("admission: " + s.admission())
+}
+
+// A downstream that hangs at a stage.
+func TestProbeHangingPeer(t *testing.T) {
+	probeOnly(t)
+	t.Parallel()
+	hang := func(conn net.Conn) {
+		buffer := make([]byte, 4096)
+		for {
+			_ = conn.SetDeadline(time.Now().Add(10 * time.Minute))
+			if _, err := conn.Read(buffer); err != nil {
+				return
+			}
+		}
+	}
+	streaming := func(conn net.Conn, reader *bufio.Reader) bool {
+		for {
+			line, err := reader.ReadString('\n')
+			if err != nil {
+				return false
+			}
+			switch line {
+			case "CAPABILITIES\r\n":
+				_, _ = io.WriteString(conn, "101 Capabilities\r\nVERSION 2\r\nIHAVE\r\nSTREAMING\r\n.\r\n")
+				return true
+			case "MODE STREAM\r\n":
+				_, _ = io.WriteString(conn, "203 Streaming\r\n")
+				return true
+			}
+		}
+	}
+	stages := map[string]downstreamWireSession{
+		"check-unanswered": func(_ downstreamFixture, conn net.Conn, reader *bufio.Reader) {
+			if streaming(conn, reader) {
+				hang(conn)
+			}
+		},
+		"takethis-unanswered": func(_ downstreamFixture, conn net.Conn, reader *bufio.Reader) {
+			if !streaming(conn, reader) {
+				return
+			}
+			for {
+				_ = conn.SetDeadline(time.Now().Add(10 * time.Minute))
+				line, err := reader.ReadString('\n')
+				if err != nil {
+					return
+				}
+				if id, found := strings.CutPrefix(strings.TrimSpace(line), "CHECK "); found {
+					_, _ = fmt.Fprintf(conn, "238 %s\r\n", id)
+				} else if strings.HasPrefix(line, "TAKETHIS") {
+					_, _ = nntpwire.ReadArticle(reader, 1<<20)
+				}
+			}
+		},
+		"drops-after-check": func(_ downstreamFixture, conn net.Conn, reader *bufio.Reader) {
+			if streaming(conn, reader) {
+				_, _ = reader.ReadString('\n')
+			}
+		},
+		"defers-all": func(_ downstreamFixture, conn net.Conn, reader *bufio.Reader) {
+			if !streaming(conn, reader) {
+				return
+			}
+			for {
+				_ = conn.SetDeadline(time.Now().Add(10 * time.Minute))
+				line, err := reader.ReadString('\n')
+				if err != nil {
+					return
+				}
+				if id, found := strings.CutPrefix(strings.TrimSpace(line), "CHECK "); found {
+					_, _ = fmt.Fprintf(conn, "431 %s\r\n", id)
+				}
+			}
+		},
+	}
+	for name, wire := range stages {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newAdmissionSite(t)
+			address := metricsAddress(t, s)
+			down := newDownstreamWireFixture(t, false, wire)
+			setDownstream(t, s.binary, s.site, down.address, "--tls-ca", down.ca, "--connections", "1")
+			if os.Getenv("GONN_PROBE") == "one" {
+				s.control("peer", "purge", "down")
+				s.feed("hang", 1, 0, 0, "x\r\n")
+			} else {
+				s.feed("hang", 5, 0, 0, "x\r\n")
+			}
+			from := len(s.log.lines())
+			before := scrapeOf(address, 20*time.Second)
+			s.control("peer", "resume", "down", "outbound")
+			var waiting, connections []string
+			for range 220 {
+				got := scrapeOf(address, 20*time.Second)
+				waiting = append(waiting, fmt.Sprint(got.v[`gonn_outbound_waiting{peer="down"}`]))
+				connections = append(connections, fmt.Sprint(got.v[`gonn_outbound_connections{peer="down"}`]))
+				time.Sleep(500 * time.Millisecond)
+			}
+			t.Logf("waiting each half second     %s\nconnections each half second %s", strings.Join(waiting, " "), strings.Join(connections, " "))
+			diff(t, name, before, scrapeOf(address, 20*time.Second))
+			logSince(t, s, from)
+			t.Log(s.control("peer", "status", "down"))
+		})
+	}
+}
+
+// Sessions at their limit, and a flood of offers.
+func TestProbeFlood(t *testing.T) {
+	probeOnly(t)
+	t.Parallel()
+	setDaemonEnv(t, "GONN_MAX_SESSIONS", "12")
+	s := newAdmissionSite(t)
+	address := metricsAddress(t, s)
+	from := len(s.log.lines())
+	before := scrapeOf(address, 20*time.Second)
+	var conns []net.Conn
+	defer func() {
+		for _, c := range conns {
+			_ = c.Close()
+		}
+	}()
+	implicit := s.readerAddress("implicit TLS")
+	for range 12 {
+		conn, _ := loginIHAVEPeer(t, implicit, s.site)
+		conns = append(conns, conn)
+	}
+	refused := 0
+	for range 50 {
+		conn, _, greeting := nntpGreeting(t, s.site, implicit, true)
+		if strings.HasPrefix(greeting, "400") {
+			refused++
+		}
+		_ = conn.Close()
+	}
+	t.Logf("12 sessions open, %d of 50 further connections refused", refused)
+	diff(t, "session limit reached", before, scrapeOf(address, 20*time.Second))
+	logSince(t, s, from)
+
+	before = scrapeOf(address, 20*time.Second)
+	began := time.Now()
+	reader := bufio.NewReader(conns[0])
+	_ = conns[0].SetDeadline(time.Now().Add(time.Minute))
+	_, _ = io.WriteString(conns[0], "MODE STREAM\r\n")
+	_, _ = reader.ReadString('\n')
+	n := 0
+	for time.Since(began) < 5*time.Second {
+		var out strings.Builder
+		for range 50 {
+			n++
+			fmt.Fprintf(&out, "CHECK <flood-%d@example.net>\r\n", n)
+		}
+		_, _ = io.WriteString(conns[0], out.String())
+		for range 50 {
+			_, _ = reader.ReadString('\n')
+		}
+	}
+	t.Logf("%d CHECKs in 5 s for articles that it never sends", n)
+	diff(t, "flood of CHECK", before, scrapeOf(address, 20*time.Second))
+}
+
+// Guessed passwords on each service.
+func TestProbeGuesses(t *testing.T) {
+	probeOnly(t)
+	t.Parallel()
+	s := newAdmissionSite(t)
+	s.control("config", "set", "web.address", "127.0.0.1:0")
+	s.control("config", "set", "web.enabled", "true")
+	s.control("config", "set", "web.admin", "true")
+	s.control("config", "set", "web.readers", "true")
+	s.control("config", "set", "web.peers", "true")
+	secret := filepath.Join(t.TempDir(), "password")
+	writeFile(t, secret, "admin-secret\n")
+	s.control("admin", "add", "alice", "--password-file", secret)
+	address := metricsAddress(t, s)
+	web := "https://" + transitTestAddress(t, s.control("stats"), "management HTTPS")
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: transitTestCertificate(t, s.site), DisableKeepAlives: true}, Timeout: time.Minute}
+	post := func(path string) int {
+		req, _ := http.NewRequest("POST", web+path, strings.NewReader(`{"name":"alice","password":"guess"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+		req.Header.Set("Origin", web)
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		return resp.StatusCode
+	}
+	step := func(what string, run func()) {
+		from := len(s.log.lines())
+		before := scrapeOf(address, 20*time.Second)
+		began := time.Now()
+		run()
+		t.Logf("%s took %v", what, time.Since(began))
+		diff(t, what, before, scrapeOf(address, 20*time.Second))
+		logSince(t, s, from)
+	}
+	implicit := s.readerAddress("implicit TLS")
+	step("2 guesses over NNTP as a reader", func() {
+		for range 2 {
+			t.Log(timedNNTPLogin(t, s, implicit, false, "reader-fixture", "guess").reply)
+		}
+	})
+	step("2 guesses over NNTP as a peer", func() {
+		for range 2 {
+			t.Log(timedPeerLogin(t, s, implicit, "feed-login", "guess").reply)
+		}
+	})
+	step("20 guesses at the admin interface at once", func() {
+		done := make(chan int, 20)
+		for range 20 {
+			go func() { done <- post("/admin/api/session") }()
+		}
+		codes := map[int]int{}
+		for range 20 {
+			codes[<-done]++
+		}
+		t.Log(codes)
+	})
+	step("3 guesses at the web newsreader", func() {
+		for range 3 {
+			t.Log(post("/readers/api/v1/session"))
+		}
+	})
+	step("a guess at the peers' app", func() {
+		req, _ := http.NewRequest("GET", web+"/peers/api/v1/peer", nil)
+		req.SetBasicAuth("alice", "guess")
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		t.Log(resp.StatusCode)
+	})
+	t.Log(s.control("admin", "log", "--limit", "5"))
+}
+
+// A scrape while a filing waits for space and somebody reloads.
+func TestProbeScrapeOnAFullDisk(t *testing.T) {
+	probeOnly(t)
+	t.Parallel()
+	s := newFullDiskSite(t)
+	address := metricsAddress(t, s)
+	news, read := s.newsreader()
+	defer news.Close()
+	reply := holdFiling(t, s.site, func() string {
+		return postOne(news, read, readerPostText("<held-probe@submit.example.net>", "", "waits"))
+	})
+	a := scrapeOf(address, 20*time.Second)
+	t.Logf("full disk, a post held: scrape took %v, err %v, disk_full %v", a.took, a.err, a.v[`gonn_admission_state{state="disk_full"}`])
+	for _, args := range [][]string{{"group", "add", "local.new"}, {"reload"}} {
+		go func() { _ = runQuietly(s, args...) }()
+		time.Sleep(500 * time.Millisecond)
+		a = scrapeOf(address, 30*time.Second)
+		t.Logf("after gonn %v: scrape took %v, err %v", args, a.took, a.err)
+	}
+	setFaults(t, s.site)
+	t.Log(<-reply)
+}
+
+func runQuietly(s *syncRoundSite, args ...string) error {
+	return execQuiet(s.binary, append([]string{"--site", s.site}, args...)...)
+}

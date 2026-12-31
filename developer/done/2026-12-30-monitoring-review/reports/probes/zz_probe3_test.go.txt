@@ -1,0 +1,45 @@
+package tests
+
+import (
+	"crypto/tls"
+	"io"
+	"net"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+)
+
+// holdPlainConnections opens count connections and begins TLS on each.
+func holdPlainConnections(t *testing.T, address string, count int) (opened, answered int) {
+	t.Helper()
+	for range count {
+		conn, err := net.DialTimeout("tcp", address, 2*time.Second)
+		if err != nil {
+			continue
+		}
+		t.Cleanup(func() { _ = conn.Close() })
+		opened++
+		secured := tls.Client(conn, &tls.Config{InsecureSkipVerify: true})
+		_ = conn.SetDeadline(time.Now().Add(300 * time.Millisecond))
+		if secured.Handshake() == nil {
+			answered++
+		}
+	}
+	return opened, answered
+}
+
+func (d *webDevice) try(method, path, body string) (int, string) {
+	r, err := http.NewRequest(method, d.base+path, strings.NewReader(body))
+	if err != nil {
+		d.s.t.Fatal(err)
+	}
+	r.Header.Set("Content-Type", "application/json")
+	resp, err := d.client.Do(r)
+	if err != nil {
+		d.s.t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	text, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, string(text)
+}

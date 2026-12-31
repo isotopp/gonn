@@ -1,0 +1,43 @@
+package tests
+
+import (
+	"net/http"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestProbeAttention(t *testing.T) {
+	probeOnly(t)
+	t.Parallel()
+	for name, fault := range map[string]string{"failed-buffer": "write cycbuff:default EIO", "held-sync": "sync cycbuff:default hold", "none": ""} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newAdmissionSite(t)
+			s.offerWebReaders()
+			s.control("config", "set", "web.admin", "true")
+			secret := filepath.Join(t.TempDir(), "password")
+			writeFile(t, secret, "admin-secret\n")
+			s.control("admin", "add", "alice", "--password-file", secret)
+			device := s.webDevice()
+			alice := &adminBrowser{t: t, client: device.client, base: strings.TrimSuffix(device.base, "/readers/api/v1/")}
+			alice.build = regexp.MustCompile(`src="/admin/v1/assets/([^"]+)\.js"`).FindStringSubmatch(alice.call(http.StatusOK, "GET", "/admin/", ""))[1]
+			alice.call(http.StatusOK, "POST", "/admin/api/session", `{"name":"alice","password":"admin-secret"}`)
+			if fault != "" {
+				setFaults(t, s.site, fault)
+			}
+			conn, reader := dialIHAVEPeer(t, s.binary, s.site)
+			defer conn.Close()
+			for _, id := range []string{"<a1@example.net>", "<a2@example.net>", "<a3@example.net>"} {
+				_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+				t.Log(strings.TrimSpace(feedOne(conn, reader, id)))
+			}
+			time.Sleep(70 * time.Second) // the rates of a minute
+			t.Log(alice.call(http.StatusOK, "GET", "/admin/api/attention", ""))
+			t.Log(s.admission())
+			setFaults(t, s.site)
+		})
+	}
+}

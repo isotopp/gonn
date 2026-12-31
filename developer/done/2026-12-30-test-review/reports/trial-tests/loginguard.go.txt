@@ -1,0 +1,35 @@
+package loginguard_test
+
+import (
+	"net/netip"
+	"strings"
+	"testing"
+	"time"
+
+	"gonn/internal/loginguard"
+)
+
+func TestZLog(t *testing.T) {
+	captureLog(t)
+	loginguard.LogFailure("x", strings.Repeat("a", 64), netip.MustParseAddr("192.0.2.1"))
+	loginguard.LogFailure("x", strings.Repeat("\x80", 70), netip.MustParseAddr("192.0.2.1"))
+}
+
+func TestZLockoutDefault(t *testing.T) {
+	if got := loginguard.New(loginguard.Options{LockoutAfter: 3}, nil, nil).Options().Lockout; got != loginguard.DefaultOptions().Lockout {
+		t.Error(got)
+	}
+}
+
+func TestZNoEndWithoutALockout(t *testing.T) {
+	opts := testOptions
+	opts.LockoutAfter = 0
+	c, clk, evs := newCounter(opts)
+	for i := range loginguard.MaxEntries + 5 {
+		c.Fail(netip.AddrFrom4([4]byte{10, byte(i >> 16), byte(i >> 8), byte(i)}), "n")
+	}
+	clk.Advance(time.Second)
+	if got := evs.take(); len(got) != 0 {
+		t.Errorf("events %v", got[:1])
+	}
+}

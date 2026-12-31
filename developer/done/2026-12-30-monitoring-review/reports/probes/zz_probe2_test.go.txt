@@ -1,0 +1,166 @@
+package tests
+
+import (
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestProbeWebGuesses(t *testing.T) {
+	probeOnly(t)
+	t.Parallel()
+	s := newAdmissionSite(t)
+	s.offerWebReaders()
+	s.control("config", "set", "web.admin", "true")
+	secret := filepath.Join(t.TempDir(), "password")
+	writeFile(t, secret, "admin-secret\n")
+	s.control("admin", "add", "alice", "--password-file", secret)
+	address := metricsAddress(t, s)
+	device := s.webDevice()
+	alice := &adminBrowser{t: t, client: device.client, base: strings.TrimSuffix(device.base, "/readers/api/v1/")}
+	alice.build = regexp.MustCompile(`src="/admin/v1/assets/([^"]+)\.js"`).FindStringSubmatch(alice.call(http.StatusOK, "GET", "/admin/", ""))[1]
+	step := func(what string, run func()) {
+		from := len(s.log.lines())
+		before := scrapeOf(address, 20*time.Second)
+		run()
+		diff(t, what, before, scrapeOf(address, 20*time.Second))
+		logSince(t, s, from)
+	}
+	step("web newsreader: a login, a wrong password", func() {
+		t.Log(device.try("POST", "session", `{"username":"reader-fixture","password":"fixture-reader"}`))
+		t.Log(device.try("POST", "session", `{"username":"reader-fixture","password":"guess"}`))
+	})
+	step("admin: a login, a guess, then 25 guesses at once", func() {
+		t.Log(alice.try("POST", "/admin/api/session", `{"name":"alice","password":"admin-secret"}`))
+		t.Log(alice.try("POST", "/admin/api/session", `{"name":"alice","password":"guess"}`))
+		done := make(chan int, 25)
+		for range 25 {
+			go func() {
+				own := *alice
+				own.cookie = ""
+				code, _ := own.try("POST", "/admin/api/session", `{"name":"alice","password":"guess"}`)
+				done <- code
+			}()
+		}
+		codes := map[int]int{}
+		for range 25 {
+			codes[<-done]++
+		}
+		t.Log(codes)
+	})
+	t.Log(s.control("admin", "log"))
+	resp, err := http.Get("http://" + address + "/metrics")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+}
+
+// Free space that goes up and down around the limit.
+func TestProbeLowSpaceFlaps(t *testing.T) {
+	probeOnly(t)
+	t.Parallel()
+	setDaemonEnv(t, "GONN_MIN_FREE", "1GiB")
+	s := newAdmissionSite(t)
+	address := metricsAddress(t, s)
+	from := len(s.log.lines())
+	var states []string
+	for i := range 12 {
+		free := int64(1<<30 - 1)
+		if i%2 == 1 {
+			free = 1 << 30
+		}
+		setFaults(t, s.site, fmt.Sprintf("space articles %d", free))
+		time.Sleep(400 * time.Millisecond)
+		states = append(states, fmt.Sprint(scrapeOf(address, time.Second).v[`gonn_admission_state{state="running"}`]))
+	}
+	t.Logf("running at a free space of 1 GiB - 1 byte, 1 GiB, ...: %s", strings.Join(states, " "))
+	logSince(t, s, from)
+}
+
+// A daemon that may open few files.
+func TestProbeFewFiles(t *testing.T) {
+	probeOnly(t)
+	t.Parallel()
+	setDaemonEnv(t, "GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS", "128")
+	s := newAdmissionSite(t)
+	s.stop()
+	wrapper := filepath.Join(t.TempDir(), "gonn")
+	if err := os.WriteFile(wrapper, []byte("#!/bin/sh\nulimit -n 60\nexec "+s.binary+" \"$@\"\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	real := s.binary
+	s.binary = wrapper
+	s.start()
+	s.binary = real
+	address := metricsAddress(t, s)
+	implicit := s.readerAddress("implicit TLS")
+	before := scrapeOf(address, 5*time.Second)
+	keep := &http.Client{Timeout: 5 * time.Second}
+	if resp, err := keep.Get("http://" + address + "/metrics"); err == nil {
+		_ = resp.Body.Close()
+	}
+	from := len(s.log.lines())
+	opened, got := holdPlainConnections(t, implicit, 90)
+	t.Logf("%d connections to the NNTP port, %d got a TLS answer", opened, got)
+	diff(t, "few files, new scrape connection", before, scrapeOf(address, 5*time.Second))
+	logSince(t, s, from)
+}
+
+// EIO in the other stores.
+func TestProbeFailedStores(t *testing.T) {
+	probeOnly(t)
+	t.Parallel()
+	for _, store := range []string{"articles", "metadata", "queue:down"} {
+		t.Run(strings.ReplaceAll(store, ":", "_"), func(t *testing.T) {
+			t.Parallel()
+			s := newAdmissionSite(t)
+			address := metricsAddress(t, s)
+			from := len(s.log.lines())
+			before := scrapeOf(address, 5*time.Second)
+			setFaults(t, s.site, "write "+store+" EIO")
+			if store == "metadata" {
+				_ = runQuietly(s, "peer", "pause", "down", "inbound")
+			}
+			conn, reader := dialIHAVEPeer(t, s.binary, s.site)
+			defer conn.Close()
+			for i := range 5 {
+				_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+				t.Log(strings.TrimSpace(feedOne(conn, reader, fmt.Sprintf("<eio-%d@example.net>", i))))
+				time.Sleep(200 * time.Millisecond)
+			}
+			diff(t, "EIO in "+store, before, scrapeOf(address, 5*time.Second))
+			logSince(t, s, from)
+			t.Log("admission: " + s.admission())
+		})
+	}
+}
+
+func TestProbeMailGone(t *testing.T) {
+	probeOnly(t)
+	t.Parallel()
+	s := newAdmissionSite(t)
+	address := metricsAddress(t, s)
+	password := filepath.Join(s.site, "mail.password")
+	writeFile(t, password, "x\n")
+	chmod(t, password, 0600)
+	writeFile(t, filepath.Join(s.site, "nnrp", "moderators"), "local.*:%s@moderators.example\n")
+	for _, setting := range [][2]string{{"mail.username", "u"}, {"mail.password-file", "mail.password"}, {"mail.from", "news@site.example"}, {"mail.server", "127.0.0.1:9"}} {
+		s.control("config", "set", setting[0], setting[1])
+	}
+	s.control("group", "add", "local.review", "--moderated")
+	s.control("reader", "groups", "reader-fixture", "local.*")
+	news, read := s.newsreader()
+	defer news.Close()
+	from := len(s.log.lines())
+	before := scrapeOf(address, 5*time.Second)
+	raw := "From: a@example.org\r\nSubject: s\r\nMessage-ID: <m1@example.org>\r\nNewsgroups: local.review\r\nDate: " + time.Now().UTC().Format(time.RFC1123Z) + "\r\n\r\nx\r\n"
+	t.Log(postOne(news, read, raw))
+	diff(t, "mail server gone", before, scrapeOf(address, 5*time.Second))
+	logSince(t, s, from)
+}
