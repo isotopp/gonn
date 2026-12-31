@@ -61,7 +61,7 @@ func sessionEnd(err error) error {
 	return nil
 }
 
-// receiveIHAVE also returns when the article had been read, from which its
+// receiveIHAVE reads an article and files it on an ingest worker. It also returns when the article had been read, from which its
 // reply is timed.
 func (s *nntpSession) receiveIHAVE(id string, release func()) (counters.TransferDisposition, time.Time, error) {
 	defer release()
@@ -71,6 +71,8 @@ func (s *nntpSession) receiveIHAVE(id string, release func()) (counters.Transfer
 	admission := s.service.admission
 	raw, err := nntpwire.ReadArticle(s.reader, admission.State().Articles.MaxBytes)
 	read := time.Now()
+	s.service.ingest <- struct{}{}
+	defer func() { <-s.service.ingest }()
 	if errors.Is(err, nntpwire.ErrArticleTooLarge) || errors.Is(err, nntpwire.ErrArticleFraming) {
 		admission.RejectTransfer(s.service.ctx, id, err)
 		return counters.TransferRejected, read, err

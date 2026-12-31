@@ -6,7 +6,7 @@ gonn's defaults suit most sites; a small site never needs this chapter. Read it 
 
 An incoming article passes through three stages, each with its own limit:
 
-1. **Sessions and ingest workers.** Each transit session reads commands; streaming sessions read up to 64 ahead. Articles are parsed and checked by a shared pool of `GONN_INGEST_WORKERS`.
+1. **Sessions and ingest workers.** Each transit session reads commands; streaming sessions read up to 64 ahead, but no more than 1 MiB of articles that are not filed yet. Articles are parsed and checked by a shared pool of `GONN_INGEST_WORKERS`.
 2. **The filing writer.** One writer records every article in the article store. It groups concurrent filings into one batch of up to `GONN_WRITE_BATCH`. It waits while a sync round syncs the store's log.
 3. **Sync rounds.** Bodies are written to the buffer at once. One sync round, every `GONN_SYNC_INTERVAL` or early after `GONN_SYNC_BYTES`, syncs the buffers, then the article store, then `metadata.sqlite` and the peers' queues ([Durability](06-storage.md#durability)). Replies to peers never wait for it; a reader post does.
 

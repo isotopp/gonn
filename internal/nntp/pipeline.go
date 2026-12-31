@@ -15,9 +15,11 @@ import (
 )
 
 const (
-	// Streaming commands a session reads ahead of their replies. Bounding
-	// the depth bounds the article bytes one session holds in memory.
+	// Streaming commands a session reads ahead of their replies.
 	nntpPipelineDepth = 64
+	// Bytes of articles that a session has read and not filed yet. One article
+	// may be larger, and one more is read while its session waits.
+	nntpPipelineBytes = 1 << 20
 	// Transit sessions read whole articles, so a larger buffer saves reads.
 	transitBufferSize = 64 << 10
 )
@@ -58,6 +60,26 @@ type replyPipeline struct {
 	// reservation. Each transfer removes its own entry when it finishes.
 	mu        sync.Mutex
 	transfers map[string]chan struct{}
+	held      int        // Bytes of the articles that are not filed yet.
+	filed     *sync.Cond // held is less than before; its lock is mu.
+}
+
+// hold waits until the session has room for an article of that size.
+func (p *replyPipeline) hold(size int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for p.held > 0 && p.held+size > nntpPipelineBytes {
+		p.filed.Wait()
+	}
+	p.held += size
+}
+
+// letGo gives back the room of an article that is filed.
+func (p *replyPipeline) letGo(size int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.held -= size
+	p.filed.Signal() // Only the session itself waits.
 }
 
 func (s *nntpSession) pipeline() *replyPipeline {
@@ -69,6 +91,7 @@ func (s *nntpSession) pipeline() *replyPipeline {
 		done:      make(chan struct{}),
 		transfers: make(map[string]chan struct{}),
 	}
+	pipe.filed = sync.NewCond(&pipe.mu)
 	conn, admission := s.conn, s.service.admission
 	go func() {
 		defer close(pipe.done)
@@ -189,6 +212,8 @@ func (s *nntpSession) pipelineTake(args string) (bool, error) {
 	read := time.Now()
 
 	pipe := s.pipeline()
+	size := len(raw)
+	pipe.hold(size)
 	future := make(chan nntpReply, 1)
 	pipe.replies <- future
 	finished := make(chan struct{})
@@ -224,6 +249,7 @@ func (s *nntpSession) pipelineTake(args string) (bool, error) {
 			return disposition, false, err
 		})
 		<-workers
+		pipe.letGo(size)
 		flow.FinishInbound(link)
 		reply.command, reply.since = counters.CommandTAKETHIS, read
 		future <- reply

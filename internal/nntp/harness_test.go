@@ -2,6 +2,7 @@ package nntp_test
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -178,6 +179,10 @@ type siteOptions struct {
 	posts *postlimit.Counter
 	// state is the admission state; nil selects one that admits posts.
 	state *admissionstate.Tracker
+	// maxBytes is the largest article; zero selects maxArticleBytes.
+	maxBytes int
+	// filing runs while an article is filed, on its ingest worker; nil does nothing.
+	filing func()
 	// lookupError, if it returns an error, is that of admission's history
 	// lookups; nil selects lookups that work.
 	lookupError func() error
@@ -204,6 +209,9 @@ func (o siteOptions) spamFilter() admission.SpamFilter {
 	return o.spam
 }
 
+// ingestLimit is how many articles the test sites file at once.
+const ingestLimit = 4
+
 // maxArticleBytes is the article size limit of the test sites.
 const maxArticleBytes = 8 << 10
 
@@ -220,10 +228,15 @@ func newTestSite(t *testing.T, options siteOptions) *testSite {
 	}
 	t.Cleanup(func() { _ = controls.Close() })
 	history := articlestest.Open(t, storageDir, articles.Options{})
-	if err := spool.Create(filepath.Join(storageDir, "default.cycbuff"), 1<<20); err != nil {
+	const mebibyte = 1 << 20
+	buffer := 1 // MiB, with room for some of the largest articles.
+	if options.maxBytes > 0 {
+		buffer += 4 * options.maxBytes / mebibyte
+	}
+	if err := spool.Create(filepath.Join(storageDir, "default.cycbuff"), int64(buffer)*mebibyte); err != nil {
 		t.Fatal(err)
 	}
-	config := "buffers:\n  - {name: default, size: 1MiB}\n"
+	config := fmt.Sprintf("buffers:\n  - {name: default, size: %dMiB}\n", buffer)
 	for name, wanted := range map[string]bool{groups.Junk: options.junk, groups.Spam: options.spamBuffer} {
 		if !wanted {
 			continue
@@ -234,7 +247,7 @@ func newTestSite(t *testing.T, options siteOptions) *testSite {
 		config += "  - {name: " + name + ", size: 128KiB}\n"
 	}
 	config += "rules:\n  - {name: default, groups: '*', to: default}\n"
-	if options.junk || options.spamBuffer {
+	if options.junk || options.spamBuffer || options.maxBytes > 0 {
 		if err := os.WriteFile(filepath.Join(dir, "storage.yaml"), []byte(config), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -252,9 +265,9 @@ func newTestSite(t *testing.T, options siteOptions) *testSite {
 		t.Fatal(err)
 	}
 	limits := site.DefaultArticleSettings()
-	limits.MaxBytes = maxArticleBytes
+	limits.MaxBytes = cmp.Or(options.maxBytes, maxArticleBytes)
 	limits.Junk = options.junk
-	delivery := &recordedDelivery{}
+	delivery := &recordedDelivery{filing: options.filing}
 	var filing admission.ArticleStore = history
 	if options.lookupError != nil {
 		filing = failingLookups{history, options.lookupError}
@@ -293,7 +306,7 @@ func newTestSite(t *testing.T, options siteOptions) *testSite {
 		Access: s.sessions, Readers: s.access, Admission: s.admission, Flow: s.flow, History: history, Controls: controls, Storage: manager,
 		LegacyPeer:   options.legacyPeer,
 		Certificate:  func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return &fixtures.certificate, nil },
-		SessionLimit: sessionLimit, LoginSessionsPerAddress: loginsPerAddress, IngestLimit: 4,
+		SessionLimit: sessionLimit, LoginSessionsPerAddress: loginsPerAddress, IngestLimit: ingestLimit,
 		LoginFailures: failures, ReaderMode: true,
 	})
 	t.Cleanup(s.service.Close)
@@ -358,9 +371,13 @@ func (s failingLookups) KnownForOffer(ctx context.Context, id string, now time.T
 type recordedDelivery struct {
 	mu     sync.Mutex
 	queued []string
+	filing func()
 }
 
 func (d *recordedDelivery) Enqueue(source string, parsed article.Parsed, _ spool.Token, _ time.Time) {
+	if d.filing != nil {
+		d.filing()
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.queued = append(d.queued, source+" "+parsed.MessageID)
