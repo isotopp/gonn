@@ -129,7 +129,7 @@ func TestLongRangesGiveAllLinesInOrder(t *testing.T) {
 func TestLongRangesOfSlowClientsKeepNobodyWaiting(t *testing.T) {
 	s := longSite(t)
 	limit := s.service.SearchLimit()
-	limit.SetWait(sessionWait)
+	limit.SetWait(sessionWait / 6)
 	for i := range searchlimit.MaxSearches {
 		for _, from := range []searchlimit.Interface{searchlimit.XPAT, searchlimit.Web} {
 			search, err := limit.Begin(context.Background(), from, fmt.Sprint(from, "other", i))
@@ -139,11 +139,13 @@ func TestLongRangesOfSlowClientsKeepNobodyWaiting(t *testing.T) {
 			defer search.End()
 		}
 	}
-	for range searchlimit.MaxSearches + 1 {
-		slow := s.reader()
-		slow.do("GROUP "+carriedGroup, 211)
-		slow.write("OVER 1-\r\n")
-		slow.expectLine("224 Overview information follows")
+	for command, reply := range longCommands {
+		for range searchlimit.MaxRanges + 1 {
+			slow := s.reader()
+			slow.do("GROUP "+carriedGroup, 211)
+			slow.write(command + "\r\n")
+			slow.expectLine(reply)
+		}
 	}
 	c := s.reader()
 	c.do("GROUP "+carriedGroup, 211)
