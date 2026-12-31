@@ -21,7 +21,12 @@ The plain listener has no authentication. Anyone who can reach it reads every se
 - each peer's queue depth (`gonn_outbound_waiting`) and open connections (`gonn_outbound_connections`), and so when a peer is down or slow;
 - each peer's reply counts (`gonn_outbound_replies_total`) and round-trip times (`gonn_outbound_round_trip_seconds`);
 - each peer queue's sync times (`gonn_database_sync_duration_seconds{database="queue"}`), and the site's own sync rounds;
-- how much space is left on the filesystem of the storage directory;
+- how much space is left on the filesystem of the storage directory, and at how much gonn stops;
+- how many sessions and web connections are open, how many there may be, and how many were turned away;
+- how many logins failed, and how many addresses are locked out, without a name or an address;
+- why connections to each peer failed, and how many articles it lost (`gonn_outbound_failures_total`, `gonn_outbound_dropped_total`);
+- when the certificate ends, and how much memory, processor time and files gonn uses;
+- how much newsreaders, admins and the staff of peers do (`gonn_reader_commands_total`, `gonn_web_requests_total`), without a name;
 - the size of the article store and what it writes, and so how much history the site keeps and how fast it files;
 - the article and byte counts, the admission state and failed stores, and the buffer names;
 - whether gonn can check the signatures of control messages, and how many it found unsigned, forged and so on;
@@ -360,11 +365,11 @@ Each article a peer's queue did not take, in all these cases, counts in `gonn_ou
 
 A failed sync is also logged once per store as `sync failed store=<store>`. A buffer whose write failed permanently asks for a sync round at once; the round syncs what the buffer wrote before, and reports the write failure the same way, as `sync failed store=cycbuff:<name> error="buffer write failed: …"`, so it reaches `gonn_store_failed` within one round. A failed sync of a cursor reservation, which a filing runs outside the round, asks for a round in the same way and is reported as `sync failed store=cycbuff:<name> error="buffer sync failed: …"`, also on a site with no other writes. Every permanently failed store appears in `gonn_store_failed` and in the `admission` line of `gonn stats`, with its first error, until a restart.
 
-## Refused connections
+### Refused connections
 
 `gonn_nntp_connections_refused_total` and `gonn_web_connections_refused_total` count connections that gonn turned away, by `reason`:
 
-| Reason | NNTP | Web |
+| `reason` | NNTP | Web |
 |---|---|---|
 | `full` | All sessions are taken. | The listener has as many connections as it may have. |
 | `login_full` | Too many sessions have not logged in. | |
@@ -375,11 +380,11 @@ A failed sync is also logged once per store as `sync failed store=<store>`. A bu
 
 All but `accept_failed` are limits that hold, and no fault by themselves. The [handbook](../handbook/17-troubleshooting.md#connections-are-refused) says what to do about both.
 
-## Failed connections to a peer
+### Failed connections to a peer
 
 `gonn_outbound_failures_total` counts by `step`:
 
-| Step | What failed |
+| `step` | What failed |
 |---|---|
 | `connect` | All that comes before the login: the name in the DNS, the connection, the certificate, the greeting. |
 | `login` | The login. For a [legacy peer](../handbook/08-peers.md#legacy-peers), it wants a login or TLS, or takes nothing from the address of this site. |
@@ -389,11 +394,11 @@ All but `accept_failed` are limits that hold, and no fault by themselves. The [h
 
 A peer that defers everything (`431`, `436`) has no failures: `gonn_outbound_replies_total{result="deferred"}` rises. A further connection that the peer refuses counts too, though the feed goes on. `gonn peer status` shows the latest failure with its reason.
 
-## Logins
+### Logins
 
 `gonn_logins_total` has the logins of these services:
 
-| Service | Logins |
+| `service` | Logins |
 |---|---|
 | `transit` | NNTP before `MODE READER`: peers |
 | `reader` | NNTP after it: newsreaders |
@@ -403,14 +408,14 @@ A peer that defers everything (`431`, `436`) has no failures: `gonn_outbound_rep
 
 and with these results:
 
-| Result | Meaning |
+| `result` | Meaning |
 |---|---|
 | `ok` | The password was right. Over NNTP, a [limit for sessions](#refused-connections) can still refuse the login. |
 | `failed` | The name is unknown, or the password is wrong. |
 | `locked_out` | The address is locked out. The password was not checked. |
 | `busy` | All places for password checks were taken for as long as a login waits. The password was not checked, and may be right. |
 
-A login that ends before it has its result is not counted: the client gave up, gonn stopped, or a later attempt for the same name from the same address took its turn. No name and no address is in the metrics. The [log](log-messages.md#logins-and-connections) has them.
+A login that ends before it has its result is not counted: the client gave up, gonn stopped, or a later attempt for the same name from the same address took its turn. No name and no address is in the metrics. The [log](log-messages.md#logins-and-connections) has them, and the [journal](cli.md#logins-in-the-journal) has a part. Both call two services by other names: `web-reader` for `web_reader`, and `management` for `peer`.
 
 ## The history of metrics
 
