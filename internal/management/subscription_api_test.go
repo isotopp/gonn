@@ -199,6 +199,10 @@ func TestTheRefusalsOfAPutBody(t *testing.T) {
 		tooLarge = "http: request body too large\n"
 	)
 	h := newHarness(t)
+	// A field that is wrong is refused before the body has ended. For a client that keeps
+	// its connection, the server then reads the rest first. Otherwise it closes at once,
+	// and a slow client fails to send the rest and never sees the answer.
+	h.client.Transport.(*http.Transport).DisableKeepAlives = false
 	_, tag := h.get()
 	long := strings.Repeat("a", 64<<10)
 	for _, c := range []struct {
