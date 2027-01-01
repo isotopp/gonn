@@ -171,7 +171,7 @@ export XDG_RUNTIME_DIR=/run/user/$(id -u)
 Fetch the image. `latest` would also work, but with a number you decide when to upgrade:
 
 ```sh
-podman pull ghcr.io/isotopp/gonn:0.12.1
+podman pull ghcr.io/isotopp/gonn:0.12.2
 ```
 
 Create the site. Do this only while no container of the site runs:
@@ -179,7 +179,7 @@ Create the site. Do this only while no container of the site runs:
 ```sh
 podman run --rm --read-only --userns=keep-id:uid=119,gid=119 \
     -v /etc/gonn:/etc/gonn:Z -v /var/spool/news:/var/spool/news:Z \
-    ghcr.io/isotopp/gonn:0.12.1 init --storage /var/spool/news/gonn
+    ghcr.io/isotopp/gonn:0.12.2 init --storage /var/spool/news/gonn
 ```
 
 Do not leave out `--storage`: the data would end up in `/etc/gonn/site/storage`. Check it:
@@ -397,8 +397,8 @@ runuser -l gonn -c 'podman exec gonn gonn reload'
 The number of an image is that of the gonn in it, without the `v`. [Chapter 16](16-upgrading.md#version-numbers) says what the numbers mean, and what to do [before an upgrade](16-upgrading.md#before-you-upgrade). Then:
 
 ```sh
-podman pull ghcr.io/isotopp/gonn:0.12.1
-sed -i 's|^Image=.*|Image=ghcr.io/isotopp/gonn:0.12.1|' ~/.config/containers/systemd/gonn.container
+podman pull ghcr.io/isotopp/gonn:0.12.2
+sed -i 's|^Image=.*|Image=ghcr.io/isotopp/gonn:0.12.2|' ~/.config/containers/systemd/gonn.container
 systemctl --user daemon-reload
 systemctl --user restart gonn
 gonn version

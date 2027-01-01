@@ -2,7 +2,9 @@
 
 What changed in each release of gonn, newest first, for the people who run a site and the people who use one.
 
-## Unreleased
+## v0.12.2 (2027-01-01)
+
+A thread can be read in its tree, and long quotations stay readable.
 
 ### Features
 
@@ -15,6 +17,11 @@ What changed in each release of gonn, newest first, for the people who run a sit
   - Space and `=` lead back in one step to where you were, however many articles you read in the tree.
   - Each article with answers has a square at the left that folds them, and the whole line right of it chooses the article. Before, only branches could be folded, and only the name could be clicked.
 - **The web newsreader folds only the older levels of a long quotation.** The [first level](docs/reader/browser/03-reading.md#what-the-text-shows), which the author answers to, always stays visible. Before, a quotation of more than eight lines was folded whole, and the answer below it made no sense.
+
+### Good to know
+
+- **Some buttons above an article moved.** If you wrote a guide for your readers, note that **Mail**, **Make a rule**, **Source** and the character set are in the menu `⋯` now. Their keys are the same.
+- Nothing changes in the configuration or in the files of the site. Install the new version and restart gonn.
 
 ## v0.12.1 (2027-01-01)
 
