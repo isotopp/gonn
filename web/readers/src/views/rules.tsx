@@ -6,28 +6,38 @@ import { texts } from "../logic/texts";
 import { dayOf } from "../logic/time";
 import { classes } from "../../../shared/views/classes";
 import { Dialog } from "../../../shared/views/dialog";
+import { CommandButton } from "./command";
 import { useCursor } from "./groups";
 
 /** The dialogue behind K. Enter takes what it offers, from each of its fields. */
 export function RuleView({ app, draft }: { app: App; draft: Draft }) {
   const form = useRef<HTMLFormElement>(null);
-  useLayoutEffect(() => form.current!.querySelector<HTMLElement>("input:checked")?.focus(), []);
+  useLayoutEffect(() => form.current!.querySelector<HTMLElement>(draft.typed === undefined ? "input:checked" : "#rule-value")?.focus(), []);
   const author = authorOf(app, draft) || draft.from;
   const fields = { thread: texts.ruleThread(draft.subject || draft.root), subject: texts.ruleSubject(draft.subject), author: texts.ruleAuthor(author) };
   const days = draft.rule ? ["keep" as const, 7, 30, 365, null] : [7, 30, 365, null];
   const daysText = (days: Draft["days"]) => texts.days(days, draft.rule?.expires ? dayOf(draft.rule.expires) : "");
   return (
-    <Dialog id="rule" title={draft.rule ? texts.ruleChangeTitle : texts.ruleTitle} onClose={() => app.closeDialog()}>
+    <Dialog id="rule" title={draft.rule ? texts.ruleChangeTitle : draft.typed !== undefined ? texts.newRule : texts.ruleTitle} onClose={() => app.closeDialog()}>
       <form ref={form} class="rule-form" onSubmit={(event) => {
         event.preventDefault();
         void app.makeRule();
       }}>
         <Choice legend={texts.ruleEffect} name="effect" value={draft.effect} options={[["hide", texts.ruleHide], ["select", texts.ruleSelect]]} choose={(effect) => app.changeDraft({ effect })} />
-        {draft.rule ? <p class="rule-about"><bdi>{fields[draft.field]}</bdi></p> : (
+        {draft.rule ? <p class="rule-about"><bdi>{fields[draft.field]}</bdi></p> : draft.typed !== undefined ? (
+          <>
+            <Choice legend={texts.ruleField} name="field" value={draft.field} options={[["author", texts.ruleByAuthor], ["subject", texts.ruleBySubject]]} choose={(field) => app.changeDraft({ field })} />
+            <p class="rule-groups">
+              <input id="rule-value" class="field filter" type="text" aria-label={draft.field === "author" ? texts.ruleByAuthor : texts.ruleBySubject} aria-describedby="rule-value-help" autocomplete="off" autocapitalize="none" spellcheck={false}
+                value={draft.typed} onInput={(event) => app.changeDraft({ typed: event.currentTarget.value })} />
+              <span id="rule-value-help" class="setting-help quiet">{draft.field === "author" ? texts.ruleAuthorHelp : texts.ruleSubjectHelp}</span>
+            </p>
+          </>
+        ) : (
           <Choice legend={texts.ruleField} name="field" value={draft.field} options={[["thread", fields.thread], ["subject", fields.subject], ["author", fields.author]]} choose={(field) => app.changeDraft({ field })} />
         )}
         <Choice legend={texts.ruleWhere} name="where" value={draft.where} choose={(where) => app.changeDraft({ where })}
-          options={draft.rule ? [["other", texts.ruleInOther], ["all", texts.ruleInAll]] : [["group", texts.ruleInGroup(draft.group)], ["all", texts.ruleInAll]]} />
+          options={draft.rule || draft.typed !== undefined ? [["other", texts.ruleInOther], ["all", texts.ruleInAll]] : [["group", texts.ruleInGroup(draft.group)], ["all", texts.ruleInAll]]} />
         {draft.where === "other" && (
           <p class="rule-groups">
             <input class="field filter" type="text" required aria-label={texts.ruleInOther} aria-describedby="rule-pattern" autocomplete="off" autocapitalize="none" spellcheck={false}
@@ -85,6 +95,9 @@ export function RulesView({ app, state }: { app: App; state: State }) {
   useLayoutEffect(() => home.current?.focus(), []);
   return (
     <div ref={home} class="page" role="group" aria-labelledby="title" tabIndex={-1} data-home>
+      <p class="page-actions">
+        <CommandButton app={app} id="rule" class="button is-framed" popup="dialog">{texts.newRule}</CommandButton>
+      </p>
       <div role="status">
         {rulesProblem ? (
           <p class="kept-note">

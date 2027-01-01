@@ -28,7 +28,7 @@ Below the subject are the author, the date and the other groups of a crosspost. 
 | **Mail** | `Shift`+`R` | Answers the author by mail, in your mail program |
 | **Take it back** | | Only on your own articles: [Writing](08-writing.md#take-it-back) |
 | **Older articles** | `o` | Lists the articles of the thread before this one, to look at |
-| **Source** | `s` | Shows the article as it came, with all its headers, in a new tab |
+| **Source** | `v` | Shows the article as it came, with all its headers, in a new tab |
 | **Character set** | | For an article whose letters come out wrong |
 
 At the bottom, **Keep for later**, or `l`, [keeps it](04-keeping-for-later.md) and goes on. On a phone, **Keep for later** is among the buttons above the text, and **Back to the menu** is called **Menu**.

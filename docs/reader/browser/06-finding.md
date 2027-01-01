@@ -4,7 +4,7 @@ You can search the articles of all groups that you may read, or only the menu in
 
 ## Articles in all groups
 
-1. Press `Shift`+`F` or `/`, or choose **Search** at the top. While reading, only `/` searches, since `Shift`+`F` answers. In the menu of a group, only `Shift`+`F` does, since `/` finds a thread there. On a phone, choose **Search articles** below your groups, or **Search all groups by subject and author** under **More**.
+1. Press `/` on any screen, or choose **Search all groups** at the top. On a phone, it is below your groups, and under **More** on other screens.
 2. Type words into **Subject**, **Author** or both. The other fields can stay empty.
 3. Press Enter, or choose **Search**.
 
@@ -14,7 +14,7 @@ The fields:
 
 - **Subject** and **Author** take one or more words. **All of them must be there**, in any order. They are also found inside other words: `helm` finds "Fahrradhelm". Capital and small letters do not matter, nor do accents: `grusse` finds "Grüße". A word for the author can be in the name or in the address.
 - **Quotes** keep words together: `"red helmet"` finds these two words only side by side.
-- **Groups** is empty for all groups. Or enter names with commas between them, or a pattern such as `comp.lang.*`. If you start the search from a group, its name is there already; **All groups** takes it out.
+- **Groups** is empty for all groups. Or enter names with commas between them, or a pattern such as `comp.lang.*`. If you start the search from a group, **Only** with its name enters that group, and **All groups** takes it out again.
 - **From day** and **To day** are the first and the last day, in your time zone.
 
 On a phone, the author, the groups and the days fold away after a search. A tap on the line below the subject opens them.
@@ -46,7 +46,7 @@ What you search for becomes a part of the page's address, so that Back and a rel
 
 ## A thread in the menu
 
-1. Press `/`, or choose **Find** at the bottom.
+1. Press `Shift`+`T`, or choose **Find unread threads** at the bottom.
 2. Type a part of the subject or of the author's name. The menu shows only the threads that match, while you type, with labels as usual. Capital and small letters do not matter, nor do accents. Beside the field it says how many match, such as "9 of 11 threads".
 3. Enter or `↓` leads into the rows. Select them as usual, or all at once with `*` or **Select all**.
 4. Esc or **Close** ends the search, and so does Space on the last page of what was found; before that, Space shows the next page of it. You are back on the page where you were, with what you selected.

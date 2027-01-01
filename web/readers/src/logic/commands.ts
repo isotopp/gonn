@@ -11,7 +11,7 @@ export type CommandId =
   | "goUnseen" | "finishAll" | "readNow" | "nextGroup" | "previousGroup" | "goTo" | "help" | "settings" | "undo"
   | "rowMenu" | "logout" | "later" | "laterList" | "rule" | "rules" | "hiddenThreads" | "find" | "chooseFound" | "endFind" | "catchUp" | "followUp" | "mailAuthor" | "newThread" | "cancelArticle" | "closeWriting" | "discard" | "intro"
   | "previousScreen" | "nextScreen" | "next" | "previous" | "skipThread" | "addThread" | "quotes" | "older" | "answered" | "source"
-  | "search" | "thread" | "moreHits" | "changeSearch";
+  | "search" | "thread" | "moreHits";
 
 export interface Command {
   readonly id: CommandId;
@@ -19,14 +19,14 @@ export interface Command {
   readonly label: string;
 }
 
-/** The search has two keys. A screen where one of them does something else names the other. */
-const anywhere = (searchKeys: readonly string[] = ["F", "/"]): readonly Command[] => [
+/** These keys do the same on every screen, so no screen may use one of them for something else. */
+const anywhere: readonly Command[] = [
   { id: "undo", keys: ["Undo"], label: "Take back the last action, up to ten times" },
   { id: "goTo", keys: ["G"], label: "Go to a group by its name" },
   { id: "findGroups", keys: ["S"], label: "Find groups, to subscribe" },
-  { id: "search", keys: searchKeys, label: "Search all groups by subject and author" },
+  { id: "search", keys: ["/"], label: "Search all groups by subject and author" },
   { id: "help", keys: ["?"], label: "Show the keys of this screen" },
-  { id: "rules", keys: [], label: "Show my rules, which select and hide threads" },
+  { id: "rules", keys: ["E"], label: "Show my rules, to change them or make one" },
   { id: "intro", keys: [], label: "Show the three steps of the first visit again" },
   { id: "settings", keys: [], label: "Settings" },
   { id: "logout", keys: [], label: "Log out" },
@@ -51,14 +51,14 @@ export const commands: Readonly<Record<ScreenName, readonly Command[]>> = {
     { id: "rowMenu", keys: [","], label: "Open the menu of the group" },
     { ...laterList, keys: ["L"] },
     { id: "catchUp", keys: ["C"], label: "After a long time: one decision for each group" },
-    ...anywhere(),
+    ...anywhere,
   ],
   all: [
     { id: "up", keys: ["ArrowUp"], label: "Previous group" },
     { id: "down", keys: ["ArrowDown"], label: "Next group" },
     { id: "back", keys: ["Escape"], label: "Back to where you were" },
     laterList,
-    ...anywhere(),
+    ...anywhere,
   ],
   later: [
     { id: "go", keys: ["Space"], label: "Read from the row of the cursor on. What you go on from is not kept any more" },
@@ -66,22 +66,24 @@ export const commands: Readonly<Record<ScreenName, readonly Command[]>> = {
     { id: "down", keys: ["ArrowDown"], label: "Next article" },
     { id: "open", keys: ["ArrowRight"], label: "Show the article" },
     { id: "later", keys: ["l"], label: "Keep the article no longer" },
+    { id: "rule", keys: ["K"], label: "Hide or select the thread of the article by a rule, or its subject or author" },
     { id: "rowMenu", keys: [","], label: "Open the menu of the row" },
     { id: "myGroups", keys: ["=", "Escape"], label: "Show my groups" },
-    ...anywhere(),
+    ...anywhere,
   ],
   catchUp: [
     { id: "go", keys: ["Space"], label: "Do what is chosen, or show my groups" },
     { id: "myGroups", keys: ["=", "Escape"], label: "Show my groups, and do nothing" },
     laterList,
-    ...anywhere(),
+    ...anywhere,
   ],
   rules: [
     { id: "up", keys: ["ArrowUp"], label: "Previous rule" },
     { id: "down", keys: ["ArrowDown"], label: "Next rule" },
-    { id: "myGroups", keys: ["=", "Escape"], label: "Show my groups" },
+    { id: "rule", keys: ["K"], label: "Make a rule for an author or a subject" },
+    { id: "back", keys: ["=", "Escape"], label: "Back to where you were" },
     laterList,
-    ...anywhere(),
+    ...anywhere,
   ],
   search: [
     { id: "go", keys: ["Space"], label: "Read the article of the cursor, or search on if nothing was found yet" },
@@ -90,12 +92,12 @@ export const commands: Readonly<Record<ScreenName, readonly Command[]>> = {
     { id: "open", keys: ["ArrowRight"], label: "Show the article" },
     { id: "thread", keys: ["t"], label: "Show the whole thread, also what I have read" },
     { id: "moreHits", keys: ["m"], label: "Show more of what was found" },
-    { id: "changeSearch", keys: ["/"], label: "Change the search" },
     { id: "later", keys: ["l"], label: "Keep the article for later, or no longer" },
+    { id: "rule", keys: ["K"], label: "Hide or select the thread of the article by a rule, or its subject or author" },
     { id: "rowMenu", keys: [","], label: "Open the menu of the row: thread, group, read, unread and more" },
     { id: "myGroups", keys: ["=", "Escape"], label: "Show my groups" },
     laterList,
-    ...anywhere(["F"]),
+    ...anywhere,
   ],
   thread: [
     { id: "go", keys: ["Space"], label: "Read the article of the cursor" },
@@ -103,10 +105,11 @@ export const commands: Readonly<Record<ScreenName, readonly Command[]>> = {
     { id: "down", keys: ["ArrowDown"], label: "Next article" },
     { id: "open", keys: ["ArrowRight"], label: "Show the article" },
     { id: "later", keys: ["l"], label: "Keep the article for later, or no longer" },
+    { id: "rule", keys: ["K"], label: "Hide or select the thread of the article by a rule, or its subject or author" },
     { id: "rowMenu", keys: [","], label: "Open the menu of the row: group, read, unread and more" },
     { id: "back", keys: ["=", "Escape"], label: "Back to what the search found" },
     laterList,
-    ...anywhere(),
+    ...anywhere,
   ],
   menu: [
     { id: "go", keys: ["Space"], label: "Go on: the next page, then the selected articles, then the next group" },
@@ -120,7 +123,7 @@ export const commands: Readonly<Record<ScreenName, readonly Command[]>> = {
     { id: "later", keys: ["L"], label: "Keep for later: the label of a thread follows, or L for the row of the cursor" },
     { id: "rule", keys: ["K"], label: "Hide or select the thread of the cursor by a rule, or its subject or author" },
     { id: "newThread", keys: ["W"], label: "Write a new thread in this group" },
-    { id: "find", keys: ["/"], label: "Find threads by subject and author" },
+    { id: "find", keys: ["T"], label: "Find unread threads of this group by subject and author" },
     { id: "chooseFound", keys: ["*"], label: "Select all that the search found, or release it" },
     { id: "endFind", keys: ["Escape"], label: "End the search" },
     { id: "hiddenThreads", keys: ["H"], label: "Show the threads that rules hide, or leave them out again" },
@@ -132,7 +135,7 @@ export const commands: Readonly<Record<ScreenName, readonly Command[]>> = {
     ...betweenGroups,
     { id: "unsubscribe", keys: ["U"], label: "Unsubscribe from this group" },
     laterList,
-    ...anywhere(["F"]),
+    ...anywhere,
   ],
   article: [
     { id: "go", keys: ["Space"], label: "Go on: the next screen of text, then the next article, then the next group" },
@@ -154,18 +157,18 @@ export const commands: Readonly<Record<ScreenName, readonly Command[]>> = {
     { id: "answered", keys: ["a"], label: "Show the article that this one answers" },
     { id: "older", keys: ["o"], label: "List the older articles of this thread" },
     { id: "thread", keys: ["t"], label: "Show the whole thread of an article that a search found" },
-    { id: "source", keys: ["s"], label: "Show the source in a new tab" },
+    { id: "source", keys: ["v"], label: "Show the source in a new tab" },
     { id: "back", keys: ["=", "Escape"], label: "Back to the menu" },
     ...betweenGroups,
     laterList,
-    ...anywhere(["/"]),
+    ...anywhere,
   ],
   // Only buttons: a key belongs to the text.
   write: [
     { id: "go", keys: [], label: "Post it. Ctrl or Cmd and Enter does that too" },
     { id: "closeWriting", keys: [], label: "Go back. The text waits here" },
     { id: "discard", keys: [], label: "Discard the text" },
-    ...anywhere().filter(({ id }) => ["help", "settings", "logout"].includes(id)).map((command) => ({ ...command, keys: [] })),
+    ...anywhere.filter(({ id }) => ["help", "settings", "logout"].includes(id)).map((command) => ({ ...command, keys: [] })),
   ],
 };
 

@@ -11,6 +11,7 @@ import { keyOf } from "./later";
 import type { Place } from "./place";
 import { hasWords, noQuery, optionsOf, sameQuery, type Query } from "./query";
 import { texts } from "./texts";
+import { ruleOfArticle } from "./rules";
 import type { Change } from "./undo";
 
 /** Why there is no answer. */
@@ -55,6 +56,8 @@ export interface Searching {
   readonly typing: boolean;
   /** Whether a narrow window shows all fields. */
   readonly wide: boolean;
+  /** The group where the reader began the search. The fields offer to search only that. */
+  readonly from?: string | undefined;
   readonly results?: Results | undefined;
   readonly thread?: WholeThread | undefined;
 }
@@ -124,11 +127,12 @@ export function articlesAhead(app: App): readonly GroupNumber[] {
 
 // ---------- places ----------
 
-/** Shows the fields: those of the present search, or new ones for the group that is open. */
+/** Shows the fields: those of the present search, or new ones for all groups. */
 export function startSearch(app: App): void {
   const { place } = app.state;
-  app.go(place.screen === "search" ? { screen: "search", query: place.query } : { screen: "search", query: { ...noQuery, groups: place.screen === "group" ? place.group : "" } });
-  change(app, { typing: true, wide: true });
+  const from = place.screen === "search" ? app.state.searching.from : place.screen === "group" ? place.group : undefined;
+  app.go({ screen: "search", query: place.screen === "search" ? place.query : noQuery });
+  change(app, { typing: true, wide: true, from });
 }
 
 /** The reader has come to a place of the search. What is here already stays, with its cursor. */
@@ -500,8 +504,10 @@ export function runInSearch(app: App, command: CommandId): void {
       return cursor === undefined ? undefined : app.openPopup({ kind: "hit", key: cursor });
     case "moreHits":
       return results?.next != null && !results.busy ? void askHits(app, true) : app.say(texts.noMoreHits);
-    case "changeSearch":
-      return startSearch(app);
+    case "rule": {
+      const row = rowOf(app, cursor);
+      return row && void ruleOfArticle(app, row);
+    }
     case "back":
     case "myGroups":
       return goUp(app);

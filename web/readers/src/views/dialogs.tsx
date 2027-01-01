@@ -37,7 +37,7 @@ export const handbook = "/handbooks/reader/";
 function HelpView({ app }: { app: App }) {
   const close = () => app.closeDialog();
   return (
-    <Dialog id="help" title={(app.state.narrow ? texts.moreOf : texts.keysOf)[app.screen]} onClose={close}>
+    <Dialog id="help" title={texts.moreOf[app.screen]} onClose={close}>
       {/* A new tab, so that neither the place nor a text is lost. */}
       <p class="help-handbook">
         <a class="help-link" href={handbook} target="_blank" rel="noopener">{texts.handbook}<span class="spoken">{texts.newTab}</span></a>

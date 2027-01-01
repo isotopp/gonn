@@ -43,7 +43,7 @@ export function MenuView({ app, visit }: { app: App; visit: Visit }) {
 
   return (
     <div class="menu-view">
-    {visit.found && <FindView app={app} found={visit.found} of={visit.menu.threads.length} />}
+    {visit.found && <FindView app={app} found={visit.found} group={visit.menu.group} of={visit.menu.threads.length} />}
     <div ref={menu} class="menu-space">
       <div ref={ruler} class="menu-ruler" aria-hidden="true" />
       {rows.length === 0 ? visit.found ? <p class="menu-empty" tabIndex={-1} data-home={!visit.found.typing || undefined}>{texts.foundThreads(0, 0)}</p> : (
@@ -59,7 +59,7 @@ export function MenuView({ app, visit }: { app: App; visit: Visit }) {
 }
 
 /** The field above the rows. Enter or the arrow down leads to them. */
-function FindView({ app, found, of }: { app: App; found: Found; of: number }) {
+function FindView({ app, found, group, of }: { app: App; found: Found; group: string; of: number }) {
   const field = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => {
     if (found.typing) {
@@ -68,8 +68,8 @@ function FindView({ app, found, of }: { app: App; found: Found; of: number }) {
   }, [found.typing]);
   return (
     <div class="find" role="search">
-      <label class="spoken" for="find">{texts.findLabel}</label>
-      <input ref={field} id="find" class="field find-field" type="text" placeholder={texts.findLabel} autocomplete="off" autocapitalize="none" spellcheck={false}
+      <label class="spoken" for="find">{texts.findLabel(group)}</label>
+      <input ref={field} id="find" class="field find-field" type="text" placeholder={texts.findLabel(group)} autocomplete="off" autocapitalize="none" spellcheck={false}
         enterkeyhint="search" aria-describedby="find-count" value={found.query} data-home={found.typing || undefined}
         onFocus={() => !found.typing && app.find(found.query)} onInput={(event) => app.find(event.currentTarget.value)} />
       <span id="find-count" class="find-count quiet" role="status">{texts.foundThreads(found.threads.size, of)}</span>

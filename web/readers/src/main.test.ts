@@ -120,13 +120,13 @@ describe("a key", () => {
   });
 
   it("belongs to the field that has the focus", async () => {
-    await press("/");
+    await press("T", true);
     expect(document.activeElement).toBe(one("#find"));
     expect([await press(" "), await press("W", true)]).toEqual([false, false]);
     expect([one("#article"), one("#write"), document.activeElement]).toEqual([null, null, one("#find")]);
 
     await press("Escape");
-    await press("F", true);
+    await press("/");
     one("#search-groups").focus();
     expect([await press("?"), await press("G", true)]).toEqual([false, false]);
     expect([one("dialog"), document.activeElement]).toEqual([null, one("#search-groups")]);
@@ -206,7 +206,7 @@ describe("the focus", () => {
   });
 
   it("stays in a field after a click there", async () => {
-    await press("F", true);
+    await press("/");
     one("#search-groups").focus(); // The home of this screen is the field for the subject.
     await click(one("#search-groups"));
     expect(document.activeElement).toBe(one("#search-groups"));

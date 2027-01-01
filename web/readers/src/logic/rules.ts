@@ -1,7 +1,7 @@
 // Rules that select or hide. gonn applies them when it makes a menu; the app
 // asks it again after each change, and the open menu follows.
 
-import { ApiError, type Article, type Rule, type RuleRequest } from "./api";
+import { ApiError, type Article, type GroupNumber, type Rule, type RuleRequest } from "./api";
 import type { App } from "./app";
 import { headerOf } from "./article";
 import { followRules } from "./reading";
@@ -28,6 +28,8 @@ export interface Draft extends Subject {
   readonly rule?: Rule;
   /** The rules before this one, once gonn has told them. Without them undo could delete an older rule that says the same. */
   readonly known?: readonly Rule[];
+  /** What the reader types, for a rule that no article gives. */
+  readonly typed?: string;
   readonly effect: Rule["effect"];
   readonly field: Rule["field"];
   readonly where: "group" | "all" | "other";
@@ -51,13 +53,18 @@ export function draftOfRule(rule: Rule, name: string): Draft {
   };
 }
 
+/** A rule from nothing but what the reader types. Nobody knows the Message-ID of a thread, so that is no choice. */
+export function emptyDraft(): Draft {
+  return { ...draftOf({ group: "", root: "", subject: "", from: "" }), field: "author", where: "all", typed: "" };
+}
+
 const day = 86_400_000;
 
 export function requestOf(draft: Draft, address: string, now: number): RuleRequest {
-  const { rule, effect, field, where, group, groups, days } = draft;
+  const { rule, effect, field, where, group, groups, days, typed } = draft;
   return {
     effect, field,
-    value: rule ? rule.value : { thread: draft.root, subject: draft.subject, author: address }[field],
+    value: rule ? rule.value : typed !== undefined ? (field === "author" ? addressOf(typed) : typed.trim()) : { thread: draft.root, subject: draft.subject, author: address }[field],
     groups: where === "all" ? "*" : where === "group" ? group : groups.trim(),
     expires: days === "keep" ? rule!.expires : days === null ? null : new Date(now + days * day).toISOString().replace(/\.\d+Z$/, "Z"),
   };
@@ -136,6 +143,26 @@ export function openRule(app: App, subject: Subject): void {
   }).catch((error: unknown) => app.failed(error, () => undefined));
 }
 
+/** Asks for a rule about an article of a list, which does not tell where its thread began: the article does. */
+export async function ruleOfArticle(app: App, { group, number }: GroupNumber): Promise<void> {
+  const { place } = app.state;
+  const ref = { group, number };
+  const slot = await app.mine.shelf.load(ref);
+  if (app.state.place !== place || app.state.dialog) {
+    return; // The reader does something else by now.
+  }
+  if (slot.status !== "ready") {
+    return app.say(slot.status === "gone" ? texts.articleGone : texts.articleNotHere);
+  }
+  const { article } = slot;
+  openRule(app, { group, root: rootOf(article), subject: headerOf(article.headers, "Subject"), from: headerOf(article.headers, "From"), article: ref });
+}
+
+/** What is missing in a rule that the reader types. */
+function missing({ typed, field }: Draft): string {
+  return typed === undefined ? "" : field === "author" ? (addressOf(typed) ? "" : texts.ruleNeedsAddress) : typed.trim() ? "" : texts.ruleNeedsSubject;
+}
+
 /** The address of the author that the dialogue is about, once the article is here. */
 export function authorOf(app: App, { article, rule, from }: Draft): string {
   const slot = article && app.mine.shelf.get(article);
@@ -146,6 +173,10 @@ export async function makeRule(app: App): Promise<void> {
   const draft = app.state.draft;
   if (!draft || draft.busy) {
     return;
+  }
+  const error = missing(draft);
+  if (error) {
+    return app.set({ draft: { ...draft, error } });
   }
   const refuse = (error: string) => {
     const { draft: now } = app.state;
@@ -183,6 +214,9 @@ export async function makeRule(app: App): Promise<void> {
   }
   const was = draft.rule ?? known?.find(({ id }) => id === now.id);
   await changed(app, { now, ...(was ? { was } : {}) }, draft);
+  if (app.state.place.screen === "rules") {
+    app.setCursor(`${now.id}`);
+  }
 }
 
 export async function deleteRule(app: App, rule: Rule): Promise<void> {
@@ -257,7 +291,24 @@ async function follow(app: App, { now, was }: RuleChange): Promise<{ before: Vis
   mine.ahead.drop();
   const others = (app.state.rules ?? []).filter(({ id }) => id !== (now ?? was)!.id);
   app.set({ rules: [...others, ...(now ? [now] : [])].sort((a, b) => a.id - b.id) });
-  const asked = app.state.place.screen === "group" ? app.state.visit : undefined;
+  if (app.state.place.screen !== "group") {
+    mine.rulesMoved = true;
+    return undefined;
+  }
+  return followInMenu(app, turn);
+}
+
+/** The reader is back from the list of rules. The menu that waited for him follows what he changed there. */
+export function followLate(app: App): void {
+  if (app.mine.rulesMoved && app.state.visit) {
+    void followInMenu(app, app.mine.ruleTurn);
+  }
+}
+
+async function followInMenu(app: App, turn: number): Promise<{ before: Visit; after: Visit } | undefined> {
+  const { mine } = app;
+  const asked = app.state.visit;
+  mine.rulesMoved = false;
   if (!asked) {
     return undefined;
   }

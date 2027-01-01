@@ -14,7 +14,7 @@ In the menu, a kept thread has the sign ◷, in this visit and the next ones.
 
 ## The list
 
-**Kept for later**, below your groups, or `Shift`+`L` there, shows all that you kept, in all groups, the one you kept last at the top. **Keys** has it on every other screen: **Show what I kept for later, in all groups**.
+**Kept for later**, below your groups, or `Shift`+`L` there, shows all that you kept, in all groups, the one you kept last at the top. **More** has it on every other screen: **Show what I kept for later, in all groups**.
 
 | To | Press, or click |
 |---|---|

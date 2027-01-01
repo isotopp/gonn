@@ -188,6 +188,47 @@ describe("a rule made while reading", () => {
   });
 });
 
+describe("a rule about an article of a list", () => {
+  const answer = { ...anna, headers: [...anna.headers, { name: "Subject", value: "Re: Tea" }, { name: "References", value: "<tea@example.net> <y@example.net>" }] } as Article;
+  const kept = { articles: [{ group: "b", number: 2, subject: "Re: Tea", from: "Anna", date: "2026-12-16T11:00:00Z" }], more: false };
+  const hit = { ...kept.articles[0]!, groups: [{ group: "b", number: 2 }], messageId: "<x@example.net>", lines: 1, state: "unread" as const };
+  const lists: Partial<Api> = {
+    article: async () => answer, later: async () => kept, search: async () => ({ hits: [hit], next: null }),
+    thread: async () => ({ thread: { root: "<tea@example.net>", subject: "Tea", articles: [{ ...hit, depth: 1 }] }, more: false }),
+  };
+
+  for (const [name, hash] of [["kept for later", "#/later"], ["that was found", "#/search?subject=tea"], ["of a whole thread", "#/search?subject=tea&thread=b%2F2"]] as const) {
+    it(`${name} names the thread by its beginning, by key and from the menu of the row`, async () => {
+      const { app, press, make, rules } = await site(hash, [1], lists);
+      expect(app.screen).not.toBe("groups");
+      await press(",");
+      app.popupItems.find(({ label }) => label === "Make a rule")!.run();
+      await settled();
+      expect(app.state.draft).toMatchObject({ group: "b", root: "<tea@example.net>", subject: "Re: Tea" });
+      app.closeDialog();
+      await press("K");
+      await make({ days: null });
+      expect(await rules()).toEqual([{ id: 1, effect: "hide", field: "thread", value: "<tea@example.net>", groups: "b", expires: null }]);
+    });
+  }
+
+  it("says so if the article does not come", async () => {
+    const { app, press } = await site("#/later", [1], { ...lists, article: () => Promise.reject(offline()) });
+    await press("K");
+    expect([app.state.dialog, app.state.message?.text]).toEqual([undefined, "The article could not be loaded, so nothing is known to make a rule of."]);
+  });
+
+  it("does not open when the reader has gone on meanwhile", async () => {
+    let arrive = () => undefined as void;
+    const { app, press } = await site("#/later", [1], { ...lists, article: () => new Promise((resolve) => (arrive = () => resolve(answer))) });
+    await press("K");
+    app.go({ screen: "groups" });
+    arrive();
+    await settled();
+    expect(app.state.dialog).toBeUndefined();
+  });
+});
+
 describe("a visit with rules", () => {
   const rules: Omit<Rule, "id">[] = [
     { effect: "select", field: "subject", value: "T2", groups: "*", expires: null },
@@ -278,6 +319,52 @@ describe("the list of rules", () => {
     expect(app.state.rules).toEqual(await rules());
   });
 
+  it("makes a rule of an address or a subject that the reader types, and undo deletes it", async () => {
+    const { app, press, make, rules } = await site("#/rules");
+    await press("K");
+    await make({ typed: " Max Loud <Loud@example.com> ", days: null });
+    await press("K");
+    await make({ field: "subject", typed: " Make money fast ", effect: "select", where: "other", groups: "a", days: null });
+    expect(await rules()).toEqual([
+      { id: 1, effect: "hide", field: "author", value: "Loud@example.com", groups: "*", expires: null },
+      { id: 2, effect: "select", field: "subject", value: "Make money fast", groups: "a", expires: null },
+    ]);
+    expect(app.state.cursor).toBe("2");
+    await press("UNDO");
+    expect((await rules()).map(({ id }) => id)).toEqual([1]);
+  });
+
+  it("asks for what is missing in a typed rule", async () => {
+    const { app, press, make, rules } = await site("#/rules");
+    await press("K");
+    await make({ typed: "Max Loud" });
+    expect(app.state.draft?.error).toBe("Enter the whole address of the author, such as loud@example.com.");
+    await make({ field: "subject", typed: " " });
+    expect(app.state.draft?.error).toBe("Enter the subject.");
+    expect(await rules()).toEqual([]);
+  });
+
+  it("opens from the menu, and leads back to it with what was selected, as the rules are now", async () => {
+    const { app, press, make, rows, api } = await site();
+    await press("a", "E");
+    expect(app.screen).toBe("rules");
+    await press("K");
+    await make({ field: "subject", typed: "T2" });
+    await press("Escape");
+    expect([app.screen, rows(), hiddenThreads(app.state.visit!)]).toEqual(["menu", "T1+ T2- T3", 1]);
+    const menus = api.menu.mock.calls.length;
+    await press("E", "Escape");
+    expect([rows(), api.menu.mock.calls.length]).toEqual(["T1+ T2- T3", menus]);
+  });
+
+  it("opens from an article, and leads back to the same one", async () => {
+    const { app, press } = await site();
+    await press("b", "SPACE", "n");
+    const { shown } = app;
+    await press("E", "=");
+    expect([app.screen, app.shown]).toEqual(["article", shown]);
+  });
+
   it("an undo without a connection can be tried again", async () => {
     const { app, press, rules, api } = await listed();
     app.editRule(app.state.rules![0]!);
@@ -356,7 +443,7 @@ describe("H while something happens", () => {
     const { app, press, make } = await site();
     await press("K");
     await make();
-    await press("/");
+    await press("T");
     app.find("t2");
     app.seeFound();
     await press("H");
@@ -365,7 +452,7 @@ describe("H while something happens", () => {
 
   it("does not end a search that began before the answer", async () => {
     const { app, press, answer } = await held();
-    await press("H", "/");
+    await press("H", "T");
     app.find("t2");
     await answer();
     expect(app.state.visit!.found?.query).toBe("t2");

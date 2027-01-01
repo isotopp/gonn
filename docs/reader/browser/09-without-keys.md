@@ -4,8 +4,8 @@ Everything that a key does, a click or a tap does too. The keys are only faster.
 
 ## With the mouse
 
-- **Keys**, at the top right, lists what you can do on this screen. Each line is a button, and shows its key.
-- Buttons show their key, such as **Find** `/`.
+- **More**, at the top right, lists what you can do on this screen. Each line is a button, and shows its key.
+- Buttons show their key, such as **Search all groups** `/`.
 - A click on a row selects it. `⋯` at its end, or a right click, opens the menu of the row.
 - The button at the bottom right is Space: it always goes on, and says where to.
 
@@ -14,9 +14,9 @@ Everything that a key does, a click or a tap does too. The keys are only faster.
 In a window as narrow as a phone, the app changes its layout:
 
 - The rows of the menu have no labels, and take two lines, large enough for a finger. Tap a row to select it.
-- **More**, at the top right, has what **Keys**, **Settings** and **Log out** have at a desk.
+- **More**, at the top right, also has **Settings** and **Log out**.
 - The button to go on is at the bottom, under your thumb.
-- **Search articles**, below your groups, [searches all groups](06-finding.md#articles-in-all-groups).
+- **Search all groups**, below your groups, [searches for articles](06-finding.md#articles-in-all-groups). **My rules** is there too.
 - `⋯` on a row has the rest: read one article, mark it read, keep it for later, make a rule.
 
 ## Turning single keys off
@@ -27,7 +27,7 @@ Then:
 
 - Space, Enter, Esc, the arrows and `Ctrl`+`Z` still work.
 - The menu has no labels. Move with the arrows, and select with Enter.
-- **Keys** lists everything else as buttons.
+- **More** lists everything else as buttons.
 
 ## With a screen reader
 

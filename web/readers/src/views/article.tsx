@@ -70,6 +70,7 @@ function ByLine({ app, state, article }: { app: App; state: State; article: Arti
         )}
         {app.mayPost && <CommandButton app={app} id="followUp" class="button article-follow">{texts.answer}</CommandButton>}
         <CommandButton app={app} id="mailAuthor" class="button article-mail">{texts.mailAuthor}</CommandButton>
+        <CommandButton app={app} id="rule" class="button article-rule" popup="dialog">{texts.hideOrSelect}</CommandButton>
         {article.canCancel && <CommandButton app={app} id="cancelArticle" class="button article-cancel" popup="dialog">{texts.cancelArticle}</CommandButton>}
         {state.narrow && <CommandButton app={app} id="later" class="button article-keep">{texts.keep}</CommandButton>}
         {state.place.screen === "search" && !state.place.thread && <CommandButton app={app} id="thread" class="button article-thread">{texts.wholeThreadShort}</CommandButton>}

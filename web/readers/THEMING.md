@@ -64,14 +64,14 @@ A name on this page stays. A test fails when one is gone from the app, and when 
 | `#kept`, `.kept`, `.kept-subject`, `.kept-from`, `.kept-age`, `.kept-note` | What is kept for later, over all groups. Its rows are like those of groups. |
 | `#write`, `.write`, `.write-label`, `.write-field`, `#write-text`, `.write-text`, `.write-note`, `.write-notes`, `.write-error`, `#write-name`, `#write-address`, `#write-seen`, `#write-groups`, `#write-groups-notes`, `#write-subject` | The form for an answer or a new thread. A note that the reader should not miss has `.is-warning`. |
 | `#draft`, `.draft`, `.draft-text` | The line that says that a text waits |
-| `.article-follow`, `.article-mail`, `.article-cancel` | Answer, mail to the author, and take back, next to the other buttons of an article |
+| `.article-follow`, `.article-mail`, `.article-rule`, `.article-cancel` | Answer, mail to the author, make a rule, and take back, next to the other buttons of an article |
 | `#intro`, `.intro`, `#intro-title`, `.intro-text`, `.intro-actions` | The three steps of the first visit, a `.notice` |
 | `#asking`, `.asking` | The question before a very long menu |
 | `#catch-up`, `.catch-up`, `#catch-up-all`, `.catch-up-all`, `.catch-up-choice` | One decision for each group, with rows like those of groups |
 | `#filter`, `.filter`, `.filter-label`, `#found`, `.found`, `.first-visit` | The search for groups |
 | `#menu`, `.menu`, `.menu-space`, `.menu-ruler`, `.menu-empty` | The menu of a group, the place for it, what measures the rows, and an empty menu |
 | `.menu-view`, `.find`, `#find`, `.find-field`, `.find-count` | The menu with the search above it, and the parts of the search |
-| `.search`, `.search-words`, `.search-limits`, `.search-part`, `.search-label`, `.search-field`, `.search-all`, `.search-fold`, `.search-hint`, `.search-error`, `#search-error`, `#search-hint`, `#search-groups-hint`, `#search-names` | The form of the search over all groups: the line with the subject, the line with the other fields, a field with its label, the button that empties the groups, and the one that folds the fields in a narrow window |
+| `.search`, `.search-words`, `.search-limits`, `.search-part`, `.search-label`, `.search-field`, `.search-all`, `.search-all-text`, `.search-fold`, `.search-hint`, `.search-error`, `#search-error`, `#search-hint`, `#search-groups-hint`, `#search-names` | The form of the search over all groups: the line with the subject, the line with the other fields, a field with its label, the button that empties the groups, and the one that folds the fields in a narrow window |
 | `#search-status`, `.search-status`, `#search-problem`, `.search-problem` | How much was found, and why nothing came |
 | `#hits`, `#whole-thread`, `.hits`, `.hit`, `.hit-open`, `.hit-groups`, `.whole-title` | What was found, and the whole thread of a hit with its subject. The rows are a `.thread` with `.hit`, and an `.article-row`, with the parts and states of these. |
 | `.thread` | A row of the menu. It has `.is-selected`, `.is-partly-selected`, `.is-by-rule` if only rules selected it, `.is-hidden` if a rule hides it, `.is-read`, `.is-later` and `.is-current`, and for a screen reader `aria-selected` and `aria-expanded`. |

@@ -41,10 +41,10 @@ export function AppView({ app }: { app: App }) {
         <h1 id="title" class="app-title">{title(app)}</h1>
         <span id="caps" class="caps" role="status">{state.caps && app.singleKeys && texts.capsLock}</span>
         <span id="place" class="app-place quiet">{placeText(app)}</span>
-        {!state.narrow && <CommandButton app={app} id="search" class="button">{texts.search}</CommandButton>}
+        {!state.narrow && <CommandButton app={app} id="search" class="button">{texts.searchAllGroups}</CommandButton>}
         {/* A narrow window has no room for them, and shows them under "More". */}
         {!state.narrow && <CommandButton app={app} id="settings" class="button" popup="dialog">{texts.settings}</CommandButton>}
-        <CommandButton app={app} id="help" class="button" popup="dialog">{state.narrow ? texts.more : texts.keys}</CommandButton>
+        <CommandButton app={app} id="help" class="button" popup="dialog">{texts.more}</CommandButton>
         {!state.narrow && <CommandButton app={app} id="logout" class="button logout">{texts.logout}</CommandButton>}
       </header>
       <div id="connection" class="connection" role="status">
@@ -68,6 +68,7 @@ export function AppView({ app }: { app: App }) {
         {state.visit && app.screen === "menu" && !state.narrow && (state.visit.showHidden || hiddenThreads(state.visit) > 0) && (
           <CommandButton app={app} id="hiddenThreads" class="button">{state.visit.showHidden ? texts.leaveOutHidden : texts.showHidden(hiddenThreads(state.visit))}</CommandButton>
         )}
+        {app.screen === "menu" && state.visit && !state.narrow && <CommandButton app={app} id="rules" class="button">{texts.rulesList}</CommandButton>}
         {app.screen === "menu" && state.visit && app.mayPost && !state.narrow && <CommandButton app={app} id="newThread" class="button">{texts.newThread}</CommandButton>}
         {app.screen === "write" && <CommandButton app={app} id="closeWriting" class="button" label={texts.keepForNow}>{state.narrow ? texts.keepForNowShort : texts.keepForNow}</CommandButton>}
         {app.screen === "write" && <CommandButton app={app} id="discard" class="button">{texts.discard}</CommandButton>}
@@ -134,7 +135,7 @@ function title({ state: { place, writing } }: App): string {
       return place.group;
     case "search":
       // An article is called by its group, since each can be from another one. The words stay out of the browser's history.
-      return place.open ? place.open.group : place.thread ? texts.wholeThreadTitle : texts.searchTitle;
+      return place.open ? place.open.group : place.thread ? texts.wholeThreadTitle : texts.searchAllGroups;
   }
 }
 

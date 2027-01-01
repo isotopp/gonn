@@ -21,7 +21,7 @@ async function site(sizes: readonly number[] = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
     }
   };
   const find = (query: string) => {
-    test.app.press(key("/"), "page");
+    test.app.press(key("T"), "page");
     test.app.find(query);
     test.app.measure(fit);
     test.app.press(key("Enter"), "filter");
@@ -64,7 +64,7 @@ describe("a search in the menu", () => {
 
   it("filters while the reader types, and the field keeps its keys", async () => {
     const { app, rows } = await site();
-    app.press(key("/"), "page");
+    app.press(key("T"), "page");
     expect(app.state.visit!.found?.typing).toBe(true);
     for (const query of ["t", "t1", "t12"]) {
       app.find(query);

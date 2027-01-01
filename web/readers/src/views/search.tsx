@@ -134,11 +134,11 @@ function SearchForm({ app, state, searching }: { app: App; state: State; searchi
           <div class="search-part">
             {field("groups", texts.searchGroups, { describedby: needsGroup ? "search-problem" : "search-groups-hint", list: "search-names", placeholder: texts.allGroups })}
             <datalist id="search-names">{(state.groups?.groups ?? []).map(({ name }) => <option key={name} value={name} />)}</datalist>
-            {form.groups !== "" && !needsGroup && (
-              <button class="button search-all" type="button" aria-label={texts.searchAllGroups} onClick={() => {
-                changeForm(app, { groups: "" });
+            {(form.groups !== "" || searching.from !== undefined) && !needsGroup && (
+              <button class="button search-all" type="button" onClick={() => {
+                changeForm(app, { groups: form.groups === "" ? searching.from! : "" });
                 fields.current!.querySelector<HTMLElement>("#search-subject")!.focus();
-              }}>{texts.allGroups}</button>
+              }}><bdi class="search-all-text">{form.groups === "" ? texts.onlyIn(searching.from!) : texts.allGroups}</bdi></button>
             )}
           </div>
           <div class="search-part">{field("first", texts.searchFirst, { type: "date" })}</div>

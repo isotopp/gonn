@@ -182,12 +182,40 @@ describe("rules", () => {
     await act(async () => { one("#rules .group-open").click(); await settled(); });
     expect(one("dialog#rule .field.filter")).not.toBeNull();
   });
+
+  it("are made from nothing with New rule, and a part of an address is refused", async () => {
+    const { one } = await show(fakeSite({ a: [1] }).site, "#/rules");
+    const click = (text: string) => act(async () => { [...root!.querySelectorAll("button")].find(({ textContent }) => textContent!.startsWith(text))!.click(); await settled(); });
+    await click("New rule");
+    const field = one("#rule-value") as HTMLInputElement;
+    expect([document.activeElement, field.getAttribute("aria-label")]).toEqual([field, "Each article by this author"]);
+    const type = (text: string) => act(async () => { field.value = text; field.dispatchEvent(new InputEvent("input", { bubbles: true })); });
+    await type("loud");
+    await click("Hide, 30 days");
+    expect(one("#rule [role=alert]").textContent).toBe("Enter the whole address of the author, such as loud@example.com.");
+    await type("loud@example.com");
+    await click("Hide, 30 days");
+    expect(root!.querySelector("dialog")).toBeNull();
+    expect(one("#rules").textContent).toContain("Hides articles by loud@example.com in all groups until");
+  });
+
+  it("have a button below the groups, in the menu and in an article", async () => {
+    const { one, press } = await show(fakeSite({ a: [1] }).site, "#/");
+    const buttons = (where: string) => [...root!.querySelectorAll(`${where} button`)].map(({ textContent }) => textContent);
+    expect(buttons(".page-actions")).toContain("My rulesShift+E");
+    await press(" ");
+    expect(buttons("#footer")).toContain("My rulesShift+E");
+    await press("a", " ");
+    expect(buttons(".article-actions")).toContain("Make a ruleShift+K");
+    act(() => one(".article-rule").click());
+    expect(one("dialog#rule")).not.toBeNull();
+  });
 });
 
 describe("finding", () => {
   it("keeps the focus in the field while typing, then on the rows, and tells how many", async () => {
     const { app, one, press } = await show(fakeSite({ a: [1, 1, 1] }).site, "#/group/a");
-    await press("/");
+    await press("T");
     expect(document.activeElement).toBe(one("#find"));
     const type = async (text: string) => {
       const field = one("#find") as HTMLInputElement;
@@ -232,12 +260,15 @@ describe("the search over all groups", () => {
   it("has a name for each field and region, and leads from the fields to the rows and to an article", async () => {
     const { app, api, one, press, wait } = await show(found, "#/group/a");
     await act(async () => { one("#header button:nth-of-type(2)").click(); await settled(); });
-    expect([document.title, document.activeElement, (one("#search-groups") as HTMLInputElement).value]).toEqual(["Search · gonn", one("#search-subject"), "a"]);
+    expect([document.title, document.activeElement, (one("#search-groups") as HTMLInputElement).value]).toEqual(["Search all groups · gonn", one("#search-subject"), ""]);
     root!.querySelectorAll<HTMLInputElement>(".search input").forEach((field) => expect(field.labels?.[0]?.textContent).toBeTruthy());
     expect(one("form").getAttribute("role")).toBe("search");
     expect(one("#search-subject").getAttribute("aria-describedby")!.split(" ").every((id) => one(`#${id}`))).toBe(true);
-    act(() => one(".search-all").click());
-    expect([(one("#search-groups") as HTMLInputElement).value, document.activeElement]).toEqual(["", one("#search-subject")]);
+    for (const [offer, groups] of [["Only a", "a"], ["All groups", ""]]) {
+      expect(one(".search-all").textContent).toBe(offer);
+      act(() => one(".search-all").click());
+      expect([(one("#search-groups") as HTMLInputElement).value, document.activeElement]).toEqual([groups, one("#search-subject")]);
+    }
     await enter(one("#search-subject"), "helmet");
     expect(api.search).not.toHaveBeenCalled();
     await act(async () => { one("form").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); await settled(); });

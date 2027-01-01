@@ -83,15 +83,15 @@ describe("the address", () => {
 });
 
 describe("a search", () => {
-  it("begins with F, in the group that is open, and asks only when it is sent", async () => {
+  it("begins with /, for all groups, and asks only when it is sent", async () => {
     const { app, api, press, search, address } = await site("#/group/a");
-    await press("F");
-    expect([app.screen, app.state.searching.form, app.state.searching.typing, app.goText]).toEqual(["search", { ...noQuery, groups: "a" }, true, "Search"]);
+    await press("/");
+    expect([app.screen, app.state.searching.form, app.state.searching.typing, app.goText]).toEqual(["search", noQuery, true, "Search"]);
     changeForm(app, { subject: "h" });
     changeForm(app, { subject: "helmet" });
     await settled();
     expect(api.search).not.toHaveBeenCalled();
-    await search({ groups: "" });
+    await search({});
     expect(api.search.mock.calls.map(([options]) => options)).toEqual([{ subject: "helmet" }]);
     expect(address.hash).toBe("#/search?subject=helmet");
     expect([app.state.searching.typing, placeText(app)]).toEqual([false, "3 articles"]);
@@ -310,11 +310,11 @@ describe("an article that was found", () => {
     const { app, press, rows } = await site("#/search?subject=helmet");
     await press("ArrowDown", ",");
     expect(app.popupTitle).toBe("Helmet b2");
-    expect(app.popupItems.map(({ label }) => label)).toEqual(["Read the article here", "Show the whole thread", "Mark as read", "Keep for later", "Go to b"]);
+    expect(app.popupItems.map(({ label }) => label)).toEqual(["Read the article here", "Show the whole thread", "Mark as read", "Keep for later", "Make a rule", "Go to b"]);
     app.popupItems[2]!.run();
     expect(rows()).toBe("a5u b2r a1u");
     await press(",");
-    app.popupItems[4]!.run();
+    app.popupItems[5]!.run();
     expect(app.state.place).toEqual({ screen: "group", group: "b" });
   });
 });

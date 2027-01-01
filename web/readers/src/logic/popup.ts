@@ -5,6 +5,7 @@ import type { Hit } from "./api";
 import type { App } from "./app";
 import { moveBy } from "./groups";
 import { keyOf, openLater, releaseLater } from "./later";
+import { ruleOfArticle } from "./rules";
 import { keepRow, markRow, openRow, openThread, rowOf } from "./search";
 import { texts } from "./texts";
 import { rowsOf, type Row } from "./visit";
@@ -82,6 +83,7 @@ export function itemsOf(app: App, popup: Popup): readonly PopupItem[] {
       ...(place.screen === "search" && !place.thread ? [{ label: texts.wholeThread, run: () => openThread(app, key) }] : []),
       { label: row.state === "read" ? texts.markUnread : texts.markRead, run: () => markRow(app, key, row.state === "read" ? "unread" : "read") },
       { label: row.state === "later" ? texts.keepNoLonger : texts.keep, run: () => keepRow(app, key) },
+      { label: texts.hideOrSelect, run: () => void ruleOfArticle(app, row) },
       { label: texts.goToGroup(row.group), run: () => app.go({ screen: "group", group: row.group }) },
     ];
   }
@@ -90,10 +92,12 @@ export function itemsOf(app: App, popup: Popup): readonly PopupItem[] {
     return [];
   }
   if (popup.kind === "later") {
+    const article = app.state.later!.articles[at]!;
     return [
       { label: texts.readHere, run: () => openLater(app, at) },
       { label: texts.keepNoLonger, run: () => releaseLater(app, at) },
       { label: texts.markRead, run: () => releaseLater(app, at, "read") },
+      { label: texts.hideOrSelect, run: () => void ruleOfArticle(app, article) },
     ];
   }
   const row = rowsIn(app)[at]!;

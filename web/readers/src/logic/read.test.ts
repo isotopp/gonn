@@ -87,9 +87,9 @@ describe("the keys while reading", () => {
     expect(app.state.openQuotes.size).toBe(0);
   });
 
-  it("s opens the source", async () => {
+  it("v opens the source", async () => {
     const { open, press } = await reading("a");
-    await press("s");
+    await press("v");
     expect(open).toHaveBeenCalledWith("/readers/api/v1/groups/a/articles/1/source");
   });
 });

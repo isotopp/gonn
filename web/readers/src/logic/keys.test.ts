@@ -55,14 +55,13 @@ describe("the keyboard", () => {
   });
 });
 
-it("S finds groups on every screen, and F and / search, but for what they did there before", () => {
-  const other: Record<string, unknown> = { "article F": "followUp", "menu /": "find", "search /": "changeSearch" };
-  for (const screen of (Object.keys(commands) as ScreenName[]).filter((screen) => screen !== "write")) {
-    expect(commandOf(screen, "S", true)).toBe("findGroups");
-    for (const name of ["F", "/"]) {
-      expect(commandOf(screen, name, true)).toBe(other[`${screen} ${name}`] ?? "search");
-    }
-  }
+it("the keys for all screens do the same on each, and those for a search, an answer and a rule nothing else", () => {
+  const screens = (Object.keys(commands) as ScreenName[]).filter((screen) => screen !== "write");
+  const does = (name: string) => [...new Set(screens.map((screen) => commandOf(screen, name, true)))];
+  expect(Object.fromEntries(["/", "S", "E", "G", "?"].map((name) => [name, does(name)])))
+    .toEqual({ "/": ["search"], S: ["findGroups"], E: ["rules"], G: ["goTo"], "?": ["help"] });
+  expect(Object.fromEntries(["F", "T", "K"].map((name) => [name, does(name).filter((id) => id !== undefined)])))
+    .toEqual({ F: ["followUp"], T: ["find"], K: ["rule"] });
 });
 
 describe("Caps Lock", () => {

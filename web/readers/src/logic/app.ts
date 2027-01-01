@@ -149,6 +149,8 @@ export interface Mine {
   draftLost: boolean;
   /** Counts changes of rules, so that an older menu is not taken for the newest. */
   ruleTurn: number;
+  /** Whether a rule changed while another screen than the menu was open. */
+  rulesMoved: boolean;
   /** The open group, if its menu is to be loaded again once its marks are in. */
   stale: string | undefined;
   /** What is asked for the search, to give it up. */
@@ -275,7 +277,7 @@ export class App {
         refused: (error) => this.say(texts.subscriptionFailed(error.code === "not_found" ? texts.groupGone : message(error))),
         sessionEnded: (error) => void this.sessionEnded(error),
       }),
-      left: new Map(), actions: [], last: new Map(), answered: new Set(), cleared: new Set(), finished: new Map(), subjects: new Map(), ruleTurn: 0, draftLost: false, stale: undefined, asked: {}, unsaved: {}, saving: undefined,
+      left: new Map(), actions: [], last: new Map(), answered: new Set(), cleared: new Set(), finished: new Map(), subjects: new Map(), ruleTurn: 0, rulesMoved: false, draftLost: false, stale: undefined, asked: {}, unsaved: {}, saving: undefined,
     };
   }
 
@@ -541,7 +543,7 @@ export class App {
   addressChanged(): void {
     write.closeWriting(this);
     const hash = this.ports.address.read();
-    const returns = this.state.place.screen === "all" && this.trail.at(-1) === hash;
+    const returns = ["all", "rules"].includes(this.state.place.screen) && this.trail.at(-1) === hash;
     this.trail = this.trail.at(-1) === hash ? this.trail.slice(0, -1) : [];
     const place = placeOf(hash);
     if (!samePlace(place, this.state.place)) {
@@ -555,7 +557,7 @@ export class App {
     }
   }
 
-  /** Loads what a place needs, unless it is still there: after a login, or after a look at the list of all groups. */
+  /** Loads what a place needs, unless it is still there: after a login, or after a look at the list of all groups or of the rules. */
   private arrived(login?: "fresh" | "back"): void {
     if (this.state.phase !== "in") {
       return;
@@ -597,6 +599,8 @@ export class App {
       case "group":
         if (login !== "back" || this.state.visit?.menu.group !== this.state.place.group) {
           this.openGroup(this.state.place.group);
+        } else {
+          rules.followLate(this);
         }
         break;
     }
@@ -768,7 +772,9 @@ export class App {
         return name === undefined ? undefined : this.openPopup({ kind: "group", name });
       }
       case "back":
-        return this.leaveFindGroups();
+        return this.leaveList();
+      case "rule":
+        return this.newRule();
       case "myGroups":
         return this.go({ screen: "groups" });
     }
@@ -790,6 +796,10 @@ export class App {
         return later.releaseLater(this, Math.max(0, at));
       case "rowMenu":
         return this.openPopup({ kind: "later", at: Math.max(0, at) });
+      case "rule": {
+        const article = this.state.later?.articles[Math.max(0, at)];
+        return article && void rules.ruleOfArticle(this, article);
+      }
       case "myGroups":
         return this.go({ screen: "groups" });
     }
@@ -1222,11 +1232,16 @@ export class App {
     }
   }
 
+  /** Asks for a rule of what the reader types. */
+  newRule(): void {
+    this.set({ dialog: "rule", draft: rules.emptyDraft() });
+  }
+
   editRule(rule: Rule): void {
     this.set({ dialog: "rule", draft: rules.draftOfRule(rule, this.nameOf(rule) ?? "") });
   }
 
-  changeDraft(changes: Partial<Pick<Draft, "effect" | "field" | "where" | "groups" | "days">>): void {
+  changeDraft(changes: Partial<Pick<Draft, "effect" | "field" | "where" | "groups" | "days" | "typed">>): void {
     const { draft } = this.state;
     if (draft && !draft.busy) {
       this.set({ draft: { ...draft, ...changes } });
@@ -2330,7 +2345,7 @@ export class App {
   }
 
   /** Back to where the reader came from, or to his groups if this page does not know. */
-  private leaveFindGroups(): void {
+  private leaveList(): void {
     const before = this.trail.at(-1);
     this.goBack(before === undefined ? { screen: "groups" } : placeOf(before));
   }

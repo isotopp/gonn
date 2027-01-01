@@ -6,6 +6,17 @@ What changed in each release of gonn, newest first, for the people who run a sit
 
 ### Features
 
+- **The keys of the web newsreader for searching, finding groups, answering and rules have one meaning each,** whatever the screen. See [Keys](docs/reader/browser/11-keys.md).
+  - `/` searches all groups, everywhere. The button is called **Search all groups**, and the search begins with all of them, also from within a group. **Only** with the name of the group narrows it.
+  - `Shift+F` only answers, and no longer searches.
+  - `Shift+T` finds unread threads in the menu of a group, in place of `/`. The button is called **Find unread threads**.
+  - `v` shows the source of an article, in place of `s`.
+- **Rules can be made and changed without a keyboard, and from more places.** See [Rules](docs/reader/browser/05-rules.md).
+  - **My rules** is a button below your groups and in the menu of a group, and `Shift+E` on every screen. `=` or Esc leads back to where you were.
+  - **New rule** in that list makes a rule for an address or a subject that you type.
+  - **Make a rule** is a button while reading, and in the menu `⋯` of each row: also in search results, whole threads and what you kept for later.
+- **Keys** at the top right of the web newsreader is called **More** now, on every device.
+- On a tablet, the bars of the web newsreader take a second line when they need it, so that the title and the main button stay readable.
 - **gonn compiles on NetBSD/amd64,** as a best effort: we have no NetBSD machine and have not run it there. [Chapter 3](docs/handbook/03-installing.md#netbsd) says what differs from Linux. Thanks to [0-wiz-0](https://github.com/0-wiz-0), who reported the failed build ([#4](https://github.com/isotopp/gonn/issues/4)).
 
 ## v0.12.0 (2026-12-31)
