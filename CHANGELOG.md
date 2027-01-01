@@ -10,6 +10,10 @@ What changed in each release of gonn, newest first, for the people who run a sit
   - gonn refuses a post of your readers that has them, over NNTP and in the browser, and [asks for the old quotations to be taken out](docs/handbook/17-troubleshooting.md#posts-are-rejected). Articles from peers are taken as before.
   - An answer in the web newsreader leaves deeper quotations out, with `>>>>>>>> […]` in their place.
   - In articles from other sites, the web newsreader [folds deeper quotations](docs/reader/browser/03-reading.md#what-the-text-shows), and the admin pages and `gonn group control show` write eight marks at most. Before, an article could fill the screen with `>`.
+- **The buttons above an article in the web newsreader look like buttons.** **Answer** and **Thread tree** are beside the subject with their keys, and a menu, `⋯`, [has the rest](docs/reader/browser/03-reading.md#the-article) with theirs. A setting shows them as a row of icons instead, without keys, and on a phone they are always icons.
+- **The thread tree of the web newsreader [stays open](docs/reader/browser/03-reading.md#the-tree-of-a-thread)** when you choose an article in it or go on, until you close it. An unread article that you choose there is marked read. Before, the tree closed, and the article stayed unread.
+  - Space and `=` lead back in one step to where you were, however many articles you read in the tree.
+  - Each article with answers has a square at the left that folds them, and the whole line right of it chooses the article. Before, only branches could be folded, and only the name could be clicked.
 - **The web newsreader folds only the older levels of a long quotation.** The [first level](docs/reader/browser/03-reading.md#what-the-text-shows), which the author answers to, always stays visible. Before, a quotation of more than eight lines was folded whole, and the answer below it made no sense.
 
 ## v0.12.1 (2027-01-01)

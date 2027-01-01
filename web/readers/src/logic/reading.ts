@@ -70,6 +70,12 @@ export function advance(visit: Visit, to: number, keep: ReadonlySet<number> = ne
   return { ...visit, marks, chosen, reading: { ...visit.reading!, at: to } };
 }
 
+/** Without an article that was read out of its turn, if the queue still leads to it. */
+export function dropAhead(visit: Visit, number: number): Visit {
+  const { reading } = visit;
+  return reading ? { ...visit, reading: { ...reading, queue: reading.queue.filter((other, place) => place <= reading.at || other !== number) } } : visit;
+}
+
 export function isOver({ reading }: Visit): boolean {
   return reading !== undefined && reading.at >= reading.queue.length;
 }

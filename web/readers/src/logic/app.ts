@@ -2,7 +2,7 @@
 // methods. What a browser has to offer comes in through the ports.
 
 import { Ahead, articlesAhead, withVanished } from "./ahead";
-import { ApiError, sourcePath, type Api, type Article, type Group, type GroupList, type GroupNumber, type KnownGroup, type Menu, type Rule, type Session, type Settings } from "./api";
+import { ApiError, sourcePath, type Api, type Article, type ArticleState, type Group, type GroupList, type GroupNumber, type KnownGroup, type Menu, type Rule, type Session, type Settings } from "./api";
 import { blocksOf, headerOf } from "./article";
 import * as catchup from "./catchup";
 import type { Asking, CatchUp, ChoiceId } from "./catchup";
@@ -29,7 +29,7 @@ import type { Asked, Searching } from "./search";
 import { signatureLack, tidySignature } from "./signature";
 import { SubscriptionQueue } from "./subscriptions";
 import { texts } from "./texts";
-import { toggleFold, type Tree } from "./tree";
+import { markTree, toggleFold, treeAt, type Tree } from "./tree";
 import { takeBack, undoable, withMarks, type Action, type Change } from "./undo";
 import * as visits from "./visit";
 import type { Visit } from "./visit";
@@ -1113,6 +1113,11 @@ export class App {
   // ---------- writing ----------
 
   /** Whether the reader may post in the group where he is, as far as that is known. */
+  /** Whether the buttons above an article are icons without names and keys. A phone has no room for more, and no keys. */
+  get iconButtons(): boolean {
+    return this.state.narrow || this.state.settings["icon-buttons"] === true;
+  }
+
   get mayPost(): boolean {
     const { place, groups, all } = this.state;
     const name = this.screen === "article" ? this.placeOfShown()?.group : place.screen === "group" ? place.group : undefined;
@@ -1485,8 +1490,13 @@ export class App {
   /** Loads the article on the screen, and goes on if it is gone. */
   async showArticle(skip = true): Promise<void> {
     const ref = this.shown!;
-    this.set({ openQuotes: new Set(), tree: undefined });
+    this.set({ openQuotes: new Set() });
+    void this.followTree();
     const slot = await this.mine.shelf.load(ref);
+    if (!("number" in ref) && this.shown && refKey(this.shown) === refKey(ref)) {
+      void this.followTree(); // Only the article tells where it is.
+    }
+    this.pickedIsHere();
     if (this.inSearch) {
       if (slot.status === "ready" && refKey(this.shown!) === refKey(ref)) {
         searching.wasOpened(this);
@@ -1499,7 +1509,7 @@ export class App {
     }
   }
 
-  private get article(): Article | undefined {
+  get article(): Article | undefined {
     const slot = this.shown && this.mine.shelf.get(this.shown);
     return slot?.status === "ready" ? slot.article : undefined;
   }
@@ -1549,30 +1559,110 @@ export class App {
       return this.set({ tree: undefined });
     }
     const place = this.placeOfShown();
-    const key = this.shown && refKey(this.shown);
-    if (!place) {
-      return this.say(texts.noTree);
+    const tree = place && await this.loadTree(place);
+    if (tree && tree.articles.length > 1) {
+      this.set({ tree });
+    } else if (tree || !place) {
+      this.say(texts.noTree);
     }
+  }
+
+  /** The tree at an article. Nothing if the reader went on meanwhile, or if it failed, which he is told. */
+  private async loadTree({ group, number }: GroupNumber): Promise<Tree | undefined> {
+    const key = this.shown && refKey(this.shown);
     try {
       const { api, outbox } = this.mine;
       await outbox.settled();
-      const { threads } = await api.menu(place.group, { all: true });
+      const { threads } = await api.menu(group, { all: true });
       if (!this.shown || refKey(this.shown) !== key) {
-        return;
-      }
-      const articles = threads.find(({ articles }) => articles.some(({ number }) => number === place.number))?.articles ?? [];
-      if (articles.length < 2) {
-        return this.say(texts.noTree);
+        return undefined;
       }
       // The marks here are newer than those that gonn has.
       const { visit } = this.state;
-      const known = visit?.menu.group === place.group ? visit.marks : undefined;
-      this.set({ tree: { articles: articles.map((article) => ({ ...article, state: known?.get(article.number) ?? article.state })), at: place.number, folded: new Set() } });
+      const tree = { group, threads, marks: new Map(visit?.menu.group === group ? visit.marks : []), folded: new Set<number>() };
+      return treeAt(tree, number) ?? { ...tree, at: number, articles: [] };
     } catch (error) {
       if (!this.sessionEnded(error)) {
         this.say(message(error));
       }
+      return undefined;
     }
+  }
+
+  /** The open tree goes with the reader to the article on the screen. */
+  private async followTree(): Promise<void> {
+    const { tree } = this.state;
+    if (!tree) {
+      return;
+    }
+    const place = this.placeOfShown();
+    const here = place && (place.group === tree.group ? treeAt(tree, place.number) : undefined);
+    this.set({ tree: here ?? { ...tree, articles: [] } });
+    if (place && !here) {
+      const loaded = await this.loadTree(place);
+      if (loaded && this.state.tree) {
+        this.set({ tree: loaded });
+      }
+    }
+  }
+
+  private markTree(group: string, marks: ReadonlyMap<number, ArticleState>): void {
+    const { tree } = this.state;
+    if (tree?.group === group) {
+      this.set({ tree: markTree(tree, marks) });
+    }
+  }
+
+  /** The article that was chosen in the tree. It is read as soon as it is here. */
+  private picked: GroupNumber | undefined;
+
+  /** What was chosen in the tree, among the articles on the way. */
+  private readonly picks = new WeakSet<ArticleRef>();
+
+  /** Reads an article of the tree. However many follow each other, "back" leads to the one before them. */
+  readInTree(number: number): void {
+    const { tree, peeks } = this.state;
+    if (!tree) {
+      return;
+    }
+    const last = peeks.at(-1);
+    if (last && this.picks.has(last)) {
+      this.set({ peeks: peeks.slice(0, -1) });
+    }
+    this.picked = { group: tree.group, number };
+    const { shown } = this;
+    if (shown && "number" in shown && shown.group === tree.group && shown.number === number) {
+      void this.showArticle(); // It is the one before them.
+    } else {
+      this.picks.add(this.picked);
+      this.peek(this.picked);
+    }
+  }
+
+  private pickedIsHere(): void {
+    const { picked, shown } = this;
+    if (!picked || !shown || !("number" in shown) || shown.group !== picked.group || shown.number !== picked.number || this.slot(shown)?.status !== "ready") {
+      return;
+    }
+    this.picked = undefined;
+    const { group, number } = picked;
+    const { visit, place, tree } = this.state;
+    const inVisit = visit && place.screen === "group" && place.group === group ? visit : undefined;
+    const state = inVisit?.marks.get(number) ?? tree?.articles.find((article) => article.number === number)?.state;
+    if (state !== "unread" && state !== "selected") {
+      return; // What is kept for later stays so.
+    }
+    if (inVisit) {
+      // The menu may not have it.
+      const before = inVisit.marks.has(number) ? inVisit : { ...inVisit, marks: new Map([...inVisit.marks, [number, state]]) };
+      const after = reading.dropAhead(visits.markNumbers(before, [number], "read"), number);
+      this.set({ visit: before });
+      this.record({ before, after });
+      return this.step(after);
+    }
+    const changes = [{ group, before: new Map([[number, state]]), after: new Map([[number, "read" as const]]) }];
+    this.record({ changes });
+    this.mark(changes);
   }
 
   /** Folds what is below an article of the tree, or unfolds it. */
@@ -1867,6 +1957,7 @@ export class App {
     const { group } = batch;
     this.mine.finished.delete(group);
     searching.follow(this, group, batch.marks);
+    this.markTree(group, after.marks);
     this.mine.outbox.push(batch, urgent);
     this.mine.ahead.drop([group]);
     const unread = this.unreadIn(group);
@@ -1884,6 +1975,7 @@ export class App {
       if (batch) {
         this.mine.finished.delete(group);
         searching.follow(this, group, batch.marks);
+        this.markTree(group, after);
         this.mine.outbox.push(batch);
         this.mine.ahead.drop([group]);
         const last = this.mine.last.get(group);
@@ -2253,8 +2345,8 @@ export class App {
 
   get popupItems(): readonly PopupItem[] {
     const { popup } = this.state;
-    return !popup ? [] : itemsOf(this, popup).map(({ label, run }) => ({
-      label,
+    return !popup ? [] : itemsOf(this, popup).map(({ run, ...item }) => ({
+      ...item,
       run: () => {
         this.closeDialog();
         run();
@@ -2296,7 +2388,7 @@ export class App {
     }
   }
 
-  changeSetting(name: "keep-passed-over" | "single-keys" | "fixed-width", value: boolean): void {
+  changeSetting(name: "keep-passed-over" | "single-keys" | "fixed-width" | "icon-buttons", value: boolean): void {
     this.save({ [name]: value });
   }
 

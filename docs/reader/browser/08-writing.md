@@ -8,7 +8,7 @@ Before you write the first time, read [Writing, and what others see](../03-writi
 |---|---|
 | Answer in the group, while reading | `Shift`+`F`, or **Answer** |
 | Begin a new thread in this group | `Shift`+`W`, or **New thread** below the menu |
-| Answer the author by mail | `Shift`+`R`, or **Mail**. Your mail program opens with the answer. |
+| Answer the author by mail | `Shift`+`R`, or **Mail** in the menu `⋯`. Your mail program opens with the answer. |
 
 An answer begins with the article quoted, and the cursor below it. Leave only the lines you answer to. Quotations that would be more than eight levels deep are left out, and `>>>>>>>> […]` stands in their place: the site does not take a post with more. If the article has more than 4,000 characters in a row without a blank, the quotation has the first 4,000 of them and then `[…]`, since some browsers stand still with such a text in a form. The article itself is shown whole.
 
@@ -49,6 +49,6 @@ In a moderated group, the form says that the moderator gets the text by mail, an
 
 ## Take it back
 
-While you read an article of your own, **Take it back** asks once more, and then cancels it: it disappears here at once, and other servers are asked to delete it too. You cannot undo that. It works only for what you posted here with your account, and for some days: [Taking back](../03-writing.md#taking-back) says how long, and what it does elsewhere. An article in a moderated group cannot be taken back in the browser.
+While you read an article of your own, **Take it back** in the menu `⋯` asks once more, and then cancels it: it disappears here at once, and other servers are asked to delete it too. You cannot undo that. It works only for what you posted here with your account, and for some days: [Taking back](../03-writing.md#taking-back) says how long, and what it does elsewhere. An article in a moderated group cannot be taken back in the browser.
 
 The newsreader in the browser cannot replace an article with a corrected one. A program can.

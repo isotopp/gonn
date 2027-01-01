@@ -275,9 +275,21 @@
 .article-header { margin-bottom: var(--space-5); }
 .article-title { margin: 0 0 var(--space-1); font-size: var(--text-heading); line-height: var(--line-tight); overflow-wrap: anywhere; text-wrap: balance; }
 .article-by { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin: 0; overflow-wrap: anywhere; }
-.article-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin: var(--space-2) 0 0 calc(-1 * var(--space-3)); font-size: var(--text-small); }
-.article-source { display: inline-flex; align-items: center; }
-.article-charset { display: flex; align-items: center; gap: var(--space-2); margin-inline-start: var(--space-3); }
+/* The buttons are beside the title, and as icons in a frame of their own below it. */
+.article-top { display: grid; grid-template: "title actions" auto "by by" auto / minmax(0, 1fr) auto; gap: var(--space-1) var(--space-4); align-items: start; }
+.article-top.is-icons { grid-template: "title" auto "by" auto "actions" auto / minmax(0, 1fr); row-gap: 0; }
+.article-top .article-title { grid-area: title; }
+.article-top .article-by { grid-area: by; }
+.article-actions { grid-area: actions; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); font-family: var(--font-text); font-size: var(--text-small); }
+.article-actions.is-icons { justify-self: start; gap: 0; margin-top: var(--space-2); padding: var(--space-1); border: var(--border) solid var(--color-line); border-radius: var(--radius-large); background: var(--color-panel); }
+.article-action { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-width: var(--button-height); white-space: nowrap; }
+.is-icons .article-action { padding: 0; }
+.article-action .key { margin: 0; }
+.article-more { font-size: var(--text-symbol); line-height: 1; }
+.article-action[aria-expanded="true"] { background: var(--color-selected); }
+.article-icon { flex: none; width: var(--text-title); height: var(--text-title); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.article-split { align-self: stretch; width: var(--border); margin: var(--space-1); background: var(--color-line); }
+.article-charset { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-2); padding: var(--space-3) var(--space-2) 0; border-top: var(--border) solid var(--color-line); }
 .article-note { margin: var(--space-4) 0; }
 
 /* Each line finds its own direction of writing and keeps it to itself. */
@@ -316,14 +328,14 @@
 /* Levels for which there is no room are cut off, so that the lines stay below each other. */
 .older-steps { flex: none; max-width: 40%; display: flex; overflow: hidden; }
 .older-step { flex: none; width: var(--indent); border-inline-end: var(--border) solid var(--color-line); }
-.older-fold { flex: none; width: calc(2 * var(--indent)); padding: 0; border: 0; background: none; color: var(--color-accent); font: inherit; font-family: var(--font-code); line-height: var(--line-tight); text-align: center; }
+.older-fold { flex: none; display: flex; align-items: center; justify-content: center; width: var(--space-5); padding: 0; border: 0; background: none; color: inherit; font: inherit; }
+.older-box { display: flex; align-items: center; justify-content: center; width: var(--space-4); height: var(--space-4); border: var(--border) solid var(--color-field-line); border-radius: var(--radius-small); background: var(--color-panel); color: var(--color-text); font-family: var(--font-code); line-height: 1; }
 .older-open {
   flex: 1;
   min-width: 0;
   display: flex;
-  align-items: baseline;
-  gap: var(--space-3);
-  padding: calc(var(--space-1) / 2) var(--space-2);
+  align-items: stretch;
+  padding: 0 var(--space-2) 0 0;
   border: 0;
   border-radius: var(--radius-small);
   background: none;
@@ -335,13 +347,15 @@
 .older-fold[aria-expanded]:hover, .older-open:hover { background: var(--color-hover); }
 .is-current .older-open { background: none; cursor: default; }
 .older-fold:focus-visible, .older-open:focus-visible { outline: var(--focus) solid var(--color-accent); outline-offset: calc(-1 * var(--focus)); }
-.older-author { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.older-author, .older-age, .older-count { padding-block: calc(var(--space-1) / 2); }
+.older-author { flex: 1; margin-inline: var(--space-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .older-age { flex: none; font-weight: normal; font-variant-numeric: tabular-nums; }
-.older-count { flex: none; align-self: center; padding-inline-end: var(--space-2); }
+.older-count { flex: none; margin-inline-end: var(--space-3); }
 
 /* A finger needs more room than a mouse. */
 @media (pointer: coarse) {
-  .older-open { padding-block: var(--space-2); }
+  .older-author, .older-age, .older-count { padding-block: var(--space-2); }
+  .older-fold { width: var(--button-height); }
 }
 
 .article.is-fixed-width { font-family: var(--font-code); }
@@ -404,6 +418,9 @@
 .popup { position: fixed; inset: var(--popup-y) auto auto var(--popup-x); width: max-content; max-width: calc(100% - var(--space-4)); margin: 0; }
 .popup-items { margin: 0; padding: 0; list-style: none; }
 .popup-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
   width: 100%;
   min-height: var(--button-height);
   padding: var(--space-1) var(--space-2);
@@ -415,6 +432,7 @@
   text-align: start;
   cursor: pointer;
 }
+.popup-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .popup-item:hover { background: var(--color-hover); }
 .popup-item:focus-visible { outline: var(--focus) solid var(--color-accent); }
 
@@ -470,7 +488,6 @@
 
   .group-actions { display: none; }
   .article { padding: var(--space-4) var(--space-3) var(--space-5); }
-  .article-charset { margin-inline-start: var(--space-3); flex-wrap: wrap; }
 
   .popup { inset: auto 0 0; width: 100%; max-width: none; border-radius: var(--radius-large) var(--radius-large) 0 0; }
 }

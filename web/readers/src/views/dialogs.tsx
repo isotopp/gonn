@@ -111,6 +111,14 @@ function SettingsView({ app, state }: { app: App; state: State }) {
       </p>
       <p class="setting">
         <label class="setting-label">
+          <input class="setting-box" type="checkbox" aria-describedby="icon-buttons-help" checked={state.settings["icon-buttons"] === true}
+            onChange={(event) => app.changeSetting("icon-buttons", event.currentTarget.checked)} />
+          {texts.settingIconButtons}
+        </label>
+        <span id="icon-buttons-help" class="setting-help quiet">{texts.settingIconButtonsHelp}</span>
+      </p>
+      <p class="setting">
+        <label class="setting-label">
           <input class="setting-box" type="checkbox" aria-describedby="single-keys-help" checked={app.singleKeys}
             onChange={(event) => app.changeSetting("single-keys", event.currentTarget.checked)} />
           {texts.settingSingleKeys}

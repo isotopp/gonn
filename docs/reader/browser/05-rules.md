@@ -4,7 +4,7 @@ A rule chooses for you. It **hides** what never interests you, such as a thread 
 
 ## Make a rule
 
-1. In the menu, move to the thread and press `Shift`+`K`. While reading, `Shift`+`K` or **Make a rule** above the text makes a rule for the article on the screen. **Make a rule** is also in the menu of a row, `⋯`: in a group, in what a search found, in a whole thread, and in what you kept for later.
+1. In the menu, move to the thread and press `Shift`+`K`. While reading, `Shift`+`K` or **Make a rule** in the menu `⋯` above the text makes a rule for the article on the screen. **Make a rule** is also in the menu of a row, `⋯`: in a group, in what a search found, in a whole thread, and in what you kept for later.
 2. Choose:
 
    | Question | Choices |

@@ -1,14 +1,19 @@
+import { Fragment } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
-import { partPath, sourcePath, type Article } from "../logic/api";
+import { partPath, type Article } from "../logic/api";
 import type { App, State } from "../logic/app";
 import { blocksOf, headerOf, notesOf, sizeText, type Block, type Piece } from "../logic/article";
+import type { CommandId } from "../logic/commands";
+import { actionText, articleActions } from "../logic/popup";
 import { find } from "../logic/reading";
 import { refKey, type ArticleRef } from "../logic/shelf";
 import { Slots } from "../logic/slots";
 import { texts } from "../logic/texts";
 import { age, ageInWords, fullDate } from "../logic/time";
 import { classes } from "../../../shared/views/classes";
-import { CommandButton, keysOf } from "./command";
+import { keysOf } from "./command";
+import { Icon } from "./icons";
+import { openPopup } from "./popup";
 import { TreeView } from "./tree";
 
 /**
@@ -33,10 +38,14 @@ export function ArticleView({ app, state, shown }: { app: App; state: State; sho
   return (
     <article ref={home} id="article" class={classes("article", state.settings["fixed-width"] === true && "is-fixed-width")} tabIndex={-1} data-home aria-labelledby="article-title" aria-busy={!slot || slot.status === "loading"}>
       <header class="article-header">
-        <h2 id="article-title" class="article-title"><bdi>{subject}</bdi></h2>
-        {article
-          ? <ByLine app={app} state={state} article={article} />
-          : known && <p class="article-by quiet"><bdi class="article-author">{known.article.from}</bdi></p>}
+        <div class={classes("article-top", app.iconButtons && "is-icons")}>
+          <h2 id="article-title" class="article-title"><bdi>{subject}</bdi></h2>
+          {article
+            ? <ByLine app={app} article={article} />
+            : known && <p class="article-by quiet"><bdi class="article-author">{known.article.from}</bdi></p>}
+          {article && <Actions app={app} state={state} />}
+        </div>
+        {state.tree && state.tree.articles.length > 0 && <TreeView app={app} tree={state.tree} />}
       </header>
       {(!slot || slot.status === "loading") && <p class="article-note quiet">{texts.starting}</p>}
       {slot?.status === "gone" && <p class="article-note">{texts.articleGone}</p>}
@@ -51,49 +60,54 @@ export function ArticleView({ app, state, shown }: { app: App; state: State; sho
   );
 }
 
-function ByLine({ app, state, article }: { app: App; state: State; article: Article }) {
+function ByLine({ app, article }: { app: App; article: Article }) {
   const date = headerOf(article.headers, "Date");
   const place = app.placeOfShown();
-  const source = keysOf(app, "source");
   const others = article.groups.filter(({ group }) => group !== place?.group).map(({ group }) => group);
-  const answered = article.answers?.groups.find(({ group }) => group === place?.group)?.number;
-  const author = answered !== undefined && state.visit ? find(state.visit, answered)?.article.from : undefined;
   return (
-    <>
-      <p class="article-by quiet">
-        <bdi class="article-author">{headerOf(article.headers, "From")}</bdi>
-        {date && <time class="article-date" title={ageInWords(date, Date.now())}>{fullDate(date) || date} ({age(date, Date.now())})</time>}
-        {others.length > 0 && <bdi class="article-groups">{texts.alsoIn(others)}</bdi>}
-      </p>
-      <p class="article-actions">
-        {article.answers && article.answers.groups.length > 0 && (
-          <CommandButton app={app} id="answered" class="button article-answers"><bdi>{texts.answers(author ?? "")}</bdi></CommandButton>
-        )}
-        {app.mayPost && <CommandButton app={app} id="followUp" class="button article-follow">{texts.answer}</CommandButton>}
-        <CommandButton app={app} id="mailAuthor" class="button article-mail">{texts.mailAuthor}</CommandButton>
-        <CommandButton app={app} id="rule" class="button article-rule" popup="dialog">{texts.hideOrSelect}</CommandButton>
-        {article.canCancel && <CommandButton app={app} id="cancelArticle" class="button article-cancel" popup="dialog">{texts.cancelArticle}</CommandButton>}
-        {state.narrow && <CommandButton app={app} id="later" class="button article-keep">{texts.keep}</CommandButton>}
-        {state.place.screen === "search" && !state.place.thread && <CommandButton app={app} id="thread" class="button article-thread">{texts.wholeThreadShort}</CommandButton>}
-        <CommandButton app={app} id="tree" class="button article-older" expanded={state.tree !== undefined}>{texts.tree}</CommandButton>
-        {place && <a class="button article-source" href={sourcePath(place.group, place.number)} target="_blank" rel="noopener noreferrer" aria-keyshortcuts={source.shortcuts}>{texts.source}{source.shown}</a>}
-        <label class="article-charset quiet">
-          {texts.charset}
-          <select class="field" value={state.charset} onChange={(event) => app.setCharset(event.currentTarget.value)}>
-            <option value="">{texts.charsetAuto}</option>
-            {charsets.map((name) => <option key={name} value={name}>{name}</option>)}
-          </select>
-        </label>
-      </p>
-      {state.tree && place && <TreeView app={app} tree={state.tree} group={place.group} />}
-    </>
+    <p class="article-by quiet">
+      <bdi class="article-author">{headerOf(article.headers, "From")}</bdi>
+      {date && <time class="article-date" title={ageInWords(date, Date.now())}>{fullDate(date) || date} ({age(date, Date.now())})</time>}
+      {others.length > 0 && <bdi class="article-groups">{texts.alsoIn(others)}</bdi>}
+    </p>
   );
 }
 
-const charsets = [
-  "utf-8", "windows-1252", "iso-8859-1", "iso-8859-2", "iso-8859-15", "windows-1250", "koi8-r", "koi8-u", "windows-1251",
-  "iso-8859-7", "windows-1253", "windows-1255", "windows-1256", "shift_jis", "euc-jp", "iso-2022-jp", "euc-kr", "gb18030", "big5",
-];
+const actionClasses: Partial<Record<CommandId, string>> = {
+  followUp: "article-follow", mailAuthor: "article-mail", answered: "article-answers", tree: "article-older", thread: "article-thread", later: "article-keep",
+  rule: "article-rule", source: "article-source", cancelArticle: "article-cancel",
+};
+/** In the palette of icons, a line comes before these if something is left of it. */
+const groupOf = (id: CommandId) => (["followUp", "mailAuthor"].includes(id) ? 0 : ["rule", "source"].includes(id) ? 2 : 1);
+
+/** The buttons above an article. What has none is in the menu at their end. */
+function Actions({ app, state }: { app: App; state: State }) {
+  const icons = app.iconButtons;
+  const { shown } = articleActions(app);
+  return (
+    <div class={classes("article-actions", icons && "is-icons")} role="group" aria-label={texts.articleButtons}>
+      {shown.map((id, at) => {
+        const text = actionText(app, id);
+        const keys = keysOf(app, id);
+        return (
+          <Fragment key={id}>
+            {icons && at > 0 && groupOf(shown[at - 1]!) !== groupOf(id) && <span class="article-split" />}
+            <button class={classes("button article-action", actionClasses[id], !icons && (id === "followUp" ? "is-main" : "is-framed"))}
+              aria-label={icons ? text : undefined} title={icons ? text : undefined} aria-keyshortcuts={keys.shortcuts}
+              aria-expanded={id === "tree" ? state.tree !== undefined : undefined} aria-haspopup={id === "rule" ? "dialog" : undefined} onClick={() => app.run(id)}>
+              <Icon id={id} />
+              {!icons && <><bdi>{text}</bdi>{keys.shown}</>}
+            </button>
+          </Fragment>
+        );
+      })}
+      <button class={classes("button article-action article-more", !icons && "is-framed")} aria-haspopup="dialog" aria-label={texts.articleMenu} title={texts.articleMenu}
+        onClick={(event) => openPopup(app, { kind: "article" }, event)}>
+        <span aria-hidden="true">⋯</span>
+      </button>
+    </div>
+  );
+}
 
 function Body({ app, state, article }: { app: App; state: State; article: Article }) {
   const blocks = blocksOf(article.parts);

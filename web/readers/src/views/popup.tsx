@@ -2,6 +2,8 @@ import { useLayoutEffect, useRef } from "preact/hooks";
 import type { App } from "../logic/app";
 import type { PopupAt } from "../logic/popup";
 import { texts } from "../logic/texts";
+import { keysOf } from "./command";
+import { Icon } from "./icons";
 import { Dialog } from "../../../shared/views/dialog";
 
 /** Where the pointer asked for the menu. Without it, the menu is at the row of the cursor. */
@@ -10,7 +12,12 @@ let asked: { readonly x: number; readonly y: number } | undefined;
 export function openPopup(app: App, popup: PopupAt, event: MouseEvent): void {
   event.preventDefault();
   event.stopPropagation();
-  asked = event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : undefined;
+  if (popup.kind === "article") {
+    const { left, bottom } = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    asked = { x: left, y: bottom };
+  } else {
+    asked = event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : undefined;
+  }
   app.openPopup(popup);
 }
 
@@ -22,6 +29,11 @@ export function PopupButton({ app, popup, name }: { app: App; popup: PopupAt; na
     </button>
   );
 }
+
+const charsets = [
+  "utf-8", "windows-1252", "iso-8859-1", "iso-8859-2", "iso-8859-15", "windows-1250", "koi8-r", "koi8-u", "windows-1251",
+  "iso-8859-7", "windows-1253", "windows-1255", "windows-1256", "shift_jis", "euc-jp", "iso-2022-jp", "euc-kr", "gb18030", "big5",
+];
 
 export function PopupView({ app }: { app: App }) {
   const list = useRef<HTMLUListElement>(null);
@@ -47,10 +59,31 @@ export function PopupView({ app }: { app: App }) {
   return (
     <Dialog id="popup" class="popup" title={app.popupTitle} onClose={() => app.closeDialog()}>
       <ul ref={list} class="popup-items" onKeyDown={move}>
-        {app.popupItems.map(({ label, run }) => (
-          <li key={label}><button class="popup-item" onClick={run}>{label}</button></li>
-        ))}
+        {app.popupItems.map(({ label, run, command }) => {
+          const keys = command && keysOf(app, command);
+          return (
+            <li key={label}>
+              <button class="popup-item" aria-keyshortcuts={keys?.shortcuts} onClick={run}>
+                {command && <Icon id={command} />}
+                <bdi class="popup-text">{label}</bdi>
+                {!app.iconButtons && keys?.shown}
+              </button>
+            </li>
+          );
+        })}
       </ul>
+      {app.state.popup?.kind === "article" && (
+        <label class="article-charset">
+          {texts.charset}
+          <select class="field" value={app.state.charset} onChange={(event) => {
+            app.closeDialog();
+            app.setCharset(event.currentTarget.value);
+          }}>
+            <option value="">{texts.charsetAuto}</option>
+            {charsets.map((name) => <option key={name} value={name}>{name}</option>)}
+          </select>
+        </label>
+      )}
     </Dialog>
   );
 }

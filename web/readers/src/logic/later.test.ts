@@ -223,3 +223,15 @@ it("a narrow window shows no labels, so keeping takes the row of the cursor", as
   app.run("openLabel");
   expect(app.state.awaiting).toBeUndefined();
 });
+
+it("an unread article that is chosen in the tree of a kept one is marked read, and undo takes that back", async () => {
+  const gonn = fakeSite({ a: [3] });
+  gonn.site.marks!({ group: "a", later: [1] });
+  const { app, press, states } = await site("#/later", {}, gonn);
+  await press("SPACE", "o");
+  app.readInTree(2);
+  await settled();
+  expect([states("a"), app.state.tree?.articles.map(({ state }) => state)]).toEqual(["lru", ["later", "read", "unread"]]);
+  await press("UNDO");
+  expect([states("a"), app.state.tree?.articles.map(({ state }) => state)]).toEqual(["luu", ["later", "unread", "unread"]]);
+});

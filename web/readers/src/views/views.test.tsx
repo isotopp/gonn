@@ -2,6 +2,7 @@
 import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
+import example from "../../../../internal/readerapi/testdata/article.json";
 import { ApiError, type Api, type Article, type Hit } from "../logic/api";
 import { fakeSite, key, offline, settled, testApp } from "../logic/testing";
 import { texts } from "../logic/texts";
@@ -219,9 +220,58 @@ describe("rules", () => {
     await press(" ");
     expect(buttons("#footer")).toContain("My rulesShift+E");
     await press("a", " ");
-    expect(buttons(".article-actions")).toContain("Make a ruleShift+K");
-    act(() => one(".article-rule").click());
+    act(() => one(".article-more").click());
+    expect(buttons("#popup li")).toContain("Make a ruleShift+K");
+    act(() => [...root!.querySelectorAll<HTMLElement>("#popup li button")].find(({ textContent }) => textContent!.startsWith("Make a rule"))!.click());
     expect(one("dialog#rule")).not.toBeNull();
+  });
+});
+
+describe("the buttons above an article", () => {
+  const answer = { ...example, canCancel: true, answers: { messageId: "<q@example.org>", groups: [{ group: "a", number: 1 }] } } as unknown as Article;
+  const open = async (narrow = false) => {
+    const shown = await show({ ...fakeSite({ a: [1] }).site, article: async () => answer }, "#/group/a");
+    await act(async () => { shown.app.setNarrow(narrow); await settled(); });
+    await shown.press("a", " ");
+    if (narrow) {
+      await act(async () => { shown.app.peekRow(0); await settled(); });
+    }
+    const bar = () => [...root!.querySelectorAll(".article-actions button")].map((button) => button.textContent);
+    const names = () => [...root!.querySelectorAll(".article-actions button")].map((button) => button.getAttribute("aria-label"));
+    const menu = () => {
+      act(() => shown.one(".article-more").click());
+      const items = [...root!.querySelectorAll("#popup li")].map((item) => item.textContent);
+      return items;
+    };
+    return { ...shown, bar, names, menu };
+  };
+
+  it("are two with their keys, and the menu has the others with theirs", async () => {
+    const { bar, menu } = await open();
+    expect(bar()).toEqual(["AnswerShift+F", "Thread treeo", "⋯"]);
+    expect(menu()).toEqual(["MailShift+R", "Answers Annaa", "Make a ruleShift+K", "Sourcev", "Take it back"]);
+  });
+
+  it("are icons with names for a screen reader if the setting says so, and no key shows", async () => {
+    const { app, bar, names, menu } = await open();
+    act(() => app.changeSetting("icon-buttons", true));
+    expect(bar()).toEqual(["", "", "", "", "", "", "⋯"]);
+    expect(names()).toEqual(["Answer", "Mail", "Answers Anna", "Thread tree", "Make a rule", "Source", "More for this article"]);
+    expect(menu()).toEqual(["Take it back"]);
+  });
+
+  it("are icons in a narrow window without the setting, and what has no room is in the menu", async () => {
+    const { names, menu } = await open(true);
+    expect(names()).toEqual(["Answer", "Mail", "Answers Anna", "Thread tree", "Keep for later", "More for this article"]);
+    expect(menu()).toEqual(["Make a rule", "Source", "Take it back"]);
+  });
+
+  it("have the character set in the menu, which closes when one is chosen", async () => {
+    const { app, one, menu } = await open();
+    menu();
+    const field = one("#popup select") as HTMLSelectElement;
+    await act(async () => { field.value = "koi8-r"; field.dispatchEvent(new Event("change", { bubbles: true })); await settled(); });
+    expect([app.state.charset, root!.querySelector("dialog")]).toEqual(["koi8-r", null]);
   });
 });
 
@@ -241,7 +291,7 @@ describe("the tree of a thread", () => {
 
   it("has the level of each article, and a button to fold where the thread branches", async () => {
     const { rows, one } = await open();
-    expect(rows()).toEqual([["1", "Anna", "[-]"], ["2", "Ben", "[-]"], ["3", "Cleo", ""], ["3", "Dora", ""], ["2", "Emil", ""]]);
+    expect(rows()).toEqual([["1", "Anna", "−"], ["2", "Ben", "−"], ["3", "Cleo", ""], ["3", "Dora", ""], ["2", "Emil", ""]]);
     expect(one("#older").getAttribute("aria-label")).toBe("This thread as a tree");
   });
 
@@ -254,10 +304,10 @@ describe("the tree of a thread", () => {
   it("folds what is below an article, and keeps that when one above is folded and unfolded", async () => {
     const { rows, click, one } = await open();
     await click("2 articles below Ben");
-    expect(rows()).toEqual([["1", "Anna", "[-]"], ["2", "Ben", "[+]"], ["2", "Emil", ""]]);
+    expect(rows()).toEqual([["1", "Anna", "−"], ["2", "Ben", "+"], ["2", "Emil", ""]]);
     expect(one('[aria-label="2 articles below Ben"]').getAttribute("aria-expanded")).toBe("false");
     await click("4 articles below Anna");
-    expect(rows()).toEqual([["1", "Anna", "[+]"]]);
+    expect(rows()).toEqual([["1", "Anna", "+"]]);
     await click("4 articles below Anna");
     expect(rows().map(([, author]) => author)).toEqual(["Anna", "Ben", "Emil"]);
     await click("2 articles below Ben");
@@ -269,6 +319,7 @@ describe("the tree of a thread", () => {
     expect(one(".older-row.is-current button.older-open")).toBeNull();
     await act(async () => { root!.querySelectorAll<HTMLElement>("button.older-open")[3]!.click(); await settled(); });
     expect(app.placeOfShown()).toEqual({ group: "a", number: 5 });
+    expect([one(".older-row.is-current .older-author").textContent, one(".older-row.is-current .older-mark").textContent]).toEqual(["Emil", "read"]);
   });
 });
 

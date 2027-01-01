@@ -171,14 +171,80 @@ describe("articles on the way", () => {
     expect(app.state.tree).toBeUndefined();
   });
 
-  it("an unread article of the tree can be looked at and stays unread, and = leads back", async () => {
-    const { app, press, at, state } = await reading("a");
-    await press("o");
-    app.peek({ group: "a", number: 3 });
-    await settled();
-    expect([at(), app.state.tree]).toEqual([3, undefined]);
-    await press("=");
-    expect([at(), state(3) === "read"]).toEqual([1, false]);
+  describe("the tree", () => {
+    const open = async (...args: Parameters<typeof reading>) => {
+      const shown = await reading(...args);
+      await shown.press("o");
+      const { app } = shown;
+      const tree = () => app.state.tree && [app.state.tree.at, ...app.state.tree.articles.map(({ number, state }) => `${number} ${state}`)];
+      const pick = async (number: number) => { app.readInTree(number); await settled(); };
+      return { ...shown, tree, pick };
+    };
+
+    it("stays open when another article is chosen in it, which is read then, and until o closes it", async () => {
+      const { app, press, at, state, tree, pick } = await open("a");
+      await pick(3);
+      expect([at(), state(3), tree()]).toEqual([3, "read", [3, "1 selected", "2 selected", "3 read"]]);
+      await press("=");
+      expect([at(), tree()?.[0]]).toEqual([1, 1]);
+      await press("o");
+      expect(app.state.tree).toBeUndefined();
+      await press("n");
+      expect(app.state.tree).toBeUndefined();
+    });
+
+    it("leads back in one step to the article before all that were chosen in it", async () => {
+      const { app, press, at, pick } = await open("a");
+      await pick(2);
+      await pick(3);
+      await pick(2);
+      await press("SPACE");
+      expect(at()).toBe(1);
+      await pick(3);
+      await pick(1);
+      expect([at(), app.state.peeks]).toEqual([1, []]);
+    });
+
+    it("takes an article that was read in it out of those to come, and undo brings it back", async () => {
+      const { app, press, at, state, pick } = await open("a");
+      await pick(2);
+      await press("= n");
+      expect(at()).toBe(3);
+      app.undo();
+      app.undo();
+      await settled();
+      expect([at(), state(2)]).toEqual([1, "selected"]);
+      await press("n");
+      expect(at()).toBe(2);
+    });
+
+    it("marks nothing if the article does not load, until it does", async () => {
+      let broken = true;
+      const { app, state, pick } = await open("a", { article: async (_, number) => { if (broken && number === 3) { throw offline(); } return example as unknown as Article; } });
+      await pick(3);
+      expect(state(3)).toBe("selected");
+      broken = false;
+      await app.showArticle();
+      await settled();
+      expect(state(3)).toBe("read");
+    });
+
+    it("leaves what is kept for later as it is", async () => {
+      const { app, press, state, pick } = await open("a");
+      await press("l");
+      await pick(1);
+      expect([state(1), app.state.tree?.at]).toEqual(["later", 1]);
+    });
+
+    it("goes on to the next article and the next thread, and asks gonn for it once", async () => {
+      const { api, press, tree } = await open("a b");
+      const asked = api.menu.mock.calls.length;
+      await press("n");
+      expect(tree()).toEqual([2, "1 read", "2 selected", "3 selected"]);
+      await press("n n");
+      expect(tree()).toEqual([4, "4 selected"]);
+      expect(api.menu.mock.calls.length).toBe(asked);
+    });
   });
 
   it("o says so if the thread has no other article", async () => {

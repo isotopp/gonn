@@ -18,6 +18,7 @@ In a window as narrow as a phone, the app changes its layout:
 - The button to go on is at the bottom, under your thumb.
 - **Search all groups**, below your groups, [searches for articles](06-finding.md#articles-in-all-groups). **My rules** is there too.
 - `⋯` on a row has the rest: read one article, mark it read, keep it for later, make a rule.
+- The buttons above an article are icons, and `⋯` has the rest.
 
 ## Turning single keys off
 
@@ -41,6 +42,7 @@ Screen readers use single letters themselves. If the two get in each other's way
 |---|---|
 | What I pass over is marked read when I leave a group | On at the start. [What it means](README.md#what-you-pass-over-is-marked-read). |
 | Show articles in a fixed-width typeface | For tables and drawings made of letters |
+| Show the buttons above an article as icons | [Less room](03-reading.md#the-article), but no names and no keys. Always so on a phone. |
 | Use letters, digits and signs as keys | On at the start. See above. |
 | Signature | Stands below the texts that you begin: [Your signature](08-writing.md#your-signature) |
 

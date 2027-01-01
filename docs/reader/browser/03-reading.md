@@ -19,19 +19,22 @@ Space goes on by a screen, and leaves two lines of the last one at the top. If y
 
 ## The article
 
-Below the subject are the author, the date and the other groups of a crosspost. Then come the buttons for what you can do with it:
+Below the subject are the author, the date and the other groups of a crosspost. Beside it are the buttons for what you can do with the article. `⋯` opens a menu with the rest:
 
-| Button | Key | Does |
-|---|---|---|
-| **Answers …** | `a` | Shows the article that this one answers |
-| **Answer** | `Shift`+`F` | Answers in the group: [Writing](08-writing.md) |
-| **Mail** | `Shift`+`R` | Answers the author by mail, in your mail program |
-| **Take it back** | | Only on your own articles: [Writing](08-writing.md#take-it-back) |
-| **Thread tree** | `o` | Shows [who answers whom](#the-tree-of-a-thread) in this thread |
-| **Source** | `v` | Shows the article as it came, with all its headers, in a new tab |
-| **Character set** | | For an article whose letters come out wrong |
+| Button | Key | Where | Does |
+|---|---|---|---|
+| **Answer** | `Shift`+`F` | Button | Answers in the group: [Writing](08-writing.md) |
+| **Thread tree** | `o` | Button | Shows [who answers whom](#the-tree-of-a-thread) in this thread |
+| **Mail** | `Shift`+`R` | `⋯` | Answers the author by mail, in your mail program |
+| **Answers …** | `a` | `⋯` | Shows the article that this one answers |
+| **Make a rule** | `Shift`+`K` | `⋯` | Hides or selects the thread, its subject or its author: [Rules](05-rules.md) |
+| **Source** | `v` | `⋯` | Shows the article as it came, with all its headers, in a new tab |
+| **Take it back** | | `⋯` | Only on your own articles: [Writing](08-writing.md#take-it-back) |
+| **Character set** | | `⋯` | For an article whose letters come out wrong |
 
-At the bottom, **Keep for later**, or `l`, [keeps it](04-keeping-for-later.md) and goes on. On a phone, **Keep for later** is among the buttons above the text, and **Back to the menu** is called **Menu**.
+**As icons.** With **Show the buttons above an article as icons** in **Settings**, all of them but the last two are small pictures in one row, without names and keys. Hold the mouse over one to see its name. The keys still work. On a phone they are always icons, and `⋯` has what finds no room.
+
+At the bottom, **Keep for later**, or `l`, [keeps it](04-keeping-for-later.md) and goes on. On a phone, **Keep for later** is among the icons above the text, and **Back to the menu** is called **Menu**.
 
 ## The tree of a thread
 
@@ -42,10 +45,10 @@ Press `o`, or choose **Thread tree**, to see all articles of the thread in this 
 | ● | Not read yet |
 | ◷ | Kept for later |
 | none, and the row is paler | Read |
-| [-] | The thread branches here. Click it to fold all that is below. |
-| [+] | Folded. The number at the end of the row says how many articles are below. Click it to unfold them. |
+| − in a square, at the left | The article has answers. Click the square to fold all that is below. |
+| + in a square | Folded. The number in the row says how many articles are below. Click the square to unfold them. |
 
-Click an article to look at it. That does not mark it read, and `=` or Esc leads back. What your [rules](05-rules.md) hide is not in the tree.
+Click anywhere in a line, right of the square, to read that article. It is marked read as soon as it shows, unless you kept it for later, and `=` or Esc leads back to where you were before you chose in the tree, however many articles you read there. The tree stays open, also when you go on to other articles and threads, until you close it. What your [rules](05-rules.md) hide is not in the tree.
 
 ## What the text shows
 
