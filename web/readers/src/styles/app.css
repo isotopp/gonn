@@ -305,8 +305,42 @@
 .attachment-image { display: block; max-width: 100%; margin-top: var(--space-3); }
 
 .older { margin-top: var(--space-3); padding: var(--space-3); border: var(--border) solid var(--color-line); border-radius: var(--radius); background: var(--color-panel); }
-.older-title { margin: 0; font-size: var(--text-normal); }
-.older-list { margin: 0; padding: 0; list-style: none; }
+/* Its rows have text for screen readers, which would make the page longer if it were not placed in here. */
+.older-list { position: relative; max-height: 50vh; margin: 0; padding: 0; overflow-y: auto; list-style: none; font-size: var(--text-small); }
+.older-row { display: flex; align-items: stretch; border-radius: var(--radius-small); }
+.older-row.is-read { color: var(--color-text-quiet); }
+.older-row.is-current { background: var(--color-selected); color: var(--color-text); font-weight: var(--weight-strong); }
+.older-mark { flex: none; width: var(--indent); align-self: center; text-align: center; color: var(--color-accent); }
+/* Levels for which there is no room are cut off, so that the lines stay below each other. */
+.older-steps { flex: none; max-width: 40%; display: flex; overflow: hidden; }
+.older-step { flex: none; width: var(--indent); border-inline-end: var(--border) solid var(--color-line); }
+.older-fold { flex: none; width: calc(2 * var(--indent)); padding: 0; border: 0; background: none; color: var(--color-accent); font: inherit; font-family: var(--font-code); line-height: var(--line-tight); text-align: center; }
+.older-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: calc(var(--space-1) / 2) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-small);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+.older-fold[aria-expanded], .older-open { cursor: pointer; }
+.older-fold[aria-expanded]:hover, .older-open:hover { background: var(--color-hover); }
+.is-current .older-open { background: none; cursor: default; }
+.older-fold:focus-visible, .older-open:focus-visible { outline: var(--focus) solid var(--color-accent); outline-offset: calc(-1 * var(--focus)); }
+.older-author { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.older-age { flex: none; font-weight: normal; font-variant-numeric: tabular-nums; }
+.older-count { flex: none; align-self: center; padding-inline-end: var(--space-2); }
+
+/* A finger needs more room than a mouse. */
+@media (pointer: coarse) {
+  .older-open { padding-block: var(--space-2); }
+}
 
 .article.is-fixed-width { font-family: var(--font-code); }
 

@@ -18,6 +18,7 @@ What changed in each release of gonn, newest first, for the people who run a sit
 - **Keys** at the top right of the web newsreader is called **More** now, on every device.
 - On a tablet, the bars of the web newsreader take a second line when they need it, so that the title and the main button stay readable.
 - **gonn compiles on NetBSD/amd64,** as a best effort: we have no NetBSD machine and have not run it there. [Chapter 3](docs/handbook/03-installing.md#netbsd) says what differs from Linux. Thanks to [0-wiz-0](https://github.com/0-wiz-0), who reported the failed build ([#4](https://github.com/isotopp/gonn/issues/4)).
+- **The web newsreader shows a thread as a tree.** `o` in an article, or **Thread tree**, shows [who answers whom](docs/reader/browser/03-reading.md#the-tree-of-a-thread), with the article you read in its place and the unread ones marked. Branches can be folded. Before, `o` listed only the older articles.
 
 ## v0.12.0 (2026-12-31)
 

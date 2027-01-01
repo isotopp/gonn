@@ -84,7 +84,7 @@ A name on this page stays. A test fails when one is gone from the app, and when 
 | `.article-quotes`, `.article-quote`, `.article-fold` | A quotation with its levels `.is-level-1` to `.is-level-3`, and the button that opens a long one |
 | `.article-signature`, `.article-inner`, `.article-inner-title` | The signature, and an article inside the article |
 | `.attachment`, `.attachment-line`, `.attachment-name`, `.attachment-type`, `.attachment-image` | An attachment |
-| `#older`, `.older`, `.older-title`, `.older-list` | The older articles of the thread |
+| `#older`, `.older`, `.older-list`, `.older-row`, `.older-mark`, `.older-steps`, `.older-step`, `.older-fold`, `.older-open`, `.older-author`, `.older-age`, `.older-count` | The thread of an article as a tree, and the parts of a row: whether it is unread, a line for each level, the button to fold, and how many are folded. A row has `.is-read`, or `.is-current` for the article on the screen. |
 | `.dialog`, `.dialog-content`, `.dialog-header`, `.dialog-title`, `.dialog-text`, `.dialog-actions`, `#help`, `#settings`, `#go-to`, `#logout` | The dialogs: keys, settings, going to a group, and the question before a logout |
 | `.commands`, `.command`, `.command-text`, `.command-keys` | The keys of a screen. A `.command` that only explains has `.is-label`. |
 | `.help-handbook`, `.help-link` | The line above the keys of a screen, and its link to the handbook for readers |

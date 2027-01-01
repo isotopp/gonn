@@ -160,24 +160,42 @@ describe("articles on the way", () => {
     expect([at(), state(1)]).toEqual([1, "unread"]); // The selection waits for a moment.
   });
 
-  it("o lists what was read of the thread before", async () => {
-    const { app, press, at } = await reading("a", {}, [1, 2]);
+  it("o shows the whole thread with what is read, unread and on the screen, and closes it", async () => {
+    const { app, press, at } = await reading("a", {}, [1]);
+    await press("n");
     expect(at()).toBe(3);
     await press("o");
-    expect(app.state.older?.map(({ number }) => number)).toEqual([1, 2]);
+    expect(app.state.tree?.at).toBe(3);
+    expect(app.state.tree?.articles.map(({ number, depth, state }) => [number, depth, state])).toEqual([[1, 0, "read"], [2, 1, "read"], [3, 2, "selected"]]);
     await press("o");
-    expect(app.state.older).toBeUndefined();
-    app.peek({ group: "a", number: 1 });
-    await settled();
-    expect([at(), app.state.older]).toEqual([1, undefined]);
-    await press("=");
-    expect(at()).toBe(3);
+    expect(app.state.tree).toBeUndefined();
   });
 
-  it("o says so if there are none", async () => {
+  it("an unread article of the tree can be looked at and stays unread, and = leads back", async () => {
+    const { app, press, at, state } = await reading("a");
+    await press("o");
+    app.peek({ group: "a", number: 3 });
+    await settled();
+    expect([at(), app.state.tree]).toEqual([3, undefined]);
+    await press("=");
+    expect([at(), state(3) === "read"]).toEqual([1, false]);
+  });
+
+  it("o says so if the thread has no other article", async () => {
     const { app, press } = await reading("b");
     await press("o");
-    expect(app.state.message?.text).toBe(texts.noOlder);
+    expect([app.state.tree, app.state.message?.text]).toEqual([undefined, "There are no other articles of this thread here."]);
+  });
+
+  it("o shows nothing if the reader went on before the answer came", async () => {
+    const { app, api, press, at } = await reading("a");
+    let answer = () => {};
+    const menu = await api.menu("a", { all: true });
+    api.menu.mockImplementation(() => new Promise((resolve) => { answer = () => resolve(menu); }));
+    await press("o n");
+    answer();
+    await settled();
+    expect([at(), app.state.tree]).toEqual([2, undefined]);
   });
 
   it("another character set is used for the group until it is left", async () => {

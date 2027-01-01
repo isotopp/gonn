@@ -10,7 +10,7 @@ export type CommandId =
   | "toggle" | "open" | "close" | "openLabel" | "previousPage" | "nextPageUnseen" | "back"
   | "goUnseen" | "finishAll" | "readNow" | "nextGroup" | "previousGroup" | "goTo" | "help" | "settings" | "undo"
   | "rowMenu" | "logout" | "later" | "laterList" | "rule" | "rules" | "hiddenThreads" | "find" | "chooseFound" | "endFind" | "catchUp" | "followUp" | "mailAuthor" | "newThread" | "cancelArticle" | "closeWriting" | "discard" | "intro"
-  | "previousScreen" | "nextScreen" | "next" | "previous" | "skipThread" | "addThread" | "quotes" | "older" | "answered" | "source"
+  | "previousScreen" | "nextScreen" | "next" | "previous" | "skipThread" | "addThread" | "quotes" | "tree" | "answered" | "source"
   | "search" | "thread" | "moreHits";
 
 export interface Command {
@@ -155,7 +155,7 @@ export const commands: Readonly<Record<ScreenName, readonly Command[]>> = {
     { id: "cancelArticle", keys: [], label: "Take back this article, if it is mine" },
     { id: "quotes", keys: ["q"], label: "Open or fold the quotations" },
     { id: "answered", keys: ["a"], label: "Show the article that this one answers" },
-    { id: "older", keys: ["o"], label: "List the older articles of this thread" },
+    { id: "tree", keys: ["o"], label: "Show this thread as a tree, or close it" },
     { id: "thread", keys: ["t"], label: "Show the whole thread of an article that a search found" },
     { id: "source", keys: ["v"], label: "Show the source in a new tab" },
     { id: "back", keys: ["=", "Escape"], label: "Back to the menu" },

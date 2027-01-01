@@ -27,11 +27,25 @@ Below the subject are the author, the date and the other groups of a crosspost. 
 | **Answer** | `Shift`+`F` | Answers in the group: [Writing](08-writing.md) |
 | **Mail** | `Shift`+`R` | Answers the author by mail, in your mail program |
 | **Take it back** | | Only on your own articles: [Writing](08-writing.md#take-it-back) |
-| **Older articles** | `o` | Lists the articles of the thread before this one, to look at |
+| **Thread tree** | `o` | Shows [who answers whom](#the-tree-of-a-thread) in this thread |
 | **Source** | `v` | Shows the article as it came, with all its headers, in a new tab |
 | **Character set** | | For an article whose letters come out wrong |
 
 At the bottom, **Keep for later**, or `l`, [keeps it](04-keeping-for-later.md) and goes on. On a phone, **Keep for later** is among the buttons above the text, and **Back to the menu** is called **Menu**.
+
+## The tree of a thread
+
+Press `o`, or choose **Thread tree**, to see all articles of the thread in this group, each indented below the one that it answers. The article on the screen is in its place, in bold. `o` again closes the tree.
+
+| Mark | Meaning |
+|---|---|
+| ● | Not read yet |
+| ◷ | Kept for later |
+| none, and the row is paler | Read |
+| [-] | The thread branches here. Click it to fold all that is below. |
+| [+] | Folded. The number at the end of the row says how many articles are below. Click it to unfold them. |
+
+Click an article to look at it. That does not mark it read, and `=` or Esc leads back. What your [rules](05-rules.md) hide is not in the tree.
 
 ## What the text shows
 

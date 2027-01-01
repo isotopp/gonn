@@ -9,6 +9,7 @@ import { texts } from "../logic/texts";
 import { age, ageInWords, fullDate } from "../logic/time";
 import { classes } from "../../../shared/views/classes";
 import { CommandButton, keysOf } from "./command";
+import { TreeView } from "./tree";
 
 /**
  * One article. The focus is on the article itself, so that a screen reader
@@ -74,7 +75,7 @@ function ByLine({ app, state, article }: { app: App; state: State; article: Arti
         {article.canCancel && <CommandButton app={app} id="cancelArticle" class="button article-cancel" popup="dialog">{texts.cancelArticle}</CommandButton>}
         {state.narrow && <CommandButton app={app} id="later" class="button article-keep">{texts.keep}</CommandButton>}
         {state.place.screen === "search" && !state.place.thread && <CommandButton app={app} id="thread" class="button article-thread">{texts.wholeThreadShort}</CommandButton>}
-        <CommandButton app={app} id="older" class="button article-older" expanded={state.older !== undefined}>{texts.older}</CommandButton>
+        <CommandButton app={app} id="tree" class="button article-older" expanded={state.tree !== undefined}>{texts.tree}</CommandButton>
         {place && <a class="button article-source" href={sourcePath(place.group, place.number)} target="_blank" rel="noopener noreferrer" aria-keyshortcuts={source.shortcuts}>{texts.source}{source.shown}</a>}
         <label class="article-charset quiet">
           {texts.charset}
@@ -84,20 +85,7 @@ function ByLine({ app, state, article }: { app: App; state: State; article: Arti
           </select>
         </label>
       </p>
-      {state.older && state.older.length > 0 && place && (
-        <nav id="older" class="older" aria-label={texts.olderOfThread}>
-          <h3 class="older-title">{texts.olderOfThread}</h3>
-          <ul class="older-list">
-            {state.older.map(({ number, from, date }) => (
-              <li key={number}>
-                <button class="button" onClick={() => app.peek({ group: place.group, number })}>
-                  <bdi>{from}</bdi> <span class="quiet">{fullDate(date)}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      )}
+      {state.tree && place && <TreeView app={app} tree={state.tree} group={place.group} />}
     </>
   );
 }

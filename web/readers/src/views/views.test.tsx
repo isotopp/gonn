@@ -212,6 +212,53 @@ describe("rules", () => {
   });
 });
 
+describe("the tree of a thread", () => {
+  /** 1 is answered by 2 and 5, and 2 by 3 and 4. */
+  const article = (number: number, depth: number, from: string) => ({ number, depth, from, date: "2026-12-16T08:10:00Z", lines: 3, state: number === 2 ? "read" as const : "unread" as const });
+  const articles = [article(1, 0, "Anna"), article(2, 1, "Ben"), article(3, 2, "Cleo"), article(4, 2, "Dora"), article(5, 1, "Emil")];
+  const menu: Api["menu"] = async (group) => ({ group, through: 5, olderUnread: 0, hidden: 0, hiddenArticles: [], threads: [{ root: "<r@x>", subject: "T", articles }] });
+  const open = async () => {
+    const shown = await show({ ...fakeSite({ a: [5] }).site, menu }, "#/group/a");
+    await shown.press("a", " ", "o");
+    const rows = () => [...root!.querySelectorAll(".older-row")].map((row) => [row.getAttribute("aria-level"), row.querySelector(".older-author")!.textContent, row.querySelector(".older-fold")!.textContent]);
+    const click = (name: string) => act(async () => { one(`[aria-label="${name}"]`).click(); await settled(); });
+    const { one } = shown;
+    return { ...shown, rows, click };
+  };
+
+  it("has the level of each article, and a button to fold where the thread branches", async () => {
+    const { rows, one } = await open();
+    expect(rows()).toEqual([["1", "Anna", "[-]"], ["2", "Ben", "[-]"], ["3", "Cleo", ""], ["3", "Dora", ""], ["2", "Emil", ""]]);
+    expect(one("#older").getAttribute("aria-label")).toBe("This thread as a tree");
+  });
+
+  it("marks the article on the screen, and says which are unread", async () => {
+    await open();
+    expect([...root!.querySelectorAll("#older [aria-current]")].map((here) => here.querySelector(".older-author")!.textContent)).toEqual(["Anna"]);
+    expect([...root!.querySelectorAll(".older-mark")].map((mark) => mark.textContent)).toEqual(["●unread", "read", "●unread", "●unread", "●unread"]);
+  });
+
+  it("folds what is below an article, and keeps that when one above is folded and unfolded", async () => {
+    const { rows, click, one } = await open();
+    await click("2 articles below Ben");
+    expect(rows()).toEqual([["1", "Anna", "[-]"], ["2", "Ben", "[+]"], ["2", "Emil", ""]]);
+    expect(one('[aria-label="2 articles below Ben"]').getAttribute("aria-expanded")).toBe("false");
+    await click("4 articles below Anna");
+    expect(rows()).toEqual([["1", "Anna", "[+]"]]);
+    await click("4 articles below Anna");
+    expect(rows().map(([, author]) => author)).toEqual(["Anna", "Ben", "Emil"]);
+    await click("2 articles below Ben");
+    expect(rows()).toHaveLength(5);
+  });
+
+  it("leads to an article with a click, and not to the one on the screen", async () => {
+    const { app, one } = await open();
+    expect(one(".older-row.is-current button.older-open")).toBeNull();
+    await act(async () => { root!.querySelectorAll<HTMLElement>("button.older-open")[3]!.click(); await settled(); });
+    expect(app.placeOfShown()).toEqual({ group: "a", number: 5 });
+  });
+});
+
 describe("finding", () => {
   it("keeps the focus in the field while typing, then on the rows, and tells how many", async () => {
     const { app, one, press } = await show(fakeSite({ a: [1, 1, 1] }).site, "#/group/a");

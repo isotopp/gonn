@@ -96,7 +96,7 @@ One article.
 | `Shift+W` | Write a new thread in this group |
 | `q` | Open or fold the quotations |
 | `a` | Show the article that this one answers |
-| `o` | List the older articles of this thread |
+| `o` | Show this thread as a tree, or close it |
 | `t` | Show the whole thread of an article that a search found |
 | `v` | Show the source in a new tab |
 | `=`, `Esc` | Back to the menu |

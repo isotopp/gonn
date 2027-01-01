@@ -2,7 +2,7 @@
 // methods. What a browser has to offer comes in through the ports.
 
 import { Ahead, articlesAhead, withVanished } from "./ahead";
-import { ApiError, sourcePath, type Api, type Article, type Group, type GroupList, type GroupNumber, type KnownGroup, type Menu, type MenuArticle, type Rule, type Session, type Settings } from "./api";
+import { ApiError, sourcePath, type Api, type Article, type Group, type GroupList, type GroupNumber, type KnownGroup, type Menu, type Rule, type Session, type Settings } from "./api";
 import { blocksOf, headerOf } from "./article";
 import * as catchup from "./catchup";
 import type { Asking, CatchUp, ChoiceId } from "./catchup";
@@ -29,6 +29,7 @@ import type { Asked, Searching } from "./search";
 import { signatureLack, tidySignature } from "./signature";
 import { SubscriptionQueue } from "./subscriptions";
 import { texts } from "./texts";
+import { toggleFold, type Tree } from "./tree";
 import { takeBack, undoable, withMarks, type Action, type Change } from "./undo";
 import * as visits from "./visit";
 import type { Visit } from "./visit";
@@ -61,8 +62,8 @@ export interface State {
   readonly charset: string;
   /** The quotations that were opened, by their place in the article. */
   readonly openQuotes: ReadonlySet<number>;
-  /** The articles of the thread that are not in the menu. */
-  readonly older: readonly MenuArticle[] | undefined;
+  /** The thread of the article, if the reader wants to see it. */
+  readonly tree: Tree | undefined;
   /** Whether the article goes on below the screen. */
   readonly more: boolean;
   /** Whether the last request found no connection. */
@@ -179,7 +180,7 @@ const initial: State = {
   peeks: [],
   charset: "",
   openQuotes: new Set(),
-  older: undefined,
+  tree: undefined,
   more: false,
   dialog: undefined,
   popup: undefined,
@@ -878,8 +879,8 @@ export class App {
       case "thread":
         searching.openThread(this);
         return true;
-      case "older":
-        void this.loadOlder();
+      case "tree":
+        void this.toggleTree();
         return true;
       case "source": {
         const place = this.placeOfShown();
@@ -1484,7 +1485,7 @@ export class App {
   /** Loads the article on the screen, and goes on if it is gone. */
   async showArticle(skip = true): Promise<void> {
     const ref = this.shown!;
-    this.set({ openQuotes: new Set(), older: undefined });
+    this.set({ openQuotes: new Set(), tree: undefined });
     const slot = await this.mine.shelf.load(ref);
     if (this.inSearch) {
       if (slot.status === "ready" && refKey(this.shown!) === refKey(ref)) {
@@ -1542,34 +1543,43 @@ export class App {
     void this.showArticle();
   }
 
-  /** Lists what the menu does not have of the thread: what was read before. */
-  async loadOlder(): Promise<void> {
-    const { visit } = this.state;
-    if (this.state.older) {
-      return this.set({ older: undefined });
+  /** Shows the thread of the article as a tree, or closes it. */
+  async toggleTree(): Promise<void> {
+    if (this.state.tree) {
+      return this.set({ tree: undefined });
     }
     const place = this.placeOfShown();
     const key = this.shown && refKey(this.shown);
-    const known = visit?.menu.group === place?.group ? visit?.marks : undefined;
     if (!place) {
-      return this.say(texts.noOlder);
+      return this.say(texts.noTree);
     }
     try {
       const { api, outbox } = this.mine;
       await outbox.settled();
       const { threads } = await api.menu(place.group, { all: true });
-      const thread = threads.find(({ articles }) => articles.some(({ number }) => number === place.number));
-      const older = (thread?.articles ?? []).filter(({ number }) => number !== place.number && !["unread", "selected"].includes(known?.get(number) ?? ""));
-      if (this.shown && refKey(this.shown) === key) {
-        this.set({ older });
-        if (older.length === 0) {
-          this.say(texts.noOlder);
-        }
+      if (!this.shown || refKey(this.shown) !== key) {
+        return;
       }
+      const articles = threads.find(({ articles }) => articles.some(({ number }) => number === place.number))?.articles ?? [];
+      if (articles.length < 2) {
+        return this.say(texts.noTree);
+      }
+      // The marks here are newer than those that gonn has.
+      const { visit } = this.state;
+      const known = visit?.menu.group === place.group ? visit.marks : undefined;
+      this.set({ tree: { articles: articles.map((article) => ({ ...article, state: known?.get(article.number) ?? article.state })), at: place.number, folded: new Set() } });
     } catch (error) {
       if (!this.sessionEnded(error)) {
         this.say(message(error));
       }
+    }
+  }
+
+  /** Folds what is below an article of the tree, or unfolds it. */
+  toggleFold(number: number): void {
+    const { tree } = this.state;
+    if (tree) {
+      this.set({ tree: toggleFold(tree, number) });
     }
   }
 
