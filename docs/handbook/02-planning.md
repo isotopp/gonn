@@ -73,7 +73,7 @@ gonn is light. On a recent 18-core laptop it filed over 50,000 small articles pe
 
 ### Operating system
 
-Linux or macOS. Linux is the production target. Use a filesystem that supports `fallocate` (ext4, XFS) so buffers are allocated up front.
+Linux or macOS. Linux is the production target. [NetBSD](03-installing.md#netbsd) is a best effort, without tests. Use a filesystem that supports `fallocate` (ext4, XFS) so buffers are allocated up front.
 
 ## Groups and peers
 

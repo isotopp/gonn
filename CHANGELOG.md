@@ -2,6 +2,12 @@
 
 What changed in each release of gonn, newest first, for the people who run a site and the people who use one.
 
+## Unreleased
+
+### Features
+
+- **gonn compiles on NetBSD/amd64,** as a best effort: we have no NetBSD machine and have not run it there. [Chapter 3](docs/handbook/03-installing.md#netbsd) says what differs from Linux. Thanks to [0-wiz-0](https://github.com/0-wiz-0), who reported the failed build ([#4](https://github.com/isotopp/gonn/issues/4)).
+
 ## v0.12.0 (2026-12-31)
 
 gonn tells you more: when articles are lost, why a peer gets nothing, who logged in, and who changed what.

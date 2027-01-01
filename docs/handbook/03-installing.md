@@ -15,7 +15,7 @@ Before you start, decide your site's Netnews name (its Path identity) and the ho
 
 ## Requirements
 
-- Linux or macOS. gonn uses platform-specific calls to preallocate and flush article storage and supports only these two.
+- Linux or macOS. gonn uses platform-specific calls to preallocate and flush article storage and is tested only on these two. For NetBSD, see [below](#netbsd).
 - Go 1.27.5 or later, to build; earlier releases lack two fixes in the standard library that gonn needs. The build needs no network access: dependencies are vendored.
 - Disk space for article storage. A new site creates buffers of 1 GiB, 256 MiB and 64 MiB; a real feed needs far more (chapter 6).
 - A host name with forward and reverse DNS, and a TLS certificate for it, if peers or readers connect over the internet.
@@ -43,6 +43,16 @@ install -o root -g root -m 0755 gonn /usr/local/bin/gonn
 ```
 
 The executable contains the web apps of the management service and this handbook, so there are no other files to install.
+
+### NetBSD
+
+gonn compiles for NetBSD on amd64, but we have no NetBSD machine and have never run it there. Treat it as an experiment, and report what you find as an issue on GitHub. To build on another system, set `GOOS=netbsd GOARCH=amd64`. On other architectures the SQLite library does not compile.
+
+What differs from Linux:
+
+- **Syncs do not flush the drive's write cache.** gonn uses `fsync`, which on NetBSD hands the data to the drive and no more. After a power failure, articles that gonn had already accepted can be missing unless the drive's cache survives it.
+- **New buffers are filled with zeroes,** so creating a large one takes as long as writing it.
+- The number of open files is missing from the metrics.
 
 ## Create the daemon user and site directory
 

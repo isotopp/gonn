@@ -6,8 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"golang.org/x/sys/unix"
-
 	"gonn/internal/faults"
 )
 
@@ -23,17 +21,6 @@ func writeFaults(t *testing.T, dir string, lines ...string) {
 	if err := os.Rename(staged, filepath.Join(dir, faults.FileName)); err != nil {
 		t.Fatal(err)
 	}
-}
-
-// statfsAvailable is what an unprivileged user may still write on the
-// filesystem holding path.
-func statfsAvailable(t *testing.T, path string) uint64 {
-	t.Helper()
-	var st unix.Statfs_t
-	if err := unix.Statfs(path, &st); err != nil {
-		t.Fatal(err)
-	}
-	return uint64(st.Bavail) * uint64(st.Bsize)
 }
 
 // closeTo reports whether two free-space readings taken moments apart
