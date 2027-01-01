@@ -291,6 +291,7 @@ The reader sees `441 Posting failed: <reason>`:
 | `invalid Approved header`, `duplicate Approved header` | The header must appear once and hold a mail address, such as `Approved: mona@example.net`. |
 | A text about the mail server, mail, or a moderator address | The post could not be mailed to the moderator: see [below](#posts-to-moderated-groups-fail). |
 | `post exceeds the crosspost limit` | More groups than `articles.crosspost-limit` |
+| `the post quotes more than 8 levels deep; remove old quotations` | A line begins with more than eight `>`. The reader must take out the oldest quotations. The limit cannot be changed. |
 | `set path-identity to a fully qualified site name ...` | `path-identity` is still the placeholder `gonn` (chapter 5) |
 | `post has no retaining storage destination` | The storage rules send these groups to `trash` |
 | `article exceeds the size limit` | Larger than `articles.max-bytes` |

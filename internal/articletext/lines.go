@@ -10,7 +10,9 @@ import (
 // line feed, but the last one may lack it. attachment returns the lines that stand for an
 // attachment; without it, attachments are left out.
 //
-// The text can be a hundred times as long as the article, since each line of a quotation
+// A quotation deeper than MaxQuoteLevel has that many marks.
+//
+// The text can be several times as long as the article, since each line of a quotation
 // gets its marks. So the lines are made one after the other, and a caller with a limit
 // stops there. Nothing is made visible: see Visible.
 func Lines(parts []Part, attachment func(Part) iter.Seq[string]) iter.Seq[string] {
@@ -48,7 +50,11 @@ func (j *joiner) part(part Part) bool {
 	}
 	switch part.Kind {
 	case KindQuote:
-		return j.lines(strings.Repeat(">", part.Level)+" ", strings.Lines(part.Text))
+		marks := strings.Repeat(">", min(part.Level, MaxQuoteLevel)) + " "
+		if part.Level == maxLevel {
+			return j.lines(marks, withoutMarks(part.Text))
+		}
+		return j.lines(marks, strings.Lines(part.Text))
 	case KindSignature:
 		return j.line("-- \n") && j.lines("", strings.Lines(part.Text))
 	case KindAttachment:
@@ -62,6 +68,21 @@ func (j *joiner) part(part Part) bool {
 		return j.line("\n") && j.parts(part.Parts)
 	default:
 		return j.lines("", strings.Lines(part.Text))
+	}
+}
+
+// withoutMarks gives the lines of a text without the marks that Decode left at their
+// start, since it counts no more than maxLevel of them.
+func withoutMarks(text string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for line := range strings.Lines(text) {
+			if strings.HasPrefix(line, ">") {
+				line = strings.TrimLeft(line, "> ")
+			}
+			if !yield(line) {
+				return
+			}
+		}
 	}
 }
 

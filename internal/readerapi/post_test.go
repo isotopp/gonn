@@ -337,6 +337,7 @@ func TestRefusedPosts(t *testing.T) {
 		settings.CrosspostLimit = 1
 		n.admission.PublishArticles(settings)
 		refuse(http.StatusForbidden, "post_refused", "Post exceeds the crosspost limit.", fields{"groups": []string{openGroup, otherGroup}})
+		refuse(http.StatusForbidden, "post_refused", "The post quotes more than 8 levels deep; remove old quotations.", fields{"text": ">>>>>>>>> old\nnew"})
 		refuse(http.StatusForbidden, "post_refused", "This site does not send mail to moderators.", fields{"groups": []string{reviewGroup}})
 
 		n.state.SetLowSpace("test", 0, 0)

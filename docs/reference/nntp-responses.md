@@ -382,6 +382,7 @@ Besides [malformed headers](#malformed-headers), [`Approved`](#approved-in-posts
 |---|---|
 | `posting is prohibited in one or more destinations` | A group is not carried or not allowed for the account |
 | `post exceeds the crosspost limit` | More groups than `articles.crosspost-limit` |
+| `the post quotes more than 8 levels deep; remove old quotations` | A line of the text has more than eight `>` at its start, or HTML has as many quotations inside each other. Signatures, attachments and articles inside do not count, and neither do the articles of peers. |
 | `post has no retaining storage destination` | The storage rules send the post to `trash` |
 | `article exceeds the size limit` | Over `articles.max-bytes` |
 | `article does not fit in buffer: length <n>` | Larger than the buffer it would go to. A post with `Supersedes` may also get `article does not fit in buffer without overwriting the superseded article`. |

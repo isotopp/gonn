@@ -58,7 +58,46 @@ func TestLines(t *testing.T) {
 	}
 }
 
-// A megabyte of empty lines in a deep quotation is a text of a hundred megabytes. Whoever
+// The levels of other sites have no end that helps a reader.
+func TestLinesHaveAtMostEightMarks(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct{ text, want string }{
+		{strings.Repeat(">", 8) + " eight", ">>>>>>>> eight\n"},
+		{strings.Repeat(">", 9) + " nine", ">>>>>>>> nine\n"},
+		{strings.Repeat("> ", 99) + "  code", ">>>>>>>>   code\n"},
+		{strings.Repeat(">", 100_000) + " many\r\n" + strings.Repeat("> ", 100) + "  a hundred", ">>>>>>>> many\n>>>>>>>>   a hundred\n"},
+	} {
+		article := articletext.Decode([]byte("\r\n"+test.text+"\r\n"), "")
+		got := strings.Join(slices.Collect(articletext.Lines(article.Parts, nil)), "")
+		if got = strings.TrimSuffix(got, "\n") + "\n"; got != test.want {
+			t.Errorf("%.20q gives %.60q; want %q", test.text, got, test.want)
+		}
+	}
+}
+
+func TestQuoteLevelIsThatOfTheDeepestQuotationInTheOwnText(t *testing.T) {
+	t.Parallel()
+	const mixed = "Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\n"
+	for _, test := range []struct {
+		name, article string
+		want          int
+	}{
+		{"no quotation", "\r\ntext > more\r\n", 0},
+		{"the deepest in the middle", "\r\n> a\r\n>>> b\r\n>> c\r\n", 3},
+		{"blanks between the marks", "\r\n> > > a\r\n", 3},
+		{"a second part", mixed + "\r\n> a\r\n--b\r\n\r\n>> b\r\n--b--\r\n", 2},
+		{"HTML", "Content-Type: text/html\r\n\r\n<blockquote>a<blockquote>b</blockquote></blockquote>", 2},
+		{"a signature", "\r\n> a\r\n-- \r\n>>>> me\r\n", 1},
+		{"an attachment", mixed + "\r\n> a\r\n--b\r\nContent-Type: text/plain\r\nContent-Disposition: attachment\r\n\r\n>>> b\r\n--b--\r\n", 1},
+		{"an article inside", mixed + "\r\n> a\r\n--b\r\nContent-Type: message/rfc822\r\n\r\nSubject: b\r\n\r\n>>> b\r\n--b--\r\n", 1},
+	} {
+		if got := articletext.Decode([]byte(test.article), "").QuoteLevel(); got != test.want {
+			t.Errorf("%s: level %d; want %d", test.name, got, test.want)
+		}
+	}
+}
+
+// A megabyte of empty lines in a deep quotation is a text of nine megabytes. Whoever
 // stops after a few lines does not pay for the rest.
 func TestLinesOfADeepQuotationAreMadeOneByOne(t *testing.T) {
 	deep := []articletext.Part{{Kind: articletext.KindQuote, Level: 100, Text: strings.Repeat("\n", 1<<20)}}

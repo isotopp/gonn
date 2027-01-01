@@ -39,6 +39,12 @@ const (
 	maxCharsetName = 64
 )
 
+// MaxQuoteLevel is how deep the quotations of a post may be. Lines writes deeper
+// ones, which other sites send, with that many marks. Eight leave room for a line
+// that has marks of its own, such as ">>>>>>> main" of a merge conflict in Git, and
+// for one answer to it.
+const MaxQuoteLevel = 8
+
 // Article is a decoded article.
 type Article struct {
 	// Headers holds the header fields in their order in the article.
@@ -112,6 +118,16 @@ type Part struct {
 	// Headers and Parts are those of an article inside the article.
 	Headers []Header `json:"headers,omitempty"`
 	Parts   []Part   `json:"parts,omitempty"`
+}
+
+// QuoteLevel returns the level of the deepest quotation in the article's own text,
+// and 0 if it has none. Signatures, attachments and articles inside do not count.
+func (a Article) QuoteLevel() int {
+	deepest := 0
+	for _, part := range a.Parts {
+		deepest = max(deepest, part.Level)
+	}
+	return deepest
 }
 
 // Decode decodes an article, or the header of one. Text that does not say

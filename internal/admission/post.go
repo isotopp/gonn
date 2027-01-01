@@ -8,6 +8,7 @@ import (
 
 	"gonn/internal/article"
 	"gonn/internal/articles"
+	"gonn/internal/articletext"
 	"gonn/internal/counters"
 	"gonn/internal/groups"
 	"gonn/internal/spamfilter"
@@ -20,6 +21,7 @@ var (
 
 	errReaderWithdrawalNotOwned = errors.New("target has no active ownership for this account")
 	errPostKnown                = errors.New("Message-ID is already known")
+	errQuotesTooDeep            = fmt.Errorf("the post quotes more than %d levels deep; remove old quotations", articletext.MaxQuoteLevel)
 )
 
 type readerWithdrawal struct {
@@ -99,6 +101,9 @@ func (a *Service) CheckPost(ctx context.Context, request Post) (CheckedPost, cou
 		if group.Moderated {
 			moderated = append(moderated, group)
 		}
+	}
+	if articletext.Decode(proto.Raw, "").QuoteLevel() > articletext.MaxQuoteLevel {
+		return CheckedPost{}, counters.TransferRejected, errQuotesTooDeep
 	}
 	needsApproval, err := checkPostApproval(parsed, moderated, request.Moderates)
 	if err != nil {

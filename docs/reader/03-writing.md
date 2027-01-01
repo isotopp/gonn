@@ -26,6 +26,7 @@ A program shows the site's answer, such as `441 Posting failed: post exceeds the
 |---|---|---|
 | `posting is prohibited in one or more destinations` | You may not use one of the groups, or the site does not carry it. The browser may name the group. | Take it out. |
 | `post exceeds the crosspost limit` | Too many groups | Post to fewer. |
+| `the post quotes more than 8 levels deep; remove old quotations` | A line begins with more than eight `>`: a quotation of a quotation, and so on. | Take out the oldest quotations. Nobody can follow them any more. |
 | `article exceeds the size limit` | The post is too large. | Shorten it. Binaries, that is pictures, programs and other files encoded as text, do not belong in groups for discussion. |
 | `posts per hour are limited to 60; the next is possible at …`, or `posts to moderated groups per hour are limited to 10; …` | You reached the limit of the hour, for all posts or for those to moderated groups. The time is in UTC, the time of London in winter. | Wait until then. If you did not post much, somebody else may know your password: tell the operator at once. |
 | `the same text was posted too often` | The site has seen this text in several articles in the last hours, from you or from others. | To reach several groups, name them all in one post. Otherwise wait some hours, or change the text. |
