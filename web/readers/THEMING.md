@@ -81,7 +81,7 @@ A name on this page stays. A test fails when one is gone from the app, and when 
 | `#article`, `.article`, `.article-header`, `#article-title`, `.article-title`, `.article-by`, `.article-author`, `.article-date`, `.article-groups` | An article and its heading. It has `.is-fixed-width` if the reader wants that typeface. |
 | `.article-actions`, `.article-answers`, `.article-thread`, `.article-older`, `.article-source`, `.article-keep`, `.article-charset` | What can be done with it |
 | `.article-body`, `.article-text`, `.article-note`, `.article-link`, `.article-link-host` | Its text, notes of the app, links, and the real host of a link that hides it |
-| `.article-quotes`, `.article-quote`, `.article-fold` | A quotation with its levels `.is-level-1` to `.is-level-3`, and the button that opens a long one |
+| `.article-quotes`, `.article-quote`, `.article-fold` | A quotation with its levels `.is-level-1` to `.is-level-3`, and the button that opens the older levels of a long one. `.is-continued` is the part of a quotation that follows another part |
 | `.article-signature`, `.article-inner`, `.article-inner-title` | The signature, and an article inside the article |
 | `.attachment`, `.attachment-line`, `.attachment-name`, `.attachment-type`, `.attachment-image` | An attachment |
 | `#older`, `.older`, `.older-list`, `.older-row`, `.older-mark`, `.older-steps`, `.older-step`, `.older-fold`, `.older-open`, `.older-author`, `.older-age`, `.older-count` | The thread of an article as a tree, and the parts of a row: whether it is unread, a line for each level, the button to fold, and how many are folded. A row has `.is-read`, or `.is-current` for the article on the screen. |

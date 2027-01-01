@@ -15,11 +15,21 @@ describe("blocks", () => {
     ]);
   });
 
-  it("join quotations that follow each other, and fold long ones", () => {
+  describe("of a quotation", () => {
     const quote = (level: number, lines: number): Part => ({ kind: "quote", level, text: Array(lines).fill("x").join("\n") });
-    const [long, , short] = blocksOf([quote(2, 5), quote(1, 4), { kind: "text", text: "\nyes\n" }, quote(1, 8)]);
-    expect(long).toMatchObject({ kind: "quote", lines: 9, long: true, quotes: [{ level: 2 }, { level: 1 }] });
-    expect(short).toMatchObject({ lines: 8, long: false });
+    const shown = (...parts: Part[]) => blocksOf(parts).map((block) => block.kind === "quote" && [block.quotes.map(({ level }) => level), block.lines, block.long ? "folded" : "open"]);
+
+    it("are one if it has up to eight lines", () => {
+      expect(shown(quote(1, 1), quote(2, 4), quote(3, 2), quote(1, 1))).toEqual([[[1, 2, 3, 1], 8, "open"]]);
+    });
+
+    it("fold the levels below the first if it is longer", () => {
+      expect(shown(quote(1, 1), quote(2, 1), quote(3, 5), quote(2, 1), quote(1, 1))).toEqual([[[1], 1, "open"], [[2, 3, 2], 7, "folded"], [[1], 1, "open"]]);
+    });
+
+    it("never fold the first level", () => {
+      expect(shown(quote(1, 50))).toEqual([[[1], 50, "open"]]);
+    });
   });
 
   it("fold quotations of more than eight levels on their own, however short, without the marks that are left in them", () => {

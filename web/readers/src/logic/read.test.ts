@@ -77,7 +77,7 @@ describe("the keys while reading", () => {
   });
 
   it("q opens and folds long quotations", async () => {
-    const long: Part = { kind: "quote", level: 1, text: Array(20).fill("x").join("\n") };
+    const long: Part = { kind: "quote", level: 2, text: Array(20).fill("x").join("\n") };
     const { app, press } = await reading("a", { article: async () => ({ ...example, parts: [long, { kind: "text", text: "x" }, long] }) as unknown as Article });
     await press("q");
     expect([...app.state.openQuotes]).toEqual([0, 2]);

@@ -23,7 +23,7 @@ export interface Quote {
   readonly pieces: readonly Piece[];
 }
 
-/** A quotation with more lines than this is folded. */
+/** In a quotation with more lines than this, the levels below the first are folded. The first stays, since the answer makes no sense without it. */
 const longQuote = 8;
 /** The highest level of a quotation that gonn takes in a post. Deeper ones come from other sites. They are folded, and an answer leaves them out. */
 export const deepestQuote = 8;
@@ -32,13 +32,26 @@ const images = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 export function blocksOf(parts: readonly Part[]): readonly Block[] {
   const blocks: Block[] = [];
   let quotes: Quote[] = [];
-  let lines = 0;
   let deep = false;
   const endQuote = () => {
+    if (deep || linesOf(quotes) <= longQuote) {
+      pushQuotes(quotes, deep);
+    } else {
+      let run: Quote[] = [];
+      for (const quote of quotes) {
+        if (run[0] && (run[0].level > 1) !== (quote.level > 1)) {
+          pushQuotes(run, run[0].level > 1);
+          run = [];
+        }
+        run.push(quote);
+      }
+      pushQuotes(run, run[0]!.level > 1);
+    }
+    quotes = [];
+  };
+  const pushQuotes = (quotes: readonly Quote[], long: boolean) => {
     if (quotes.length > 0) {
-      blocks.push({ kind: "quote", quotes, lines, long: deep || lines > longQuote, deep });
-      quotes = [];
-      lines = 0;
+      blocks.push({ kind: "quote", quotes, lines: linesOf(quotes), long, deep });
     }
   };
   for (const part of parts) {
@@ -51,7 +64,6 @@ export function blocksOf(parts: readonly Part[]): readonly Block[] {
       }
       // gonn counts up to 100 marks, and leaves the others in the text.
       quotes.push({ level, pieces: piecesOf(deep ? text.replace(/^>[> ]*/gm, "") : text) });
-      lines += text.split("\n").length;
       continue;
     }
     endQuote();
@@ -80,6 +92,9 @@ export function blocksOf(parts: readonly Part[]): readonly Block[] {
   endQuote();
   return blocks;
 }
+
+const linesOf = (quotes: readonly Quote[]) =>
+  quotes.reduce((sum, { pieces }) => sum + pieces.map((piece) => (typeof piece === "string" ? piece : piece.text)).join("").split("\n").length, 0);
 
 /** Without the empty lines before it, and the blanks and empty lines after it. A pattern for the end would look at each blank in the text again and again. */
 export const trimmed = (text: string) => text.replace(/^\n+/, "").trimEnd();

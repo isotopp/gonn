@@ -10,6 +10,7 @@ What changed in each release of gonn, newest first, for the people who run a sit
   - gonn refuses a post of your readers that has them, over NNTP and in the browser, and [asks for the old quotations to be taken out](docs/handbook/17-troubleshooting.md#posts-are-rejected). Articles from peers are taken as before.
   - An answer in the web newsreader leaves deeper quotations out, with `>>>>>>>> […]` in their place.
   - In articles from other sites, the web newsreader [folds deeper quotations](docs/reader/browser/03-reading.md#what-the-text-shows), and the admin pages and `gonn group control show` write eight marks at most. Before, an article could fill the screen with `>`.
+- **The web newsreader folds only the older levels of a long quotation.** The [first level](docs/reader/browser/03-reading.md#what-the-text-shows), which the author answers to, always stays visible. Before, a quotation of more than eight lines was folded whole, and the answer below it made no sense.
 
 ## v0.12.1 (2027-01-01)
 
