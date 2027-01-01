@@ -2,10 +2,13 @@
 
 What changed in each release of gonn, newest first, for the people who run a site and the people who use one.
 
-## Unreleased
+## v0.12.1 (2027-01-01)
+
+The web newsreader shows who answers whom, and its keys are easier to remember.
 
 ### Features
 
+- **The web newsreader shows a thread as a tree.** `o` in an article, or **Thread tree**, shows [who answers whom](docs/reader/browser/03-reading.md#the-tree-of-a-thread), with the article you read in its place and the unread ones marked. Branches can be folded. Before, `o` listed only the older articles.
 - **The keys of the web newsreader for searching, finding groups, answering and rules have one meaning each,** whatever the screen. See [Keys](docs/reader/browser/11-keys.md).
   - `/` searches all groups, everywhere. The button is called **Search all groups**, and the search begins with all of them, also from within a group. **Only** with the name of the group narrows it.
   - `Shift+F` only answers, and no longer searches.
@@ -18,7 +21,11 @@ What changed in each release of gonn, newest first, for the people who run a sit
 - **Keys** at the top right of the web newsreader is called **More** now, on every device.
 - On a tablet, the bars of the web newsreader take a second line when they need it, so that the title and the main button stay readable.
 - **gonn compiles on NetBSD/amd64,** as a best effort: we have no NetBSD machine and have not run it there. [Chapter 3](docs/handbook/03-installing.md#netbsd) says what differs from Linux. Thanks to [0-wiz-0](https://github.com/0-wiz-0), who reported the failed build ([#4](https://github.com/isotopp/gonn/issues/4)).
-- **The web newsreader shows a thread as a tree.** `o` in an article, or **Thread tree**, shows [who answers whom](docs/reader/browser/03-reading.md#the-tree-of-a-thread), with the article you read in its place and the unread ones marked. Branches can be folded. Before, `o` listed only the older articles.
+
+### Good to know
+
+- **Some keys of the web newsreader changed.** If you wrote a guide for your readers that names keys, compare it with the [page of keys](docs/reader/browser/11-keys.md).
+- Nothing changes in the configuration or in the files of the site. Install the new version and restart gonn.
 
 ## v0.12.0 (2026-12-31)
 
