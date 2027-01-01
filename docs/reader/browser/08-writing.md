@@ -10,7 +10,7 @@ Before you write the first time, read [Writing, and what others see](../03-writi
 | Begin a new thread in this group | `Shift`+`W`, or **New thread** below the menu |
 | Answer the author by mail | `Shift`+`R`, or **Mail**. Your mail program opens with the answer. |
 
-An answer begins with the article quoted, and the cursor below it. Leave only the lines you answer to. If the article has more than 4,000 characters in a row without a blank, the quotation has the first 4,000 of them and then `[…]`, since some browsers stand still with such a text in a form. The article itself is shown whole.
+An answer begins with the article quoted, and the cursor below it. Leave only the lines you answer to. Quotations that would be more than eight levels deep are left out, and `>>>>>>>> […]` stands in their place: the site does not take a post with more. If the article has more than 4,000 characters in a row without a blank, the quotation has the first 4,000 of them and then `[…]`, since some browsers stand still with such a text in a form. The article itself is shown whole.
 
 Only groups where you may post offer these. A moderated group does too: see below.
 

@@ -2,6 +2,15 @@
 
 What changed in each release of gonn, newest first, for the people who run a site and the people who use one.
 
+## Unreleased
+
+### Features
+
+- **Quotations end at eight levels.** More than eight `>` at the start of a line help nobody.
+  - gonn refuses a post of your readers that has them, over NNTP and in the browser, and [asks for the old quotations to be taken out](docs/handbook/17-troubleshooting.md#posts-are-rejected). Articles from peers are taken as before.
+  - An answer in the web newsreader leaves deeper quotations out, with `>>>>>>>> […]` in their place.
+  - In articles from other sites, the web newsreader [folds deeper quotations](docs/reader/browser/03-reading.md#what-the-text-shows), and the admin pages and `gonn group control show` write eight marks at most. Before, an article could fill the screen with `>`.
+
 ## v0.12.1 (2027-01-01)
 
 The web newsreader shows who answers whom, and its keys are easier to remember.

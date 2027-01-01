@@ -55,6 +55,19 @@ describe("an article full of malice", () => {
   });
 });
 
+it("quotations of more than eight levels are folded, and open without their marks", async () => {
+  const article = {
+    messageId: "<a@example.org>", groups: [{ group: "a", number: 1 }], answers: null, headers: [],
+    parts: [{ kind: "quote", level: 100, text: ">>>>> old\n>>>>> older" }, { kind: "quote", level: 1, text: "recent" }, { kind: "text", text: "new" }],
+  } as unknown as Article;
+  const { press, one } = await show({ ...fakeSite({ a: [1] }).site, article: async () => article }, "#/group/a");
+  await press("a", " ");
+  const quoted = () => [...root!.querySelectorAll(".article-quote")].map((quote) => quote.textContent);
+  expect([one(".article-fold").textContent, quoted()]).toEqual(["▸ 2 lines of older quotations", ["recent"]]);
+  await press("q");
+  expect(quoted()).toEqual(["old\nolder", "recent"]);
+});
+
 describe("the focus", () => {
   it("is on the row of the cursor, then on the article, then on the next menu", async () => {
     const { press } = await show(fakeSite({ a: [1, 2], b: [1] }).site, "#/group/a");

@@ -132,7 +132,7 @@ function Blocks({ app, article, blocks, open, toggle }: BlocksProps) {
               <div key={at} class="article-quotes">
                 {block.long && (
                   <button class="button article-fold" aria-expanded={open(at)} onClick={() => toggle(at)}>
-                    <span aria-hidden="true">{open(at) ? "▾ " : "▸ "}</span>{texts.quotedLines(block.lines)}
+                    <span aria-hidden="true">{open(at) ? "▾ " : "▸ "}</span>{(block.deep ? texts.olderLines : texts.quotedLines)(block.lines)}
                   </button>
                 )}
                 {(!block.long || open(at)) && block.quotes.map((quote, place) => (

@@ -62,6 +62,12 @@ describe("an answer", () => {
     expect(quoteOf(article())).toBe("Anna Baker wrote:\n>> Which?\n>\n> Green.\n>\n> Or black.\n\n");
   });
 
+  it("leaves out what would be deeper than eight levels, and says so once for each place", () => {
+    const quote = (level: number, text: string) => ({ kind: "quote" as const, level, text });
+    const parts = [quote(7, "seven"), quote(8, "eight"), quote(100, ">>> many"), quote(1, "one"), quote(9, "nine"), { kind: "text" as const, text: "new" }];
+    expect(quoteOf(article({}, { parts }))).toBe("Anna Baker wrote:\n>>>>>>>> seven\n>>>>>>>> […]\n>>\n>> one\n>>>>>>>> […]\n>\n> new\n\n");
+  });
+
   describe("to a text without blanks", () => {
     /** The quotation of a text, without the line that names the author. */
     const quoted = (text: string, kind: "text" | "quote" = "text") => quoteOf(article({}, { parts: [{ kind, text }] })).replace("Anna Baker wrote:\n", "");

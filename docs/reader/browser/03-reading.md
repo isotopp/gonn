@@ -49,7 +49,7 @@ Click an article to look at it. That does not mark it read, and `=` or Esc leads
 
 ## What the text shows
 
-- **Quotations** have a line at the left, in a colour for each level. A long one is folded: click "▸ 20 quoted lines", or press `q`, to open it.
+- **Quotations** have a line at the left, in a colour for each level. A long one is folded: click "▸ 20 quoted lines", or press `q`, to open it. Quotations more than eight levels deep are always folded: "▸ 3 lines of older quotations".
 - **The signature**, below `-- `, is set apart.
 - **Links** open in a new tab. The other site is not told where you came from. If the text of a link hides where it goes, the app adds "(goes to …)" with the real address.
 - **Attachments** are listed with their name, type and size. **Save** stores one. A picture shows only after you click **Show image**.

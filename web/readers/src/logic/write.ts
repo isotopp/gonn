@@ -3,7 +3,7 @@
 
 import { ApiError, type Article, type Identity, type PostRequest } from "./api";
 import type { App } from "./app";
-import { headerOf, trimmed } from "./article";
+import { deepestQuote, headerOf, trimmed } from "./article";
 import { addressOf } from "./rules";
 import { endOfText, signatureOf, signed } from "./signature";
 import { texts } from "./texts";
@@ -76,14 +76,22 @@ function withoutLongRuns(line: string): string {
   });
 }
 
-/** The text of an article as a quotation, with the name of its author. Signatures stay out, and so does the rest of a very long run without a blank. */
+/** The text of an article as a quotation, with the name of its author. Signatures stay out, and so do quotations that would be too deep for gonn, and the rest of a very long run without a blank. */
 export function quoteOf(article: Article): string {
   let last = 0;
+  let leaves = false;
   const lines = article.parts.flatMap(({ kind, level = 1, text = "" }) => {
     if (kind !== "text" && kind !== "quote") {
       return [];
     }
     const depth = kind === "quote" ? level + 1 : 1;
+    if (depth > deepestQuote) {
+      const first = !leaves;
+      leaves = true;
+      last = deepestQuote;
+      return first ? [`${">".repeat(deepestQuote)} ${leftOut}`] : [];
+    }
+    leaves = false;
     const sign = ">".repeat(depth);
     // gonn takes out the blank line between a quotation and what is said to it.
     const gap = depth < last ? [sign] : [];

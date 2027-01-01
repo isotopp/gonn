@@ -8,7 +8,7 @@ const parts = example.parts as Part[];
 describe("blocks", () => {
   it("are those of gonn's example", () => {
     expect(blocksOf(parts)).toEqual([
-      { kind: "quote", quotes: [{ level: 1, pieces: ["Which tea?"] }], lines: 1, long: false },
+      { kind: "quote", quotes: [{ level: 1, pieces: ["Which tea?"] }], lines: 1, long: false, deep: false },
       { kind: "text", pieces: ["Grüner."] },
       { kind: "signature", pieces: ["Jürgen"] },
       { kind: "attachment", number: 3, name: "tea.png", type: "image/png", size: 8, image: true },
@@ -20,6 +20,15 @@ describe("blocks", () => {
     const [long, , short] = blocksOf([quote(2, 5), quote(1, 4), { kind: "text", text: "\nyes\n" }, quote(1, 8)]);
     expect(long).toMatchObject({ kind: "quote", lines: 9, long: true, quotes: [{ level: 2 }, { level: 1 }] });
     expect(short).toMatchObject({ lines: 8, long: false });
+  });
+
+  it("fold quotations of more than eight levels on their own, however short, without the marks that are left in them", () => {
+    const quote = (level: number, text: string): Part => ({ kind: "quote", level, text });
+    expect(blocksOf([quote(8, "eight"), quote(9, "  nine"), quote(100, `${">".repeat(999_900)} many\n> > more\na > b`), quote(1, "one")])).toEqual([
+      { kind: "quote", quotes: [{ level: 8, pieces: ["eight"] }], lines: 1, long: false, deep: false },
+      { kind: "quote", quotes: [{ level: 9, pieces: ["  nine"] }, { level: 100, pieces: ["many\nmore\na > b"] }], lines: 4, long: true, deep: true },
+      { kind: "quote", quotes: [{ level: 1, pieces: ["one"] }], lines: 1, long: false, deep: false },
+    ]);
   });
 
   it("show an article inside an article, and only four types as images", () => {

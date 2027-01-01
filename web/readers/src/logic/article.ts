@@ -14,7 +14,7 @@ export interface Link {
 
 export type Block =
   | { readonly kind: "text" | "signature"; readonly pieces: readonly Piece[] }
-  | { readonly kind: "quote"; readonly quotes: readonly Quote[]; readonly lines: number; readonly long: boolean }
+  | { readonly kind: "quote"; readonly quotes: readonly Quote[]; readonly lines: number; readonly long: boolean; readonly deep: boolean }
   | { readonly kind: "attachment"; readonly number: number; readonly name: string; readonly type: string; readonly size: number; readonly image: boolean }
   | { readonly kind: "article"; readonly subject: string; readonly from: string; readonly date: string; readonly blocks: readonly Block[] };
 
@@ -25,15 +25,18 @@ export interface Quote {
 
 /** A quotation with more lines than this is folded. */
 const longQuote = 8;
+/** The highest level of a quotation that gonn takes in a post. Deeper ones come from other sites. They are folded, and an answer leaves them out. */
+export const deepestQuote = 8;
 const images = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
 export function blocksOf(parts: readonly Part[]): readonly Block[] {
   const blocks: Block[] = [];
   let quotes: Quote[] = [];
   let lines = 0;
+  let deep = false;
   const endQuote = () => {
     if (quotes.length > 0) {
-      blocks.push({ kind: "quote", quotes, lines, long: lines > longQuote });
+      blocks.push({ kind: "quote", quotes, lines, long: deep || lines > longQuote, deep });
       quotes = [];
       lines = 0;
     }
@@ -41,7 +44,13 @@ export function blocksOf(parts: readonly Part[]): readonly Block[] {
   for (const part of parts) {
     const text = part.text ?? "";
     if (part.kind === "quote") {
-      quotes.push({ level: part.level ?? 1, pieces: piecesOf(text) });
+      const level = part.level ?? 1;
+      if (deep !== level > deepestQuote) {
+        endQuote();
+        deep = !deep;
+      }
+      // gonn counts up to 100 marks, and leaves the others in the text.
+      quotes.push({ level, pieces: piecesOf(deep ? text.replace(/^>[> ]*/gm, "") : text) });
       lines += text.split("\n").length;
       continue;
     }

@@ -332,6 +332,7 @@ export const texts = {
   answers: (author: string) => (author ? `Answers ${author}` : "Shows what it answers"),
   noAnswered: "The article that this one answers is not here.",
   quotedLines: (n: number) => count(n, "quoted line"),
+  olderLines: (n: number) => `${count(n, "line")} of older quotations`,
   signature: "Signature",
   attachment: "Attachment",
   attachmentWithoutName: "Without a name",
