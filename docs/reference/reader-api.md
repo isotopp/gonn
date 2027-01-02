@@ -552,7 +552,7 @@ The body may have twice the size of the largest article and 64 KiB more, since J
 | `filed` | The article is on gonn's disk and can be read |
 | `mailed` | A group is moderated, and the mail server has taken the post for its moderator. The article appears under this Message-ID if he approves it. |
 
-**What gonn writes.** `From` is the user's [`post-identity`](#put-settings). `References` has those of the answered article and its Message-ID; if the field would have more than 998 characters, IDs after the first one are left out (RFC 5537 section 3.4.4). `From` and `Subject` get encoded words if they need them. No field can add another one or a second address.
+**What gonn writes.** `From` is the user's [`post-identity`](#put-settings). `References` has those of the answered article and its Message-ID; if the field would have more than 998 characters, IDs after the first one are left out (RFC 5537 section 3.4.4). `User-Agent` is `gonn (https://github.com/isotopp/gonn)`, without a version. `From` and `Subject` get encoded words if they need them. No field can add another one or a second address.
 
 **What becomes of the text.** It is sent as `text/plain; charset=utf-8; format=flowed`. Each line of `text` is a paragraph: gonn folds long ones so that all newsreaders can show them, and newsreaders that know the format join them again. Lines of up to 80 characters below the last line `-- `, the signature, stay whole. gonn adds no signature itself: it is a part of `text`. [Reading the article](#get-groupsgrouparticlesnumber) gives the same text, with these exceptions:
 

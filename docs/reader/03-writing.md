@@ -114,7 +114,7 @@ Cancel-Lock: sha256:apO7uU9KKcYgbbc7maqZ82v3LV5zYYyyWsJBrj6D75M=
 | Header | Shows | Comes from |
 |---|---|---|
 | `From` | Your name and mail address | You: the settings of your program, or what you entered in the browser. The site does not check them. |
-| `User-Agent`, or `X-Newsreader` | The program, its version, and often your system | Your program. The browser writes none. |
+| `User-Agent`, or `X-Newsreader` | The program, and mostly its version and your system | Your program. For a post from the browser, the site writes only `gonn` and the address of its source code. |
 | `Sender` | Your name as a user of your computer, and the name of the computer | Some programs, such as tin, when `From` is another address. The browser writes none. |
 | `Message-ID` | A name for the article, unique in the world. Made by the site, it ends with the site's name. Some programs make it themselves; the site keeps theirs, and it may end with the name of your computer. | The site, or your program |
 | `Date` | When you posted. Written by the site, it is in UTC (`+0000`). Written by your program, it usually shows your time zone, such as `+0100`. | The site, or your program |

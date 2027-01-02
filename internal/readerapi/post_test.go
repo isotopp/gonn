@@ -109,7 +109,7 @@ func TestPostAnswerAndCancel(t *testing.T) {
 			"From": "Jürgen Example <alice@example.net>", "Subject": "Re: Tee für alle", "Newsgroups": "local.talk,local.other",
 			"Followup-To": "local.talk", "References": "<root@example.net> <question@example.net>", "Message-ID": answer.MessageID,
 			"MIME-Version": "1.0", "Content-Type": "text/plain; charset=utf-8; format=flowed", "Content-Transfer-Encoding": "8bit",
-			"Date": "Wed, 16 Dec 2026 08:00:00 +0000",
+			"Date": "Wed, 16 Dec 2026 08:00:00 +0000", "User-Agent": "gonn (https://github.com/isotopp/gonn)",
 		} {
 			if got := posted.header(name); got != want {
 				t.Errorf("%s: %q; want %q", name, got, want)

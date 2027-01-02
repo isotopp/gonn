@@ -65,6 +65,9 @@ func (d draft) raw() []byte {
 	field("Subject", encodeSubject(d.subject))
 	field("Control", d.control)
 	field("References", strings.Join(d.references, " "))
+	// Statistics of newsreaders count the name, and leave out the comment. It
+	// has no version, since web.show-version may keep that from strangers.
+	field("User-Agent", "gonn (https://github.com/isotopp/gonn)")
 	lines := flow(d.text)
 	ascii := isASCII(d.text)
 	encoding := "8bit"

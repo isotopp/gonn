@@ -2,6 +2,16 @@
 
 What changed in each release of gonn, newest first, for the people who run a site and the people who use one.
 
+## Unreleased
+
+### Features
+
+- **Posts from the newsreader in the browser say that they come from gonn.** They have `User-Agent: gonn (https://github.com/isotopp/gonn)`, so statistics of newsreaders can count them. The version is not in it. Posts from other newsreaders [keep what their program wrote](docs/reader/03-writing.md#what-a-post-shows).
+
+### Good to know
+
+- Nothing changes in the configuration or in the files of the site. Install the new version and restart gonn.
+
 ## v0.13.0 (2027-01-02)
 
 gonn installs with one command, and failed logins are easier to explain.
