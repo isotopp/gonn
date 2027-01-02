@@ -35,7 +35,7 @@ Turning `reader.enabled` off ends every session in reader mode at once, and `MOD
 The journal tells the two cases apart. A reader whose newsreader didn't switch shows up as a failed peer login:
 
 ```text
-WARN login failed service=transit user=alice addr=192.0.2.7
+WARN login failed service=transit user=alice addr=192.0.2.7:119
 ```
 
 A wrong reader password says `service=reader`. Once `MODE READER` has switched a session, nothing switches it back. After a peer login, `MODE READER` gets `502 Already logged in as a peer` and closes the connection. While `reader.enabled` is off it gets `502 Transit service only` and closes the connection too.

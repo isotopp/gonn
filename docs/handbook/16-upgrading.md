@@ -98,6 +98,10 @@ The formats of the article store's entries and of the queues are still those of 
 
 ## Notes for particular upgrades
 
+### The port in the log of failed logins (2027-01-02)
+
+**If you have the fail2ban filter for gonn, replace it before you upgrade** with the one in [chapter 15](15-security.md#fail2ban), and reload fail2ban. The lines `login failed` now have a port after the address, as in `addr=192.0.2.7:563`. The old filter finds nothing in them, without an error, and bans nobody. The new one reads the old lines too. Other programs that read `addr` from these lines need the same change; IPv6 addresses are in brackets there.
+
 ### More alerts, and logins in the journal (2026-12-31)
 
 gonn has numbers and alerts for faults that it kept to itself before. Its [journal](20-admin-interface.md#the-journal) has logins, old values, and who ran a command.

@@ -162,12 +162,12 @@ The settings are [runtime settings](05-configuration.md#runtime-tuning), listed 
 Each failed login logs one line, but for those that a lockout refuses:
 
 ```text
-2026/12/14 15:06:33 WARN login failed service=reader user=mallory addr=127.0.0.1
-2026/12/14 15:07:41 WARN login failed service=reader user=alice addr=::1
-2026/12/14 15:07:23 WARN login failed service=management user="evil addr=192.0.2.1 \"x" addr=127.0.0.1
+2026/12/14 15:06:33 WARN login failed service=reader user=mallory addr=127.0.0.1:563
+2026/12/14 15:07:41 WARN login failed service=reader user=alice addr=[::1]:119
+2026/12/14 15:07:23 WARN login failed service=management user="evil addr=192.0.2.1 \"x" addr=127.0.0.1:8443
 ```
 
-`service` is `transit` for an NNTP session before `MODE READER`, `reader` after it, `management` for the peers' web app, `web-reader` for the readers' web interface, or `admin` for the admin interface, and `addr` is the client's address, not its /64. The name is cut to 64 bytes and quoted when it holds a blank, a quote, an equals sign or a control character, so a name cannot forge a field or a line. A lockout logs its start and its end once each, with the address as counted (an IPv6 address as its /64):
+`service` is `transit` for an NNTP session before `MODE READER`, `reader` after it, `management` for the peers' web app, `web-reader` for the readers' web interface, or `admin` for the admin interface, and `addr` is the client's address, not its /64. After it comes the port of gonn to which the client connected, not the client's own. So you see which listener was used. It is the port on which gonn listens: behind a redirect or in a container that is, for example, 1119 and not 119, and behind a reverse proxy it is gonn's, not the proxy's. An IPv6 address is in brackets. The name is cut to 64 bytes and quoted when it holds a blank, a quote, an equals sign or a control character, so a name cannot forge a field or a line. A lockout logs its start and its end once each, with the address as counted (an IPv6 address as its /64):
 
 ```text
 2026/12/14 15:06:40 WARN login lockout started addr=127.0.0.1 until=2026-12-14T15:07:10.745+01:00
@@ -191,12 +191,12 @@ gonn's own lockout lasts minutes and is forgotten on restart. To block an addres
 
 ```ini
 [Definition]
-failregex = WARN login failed service=(?:transit|reader|management|web-reader|admin) user=(?:"(?:[^"\\]|\\.)*"|[^"\s]+) addr=<ADDR>$
+failregex = WARN login failed service=(?:transit|reader|management|web-reader|admin) user=(?:"(?:[^"\\]|\\.)*"|[^"\s]+) addr=\[?<ADDR>\]?(?::\d+)?$
 datepattern = ^%%Y/%%m/%%d %%H:%%M:%%S
 journalmatch = _SYSTEMD_UNIT=gonn.service
 ```
 
-The `user` part matches a plain name and a quoted one. `addr` is the last field of the line and a name cannot contain a line break, so the address fail2ban takes is always the client's, even when a hostile name contains `addr=`.
+The `user` part matches a plain name and a quoted one. The port after the address may be missing, so the filter also reads the lines of gonn up to v0.12.3. `addr` is the last field of the line and a name cannot contain a line break, so the address fail2ban takes is always the client's, even when a hostile name contains `addr=`.
 
 The attempts that a lockout refuses are not among these lines. By then the address has failed `GONN_LOGIN_LOCKOUT_AFTER` times or more, 20 by default, each with a line of its own. So keep `maxretry` below that number.
 

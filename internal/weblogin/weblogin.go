@@ -11,6 +11,7 @@
 package weblogin
 
 import (
+	"net"
 	"net/http"
 	"net/netip"
 	"sync/atomic"
@@ -128,7 +129,8 @@ func (g *Gate) check(w http.ResponseWriter, r *http.Request, service, name strin
 		return refuse()
 	}
 	if !verify() {
-		loginguard.LogFailure(service, name, addr)
+		listener, _ := r.Context().Value(http.LocalAddrContextKey).(net.Addr)
+		loginguard.LogFailure(service, name, addr, loginguard.Port(listener))
 		g.failures.Failed(service, name, addr)
 		g.failures.Count(kind, loginguard.Failed, addr)
 		fail(addr, account)

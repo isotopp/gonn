@@ -344,11 +344,11 @@ AUTHINFO PASS wrong
 481 Authentication rejected
 ```
 
-Port 563 tries the redirect too. The log must have the address of that machine:
+Port 563 tries the redirect too. The log must have the address of that machine, and after it the port in the container:
 
 ```console
 $ journalctl --user -u gonn | grep 'login failed'
-... WARN login failed service=transit user=nobody addr=198.51.100.7
+... WARN login failed service=transit user=nobody addr=198.51.100.7:1563
 ```
 
 A connection from the server to itself is no test. gonn sees it with another address, such as the server's own or one that Podman uses inside.

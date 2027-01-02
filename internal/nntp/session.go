@@ -325,7 +325,7 @@ func (s *nntpSession) authenticate(login, secret string) (bool, error) {
 		return refuse()
 	}
 	fail := func() (bool, error) {
-		loginguard.LogFailure(string(s.mode), login, addr)
+		loginguard.LogFailure(string(s.mode), login, addr, loginguard.Port(s.conn.LocalAddr()))
 		failures.Failed(string(s.mode), login, addr)
 		failures.Fail(addr, account)
 		failures.Count(service, loginguard.Failed, addr)

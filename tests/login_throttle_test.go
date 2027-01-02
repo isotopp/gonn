@@ -249,17 +249,17 @@ func TestRepeatedFailuresFromOneAddressAreDelayedThenLockedOut(t *testing.T) {
 		t.Fatalf("%d lockout start lines; want 1", n)
 	}
 
-	// One line per failure, and one for the three attempts refused during the
-	// lockout.
+	// One line per failure, with the port that was used, and one for the
+	// three attempts refused during the lockout.
 	if n := len(waitLogLines(t, s.log, "WARN login lockout refused attempts addr=127.0.0.1 count=3")); n != 1 {
 		t.Fatalf("%d lines for the refused attempts; want 1:\n%s", n, strings.Join(s.log.lines(), "\n"))
 	}
 	wantLines := []string{
-		loginFailed + "service=transit user=guess-1 addr=127.0.0.1",
-		loginFailed + "service=transit user=guess-2 addr=127.0.0.1",
-		loginFailed + "service=reader user=guess-3 addr=127.0.0.1",
-		loginFailed + "service=reader user=guess-4 addr=127.0.0.1",
-		loginFailed + "service=management user=guess-5 addr=127.0.0.1",
+		loginFailed + "service=transit user=guess-1 addr=" + transit,
+		loginFailed + "service=transit user=guess-2 addr=" + transit,
+		loginFailed + "service=reader user=guess-3 addr=" + transit,
+		loginFailed + "service=reader user=guess-4 addr=" + transit,
+		loginFailed + "service=management user=guess-5 addr=" + transitTestAddress(t, s.control("stats"), "management HTTPS"),
 	}
 	waitLogged(t, s.log, loginFailed, len(wantLines))
 	if got := failureLines(s); strings.Join(got, "\n") != strings.Join(wantLines, "\n") {
@@ -330,12 +330,15 @@ func TestAHostileLoginNameIsLoggedOnOneLine(t *testing.T) {
 		t.Fatalf("login failure lines:\n%s\nwant two", strings.Join(lines, "\n"))
 	}
 	for _, c := range []struct {
-		line, service, name string
-	}{{lines[0], "management", hostile[:64]}, {lines[1], "reader", `quote"and=equals`}} {
+		line, service, name, addr string
+	}{
+		{lines[0], "management", hostile[:64], transitTestAddress(t, s.control("stats"), "management HTTPS")},
+		{lines[1], "reader", `quote"and=equals`, s.readerAddress("implicit TLS")},
+	} {
 		rest, ok := strings.CutPrefix(c.line, loginFailed+"service="+c.service+" user=")
-		quoted, found := strings.CutSuffix(rest, " addr=127.0.0.1")
+		quoted, found := strings.CutSuffix(rest, " addr="+c.addr)
 		if !ok || !found {
-			t.Fatalf("login failure line %q; want service=%s user=<name> addr=127.0.0.1", c.line, c.service)
+			t.Fatalf("login failure line %q; want service=%s user=<name> addr=%s", c.line, c.service, c.addr)
 		}
 		name, err := strconv.Unquote(quoted)
 		if err != nil || name != c.name {

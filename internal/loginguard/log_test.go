@@ -31,22 +31,26 @@ func captureLog(t *testing.T) *bytes.Buffer {
 func TestLogFailureQuotesTheNameAndCutsItTo64Bytes(t *testing.T) {
 	buf := captureLog(t)
 	addr := netip.MustParseAddr("::ffff:192.0.2.7")
-	loginguard.LogFailure("reader", "plain-name", addr)
-	loginguard.LogFailure("management", "a\"b\nlevel=ERROR "+strings.Repeat("x", 80), addr)
+	loginguard.LogFailure("reader", "plain-name", addr, 563)
+	loginguard.LogFailure("management", "a\"b\nlevel=ERROR "+strings.Repeat("x", 80), addr, 563)
 	// 63 ASCII bytes and a two-byte rune: the cut keeps the rune whole by
 	// dropping it.
-	loginguard.LogFailure("transit", strings.Repeat("y", 63)+"é", addr)
+	loginguard.LogFailure("transit", strings.Repeat("y", 63)+"é", addr, 563)
 	// A name of the most bytes stays whole. One that has no start of a rune in its
 	// first 65 bytes leaves nothing to show.
-	loginguard.LogFailure("web", strings.Repeat("z", 64), addr)
-	loginguard.LogFailure("web", strings.Repeat("\x80", 65), addr)
+	loginguard.LogFailure("web", strings.Repeat("z", 64), addr, 563)
+	loginguard.LogFailure("web", strings.Repeat("\x80", 65), addr, 563)
+	loginguard.LogFailure("reader", "six", netip.MustParseAddr("2001:db8::7"), 119)
+	loginguard.LogFailure("reader", "no-port", addr, 0)
 
 	want := strings.Join([]string{
-		`level=WARN msg="login failed" service=reader user=plain-name addr=192.0.2.7`,
-		`level=WARN msg="login failed" service=management user="a\"b\nlevel=ERROR ` + strings.Repeat("x", 48) + `" addr=192.0.2.7`,
-		`level=WARN msg="login failed" service=transit user=` + strings.Repeat("y", 63) + ` addr=192.0.2.7`,
-		`level=WARN msg="login failed" service=web user=` + strings.Repeat("z", 64) + ` addr=192.0.2.7`,
-		`level=WARN msg="login failed" service=web user="" addr=192.0.2.7`,
+		`level=WARN msg="login failed" service=reader user=plain-name addr=192.0.2.7:563`,
+		`level=WARN msg="login failed" service=management user="a\"b\nlevel=ERROR ` + strings.Repeat("x", 48) + `" addr=192.0.2.7:563`,
+		`level=WARN msg="login failed" service=transit user=` + strings.Repeat("y", 63) + ` addr=192.0.2.7:563`,
+		`level=WARN msg="login failed" service=web user=` + strings.Repeat("z", 64) + ` addr=192.0.2.7:563`,
+		`level=WARN msg="login failed" service=web user="" addr=192.0.2.7:563`,
+		`level=WARN msg="login failed" service=reader user=six addr=[2001:db8::7]:119`,
+		`level=WARN msg="login failed" service=reader user=no-port addr=192.0.2.7`,
 	}, "\n") + "\n"
 	if buf.String() != want {
 		t.Fatalf("log:\n%s\nwant:\n%s", buf.String(), want)

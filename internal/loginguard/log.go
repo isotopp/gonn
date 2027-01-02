@@ -2,6 +2,7 @@ package loginguard
 
 import (
 	"log/slog"
+	"net"
 	"net/netip"
 
 	"github.com/isotopp/gonn/internal/logtext"
@@ -13,13 +14,29 @@ const maxLoggedName = 64
 // LogFailure logs a failed login, one line for each, so an operator's
 // fail2ban can act on it:
 //
-//	WARN login failed service=<service> user=<name> addr=<ip>
+//	WARN login failed service=<service> user=<name> addr=<ip>:<port>
+//
+// The address is the client's, and the port is the one of gonn that it connected
+// to, which tells the listeners apart. Without a port, port is 0 and left out. An
+// IPv6 address before a port is in brackets.
 //
 // The name is cut to 64 bytes, at a rune boundary, and is quoted when it
 // holds a blank, a quote, an equals sign or a control character, so a name
 // with a line break cannot forge a log line.
-func LogFailure(service, name string, addr netip.Addr) {
-	slog.Warn("login failed", "service", service, "user", logtext.Cut(name, maxLoggedName), "addr", addr.Unmap().String())
+func LogFailure(service, name string, addr netip.Addr, port uint16) {
+	from := addr.Unmap().String()
+	if addr.IsValid() && port != 0 {
+		from = netip.AddrPortFrom(addr.Unmap(), port).String()
+	}
+	slog.Warn("login failed", "service", service, "user", logtext.Cut(name, maxLoggedName), "addr", from)
+}
+
+// Port is the port of a listener's address, or 0 if it has none.
+func Port(listener net.Addr) uint16 {
+	if addr, ok := listener.(*net.TCPAddr); ok {
+		return addr.AddrPort().Port()
+	}
+	return 0
 }
 
 // LogSuccess logs a login to an account that can change or see the site:

@@ -7,9 +7,11 @@ What changed in each release of gonn, newest first, for the people who run a sit
 ### Features
 
 - **gonn can be installed with `go install`,** without a checkout: `CGO_ENABLED=0 go install github.com/isotopp/gonn/cmd/gonn@latest`. Releases up to v0.12.3 cannot be installed this way. See [chapter 3](docs/handbook/03-installing.md#without-a-checkout). Thanks to [RefurioAnachro](https://github.com/RefurioAnachro), who reported it ([#3](https://github.com/isotopp/gonn/issues/3)).
+- **The log says which port a failed login used.** `login failed` has it after the address of the client, as in `addr=192.0.2.7:563`. See [the log lines](docs/handbook/15-security.md#the-log-lines).
 
 ### Good to know
 
+- **If you use fail2ban, replace the filter before you upgrade.** The old one no longer finds the failed logins, and says nothing. See [the note on this upgrade](docs/handbook/16-upgrading.md#the-port-in-the-log-of-failed-logins-2027-01-02).
 - Nothing changes in the configuration or in the files of the site. Install the new version and restart gonn.
 
 ## v0.12.3 (2027-01-02)
