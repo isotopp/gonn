@@ -55,10 +55,6 @@ Small, kept on the list without a date:
 - **Legacy feeds, what was not tried.** They were tested with INN 2.8.0 (prerelease) over IPv4 ([T-05](done/2026-12-29-legacy-feeds/reports/T-05.md)). Not tried: IPv6 between two hosts, port 119 itself on both sides, and INN 2.6 and 2.7.
 - **fail2ban with gonn in a container.** The filter in [chapter 15](../docs/handbook/15-security.md#fail2ban) looks for `_SYSTEMD_UNIT=gonn.service`, which a unit of a user probably does not have, and chapter 18 says nothing about it. Not tried.
 - **Mutual TLS for peers:** a client certificate per peer, as a stronger identity than a login where addresses say nothing (cloud hosting). One possible way: export a public peer identity, import it under a configured peer name, and support rotation and revocation, with private keys staying local.
-- **`go install`** ([issue 3](https://github.com/isotopp/gonn/issues/3), 2026-12-30). It fails, since `go.mod` calls the module `gonn`; the documented way is `make build` in a checkout. A trial with the module renamed to `github.com/isotopp/gonn` could be installed with `go install github.com/isotopp/gonn/cmd/gonn@latest`, and ran. What it takes:
-  - the new name in `go.mod`, in the imports of about 665 Go files, and in the strings of a few tests. This conflicts with every open branch, so do it when few are open;
-  - `gonn version` takes the version from the build info if the Makefile has set none. Else it says `devel`;
-  - the command in [chapter 3](../docs/handbook/03-installing.md#build-the-executable), and a release, since `v0.10.0` stays as it is.
 
 - **Unknown groups, what is left** ([epic](done/2026-12-29-unknown-groups/user-stories.md), 2026-12-29). None of it is urgent:
   - A `newgroup` keeps its place in a full review list if its hierarchy comes to be carried later ([T-05](done/2026-12-29-unknown-groups/reports/T-05.md#not-covered)).

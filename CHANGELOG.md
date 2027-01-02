@@ -2,6 +2,16 @@
 
 What changed in each release of gonn, newest first, for the people who run a site and the people who use one.
 
+## Unreleased
+
+### Features
+
+- **gonn can be installed with `go install`,** without a checkout: `CGO_ENABLED=0 go install github.com/isotopp/gonn/cmd/gonn@latest`. Releases up to v0.12.3 cannot be installed this way. See [chapter 3](docs/handbook/03-installing.md#without-a-checkout). Thanks to [RefurioAnachro](https://github.com/RefurioAnachro), who reported it ([#3](https://github.com/isotopp/gonn/issues/3)).
+
+### Good to know
+
+- Nothing changes in the configuration or in the files of the site. Install the new version and restart gonn.
+
 ## v0.12.3 (2027-01-02)
 
 The button to go on in the web newsreader stays in its place.

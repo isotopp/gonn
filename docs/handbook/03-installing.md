@@ -16,7 +16,7 @@ Before you start, decide your site's Netnews name (its Path identity) and the ho
 ## Requirements
 
 - Linux or macOS. gonn uses platform-specific calls to preallocate and flush article storage and is tested only on these two. For NetBSD, see [below](#netbsd).
-- Go 1.27.5 or later, to build; earlier releases lack two fixes in the standard library that gonn needs. The build needs no network access: dependencies are vendored.
+- Go 1.27.5 or later, to build; earlier releases lack two fixes in the standard library that gonn needs. The build from a checkout needs no network access: dependencies are vendored.
 - Disk space for article storage. A new site creates buffers of 1 GiB, 256 MiB and 64 MiB; a real feed needs far more (chapter 6).
 - A host name with forward and reverse DNS, and a TLS certificate for it, if peers or readers connect over the internet.
 
@@ -43,6 +43,18 @@ install -o root -g root -m 0755 gonn /usr/local/bin/gonn
 ```
 
 The executable contains the web apps of the management service and this handbook, so there are no other files to install.
+
+### Without a checkout
+
+Go can also download the latest release and build it. This needs network access:
+
+```sh
+CGO_ENABLED=0 go install github.com/isotopp/gonn/cmd/gonn@latest
+```
+
+The executable is then in the directory `bin` below the one that `go env GOPATH` prints, unless you have set `GOBIN`. For a server, install it as root from there, as above. To get a certain release, name it in place of `latest`, such as `@v1.2.3`. Releases up to v0.12.3 cannot be installed this way.
+
+`gonn version` prints the release, and `unknown` for the commit.
 
 ### NetBSD
 

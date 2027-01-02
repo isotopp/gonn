@@ -13,7 +13,7 @@ commit ad6166d24f6ef5d49bbc6b48ea9a8557086ee5bd
 go1.27.5
 ```
 
-`make build` sets the version from the git tags ([below](#version-numbers)); a binary built with plain `go build` says `devel`. A commit followed by `(modified)` means the build had uncommitted changes. The Go toolchain reads the same build information:
+`make build` sets the version from the git tags ([below](#version-numbers)); `go install` knows the release, but not the commit; a binary built with plain `go build` says `devel`. A commit followed by `(modified)` means the build had uncommitted changes. The Go toolchain reads the same build information:
 
 ```console
 $ go version -m /usr/local/bin/gonn | grep vcs
@@ -300,7 +300,7 @@ A release is a git tag on `main` with the form `vMAJOR.MINOR.PATCH`, such as `v0
 | `v0.1.0-14-ga7d503b` | built 14 commits after it, at commit `a7d503b` |
 | `a7d503b` | built before the first release |
 | one of these with `-dirty` | built with uncommitted changes |
-| `devel` | built without `make` or without the repository |
+| `devel` | built with plain `go build`, or without the repository |
 
 While the major version is 0:
 
