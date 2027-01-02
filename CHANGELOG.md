@@ -2,6 +2,12 @@
 
 What changed in each release of gonn, newest first, for the people who run a site and the people who use one.
 
+## Unreleased
+
+### Fixes
+
+- **The green button to go on stays at the right in the web newsreader.** On a tablet, or a phone held sideways, it jumped to the left whenever the buttons at the bottom needed a second line.
+
 ## v0.12.2 (2027-01-01)
 
 A thread can be read in its tree, and long quotations stay readable.

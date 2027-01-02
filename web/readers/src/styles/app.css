@@ -443,7 +443,8 @@
   /* A second line of buttons rather than a main button that says nothing. */
   .app-footer { flex-wrap: wrap; row-gap: var(--space-1); }
   .app-footer .button { white-space: nowrap; }
-  .app-footer .go { max-width: 100%; }
+  /* In the second line too it stays at the right, under the same finger. */
+  .app-footer .go { max-width: 100%; margin-inline-start: auto; }
 }
 
 /* As narrow as a phone. main.tsx has the same width. */
