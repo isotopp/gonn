@@ -2,7 +2,13 @@
 
 What changed in each release of gonn, newest first, for the people who run a site and the people who use one.
 
-## Unreleased
+## v0.13.0 (2027-01-02)
+
+gonn installs with one command, and failed logins are easier to explain.
+
+### ⚠️ Action required
+
+- **If you use fail2ban, replace the filter before you upgrade.** The old one no longer finds the failed logins, and says nothing. See [the note on this upgrade](docs/handbook/16-upgrading.md#the-port-in-the-log-of-failed-logins-2027-01-02).
 
 ### Features
 
@@ -12,7 +18,6 @@ What changed in each release of gonn, newest first, for the people who run a sit
 
 ### Good to know
 
-- **If you use fail2ban, replace the filter before you upgrade.** The old one no longer finds the failed logins, and says nothing. See [the note on this upgrade](docs/handbook/16-upgrading.md#the-port-in-the-log-of-failed-logins-2027-01-02).
 - Nothing changes in the configuration or in the files of the site. Install the new version and restart gonn.
 
 ## v0.12.3 (2027-01-02)
