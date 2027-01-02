@@ -2,11 +2,17 @@
 
 What changed in each release of gonn, newest first, for the people who run a site and the people who use one.
 
-## Unreleased
+## v0.12.3 (2027-01-02)
+
+The button to go on in the web newsreader stays in its place.
 
 ### Fixes
 
 - **The green button to go on stays at the right in the web newsreader.** On a tablet, or a phone held sideways, it jumped to the left whenever the buttons at the bottom needed a second line.
+
+### Good to know
+
+- Nothing changes in the configuration or in the files of the site. Install the new version and restart gonn.
 
 ## v0.12.2 (2027-01-01)
 
