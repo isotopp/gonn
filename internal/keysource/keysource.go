@@ -11,7 +11,7 @@ package keysource
 import (
 	"slices"
 
-	"gonn/internal/pgpcontrol"
+	"github.com/isotopp/gonn/internal/pgpcontrol"
 )
 
 // The addresses of the published files. The one of the ISC has the keys of a

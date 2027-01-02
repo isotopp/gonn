@@ -5,7 +5,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"gonn/internal/latency"
+	"github.com/isotopp/gonn/internal/latency"
 )
 
 // ReaderCommand is a group of commands of newsreaders.

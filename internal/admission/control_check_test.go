@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/admission"
-	"gonn/internal/checkgroups"
-	"gonn/internal/controlkeys"
-	"gonn/internal/counters"
-	"gonn/internal/pgpcontrol"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/checkgroups"
+	"github.com/isotopp/gonn/internal/controlkeys"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/pgpcontrol"
 )
 
 // fakeChecker stands in for the keys. It answers with the next of

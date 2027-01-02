@@ -27,7 +27,7 @@ import (
 	"slices"
 	"sync"
 
-	"gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/peers"
 )
 
 // Flow is the link state of every peer. Use New to create one.

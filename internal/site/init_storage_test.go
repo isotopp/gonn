@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/controlkeys"
+	"github.com/isotopp/gonn/internal/controlkeys"
 )
 
 // entryNames returns the names in dir, sorted.

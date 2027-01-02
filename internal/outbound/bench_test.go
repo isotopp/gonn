@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/peers"
 )
 
 // BenchmarkSlowDownstream delivers a backlog to a downstream that takes a

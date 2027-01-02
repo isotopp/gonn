@@ -6,8 +6,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"gonn/internal/articletext"
-	"gonn/internal/spamrules"
+	"github.com/isotopp/gonn/internal/articletext"
+	"github.com/isotopp/gonn/internal/spamrules"
 )
 
 // maxText is how much of a body is read as text, in bytes. The rules search no more.

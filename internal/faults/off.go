@@ -7,7 +7,7 @@ import (
 	"os"
 	"time"
 
-	"gonn/internal/keysource"
+	"github.com/isotopp/gonn/internal/keysource"
 )
 
 // Set is the fault hooks of a site. Without the gonnfaults tag it has none.

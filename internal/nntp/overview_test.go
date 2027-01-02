@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/articles"
-	"gonn/internal/articles/articlestest"
-	"gonn/internal/groups"
-	"gonn/internal/reader"
-	"gonn/internal/spool"
-	"gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/articles/articlestest"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/storage"
 )
 
 func TestOverviewSkipsAnExpiredIndexEntryAfterMessageIDIsFiledElsewhere(t *testing.T) {

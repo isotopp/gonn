@@ -10,13 +10,13 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/articles"
-	"gonn/internal/groups"
-	"gonn/internal/moderators"
-	"gonn/internal/reader"
-	"gonn/internal/readerapi"
-	"gonn/internal/submission"
-	"gonn/internal/userdb"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/moderators"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/readerapi"
+	"github.com/isotopp/gonn/internal/submission"
+	"github.com/isotopp/gonn/internal/userdb"
 )
 
 const (

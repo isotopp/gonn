@@ -3,9 +3,9 @@ package main
 import (
 	"path/filepath"
 
-	"gonn/internal/faults"
-	"gonn/internal/metrichistory"
-	"gonn/internal/site"
+	"github.com/isotopp/gonn/internal/faults"
+	"github.com/isotopp/gonn/internal/metrichistory"
+	"github.com/isotopp/gonn/internal/site"
 )
 
 // showsMetrics reports whether a web interface is on that has charts, for which gonn

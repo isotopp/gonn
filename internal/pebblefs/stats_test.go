@@ -10,7 +10,7 @@ import (
 
 	"github.com/cockroachdb/pebble/v2"
 
-	"gonn/internal/pebblefs"
+	"github.com/isotopp/gonn/internal/pebblefs"
 )
 
 // What Pebble counts itself is the measure of what the Disk counts.

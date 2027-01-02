@@ -13,8 +13,8 @@ import (
 	"sync"
 	"testing"
 
-	"gonn/internal/article"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 func TestReaderWithdrawsOwnedPosts(t *testing.T) {

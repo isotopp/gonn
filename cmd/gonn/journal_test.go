@@ -16,16 +16,16 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/admins"
-	"gonn/internal/admission"
-	"gonn/internal/control"
-	"gonn/internal/metadata"
-	"gonn/internal/password"
-	"gonn/internal/peers"
-	"gonn/internal/reader"
-	"gonn/internal/spamdesk"
-	"gonn/internal/spamfilter"
-	"gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/admins"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/password"
+	"github.com/isotopp/gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/spamdesk"
+	"github.com/isotopp/gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/storage"
 )
 
 // journalFunc is a journal for tests.

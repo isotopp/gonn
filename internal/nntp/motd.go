@@ -3,7 +3,7 @@ package nntp
 import (
 	"context"
 
-	"gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/reader"
 )
 
 // listMotd answers LIST MOTD (RFC 6048 §2.5).

@@ -11,11 +11,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"gonn/internal/admissionstate"
-	"gonn/internal/control"
-	"gonn/internal/journal"
-	"gonn/internal/metadata"
-	"gonn/internal/site"
+	"github.com/isotopp/gonn/internal/admissionstate"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/journal"
+	"github.com/isotopp/gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/site"
 )
 
 // reportingJournal is the metadata store as the journal. An entry that the store cannot

@@ -9,9 +9,9 @@ import (
 	"net/http"
 	"time"
 
-	"gonn/internal/counters"
-	"gonn/internal/metrichistory"
-	"gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/metrichistory"
+	"github.com/isotopp/gonn/internal/peers"
 )
 
 const statisticsRoute = "/peers/api/v1/{peer}/statistics"

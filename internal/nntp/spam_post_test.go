@@ -6,13 +6,13 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/postlimit"
-	"gonn/internal/reader"
-	"gonn/internal/spamfilter"
-	"gonn/internal/spamhits"
-	"gonn/internal/spamrules"
-	"gonn/internal/submission"
-	"gonn/internal/submission/submissiontest"
+	"github.com/isotopp/gonn/internal/postlimit"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/spamhits"
+	"github.com/isotopp/gonn/internal/spamrules"
+	"github.com/isotopp/gonn/internal/submission"
+	"github.com/isotopp/gonn/internal/submission/submissiontest"
 )
 
 const (

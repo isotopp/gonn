@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/articles"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 // brokenStore is an article store that says it takes no articles, or cannot

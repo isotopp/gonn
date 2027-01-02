@@ -10,9 +10,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"gonn/internal/control"
-	"gonn/internal/spamdesk"
-	"gonn/internal/spamrules"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/spamdesk"
+	"github.com/isotopp/gonn/internal/spamrules"
 )
 
 const (

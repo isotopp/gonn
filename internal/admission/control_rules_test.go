@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/admission"
-	"gonn/internal/checkgroups"
-	"gonn/internal/controlkeys"
-	"gonn/internal/proposals"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/checkgroups"
+	"github.com/isotopp/gonn/internal/controlkeys"
+	"github.com/isotopp/gonn/internal/proposals"
 )
 
 // waiting is a message on the review list of the model.

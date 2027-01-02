@@ -4,8 +4,8 @@ import (
 	"context"
 	"log/slog"
 
-	"gonn/internal/control"
-	"gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/metadata"
 )
 
 // accountsOf returns those of names that are accounts of a service, as the log names it.

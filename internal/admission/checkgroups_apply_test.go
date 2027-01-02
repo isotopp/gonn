@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/admission"
-	"gonn/internal/checkgroups"
-	"gonn/internal/control"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/checkgroups"
+	"github.com/isotopp/gonn/internal/control"
 )
 
 func (s *reviewSite) compare(id string) admission.CheckgroupsComparison {

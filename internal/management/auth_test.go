@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/loginguard"
-	"gonn/internal/management"
-	"gonn/internal/peers"
-	"gonn/internal/reader"
-	"gonn/internal/userdb"
+	"github.com/isotopp/gonn/internal/loginguard"
+	"github.com/isotopp/gonn/internal/management"
+	"github.com/isotopp/gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/userdb"
 )
 
 func TestASubscriptionNeedsALoginOfThatPeer(t *testing.T) {

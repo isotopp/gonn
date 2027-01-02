@@ -3,7 +3,7 @@ package controlkeys
 import (
 	"strings"
 
-	"gonn/internal/pgpcontrol"
+	"github.com/isotopp/gonn/internal/pgpcontrol"
 )
 
 // State is what a check says about a control message, in the words of the

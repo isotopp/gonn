@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/metadata"
 )
 
 // A site gets the group junk without a restart. What is in it is not offered to

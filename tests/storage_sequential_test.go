@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/articles"
-	"gonn/internal/sitefile"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 // ringMembers is the member list of the metabuf "ring" in list order. A

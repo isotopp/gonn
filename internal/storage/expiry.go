@@ -7,8 +7,8 @@ import (
 	"log/slog"
 	"time"
 
-	"gonn/internal/articles"
-	"gonn/internal/site"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/site"
 )
 
 // BeginExpiry marks daily expiry as running: it waits for a wrap sweep pass

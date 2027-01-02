@@ -54,14 +54,14 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"gonn/internal/admission"
-	"gonn/internal/articles"
-	"gonn/internal/gate"
-	"gonn/internal/headerfile"
-	"gonn/internal/postlimit"
-	"gonn/internal/searchlimit"
-	"gonn/internal/storage"
-	"gonn/internal/submission"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/gate"
+	"github.com/isotopp/gonn/internal/headerfile"
+	"github.com/isotopp/gonn/internal/postlimit"
+	"github.com/isotopp/gonn/internal/searchlimit"
+	"github.com/isotopp/gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/submission"
 )
 
 // ArticleStore is what reading needs from the article store. Posts go

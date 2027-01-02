@@ -3,10 +3,10 @@ package headerfollow
 import (
 	"bytes"
 
-	"gonn/internal/articles"
-	"gonn/internal/articletext"
-	"gonn/internal/headerfile"
-	"gonn/internal/threads"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/articletext"
+	"github.com/isotopp/gonn/internal/headerfile"
+	"github.com/isotopp/gonn/internal/threads"
 )
 
 // row makes the row of an article. ok is false if it has none: the article is gone or

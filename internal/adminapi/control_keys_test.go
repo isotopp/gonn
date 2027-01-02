@@ -8,9 +8,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/control"
-	"gonn/internal/controlkeys"
-	"gonn/internal/keysource"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/controlkeys"
+	"github.com/isotopp/gonn/internal/keysource"
 )
 
 const (

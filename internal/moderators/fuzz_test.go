@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/article"
-	"gonn/internal/groups"
-	"gonn/internal/moderators"
-	"gonn/internal/submission"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/moderators"
+	"github.com/isotopp/gonn/internal/submission"
 )
 
 // FuzzMail checks that a post can add no field to the mail to a moderator beside

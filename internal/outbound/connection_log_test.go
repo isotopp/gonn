@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/counters"
-	"gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/peers"
 )
 
 // The same failure is logged once an hour, another one after a minute, and

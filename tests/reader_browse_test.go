@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 func TestReaderBrowseTransitArticles(t *testing.T) {

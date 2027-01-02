@@ -10,7 +10,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/control"
+	"github.com/isotopp/gonn/internal/control"
 )
 
 // readers are the accounts of a stand-in for the daemon, with two actions of the real

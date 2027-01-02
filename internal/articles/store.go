@@ -18,9 +18,9 @@ import (
 	"github.com/cockroachdb/pebble/v2/bloom"
 	"github.com/cockroachdb/pebble/v2/vfs"
 
-	"gonn/internal/latency"
-	"gonn/internal/pebblefs"
-	"gonn/internal/writebatch"
+	"github.com/isotopp/gonn/internal/latency"
+	"github.com/isotopp/gonn/internal/pebblefs"
+	"github.com/isotopp/gonn/internal/writebatch"
 )
 
 // Dirname is the name of a site's article store in its storage directory.

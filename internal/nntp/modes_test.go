@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/loginguard"
-	"gonn/internal/nntp"
-	"gonn/internal/site"
+	"github.com/isotopp/gonn/internal/loginguard"
+	"github.com/isotopp/gonn/internal/nntp"
+	"github.com/isotopp/gonn/internal/site"
 )
 
 // The modes of a session (ADR 0001 of the one-nntp-listener epic): every

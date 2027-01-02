@@ -9,7 +9,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"gonn/docs"
+	"github.com/isotopp/gonn/docs"
 )
 
 // The rules of alerts.yml are the ones that the list has, with its limits: each

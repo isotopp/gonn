@@ -16,9 +16,9 @@ import (
 	"syscall"
 	"time"
 
-	"gonn/internal/admissionstate"
-	"gonn/internal/disksync"
-	"gonn/internal/keysource"
+	"github.com/isotopp/gonn/internal/admissionstate"
+	"github.com/isotopp/gonn/internal/disksync"
+	"github.com/isotopp/gonn/internal/keysource"
 )
 
 // holdPoll is how often a held sync looks at the fault file again.

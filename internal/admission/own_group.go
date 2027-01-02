@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 
-	"gonn/internal/article"
-	"gonn/internal/counters"
-	"gonn/internal/groups"
-	"gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/storage"
 )
 
 // NoRoomFor says why a site cannot have an own group (groups.IsOwn), or nil if it

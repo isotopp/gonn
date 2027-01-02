@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/password"
-	"gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/password"
+	"github.com/isotopp/gonn/internal/peers"
 )
 
 // Hashing is slow (64 MiB Argon2id), so the tests share two verifiers.

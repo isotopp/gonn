@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/sitefile"
 
 	"go.yaml.in/yaml/v3"
 )

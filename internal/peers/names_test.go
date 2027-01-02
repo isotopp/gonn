@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/peers"
 )
 
 // What the browser takes too (web/admin/src/logic/peers.test.ts and web/peers/src/connection.test.ts).

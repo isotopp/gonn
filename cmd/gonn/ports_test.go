@@ -8,7 +8,7 @@ import (
 	"syscall"
 	"testing"
 
-	"gonn/internal/control"
+	"github.com/isotopp/gonn/internal/control"
 )
 
 // Who asks for a port that gonn itself has must not go and look for another program.

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/sitefile"
 )
 
 // RuleList is the reply of storage rule list: the configuration in effect, and the

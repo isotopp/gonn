@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/reader"
 )
 
 // The message of the day (RFC 6048 §2.5, US-10): UTF-8, no control

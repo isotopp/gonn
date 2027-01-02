@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/admission"
 )
 
 // group list carries the groups by name with their moderation state as a

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/postlimit"
+	"github.com/isotopp/gonn/internal/postlimit"
 )
 
 // limitedAccounts is a site directory with one account, alice.

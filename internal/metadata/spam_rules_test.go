@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/metadata"
 )
 
 func TestSpamRuleHits(t *testing.T) {

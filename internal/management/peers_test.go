@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/counters"
-	"gonn/internal/management"
-	"gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/management"
+	"github.com/isotopp/gonn/internal/peers"
 )
 
 // TestPathIdentitiesAreSetKeptAndCleared checks the --path-identity

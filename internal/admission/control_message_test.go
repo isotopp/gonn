@@ -13,15 +13,15 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/admission"
-	"gonn/internal/article"
-	"gonn/internal/articles"
-	"gonn/internal/articles/articlestest"
-	"gonn/internal/checkgroups"
-	"gonn/internal/counters"
-	"gonn/internal/journal"
-	"gonn/internal/metadata"
-	"gonn/internal/site"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/articles/articlestest"
+	"github.com/isotopp/gonn/internal/checkgroups"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/journal"
+	"github.com/isotopp/gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/site"
 )
 
 // reviewSite is an admission service over a site directory and its stores,

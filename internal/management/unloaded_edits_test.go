@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/management"
-	"gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/management"
+	"github.com/isotopp/gonn/internal/peers"
 )
 
 const notLoaded = " has changes that are not loaded yet; run gonn reload, or undo them"

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/threads"
+	"github.com/isotopp/gonn/internal/threads"
 )
 
 func TestBaseSubject(t *testing.T) {

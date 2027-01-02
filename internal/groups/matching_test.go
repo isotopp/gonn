@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/groups"
 )
 
 func TestMatching(t *testing.T) {

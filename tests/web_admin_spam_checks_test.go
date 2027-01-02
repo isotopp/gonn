@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/control"
-	siteconfig "gonn/internal/site"
-	"gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/control"
+	siteconfig "github.com/isotopp/gonn/internal/site"
+	"github.com/isotopp/gonn/internal/spamfilter"
 )
 
 // A check goes from report to drop and back in the browser, on a site without a buffer

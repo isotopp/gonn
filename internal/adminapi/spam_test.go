@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/control"
-	"gonn/internal/metrichistory"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/metrichistory"
 )
 
 // spam-read-only.json is spam.json without the names of rules, the reader who sends a

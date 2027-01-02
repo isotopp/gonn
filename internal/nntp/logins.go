@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/counters"
 )
 
 const (

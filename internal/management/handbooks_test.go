@@ -6,9 +6,9 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"gonn/internal/handbooks"
-	"gonn/internal/management"
-	"gonn/internal/site"
+	"github.com/isotopp/gonn/internal/handbooks"
+	"github.com/isotopp/gonn/internal/management"
+	"github.com/isotopp/gonn/internal/site"
 )
 
 // The handbooks are there whatever the switches of the apps say.

@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/controlkeys"
-	"gonn/internal/keysource"
-	"gonn/internal/keysource/keysourcetest"
-	"gonn/internal/pgpcontrol"
+	"github.com/isotopp/gonn/internal/controlkeys"
+	"github.com/isotopp/gonn/internal/keysource"
+	"github.com/isotopp/gonn/internal/keysource/keysourcetest"
+	"github.com/isotopp/gonn/internal/pgpcontrol"
 )
 
 // key returns the entry for a file, and the key in it.

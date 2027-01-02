@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/submission/submissiontest"
+	"github.com/isotopp/gonn/internal/submission/submissiontest"
 )
 
 // moderatedGroup is the moderated group both sites carry. INN's moderators

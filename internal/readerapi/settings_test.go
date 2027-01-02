@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/readerapi"
-	"gonn/internal/userdb"
+	"github.com/isotopp/gonn/internal/readerapi"
+	"github.com/isotopp/gonn/internal/userdb"
 )
 
 const settingsPath = readerapi.Prefix + "settings"

@@ -9,16 +9,16 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/admission"
-	"gonn/internal/article"
-	"gonn/internal/articles"
-	"gonn/internal/articles/articlestest"
-	"gonn/internal/counters"
-	"gonn/internal/groups"
-	"gonn/internal/metadata"
-	"gonn/internal/site"
-	"gonn/internal/spool"
-	"gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/articles/articlestest"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/site"
+	"github.com/isotopp/gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/storage"
 )
 
 // transferSite is an admission service with storage, two carried groups,

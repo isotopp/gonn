@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/spool"
 
-	"gonn/internal/site"
+	"github.com/isotopp/gonn/internal/site"
 )
 
 func TestCancelLocalWithdrawalAndOrdinaryRelay(t *testing.T) {

@@ -18,9 +18,9 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/disksync"
-	"gonn/internal/site"
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/disksync"
+	"github.com/isotopp/gonn/internal/site"
+	"github.com/isotopp/gonn/internal/sitefile"
 )
 
 // controlTestBase is where test sites go: $TMPDIR when the control socket

@@ -3,7 +3,7 @@ package nntp_test
 import (
 	"testing"
 
-	"gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/reader"
 )
 
 // LIST MOTD of RFC 6048 §2.5: 215 with the message dot-stuffed in CRLF

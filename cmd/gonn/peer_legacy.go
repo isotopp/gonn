@@ -6,8 +6,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"gonn/internal/control"
-	"gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/peers"
 )
 
 func peerLegacyCommand(site *string) *cobra.Command {

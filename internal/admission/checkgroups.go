@@ -9,12 +9,12 @@ import (
 	"path/filepath"
 	"slices"
 
-	"gonn/internal/article"
-	"gonn/internal/checkgroups"
-	"gonn/internal/controlkeys"
-	"gonn/internal/groups"
-	"gonn/internal/logtext"
-	"gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/checkgroups"
+	"github.com/isotopp/gonn/internal/controlkeys"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/logtext"
+	"github.com/isotopp/gonn/internal/metadata"
 )
 
 // isCheckgroups reports whether the article's one Control header is a

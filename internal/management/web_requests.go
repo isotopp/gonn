@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strings"
 
-	"gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/counters"
 )
 
 // countRequests counts the requests to the admin interface and to the peers' interface,

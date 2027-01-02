@@ -13,15 +13,15 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/admission"
-	"gonn/internal/articles"
-	"gonn/internal/articles/articlestest"
-	"gonn/internal/control"
-	"gonn/internal/groups"
-	"gonn/internal/spamfilter"
-	"gonn/internal/spamrules"
-	"gonn/internal/spool"
-	"gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/articles/articlestest"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/spamrules"
+	"github.com/isotopp/gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/storage"
 )
 
 var casino = TriedRule{Described: spamrules.Rule{Field: "body", Pattern: "casino"}}

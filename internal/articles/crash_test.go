@@ -20,7 +20,7 @@ import (
 
 	"github.com/cockroachdb/pebble/v2/vfs"
 
-	"gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/articles"
 )
 
 // times returns how often to repeat a test: the value of the environment

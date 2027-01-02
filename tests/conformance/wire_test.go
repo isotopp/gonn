@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/nntpwire"
+	"github.com/isotopp/gonn/internal/nntpwire"
 )
 
 // RFC 3977 section 3.1.1: a line of a data block that starts with "." gets

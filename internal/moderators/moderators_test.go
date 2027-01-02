@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/moderators"
+	"github.com/isotopp/gonn/internal/moderators"
 )
 
 func parse(t *testing.T, text string) moderators.List {

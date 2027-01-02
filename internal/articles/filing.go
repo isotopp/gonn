@@ -10,8 +10,8 @@ import (
 
 	"github.com/cockroachdb/pebble/v2"
 
-	"gonn/internal/spool"
-	"gonn/internal/writebatch"
+	"github.com/isotopp/gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/writebatch"
 )
 
 // maxDateAhead is how long before its date an article can have arrived.

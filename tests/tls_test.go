@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/sitefile"
 )
 
 // tlsListener is one TLS endpoint of the daemon, found by its stats label.

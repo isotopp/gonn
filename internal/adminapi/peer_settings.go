@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strconv"
 
-	"gonn/internal/control"
+	"github.com/isotopp/gonn/internal/control"
 )
 
 // The calls that set up and change what is agreed with a peer. The daemon decides what

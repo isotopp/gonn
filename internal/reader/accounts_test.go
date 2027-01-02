@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/password"
+	"github.com/isotopp/gonn/internal/password"
 )
 
 func TestReaderAccountIDMigrationPersistsOnlyValidatedAccounts(t *testing.T) {

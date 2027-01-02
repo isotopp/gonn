@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"gonn/internal/doctable"
+	"github.com/isotopp/gonn/internal/doctable"
 )
 
 const (
@@ -43,7 +43,7 @@ var appliedFields = []string{"command", "group", "scope", "changes", "added", "c
 
 // source is the source of the gonn command, which takes a second to read.
 var source = sync.OnceValues(func() ([]Message, error) {
-	s, leftOut, err := Load(true, "gonn/cmd/gonn")
+	s, leftOut, err := Load(true, "github.com/isotopp/gonn/cmd/gonn")
 	if err != nil {
 		return nil, err
 	}

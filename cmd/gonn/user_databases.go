@@ -8,8 +8,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"gonn/internal/control"
-	"gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/reader"
 )
 
 // usersDir is the directory of the web readers' databases, in the

@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"gonn/internal/password"
+	"github.com/isotopp/gonn/internal/password"
 )
 
 // What the browser takes too (web/admin/src/logic/readers.test.ts).

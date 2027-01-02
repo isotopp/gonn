@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"gonn/internal/article"
-	"gonn/internal/sitefile"
-	"gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/spamfilter"
 
 	"go.yaml.in/yaml/v3"
 )

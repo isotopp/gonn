@@ -14,7 +14,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/peers"
 )
 
 // The tests run in a synctest bubble, so its clock stands in for the real one.

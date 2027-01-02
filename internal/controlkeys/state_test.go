@@ -3,7 +3,7 @@ package controlkeys
 import (
 	"testing"
 
-	"gonn/internal/pgpcontrol"
+	"github.com/isotopp/gonn/internal/pgpcontrol"
 )
 
 // Each verdict has one state. The words are those of pgpcontrol, and only a

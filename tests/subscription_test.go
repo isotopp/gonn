@@ -7,7 +7,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/peers"
 )
 
 func TestOperatorWidensPeerSubscriptionLimits(t *testing.T) {

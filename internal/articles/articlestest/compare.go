@@ -10,7 +10,7 @@ import (
 	"slices"
 	"time"
 
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 const (

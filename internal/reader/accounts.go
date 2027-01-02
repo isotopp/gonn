@@ -12,10 +12,10 @@ import (
 	"strconv"
 	"strings"
 
-	"gonn/internal/groups"
-	"gonn/internal/password"
-	"gonn/internal/postlimit"
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/password"
+	"github.com/isotopp/gonn/internal/postlimit"
+	"github.com/isotopp/gonn/internal/sitefile"
 )
 
 // AccountsFile is the reader account file in the nnrp directory.

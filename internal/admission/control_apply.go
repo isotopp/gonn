@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"gonn/internal/checkgroups"
-	"gonn/internal/groups"
-	"gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/checkgroups"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/metadata"
 )
 
 const (

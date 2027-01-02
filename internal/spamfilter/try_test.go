@@ -3,7 +3,7 @@ package spamfilter
 import (
 	"testing"
 
-	"gonn/internal/spamrules"
+	"github.com/isotopp/gonn/internal/spamrules"
 )
 
 // A try finds what a rule in use finds, whatever its action and its last day, and

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/article"
+	"github.com/isotopp/gonn/internal/article"
 )
 
 // Names in From and Approved are often in a legacy character set. An encoded

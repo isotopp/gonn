@@ -11,9 +11,9 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
-	"gonn/internal/control"
-	"gonn/internal/management"
-	"gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/management"
+	"github.com/isotopp/gonn/internal/storage"
 )
 
 // errNotConfirmed is the refusal of a confirmation prompt. It is a plain

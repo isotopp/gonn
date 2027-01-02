@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/articles"
 )
 
 // faultyModel is a model with a fault put in on purpose.

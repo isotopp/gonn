@@ -9,10 +9,10 @@ import (
 	"sync"
 	"testing"
 
-	"gonn/internal/admission"
-	"gonn/internal/control"
-	"gonn/internal/counters"
-	"gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/groups"
 )
 
 // create sends the groups without a question, and returns the output.

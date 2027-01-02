@@ -16,9 +16,9 @@ import (
 
 	"github.com/cockroachdb/pebble/v2/vfs"
 
-	"gonn/internal/articles"
-	"gonn/internal/pebblefs"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/pebblefs"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 var start = time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)

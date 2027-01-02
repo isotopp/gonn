@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/admission"
-	"gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/groups"
 )
 
 func TestFindGroups(t *testing.T) {

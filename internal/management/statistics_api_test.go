@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/management"
-	"gonn/internal/metrichistory"
-	"gonn/internal/outbound"
-	"gonn/internal/peerflow"
-	"gonn/internal/peerqueue"
-	"gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/management"
+	"github.com/isotopp/gonn/internal/metrichistory"
+	"github.com/isotopp/gonn/internal/outbound"
+	"github.com/isotopp/gonn/internal/peerflow"
+	"github.com/isotopp/gonn/internal/peerqueue"
+	"github.com/isotopp/gonn/internal/peers"
 )
 
 // The statistics have the login and the refusals of the subscription, and each peer gets

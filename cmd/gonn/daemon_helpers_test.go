@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/disksync"
-	"gonn/internal/site"
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/disksync"
+	"github.com/isotopp/gonn/internal/site"
+	"github.com/isotopp/gonn/internal/sitefile"
 )
 
 // Copies of the daemon test helpers in tests/, for the test that stays in

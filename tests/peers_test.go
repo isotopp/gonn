@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/management"
+	"github.com/isotopp/gonn/internal/management"
 )
 
 func TestConfigureFeedDirections(t *testing.T) {

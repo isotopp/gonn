@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"gonn/internal/control"
-	"gonn/internal/keysource"
-	"gonn/internal/pgpcontrol"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/keysource"
+	"github.com/isotopp/gonn/internal/pgpcontrol"
 )
 
 // Refresh is what came of fetching the published copies of a site's keys.

@@ -8,8 +8,8 @@ import (
 	"syscall"
 	"testing"
 
-	"gonn/internal/peerqueue"
-	"gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/peerqueue"
+	"github.com/isotopp/gonn/internal/peers"
 )
 
 // queueDisk makes every write of a queue fail as on a full disk while full is

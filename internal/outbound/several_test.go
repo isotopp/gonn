@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/nntpwire"
-	"gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/nntpwire"
+	"github.com/isotopp/gonn/internal/peers"
 )
 
 // market plays a downstream that takes every article over as many sessions

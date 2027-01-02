@@ -6,10 +6,10 @@ import (
 	"strings"
 	"time"
 
-	"gonn/internal/control"
-	"gonn/internal/groups"
-	"gonn/internal/headerfollow"
-	"gonn/internal/spamrules"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/headerfollow"
+	"github.com/isotopp/gonn/internal/spamrules"
 )
 
 // A try of a rule can take minutes, so for the command it is many requests, each for a

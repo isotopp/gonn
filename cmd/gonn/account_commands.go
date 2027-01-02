@@ -3,7 +3,7 @@ package main
 import (
 	"github.com/spf13/cobra"
 
-	"gonn/internal/control"
+	"github.com/isotopp/gonn/internal/control"
 )
 
 // What the commands for reader accounts and for admin accounts have in common.

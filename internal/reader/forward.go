@@ -6,10 +6,10 @@ import (
 	"log/slog"
 	"time"
 
-	"gonn/internal/admission"
-	"gonn/internal/moderators"
-	"gonn/internal/postlimit"
-	"gonn/internal/submission"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/moderators"
+	"github.com/isotopp/gonn/internal/postlimit"
+	"github.com/isotopp/gonn/internal/submission"
 )
 
 // moderatorMail is a reader's post for a moderator, with all that mailing it

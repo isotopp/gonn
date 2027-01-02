@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/control"
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/sitefile"
 )
 
 // gonn exits 0 on success, 1 for a failed operation, 2 for a usage error

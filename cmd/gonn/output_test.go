@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"gonn/internal/control"
+	"github.com/isotopp/gonn/internal/control"
 )
 
 // jsonCommands are the commands with --output json, written out here as

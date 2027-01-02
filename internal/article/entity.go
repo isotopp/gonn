@@ -12,7 +12,7 @@ import (
 	"net/textproto"
 	"strings"
 
-	"gonn/internal/logtext"
+	"github.com/isotopp/gonn/internal/logtext"
 )
 
 // ErrNoEntity is returned by Entity for a multipart/mixed body that holds

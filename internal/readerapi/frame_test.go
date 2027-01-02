@@ -7,7 +7,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/readerapi"
+	"github.com/isotopp/gonn/internal/readerapi"
 )
 
 // A request that changes something must come from the app's own pages and

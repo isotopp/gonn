@@ -23,9 +23,9 @@ import (
 	"slices"
 	"strings"
 
-	"gonn/internal/control"
-	"gonn/internal/password"
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/password"
+	"github.com/isotopp/gonn/internal/sitefile"
 )
 
 // File is the file of the admin accounts in the site directory.

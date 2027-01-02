@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/controlkeys"
+	"github.com/isotopp/gonn/internal/controlkeys"
 )
 
 // The keys of group control messages on a running daemon: a new site has the

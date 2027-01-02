@@ -10,13 +10,13 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"gonn/internal/admission"
-	"gonn/internal/controlkeys"
-	"gonn/internal/counters"
-	"gonn/internal/groups"
-	"gonn/internal/metadata"
-	"gonn/internal/proposals"
-	"gonn/internal/unknowngroups"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/controlkeys"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/proposals"
+	"github.com/isotopp/gonn/internal/unknowngroups"
 )
 
 // proposalSite is a junkSite that counts unknown groups.

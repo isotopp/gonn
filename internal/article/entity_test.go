@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/article"
+	"github.com/isotopp/gonn/internal/article"
 )
 
 func crlf(lines ...string) []byte {

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/admission"
-	"gonn/internal/controlkeys"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/controlkeys"
 )
 
 // A stranger can name many hierarchies. The list has the first ones and says how many

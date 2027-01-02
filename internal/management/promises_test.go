@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strconv"
 
-	"gonn/internal/apirecord"
-	"gonn/internal/metrichistory"
+	"github.com/isotopp/gonn/internal/apirecord"
+	"github.com/isotopp/gonn/internal/metrichistory"
 )
 
 // PeersPaths are the paths of the peers' interface, sorted.

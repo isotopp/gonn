@@ -32,13 +32,13 @@ import (
 	"sync/atomic"
 	"time"
 
-	"gonn/internal/admissionstate"
-	"gonn/internal/articles"
-	"gonn/internal/control"
-	"gonn/internal/headerfile"
-	"gonn/internal/latency"
-	"gonn/internal/sitefile"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/admissionstate"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/headerfile"
+	"github.com/isotopp/gonn/internal/latency"
+	"github.com/isotopp/gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 // Dirname is the name of the header file's directory in a site's storage

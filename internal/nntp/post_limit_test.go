@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/postlimit"
+	"github.com/isotopp/gonn/internal/postlimit"
 )
 
 // postLimitSite is a reader site whose posts and limits follow one test

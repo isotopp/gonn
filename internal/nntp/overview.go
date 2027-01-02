@@ -7,11 +7,11 @@ import (
 	"fmt"
 	"strings"
 
-	"gonn/internal/article"
-	"gonn/internal/articles"
-	"gonn/internal/nntpwire"
-	"gonn/internal/reader"
-	"gonn/internal/searchlimit"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/nntpwire"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/searchlimit"
 )
 
 var overviewField = strings.NewReplacer("\t", " ", "\r", " ", "\n", " ", "\x00", " ")

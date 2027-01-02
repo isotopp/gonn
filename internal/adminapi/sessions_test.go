@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/admins"
-	"gonn/internal/password"
+	"github.com/isotopp/gonn/internal/admins"
+	"github.com/isotopp/gonn/internal/password"
 )
 
 func TestASessionFromLoginToLogout(t *testing.T) {

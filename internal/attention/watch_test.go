@@ -11,7 +11,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/metrichistory"
+	"github.com/isotopp/gonn/internal/metrichistory"
 )
 
 // watched is a Watch of a healthy site whose sources are counted. Looking takes a

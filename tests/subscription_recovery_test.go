@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/management"
-	"gonn/internal/site"
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/management"
+	"github.com/isotopp/gonn/internal/site"
+	"github.com/isotopp/gonn/internal/sitefile"
 )
 
 func TestSubscriptionStartupRecoversFromInvalidSources(t *testing.T) {

@@ -3,7 +3,7 @@ package peers_test
 import (
 	"testing"
 
-	"gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/peers"
 )
 
 func TestCrosspostNeedsOneGroupSelectedByBothPolicies(t *testing.T) {

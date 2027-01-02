@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/groups"
 )
 
 // Every site has the control groups, for readers only: the catalogue is what

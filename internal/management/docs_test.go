@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/doctable"
+	"github.com/isotopp/gonn/internal/doctable"
 )
 
 // The reference doc that the tests here check against what the code prints.

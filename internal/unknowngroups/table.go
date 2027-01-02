@@ -24,10 +24,10 @@ import (
 	"sync"
 	"time"
 
-	"gonn/internal/article"
-	"gonn/internal/articletext"
-	"gonn/internal/groups"
-	"gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/articletext"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/metadata"
 )
 
 const (

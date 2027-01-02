@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/article"
-	"gonn/internal/articles"
-	"gonn/internal/articles/articlestest"
-	"gonn/internal/counters"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/articles/articlestest"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 // filedIn returns the groups an article is filed in.

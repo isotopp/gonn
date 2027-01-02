@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/searchlimit"
+	"github.com/isotopp/gonn/internal/searchlimit"
 )
 
 // shortRange is how many articles a command may read without waiting for others.

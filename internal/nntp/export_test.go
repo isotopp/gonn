@@ -4,7 +4,7 @@ import (
 	"net"
 	"time"
 
-	"gonn/internal/searchlimit"
+	"github.com/isotopp/gonn/internal/searchlimit"
 )
 
 // Serve starts a session on conn as a listener does for a connection it

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/submission/submissiontest"
+	"github.com/isotopp/gonn/internal/submission/submissiontest"
 )
 
 // gonn mail check on a running daemon (T-05 of the moderated-groups epic,

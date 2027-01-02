@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"strings"
 
-	"gonn/internal/groups"
-	"gonn/internal/junklist"
-	"gonn/internal/unknowngroups"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/junklist"
+	"github.com/isotopp/gonn/internal/unknowngroups"
 )
 
 // Default is the decision that gonn proposes.

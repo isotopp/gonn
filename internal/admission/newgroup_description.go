@@ -5,9 +5,9 @@ import (
 	"log/slog"
 	"strings"
 
-	"gonn/internal/article"
-	"gonn/internal/groups"
-	"gonn/internal/logtext"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/logtext"
 )
 
 // newsgroupsTag is the line before a newsgroups line in a newgroup body

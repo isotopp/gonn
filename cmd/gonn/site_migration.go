@@ -3,7 +3,7 @@ package main
 import (
 	"log/slog"
 
-	"gonn/internal/site"
+	"github.com/isotopp/gonn/internal/site"
 )
 
 // migrateSite brings site.yaml to the current format, as serve does at

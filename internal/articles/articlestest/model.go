@@ -7,8 +7,8 @@ import (
 	"slices"
 	"time"
 
-	"gonn/internal/articles"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 // Model is the side of a comparison that says what the answers must be: an

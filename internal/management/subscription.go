@@ -9,9 +9,9 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"gonn/internal/groups"
-	"gonn/internal/peers"
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/sitefile"
 )
 
 // The subscription files in each peer's directory: the operator's limit,

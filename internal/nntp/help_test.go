@@ -8,7 +8,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"gonn/internal/nntp"
+	"github.com/isotopp/gonn/internal/nntp"
 )
 
 // sessionState is how far a test session has come: before TLS, encrypted

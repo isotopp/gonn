@@ -8,9 +8,9 @@ import (
 	"os"
 	"time"
 
-	"gonn/internal/control"
-	"gonn/internal/management"
-	"gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/management"
+	"github.com/isotopp/gonn/internal/reader"
 )
 
 // daemonAction says how the daemon carries out a control action. What else gonn has to

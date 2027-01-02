@@ -6,10 +6,10 @@
 package spamdesk
 
 import (
-	"gonn/internal/admission"
-	"gonn/internal/articles"
-	"gonn/internal/spamhits"
-	"gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/spamhits"
+	"github.com/isotopp/gonn/internal/storage"
 )
 
 // Options are what New needs to build a Desk.

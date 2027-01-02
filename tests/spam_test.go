@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/site"
-	"gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/site"
+	"github.com/isotopp/gonn/internal/spamfilter"
 )
 
 // The modes of the spam filter and the setting of a peer take effect without a

@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/admission"
-	"gonn/internal/articles"
-	"gonn/internal/counters"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 // TestNewnewsLoad measures NEWNEWS over a long history, and what it does

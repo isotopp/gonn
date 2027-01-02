@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/keysource"
-	"gonn/internal/keysource/keysourcetest"
-	"gonn/internal/pgpcontrol"
+	"github.com/isotopp/gonn/internal/keysource"
+	"github.com/isotopp/gonn/internal/keysource/keysourcetest"
+	"github.com/isotopp/gonn/internal/pgpcontrol"
 )
 
 // fetched is what the two sources gave: the keys, or an error.

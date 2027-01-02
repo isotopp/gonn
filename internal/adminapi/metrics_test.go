@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/control"
-	"gonn/internal/metrichistory"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/metrichistory"
 )
 
 const taken, waiting = `gonn_articles_total{decision="accepted"}`, `gonn_outbound_waiting{peer="news.example"}`

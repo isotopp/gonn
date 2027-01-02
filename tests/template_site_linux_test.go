@@ -12,7 +12,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"gonn/internal/site"
+	"github.com/isotopp/gonn/internal/site"
 )
 
 // templateSite is a site made by gonn init once per test process, in a

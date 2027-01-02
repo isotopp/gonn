@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/docsource"
-	"gonn/internal/doctable"
+	"github.com/isotopp/gonn/internal/docsource"
+	"github.com/isotopp/gonn/internal/doctable"
 )
 
 // The reference doc that the tests here check against what sessions advertise
@@ -130,7 +130,7 @@ func TestTheReferenceDocDescribesEveryCapability(t *testing.T) {
 // nntp-responses.md has exactly the replies that the source of this package can
 // send.
 func TestTheReferenceDocHasEveryReply(t *testing.T) {
-	source, _, err := docsource.Load(false, "gonn/internal/nntp")
+	source, _, err := docsource.Load(false, "github.com/isotopp/gonn/internal/nntp")
 	if err != nil {
 		t.Fatal(err)
 	}

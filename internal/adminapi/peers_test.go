@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/control"
+	"github.com/isotopp/gonn/internal/control"
 )
 
 // peerDaemon stands in for a daemon with the peers of peer-list.json. status, if set,

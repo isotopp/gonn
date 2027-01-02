@@ -22,7 +22,7 @@ import (
 	"sync"
 	"time"
 
-	"gonn/internal/latency"
+	"github.com/isotopp/gonn/internal/latency"
 )
 
 // Filename is the name of the file in the storage directory.

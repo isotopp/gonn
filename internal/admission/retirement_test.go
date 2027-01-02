@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/admission"
-	"gonn/internal/article"
-	"gonn/internal/articles"
-	"gonn/internal/counters"
-	"gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/storage"
 )
 
 // newPairSite is a transferSite whose metabuf default has the buffers default

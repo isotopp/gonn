@@ -7,9 +7,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"gonn/internal/article"
-	"gonn/internal/groups"
-	"gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/metadata"
 )
 
 // TimeCarriedGroups brings the creation times in the metadata store in

@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strings"
 
-	"gonn/internal/articletext"
-	"gonn/internal/spamrules"
+	"github.com/isotopp/gonn/internal/articletext"
+	"github.com/isotopp/gonn/internal/spamrules"
 )
 
 // Trait is something in an article by which a rule finds others like it.

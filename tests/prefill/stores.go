@@ -15,8 +15,8 @@ import (
 
 	_ "modernc.org/sqlite"
 
-	"gonn/internal/articles"
-	"gonn/internal/disksync"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/disksync"
 )
 
 // fillHistory writes the entries into the article store it finds in the

@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"gonn/internal/listen"
-	"gonn/internal/loginguard"
+	"github.com/isotopp/gonn/internal/listen"
+	"github.com/isotopp/gonn/internal/loginguard"
 )
 
 const (

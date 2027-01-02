@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/admissionstate"
-	"gonn/internal/faults"
-	"gonn/internal/metadata"
-	"gonn/internal/outbound"
+	"github.com/isotopp/gonn/internal/admissionstate"
+	"github.com/isotopp/gonn/internal/faults"
+	"github.com/isotopp/gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/outbound"
 )
 
 // Free space that goes up and down by a byte around the minimum stops admission once,

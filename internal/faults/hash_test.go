@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/faults"
+	"github.com/isotopp/gonn/internal/faults"
 )
 
 // lockedBuffer is a log destination safe for concurrent writes.

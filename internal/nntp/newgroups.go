@@ -8,10 +8,10 @@ import (
 	"time"
 	"unicode"
 
-	"gonn/internal/articletext"
-	"gonn/internal/metadata"
-	"gonn/internal/nntpwire"
-	"gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/articletext"
+	"github.com/isotopp/gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/nntpwire"
+	"github.com/isotopp/gonn/internal/reader"
 )
 
 // newgroups answers NEWGROUPS of RFC 3977 §7.3 with the visible groups

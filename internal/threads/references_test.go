@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/threads"
+	"github.com/isotopp/gonn/internal/threads"
 )
 
 func TestReferences(t *testing.T) {

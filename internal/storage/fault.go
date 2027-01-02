@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/sitefile"
 )
 
 // Fault is an error of the storage with words for whoever must not see the paths of the

@@ -5,9 +5,9 @@ import (
 	"math"
 	"time"
 
-	"gonn/internal/counters"
-	"gonn/internal/metrichistory"
-	"gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/metrichistory"
+	"github.com/isotopp/gonn/internal/peers"
 )
 
 // Overview is what the first page of the web admin interface shows below what needs

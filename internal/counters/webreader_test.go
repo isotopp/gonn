@@ -5,7 +5,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/counters"
 )
 
 func TestWebReaderCountsCallsByResult(t *testing.T) {

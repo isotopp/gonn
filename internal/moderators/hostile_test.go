@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/groups"
-	"gonn/internal/moderators"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/moderators"
 )
 
 // The time for a mail grows with the size of the post and no faster.

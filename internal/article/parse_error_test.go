@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/article"
+	"github.com/isotopp/gonn/internal/article"
 )
 
 // An article can have several faults, and Parse names the one that says

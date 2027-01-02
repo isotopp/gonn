@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/loginguard"
-	"gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/loginguard"
+	"github.com/isotopp/gonn/internal/metadata"
 )
 
 // loginSite is a Writer on a real store, with a clock that the test sets, and the accounts

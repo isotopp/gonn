@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"gonn/internal/articles"
-	"gonn/internal/articles/articlestest"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/articles/articlestest"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 // historyID returns the history ID of fixture article i, which must still

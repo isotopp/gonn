@@ -8,8 +8,8 @@ import (
 	"syscall"
 	"testing"
 
-	"gonn/internal/control"
-	"gonn/internal/site"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/site"
 )
 
 // The web gets names of files as the operator knows them, and not where the site is, the

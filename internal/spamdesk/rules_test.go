@@ -8,8 +8,8 @@ import (
 	"sync"
 	"testing"
 
-	"gonn/internal/spamfilter"
-	"gonn/internal/spamrules"
+	"github.com/isotopp/gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/spamrules"
 )
 
 // A change is in the file and in use, or in neither.

@@ -108,12 +108,12 @@ import (
 	"net/http"
 	"sync"
 
-	"gonn/internal/admins"
-	"gonn/internal/attention"
-	"gonn/internal/control"
-	"gonn/internal/journal"
-	"gonn/internal/metrichistory"
-	"gonn/internal/weblogin"
+	"github.com/isotopp/gonn/internal/admins"
+	"github.com/isotopp/gonn/internal/attention"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/journal"
+	"github.com/isotopp/gonn/internal/metrichistory"
+	"github.com/isotopp/gonn/internal/weblogin"
 )
 
 // Prefix is the path all calls are below.

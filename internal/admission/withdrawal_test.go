@@ -5,8 +5,8 @@ import (
 	"encoding/base64"
 	"testing"
 
-	"gonn/internal/admission"
-	"gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/counters"
 )
 
 // Without strict-cancels, anybody can withdraw an article that has no lock. With

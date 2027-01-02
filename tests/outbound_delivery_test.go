@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/nntpwire"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/nntpwire"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 func TestOutboundIHAVEVerifiesTLSAndPreservesMIME(t *testing.T) {

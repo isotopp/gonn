@@ -17,8 +17,8 @@ import (
 	"github.com/cockroachdb/pebble/v2"
 	"github.com/cockroachdb/pebble/v2/vfs"
 
-	"gonn/internal/admissionstate"
-	"gonn/internal/pebblefs"
+	"github.com/isotopp/gonn/internal/admissionstate"
+	"github.com/isotopp/gonn/internal/pebblefs"
 )
 
 // A disk that fills up during a write has taken a part of it. The write goes

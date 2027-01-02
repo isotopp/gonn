@@ -15,12 +15,12 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/groups"
-	"gonn/internal/loginguard"
-	"gonn/internal/reader"
-	"gonn/internal/storage"
-	"gonn/internal/userdb"
-	"gonn/internal/weblogin"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/loginguard"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/userdb"
+	"github.com/isotopp/gonn/internal/weblogin"
 )
 
 // What a later call gets from handle: the input, the reader's view and

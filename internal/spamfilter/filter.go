@@ -64,8 +64,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"gonn/internal/article"
-	"gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/groups"
 )
 
 // Article is an article to look at.

@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"gonn/internal/spamrules"
+	"github.com/isotopp/gonn/internal/spamrules"
 )
 
 // Look says what Check says next, and changes no count, neither of a check nor of a

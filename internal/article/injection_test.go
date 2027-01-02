@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/article"
+	"github.com/isotopp/gonn/internal/article"
 )
 
 func TestInjectedPostingTrace(t *testing.T) {

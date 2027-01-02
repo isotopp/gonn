@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/articles"
-	"gonn/internal/counters"
-	"gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/peers"
 )
 
 // captureLog sends the default logger to a buffer for the test.

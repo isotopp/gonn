@@ -5,7 +5,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"gonn/internal/latency"
+	"github.com/isotopp/gonn/internal/latency"
 )
 
 // activeTime is how long a session counts as active after a request. A

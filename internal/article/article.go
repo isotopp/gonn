@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"gonn/internal/articletext"
-	"gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/articletext"
+	"github.com/isotopp/gonn/internal/groups"
 )
 
 // Parsed contains the full headers, group set and Path identities used by

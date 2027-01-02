@@ -12,12 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/admissionstate"
-	"gonn/internal/moderators"
-	"gonn/internal/postlimit"
-	"gonn/internal/reader"
-	"gonn/internal/submission"
-	"gonn/internal/submission/submissiontest"
+	"github.com/isotopp/gonn/internal/admissionstate"
+	"github.com/isotopp/gonn/internal/moderators"
+	"github.com/isotopp/gonn/internal/postlimit"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/submission"
+	"github.com/isotopp/gonn/internal/submission/submissiontest"
 )
 
 const (

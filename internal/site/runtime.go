@@ -5,12 +5,12 @@ import (
 	"runtime"
 	"time"
 
-	"gonn/internal/articles"
-	"gonn/internal/checkgroups"
-	"gonn/internal/loginguard"
-	"gonn/internal/metadata"
-	"gonn/internal/spool"
-	"gonn/internal/writebatch"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/checkgroups"
+	"github.com/isotopp/gonn/internal/loginguard"
+	"github.com/isotopp/gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/writebatch"
 )
 
 // Runtime holds the effective runtime settings (RuntimeFrom). A

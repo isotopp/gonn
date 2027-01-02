@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode"
 
-	"gonn/internal/articletext"
+	"github.com/isotopp/gonn/internal/articletext"
 )
 
 // Literal returns a pattern that means exactly this text, in any case. What nobody

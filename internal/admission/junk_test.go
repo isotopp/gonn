@@ -11,15 +11,15 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/admission"
-	"gonn/internal/articles"
-	"gonn/internal/articles/articlestest"
-	"gonn/internal/controlkeys"
-	"gonn/internal/counters"
-	"gonn/internal/groups"
-	"gonn/internal/junklist"
-	"gonn/internal/storage"
-	"gonn/internal/unknowngroups"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/articles/articlestest"
+	"github.com/isotopp/gonn/internal/controlkeys"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/junklist"
+	"github.com/isotopp/gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/unknowngroups"
 )
 
 // junkSite is a transferSite with a metabuf of 128 KiB for own groups.

@@ -7,8 +7,8 @@ import (
 	"errors"
 	"time"
 
-	"gonn/internal/latency"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/latency"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 // ErrKnown means an article with the exact Message-ID already has history or live post ownership.

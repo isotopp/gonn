@@ -4,8 +4,8 @@ import (
 	"cmp"
 	"slices"
 
-	"gonn/internal/spamfilter"
-	"gonn/internal/spamhits"
+	"github.com/isotopp/gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/spamhits"
 )
 
 // Rows puts the hits of each flood together, for a list that people read. hits are the

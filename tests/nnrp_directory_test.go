@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/site"
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/site"
+	"github.com/isotopp/gonn/internal/sitefile"
 )
 
 // The reader files on a running daemon with paths.nnrp outside the site

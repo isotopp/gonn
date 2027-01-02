@@ -13,12 +13,12 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"gonn/internal/admission"
-	"gonn/internal/article"
-	"gonn/internal/articletext"
-	"gonn/internal/groups"
-	"gonn/internal/spamfilter"
-	"gonn/internal/spamhits"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/articletext"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/spamhits"
 )
 
 const (

@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/site"
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/site"
+	"github.com/isotopp/gonn/internal/sitefile"
 )
 
 func TestCertificateRotation(t *testing.T) {

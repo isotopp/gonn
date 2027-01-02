@@ -13,9 +13,9 @@ import (
 	"syscall"
 	"testing"
 
-	"gonn/internal/control"
-	"gonn/internal/metadata"
-	"gonn/internal/site"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/site"
 )
 
 // The daemon refuses each setting that the web may not change, whatever the page or a

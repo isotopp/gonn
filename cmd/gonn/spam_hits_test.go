@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/spamdesk"
+	"github.com/isotopp/gonn/internal/spamdesk"
 )
 
 func TestTheArgumentsOfTheHits(t *testing.T) {

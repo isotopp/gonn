@@ -12,10 +12,10 @@ import (
 	"github.com/spf13/pflag"
 	"golang.org/x/term"
 
-	"gonn/internal/control"
-	"gonn/internal/management"
-	"gonn/internal/password"
-	"gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/management"
+	"github.com/isotopp/gonn/internal/password"
+	"github.com/isotopp/gonn/internal/peers"
 )
 
 func peerCommand(site *string) *cobra.Command {

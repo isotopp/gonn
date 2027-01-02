@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/admissionstate"
-	"gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/admissionstate"
+	"github.com/isotopp/gonn/internal/counters"
 )
 
 // waitForCount waits until a number that a session writes at its end is there.

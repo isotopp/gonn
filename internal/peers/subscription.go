@@ -3,7 +3,7 @@ package peers
 import (
 	"fmt"
 
-	"gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/groups"
 )
 
 // Subscription holds the sources seen by the daemon and the effective policy

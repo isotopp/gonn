@@ -10,7 +10,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/syncround"
+	"github.com/isotopp/gonn/internal/syncround"
 )
 
 // never is an interval no test waits for, so only Kick, SyncNow and Close

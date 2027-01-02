@@ -11,8 +11,8 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
-	"gonn/internal/doctable"
-	"gonn/internal/site"
+	"github.com/isotopp/gonn/internal/doctable"
+	"github.com/isotopp/gonn/internal/site"
 )
 
 // cliDoc is the command reference that TestCLIDocMatchesTheCommandTree

@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/submission"
-	"gonn/internal/submission/submissiontest"
+	"github.com/isotopp/gonn/internal/submission"
+	"github.com/isotopp/gonn/internal/submission/submissiontest"
 )
 
 const (

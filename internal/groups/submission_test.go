@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/groups"
 )
 
 // A moderated group's submissions are wrapped unless it says plain (RFC

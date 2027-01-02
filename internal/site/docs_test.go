@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/doctable"
+	"github.com/isotopp/gonn/internal/doctable"
 )
 
 // The reference docs that TestTheReferenceDocsListEverySetting checks

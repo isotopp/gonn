@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/metadata"
-	"gonn/internal/spamhits"
+	"github.com/isotopp/gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/spamhits"
 )
 
 func TestRows(t *testing.T) {

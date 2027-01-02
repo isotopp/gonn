@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/site"
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/site"
+	"github.com/isotopp/gonn/internal/sitefile"
 )
 
 // The metrics token file and the TLS private key are refused when group or

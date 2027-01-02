@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/article"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 // smuggledFold tries to start Path, Xref and Control fields on continuation

@@ -3,7 +3,7 @@ package admins
 import (
 	"sync/atomic"
 
-	"gonn/internal/password"
+	"github.com/isotopp/gonn/internal/password"
 )
 
 // Registry has the admin accounts in use. The zero Registry has none. It is safe

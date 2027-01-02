@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/site"
+	"github.com/isotopp/gonn/internal/site"
 )
 
 func writeSetupDir(t *testing.T) string {

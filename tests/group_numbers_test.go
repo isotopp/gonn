@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/articles"
 )
 
 func TestTransitGroupNumbersSurviveDaemonRestartAndExpiry(t *testing.T) {

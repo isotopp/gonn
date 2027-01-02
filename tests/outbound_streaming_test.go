@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/nntpwire"
+	"github.com/isotopp/gonn/internal/nntpwire"
 )
 
 func advertiseStreaming(conn net.Conn, reader *bufio.Reader) error {

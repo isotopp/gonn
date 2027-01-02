@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/spamfilter"
-	"gonn/internal/spamhits"
-	"gonn/internal/spamrules"
-	"gonn/internal/spamstats"
+	"github.com/isotopp/gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/spamhits"
+	"github.com/isotopp/gonn/internal/spamrules"
+	"github.com/isotopp/gonn/internal/spamstats"
 )
 
 // The answer of GET /spam for full access, with a flood of a peer and one of a reader.

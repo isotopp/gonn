@@ -16,8 +16,8 @@ import (
 	"sync"
 	"time"
 
-	"gonn/internal/metadata"
-	"gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/spamfilter"
 )
 
 const (

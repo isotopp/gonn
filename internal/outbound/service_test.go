@@ -8,13 +8,13 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/articles"
-	"gonn/internal/articles/articlestest"
-	"gonn/internal/peerflow"
-	"gonn/internal/peerqueue"
-	"gonn/internal/peers"
-	"gonn/internal/spool"
-	"gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/articles/articlestest"
+	"github.com/isotopp/gonn/internal/peerflow"
+	"github.com/isotopp/gonn/internal/peerqueue"
+	"github.com/isotopp/gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/storage"
 )
 
 // TestPublishGatesWorkerAttach checks that a delivery worker attaches only

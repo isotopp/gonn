@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/articles/articlestest"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/articles/articlestest"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 func TestWrapSweepClearsOnlyOverwrittenReferences(t *testing.T) {

@@ -9,8 +9,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/loginguard"
-	"gonn/internal/password"
+	"github.com/isotopp/gonn/internal/loginguard"
+	"github.com/isotopp/gonn/internal/password"
 )
 
 // Each login that has its answer counts once, for its mode and its result.

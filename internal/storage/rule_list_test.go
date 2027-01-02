@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 func listed(t *testing.T, m *Manager) RuleList {

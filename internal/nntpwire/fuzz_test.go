@@ -9,7 +9,7 @@ import (
 	"net/textproto"
 	"testing"
 
-	"gonn/internal/nntpwire"
+	"github.com/isotopp/gonn/internal/nntpwire"
 )
 
 // FuzzReadArticle checks that an accepted article has only whole lines, and is the

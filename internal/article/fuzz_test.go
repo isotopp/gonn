@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/article"
-	"gonn/internal/articletext"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/articletext"
 )
 
 const fuzzHeader = "Path: a!not-for-mail\r\nFrom: A <a@example.org>\r\nNewsgroups: local.test\r\n" +

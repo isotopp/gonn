@@ -5,8 +5,8 @@ import (
 	"math"
 	"time"
 
-	"gonn/internal/counters"
-	"gonn/internal/metrichistory"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/metrichistory"
 )
 
 // pastMinutes is how many minutes of the history the longest rule looks at.

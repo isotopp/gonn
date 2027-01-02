@@ -14,7 +14,7 @@ import (
 	"github.com/cockroachdb/pebble/v2"
 	"github.com/cockroachdb/pebble/v2/vfs"
 
-	"gonn/internal/pebblefs"
+	"github.com/isotopp/gonn/internal/pebblefs"
 )
 
 // fewFiles opens no more files of one kind while cause is set.

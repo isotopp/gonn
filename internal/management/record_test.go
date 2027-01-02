@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/apirecord"
-	"gonn/internal/management"
+	"github.com/isotopp/gonn/internal/apirecord"
+	"github.com/isotopp/gonn/internal/management"
 )
 
 // TestTheCodeKeepsTheRecord compares the peers' interface with what its

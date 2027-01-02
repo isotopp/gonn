@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/site"
-	"gonn/internal/spamfilter"
-	"gonn/internal/spamhits"
-	"gonn/internal/spamrules"
+	"github.com/isotopp/gonn/internal/site"
+	"github.com/isotopp/gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/spamhits"
+	"github.com/isotopp/gonn/internal/spamrules"
 )
 
 // checksDaemon has settings that differ from the defaults, one of them from a variable.

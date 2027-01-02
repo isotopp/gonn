@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/peerqueue"
-	"gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/peerqueue"
+	"github.com/isotopp/gonn/internal/peers"
 )
 
 // An article that breaks every session in which it is offered, or whose body

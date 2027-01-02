@@ -11,7 +11,7 @@ import (
 	"strings"
 	"syscall"
 
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/sitefile"
 )
 
 // SyncPlan says what Sync would do now.

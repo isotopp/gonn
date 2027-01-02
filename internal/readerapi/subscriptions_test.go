@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/articles"
-	"gonn/internal/groups"
-	"gonn/internal/userdb"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/userdb"
 )
 
 // list is a list of subscriptions as a client has it.

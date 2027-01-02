@@ -9,7 +9,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/control"
+	"github.com/isotopp/gonn/internal/control"
 )
 
 // storageDaemon stands in for a daemon with the site of storage.json.

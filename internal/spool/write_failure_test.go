@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 // A cycbuff write that fails with an error admissionstate.Classify calls

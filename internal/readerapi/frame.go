@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"gonn/internal/counters"
-	"gonn/internal/reader"
-	"gonn/internal/userdb"
-	"gonn/internal/webapi"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/userdb"
+	"github.com/isotopp/gonn/internal/webapi"
 )
 
 // maxBody is the largest request body of a call, in bytes, unless the call

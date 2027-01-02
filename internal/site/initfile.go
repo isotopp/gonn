@@ -4,7 +4,7 @@ import (
 	"strings"
 	"time"
 
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/sitefile"
 
 	"go.yaml.in/yaml/v3"
 )

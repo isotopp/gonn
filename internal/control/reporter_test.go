@@ -3,7 +3,7 @@ package control_test
 import (
 	"testing"
 
-	"gonn/internal/control"
+	"github.com/isotopp/gonn/internal/control"
 )
 
 type counter struct{ progress, results int }

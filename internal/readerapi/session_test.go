@@ -11,7 +11,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/userdb"
+	"github.com/isotopp/gonn/internal/userdb"
 )
 
 // A login answers as GET /session does and sets the cookie with which the

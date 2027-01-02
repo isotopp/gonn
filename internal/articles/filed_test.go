@@ -6,7 +6,7 @@ import (
 	"sync"
 	"testing"
 
-	"gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/articles"
 )
 
 func filedAfter(t testing.TB, store *articles.Store, after int64, limit int) articles.FiledPage {

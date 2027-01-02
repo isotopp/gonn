@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 // statsLine returns the value of one "name: value" line of gonn stats.

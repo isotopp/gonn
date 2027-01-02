@@ -6,10 +6,10 @@ import (
 	"errors"
 	"fmt"
 
-	"gonn/internal/articles"
-	"gonn/internal/counters"
-	"gonn/internal/reader"
-	"gonn/internal/searchlimit"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/searchlimit"
 )
 
 // freeArticles is how many articles of a range HDR, XHDR, OVER, XOVER and

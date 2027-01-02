@@ -9,9 +9,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"gonn/internal/articletext"
-	"gonn/internal/metadata"
-	"gonn/internal/spamrules"
+	"github.com/isotopp/gonn/internal/articletext"
+	"github.com/isotopp/gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/spamrules"
 )
 
 // maxField is how much of a header field the rules see, in bytes, before it is

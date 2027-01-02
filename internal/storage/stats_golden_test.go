@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/articles"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files in testdata")

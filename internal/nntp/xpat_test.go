@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/articles"
-	"gonn/internal/reader"
-	"gonn/internal/searchlimit"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/searchlimit"
 )
 
 // A match of a huge header ends with the command. Without that, this one

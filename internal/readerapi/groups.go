@@ -3,8 +3,8 @@ package readerapi
 import (
 	"context"
 
-	"gonn/internal/reader"
-	"gonn/internal/userdb"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/userdb"
 )
 
 // groupInfo is what the lists of groups have in common.

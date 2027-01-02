@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"gonn/internal/nntpwire"
+	"github.com/isotopp/gonn/internal/nntpwire"
 
-	"gonn/internal/site"
+	"github.com/isotopp/gonn/internal/site"
 )
 
 const (

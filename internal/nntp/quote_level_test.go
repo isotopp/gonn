@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/submission/submissiontest"
+	"github.com/isotopp/gonn/internal/submission/submissiontest"
 )
 
 // Readers shorten what they quote. Peers cannot: what they send was posted elsewhere.

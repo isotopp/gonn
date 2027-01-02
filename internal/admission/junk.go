@@ -6,10 +6,10 @@ import (
 	"log/slog"
 	"slices"
 
-	"gonn/internal/article"
-	"gonn/internal/counters"
-	"gonn/internal/groups"
-	"gonn/internal/junklist"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/junklist"
 )
 
 var (

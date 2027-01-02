@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/spamfilter"
 )
 
 // An article for unknown groups gets the reply to an accepted one if it goes to

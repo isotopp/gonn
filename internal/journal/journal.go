@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/metadata"
 )
 
 const (

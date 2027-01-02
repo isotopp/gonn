@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/submission/submissiontest"
+	"github.com/isotopp/gonn/internal/submission/submissiontest"
 )
 
 // mailSite is a site directory with a password and a CA file, and a

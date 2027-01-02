@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/apirecord"
+	"github.com/isotopp/gonn/internal/apirecord"
 )
 
 const recorded = `# A comment.

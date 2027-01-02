@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/admission"
-	"gonn/internal/article"
-	"gonn/internal/checkgroups"
-	"gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/checkgroups"
+	"github.com/isotopp/gonn/internal/counters"
 )
 
 // acceptCheckgroups finishes an accepted checkgroups with the body given,

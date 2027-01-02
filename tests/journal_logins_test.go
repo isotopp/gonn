@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/reader"
 )
 
 // Who logs in and out on the web, whose sessions somebody ended, and who failed to log in

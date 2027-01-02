@@ -11,10 +11,10 @@ import (
 	"slices"
 	"strings"
 
-	"gonn/internal/control"
-	"gonn/internal/groups"
-	"gonn/internal/metadata"
-	"gonn/internal/proposals"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/proposals"
 )
 
 // ErrChoiceChanged is the error for a decision about groups that are no longer

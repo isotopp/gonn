@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"gonn/internal/controlkeys"
+	"github.com/isotopp/gonn/internal/controlkeys"
 )
 
 // controlKeys are the keys that sign group control messages, by fingerprint. A key is

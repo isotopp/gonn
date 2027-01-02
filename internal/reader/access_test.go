@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/storage"
 )
 
 // HoldPosts is new with the package split (the daemon held its own lock

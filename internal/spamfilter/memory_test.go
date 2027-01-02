@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/spamrules"
+	"github.com/isotopp/gonn/internal/spamrules"
 )
 
 // hundredRules are 25 rules for each of subject, from, body and url, none of which

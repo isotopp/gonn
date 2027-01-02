@@ -5,11 +5,11 @@ import (
 	"strings"
 	"time"
 
-	"gonn/internal/articletext"
-	"gonn/internal/groups"
-	"gonn/internal/reader"
-	"gonn/internal/threads"
-	"gonn/internal/userdb"
+	"github.com/isotopp/gonn/internal/articletext"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/threads"
+	"github.com/isotopp/gonn/internal/userdb"
 )
 
 // Strangers write everything that rules compare. So a rule compares whole

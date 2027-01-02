@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/groups"
 )
 
 const (

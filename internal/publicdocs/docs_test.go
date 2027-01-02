@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"gonn/internal/handbooks"
+	"github.com/isotopp/gonn/internal/handbooks"
 )
 
 // allowed has the names in docs/ that belong to somebody, each with the reason

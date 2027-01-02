@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/nntpwire"
+	"github.com/isotopp/gonn/internal/nntpwire"
 )
 
 func TestPeerPauseOutboundAndPurgeOnlyWaiting(t *testing.T) {

@@ -15,16 +15,16 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/admission"
-	"gonn/internal/groups"
-	"gonn/internal/headerfile"
-	"gonn/internal/headerfollow"
-	"gonn/internal/reader"
-	"gonn/internal/readerapi"
-	"gonn/internal/searchlimit"
-	"gonn/internal/site"
-	"gonn/internal/storage"
-	"gonn/internal/userdb"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/headerfile"
+	"github.com/isotopp/gonn/internal/headerfollow"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/readerapi"
+	"github.com/isotopp/gonn/internal/searchlimit"
+	"github.com/isotopp/gonn/internal/site"
+	"github.com/isotopp/gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/userdb"
 )
 
 // headers is a header file that follows the shelf, as in the daemon. A test can

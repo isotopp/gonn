@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"gonn/internal/disksync"
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/disksync"
+	"github.com/isotopp/gonn/internal/sitefile"
 )
 
 // segmentBlocks is the number of blocks of each segment but the newest: 64 MiB,

@@ -5,8 +5,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/admission"
-	"gonn/internal/control"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/control"
 )
 
 // A command that needs nothing of the daemon's state does not wait for its

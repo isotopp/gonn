@@ -6,9 +6,9 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"gonn/internal/control"
-	"gonn/internal/site"
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/site"
+	"github.com/isotopp/gonn/internal/sitefile"
 
 	"github.com/spf13/cobra"
 )

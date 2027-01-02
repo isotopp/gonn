@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/article"
-	"gonn/internal/peerflow"
-	"gonn/internal/peerqueue"
-	"gonn/internal/peers"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/peerflow"
+	"github.com/isotopp/gonn/internal/peerqueue"
+	"github.com/isotopp/gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 // An I/O error stops queuing for the peer at the first article, and is reported

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/control"
-	"gonn/internal/site"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/site"
 )
 
 // shownSettings are those of the example: one of each kind, and each way in which a

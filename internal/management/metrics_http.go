@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"gonn/internal/site"
-	"gonn/internal/webserver"
+	"github.com/isotopp/gonn/internal/site"
+	"github.com/isotopp/gonn/internal/webserver"
 )
 
 const prometheusContentType = "text/plain; version=0.0.4; charset=utf-8"

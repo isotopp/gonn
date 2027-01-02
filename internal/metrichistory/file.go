@@ -16,7 +16,7 @@ import (
 
 	"modernc.org/sqlite"
 
-	"gonn/internal/disksync"
+	"github.com/isotopp/gonn/internal/disksync"
 )
 
 // schemaVersion is the user_version of the file. A file with another one is set

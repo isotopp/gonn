@@ -5,8 +5,8 @@ import (
 	"net/netip"
 	"testing"
 
-	"gonn/internal/loginguard"
-	"gonn/internal/weblogin"
+	"github.com/isotopp/gonn/internal/loginguard"
+	"github.com/isotopp/gonn/internal/weblogin"
 )
 
 // The address comes from X-Forwarded-For only through trusted proxies, read

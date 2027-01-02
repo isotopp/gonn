@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/article"
-	"gonn/internal/spamrules"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/spamrules"
 )
 
 // ruled makes a filter with these rules.

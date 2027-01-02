@@ -10,8 +10,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"gonn/internal/control"
-	"gonn/internal/submission"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/submission"
 )
 
 func mailCommand(site *string) *cobra.Command {

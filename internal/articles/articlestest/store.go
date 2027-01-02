@@ -11,8 +11,8 @@ import (
 	"context"
 	"time"
 
-	"gonn/internal/articles"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 // The types and errors that the stores share.

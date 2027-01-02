@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/counters"
-	"gonn/internal/metrichistory"
-	"gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/metrichistory"
+	"github.com/isotopp/gonn/internal/peers"
 )
 
 // numbered is a history in which each series has a value of its own at each time that is

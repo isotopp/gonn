@@ -15,13 +15,13 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"gonn/internal/admission"
-	"gonn/internal/article"
-	"gonn/internal/nntpwire"
-	"gonn/internal/postlimit"
-	"gonn/internal/reader"
-	"gonn/internal/submission"
-	"gonn/internal/userdb"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/nntpwire"
+	"github.com/isotopp/gonn/internal/postlimit"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/submission"
+	"github.com/isotopp/gonn/internal/userdb"
 )
 
 const (

@@ -1,6 +1,6 @@
 package spamhits
 
-import "gonn/internal/spamfilter"
+import "github.com/isotopp/gonn/internal/spamfilter"
 
 // Above says how many of the remembered hits of a limit are above another value of it.
 //

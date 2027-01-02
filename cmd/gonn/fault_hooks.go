@@ -3,14 +3,14 @@ package main
 import (
 	"os"
 
-	"gonn/internal/admissionstate"
-	"gonn/internal/articles"
-	"gonn/internal/faults"
-	"gonn/internal/keysource"
-	"gonn/internal/metadata"
-	"gonn/internal/password"
-	"gonn/internal/peerqueue"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/admissionstate"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/faults"
+	"github.com/isotopp/gonn/internal/keysource"
+	"github.com/isotopp/gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/password"
+	"github.com/isotopp/gonn/internal/peerqueue"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 // The fault hooks of a gonnfaults build (internal/faults) reach the stores

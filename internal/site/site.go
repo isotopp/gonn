@@ -24,13 +24,13 @@ import (
 	"strings"
 	"time"
 
-	"gonn/internal/article"
-	"gonn/internal/controlkeys"
-	"gonn/internal/groups"
-	"gonn/internal/moderators"
-	"gonn/internal/sitefile"
-	"gonn/internal/spamfilter"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/controlkeys"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/moderators"
+	"github.com/isotopp/gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/spool"
 
 	"go.yaml.in/yaml/v3"
 )

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"gonn/internal/headerfollow"
+	"github.com/isotopp/gonn/internal/headerfollow"
 )
 
 // SearchStatus is the reply of gonn search status: the header file, how far it is

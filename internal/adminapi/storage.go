@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"gonn/internal/control"
-	"gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/storage"
 )
 
 // registerStorage has the calls for the metabufs, their buffers and the rules. Read-only

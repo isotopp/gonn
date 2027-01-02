@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/article"
-	"gonn/internal/reader"
-	"gonn/internal/withdrawal"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/withdrawal"
 )
 
 // A post from the web reaches a newsreader and a peer. Sent again after a

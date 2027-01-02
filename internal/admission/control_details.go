@@ -11,10 +11,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"gonn/internal/articletext"
-	"gonn/internal/checkgroups"
-	"gonn/internal/groups"
-	"gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/articletext"
+	"github.com/isotopp/gonn/internal/checkgroups"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/metadata"
 )
 
 // The article of a control message comes from a stranger, so what is shown of it has

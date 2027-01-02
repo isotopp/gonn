@@ -11,13 +11,13 @@ import (
 	"sync"
 	"time"
 
-	"gonn/internal/articletext"
-	"gonn/internal/checkgroups"
-	"gonn/internal/controlkeys"
-	"gonn/internal/groups"
-	"gonn/internal/metadata"
-	"gonn/internal/proposals"
-	"gonn/internal/unknowngroups"
+	"github.com/isotopp/gonn/internal/articletext"
+	"github.com/isotopp/gonn/internal/checkgroups"
+	"github.com/isotopp/gonn/internal/controlkeys"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/proposals"
+	"github.com/isotopp/gonn/internal/unknowngroups"
 )
 
 // The values of metadata.PendingControl.Yields: which entries go first when the

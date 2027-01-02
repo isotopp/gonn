@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/article"
-	"gonn/internal/metadata"
-	"gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/spamfilter"
 )
 
 // What the spam filter counted is there after a restart, although it is written

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/admission"
 )
 
 func TestTryPatterns(t *testing.T) {

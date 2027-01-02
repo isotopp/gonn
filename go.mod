@@ -1,4 +1,4 @@
-module gonn
+module github.com/isotopp/gonn
 
 go 1.27.5
 

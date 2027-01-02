@@ -19,9 +19,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"gonn/internal/articletext"
-	"gonn/internal/groups"
-	"gonn/internal/logtext"
+	"github.com/isotopp/gonn/internal/articletext"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/logtext"
 )
 
 const (

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/nntpwire"
+	"github.com/isotopp/gonn/internal/nntpwire"
 )
 
 // readArticle reads one data block from input and returns the article, the

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/counters"
 )
 
 // inDatabase runs a statement in the metadata database behind the back of the

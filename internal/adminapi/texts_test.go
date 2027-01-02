@@ -6,7 +6,7 @@ import (
 	"testing"
 	"testing/synctest"
 
-	"gonn/internal/control"
+	"github.com/isotopp/gonn/internal/control"
 )
 
 // addTexts lets the stand-in for the daemon have a moderators list and a message.

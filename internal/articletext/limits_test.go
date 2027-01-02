@@ -8,7 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"gonn/internal/articletext"
+	"github.com/isotopp/gonn/internal/articletext"
 )
 
 // The limits of the ticket, and those of the package comment.

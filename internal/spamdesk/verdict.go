@@ -7,8 +7,8 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"gonn/internal/articletext"
-	"gonn/internal/spamhits"
+	"github.com/isotopp/gonn/internal/articletext"
+	"github.com/isotopp/gonn/internal/spamhits"
 )
 
 // TestResult is the reply of gonn spam test.

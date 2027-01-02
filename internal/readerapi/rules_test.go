@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/reader"
-	"gonn/internal/readerapi"
-	"gonn/internal/userdb"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/readerapi"
+	"github.com/isotopp/gonn/internal/userdb"
 )
 
 const rulesPath = readerapi.Prefix + "rules"

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/articles/articlestest"
-	"gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/articles/articlestest"
+	"github.com/isotopp/gonn/internal/counters"
 )
 
 // RFC 5537 section 3.7 step 5: a serving agent rejects an article without

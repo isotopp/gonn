@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/admission"
-	"gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/counters"
 )
 
 // DATE of RFC 3977 §7.1 answers 111 with the time of the clock arrival

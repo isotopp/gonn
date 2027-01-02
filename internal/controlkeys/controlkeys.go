@@ -23,9 +23,9 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"gonn/internal/groups"
-	"gonn/internal/pgpcontrol"
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/pgpcontrol"
+	"github.com/isotopp/gonn/internal/sitefile"
 )
 
 const (

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/admission"
 )
 
 // groupDetails is the reply of group show: a carried group, and what the rest of the

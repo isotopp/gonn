@@ -11,8 +11,8 @@ import (
 
 	"github.com/cockroachdb/pebble/v2"
 
-	"gonn/internal/pebblefs"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/pebblefs"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 // view reads one consistent state of the database, however much is filed

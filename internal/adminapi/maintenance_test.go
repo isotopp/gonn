@@ -9,7 +9,7 @@ import (
 	"testing"
 	"testing/synctest"
 
-	"gonn/internal/control"
+	"github.com/isotopp/gonn/internal/control"
 )
 
 // The answer of GET /maintenance has the state of the header file, and the last end of

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/groups"
-	"gonn/internal/moderators"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/moderators"
 )
 
 // The header of a wrapped mail is gonn's own: one line for each field, no

@@ -13,8 +13,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"gonn/internal/articles"
-	"gonn/internal/userdb"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/userdb"
 )
 
 // Threads with decoded names and subjects, the beginning of one read, and the

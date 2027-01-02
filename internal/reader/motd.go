@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/sitefile"
 )
 
 const (

@@ -7,10 +7,10 @@ import (
 	"io"
 	"testing"
 
-	"gonn/internal/admission"
-	"gonn/internal/admissionstate"
-	"gonn/internal/articles"
-	"gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/admissionstate"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/metadata"
 )
 
 // What each end of the check says: to the command with all that is known, and to the

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/loginguard"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/loginguard"
+	"github.com/isotopp/gonn/internal/spool"
 
 	"go.yaml.in/yaml/v3"
 )

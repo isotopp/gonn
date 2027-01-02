@@ -6,9 +6,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"gonn/internal/admission"
-	"gonn/internal/control"
-	"gonn/internal/proposals"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/proposals"
 )
 
 func unknownReviewCommand(site *string) *cobra.Command {

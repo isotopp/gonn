@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/control"
+	"github.com/isotopp/gonn/internal/control"
 )
 
 // reader limit sends the limits its flags give, and nothing for the

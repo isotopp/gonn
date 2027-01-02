@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/groups"
-	"gonn/internal/readerapi"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/readerapi"
 )
 
 // The web newsreader shows junk and spam only to an account whose pattern names

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/control"
+	"github.com/isotopp/gonn/internal/control"
 )
 
 // userList is a reply of user.list that has more than it should, so that a test sees that

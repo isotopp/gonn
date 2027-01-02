@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"gonn/internal/articletext"
-	"gonn/internal/withdrawal"
+	"github.com/isotopp/gonn/internal/articletext"
+	"github.com/isotopp/gonn/internal/withdrawal"
 )
 
 // PostingTrace carries information observed by the reader service at injection.

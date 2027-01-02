@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/reader"
 )
 
 // A search and a menu keep many rows. A row must not keep the article it is from.

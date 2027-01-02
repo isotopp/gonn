@@ -9,9 +9,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"gonn/internal/groups"
-	"gonn/internal/sitefile"
-	"gonn/internal/submission"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/submission"
 )
 
 const (

@@ -16,7 +16,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/webserver"
+	"github.com/isotopp/gonn/internal/webserver"
 )
 
 // place is a listener that clients call from the addresses they like.

@@ -6,10 +6,10 @@ import (
 	"slices"
 	"testing"
 
-	"gonn/internal/articles"
-	"gonn/internal/peerqueue"
-	"gonn/internal/peers"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/peerqueue"
+	"github.com/isotopp/gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 // New articles that arrive while a backlog of several segments goes out do not

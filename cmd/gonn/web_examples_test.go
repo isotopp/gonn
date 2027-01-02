@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/metadata"
-	"gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/storage"
 )
 
 // The tests of the web admin app use this answer of GET /site. See

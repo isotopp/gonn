@@ -4,9 +4,9 @@ import (
 	"sync"
 	"time"
 
-	"gonn/internal/peers"
-	"gonn/internal/reader"
-	"gonn/internal/site"
+	"github.com/isotopp/gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/site"
 )
 
 // Settings are the daemon's values that the sessions themselves work from.

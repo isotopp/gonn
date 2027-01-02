@@ -9,10 +9,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"gonn/internal/admission"
-	"gonn/internal/control"
-	"gonn/internal/groups"
-	"gonn/internal/proposals"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/proposals"
 )
 
 func groupUnknownCommand(site *string) *cobra.Command {

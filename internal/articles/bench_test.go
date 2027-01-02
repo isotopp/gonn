@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/articles"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 // BenchmarkFiling files articles of 2 KB as a transit site gets them: 144

@@ -9,7 +9,7 @@ import (
 	"time"
 
 	// The test names its command helper control.
-	controlsocket "gonn/internal/control"
+	controlsocket "github.com/isotopp/gonn/internal/control"
 )
 
 func TestReaderPostStorageWaitDoesNotBlockStatus(t *testing.T) {

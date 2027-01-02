@@ -5,9 +5,9 @@ import (
 	"strings"
 	"time"
 
-	"gonn/internal/counters"
-	"gonn/internal/nntpwire"
-	"gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/nntpwire"
+	"github.com/isotopp/gonn/internal/reader"
 )
 
 func (s *nntpSession) readerPost(args string) error {

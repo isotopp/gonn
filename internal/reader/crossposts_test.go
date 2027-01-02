@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/articles"
 )
 
 // Crossposts are found by the articles' numbers in one group. Those in

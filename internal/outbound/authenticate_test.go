@@ -14,8 +14,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/peers"
-	"gonn/internal/site"
+	"github.com/isotopp/gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/site"
 )
 
 // No login goes over a connection without TLS, whoever asks for one.

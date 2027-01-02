@@ -6,11 +6,11 @@ import (
 	"log/slog"
 	"strings"
 
-	"gonn/internal/article"
-	"gonn/internal/articles"
-	"gonn/internal/groups"
-	"gonn/internal/spool"
-	"gonn/internal/withdrawal"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/withdrawal"
 )
 
 // OwnsPost reports whether the account may still withdraw an article as its

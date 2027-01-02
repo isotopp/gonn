@@ -10,8 +10,8 @@ import (
 	"strings"
 	"unicode"
 
-	"gonn/internal/groups"
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/sitefile"
 )
 
 // AddBuffer stages a cycbuff as the last member of a metabuf in the

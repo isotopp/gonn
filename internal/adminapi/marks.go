@@ -8,7 +8,7 @@ import (
 	"slices"
 	"time"
 
-	"gonn/internal/control"
+	"github.com/isotopp/gonn/internal/control"
 )
 
 const (

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/admissionstate"
-	"gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/admissionstate"
+	"github.com/isotopp/gonn/internal/counters"
 )
 
 // decisions are the counters of the articles and of the deferred offers.

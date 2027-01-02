@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/groups"
 )
 
 const (

@@ -8,16 +8,16 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/admission"
-	"gonn/internal/articles/articlestest"
-	"gonn/internal/controlkeys"
-	"gonn/internal/counters"
-	"gonn/internal/groups"
-	"gonn/internal/pgpcontrol"
-	"gonn/internal/spamfilter"
-	"gonn/internal/spamhits"
-	"gonn/internal/spamrules"
-	"gonn/internal/unknowngroups"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/articles/articlestest"
+	"github.com/isotopp/gonn/internal/controlkeys"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/pgpcontrol"
+	"github.com/isotopp/gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/spamhits"
+	"github.com/isotopp/gonn/internal/spamrules"
+	"github.com/isotopp/gonn/internal/unknowngroups"
 )
 
 // dropAll drops what names more than one group.

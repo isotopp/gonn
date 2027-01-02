@@ -10,11 +10,11 @@ import (
 	"sync"
 	"time"
 
-	"gonn/internal/counters"
-	"gonn/internal/peerflow"
-	"gonn/internal/peerqueue"
-	"gonn/internal/peers"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/peerflow"
+	"github.com/isotopp/gonn/internal/peerqueue"
+	"github.com/isotopp/gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 const (

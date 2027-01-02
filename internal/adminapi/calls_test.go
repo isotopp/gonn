@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/control"
+	"github.com/isotopp/gonn/internal/control"
 )
 
 // statistics are the calls for read-only accounts. A new one is a decision, so it is

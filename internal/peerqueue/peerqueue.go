@@ -22,10 +22,10 @@ import (
 	"sync"
 	"time"
 
-	"gonn/internal/admissionstate"
-	"gonn/internal/disksync"
-	"gonn/internal/latency"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/admissionstate"
+	"github.com/isotopp/gonn/internal/disksync"
+	"github.com/isotopp/gonn/internal/latency"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 const (

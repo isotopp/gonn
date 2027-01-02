@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/counters"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files in testdata")

@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/metadata"
 )
 
 // fileSyncs stands in for the system call with which Sync flushes a file. It

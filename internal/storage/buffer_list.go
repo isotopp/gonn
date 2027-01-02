@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"gonn/internal/articles"
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/sitefile"
 )
 
 // BufferList is the reply of storage buffer list: the metabufs with their

@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/articles/articlestest"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/articles/articlestest"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 // The reply codes of CHECK and TAKETHIS, and their order in a pipeline,

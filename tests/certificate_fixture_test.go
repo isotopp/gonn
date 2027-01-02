@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"gonn/internal/site"
+	"github.com/isotopp/gonn/internal/site"
 )
 
 // The certificate fixtures are also in cmd/gonn/certificate_test.go, whose

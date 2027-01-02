@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/control"
-	"gonn/internal/spamdesk"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/spamdesk"
 )
 
 // An interrupted try has shown its hits already, asks for no more, says how far it

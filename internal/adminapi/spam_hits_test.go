@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/control"
+	"github.com/isotopp/gonn/internal/control"
 )
 
 // What the browser sends stays the value of its field, and an article goes out as JSON

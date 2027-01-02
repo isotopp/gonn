@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/control"
+	"github.com/isotopp/gonn/internal/control"
 )
 
 const reviewGroup = `{"name":"local.review","moderated":true,"submission":"wrapped","description":"Reviewed posts"}`

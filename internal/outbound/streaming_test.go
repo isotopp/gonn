@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/counters"
 )
 
 // TestStreamingCorrelatesReorderedReplies checks the CHECK and TAKETHIS

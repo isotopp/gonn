@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/peerqueue"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/peerqueue"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 func wantWaiting(t testing.TB, q *peerqueue.Queue, n int) {

@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"errors"
 
-	"gonn/internal/article"
+	"github.com/isotopp/gonn/internal/article"
 )
 
 // outboundArticleBytes drops the Xref header field and sends the rest as

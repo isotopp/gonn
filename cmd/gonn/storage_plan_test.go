@@ -7,10 +7,10 @@ import (
 	"syscall"
 	"testing"
 
-	"gonn/internal/articles"
-	"gonn/internal/articles/articlestest"
-	"gonn/internal/spool"
-	"gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/articles/articlestest"
+	"github.com/isotopp/gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/storage"
 )
 
 // Without a word about free space, what is staged can still be looked at and dropped.

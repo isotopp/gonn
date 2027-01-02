@@ -11,12 +11,12 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
-	"gonn/internal/admissionstate"
-	"gonn/internal/control"
-	"gonn/internal/metadata"
-	"gonn/internal/spamdesk"
-	"gonn/internal/spamfilter"
-	"gonn/internal/spamrules"
+	"github.com/isotopp/gonn/internal/admissionstate"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/spamdesk"
+	"github.com/isotopp/gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/spamrules"
 )
 
 func spamRuleCommand(site *string) *cobra.Command {

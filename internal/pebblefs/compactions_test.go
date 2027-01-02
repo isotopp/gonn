@@ -13,7 +13,7 @@ import (
 	"github.com/cockroachdb/pebble/v2"
 	"github.com/cockroachdb/pebble/v2/vfs"
 
-	"gonn/internal/pebblefs"
+	"github.com/isotopp/gonn/internal/pebblefs"
 )
 
 // tightDisk has space for everything but the tables that compactions write, or

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/checkgroups"
-	"gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/checkgroups"
+	"github.com/isotopp/gonn/internal/groups"
 )
 
 // FuzzParse checks that every listed group is valid, listed once and in the scope,

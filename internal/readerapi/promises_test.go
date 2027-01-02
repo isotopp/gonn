@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"strings"
 
-	"gonn/internal/apirecord"
+	"github.com/isotopp/gonn/internal/apirecord"
 )
 
 // Promises lists what the interface promises, from its registered calls and

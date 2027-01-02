@@ -12,14 +12,14 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/admissionstate"
-	"gonn/internal/counters"
-	"gonn/internal/handbooks"
-	"gonn/internal/headerfollow"
-	"gonn/internal/metrichistory"
-	"gonn/internal/spamfilter"
-	"gonn/internal/spamhits"
-	"gonn/internal/spamstats"
+	"github.com/isotopp/gonn/internal/admissionstate"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/handbooks"
+	"github.com/isotopp/gonn/internal/headerfollow"
+	"github.com/isotopp/gonn/internal/metrichistory"
+	"github.com/isotopp/gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/spamhits"
+	"github.com/isotopp/gonn/internal/spamstats"
 )
 
 var update = flag.Bool("update", false, "rewrite the example answer")

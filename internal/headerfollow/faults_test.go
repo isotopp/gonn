@@ -10,7 +10,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/headerfile"
+	"github.com/isotopp/gonn/internal/headerfile"
 )
 
 // fault is an error that a test switches on and off.

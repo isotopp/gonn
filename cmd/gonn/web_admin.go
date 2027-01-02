@@ -17,15 +17,15 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"gonn/internal/adminapi"
-	"gonn/internal/articles"
-	"gonn/internal/control"
-	"gonn/internal/metadata"
-	"gonn/internal/peers"
-	"gonn/internal/site"
-	"gonn/internal/sitefile"
-	"gonn/internal/storage"
-	"gonn/internal/submission"
+	"github.com/isotopp/gonn/internal/adminapi"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/site"
+	"github.com/isotopp/gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/submission"
 )
 
 // webSite is what the web admin interface shows on each page.

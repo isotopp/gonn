@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/admission"
-	"gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/counters"
 )
 
 // fileWithHeaders files a feed article with extra header lines after the

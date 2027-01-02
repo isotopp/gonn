@@ -6,8 +6,8 @@ import (
 	"slices"
 	"sync"
 
-	"gonn/internal/counters"
-	"gonn/internal/loginguard"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/loginguard"
 )
 
 // sessionPlaces has a place for each open session of a service, and shares them

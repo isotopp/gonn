@@ -20,8 +20,8 @@ import (
 	"slices"
 	"testing"
 
-	"gonn/internal/keysource"
-	"gonn/internal/pgpcontrol"
+	"github.com/isotopp/gonn/internal/keysource"
+	"github.com/isotopp/gonn/internal/pgpcontrol"
 )
 
 // Serve starts a TLS server for the sources of keysource with the handlers

@@ -7,9 +7,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"gonn/internal/control"
-	"gonn/internal/headerfollow"
-	"gonn/internal/management"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/headerfollow"
+	"github.com/isotopp/gonn/internal/management"
 )
 
 func searchCommand(site *string) *cobra.Command {

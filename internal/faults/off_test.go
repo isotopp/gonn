@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"gonn/internal/faults"
+	"github.com/isotopp/gonn/internal/faults"
 )
 
 func TestHooksAreNoOpsWithoutTheTag(t *testing.T) {

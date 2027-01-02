@@ -9,12 +9,12 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/admission"
-	"gonn/internal/control"
-	"gonn/internal/controlkeys"
-	"gonn/internal/metadata"
-	"gonn/internal/pgpcontrol"
-	"gonn/internal/site"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/controlkeys"
+	"github.com/isotopp/gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/pgpcontrol"
+	"github.com/isotopp/gonn/internal/site"
 )
 
 const deKeyFile = "../../internal/controlkeys/keys/de.asc"

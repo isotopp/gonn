@@ -4,7 +4,7 @@ import (
 	"log/slog"
 	"net/netip"
 
-	"gonn/internal/logtext"
+	"github.com/isotopp/gonn/internal/logtext"
 )
 
 // maxLoggedName is the most of a login name a failure line shows.

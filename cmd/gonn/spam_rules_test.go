@@ -5,11 +5,11 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/admission"
-	"gonn/internal/groups"
-	"gonn/internal/spamdesk"
-	"gonn/internal/spamfilter"
-	"gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/spamdesk"
+	"github.com/isotopp/gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/storage"
 )
 
 func checkingDaemon(t *testing.T) *daemon {

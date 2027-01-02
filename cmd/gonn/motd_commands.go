@@ -9,9 +9,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"gonn/internal/control"
-	"gonn/internal/reader"
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/sitefile"
 )
 
 // noMotd is what motd show prints when no message is set.

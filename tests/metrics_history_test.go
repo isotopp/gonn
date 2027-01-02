@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/metrichistory"
-	"gonn/internal/site"
+	"github.com/isotopp/gonn/internal/metrichistory"
+	"github.com/isotopp/gonn/internal/site"
 )
 
 // The daemon has the history of metrics open while web.enabled and web.peers are on,

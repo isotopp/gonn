@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/article"
-	"gonn/internal/peerflow"
-	"gonn/internal/peers"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/peerflow"
+	"github.com/isotopp/gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 // TestEnqueueSkipsPeersNamedInPath checks the loop check: an article is not

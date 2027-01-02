@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/groups"
 )
 
 // DefaultMaxPendingCheckgroupsBytes is the default bound on the stored

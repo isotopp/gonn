@@ -10,7 +10,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/userdb"
+	"github.com/isotopp/gonn/internal/userdb"
 )
 
 func rule(value string) userdb.Rule {

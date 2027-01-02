@@ -5,7 +5,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"gonn/internal/articletext"
+	"github.com/isotopp/gonn/internal/articletext"
 )
 
 func TestText(t *testing.T) {

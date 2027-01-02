@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/metadata"
 )
 
 // keyOf is a key that looks like a hash.

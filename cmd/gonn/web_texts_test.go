@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/control"
-	"gonn/internal/metadata"
-	"gonn/internal/moderators"
-	"gonn/internal/submission"
-	"gonn/internal/submission/submissiontest"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/moderators"
+	"github.com/isotopp/gonn/internal/submission"
+	"github.com/isotopp/gonn/internal/submission/submissiontest"
 )
 
 // Each step at which a mail check can fail reaches the browser in the words of the

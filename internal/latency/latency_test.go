@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/latency"
+	"github.com/isotopp/gonn/internal/latency"
 )
 
 func TestEmptyHistogram(t *testing.T) {

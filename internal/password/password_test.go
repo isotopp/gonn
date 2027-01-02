@@ -4,7 +4,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"gonn/internal/password"
+	"github.com/isotopp/gonn/internal/password"
 )
 
 func TestVerifyCallsTheHookOncePerHash(t *testing.T) {

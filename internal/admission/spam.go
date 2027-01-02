@@ -7,13 +7,13 @@ import (
 	"log/slog"
 	"time"
 
-	"gonn/internal/article"
-	"gonn/internal/counters"
-	"gonn/internal/groups"
-	"gonn/internal/logtext"
-	"gonn/internal/spamfilter"
-	"gonn/internal/spamhits"
-	"gonn/internal/spamrules"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/logtext"
+	"github.com/isotopp/gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/spamhits"
+	"github.com/isotopp/gonn/internal/spamrules"
 )
 
 // SpamFilter is what admission needs from the spam filter: *spamfilter.Filter

@@ -18,7 +18,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/userdb"
+	"github.com/isotopp/gonn/internal/userdb"
 )
 
 const (

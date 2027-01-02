@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/groups"
 )
 
 func TestSubscriptionPolicy(t *testing.T) {

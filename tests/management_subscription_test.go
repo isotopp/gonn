@@ -17,7 +17,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"gonn/internal/management"
+	"github.com/isotopp/gonn/internal/management"
 )
 
 // TestSubscriptionAPISerializesConditionalUpdatesAndRoutesNewArrivals is

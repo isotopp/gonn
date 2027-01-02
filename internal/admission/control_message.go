@@ -17,16 +17,16 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"gonn/internal/article"
-	"gonn/internal/articletext"
-	"gonn/internal/checkgroups"
-	"gonn/internal/control"
-	"gonn/internal/controlkeys"
-	"gonn/internal/groups"
-	"gonn/internal/logtext"
-	"gonn/internal/metadata"
-	"gonn/internal/pgpcontrol"
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/articletext"
+	"github.com/isotopp/gonn/internal/checkgroups"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/controlkeys"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/logtext"
+	"github.com/isotopp/gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/pgpcontrol"
+	"github.com/isotopp/gonn/internal/sitefile"
 )
 
 // groupFile holds the carried catalogue, relative to the site directory.

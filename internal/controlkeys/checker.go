@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"gonn/internal/checkgroups"
-	"gonn/internal/pgpcontrol"
+	"github.com/isotopp/gonn/internal/checkgroups"
+	"github.com/isotopp/gonn/internal/pgpcontrol"
 )
 
 var errSwitchedOff = errors.New("the check of signatures is switched off")

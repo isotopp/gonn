@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/admission"
-	"gonn/internal/controlkeys"
-	"gonn/internal/pgpcontrol"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/controlkeys"
+	"github.com/isotopp/gonn/internal/pgpcontrol"
 )
 
 // controlGate checks control messages for a test: one with "genuine" in its body is

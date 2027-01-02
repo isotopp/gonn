@@ -12,10 +12,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"gonn/internal/groups"
-	"gonn/internal/nntpwire"
-	"gonn/internal/reader"
-	"gonn/internal/searchlimit"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/nntpwire"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/searchlimit"
 )
 
 const readerBrowseTimeout = 30 * time.Second

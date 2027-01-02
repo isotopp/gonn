@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/spamrules"
+	"github.com/isotopp/gonn/internal/spamrules"
 )
 
 func traitsOf(t *testing.T, header, body string) (list []string) {

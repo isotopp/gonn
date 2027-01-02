@@ -17,13 +17,13 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/admins"
-	"gonn/internal/attention"
-	"gonn/internal/control"
-	"gonn/internal/loginguard"
-	"gonn/internal/metrichistory"
-	"gonn/internal/weblogin"
-	"gonn/internal/webserver"
+	"github.com/isotopp/gonn/internal/admins"
+	"github.com/isotopp/gonn/internal/attention"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/loginguard"
+	"github.com/isotopp/gonn/internal/metrichistory"
+	"github.com/isotopp/gonn/internal/weblogin"
+	"github.com/isotopp/gonn/internal/webserver"
 )
 
 const (

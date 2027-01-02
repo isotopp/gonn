@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/loginguard"
+	"github.com/isotopp/gonn/internal/loginguard"
 )
 
 // clock is a fake clock that moves only when a test advances it.

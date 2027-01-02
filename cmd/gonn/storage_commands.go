@@ -7,8 +7,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"gonn/internal/control"
-	"gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/storage"
 )
 
 func storageCommand(site *string) *cobra.Command {

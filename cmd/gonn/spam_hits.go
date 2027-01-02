@@ -14,10 +14,10 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
-	"gonn/internal/article"
-	"gonn/internal/control"
-	"gonn/internal/spamdesk"
-	"gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/spamdesk"
+	"github.com/isotopp/gonn/internal/spamfilter"
 )
 
 const (

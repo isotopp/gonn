@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"gonn/internal/counters"
-	"gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/peers"
 )
 
 // LegacyPeers lists the legacy peers of the registry with their addresses.

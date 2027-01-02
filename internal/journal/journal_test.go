@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/metadata"
 )
 
 type storeFunc func(entry metadata.JournalEntry)

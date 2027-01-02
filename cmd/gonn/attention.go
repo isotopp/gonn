@@ -6,7 +6,7 @@ import (
 	"crypto/x509"
 	"time"
 
-	"gonn/internal/attention"
+	"github.com/isotopp/gonn/internal/attention"
 )
 
 // attentionWait is how long the database and the header file may take to say what

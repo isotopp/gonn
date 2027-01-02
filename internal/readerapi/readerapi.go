@@ -61,11 +61,11 @@ import (
 	"net/http"
 	"sync/atomic"
 
-	"gonn/internal/counters"
-	"gonn/internal/journal"
-	"gonn/internal/reader"
-	"gonn/internal/userdb"
-	"gonn/internal/weblogin"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/journal"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/userdb"
+	"github.com/isotopp/gonn/internal/weblogin"
 )
 
 // Prefix is the path all calls are below.

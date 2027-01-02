@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/admission"
-	"gonn/internal/articles"
-	"gonn/internal/articles/articlestest"
-	"gonn/internal/controlkeys"
-	"gonn/internal/counters"
-	"gonn/internal/pgpcontrol"
-	"gonn/internal/site"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/articles/articlestest"
+	"github.com/isotopp/gonn/internal/controlkeys"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/pgpcontrol"
+	"github.com/isotopp/gonn/internal/site"
 )
 
 // gateChecker finds the same of every message, and may be used from many

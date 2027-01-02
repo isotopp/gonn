@@ -5,7 +5,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/userdb"
+	"github.com/isotopp/gonn/internal/userdb"
 )
 
 // The note of a post survives the closing of the database. It is replaced,

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"slices"
 
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/sitefile"
 )
 
 var errStaged = errors.New("other storage changes are staged; carry them out first with gonn storage sync, or drop them with gonn storage discard")

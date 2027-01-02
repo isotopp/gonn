@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"slices"
 
-	"gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/storage"
 )
 
 // The staged changes of the storage, and what is done with a buffer at once. Rules and

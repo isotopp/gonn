@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/control"
+	"github.com/isotopp/gonn/internal/control"
 )
 
 // peer outbound set sends the settings it is given and no others. With

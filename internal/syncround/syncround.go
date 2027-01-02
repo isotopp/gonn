@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"gonn/internal/latency"
+	"github.com/isotopp/gonn/internal/latency"
 )
 
 // Store is anything a round can sync.

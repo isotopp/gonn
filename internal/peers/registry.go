@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"gonn/internal/article"
-	"gonn/internal/password"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/password"
 )
 
 type Peer struct {

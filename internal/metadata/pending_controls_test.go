@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/groups"
 )
 
 func pendingControl(kind, scope, id string, received time.Time) PendingControl {

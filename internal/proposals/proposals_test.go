@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/groups"
-	"gonn/internal/junklist"
-	"gonn/internal/unknowngroups"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/junklist"
+	"github.com/isotopp/gonn/internal/unknowngroups"
 )
 
 func catalogue(t testing.TB, names ...string) groups.Catalogue {

@@ -11,8 +11,8 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"gonn/internal/control"
-	"gonn/internal/pgpcontrol"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/pgpcontrol"
 )
 
 // Every action says whether it changes something, and has a name for each of its

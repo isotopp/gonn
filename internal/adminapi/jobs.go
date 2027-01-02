@@ -12,9 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"gonn/internal/admins"
-	"gonn/internal/control"
-	"gonn/internal/site"
+	"github.com/isotopp/gonn/internal/admins"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/site"
 )
 
 const (

@@ -22,12 +22,12 @@ import (
 	"strings"
 	"time"
 
-	"gonn/internal/admissionstate"
-	"gonn/internal/counters"
-	"gonn/internal/headerfollow"
-	"gonn/internal/metrichistory"
-	"gonn/internal/spamfilter"
-	"gonn/internal/spamstats"
+	"github.com/isotopp/gonn/internal/admissionstate"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/headerfollow"
+	"github.com/isotopp/gonn/internal/metrichistory"
+	"github.com/isotopp/gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/spamstats"
 )
 
 // Severity is how bad an item is.

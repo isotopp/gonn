@@ -6,7 +6,7 @@ import (
 	"os"
 	"strings"
 
-	"gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/metadata"
 )
 
 // explainOldMetadata adds to the error for a metadata.sqlite of an older gonn

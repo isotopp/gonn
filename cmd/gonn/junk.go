@@ -10,11 +10,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"gonn/internal/control"
-	"gonn/internal/groups"
-	"gonn/internal/junklist"
-	"gonn/internal/site"
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/junklist"
+	"github.com/isotopp/gonn/internal/site"
+	"github.com/isotopp/gonn/internal/sitefile"
 )
 
 func groupJunkCommand(site *string) *cobra.Command {

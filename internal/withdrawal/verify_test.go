@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/withdrawal"
+	"github.com/isotopp/gonn/internal/withdrawal"
 )
 
 // The hashes of "abc" from FIPS 180, in Base64.

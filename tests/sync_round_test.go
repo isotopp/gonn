@@ -16,8 +16,8 @@ import (
 	"time"
 
 	// The fixture's command helper is named control.
-	controlsocket "gonn/internal/control"
-	"gonn/internal/management"
+	controlsocket "github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/management"
 )
 
 // The daemon runs one sync round over the cycbuffs, the article store, the

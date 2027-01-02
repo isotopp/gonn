@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"gonn/internal/admins"
+	"github.com/isotopp/gonn/internal/admins"
 )
 
 func registerSpam(s *Service) {

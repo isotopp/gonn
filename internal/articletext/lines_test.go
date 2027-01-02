@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/articletext"
+	"github.com/isotopp/gonn/internal/articletext"
 )
 
 func TestLines(t *testing.T) {

@@ -16,8 +16,8 @@ import (
 
 	"modernc.org/sqlite"
 
-	"gonn/internal/disksync"
-	"gonn/internal/walsync"
+	"github.com/isotopp/gonn/internal/disksync"
+	"github.com/isotopp/gonn/internal/walsync"
 )
 
 // Filename is the name of a site's metadata store in its storage

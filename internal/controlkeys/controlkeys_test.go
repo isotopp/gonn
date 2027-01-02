@@ -14,8 +14,8 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"gonn/internal/checkgroups"
-	"gonn/internal/pgpcontrol"
+	"github.com/isotopp/gonn/internal/checkgroups"
+	"github.com/isotopp/gonn/internal/pgpcontrol"
 )
 
 // The fingerprints as the hierarchies publish them, looked up on 2026-12-29:

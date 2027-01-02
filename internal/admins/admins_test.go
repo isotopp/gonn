@@ -8,7 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"gonn/internal/password"
+	"github.com/isotopp/gonn/internal/password"
 )
 
 // verifier has the form of a verifier, but is that of no known password. Tests

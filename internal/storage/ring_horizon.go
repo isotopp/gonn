@@ -3,7 +3,7 @@ package storage
 import (
 	"context"
 
-	"gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/articles"
 )
 
 // clearOverwritten clears references whose records a member of metabuf has

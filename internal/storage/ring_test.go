@@ -14,10 +14,10 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/articles"
-	"gonn/internal/articles/articlestest"
-	"gonn/internal/sitefile"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/articles/articlestest"
+	"github.com/isotopp/gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 // ringMember is a member of the metabuf ring. Its data capacity holds

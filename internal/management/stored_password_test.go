@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/management"
-	"gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/management"
+	"github.com/isotopp/gonn/internal/peers"
 )
 
 const storedPassword = "fixture-stored"

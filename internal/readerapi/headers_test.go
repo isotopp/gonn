@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"testing"
 
-	"gonn/internal/readerapi"
+	"github.com/isotopp/gonn/internal/readerapi"
 )
 
 // No answer is kept, taken for another type, opened as a page or put into one of

@@ -16,8 +16,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"gonn/internal/control"
-	"gonn/internal/pgpcontrol"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/pgpcontrol"
 )
 
 // askingPaths are the commands that ask before they delete or discard

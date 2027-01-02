@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/articles/articlestest"
+	"github.com/isotopp/gonn/internal/articles/articlestest"
 )
 
 // Whether signatures can be checked is in the log at the start and after a

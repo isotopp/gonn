@@ -10,8 +10,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/admins"
-	"gonn/internal/control"
+	"github.com/isotopp/gonn/internal/admins"
+	"github.com/isotopp/gonn/internal/control"
 )
 
 type rotation struct {

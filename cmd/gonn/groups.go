@@ -11,8 +11,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"gonn/internal/admission"
-	"gonn/internal/control"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/control"
 )
 
 const submissionUsage = "how posts are mailed to the moderator of a moderated group: wrapped or plain"

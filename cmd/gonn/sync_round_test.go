@@ -10,13 +10,13 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/admissionstate"
-	"gonn/internal/articles"
-	"gonn/internal/metadata"
-	"gonn/internal/outbound"
-	"gonn/internal/spool"
-	"gonn/internal/storage"
-	"gonn/internal/walsync"
+	"github.com/isotopp/gonn/internal/admissionstate"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/outbound"
+	"github.com/isotopp/gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/walsync"
 )
 
 // A round that cannot sync the article store because the disk is full returns

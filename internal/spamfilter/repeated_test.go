@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/article"
+	"github.com/isotopp/gonn/internal/article"
 )
 
 var noon = time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)

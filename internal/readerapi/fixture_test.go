@@ -21,12 +21,12 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/loginguard"
-	"gonn/internal/reader"
-	"gonn/internal/readerapi"
-	"gonn/internal/storage"
-	"gonn/internal/userdb"
-	"gonn/internal/weblogin"
+	"github.com/isotopp/gonn/internal/loginguard"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/readerapi"
+	"github.com/isotopp/gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/userdb"
+	"github.com/isotopp/gonn/internal/weblogin"
 )
 
 const (

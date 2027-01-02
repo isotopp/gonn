@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"gonn/internal/articles"
-	"gonn/internal/peerqueue"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/peerqueue"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 const bufferSize = 64 << 10

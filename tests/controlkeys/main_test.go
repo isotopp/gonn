@@ -11,10 +11,10 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/controlkeys"
-	"gonn/internal/keysource"
-	"gonn/internal/keysource/keysourcetest"
-	"gonn/internal/pgpcontrol"
+	"github.com/isotopp/gonn/internal/controlkeys"
+	"github.com/isotopp/gonn/internal/keysource"
+	"github.com/isotopp/gonn/internal/keysource/keysourcetest"
+	"github.com/isotopp/gonn/internal/pgpcontrol"
 )
 
 // files returns the contents of a directory by name.

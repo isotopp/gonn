@@ -10,7 +10,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"gonn/internal/handbooks"
+	"github.com/isotopp/gonn/internal/handbooks"
 )
 
 // TestEachFileIsInOneHandbook also finds names that go:embed leaves out of a

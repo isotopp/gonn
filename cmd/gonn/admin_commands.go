@@ -3,8 +3,8 @@ package main
 import (
 	"github.com/spf13/cobra"
 
-	"gonn/internal/admins"
-	"gonn/internal/control"
+	"github.com/isotopp/gonn/internal/admins"
+	"github.com/isotopp/gonn/internal/control"
 )
 
 func adminCommand(site *string) *cobra.Command {

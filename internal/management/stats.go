@@ -6,13 +6,13 @@ import (
 	"strings"
 	"time"
 
-	"gonn/internal/controlkeys"
-	"gonn/internal/counters"
-	"gonn/internal/latency"
-	"gonn/internal/loginguard"
-	"gonn/internal/postlimit"
-	"gonn/internal/readerapi"
-	"gonn/internal/submission"
+	"github.com/isotopp/gonn/internal/controlkeys"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/latency"
+	"github.com/isotopp/gonn/internal/loginguard"
+	"github.com/isotopp/gonn/internal/postlimit"
+	"github.com/isotopp/gonn/internal/readerapi"
+	"github.com/isotopp/gonn/internal/submission"
 )
 
 // Counters is the counters section of gonn stats. The daemon sends it as

@@ -15,10 +15,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"gonn/internal/articles"
-	"gonn/internal/reader"
-	"gonn/internal/threads"
-	"gonn/internal/userdb"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/threads"
+	"github.com/isotopp/gonn/internal/userdb"
 )
 
 const (

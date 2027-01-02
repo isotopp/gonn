@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"strconv"
 
-	"gonn/internal/control"
-	"gonn/internal/webapi"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/webapi"
 )
 
 // apiError is an error as the app gets it. The app goes by the code, and may show

@@ -14,12 +14,12 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"gonn/internal/control"
-	"gonn/internal/disksync"
-	"gonn/internal/gate"
-	"gonn/internal/groups"
-	"gonn/internal/sitefile"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/disksync"
+	"github.com/isotopp/gonn/internal/gate"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 // Snapshot is the published storage state: the active configuration, its

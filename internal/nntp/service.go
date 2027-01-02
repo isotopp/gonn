@@ -12,17 +12,17 @@ import (
 	"sync/atomic"
 	"time"
 
-	"gonn/internal/admission"
-	"gonn/internal/articles"
-	"gonn/internal/counters"
-	"gonn/internal/listen"
-	"gonn/internal/loginguard"
-	"gonn/internal/metadata"
-	"gonn/internal/peerflow"
-	"gonn/internal/reader"
-	"gonn/internal/searchlimit"
-	"gonn/internal/site"
-	"gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/listen"
+	"github.com/isotopp/gonn/internal/loginguard"
+	"github.com/isotopp/gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/peerflow"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/searchlimit"
+	"github.com/isotopp/gonn/internal/site"
+	"github.com/isotopp/gonn/internal/storage"
 )
 
 const (

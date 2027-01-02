@@ -10,7 +10,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/userdb"
+	"github.com/isotopp/gonn/internal/userdb"
 )
 
 func sessionHash(name string) [sha256.Size]byte { return sha256.Sum256([]byte(name)) }

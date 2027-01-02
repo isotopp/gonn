@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"gonn/internal/metrichistory"
+	"github.com/isotopp/gonn/internal/metrichistory"
 )
 
 const (

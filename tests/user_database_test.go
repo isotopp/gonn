@@ -10,10 +10,10 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"gonn/internal/reader"
-	"gonn/internal/site"
-	"gonn/internal/sitefile"
-	"gonn/internal/userdb"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/site"
+	"github.com/isotopp/gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/userdb"
 )
 
 // The users' databases follow the accounts (T-05 of the reader-interface

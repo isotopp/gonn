@@ -15,7 +15,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/site"
+	"github.com/isotopp/gonn/internal/site"
 )
 
 // scraper asks a service for its metrics as the HTTPS listener does, and has what the

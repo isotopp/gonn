@@ -8,8 +8,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/loginguard"
-	"gonn/internal/nntp"
+	"github.com/isotopp/gonn/internal/loginguard"
+	"github.com/isotopp/gonn/internal/nntp"
 )
 
 const (

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/loginguard"
+	"github.com/isotopp/gonn/internal/loginguard"
 )
 
 func TestLoginsThatFindNoPlaceAreLoggedOnceAMinute(t *testing.T) {

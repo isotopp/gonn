@@ -12,12 +12,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"gonn/internal/admissionstate"
-	"gonn/internal/article"
-	"gonn/internal/peerqueue"
-	"gonn/internal/peers"
-	"gonn/internal/sitefile"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/admissionstate"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/peerqueue"
+	"github.com/isotopp/gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 // QueueDir is the directory of the peer queues in the storage directory.

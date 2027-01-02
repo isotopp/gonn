@@ -3,11 +3,11 @@ package admission
 import (
 	"log/slog"
 
-	"gonn/internal/article"
-	"gonn/internal/controlkeys"
-	"gonn/internal/groups"
-	"gonn/internal/pgpcontrol"
-	"gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/controlkeys"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/pgpcontrol"
+	"github.com/isotopp/gonn/internal/storage"
 )
 
 // uncarried is what checkUncarried finds in an article that names no carried

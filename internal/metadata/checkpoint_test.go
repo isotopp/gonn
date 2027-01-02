@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/groups"
-	"gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/metadata"
 )
 
 // Commits never checkpoint while Sync keeps up: the round's Sync copies the

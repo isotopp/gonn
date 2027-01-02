@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/spamfilter"
 )
 
 func TestCountAbove(t *testing.T) {

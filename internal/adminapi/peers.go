@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"log/slog"
 
-	"gonn/internal/control"
+	"github.com/isotopp/gonn/internal/control"
 )
 
 // peerKind is a peer with its settings. Its state is the entry of gonn peer list: the

@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/reader"
-	"gonn/internal/submission/submissiontest"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/submission/submissiontest"
 )
 
 // The whole way of a post to a moderated group (US-04 of the

@@ -9,9 +9,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/legacyaddr"
-	"gonn/internal/nntp"
-	"gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/legacyaddr"
+	"github.com/isotopp/gonn/internal/nntp"
+	"github.com/isotopp/gonn/internal/peers"
 )
 
 // The legacy peer of these tests, its addresses, and one of nobody.

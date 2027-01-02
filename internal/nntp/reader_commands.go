@@ -7,8 +7,8 @@ import (
 	"net"
 	"time"
 
-	"gonn/internal/counters"
-	"gonn/internal/nntpwire"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/nntpwire"
 )
 
 // readerCommandGroups are the groups in which the commands of newsreaders are counted.

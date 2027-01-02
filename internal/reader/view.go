@@ -11,12 +11,12 @@ import (
 	"slices"
 	"strconv"
 
-	"gonn/internal/admission"
-	"gonn/internal/article"
-	"gonn/internal/articles"
-	"gonn/internal/groups"
-	"gonn/internal/moderators"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/moderators"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 // ErrNoArticle is the error for an article that is not there, or that the

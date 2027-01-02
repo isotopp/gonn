@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"time"
 
-	"gonn/internal/site"
+	"github.com/isotopp/gonn/internal/site"
 )
 
 const certificateCheckInterval = 12 * time.Hour

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"gonn/internal/nntpwire"
-	"gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/nntpwire"
+	"github.com/isotopp/gonn/internal/reader"
 )
 
 // The command tables below are what a session dispatches on, and what HELP

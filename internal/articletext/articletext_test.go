@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/articletext"
+	"github.com/isotopp/gonn/internal/articletext"
 )
 
 // example is the expected result of one article of the collection in

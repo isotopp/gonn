@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/spamrules"
+	"github.com/isotopp/gonn/internal/spamrules"
 )
 
 // ownPost is a post of a reader at this time.

@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"gonn/internal/admins"
+	"github.com/isotopp/gonn/internal/admins"
 )
 
 const (

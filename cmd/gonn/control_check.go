@@ -3,8 +3,8 @@ package main
 import (
 	"log/slog"
 
-	"gonn/internal/admission"
-	"gonn/internal/controlkeys"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/controlkeys"
 )
 
 // renewControlChecks requires the daemon's mutex, or runs before the daemon

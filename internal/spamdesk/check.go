@@ -8,9 +8,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"gonn/internal/admission"
-	"gonn/internal/article"
-	"gonn/internal/spamrules"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/spamrules"
 )
 
 const (

@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/articles"
 )
 
 // gonn finds damage in the article store before readers do (US-08 of the

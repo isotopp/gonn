@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"strconv"
 
-	"gonn/internal/control"
+	"github.com/isotopp/gonn/internal/control"
 )
 
 // spamRules are the rules of the spam filter. The state of one is what the file has of

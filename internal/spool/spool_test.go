@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 func TestMIMECrosspostSurvivesReopen(t *testing.T) {

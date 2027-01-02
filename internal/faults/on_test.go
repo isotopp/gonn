@@ -15,7 +15,7 @@ import (
 
 	"modernc.org/sqlite"
 
-	"gonn/internal/faults"
+	"github.com/isotopp/gonn/internal/faults"
 )
 
 // syncResult runs sync on file in the background and returns its result.

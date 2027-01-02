@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/admission"
-	"gonn/internal/control"
-	"gonn/internal/controlkeys"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/controlkeys"
 )
 
 // signedAt is a verdict for a message that was signed at that time.

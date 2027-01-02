@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/articles"
-	"gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/metadata"
 )
 
 const testWindow = 90 * 24 * time.Hour

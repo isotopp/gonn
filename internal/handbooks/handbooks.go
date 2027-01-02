@@ -18,7 +18,7 @@ import (
 	"slices"
 	"strings"
 
-	"gonn/docs"
+	"github.com/isotopp/gonn/docs"
 )
 
 // root is where the handbooks are on the web, each in a directory.

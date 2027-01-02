@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"gonn/internal/userdb"
+	"github.com/isotopp/gonn/internal/userdb"
 )
 
 // The list of groups keeps its order over a restart, and a new list replaces

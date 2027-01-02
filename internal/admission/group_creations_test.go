@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/admission"
-	"gonn/internal/article"
-	"gonn/internal/counters"
-	"gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/metadata"
 )
 
 func (s *reviewSite) creations() map[string]metadata.GroupCreation {

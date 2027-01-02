@@ -13,9 +13,9 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"gonn/internal/management"
-	"gonn/internal/site"
-	"gonn/web"
+	"github.com/isotopp/gonn/internal/management"
+	"github.com/isotopp/gonn/internal/site"
+	"github.com/isotopp/gonn/web"
 )
 
 var (

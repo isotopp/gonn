@@ -9,7 +9,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/control"
+	"github.com/isotopp/gonn/internal/control"
 )
 
 // The rules as the daemon lists them. The comment of the last one is hostile.

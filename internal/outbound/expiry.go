@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/peers"
 )
 
 // ExpireQueues prunes the queue of every peer in the published registry: it

@@ -11,11 +11,11 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/articles"
-	"gonn/internal/headerfile"
-	"gonn/internal/headerfollow"
-	"gonn/internal/reader"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/headerfile"
+	"github.com/isotopp/gonn/internal/headerfollow"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 // copies is an article store with the same article many times.

@@ -5,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	"gonn/internal/metrichistory"
+	"github.com/isotopp/gonn/internal/metrichistory"
 )
 
 // Keeps says how long a metabuf keeps articles, if they go on to come as in the last

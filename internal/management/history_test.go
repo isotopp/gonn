@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/attention"
-	"gonn/internal/counters"
-	"gonn/internal/metrichistory"
+	"github.com/isotopp/gonn/internal/attention"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/metrichistory"
 )
 
 // scraped is a line of a scrape.

@@ -7,7 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"gonn/internal/control"
+	"github.com/isotopp/gonn/internal/control"
 )
 
 // The global --output flag selects the form of a command's output. A

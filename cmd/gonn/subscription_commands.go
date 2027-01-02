@@ -3,8 +3,8 @@ package main
 import (
 	"github.com/spf13/cobra"
 
-	"gonn/internal/control"
-	"gonn/internal/management"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/management"
 )
 
 func subscriptionCommand(site *string) *cobra.Command {

@@ -7,7 +7,7 @@ import (
 	"syscall"
 	"testing"
 
-	"gonn/internal/listen"
+	"github.com/isotopp/gonn/internal/listen"
 )
 
 func open(t *testing.T, address string, leaving ...net.Listener) net.Listener {

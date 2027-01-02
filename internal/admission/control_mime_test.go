@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/admission"
-	"gonn/internal/article"
-	"gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/counters"
 )
 
 // mimeList is a list with a line that quoted-printable breaks before " (Moderated)".

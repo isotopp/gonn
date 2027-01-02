@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/articles"
-	"gonn/internal/control"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 // stage stages a buffer in a new metabuf with a rule for it.

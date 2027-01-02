@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/gate"
+	"github.com/isotopp/gonn/internal/gate"
 )
 
 func never() error { return nil }

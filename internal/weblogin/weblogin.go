@@ -16,8 +16,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"gonn/internal/loginguard"
-	"gonn/internal/webserver"
+	"github.com/isotopp/gonn/internal/loginguard"
+	"github.com/isotopp/gonn/internal/webserver"
 )
 
 const (

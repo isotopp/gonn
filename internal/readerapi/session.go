@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"gonn/internal/metadata"
-	"gonn/internal/reader"
-	"gonn/internal/userdb"
+	"github.com/isotopp/gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/userdb"
 )
 
 const (

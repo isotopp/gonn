@@ -7,10 +7,10 @@ import (
 	"log/slog"
 	"strings"
 
-	"gonn/internal/articles"
-	"gonn/internal/control"
-	"gonn/internal/site"
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/site"
+	"github.com/isotopp/gonn/internal/sitefile"
 )
 
 // The buffer lifecycle commands below are the storage.buffer control actions.

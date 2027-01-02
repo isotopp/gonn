@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/admissionstate"
-	"gonn/internal/peerqueue"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/admissionstate"
+	"github.com/isotopp/gonn/internal/peerqueue"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 var start = time.Date(2026, 12, 17, 10, 0, 0, 123456789, time.UTC)

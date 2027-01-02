@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 
-	"gonn/internal/counters"
-	"gonn/internal/peerflow"
-	"gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/peerflow"
+	"github.com/isotopp/gonn/internal/peers"
 )
 
 // agreement is a peers.Outbound or a peers.LegacyOutbound. Two compare equal

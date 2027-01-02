@@ -8,7 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"gonn/internal/article"
+	"github.com/isotopp/gonn/internal/article"
 )
 
 // The time for an answer grows with the size of the article that it answers, and of the

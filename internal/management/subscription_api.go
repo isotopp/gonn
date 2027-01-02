@@ -6,9 +6,9 @@ import (
 	"log/slog"
 	"net/http"
 
-	"gonn/internal/groups"
-	"gonn/internal/peers"
-	"gonn/internal/webapi"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/webapi"
 )
 
 const maxSubscriptionRequest = 64 << 10

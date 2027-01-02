@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/journal"
-	"gonn/internal/management"
-	"gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/journal"
+	"github.com/isotopp/gonn/internal/management"
+	"github.com/isotopp/gonn/internal/metadata"
 )
 
 // A peer's change of its subscription is in the log and the journal, with what it was

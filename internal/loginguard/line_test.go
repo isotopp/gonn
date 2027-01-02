@@ -8,7 +8,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/loginguard"
+	"github.com/isotopp/gonn/internal/loginguard"
 )
 
 // attempt is a login as the services do it: it waits in line, then for the

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/management"
-	"gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/management"
+	"github.com/isotopp/gonn/internal/peers"
 )
 
 type peerChange func(peers.Registry, []string) (peers.Peer, error)

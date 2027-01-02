@@ -8,7 +8,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"gonn/internal/handbooks"
+	"github.com/isotopp/gonn/internal/handbooks"
 )
 
 const stylesheet = "/handbooks/style.css"

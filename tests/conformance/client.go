@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"gonn/internal/nntpwire"
+	"github.com/isotopp/gonn/internal/nntpwire"
 )
 
 // maxBlock bounds a multi-line reply the client reads.

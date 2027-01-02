@@ -17,9 +17,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/articles"
-	"gonn/internal/headerfile"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/headerfile"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 // site stands in for the article store and the buffers. The position of a token is

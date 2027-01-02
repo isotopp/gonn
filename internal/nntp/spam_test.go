@@ -6,9 +6,9 @@ import (
 	"sync"
 	"testing"
 
-	"gonn/internal/nntp"
-	"gonn/internal/peers"
-	"gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/nntp"
+	"github.com/isotopp/gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/spamfilter"
 )
 
 const yEncBody = "=ybegin line=128 size=20 name=a.bin\r\n)*+,-./0123456789:;<=\r\n=yend size=20\r\n"

@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"gonn/internal/loginguard"
+	"github.com/isotopp/gonn/internal/loginguard"
 )
 
 // Whoever waits is served in turn by network, and within one by arrival.

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/peerqueue"
+	"github.com/isotopp/gonn/internal/peerqueue"
 )
 
 // Every deadline, timeout and wait on a test daemon goes through daemonWait,

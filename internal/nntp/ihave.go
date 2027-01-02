@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"gonn/internal/admission"
-	"gonn/internal/article"
-	"gonn/internal/counters"
-	"gonn/internal/nntpwire"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/nntpwire"
 )
 
 func (s *nntpSession) ihave(args string) error {

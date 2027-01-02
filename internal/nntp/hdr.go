@@ -9,10 +9,10 @@ import (
 	"strconv"
 	"strings"
 
-	"gonn/internal/articles"
-	"gonn/internal/nntpwire"
-	"gonn/internal/reader"
-	"gonn/internal/searchlimit"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/nntpwire"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/searchlimit"
 )
 
 // HDR (RFC 3977 §8.5) and XHDR (RFC 2980 §2.6) give one field of an

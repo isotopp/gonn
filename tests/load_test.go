@@ -21,8 +21,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/disksync"
-	"gonn/internal/site"
+	"github.com/isotopp/gonn/internal/disksync"
+	"github.com/isotopp/gonn/internal/site"
 )
 
 // TestTransitLoad streams articles into a real daemon over TLS and reports

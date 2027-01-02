@@ -5,8 +5,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"gonn/internal/control"
-	"gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/reader"
 )
 
 func readerCommand(site *string) *cobra.Command {

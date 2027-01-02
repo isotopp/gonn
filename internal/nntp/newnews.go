@@ -7,9 +7,9 @@ import (
 	"slices"
 	"strings"
 
-	"gonn/internal/nntpwire"
-	"gonn/internal/reader"
-	"gonn/internal/searchlimit"
+	"github.com/isotopp/gonn/internal/nntpwire"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/searchlimit"
 )
 
 // newnewsPage is how many rows of history NEWNEWS reads at a time. A page

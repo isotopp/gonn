@@ -4,7 +4,7 @@ import (
 	"net"
 	"time"
 
-	"gonn/internal/peerflow"
+	"github.com/isotopp/gonn/internal/peerflow"
 )
 
 // legacyFeed is the legacy peer that a new connection is from. The zero value

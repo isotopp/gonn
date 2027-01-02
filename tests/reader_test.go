@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/articles"
-	readercore "gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/articles"
+	readercore "github.com/isotopp/gonn/internal/reader"
 
-	"gonn/internal/site"
+	"github.com/isotopp/gonn/internal/site"
 )
 
 func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {

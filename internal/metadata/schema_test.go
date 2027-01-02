@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/metadata"
 )
 
 // oldDatabase makes a database with the schema of revision 6f5e521 in a new

@@ -3,8 +3,8 @@ package admission
 import (
 	"strings"
 
-	"gonn/internal/article"
-	"gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/groups"
 )
 
 // controlCommand returns the command of the article's one Control header, in

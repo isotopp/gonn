@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 // This runs only when strace is installed. The test traces the production

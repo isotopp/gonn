@@ -16,9 +16,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"gonn/internal/article"
-	"gonn/internal/metadata"
-	"gonn/internal/unknowngroups"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/unknowngroups"
 )
 
 // site is a table on a database, with a clock that the test sets.

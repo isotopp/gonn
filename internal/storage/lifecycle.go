@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/sitefile"
 )
 
 // retire takes the cycbuff name, which is buffer, out of its metabuf's

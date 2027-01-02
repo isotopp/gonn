@@ -14,14 +14,14 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"gonn/internal/control"
-	"gonn/internal/management"
-	"gonn/internal/peers"
-	siteconfig "gonn/internal/site"
-	"gonn/internal/sitefile"
-	"gonn/internal/spamfilter"
-	"gonn/internal/spamrules"
-	"gonn/internal/spamstats"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/management"
+	"github.com/isotopp/gonn/internal/peers"
+	siteconfig "github.com/isotopp/gonn/internal/site"
+	"github.com/isotopp/gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/spamrules"
+	"github.com/isotopp/gonn/internal/spamstats"
 )
 
 func spamCommand(site *string) *cobra.Command {

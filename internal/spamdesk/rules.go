@@ -9,10 +9,10 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"gonn/internal/articletext"
-	"gonn/internal/sitefile"
-	"gonn/internal/spamfilter"
-	"gonn/internal/spamrules"
+	"github.com/isotopp/gonn/internal/articletext"
+	"github.com/isotopp/gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/spamrules"
 )
 
 // RuleBook has the operator's rules of the spam filter, which has a copy. It changes them

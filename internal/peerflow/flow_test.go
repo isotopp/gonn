@@ -8,8 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"gonn/internal/peerflow"
-	"gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/peerflow"
+	"github.com/isotopp/gonn/internal/peers"
 )
 
 // verifier is a well-formed Argon2id verifier. The registry only parses it;

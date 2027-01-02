@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"gonn/internal/pgpcontrol"
+	"github.com/isotopp/gonn/internal/pgpcontrol"
 )
 
 const (

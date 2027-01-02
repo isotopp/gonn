@@ -8,16 +8,16 @@ import (
 	"strings"
 	"time"
 
-	"gonn/internal/admissionstate"
-	"gonn/internal/controlkeys"
-	"gonn/internal/counters"
-	"gonn/internal/latency"
-	"gonn/internal/loginguard"
-	"gonn/internal/peers"
-	"gonn/internal/postlimit"
-	"gonn/internal/process"
-	"gonn/internal/submission"
-	"gonn/internal/webserver"
+	"github.com/isotopp/gonn/internal/admissionstate"
+	"github.com/isotopp/gonn/internal/controlkeys"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/latency"
+	"github.com/isotopp/gonn/internal/loginguard"
+	"github.com/isotopp/gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/postlimit"
+	"github.com/isotopp/gonn/internal/process"
+	"github.com/isotopp/gonn/internal/submission"
+	"github.com/isotopp/gonn/internal/webserver"
 )
 
 // proposalsWait is how long counters waits for the number of proposals.

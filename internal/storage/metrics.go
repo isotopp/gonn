@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/articles"
 )
 
 // oldestArticlePage and oldestArticlePages bound the search for the oldest

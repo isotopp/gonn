@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/articles"
-	"gonn/internal/disksync"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/disksync"
 )
 
 // The tests in this file show each handled row of the recovery table in

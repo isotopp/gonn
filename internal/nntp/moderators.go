@@ -3,7 +3,7 @@ package nntp
 import (
 	"context"
 
-	"gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/reader"
 )
 
 // listModerators answers LIST MODERATORS (RFC 6048 §2.4).

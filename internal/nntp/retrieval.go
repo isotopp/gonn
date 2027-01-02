@@ -8,9 +8,9 @@ import (
 	"net/textproto"
 	"strings"
 
-	"gonn/internal/articles"
-	"gonn/internal/nntpwire"
-	"gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/nntpwire"
+	"github.com/isotopp/gonn/internal/reader"
 )
 
 // retrieveArticle answers ARTICLE, HEAD, BODY and STAT of RFC 3977 §6.2

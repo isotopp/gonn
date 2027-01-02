@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"gonn/internal/disksync"
+	"github.com/isotopp/gonn/internal/disksync"
 )
 
 // The syncs succeed on an open file and fail on a closed one, with the tag

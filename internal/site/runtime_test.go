@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/loginguard"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/loginguard"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 func lookupFrom(values map[string]string) func(string) (string, bool) {

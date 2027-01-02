@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/withdrawal"
+	"github.com/isotopp/gonn/internal/withdrawal"
 )
 
 // FuzzMatches checks that no key opens the lock of a post but the post's own, and

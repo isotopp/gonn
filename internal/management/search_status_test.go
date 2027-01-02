@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/headerfile"
-	"gonn/internal/headerfollow"
+	"github.com/isotopp/gonn/internal/headerfile"
+	"github.com/isotopp/gonn/internal/headerfollow"
 )
 
 func searchFixture() headerfollow.Stats {

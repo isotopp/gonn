@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/controlkeys"
+	"github.com/isotopp/gonn/internal/controlkeys"
 )
 
 // What an article says can be as long as the article. The log has the start of it.

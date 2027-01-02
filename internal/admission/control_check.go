@@ -3,10 +3,10 @@ package admission
 import (
 	"errors"
 
-	"gonn/internal/article"
-	"gonn/internal/controlkeys"
-	"gonn/internal/counters"
-	"gonn/internal/pgpcontrol"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/controlkeys"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/pgpcontrol"
 )
 
 // ControlChecker checks the signature of a group control message against the

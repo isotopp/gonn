@@ -5,7 +5,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/loginguard"
+	"github.com/isotopp/gonn/internal/loginguard"
 )
 
 // A reader, a peer and an admin of one name are three accounts. Whoever has the

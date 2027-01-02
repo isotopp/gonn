@@ -12,7 +12,7 @@ import (
 
 	_ "modernc.org/sqlite"
 
-	"gonn/internal/disksync"
+	"github.com/isotopp/gonn/internal/disksync"
 )
 
 // schemaVersion is the user_version of a user database.

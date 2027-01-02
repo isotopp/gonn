@@ -15,7 +15,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/webserver"
+	"github.com/isotopp/gonn/internal/webserver"
 )
 
 // window is how much a client of these tests takes before it has read

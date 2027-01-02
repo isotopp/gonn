@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/doctable"
+	"github.com/isotopp/gonn/internal/doctable"
 )
 
 // adminDoc has the table of what the admin interface has of each command.

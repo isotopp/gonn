@@ -13,12 +13,12 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"gonn/internal/article"
-	"gonn/internal/counters"
-	"gonn/internal/disksync"
-	"gonn/internal/password"
-	"gonn/internal/peers"
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/disksync"
+	"github.com/isotopp/gonn/internal/password"
+	"github.com/isotopp/gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/sitefile"
 )
 
 // peerIdentityFile holds a peer's agreements and logins, in its peer

@@ -16,9 +16,9 @@ import (
 	"strings"
 	"time"
 
-	"gonn/internal/admissionstate"
-	"gonn/internal/nntpwire"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/admissionstate"
+	"github.com/isotopp/gonn/internal/nntpwire"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 const segmentSuffix = ".segment"

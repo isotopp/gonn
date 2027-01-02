@@ -18,13 +18,13 @@ import (
 	"time"
 	"unicode"
 
-	"gonn/internal/articles"
-	"gonn/internal/articletext"
-	"gonn/internal/groups"
-	"gonn/internal/headerfile"
-	"gonn/internal/reader"
-	"gonn/internal/searchlimit"
-	"gonn/internal/userdb"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/articletext"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/headerfile"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/searchlimit"
+	"github.com/isotopp/gonn/internal/userdb"
 )
 
 // The limits of GET /search.

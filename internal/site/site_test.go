@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/moderators"
+	"github.com/isotopp/gonn/internal/moderators"
 )
 
 func TestInitCreatesSiteThatReads(t *testing.T) {

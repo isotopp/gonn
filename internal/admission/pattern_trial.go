@@ -4,7 +4,7 @@ import (
 	"errors"
 	"slices"
 
-	"gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/groups"
 )
 
 // MaxTried is how many groups a PatternTrial names.

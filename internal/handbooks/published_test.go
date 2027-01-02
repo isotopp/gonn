@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/handbooks"
+	"github.com/isotopp/gonn/internal/handbooks"
 )
 
 var (

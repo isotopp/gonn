@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/articles"
 )
 
 // ArticleStore is what storage needs from the article store: the references

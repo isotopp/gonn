@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/readerapi"
+	"github.com/isotopp/gonn/internal/readerapi"
 )
 
 // The answers to requests that no call takes, byte for byte.

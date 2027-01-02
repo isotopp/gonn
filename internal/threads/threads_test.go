@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/threads"
+	"github.com/isotopp/gonn/internal/threads"
 )
 
 var start = time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)

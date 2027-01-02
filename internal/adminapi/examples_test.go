@@ -12,8 +12,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/admins"
-	"gonn/internal/control"
+	"github.com/isotopp/gonn/internal/admins"
+	"github.com/isotopp/gonn/internal/control"
 )
 
 // The files in examples/ are answers of the interface. The tests of the app in

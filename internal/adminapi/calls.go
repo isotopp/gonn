@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"gonn/internal/admins"
+	"github.com/isotopp/gonn/internal/admins"
 )
 
 // register has all calls of the interface. What the web can do is this list. It has

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/articles"
 )
 
 // storeWithTable returns an open store whose articles are in a table, and its

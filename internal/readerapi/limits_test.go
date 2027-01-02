@@ -22,13 +22,13 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/counters"
-	"gonn/internal/loginguard"
-	"gonn/internal/reader"
-	"gonn/internal/storage"
-	"gonn/internal/userdb"
-	"gonn/internal/weblogin"
-	"gonn/internal/webserver"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/loginguard"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/userdb"
+	"github.com/isotopp/gonn/internal/weblogin"
+	"github.com/isotopp/gonn/internal/webserver"
 )
 
 // crowd is the interface with many accounts, each with a session, on a

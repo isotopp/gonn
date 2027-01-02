@@ -13,8 +13,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"gonn/internal/articletext"
-	"gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/articletext"
+	"github.com/isotopp/gonn/internal/groups"
 )
 
 // Mail returns the mail that takes a post to the moderator of group, in the

@@ -15,7 +15,7 @@ import (
 	"github.com/cockroachdb/pebble/v2"
 	"github.com/cockroachdb/pebble/v2/vfs"
 
-	"gonn/internal/pebblefs"
+	"github.com/isotopp/gonn/internal/pebblefs"
 )
 
 // damageOptions keeps one manifest and has a log that holds many records.

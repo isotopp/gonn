@@ -3,7 +3,7 @@ package article_test
 import (
 	"testing"
 
-	"gonn/internal/article"
+	"github.com/isotopp/gonn/internal/article"
 )
 
 // Approved holds a mailbox-list (RFC 5536 §3.2.1), which is RFC 5322 §3.4

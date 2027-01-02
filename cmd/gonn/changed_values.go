@@ -5,12 +5,12 @@ import (
 	"strconv"
 	"strings"
 
-	"gonn/internal/admission"
-	"gonn/internal/control"
-	"gonn/internal/management"
-	"gonn/internal/peers"
-	"gonn/internal/reader"
-	"gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/management"
+	"github.com/isotopp/gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/storage"
 )
 
 // valuesOf has the actions whose entries in the journal say what was changed, each with a

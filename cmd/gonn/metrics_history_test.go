@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"gonn/internal/site"
+	"github.com/isotopp/gonn/internal/site"
 )
 
 // Only an interface with charts, on an open web port, needs the history.

@@ -12,10 +12,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"gonn/internal/control"
-	"gonn/internal/controlkeys"
-	"gonn/internal/keysource"
-	"gonn/internal/pgpcontrol"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/controlkeys"
+	"github.com/isotopp/gonn/internal/keysource"
+	"github.com/isotopp/gonn/internal/pgpcontrol"
 )
 
 func controlKeyCommand(site *string) *cobra.Command {

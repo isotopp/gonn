@@ -15,9 +15,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/loginguard"
-	"gonn/internal/weblogin"
-	"gonn/internal/webserver"
+	"github.com/isotopp/gonn/internal/loginguard"
+	"github.com/isotopp/gonn/internal/weblogin"
+	"github.com/isotopp/gonn/internal/webserver"
 )
 
 // A login that waits longer than the server's timeouts still gets its

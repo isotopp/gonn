@@ -12,8 +12,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/loginguard"
-	"gonn/internal/password"
+	"github.com/isotopp/gonn/internal/loginguard"
+	"github.com/isotopp/gonn/internal/password"
 )
 
 // timedLogin starts a session from ip in transit mode, logs in with the peer's

@@ -10,7 +10,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"gonn/internal/disksync"
+	"github.com/isotopp/gonn/internal/disksync"
 )
 
 // ReplaceYAML publishes one complete configuration file. The generated name

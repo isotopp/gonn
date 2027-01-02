@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"gonn/internal/password"
-	"gonn/internal/sitefile"
-	"gonn/internal/submission"
+	"github.com/isotopp/gonn/internal/password"
+	"github.com/isotopp/gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/submission"
 )
 
 // MailSettings name the mail server gonn submits to. An empty Server turns

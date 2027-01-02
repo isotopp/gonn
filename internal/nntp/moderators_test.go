@@ -3,7 +3,7 @@ package nntp_test
 import (
 	"testing"
 
-	"gonn/internal/moderators"
+	"github.com/isotopp/gonn/internal/moderators"
 )
 
 // LIST MODERATORS of RFC 6048 §2.4: 215 with the list without its

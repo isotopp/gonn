@@ -16,9 +16,9 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"gonn/internal/admissionstate"
-	"gonn/internal/disksync"
-	"gonn/internal/latency"
+	"github.com/isotopp/gonn/internal/admissionstate"
+	"github.com/isotopp/gonn/internal/disksync"
+	"github.com/isotopp/gonn/internal/latency"
 )
 
 const (

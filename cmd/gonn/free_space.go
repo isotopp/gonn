@@ -11,11 +11,11 @@ import (
 	"strings"
 	"syscall"
 
-	"gonn/internal/admissionstate"
-	"gonn/internal/articles"
-	"gonn/internal/faults"
-	"gonn/internal/metadata"
-	"gonn/internal/outbound"
+	"github.com/isotopp/gonn/internal/admissionstate"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/faults"
+	"github.com/isotopp/gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/outbound"
 )
 
 // freeSpaceCheck pauses admission while a filesystem holding the article

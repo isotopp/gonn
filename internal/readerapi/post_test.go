@@ -16,16 +16,16 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/counters"
-	"gonn/internal/groups"
-	"gonn/internal/moderators"
-	"gonn/internal/postlimit"
-	"gonn/internal/reader"
-	"gonn/internal/readerapi"
-	"gonn/internal/spamfilter"
-	"gonn/internal/submission"
-	"gonn/internal/submission/submissiontest"
-	"gonn/internal/userdb"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/moderators"
+	"github.com/isotopp/gonn/internal/postlimit"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/readerapi"
+	"github.com/isotopp/gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/submission"
+	"github.com/isotopp/gonn/internal/submission/submissiontest"
+	"github.com/isotopp/gonn/internal/userdb"
 )
 
 const (

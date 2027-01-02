@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/admission"
-	"gonn/internal/control"
-	"gonn/internal/proposals"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/proposals"
 )
 
 // unknownSite answers the actions for unknown groups as a daemon that has these.

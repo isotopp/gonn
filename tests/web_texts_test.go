@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/submission/submissiontest"
+	"github.com/isotopp/gonn/internal/submission/submissiontest"
 )
 
 // The moderators list, the message of the day and the mail check in the browser, on a

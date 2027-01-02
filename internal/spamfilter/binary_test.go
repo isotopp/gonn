@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/spamrules"
+	"github.com/isotopp/gonn/internal/spamrules"
 )
 
 const yEnc = "=ybegin line=128 size=20 name=a.bin\r\n)*+,-./0123456789:;<=\r\n=yend size=20\r\n"

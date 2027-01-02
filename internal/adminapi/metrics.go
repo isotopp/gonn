@@ -8,8 +8,8 @@ import (
 	"slices"
 	"time"
 
-	"gonn/internal/admins"
-	"gonn/internal/metrichistory"
+	"github.com/isotopp/gonn/internal/admins"
+	"github.com/isotopp/gonn/internal/metrichistory"
 )
 
 const (

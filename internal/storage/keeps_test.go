@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/metrichistory"
+	"github.com/isotopp/gonn/internal/metrichistory"
 )
 
 const gib = 1 << 30

@@ -8,8 +8,8 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"gonn/internal/articles"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 var (

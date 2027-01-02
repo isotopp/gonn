@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"gonn/internal/management"
-	"gonn/internal/nntp"
-	"gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/management"
+	"github.com/isotopp/gonn/internal/nntp"
+	"github.com/isotopp/gonn/internal/storage"
 )
 
 // statsReply is the reply of gonn stats: the listener addresses, the

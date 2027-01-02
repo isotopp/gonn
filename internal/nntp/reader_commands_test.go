@@ -11,8 +11,8 @@ import (
 	"syscall"
 	"testing"
 
-	"gonn/internal/counters"
-	"gonn/internal/nntpwire"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/nntpwire"
 )
 
 // An error that ends the session is one of the connection, or one of gonn.

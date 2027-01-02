@@ -3,7 +3,7 @@ package article_test
 import (
 	"testing"
 
-	"gonn/internal/article"
+	"github.com/isotopp/gonn/internal/article"
 )
 
 func TestEncodedHeader(t *testing.T) {

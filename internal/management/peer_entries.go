@@ -5,10 +5,10 @@ import (
 	"net/netip"
 	"time"
 
-	"gonn/internal/control"
-	"gonn/internal/loginguard"
-	"gonn/internal/metadata"
-	"gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/loginguard"
+	"github.com/isotopp/gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/peers"
 )
 
 // maxPerDay is how many changes of a peer the journal takes in a day. The log has all.

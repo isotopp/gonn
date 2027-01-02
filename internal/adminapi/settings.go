@@ -3,7 +3,7 @@ package adminapi
 import (
 	"encoding/json"
 
-	"gonn/internal/site"
+	"github.com/isotopp/gonn/internal/site"
 )
 
 // registerSettings has the calls for the settings of site.yaml and for a reload. The

@@ -12,10 +12,10 @@ import (
 	"strconv"
 	"strings"
 
-	"gonn/internal/checkgroups"
-	"gonn/internal/control"
-	"gonn/internal/groups"
-	"gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/checkgroups"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/metadata"
 )
 
 // CheckgroupsComparison is the reply of controlmsg.compare: a pending checkgroups and what

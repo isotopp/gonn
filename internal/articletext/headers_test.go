@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"gonn/internal/articletext"
+	"github.com/isotopp/gonn/internal/articletext"
 )
 
 func TestHeaderValues(t *testing.T) {

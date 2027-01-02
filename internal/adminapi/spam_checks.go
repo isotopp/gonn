@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strconv"
 
-	"gonn/internal/control"
+	"github.com/isotopp/gonn/internal/control"
 )
 
 // The calls that set the checks of the spam filter, their limits, and what else its

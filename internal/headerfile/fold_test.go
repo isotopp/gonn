@@ -5,7 +5,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"gonn/internal/headerfile"
+	"github.com/isotopp/gonn/internal/headerfile"
 )
 
 func TestFold(t *testing.T) {

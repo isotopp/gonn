@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/loginguard"
-	"gonn/internal/peers"
-	"gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/loginguard"
+	"github.com/isotopp/gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/reader"
 )
 
 // The AUTHINFO USER/PASS exchange of RFC 4643 §2.3, with the answers that

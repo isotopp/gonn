@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/groups"
-	"gonn/internal/junklist"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/junklist"
 )
 
 func parse(t testing.TB, text string) junklist.List {

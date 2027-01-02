@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/control"
-	"gonn/internal/metrichistory"
-	"gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/metrichistory"
+	"github.com/isotopp/gonn/internal/storage"
 )
 
 const (

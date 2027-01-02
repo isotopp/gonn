@@ -15,10 +15,10 @@ import (
 	"sync"
 	"time"
 
-	"gonn/internal/counters"
-	"gonn/internal/nntpwire"
-	"gonn/internal/peers"
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/nntpwire"
+	"github.com/isotopp/gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/sitefile"
 )
 
 const (

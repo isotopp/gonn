@@ -12,12 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/groups"
-	"gonn/internal/loginguard"
-	"gonn/internal/reader"
-	"gonn/internal/readerapi"
-	"gonn/internal/userdb"
-	"gonn/internal/weblogin"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/loginguard"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/readerapi"
+	"github.com/isotopp/gonn/internal/userdb"
+	"github.com/isotopp/gonn/internal/weblogin"
 )
 
 // BenchmarkMenu makes a menu of unread articles, with the files in the cache

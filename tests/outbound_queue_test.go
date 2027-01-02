@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/management"
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/management"
+	"github.com/isotopp/gonn/internal/sitefile"
 )
 
 func TestRetainedArrivalsQueueMatchingDownstreams(t *testing.T) {

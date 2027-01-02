@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
-	"gonn/internal/reader"
-	"gonn/internal/userdb"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/userdb"
 )
 
 // The limits of GET /later.

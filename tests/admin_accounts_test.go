@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/admins"
+	"github.com/isotopp/gonn/internal/admins"
 )
 
 // The commands make and change admin accounts, which outlast a restart. A reload

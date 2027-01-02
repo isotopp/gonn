@@ -25,7 +25,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/peers"
 )
 
 const (

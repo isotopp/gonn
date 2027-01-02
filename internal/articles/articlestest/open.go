@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"gonn/internal/articles"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 // Open opens the article store in the directory dir, as the daemon does in

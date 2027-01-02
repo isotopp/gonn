@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/admission"
-	"gonn/internal/articles"
-	"gonn/internal/checkgroups"
-	"gonn/internal/controlkeys"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/checkgroups"
+	"github.com/isotopp/gonn/internal/controlkeys"
 )
 
 // different returns n names that all differ, each between pre and post.

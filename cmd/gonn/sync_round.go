@@ -9,15 +9,15 @@ import (
 	"sync/atomic"
 	"time"
 
-	"gonn/internal/admissionstate"
-	"gonn/internal/articles"
-	"gonn/internal/metadata"
-	"gonn/internal/outbound"
-	"gonn/internal/peerqueue"
-	"gonn/internal/spool"
-	"gonn/internal/storage"
-	"gonn/internal/syncround"
-	"gonn/internal/walsync"
+	"github.com/isotopp/gonn/internal/admissionstate"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/outbound"
+	"github.com/isotopp/gonn/internal/peerqueue"
+	"github.com/isotopp/gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/syncround"
+	"github.com/isotopp/gonn/internal/walsync"
 )
 
 // slowSync is how long the sync of a store may take before the log names it.

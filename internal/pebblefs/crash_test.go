@@ -21,7 +21,7 @@ import (
 	"github.com/cockroachdb/pebble/v2"
 	"github.com/cockroachdb/pebble/v2/vfs"
 
-	"gonn/internal/pebblefs"
+	"github.com/isotopp/gonn/internal/pebblefs"
 )
 
 // With GONN_PEBBLE_ALONE=1 the two tests below run on Pebble without this

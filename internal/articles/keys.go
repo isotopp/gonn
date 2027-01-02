@@ -7,7 +7,7 @@ import (
 	"math"
 	"time"
 
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 // The keys of the store, by their first byte. Numbers in keys are big endian,

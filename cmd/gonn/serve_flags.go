@@ -5,7 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"gonn/internal/site"
+	"github.com/isotopp/gonn/internal/site"
 )
 
 // addSettingFlags gives serve one flag per entry of the settings table,

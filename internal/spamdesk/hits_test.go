@@ -11,9 +11,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"gonn/internal/metadata"
-	"gonn/internal/spamfilter"
-	"gonn/internal/spamhits"
+	"github.com/isotopp/gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/spamhits"
 )
 
 func webHit(id int64, at time.Time, check, key string) spamhits.Hit {

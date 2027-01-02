@@ -10,8 +10,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/loginguard"
-	"gonn/internal/weblogin"
+	"github.com/isotopp/gonn/internal/loginguard"
+	"github.com/isotopp/gonn/internal/weblogin"
 )
 
 // While one network has hundreds of logins waiting, those from elsewhere get their

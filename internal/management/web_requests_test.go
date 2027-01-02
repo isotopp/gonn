@@ -6,8 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"gonn/internal/counters"
-	"gonn/internal/management"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/management"
 )
 
 // The requests to both apps count by app and by what became of them. Those to all other

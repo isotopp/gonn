@@ -11,13 +11,13 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"gonn/internal/admission"
-	"gonn/internal/control"
-	"gonn/internal/groups"
-	"gonn/internal/site"
-	"gonn/internal/sitefile"
-	"gonn/internal/spamfilter"
-	"gonn/internal/spamrules"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/site"
+	"github.com/isotopp/gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/spamrules"
 )
 
 // bufferPlan says what buffer a command would make for a group that gonn has by

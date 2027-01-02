@@ -13,15 +13,15 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/nntpwire"
-	"gonn/internal/outbound"
-	"gonn/internal/peerflow"
-	"gonn/internal/peerqueue"
-	"gonn/internal/peers"
-	"gonn/internal/site"
-	"gonn/internal/sitefile"
-	"gonn/internal/spool"
-	"gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/nntpwire"
+	"github.com/isotopp/gonn/internal/outbound"
+	"github.com/isotopp/gonn/internal/peerflow"
+	"github.com/isotopp/gonn/internal/peerqueue"
+	"github.com/isotopp/gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/site"
+	"github.com/isotopp/gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/storage"
 )
 
 func TestOutboundRetryIsolationAndRetention(t *testing.T) {

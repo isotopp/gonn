@@ -9,9 +9,9 @@ import (
 	"slices"
 	"strconv"
 
-	"gonn/internal/articles"
-	"gonn/internal/reader"
-	"gonn/internal/userdb"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/userdb"
 )
 
 // maxCrossposted is how many article numbers of a call are looked up for

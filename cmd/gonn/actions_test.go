@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/control"
-	"gonn/internal/reader"
-	"gonn/internal/spamdesk"
-	"gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/spamdesk"
+	"github.com/isotopp/gonn/internal/spamfilter"
 )
 
 // These run under the daemon's mutex, from their beginning to their end.

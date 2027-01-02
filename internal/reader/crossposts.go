@@ -4,7 +4,7 @@ import (
 	"context"
 	"slices"
 
-	"gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/articles"
 )
 
 // WalkCrossposts calls visit for the group's articles from number first to

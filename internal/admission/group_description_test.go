@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/admission"
-	"gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/groups"
 )
 
 // lookup returns the carried group name, failing the test without it.

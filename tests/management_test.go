@@ -13,7 +13,7 @@ import (
 	"sync"
 	"testing"
 
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/sitefile"
 )
 
 // TestHTTPSPeerManagementAuthorization is the end-to-end test of the

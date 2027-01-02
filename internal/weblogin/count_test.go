@@ -11,8 +11,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/loginguard"
-	"gonn/internal/weblogin"
+	"github.com/isotopp/gonn/internal/loginguard"
+	"github.com/isotopp/gonn/internal/weblogin"
 )
 
 // Each login that has its answer counts once, for its service and its result.

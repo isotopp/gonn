@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"gonn/internal/userdb"
+	"github.com/isotopp/gonn/internal/userdb"
 )
 
 // Turned names only the articles whose read state a change would turn, and

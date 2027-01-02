@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 // BenchmarkStore measures appends of 4 KiB articles with the default sync

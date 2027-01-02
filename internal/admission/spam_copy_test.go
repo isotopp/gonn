@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/admission"
-	"gonn/internal/articles/articlestest"
-	"gonn/internal/counters"
-	"gonn/internal/groups"
-	"gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/articles/articlestest"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/spamfilter"
 )
 
 // newCopySite is a site that drops crossposts, with buffers for junk and spam.

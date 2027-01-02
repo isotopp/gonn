@@ -5,8 +5,8 @@ import (
 	"log/slog"
 	"time"
 
-	"gonn/internal/control"
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/sitefile"
 )
 
 // nextExpiryRun chooses a future local wall-clock occurrence. A date without

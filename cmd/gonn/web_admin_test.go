@@ -15,13 +15,13 @@ import (
 	"syscall"
 	"testing"
 
-	"gonn/internal/admins"
-	"gonn/internal/articles"
-	"gonn/internal/control"
-	"gonn/internal/groups"
-	"gonn/internal/metadata"
-	"gonn/internal/peers"
-	"gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/admins"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/storage"
 )
 
 // The words of a refusal reach the browser, and nothing of a fault does, however

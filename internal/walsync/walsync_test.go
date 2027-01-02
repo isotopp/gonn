@@ -14,7 +14,7 @@ import (
 
 	_ "modernc.org/sqlite"
 
-	"gonn/internal/walsync"
+	"github.com/isotopp/gonn/internal/walsync"
 )
 
 // fileSyncs stands in for the system call with which a Syncer flushes a

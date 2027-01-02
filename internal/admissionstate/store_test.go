@@ -3,7 +3,7 @@ package admissionstate_test
 import (
 	"testing"
 
-	"gonn/internal/admissionstate"
+	"github.com/isotopp/gonn/internal/admissionstate"
 )
 
 func TestStoreNamesRoundTrip(t *testing.T) {

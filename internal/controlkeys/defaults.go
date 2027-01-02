@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"path"
 
-	"gonn/internal/keysource"
-	"gonn/internal/pgpcontrol"
+	"github.com/isotopp/gonn/internal/keysource"
+	"github.com/isotopp/gonn/internal/pgpcontrol"
 )
 
 //go:embed keys/*.asc

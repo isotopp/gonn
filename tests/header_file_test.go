@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/headerfile"
-	"gonn/internal/management"
+	"github.com/isotopp/gonn/internal/headerfile"
+	"github.com/isotopp/gonn/internal/management"
 )
 
 // The daemon keeps a header file of all articles in storage/headers, beside

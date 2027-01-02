@@ -15,11 +15,11 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gonn/internal/admission"
-	"gonn/internal/articletext"
-	"gonn/internal/attention"
-	"gonn/internal/control"
-	"gonn/internal/controlkeys"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/articletext"
+	"github.com/isotopp/gonn/internal/attention"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/controlkeys"
 )
 
 var update = flag.Bool("update", false, "rewrite the example answers about control messages")

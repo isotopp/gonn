@@ -9,7 +9,7 @@ import (
 
 func load(t *testing.T, name string) *Source {
 	t.Helper()
-	s, _, err := Load(false, "gonn/internal/docsource/testdata/"+name)
+	s, _, err := Load(false, "github.com/isotopp/gonn/internal/docsource/testdata/"+name)
 	if err != nil {
 		t.Fatal(err)
 	}

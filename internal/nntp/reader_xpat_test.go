@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/searchlimit"
+	"github.com/isotopp/gonn/internal/searchlimit"
 )
 
 const (

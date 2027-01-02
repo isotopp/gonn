@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"gonn/internal/counters"
-	"gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/peers"
 )
 
 const (

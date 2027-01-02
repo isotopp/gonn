@@ -33,10 +33,10 @@ import (
 	"sync"
 	"time"
 
-	"gonn/internal/counters"
-	"gonn/internal/metadata"
-	"gonn/internal/spamfilter"
-	"gonn/internal/spamhits"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/spamhits"
 )
 
 // Store keeps the hits of each hour over a restart: *metadata.Store implements it.

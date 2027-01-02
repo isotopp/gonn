@@ -4,7 +4,7 @@ import (
 	"net"
 	"net/http"
 
-	"gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/counters"
 )
 
 // WrapListener puts wrap around the listener that the change has opened.

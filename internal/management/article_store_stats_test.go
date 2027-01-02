@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/articles"
 )
 
 // A value that cannot be read is unknown, not zero, and has no sample.

@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/article"
-	"gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/reader"
 )
 
 func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testing.T) {

@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/peerqueue"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/peerqueue"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 func TestAbruptRestartResumesIngestAndDelivery(t *testing.T) {

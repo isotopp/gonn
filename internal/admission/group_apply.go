@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"gonn/internal/groups"
-	"gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/metadata"
 )
 
 // groupChange is one line of a group apply batch.

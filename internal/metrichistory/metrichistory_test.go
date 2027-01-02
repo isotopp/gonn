@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/latency"
+	"github.com/isotopp/gonn/internal/latency"
 )
 
 const (

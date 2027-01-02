@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/faults"
+	"github.com/isotopp/gonn/internal/faults"
 )
 
 // writeFaults replaces the fault file in dir with lines, through a rename,

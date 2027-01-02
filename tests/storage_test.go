@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 func TestStorageRulesActivateOnlyAfterSync(t *testing.T) {

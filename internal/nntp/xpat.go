@@ -16,12 +16,12 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"gonn/internal/articles"
-	"gonn/internal/articletext"
-	"gonn/internal/counters"
-	"gonn/internal/nntpwire"
-	"gonn/internal/reader"
-	"gonn/internal/searchlimit"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/articletext"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/nntpwire"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/searchlimit"
 )
 
 const (

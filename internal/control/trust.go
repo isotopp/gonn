@@ -8,7 +8,7 @@ import (
 	"strings"
 	"syscall"
 
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/sitefile"
 )
 
 // The caller of a command, and the user of the process that listens at the

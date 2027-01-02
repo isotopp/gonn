@@ -13,8 +13,8 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"gonn/internal/management"
-	"gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/management"
+	"github.com/isotopp/gonn/internal/peers"
 )
 
 // get reads upstream's subscription as its inbound login.

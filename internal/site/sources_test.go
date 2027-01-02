@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"testing"
 
-	"gonn/internal/submission"
+	"github.com/isotopp/gonn/internal/submission"
 )
 
 // originOf finds key in origins.

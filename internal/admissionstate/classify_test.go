@@ -12,7 +12,7 @@ import (
 
 	_ "modernc.org/sqlite"
 
-	"gonn/internal/admissionstate"
+	"github.com/isotopp/gonn/internal/admissionstate"
 )
 
 // codeError is an error with an SQLite result code, as modernc.org/sqlite

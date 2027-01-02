@@ -33,8 +33,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"gonn/internal/disksync"
-	"gonn/internal/latency"
+	"github.com/isotopp/gonn/internal/disksync"
+	"github.com/isotopp/gonn/internal/latency"
 )
 
 // AddPragmas adds the sync settings to the _pragma parameters of a database

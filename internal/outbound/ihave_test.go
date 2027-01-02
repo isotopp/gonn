@@ -3,7 +3,7 @@ package outbound_test
 import (
 	"testing"
 
-	"gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/counters"
 )
 
 // TestIHAVESettlesOnlyTerminalReplies checks the IHAVE state machine on one

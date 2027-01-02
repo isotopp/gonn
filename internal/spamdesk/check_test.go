@@ -5,11 +5,11 @@ import (
 	"testing"
 	"unicode/utf16"
 
-	"gonn/internal/admission"
-	"gonn/internal/groups"
-	"gonn/internal/spamfilter"
-	"gonn/internal/spamrules"
-	"gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/spamrules"
+	"github.com/isotopp/gonn/internal/storage"
 )
 
 func checkingDesk(t *testing.T) *Desk {

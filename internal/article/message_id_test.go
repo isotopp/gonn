@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/article"
+	"github.com/isotopp/gonn/internal/article"
 )
 
 // RFC 5536 section 3.1.3: "<" dot-atom-text "@" and dot-atom-text or a domain

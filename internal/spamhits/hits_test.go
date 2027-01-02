@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/metadata"
-	"gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/spamfilter"
 )
 
 var noon = time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)

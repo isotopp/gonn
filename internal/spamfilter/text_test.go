@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"testing"
 
-	"gonn/internal/article"
+	"github.com/isotopp/gonn/internal/article"
 )
 
 func TestTextIsDecodedOnce(t *testing.T) {

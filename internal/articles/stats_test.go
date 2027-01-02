@@ -3,7 +3,7 @@ package articles_test
 import (
 	"testing"
 
-	"gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/articles"
 )
 
 func TestDiskStatsRise(t *testing.T) {

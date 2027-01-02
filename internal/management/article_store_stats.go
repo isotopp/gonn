@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/articles"
 )
 
 // ArticleStoreStats is the size of the article store and what it has written

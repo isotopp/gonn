@@ -10,15 +10,15 @@ import (
 	"sync/atomic"
 	"time"
 
-	"gonn/internal/admissionstate"
-	"gonn/internal/articles"
-	"gonn/internal/controlkeys"
-	"gonn/internal/latency"
-	"gonn/internal/loginguard"
-	"gonn/internal/postlimit"
-	"gonn/internal/process"
-	"gonn/internal/spool"
-	"gonn/internal/submission"
+	"github.com/isotopp/gonn/internal/admissionstate"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/controlkeys"
+	"github.com/isotopp/gonn/internal/latency"
+	"github.com/isotopp/gonn/internal/loginguard"
+	"github.com/isotopp/gonn/internal/postlimit"
+	"github.com/isotopp/gonn/internal/process"
+	"github.com/isotopp/gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/submission"
 )
 
 // TransferDisposition is the decision made for an offered or posted article.

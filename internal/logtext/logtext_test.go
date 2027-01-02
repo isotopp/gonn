@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/logtext"
+	"github.com/isotopp/gonn/internal/logtext"
 )
 
 func TestCut(t *testing.T) {

@@ -6,11 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/admission"
-	"gonn/internal/counters"
-	"gonn/internal/spamfilter"
-	"gonn/internal/spamhits"
-	"gonn/internal/spamstats"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/spamhits"
+	"github.com/isotopp/gonn/internal/spamstats"
 )
 
 // found lists the hits as message-id check action result peer-or-account, the oldest first.

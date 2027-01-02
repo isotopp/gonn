@@ -12,11 +12,11 @@ import (
 	"strings"
 	"time"
 
-	"gonn/internal/adminapi"
-	"gonn/internal/handbooks"
-	"gonn/internal/readerapi"
-	"gonn/internal/site"
-	"gonn/web"
+	"github.com/isotopp/gonn/internal/adminapi"
+	"github.com/isotopp/gonn/internal/handbooks"
+	"github.com/isotopp/gonn/internal/readerapi"
+	"github.com/isotopp/gonn/internal/site"
+	"github.com/isotopp/gonn/web"
 )
 
 const (

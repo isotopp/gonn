@@ -13,7 +13,7 @@ import (
 
 	"github.com/cockroachdb/pebble/v2/vfs"
 
-	"gonn/internal/disksync"
+	"github.com/isotopp/gonn/internal/disksync"
 )
 
 // diskFS is the filesystem that Pebble sees. It names every method instead

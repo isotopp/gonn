@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/groups"
 )
 
 // What the browser takes too (web/admin/src/logic/groups.test.ts).

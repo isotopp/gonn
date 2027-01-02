@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/metadata"
 )
 
 // Carried groups get a creation time and a creator in metadata.sqlite,

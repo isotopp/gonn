@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/admission"
-	"gonn/internal/control"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/control"
 )
 
 // The comparison is the example for the app, and what the page sends goes to the action as

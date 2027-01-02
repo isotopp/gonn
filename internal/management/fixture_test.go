@@ -19,14 +19,14 @@ import (
 	"testing/fstest"
 	"time"
 
-	"gonn/internal/admins"
-	"gonn/internal/admission"
-	"gonn/internal/groups"
-	"gonn/internal/handbooks"
-	"gonn/internal/management"
-	"gonn/internal/peers"
-	"gonn/internal/site"
-	"gonn/web"
+	"github.com/isotopp/gonn/internal/admins"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/handbooks"
+	"github.com/isotopp/gonn/internal/management"
+	"github.com/isotopp/gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/site"
+	"github.com/isotopp/gonn/web"
 )
 
 // fixtureVerifier is a verifier of "fixture-secret". The fake verifier of

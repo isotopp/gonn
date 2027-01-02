@@ -8,11 +8,11 @@ import (
 	"strings"
 	"time"
 
-	"gonn/internal/articles"
-	"gonn/internal/headerfile"
-	"gonn/internal/reader"
-	"gonn/internal/threads"
-	"gonn/internal/userdb"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/headerfile"
+	"github.com/isotopp/gonn/internal/reader"
+	"github.com/isotopp/gonn/internal/threads"
+	"github.com/isotopp/gonn/internal/userdb"
 )
 
 // The limits of the thread of an article.

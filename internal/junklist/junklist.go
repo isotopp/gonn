@@ -12,8 +12,8 @@ import (
 	"slices"
 	"strings"
 
-	"gonn/internal/groups"
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/sitefile"
 )
 
 const (

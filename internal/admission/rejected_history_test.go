@@ -10,13 +10,13 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/admissionstate"
-	"gonn/internal/articles"
-	"gonn/internal/articles/articlestest"
-	"gonn/internal/counters"
-	"gonn/internal/nntpwire"
-	"gonn/internal/site"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/admissionstate"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/articles/articlestest"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/nntpwire"
+	"github.com/isotopp/gonn/internal/site"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 // offer is the disposition of an offer that reserves nothing, as a CHECK is.

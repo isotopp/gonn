@@ -3,7 +3,7 @@ package articles
 import (
 	"github.com/cockroachdb/pebble/v2/vfs"
 
-	"gonn/internal/disksync"
+	"github.com/isotopp/gonn/internal/disksync"
 )
 
 // Faults are calls that a test can put before the store's operations on the

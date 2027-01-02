@@ -8,12 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/admission"
-	"gonn/internal/groups"
-	"gonn/internal/moderators"
-	"gonn/internal/peers"
-	"gonn/internal/storage"
-	"gonn/internal/submission"
+	"github.com/isotopp/gonn/internal/admission"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/moderators"
+	"github.com/isotopp/gonn/internal/peers"
+	"github.com/isotopp/gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/submission"
 )
 
 func TestGroupShow(t *testing.T) {

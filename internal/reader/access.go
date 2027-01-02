@@ -5,11 +5,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 
-	"gonn/internal/groups"
-	"gonn/internal/moderators"
-	"gonn/internal/password"
-	"gonn/internal/postlimit"
-	"gonn/internal/submission"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/moderators"
+	"github.com/isotopp/gonn/internal/password"
+	"github.com/isotopp/gonn/internal/postlimit"
+	"github.com/isotopp/gonn/internal/submission"
 )
 
 // Settings are the daemon's values that logins, access and posts are

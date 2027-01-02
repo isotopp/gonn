@@ -5,8 +5,8 @@ import (
 	"log/slog"
 	"time"
 
-	"gonn/internal/spamfilter"
-	"gonn/internal/spamhits"
+	"github.com/isotopp/gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/spamhits"
 )
 
 const (

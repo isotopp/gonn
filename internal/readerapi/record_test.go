@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/apirecord"
-	"gonn/internal/readerapi"
+	"github.com/isotopp/gonn/internal/apirecord"
+	"github.com/isotopp/gonn/internal/readerapi"
 )
 
 // TestTheCodeKeepsTheRecord compares the interface with what its version

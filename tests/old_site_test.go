@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/articles"
 )
 
 // Up to schema version 14, metadata.sqlite held the articles. gonn refuses to

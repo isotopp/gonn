@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 
-	"gonn/internal/sitefile"
+	"github.com/isotopp/gonn/internal/sitefile"
 )
 
 // SecretFileError is what is wrong with the file that a setting with Secret names. Its

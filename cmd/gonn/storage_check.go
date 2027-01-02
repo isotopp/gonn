@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"gonn/internal/admissionstate"
-	"gonn/internal/articles"
-	"gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/admissionstate"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/metadata"
 )
 
 // checkMetadataAtStart runs the metadata database's integrity check

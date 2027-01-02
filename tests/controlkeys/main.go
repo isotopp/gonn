@@ -21,8 +21,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"gonn/internal/keysource"
-	"gonn/internal/pgpcontrol"
+	"github.com/isotopp/gonn/internal/keysource"
+	"github.com/isotopp/gonn/internal/pgpcontrol"
 )
 
 func main() {

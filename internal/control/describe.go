@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"gonn/internal/pgpcontrol"
+	"github.com/isotopp/gonn/internal/pgpcontrol"
 )
 
 const (

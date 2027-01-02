@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/checkgroups"
-	"gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/checkgroups"
+	"github.com/isotopp/gonn/internal/groups"
 )
 
 func body(lines ...string) []byte {

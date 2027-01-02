@@ -5,8 +5,8 @@ import (
 	"errors"
 	"slices"
 
-	"gonn/internal/headerfile"
-	"gonn/internal/headerfollow"
+	"github.com/isotopp/gonn/internal/headerfile"
+	"github.com/isotopp/gonn/internal/headerfollow"
 )
 
 // ErrNoHeaderFile means that there is no complete header file now: it is

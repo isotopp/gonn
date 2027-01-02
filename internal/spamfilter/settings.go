@@ -3,7 +3,7 @@ package spamfilter
 import (
 	"fmt"
 
-	"gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/groups"
 )
 
 // Mode is what a check does with an article that it hits.

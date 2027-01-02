@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"gonn/internal/control"
-	"gonn/internal/management"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/management"
 )
 
 func (s *daemon) pausePeer(args []string, pause bool) (string, error) {

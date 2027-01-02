@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/site"
+	"github.com/isotopp/gonn/internal/site"
 )
 
 // webSetting is a setting as the web interface shows it.

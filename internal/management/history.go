@@ -4,15 +4,15 @@ import (
 	"context"
 	"fmt"
 
-	"gonn/internal/admissionstate"
-	"gonn/internal/counters"
-	"gonn/internal/headerfollow"
-	"gonn/internal/latency"
-	"gonn/internal/loginguard"
-	"gonn/internal/metrichistory"
-	"gonn/internal/postlimit"
-	"gonn/internal/readerapi"
-	"gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/admissionstate"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/headerfollow"
+	"github.com/isotopp/gonn/internal/latency"
+	"github.com/isotopp/gonn/internal/loginguard"
+	"github.com/isotopp/gonn/internal/metrichistory"
+	"github.com/isotopp/gonn/internal/postlimit"
+	"github.com/isotopp/gonn/internal/readerapi"
+	"github.com/isotopp/gonn/internal/storage"
 )
 
 // SpamRulesKept is how many rules of the spam filter the history has. A site may have

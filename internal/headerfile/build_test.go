@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/articles"
-	"gonn/internal/articletext"
-	"gonn/internal/spool"
-	"gonn/internal/threads"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/articletext"
+	"github.com/isotopp/gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/threads"
 )
 
 // BenchmarkBuild makes the header file for the articles of a site: it asks the

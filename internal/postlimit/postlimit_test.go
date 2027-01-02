@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/postlimit"
+	"github.com/isotopp/gonn/internal/postlimit"
 )
 
 // clock is a test clock that moves only when a test moves it.

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/management"
-	"gonn/internal/site"
+	"github.com/isotopp/gonn/internal/management"
+	"github.com/isotopp/gonn/internal/site"
 )
 
 // elsewhere lets connections seem to come from another address than loopback.

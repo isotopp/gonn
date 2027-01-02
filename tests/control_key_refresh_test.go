@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/keysource/keysourcetest"
-	"gonn/internal/pgpcontrol"
+	"github.com/isotopp/gonn/internal/keysource/keysourcetest"
+	"github.com/isotopp/gonn/internal/pgpcontrol"
 )
 
 func publishedKey(t *testing.T, name string) pgpcontrol.Key {

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"gonn/internal/groups"
-	"gonn/internal/userdb"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/userdb"
 )
 
 // maxRuleGroups is the longest pattern of groups in a rule, in bytes. Each

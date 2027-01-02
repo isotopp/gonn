@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/checkgroups"
-	"gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/checkgroups"
+	"github.com/isotopp/gonn/internal/groups"
 )
 
 // plainGroup carries local.test, moderated, described and with plain

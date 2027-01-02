@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/spool"
-	"gonn/internal/storage"
+	"github.com/isotopp/gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/storage"
 )
 
 // A member added to a running metabuf goes into the rotation directly after

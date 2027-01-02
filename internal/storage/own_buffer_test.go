@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/groups"
-	"gonn/internal/spool"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/spool"
 )
 
 func enoughRoom(int64) error { return nil }

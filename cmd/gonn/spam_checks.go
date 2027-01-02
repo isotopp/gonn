@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"gonn/internal/site"
-	"gonn/internal/spamhits"
+	"github.com/isotopp/gonn/internal/site"
+	"github.com/isotopp/gonn/internal/spamhits"
 )
 
 // spamSettings are the settings of the spam filter, each by its key in site.yaml, such as

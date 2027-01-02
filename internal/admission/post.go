@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"time"
 
-	"gonn/internal/article"
-	"gonn/internal/articles"
-	"gonn/internal/articletext"
-	"gonn/internal/counters"
-	"gonn/internal/groups"
-	"gonn/internal/spamfilter"
+	"github.com/isotopp/gonn/internal/article"
+	"github.com/isotopp/gonn/internal/articles"
+	"github.com/isotopp/gonn/internal/articletext"
+	"github.com/isotopp/gonn/internal/counters"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/spamfilter"
 )
 
 var (

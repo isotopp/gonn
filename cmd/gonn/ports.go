@@ -7,9 +7,9 @@ import (
 	"strings"
 	"syscall"
 
-	"gonn/internal/control"
-	"gonn/internal/nntp"
-	"gonn/internal/site"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/nntp"
+	"github.com/isotopp/gonn/internal/site"
 )
 
 // port is an address that gonn listens on, or is to, for a setting.

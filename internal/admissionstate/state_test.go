@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"testing"
 
-	"gonn/internal/admissionstate"
+	"github.com/isotopp/gonn/internal/admissionstate"
 )
 
 // logBuffer collects a tracker's log lines.

@@ -3,9 +3,9 @@ package admission
 import (
 	"strconv"
 
-	"gonn/internal/control"
-	"gonn/internal/groups"
-	"gonn/internal/metadata"
+	"github.com/isotopp/gonn/internal/control"
+	"github.com/isotopp/gonn/internal/groups"
+	"github.com/isotopp/gonn/internal/metadata"
 )
 
 // enterOwn enters in the journal what the Service did by itself, in the words of the action
