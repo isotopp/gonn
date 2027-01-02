@@ -8,6 +8,7 @@ What changed in each release of gonn, newest first, for the people who run a sit
 
 - **gonn can be installed with `go install`,** without a checkout: `CGO_ENABLED=0 go install github.com/isotopp/gonn/cmd/gonn@latest`. Releases up to v0.12.3 cannot be installed this way. See [chapter 3](docs/handbook/03-installing.md#without-a-checkout). Thanks to [RefurioAnachro](https://github.com/RefurioAnachro), who reported it ([#3](https://github.com/isotopp/gonn/issues/3)).
 - **The log says which port a failed login used.** `login failed` has it after the address of the client, as in `addr=192.0.2.7:563`. See [the log lines](docs/handbook/15-security.md#the-log-lines).
+- **gonn asks newsreaders for `MODE READER` after `STARTTLS` too.** `CAPABILITIES` lists `MODE-READER` [until the login](docs/reference/nntp-responses.md#capabilities). RFC 4642 forbids that after `STARTTLS`, but a newsreader that had not switched by then got `481` for the right password. A newsreader that never sends `MODE READER`, such as Clean Express 1.0.6, still cannot log in.
 
 ### Good to know
 

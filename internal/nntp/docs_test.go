@@ -22,7 +22,7 @@ const responsesDoc = "../../docs/reference/nntp-responses.md"
 //     mode" and "Meaning". The first code span of Capability is the
 //     CAPABILITIES line, without the keywords for LIST. The mode columns
 //     say when a session in that mode advertises it, in the words of
-//     docStates. A session in transit mode after STARTTLS is not checked.
+//     docStates.
 //   - the table with the columns "`LIST` keyword" and "Gives". The first
 //     code span of the first column is the keyword.
 //   - the tables with the columns "Code", "Text" and "When". The code spans of

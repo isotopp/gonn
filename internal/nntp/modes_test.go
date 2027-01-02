@@ -206,7 +206,7 @@ func TestCapabilitiesInEachState(t *testing.T) {
 		want     []string
 	}{
 		{"transit before TLS", false, false, nil, []string{"STARTTLS", "MODE-READER"}},
-		{"transit after STARTTLS", false, false, []step{startTLS}, []string{"AUTHINFO USER"}},
+		{"transit after STARTTLS", false, false, []step{startTLS}, []string{"AUTHINFO USER", "MODE-READER"}},
 		{"transit on implicit TLS", true, false, nil, []string{"AUTHINFO USER", "MODE-READER"}},
 		{"transit after a failed login", true, false, []step{failedLogin}, []string{"AUTHINFO USER", "MODE-READER"}},
 		{"transit after login", true, false, []step{peerLogin}, []string{"IHAVE", "STREAMING"}},

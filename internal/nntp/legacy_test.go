@@ -236,7 +236,7 @@ func TestLegacyAddressEndsWithSTARTTLSAndMODEREADER(t *testing.T) {
 	const first, second = "<first@example.net>", "<second@example.net>"
 	c.take(first, 239)
 	c.startTLS()
-	expectLines(t, c.capabilities(), "VERSION 2", "AUTHINFO USER")
+	expectLines(t, c.capabilities(), "VERSION 2", "AUTHINFO USER", "MODE-READER")
 	c.exchange("IHAVE "+second, "480 Authentication required")
 	c.login(feedUser, feedSecret, 281)
 	c.take(second, 239)

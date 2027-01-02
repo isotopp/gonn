@@ -30,7 +30,7 @@ Turning `reader.enabled` off ends every session in reader mode at once, and `MOD
 
 ### Newsreaders must send `MODE READER`
 
-**A newsreader that doesn't send `MODE READER` can't log in.** Its session stays in transit mode, so gonn checks its login against the peer logins. A correct reader password then gets `481 Authentication rejected`, as a wrong one does. Thunderbird, slrn, tin and Pan send `MODE READER` on their own; gonn lists `MODE-READER` in `CAPABILITIES` to ask for it (RFC 3977 section 3.4.2). A program written for a server that serves only readers may not, and has to send `MODE READER` after the greeting and before `AUTHINFO`. Python's `nntplib`, for example, sends it only with `readermode=True`.
+**A newsreader that doesn't send `MODE READER` can't log in.** Its session stays in transit mode, so gonn checks its login against the peer logins. A correct reader password then gets `481 Authentication rejected`, as a wrong one does. Thunderbird, slrn, tin and Pan send `MODE READER` on their own; gonn lists `MODE-READER` in `CAPABILITIES` to ask for it (RFC 3977 section 3.4.2), until the login and also after `STARTTLS`. Clean Express 1.0.6 does not send it, on either port. A program written for a server that serves only readers may not, and has to send `MODE READER` after the greeting and before `AUTHINFO`. Python's `nntplib`, for example, sends it only with `readermode=True`.
 
 The journal tells the two cases apart. A reader whose newsreader didn't switch shows up as a failed peer login:
 

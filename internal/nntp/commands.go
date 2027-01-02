@@ -242,7 +242,6 @@ func (s *nntpSession) startTLS(_, args string) (bool, error) {
 	if err := s.secure(); err != nil {
 		return false, err
 	}
-	s.startedTLS = true
 	return false, nil
 }
 

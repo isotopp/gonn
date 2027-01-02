@@ -55,7 +55,6 @@ type nntpSession struct {
 	conn           net.Conn
 	reader         *bufio.Reader
 	encrypted      bool
-	startedTLS     bool // TLS came with STARTTLS, not implicitly.
 	login          string
 	identity       peers.FeedIdentity
 	readerIdentity reader.Identity
@@ -441,9 +440,11 @@ func (s *nntpSession) loginReply(code int, text string) error {
 }
 
 // capabilities answers CAPABILITIES. It advertises MODE-READER in transit
-// mode while MODE READER would switch, but not after a successful STARTTLS
-// (RFC 4642 §2.2.2), and READER in reader mode also before TLS (RFC 3977
-// §3.4.2). A legacy peer that may feed has the capabilities of a feed besides
+// mode wherever MODE READER would switch, and READER in reader mode also
+// before TLS (RFC 3977 §3.4.2). After STARTTLS, RFC 4642 §2.2.2 forbids
+// MODE-READER. gonn lists it all the same: a newsreader that has not switched
+// by then is refused with the right password, and nothing else tells it why.
+// A legacy peer that may feed has the capabilities of a feed besides
 // those of a session before TLS.
 func (s *nntpSession) capabilities() error {
 	extra := ""
@@ -458,7 +459,7 @@ func (s *nntpSession) capabilities() error {
 		extra = feedCapabilities
 	}
 	switch {
-	case s.mode == transitMode && !s.authenticated() && !s.startedTLS && s.service.readerEnabled():
+	case s.mode == transitMode && !s.authenticated() && s.service.readerEnabled():
 		extra += "MODE-READER\r\n"
 	case s.mode == readerMode && !s.encrypted:
 		extra += "READER\r\n"

@@ -49,7 +49,7 @@ The log remembers up to 1024 addresses a minute; refusals from further addresses
 | `VERSION 2` | always | always | NNTP version 2 (RFC 3977) |
 | `STARTTLS` | before TLS | before TLS | `STARTTLS` starts TLS on this connection (RFC 4642) |
 | `AUTHINFO USER` | before login | before login | Log in with `AUTHINFO USER` and `AUTHINFO PASS` (RFC 4643) |
-| `MODE-READER` | until login | never | `MODE READER` switches to reader mode (RFC 3977 section 3.4.2). Only while `reader.enabled` is on, and not after `STARTTLS` (RFC 4642 section 2.2.2); on an implicit TLS listener it is listed. |
+| `MODE-READER` | until login | never | `MODE READER` switches to reader mode (RFC 3977 section 3.4.2). Only while `reader.enabled` is on. gonn lists it after `STARTTLS` too, which RFC 4642 section 2.2.2 forbids: a newsreader that has not switched by then could not log in otherwise. |
 | `IHAVE` | after login | never | `IHAVE` (RFC 3977 section 6.3.2) |
 | `STREAMING` | after login | never | `MODE STREAM`, `CHECK` and `TAKETHIS` (RFC 4644). `CHECK` and `TAKETHIS` work without `MODE STREAM`. |
 | `READER` | never | always | The commands for reading (RFC 3977 section 3.3.2): `ARTICLE`, `BODY`, `DATE`, `GROUP`, `LAST`, `LISTGROUP`, `NEWGROUPS` and `NEXT`. They need a login, as do those of the next four rows. |

@@ -250,8 +250,8 @@ var modeSequences = []modeSequence{
 	{"MODE READER after STARTTLS", "STARTTLS", []modeStep{
 		{"STARTTLS before MODE READER", "US-02, RFC 4642 section 2.2",
 			modeWant{codes: []int{382}}, modeStartTLS},
-		{"CAPABILITIES after STARTTLS, before MODE READER", "US-02, RFC 4642 section 2.2.2",
-			modeWant{codes: []int{101}, has: []string{"AUTHINFO"}, lack: []string{"MODE-READER", "READER", "STARTTLS"}}, modeCapabilities},
+		{"CAPABILITIES after STARTTLS, before MODE READER", "RFC 3977 section 3.4.2, against RFC 4642 section 2.2.2",
+			modeWant{codes: []int{101}, has: []string{"AUTHINFO", "MODE-READER"}, lack: []string{"READER", "STARTTLS"}}, modeCapabilities},
 		{"MODE READER after STARTTLS", "US-03: accepted, though RFC 4642 section 2.2.2 says a client must not send it",
 			modeWant{codes: []int{201}}, modeCommand("MODE READER")},
 		{"CAPABILITIES after STARTTLS and MODE READER", "US-03, RFC 3977 section 3.4.2",
